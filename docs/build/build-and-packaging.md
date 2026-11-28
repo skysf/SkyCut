@@ -1059,6 +1059,29 @@ Publish:
 No git tag and no GitHub release for 0.18.71–0.18.73, as before. Sky Studio's `min_version`, the Beta and the website are
 unchanged.
 
+**0.18.74 shipped on 2026-11-28** from main `d6bb03f9`. The update check gained a progress window. Burn In Subtitles
+keeps edits when reopening a subtitle and asks before discarding unsaved changes. Export As writes the chosen subtitle.
+The packaged app and mounted copy passed the Developer ID and Gatekeeper checks. [SkyCut #575](https://github.com/skysf/SkyCut/pull/575) · [main CI](https://github.com/skysf/SkyCut/actions/runs/46130392047)
+
+- The notarized DMG has 42,281,237 bytes and SHA-256 `ccc63c37ba971974ad7807bd2546db6ac7a5ce5af2b400877e532bb282a85c49`.
+  Apple accepted app submission `777103c7-7937-4e4d-944d-e85c5846192b` and DMG submission `95f64062-5381-4e18-9cfd-79a3d35bc3ae`.
+- Both download entries and the update feed returned the verified DMG. The feed introduced three notes per language.
+  [Published installer](https://downloads.skylu.ai/skycut/SkyCut-0.18.74-ccc63c37ba97-arm64.dmg) · [personal-site PR #30](https://github.com/skysf/skystudio/pull/30)
+
+**0.18.75 shipped on 2026-11-29** from main `fb4420cb`. It fixes exports stalling before the first frame on trimmed clips
+with many blur or mosaic covers. A staged app built from the release tree exported the original 20-blur screen recording
+and a graded 10-blur/10-mosaic copy at 1080p and 24 fps. Both decoded to 232 frames. All 232 original frame hashes and
+presentation timestamps matched the hardware reference. [Fix #576](https://github.com/skysf/SkyCut/pull/576) · [regression and smoke #577](https://github.com/skysf/SkyCut/pull/577) · [main CI](https://github.com/skysf/SkyCut/actions/runs/46200097782)
+
+- The notarized DMG has 42,272,245 bytes and SHA-256 `bc0dddc380e3d8bfe7afd790da978568d0f7485dcdf861a7e92be02e1b44ec98`.
+  Apple accepted app submission `168670eb-c8fc-4d33-8d01-9d1c1a7c0742` and DMG submission `42fe3d86-015b-4f8a-82d8-df4811974950`.
+  Both tickets validated, Gatekeeper accepted both artifacts, and the mounted app matched the local bundle.
+- Both download entries and the live update feed returned the full DMG with the same SHA-256. All 12 download links on
+  the four localized homepages used the stable entry. The feed added the export fix to the three notes from 0.18.74.
+  [Published installer](https://downloads.skylu.ai/skycut/SkyCut-0.18.75-bc0dddc380e3-arm64.dmg) · [personal-site PR #31](https://github.com/skysf/skystudio/pull/31) · [Pages deployment](https://github.com/skysf/skystudio/actions/runs/46201650994)
+- Each release's Sky Studio vocabulary was exported from its shipping commit with clean sources. Each had 64 tools,
+  69 guide topics and 797 known names.
+
 ## CI（.github/workflows/checks.yml）
 
 CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runner 上并行跑。
