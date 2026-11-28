@@ -103,8 +103,15 @@ split before it asks the preceding cover for a frame, even while the source is d
 - `scripts/check-cover-export.sh`（`check-all.sh` 第 5 组）：真跑生产导出再抽帧 —— 只改那一块（块外和基线一致、外接框就是那块）、高斯剖面贴着理想的阶跃响应、
   马赛克格子边长对且从左上角起算、只在那一段时间里盖、形状压在它上面不被糊、调色在它前面、藏起来的不导出、不算总长。
   **反向验证**做过：不裁块、不限时段、力度不按画布换算、先做效果再裁（格子对不齐）、不取偶数、盖一块挪到形状之后，各红。
-  A trimmed checkerboard with 20 covers must export its 24 frames within 15 seconds. The check decodes the result
-  and measures each region on the first and last frames.
+  Two 24 fps clips start 14 seconds into their sources. Each export has a 15-second FFmpeg deadline. In the graph
+  sent to FFmpeg, the check follows each crop and effect branch's input label to its supplying split and checks
+  that the branch is declared first. Both exports must decode to exactly 24 frames, counted from zero.
+
+  - On the checkerboard, the check measures all 20 blur regions on frames 0 and 23.
+  - On the graded red/blue edge, 10 blurs and 10 mosaics stack. The top mosaic runs from 0.25 to 0.75 seconds.
+    In a row covered only by that mosaic, the edge goes flat inside a cell on frame 6 and becomes sharp again on
+    frame 18. Where the mosaic overlaps a blur, the edge has a slope with the blur alone and is flat inside
+    the cell when both are active.
 - `scripts/check-cover-preview-attach.sh`（**要图形会话，不在 `check-all.sh` 里**）：生产的 `CoverHostView` 放进真窗口拍屏 —— 块里糊成混色、块外还是硬的、
   改动的行正好是块的上下沿、调色带上了、马赛克格线从块的左上角起算、两块同时盖、撤掉之后回到参照。改 `VideoEditCoverPreview.swift` / `VideoEditCoverFilters.swift` 时跑。
   Since 2026-11-20 it also compares the hover view (`HoverPreviewView`, a fourth column) with the editing picture's

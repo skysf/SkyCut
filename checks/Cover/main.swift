@@ -86,7 +86,7 @@ func makeVideo(_ name: String, graph: String) -> URL? {
 }
 
 /// 跑一遍**生产**导出，返回成品路径。
-func export(_ state: TimelineState, name: String, timeout: Int? = nil) async -> URL? {
+func export(_ state: TimelineState, name: String, timeout: Int? = nil, inspectGraph: ((String) -> Void)? = nil) async -> URL? {
     let output = root.appendingPathComponent(name)
     let plan: VideoEditExportGraph.Plan
     do {
@@ -98,6 +98,7 @@ func export(_ state: TimelineState, name: String, timeout: Int? = nil) async -> 
         check(false, "\(name) 的 plan() 失败：\(error)")
         return nil
     }
+    if let inspectGraph, let graph = filterGraph(in: plan, name: name) { inspectGraph(graph) }
     // 形状的 PNG、调色的 .cube 在参数里都是相对路径：和生产导出一样，在工作目录里跑。
     let (code, out) = run(ffmpegPath, plan.arguments, in: plan.workspace, timeout: timeout)
     guard code == 0 else {
@@ -126,15 +127,19 @@ func filterGraph(_ state: TimelineState, name: String) async -> String? {
             subtitleFontURL: nil, output: output, watermark: nil
         )
         defer { try? FileManager.default.removeItem(at: plan.workspace) }
-        guard let index = plan.arguments.firstIndex(of: "-filter_complex"), index + 1 < plan.arguments.count else {
-            check(false, "\(name) 的参数里没有 -filter_complex")
-            return nil
-        }
-        return plan.arguments[index + 1]
+        return filterGraph(in: plan, name: name)
     } catch {
         check(false, "\(name) 的 plan() 失败：\(error)")
         return nil
     }
+}
+
+private func filterGraph(in plan: VideoEditExportGraph.Plan, name: String) -> String? {
+    guard let index = plan.arguments.firstIndex(of: "-filter_complex"), index + 1 < plan.arguments.count else {
+        check(false, "Missing filter graph in the export arguments for \(name).")
+        return nil
+    }
+    return plan.arguments[index + 1]
 }
 
 /// 成品某一时刻那一帧的 RGB（整幅）。
@@ -192,13 +197,18 @@ func makeChecker(seconds: Int) -> URL? {
     makeVideo("checker-\(seconds).mp4", graph: "nullsrc=s=320x180:r=10:d=\(seconds),geq=lum='if(mod(floor(X/4)+floor(Y/4),2),235,16)':cb=128:cr=128")
 }
 
+func makeRedBlue(seconds: Int) -> URL? {
+    let graph = "color=c=0xE01010:s=160x180:r=10:d=\(seconds)[l];color=c=0x1010E0:s=160x180:r=10:d=\(seconds)[r];[l][r]hstack"
+    return makeVideo("redblue-\(seconds).mp4", graph: graph)
+}
+
 func main() async {
     guard FileManager.default.isExecutableFile(atPath: ffmpegPath) else {
         print("找不到 ffmpeg：\(ffmpegPath)（跑 scripts/vendor-ffmpeg.sh，或设 SRTFLOW_FFMPEG）")
         finish(1)
     }
     runPureChecks()
-    guard let redBlue = makeVideo("redblue.mp4", graph: "color=c=0xE01010:s=160x180:r=10:d=4[l];color=c=0x1010E0:s=160x180:r=10:d=4[r];[l][r]hstack"),
+    guard let redBlue = makeRedBlue(seconds: 4),
           let checker = makeChecker(seconds: 4)
     else { finish(1) }
     await runExportChecks(redBlue: redBlue, checker: checker)

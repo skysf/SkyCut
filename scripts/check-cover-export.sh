@@ -161,6 +161,7 @@ xcrun swiftc \
   Sources/SrtFlow/AppThemeAppearance.swift \
   checks/Cover/main.swift \
   checks/Cover/ExportChecks.swift \
+  checks/Cover/StackedCoverChecks.swift \
   "$BUILD_DIR"/SrtFlowCore.build/*.o
 
 echo "==> 运行"

@@ -70,37 +70,6 @@ private func cover(_ kind: ShapeKind, amount: Double, start: Double = 1, duratio
 /// 标准正态的分布函数，理想的高斯阶跃响应用。
 private func normalCDF(_ z: Double) -> Double { 0.5 * (1 + erf(z / 2.0.squareRoot())) }
 
-private func checkStackedCovers() async {
-    guard let source = makeChecker(seconds: 16) else { return }
-    var state = clipState(source, seconds: 16)
-    state.frameRate = .fps24
-    // Decoding the preroll leaves the cover chain waiting for its first input picture.
-    state.mainClips[0].sourceStart = 14
-    state.mainClips[0].sourceDuration = 1
-    for i in 0..<20 {
-        let start = i == 0 ? 0.0 : 0.5
-        state.shapes.append(ShapeAnnotation(
-            kind: .blur, timelineStart: start, duration: 1 - start,
-            centerX: (Double(i % 5) + 0.5) / 5, centerY: (Double(i / 5) + 0.5) / 4,
-            width: 0.15, height: 0.18, coverAmount: 54
-        ))
-    }
-    guard let product = await export(state, name: "stacked.mp4", timeout: 15) else { return }
-    let (code, hashes) = run(ffmpegPath, ["-v", "error", "-i", product.path, "-an", "-fps_mode", "passthrough", "-f", "framemd5", "-"])
-    let frames = hashes.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("0,") }
-    check(code == 0 && frames.count == 24, "Stacked covers export all 24 frames (decoded \(frames.count)).")
-    guard let first = frame(product, at: 0, name: "stacked-start"),
-          let last = frame(product, at: 23.0 / 24, name: "stacked-end") else { return }
-    for (i, cover) in state.shapes.enumerated() {
-        let x = Int(cover.centerX * canvas.width), y = Int(cover.centerY * canvas.height)
-        // Pixels four apart are opposite checker squares. A blur smooths their contrast.
-        let firstContrast = abs(first.pixel(x, y).g - first.pixel(x + 4, y).g)
-        let lastContrast = abs(last.pixel(x, y).g - last.pixel(x + 4, y).g)
-        check(i == 0 ? firstContrast < 30 : firstContrast > 120, "Cover \(i) has its expected state on the first frame.")
-        check(lastContrast < 30, "Cover \(i) blurs its checker squares on the last frame.")
-    }
-}
-
 func runExportChecks(redBlue: URL, checker: URL) async {
     // ---- 1. 模糊：块外和基线一致、块内是高斯剖面、上下边界是那一块的边界
     do {
@@ -237,5 +206,6 @@ func runExportChecks(redBlue: URL, checker: URL) async {
             check(abs(seconds - 4) < 0.3, "盖一块不把成片撑长：\(seconds) 秒")
         }
     }
-    await checkStackedCovers()
+    await StackedCoverChecks.checkBlurs()
+    await StackedCoverChecks.checkGradedMix()
 }
