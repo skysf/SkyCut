@@ -40,17 +40,26 @@ func finish(_ code: Int32) -> Never {
 }
 
 @discardableResult
-func run(_ launchPath: String, _ args: [String], in directory: URL? = nil) -> (Int32, String) {
+func run(_ launchPath: String, _ args: [String], in directory: URL? = nil, timeout: Int? = nil) -> (Int32, String) {
     let process = Process()
-    process.executableURL = URL(fileURLWithPath: launchPath)
     process.currentDirectoryURL = directory
-    process.arguments = args
+    if let timeout {
+        // exec keeps the wall-clock alarm attached to FFmpeg itself.
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
+        process.arguments = ["-e", "alarm shift; exec @ARGV or die $!", String(timeout), launchPath] + args
+    } else {
+        process.executableURL = URL(fileURLWithPath: launchPath)
+        process.arguments = args
+    }
     let pipe = Pipe()
     process.standardOutput = pipe
     process.standardError = pipe
     do { try process.run() } catch { return (-1, "启动失败：\(error)") }
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
+    if let timeout, process.terminationReason == .uncaughtSignal, process.terminationStatus == SIGALRM {
+        return (SIGALRM, "FFmpeg exceeded the \(timeout)-second deadline.")
+    }
     return (process.terminationStatus, String(decoding: data, as: UTF8.self))
 }
 
@@ -77,7 +86,7 @@ func makeVideo(_ name: String, graph: String) -> URL? {
 }
 
 /// 跑一遍**生产**导出，返回成品路径。
-func export(_ state: TimelineState, name: String) async -> URL? {
+func export(_ state: TimelineState, name: String, timeout: Int? = nil) async -> URL? {
     let output = root.appendingPathComponent(name)
     let plan: VideoEditExportGraph.Plan
     do {
@@ -90,7 +99,7 @@ func export(_ state: TimelineState, name: String) async -> URL? {
         return nil
     }
     // 形状的 PNG、调色的 .cube 在参数里都是相对路径：和生产导出一样，在工作目录里跑。
-    let (code, out) = run(ffmpegPath, plan.arguments, in: plan.workspace)
+    let (code, out) = run(ffmpegPath, plan.arguments, in: plan.workspace, timeout: timeout)
     guard code == 0 else {
         try? FileManager.default.removeItem(at: plan.workspace)
         check(false, "\(name) 的 ffmpeg 执行失败：\(out.suffix(800))")
@@ -179,6 +188,10 @@ func mediaDuration(_ url: URL) -> Double? {
     return h * 3600 + m * 60 + sec
 }
 
+func makeChecker(seconds: Int) -> URL? {
+    makeVideo("checker-\(seconds).mp4", graph: "nullsrc=s=320x180:r=10:d=\(seconds),geq=lum='if(mod(floor(X/4)+floor(Y/4),2),235,16)':cb=128:cr=128")
+}
+
 func main() async {
     guard FileManager.default.isExecutableFile(atPath: ffmpegPath) else {
         print("找不到 ffmpeg：\(ffmpegPath)（跑 scripts/vendor-ffmpeg.sh，或设 SRTFLOW_FFMPEG）")
@@ -186,7 +199,7 @@ func main() async {
     }
     runPureChecks()
     guard let redBlue = makeVideo("redblue.mp4", graph: "color=c=0xE01010:s=160x180:r=10:d=4[l];color=c=0x1010E0:s=160x180:r=10:d=4[r];[l][r]hstack"),
-          let checker = makeVideo("checker.mp4", graph: "nullsrc=s=320x180:r=10:d=4,geq=lum='if(mod(floor(X/4)+floor(Y/4),2),235,16)':cb=128:cr=128")
+          let checker = makeChecker(seconds: 4)
     else { finish(1) }
     await runExportChecks(redBlue: redBlue, checker: checker)
     if failures > 0 {

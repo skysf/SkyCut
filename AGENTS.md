@@ -258,7 +258,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 - `scripts/check-ci-build-cache.sh` — CI 的 `.build` 缓存：改了照样重编、放回缓存重编 0 样。
 - `scripts/check-clip-animation.sh` — 入场 / 出场动画：预览取帧 vs 真导出抽帧。
 - `scripts/check-cloud-media.sh` — 云端媒体共用的每日账与阶段。
-- `scripts/check-cover-export.sh` — 盖一块（模糊 / 马赛克）在成片里真的盖了。
+- `scripts/check-cover-export.sh` — Blur and mosaic in exports, including 20 stacked blurs.
 - `scripts/check-dmg.sh` — DMG 的真实组装、挂载和 Retina 背景。
 - `scripts/check-e2e.sh` — Scratch-only SkyCut and real MCP helper, with job deadlines, synthetic editing, and independent delivered AAC checks.
 - `scripts/check-e2e-gui.sh` — Isolated editor windows for export folders, Versions, and motion, with control and render diagnostics.

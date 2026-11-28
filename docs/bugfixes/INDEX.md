@@ -279,6 +279,7 @@
 - [2026-11-19 A clip only the shallow start of a duck's ramp reaches stacks another dip on every call](2026-11-19-speech-duck-stacks-on-shallow-ramp.md) — A measure-then-set rule must read every case the drawing reaches: a filter on the reader (only points half way down) left a whole case reading 0.
 - [2026-09-26 分割丢了隐藏和音频库的键](2026-09-26-split-drops-hidden-and-library-key.md) — 从旧段构造新段别手写逐字段：加字段时每一处都要过一遍。
 - [2026-09-28 删掉分割出来的一块，整条素材连声音全没了](2026-09-28-split-links-every-piece-together.md) — 从旧段构造新段时身份类字段（id、组号）不能照抄：分割走 `LinkRegrouping.split`。
+- [2026-11-29 Stacked blur covers stall export before the first frame](2026-11-29-stacked-covers-stall-export.md) — Declare each cover's crop branch before its split so frame requests meet there.
 - [2026-09-26 字幕叠在一起时点英文落到中文上](2026-09-26-stacked-subtitle-frame-lands-on-translation.md) — `PreferenceKey.reduce` 不许写成 `value = nextValue()`。
 - [2026-08-06 包内授权声明过期](2026-08-06-stale-bundled-license-notice.md) — 生成器与忽略产物。
 - [2026-10-14 App 升级后会话里的小程序还是旧的](2026-10-14-stale-helper-tool-list.md) — 一份接口编在两个活得不一样长的进程里，就在通道上比版本（清单指纹）。

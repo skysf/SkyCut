@@ -57,8 +57,10 @@ enum VideoEditCoverExport {
         let original = nextLabel("v"), copy = nextLabel("v"), region = nextLabel("v"), output = nextLabel("v")
         let window = OverlayExportFile.enableWindow(max(0, cover.timelineStart), min(total, cover.timelineEnd), grid: grid)
         return ([
-            "[\(input)]split[\(original)][\(copy)]",
+            // FFmpeg schedules equally ready filters in declaration order. Let both branches request the split
+            // before it pulls upstream, or each stacked cover can double the work of waiting for a frame.
             "[\(copy)]crop=\(w):\(h):\(x):\(y),\(effect)[\(region)]",
+            "[\(input)]split[\(original)][\(copy)]",
             // format=auto：两路同一种像素格式就原样出，不悄悄换成 yuv420（调色之后是 gbrp）。
             "[\(original)][\(region)]overlay=x=\(x):y=\(y):format=auto:eof_action=pass:enable='\(window)'[\(output)]"
         ], output)
