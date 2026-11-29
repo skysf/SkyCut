@@ -5,6 +5,7 @@ struct AIClientTile: View {
     let client: AIConnectClient
     let status: AIClientSetup.Status
     let setup: AIClientSetup
+    let isBusy: Bool
     let manualSetup: () -> Void
 
     private static let logos: [String: NSImage] = {
@@ -34,7 +35,7 @@ struct AIClientTile: View {
                 Text(LocalizedStringKey(statusTitle)).font(.caption)
                     .foregroundStyle(tint).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 2)
-                action.controlSize(.small).disabled(setup.busy != nil)
+                action.controlSize(.small).disabled(isBusy)
             }
             .frame(minHeight: 24)
         }

@@ -15,7 +15,8 @@ enum AIClientConfigFiles {
     static let serverName = "skycut"
 
     struct FormatError: Error {
-        let message: String
+        let configurationMessage: String
+        init(message: String) { configurationMessage = message }
     }
 
     // MARK: JSON（Claude 桌面版、Claude Code 的 ~/.claude.json 都是 mcpServers 这一套）
@@ -34,12 +35,7 @@ enum AIClientConfigFiles {
         var servers = try jsonServers(in: root)
         var entry: [String: Any] = [:]
         if let value = servers[serverName] {
-            guard let old = value as? [String: Any],
-                  ["url", "serverUrl", "httpUrl"].allSatisfy({ old[$0] == nil }),
-                  ["type", "transport"].allSatisfy({ old[$0] == nil || old[$0] as? String == "stdio" }) else {
-                throw FormatError(message: "Another kind of server already uses the name skycut. Rename it in the client first.")
-            }
-            entry = old
+            entry = try localEntry(value)
         }
         entry["command"] = command
         entry["args"] = [String]()
@@ -64,6 +60,19 @@ enum AIClientConfigFiles {
             throw FormatError(message: "The mcpServers setting must be a JSON object. The original configuration was preserved.")
         }
         return servers
+    }
+
+    private static func localEntry(_ value: Any) throws -> [String: Any] {
+        let collision = FormatError(message: "Another kind of server already uses the name skycut. Rename it in the client first.")
+        guard var entry = value as? [String: Any] else { throw collision }
+        for key in ["url", "serverUrl", "httpUrl", "type", "transport"] {
+            guard let option = entry[key] else { continue }
+            let text = (option as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if option is NSNull || text == "" { entry.removeValue(forKey: key) }
+            else if (key == "type" || key == "transport") && text == "stdio" { entry[key] = "stdio" }
+            else { throw collision }
+        }
+        return entry
     }
 
     // MARK: Claude Code 的权限（~/.claude/settings.json）

@@ -3,6 +3,7 @@ import SwiftUI
 // Two equal columns keep every edition's own status and action in view.
 struct AIConnectSection: View {
     @ObservedObject private var setup = AIClientSetup.shared
+    @Environment(\.displayScale) private var displayScale
     @State private var sheet: AIClientSetupSheet.Destination?
 
     var body: some View {
@@ -17,7 +18,12 @@ struct AIConnectSection: View {
                     ForEach(Array(AIConnectClient.allCases.enumerated()), id: \.element) { index, client in
                         tile(client)
                             .overlay(alignment: .top) { if index >= 2 { Divider() } }
-                            .overlay(alignment: .leading) { if index % 2 == 1 { Divider() } }
+                            .overlay(alignment: .leading) {
+                                if index % 2 == 1 {
+                                    Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1 / displayScale)
+                                        .allowsHitTesting(false).accessibilityHidden(true)
+                                }
+                            }
                     }
                 }
                 Button {
@@ -49,7 +55,7 @@ struct AIConnectSection: View {
 
     private func tile(_ client: AIConnectClient) -> some View {
         AIClientTile(client: client, status: setup.statuses[client] ?? .notInstalled,
-                     setup: setup, manualSetup: { show(.manual(client)) })
+                     setup: setup, isBusy: setup.busy != nil, manualSetup: { show(.manual(client)) })
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 

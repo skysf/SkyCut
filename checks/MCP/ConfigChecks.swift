@@ -47,6 +47,9 @@ private func jsonConfigChecks() {
     checkEqual(AIClientConfigFiles.jsonCommand(in: changed), "/new", "reconnecting enables the new path")
     checkEqual(entry?["env"] as? [String: String], ["TEST":"keep"], "reconnecting preserves custom server options")
     checkEqual(entry?["timeout"] as? Int, 45, "client-specific options survive")
+    let blankURL = Data(#"{"mcpServers":{"skycut":{"command":"/old","type":"STDIO","serverUrl":null,"url":" "}}}"#.utf8)
+    checkEqual(AIClientConfigFiles.jsonCommand(in: try? AIClientConfigFiles.jsonAdding(command: "/new", to: blankURL)),
+               "/new", "null optional fields and case-insensitive stdio reconnect as local")
     checkThrows("a remote server with a colliding name is preserved") {
         _ = try AIClientConfigFiles.jsonAdding(command: "/new", to: Data(#"{"mcpServers":{"skycut":{"url":"https://example.test"}}}"#.utf8))
     }

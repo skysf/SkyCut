@@ -67,8 +67,9 @@ struct AIClientLocations {
         case .antigravity:
             let current = home + "/.gemini/config/mcp_config.json"
             let classic = home + "/.gemini/antigravity/mcp_config.json"
-            if entryExists(current) || hasModernAntigravity || !entryExists(classic) { return current }
-            return classic
+            if entryExists(current) || hasModernAntigravity { return current }
+            if entryExists(classic) || exists(".gemini/antigravity") || hasClassicAntigravity { return classic }
+            return current
         case .workBuddyChina, .workBuddyInternational:
             let directory = home + (client == .workBuddyChina ? "/.workbuddy" : "/.workbuddy-ai")
             let hidden = directory + "/.mcp.json"
@@ -97,8 +98,15 @@ struct AIClientLocations {
 
     private var hasModernAntigravity: Bool {
         if exists(".gemini/config/mcp_config.json") || exists(".gemini/antigravity-cli") || executable("agy") != nil { return true }
+        if applications.contains(where: { fm.isExecutableFile(atPath: $0 + "/Antigravity.app/Contents/Helpers/agy") }) { return true }
         guard let gemini = registeredApp("com.google.GeminiMacOS") else { return false }
         return fm.isExecutableFile(atPath: gemini.appendingPathComponent("Contents/Helpers/agy").path)
+    }
+
+    private var hasClassicAntigravity: Bool {
+        app(["Antigravity IDE"]) || applications.contains {
+            fm.fileExists(atPath: $0 + "/Antigravity.app/Contents/Resources/app/product.json")
+        }
     }
 
     private func entryExists(_ path: String) -> Bool {

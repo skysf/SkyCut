@@ -170,7 +170,7 @@ final class AIClientSetup: ObservableObject {
                 )
             }
         } catch let error as AIClientConfigFiles.FormatError {
-            message = String(format: L10n("Could not update %@: %@"), L10n(client.title), L10n(error.message))
+            message = String(format: L10n("Could not update %@: %@"), L10n(client.title), L10n(error.configurationMessage))
         } catch {
             message = String(format: L10n("Could not update %@: %@"), L10n(client.title), error.localizedDescription)
         }

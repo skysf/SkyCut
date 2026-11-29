@@ -37,7 +37,7 @@ enum AIClientConfigWrite {
                     try next.write(to: url, options: .atomic)
                 } catch {
                     if createdBackup, let original, fm.contents(atPath: backup) == original {
-                        try fm.removeItem(atPath: backup)
+                        try? fm.removeItem(atPath: backup)
                     }
                     throw error
                 }
