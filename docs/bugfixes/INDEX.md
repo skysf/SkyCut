@@ -61,6 +61,7 @@
 - [2026-11-20 The docs-only check turned main red after a docs-only merge](2026-11-20-ci-docs-only-check-red-on-main.md) — A check of code that reads CI variables must set every one in every case; when the code learns a new variable, update every helper that calls it.
 - [2026-08-08 CI 首跑与吞错](2026-08-08-ci-first-run-sdk-and-swallowed-errors.md) — SDK 与构建日志不许被吞。
 - [2026-10-27 连接 AI 客户端时留的配置备份谁都能读](2026-10-27-client-config-backup-world-readable.md) — 「另写一份」不等于「拷一份」：备份的权限从原文件来。
+- [2026-11-29 Connect AI could discard a malformed server list or replace a configuration symlink](2026-11-29-client-config-shape-and-links.md) — Check the server table and the link target before replacing the configuration.
 - [2026-08-16 竖图缩略图的隐形命中区盖死标尺](2026-08-16-clipped-thumbnail-hit-area-covers-ruler.md) — `.clipped()` 只裁绘制不裁命中；块内装饰必须不吃事件。
 - [2026-11-27 A Close It strip popped up next to every macOS file window after 5 s](2026-11-27-close-it-strip-popped-up-next-to-every-file-window.md) — A timer can't tell a stuck window from a person thinking: offer the way out when the person asks again, never by itself, and say what it is about.
 - [2026-11-19 Closing a project counted a write of an older snapshot as "saved", and a late save window wrote the wrong project](2026-11-19-close-trusts-a-stale-save.md) — Decide "ready" from the state when you answer: after every wait, check it is the same document with nothing left to write, then act without another await.

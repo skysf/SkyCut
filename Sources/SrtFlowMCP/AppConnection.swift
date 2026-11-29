@@ -65,7 +65,8 @@ struct AppConnection {
     func call(tool: String, arguments: JSONValue, client: String?) -> JSONValue {
         // 上一个调用等到 App 卡死了：还卡着就别发、别再干等，当场说。
         if let refusal = waiter.refusalIfStillFrozen() { return MCPBridge.textResult(refusal, isError: true) }
-        let request = sessionProject.stamp(MCPBridge.Request(tool: tool, arguments: arguments, client: client))
+        let request = sessionProject.stamp(MCPBridge.Request(tool: tool, arguments: arguments,
+                                                            client: MCPLocalClient.doubaoParentName ?? client))
         do {
             let payload = try JSONEncoder().encode(request)
             let (fd, launched) = try connectOrLaunch()

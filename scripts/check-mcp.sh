@@ -526,6 +526,7 @@ xcrun swiftc \
   Sources/SrtFlow/SubtitleFont.swift \
   Sources/SrtFlow/FontFamilyNames.swift \
   Sources/SrtFlow/AIClientConfigFiles.swift \
+  Sources/SrtFlow/AIConnectClient.swift \
   Sources/SrtFlow/AIClientConfigWrite.swift \
   Sources/SrtFlow/AIReadGrants.swift \
   Sources/SrtFlow/AIConfirmations.swift \

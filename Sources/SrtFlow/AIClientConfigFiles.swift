@@ -15,7 +15,8 @@ enum AIClientConfigFiles {
     static let serverName = "skycut"
 
     struct FormatError: Error {
-        let message: String
+        let configurationMessage: String
+        init(message: String) { configurationMessage = message }
     }
 
     // MARK: JSON（Claude 桌面版、Claude Code 的 ~/.claude.json 都是 mcpServers 这一套）
@@ -24,25 +25,54 @@ enum AIClientConfigFiles {
         guard let data, !data.isEmpty,
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let servers = root["mcpServers"] as? [String: Any],
-              let entry = servers[serverName] as? [String: Any] else { return nil }
+              let entry = servers[serverName] as? [String: Any],
+              entry["disabled"] as? Bool != true, entry["enabled"] as? Bool != false else { return nil }
         return entry["command"] as? String
     }
 
     static func jsonAdding(command: String, to data: Data?) throws -> Data {
         var root = try jsonRoot(data)
-        var servers = root["mcpServers"] as? [String: Any] ?? [:]
-        servers[serverName] = ["command": command, "args": [String]()]
+        var servers = try jsonServers(in: root)
+        var entry: [String: Any] = [:]
+        if let value = servers[serverName] {
+            entry = try localEntry(value)
+        }
+        entry["command"] = command
+        entry["args"] = [String]()
+        if entry["disabled"] as? Bool == true { entry["disabled"] = false }
+        if entry["enabled"] as? Bool == false { entry["enabled"] = true }
+        servers[serverName] = entry
         root["mcpServers"] = servers
         return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     }
 
     static func jsonRemoving(from data: Data?) throws -> Data {
         var root = try jsonRoot(data)
-        if var servers = root["mcpServers"] as? [String: Any] {
-            servers.removeValue(forKey: serverName)
-            root["mcpServers"] = servers
-        }
+        var servers = try jsonServers(in: root)
+        guard servers.removeValue(forKey: serverName) != nil else { return data ?? Data() }
+        root["mcpServers"] = servers
         return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+    }
+
+    private static func jsonServers(in root: [String: Any]) throws -> [String: Any] {
+        guard let value = root["mcpServers"] else { return [:] }
+        guard let servers = value as? [String: Any] else {
+            throw FormatError(message: "The mcpServers setting must be a JSON object. The original configuration was preserved.")
+        }
+        return servers
+    }
+
+    private static func localEntry(_ value: Any) throws -> [String: Any] {
+        let collision = FormatError(message: "Another kind of server already uses the name skycut. Rename it in the client first.")
+        guard var entry = value as? [String: Any] else { throw collision }
+        for key in ["url", "serverUrl", "httpUrl", "type", "transport"] {
+            guard let option = entry[key] else { continue }
+            let text = (option as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if option is NSNull || text == "" { entry.removeValue(forKey: key) }
+            else if (key == "type" || key == "transport") && text == "stdio" { entry[key] = "stdio" }
+            else { throw collision }
+        }
+        return entry
     }
 
     // MARK: Claude Code 的权限（~/.claude/settings.json）

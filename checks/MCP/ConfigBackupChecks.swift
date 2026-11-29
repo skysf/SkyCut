@@ -44,6 +44,24 @@ func runConfigBackupChecks() {
     try? AIClientConfigWrite.rewrite(link) { _ in Data("b = 2\n".utf8) }
     checkEqual(mode(link + AIClientConfigWrite.backupSuffix), 0o600, "a linked config's backup takes the target's permissions")
     checkEqual(text(link + AIClientConfigWrite.backupSuffix), "a = 1\n", "a linked config's backup holds the target's text")
+    checkEqual(try? fm.destinationOfSymbolicLink(atPath: link), target, "Connect preserves the user's config symlink")
+    checkEqual(text(target), "b = 2\n", "the client and its linked dotfile still see the same change")
+    let dangling = folder.appendingPathComponent("dangling.json").path
+    let absentTarget = folder.appendingPathComponent("absent.json").path
+    try? fm.createSymbolicLink(atPath: dangling, withDestinationPath: absentTarget)
+    checkThrows("a dangling config is refused") { try AIClientConfigWrite.rewrite(dangling) { _ in Data("{}".utf8) } }
+    checkEqual(try? fm.destinationOfSymbolicLink(atPath: dangling), absentTarget, "a broken symlink is not replaced")
+    if getuid() != 0 {
+        try? fm.setAttributes([.posixPermissions: 0], ofItemAtPath: target)
+        checkThrows("an unreadable existing config is not a fresh configuration") {
+            try AIClientConfigWrite.rewrite(target) { _ in Data("{}".utf8) }
+        }
+        try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target)
+        checkEqual(text(target), "b = 2\n", "an unreadable configuration survives")
+    }
+    try? AIClientConfigWrite.rewrite(absentTarget) { try AIClientConfigFiles.jsonRemoving(from: $0) }
+    check(!fm.fileExists(atPath: absentTarget) && !fm.fileExists(atPath: absentTarget + AIClientConfigWrite.backupSuffix),
+          "disconnecting an absent server creates no file or backup")
 
     // 没有原文件：不建备份，直接建配置。
     let fresh = folder.appendingPathComponent("new/claude_desktop_config.json").path
