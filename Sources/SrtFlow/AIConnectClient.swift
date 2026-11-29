@@ -68,7 +68,7 @@ struct AIClientLocations {
             let current = home + "/.gemini/config/mcp_config.json"
             let classic = home + "/.gemini/antigravity/mcp_config.json"
             if entryExists(current) || hasModernAntigravity { return current }
-            if entryExists(classic) || exists(".gemini/antigravity") || hasClassicAntigravity { return classic }
+            if exists(".gemini/antigravity") || hasClassicAntigravity { return classic }
             return current
         case .workBuddyChina, .workBuddyInternational:
             let directory = home + (client == .workBuddyChina ? "/.workbuddy" : "/.workbuddy-ai")

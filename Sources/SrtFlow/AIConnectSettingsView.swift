@@ -18,13 +18,11 @@ struct AIConnectSection: View {
                     ForEach(Array(AIConnectClient.allCases.enumerated()), id: \.element) { index, client in
                         tile(client)
                             .overlay(alignment: .top) { if index >= 2 { Divider() } }
-                            .overlay(alignment: .leading) {
-                                if index % 2 == 1 {
-                                    Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1 / displayScale)
-                                        .allowsHitTesting(false).accessibilityHidden(true)
-                                }
-                            }
                     }
+                }
+                .overlay {
+                    Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1 / max(displayScale, 1))
+                        .allowsHitTesting(false).accessibilityHidden(true)
                 }
                 Button {
                     show(.other)
@@ -56,7 +54,7 @@ struct AIConnectSection: View {
     private func tile(_ client: AIConnectClient) -> some View {
         AIClientTile(client: client, status: setup.statuses[client] ?? .notInstalled,
                      setup: setup, isBusy: setup.busy != nil, manualSetup: { show(.manual(client)) })
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private func show(_ destination: AIClientSetupSheet.Destination) {
