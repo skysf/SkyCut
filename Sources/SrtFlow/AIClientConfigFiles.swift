@@ -24,13 +24,14 @@ enum AIClientConfigFiles {
         guard let data, !data.isEmpty,
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let servers = root["mcpServers"] as? [String: Any],
-              let entry = servers[serverName] as? [String: Any] else { return nil }
+              let entry = servers[serverName] as? [String: Any],
+              entry["disabled"] as? Bool != true, entry["enabled"] as? Bool != false else { return nil }
         return entry["command"] as? String
     }
 
     static func jsonAdding(command: String, to data: Data?) throws -> Data {
         var root = try jsonRoot(data)
-        var servers = root["mcpServers"] as? [String: Any] ?? [:]
+        var servers = try jsonServers(in: root)
         servers[serverName] = ["command": command, "args": [String]()]
         root["mcpServers"] = servers
         return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
@@ -38,11 +39,18 @@ enum AIClientConfigFiles {
 
     static func jsonRemoving(from data: Data?) throws -> Data {
         var root = try jsonRoot(data)
-        if var servers = root["mcpServers"] as? [String: Any] {
-            servers.removeValue(forKey: serverName)
-            root["mcpServers"] = servers
-        }
+        var servers = try jsonServers(in: root)
+        guard servers.removeValue(forKey: serverName) != nil, root["mcpServers"] != nil else { return data ?? Data() }
+        root["mcpServers"] = servers
         return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+    }
+
+    private static func jsonServers(in root: [String: Any]) throws -> [String: Any] {
+        guard let value = root["mcpServers"] else { return [:] }
+        guard let servers = value as? [String: Any] else {
+            throw FormatError(message: "The mcpServers setting must be a JSON object. The original configuration was preserved.")
+        }
+        return servers
     }
 
     // MARK: Claude Code 的权限（~/.claude/settings.json）

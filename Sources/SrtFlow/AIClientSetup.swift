@@ -2,39 +2,12 @@ import AppKit
 import Foundation
 import SrtFlowMCPKit
 
-// MARK: - 「连接 AI」：把 SrtFlow 写进 Claude / Codex 的配置
-//
-// 管什么：三个客户端各自的配置在哪、现在连没连、点「连接」「断开」时怎么改、
-// 「复制一段话」里写什么。产品口径见 docs/plans/2026-09-27-mcp.md 第 2、5 条。
-// 不管什么：配置文件里那一项怎么增删（AIClientConfigFiles，纯值）、界面（AIConnectSettingsView）。
-//
-// 三家三种办法，各有理由：
-// - **Claude 桌面版**：官方就是让用户改 claude_desktop_config.json，直接改（先备份一份）。
-// - **Claude Code**：配置在 ~/.claude.json，正在跑的 Claude Code 会随时整份重写它，直接改会被冲掉。
-//   所以走它自己的命令行 `claude mcp add`；找不到命令行就让用户「复制一段话」贴给它自己装。
-// - **Codex**：~/.codex/config.toml，桌面版和命令行共用一份，很少被程序重写，直接改（先备份）。
-//
-// 连上的同时放行 SrtFlow 的工具（方案第 35 条：少问，只有删文件由 SrtFlow 自己在对话里问）：Claude Code 往
-// ~/.claude/settings.json 的 permissions.allow 里加 `mcp__skycut`（先备份），Codex 在那张表里写不问就放行。
-// Claude 桌面版的「总是允许」只能在它自己的界面里点，连上之后的提示里告诉用户在哪点。
-
+// Manages client configuration, per-edition setup progress and copies of the local MCP setup.
 @MainActor
 final class AIClientSetup: ObservableObject {
     static let shared = AIClientSetup()
 
-    enum Client: String, CaseIterable, Identifiable {
-        case claudeDesktop, claudeCode, codex
-
-        var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .claudeDesktop: return "Claude Desktop"
-            case .claudeCode: return "Claude Code"
-            case .codex: return "Codex"
-            }
-        }
-    }
+    typealias Client = AIConnectClient
 
     enum Status: Equatable {
         case notInstalled
@@ -44,15 +17,29 @@ final class AIClientSetup: ObservableObject {
         case connectedAsking
         /// 连着的是另一份 SrtFlow（App 挪过位置、或者装过测试版）。
         case connectedElsewhere
+        case manualSetup, awaitingVerification, verifiedThisSession
     }
 
     @Published private(set) var statuses: [Client: Status] = [:]
     @Published private(set) var busy: Client?
     @Published var message: String?
 
-    private let home = MCPBridge.realHomeDirectory()
+    private let locations: AIClientLocations
+    private var copiedManualClients: Set<Client> = []
+    private var verifiedManualClients: Set<Client> = []
 
-    private init() {}
+    private init() {
+        let home = MCPBridge.realHomeDirectory()
+        #if DEBUG
+        // A staged smoke app can exercise real writes against the E2E launcher's private home.
+        if Bundle.main.bundleIdentifier?.hasSuffix(".skystudiosmoke") == true,
+           let isolatedHome = ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"], !isolatedHome.isEmpty {
+            locations = AIClientLocations(home: isolatedHome)
+            return
+        }
+        #endif
+        locations = AIClientLocations(home: home)
+    }
 
     /// 包里的那个小程序。`swift run` 直接跑的开发版里没有它。
     var helperURL: URL? {
@@ -63,46 +50,40 @@ final class AIClientSetup: ObservableObject {
     // MARK: 现在连没连
 
     func refresh() {
-        for client in Client.allCases { statuses[client] = status(of: client) }
+        let next = Dictionary(uniqueKeysWithValues: Client.allCases.map { ($0, status(of: $0)) })
+        if next != statuses { statuses = next }
     }
 
     private func status(of client: Client) -> Status {
-        guard isInstalled(client) else { return .notInstalled }
+        if verifiedManualClients.contains(client) { return .verifiedThisSession }
+        guard locations.isInstalled(client) else { return .notInstalled }
+        if client.needsManualSetup { return copiedManualClients.contains(client) ? .awaitingVerification : .manualSetup }
         let command: String?
-        switch client {
-        case .claudeDesktop: command = AIClientConfigFiles.jsonCommand(in: FileManager.default.contents(atPath: claudeDesktopConfig))
-        case .claudeCode: command = AIClientConfigFiles.jsonCommand(in: FileManager.default.contents(atPath: home + "/.claude.json"))
-        case .codex: command = (try? String(contentsOfFile: codexConfig, encoding: .utf8)).flatMap(AIClientConfigFiles.tomlCommand(in:))
+        let codexText: String?
+        if client == .codex {
+            codexText = try? String(contentsOfFile: locations.codexConfig, encoding: .utf8)
+            command = codexText.flatMap(AIClientConfigFiles.tomlCommand(in:))
+        } else {
+            codexText = nil
+            command = locations.jsonConfig(client).flatMap { path in
+                AIClientConfigFiles.jsonCommand(in: FileManager.default.contents(atPath: path))
+            }
         }
         guard let command else { return .notConnected }
         guard command == helperURL?.path else { return .connectedElsewhere }
-        switch client {
-        case .claudeDesktop:
-            return .connected
-        case .claudeCode:
-            let settings = FileManager.default.contents(atPath: claudeCodeSettings)
-            return AIClientConfigFiles.jsonAllows(rule: AIClientConfigFiles.claudeCodeAllowRule, in: settings) ? .connected : .connectedAsking
-        case .codex:
-            let text = (try? String(contentsOfFile: codexConfig, encoding: .utf8)) ?? ""
-            return AIClientConfigFiles.tomlApproves(in: text) ? .connected : .connectedAsking
+        if client == .claudeCode {
+            let data = FileManager.default.contents(atPath: locations.claudeCodeSettings)
+            return AIClientConfigFiles.jsonAllows(rule: AIClientConfigFiles.claudeCodeAllowRule, in: data) ? .connected : .connectedAsking
         }
+        if client == .codex { return AIClientConfigFiles.tomlApproves(in: codexText ?? "") ? .connected : .connectedAsking }
+        return .connected
     }
 
-    private func isInstalled(_ client: Client) -> Bool {
-        let fm = FileManager.default
-        switch client {
-        case .claudeDesktop:
-            return fm.fileExists(atPath: "/Applications/Claude.app") || fm.fileExists(atPath: (claudeDesktopConfig as NSString).deletingLastPathComponent)
-        case .claudeCode:
-            return fm.fileExists(atPath: home + "/.claude.json") || claudeCLI != nil
-        case .codex:
-            return fm.fileExists(atPath: "/Applications/Codex.app") || fm.fileExists(atPath: home + "/.codex")
-        }
+    func verifiedRead(from clientName: String?) {
+        guard let client = Client.manualClient(named: clientName),
+              verifiedManualClients.insert(client).inserted else { return }
+        statuses[client] = .verifiedThisSession
     }
-
-    private var claudeDesktopConfig: String { home + "/Library/Application Support/Claude/claude_desktop_config.json" }
-    private var claudeCodeSettings: String { home + "/.claude/settings.json" }
-    private var codexConfig: String { home + "/.codex/config.toml" }
 
     // MARK: 连接 / 断开
 
@@ -126,6 +107,7 @@ final class AIClientSetup: ObservableObject {
     }
 
     private func change(_ client: Client, connecting: Bool, helper: String) async {
+        guard busy == nil, !client.needsManualSetup else { return }
         busy = client
         defer {
             busy = nil
@@ -133,20 +115,21 @@ final class AIClientSetup: ObservableObject {
         }
         do {
             switch client {
-            case .claudeDesktop:
-                try rewrite(claudeDesktopConfig) { data in
+            case .claudeDesktop, .antigravity, .workBuddyChina, .workBuddyInternational:
+                guard let path = locations.jsonConfig(client) else { return }
+                try rewrite(path) { data in
                     connecting ? try AIClientConfigFiles.jsonAdding(command: helper, to: data)
                         : try AIClientConfigFiles.jsonRemoving(from: data)
                 }
             case .codex:
-                try rewrite(codexConfig) { data in
+                try rewrite(locations.codexConfig) { data in
                     let text = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
                     let next = connecting ? AIClientConfigFiles.tomlAdding(command: helper, to: text)
                         : AIClientConfigFiles.tomlRemoving(from: text)
                     return Data(next.utf8)
                 }
             case .claudeCode:
-                guard let cli = claudeCLI else {
+                guard let cli = locations.claudeCLI else {
                     message = L10n("Claude Code's command-line tool was not found. Copy the prompt and paste it into Claude Code instead.")
                     return
                 }
@@ -158,18 +141,21 @@ final class AIClientSetup: ObservableObject {
                 }
                 // 只在真要加 / 要删时才动 settings.json（已经是这样就不重写；断开时没有这条就不去碰、更不新建文件）。
                 let rule = AIClientConfigFiles.claudeCodeAllowRule
-                let allows = AIClientConfigFiles.jsonAllows(rule: rule, in: FileManager.default.contents(atPath: claudeCodeSettings))
+                let allows = AIClientConfigFiles.jsonAllows(rule: rule, in: FileManager.default.contents(atPath: locations.claudeCodeSettings))
                 if connecting != allows {
-                    try rewrite(claudeCodeSettings) { data in
+                    try rewrite(locations.claudeCodeSettings) { data in
                         connecting ? try AIClientConfigFiles.jsonAllowing(rule: rule, in: data)
                             : try AIClientConfigFiles.jsonDisallowing(rule: rule, in: data)
                     }
                 }
+            case .doubao, .doubaoWork: return
             }
             if !connecting {
                 message = String(format: L10n("Disconnected. Restart %@ to finish."), L10n(client.title))
             } else if client == .claudeDesktop {
                 message = L10n("Connected. Restart Claude Desktop so it picks up SkyCut. It asks before each SkyCut tool until you choose Always allow, in the prompt or for all of skycut's tools at once in Claude's Connectors settings.")
+            } else if [.antigravity, .workBuddyChina, .workBuddyInternational].contains(client) {
+                message = String(format: L10n("SkyCut was added to %@. Reload its MCP servers or start a new session, then ask it to read the open projects."), L10n(client.title))
             } else {
                 message = String(
                     format: L10n("Connected. Restart %@ so it picks up SkyCut. It will use SkyCut's tools without asking; SkyCut itself asks before moving files to the Trash."),
@@ -191,15 +177,7 @@ final class AIClientSetup: ObservableObject {
     /// 「连接」在这台机器上能不能直接接上：Claude Code 要有它的命令行，另外两家直接改配置文件、总能接。
     /// 接不上的那一行只给「复制一段话」（设置页一行只放一个按钮）。
     func canConnect(_ client: Client) -> Bool {
-        client != .claudeCode || claudeCLI != nil
-    }
-
-    /// Claude Code 的命令行装在哪（官方安装器、npm、Homebrew 几个常见位置）。
-    private var claudeCLI: URL? {
-        [home + "/.local/bin/claude", home + "/.claude/local/claude", "/opt/homebrew/bin/claude",
-         "/usr/local/bin/claude", home + "/.npm-global/bin/claude", home + "/.bun/bin/claude"]
-            .first { FileManager.default.isExecutableFile(atPath: $0) }
-            .map { URL(fileURLWithPath: $0) }
+        !client.needsManualSetup && (client != .claudeCode || locations.claudeCLI != nil)
     }
 
     // MARK: 复制
@@ -212,7 +190,7 @@ final class AIClientSetup: ObservableObject {
             return String(format: L10n("Please connect the SkyCut video editor to Claude Code: run this command in the terminal, add \"mcp__skycut\" to permissions.allow in ~/.claude/settings.json so its tools run without asking, then tell me to start a new session.\n\nclaude mcp add --scope user skycut -- \"%@\""), helper)
         case .codex:
             return String(format: L10n("Please connect the SkyCut video editor to Codex: run this command in the terminal, then under [mcp_servers.skycut] in ~/.codex/config.toml add the lines default_tools_approval_mode = \"approve\" (its tools run without asking) and tool_input_schema_max_bytes = 8192 (the larger tools keep their parameter notes), then tell me to start a new session.\n\ncodex mcp add skycut -- \"%@\""), helper)
-        case .claudeDesktop:
+        default:
             return nil
         }
     }
@@ -224,10 +202,19 @@ final class AIClientSetup: ObservableObject {
         return String(data: data, encoding: .utf8)
     }
 
-    func copy(_ text: String, confirmation: String) {
+    var universalPrompt: String? {
+        guard let command = helperURL?.path else { return nil }
+        return String(format: L10n("Connect this Mac's SkyCut to this AI app as the local stdio MCP server skycut, using the executable at “%@” with no arguments. Preserve my other settings, tell me where to click if needed, then call get_status and tell me which projects are open."), command)
+    }
+
+    func copy(_ text: String, confirmation: String, for client: Client? = nil) {
         if let refusal = installerDiskRefusal { message = refusal; return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        guard NSPasteboard.general.setString(text, forType: .string) else {
+            message = L10n("Could not copy to the clipboard.")
+            return
+        }
+        if let client, client.needsManualSetup { copiedManualClients.insert(client); refresh() }
         message = confirmation
     }
 }

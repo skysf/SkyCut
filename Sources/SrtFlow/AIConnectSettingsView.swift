@@ -1,110 +1,63 @@
 import SwiftUI
 
-// MARK: - 设置里的「AI」一节
-//
-// 管什么：三个客户端各一行（连没连 + 一个按钮：连上了是「断开」，没连上 / 每次都会问是「连接」，「连接」在这台机器上
-// 用不了时换成「复制一段话」—— 2026-09-28 用户：没连上的时候不该显示断开，精简下），外加给别的客户端的配置；
-// 用户同意过、AI 读起来不再问的地方（AIReadGrants），一条一行、可以删。
-// 剪辑风格和本地声音归「剪辑与配音」，云端 Key 与积分归 Sky Studio；均由统一设置窗口摆放。
-// 不管什么：配置文件怎么改（AIClientSetup / AIClientConfigFiles）、什么时候问（AIWorkspace）。
-
+// Two equal columns keep every edition's own status and action in view.
 struct AIConnectSection: View {
     @ObservedObject private var setup = AIClientSetup.shared
+    @State private var sheet: AIClientSetupSheet.Destination?
 
     var body: some View {
         let _ = PerfCounters.body(Self.self)
-        Section("AI") {
-            Text("Let AI apps such as Claude and Codex edit videos in SkyCut. You watch every step in the editor, and Command-Z undoes any of it.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+        Section("AI apps") {
             if setup.helperURL == nil {
                 Text("This copy of SkyCut has no AI helper inside, so AI apps cannot connect to it.")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .font(.caption).foregroundStyle(.orange)
             } else {
-                ForEach(AIClientSetup.Client.allCases) { client in
-                    AIClientRow(client: client)
-                }
-                HStack {
-                    Spacer()
-                    Button("Copy Setup for Other Apps") {
-                        if let text = setup.genericConfiguration {
-                            setup.copy(text, confirmation: L10n("Copied the configuration."))
+                VStack(spacing: 0) {
+                    ForEach(stride(from: 0, to: AIConnectClient.allCases.count, by: 2).map { $0 }, id: \.self) { index in
+                        if index > 0 { Divider() }
+                        HStack(spacing: 0) {
+                            tile(AIConnectClient.allCases[index])
+                            Divider()
+                            if index + 1 < AIConnectClient.allCases.count { tile(AIConnectClient.allCases[index + 1]) }
                         }
                     }
-                    .instantHelp("Copy the MCP configuration (JSON) for apps such as Cursor or Cherry Studio")
                 }
+                Button {
+                    show(.other)
+                } label: {
+                    HStack {
+                        Label("Connect other AI apps", systemImage: "plus")
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                    }.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("ai-connect-other")
+                .instantHelp("Copy a chat instruction or the MCP configuration")
                 AIReadGrantsList()
             }
-            if let message = setup.message {
+            if sheet == nil, let message = setup.message {
                 Text(verbatim: message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
         }
         .onAppear { setup.refresh() }
-    }
-}
-
-private struct AIClientRow: View {
-    let client: AIClientSetup.Client
-    @ObservedObject private var setup = AIClientSetup.shared
-
-    var body: some View {
-        let _ = PerfCounters.body(Self.self)
-        let status = setup.statuses[client] ?? .notInstalled
-        LabeledContent {
-            HStack(spacing: 6) {
-                statusLabel(status)
-                action(for: status)
-            }
-            .controlSize(.small)
-            .disabled(setup.busy != nil)
-        } label: {
-            Text(LocalizedStringKey(client.title))
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in setup.refresh() }
+        .sheet(item: $sheet) { destination in
+            AIClientSetupSheet(destination: destination).appLanguage()
         }
     }
 
-    /// 一行只放一个按钮。
-    @ViewBuilder
-    private func action(for status: AIClientSetup.Status) -> some View {
-        switch status {
-        case .notInstalled:
-            EmptyView()
-        case .connected:
-            Button("Disconnect") { Task { await setup.disconnect(client) } }
-                .instantHelp("Remove SkyCut from this app's MCP settings")
-        case .notConnected, .connectedAsking, .connectedElsewhere:
-            if setup.canConnect(client) {
-                Button("Connect") { Task { await setup.connect(client) } }
-                    .instantHelp("Add SkyCut to this app's MCP settings and let it use SkyCut's tools without asking")
-            } else if let prompt = setup.setupPrompt(for: client) {
-                Button("Copy Prompt") {
-                    setup.copy(prompt, confirmation: String(format: L10n("Copied. Paste it into %@."), L10n(client.title)))
-                }
-                .instantHelp("Copy a message you can paste into this app so it connects SkyCut itself")
-            }
-        }
+    private func tile(_ client: AIConnectClient) -> some View {
+        AIClientTile(client: client, status: setup.statuses[client] ?? .notInstalled,
+                     setup: setup, manualSetup: { show(.manual(client)) })
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder
-    private func statusLabel(_ status: AIClientSetup.Status) -> some View {
-        switch status {
-        case .connected:
-            Text("Connected").foregroundStyle(.green)
-        case .connectedAsking:
-            Text("Connected · asks each time").foregroundStyle(.orange)
-        case .connectedElsewhere:
-            Text("Connected to another copy").foregroundStyle(.orange)
-        case .notConnected:
-            Text("Not connected").foregroundStyle(.secondary)
-        case .notInstalled:
-            Text("Not installed").foregroundStyle(.tertiary)
-        }
+    private func show(_ destination: AIClientSetupSheet.Destination) {
+        setup.message = nil
+        sheet = destination
     }
 }
 

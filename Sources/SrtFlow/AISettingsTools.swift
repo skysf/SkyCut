@@ -141,6 +141,9 @@ enum AISettingsTools {
         case .connected?: return "connected"
         case .connectedAsking?: return "connected_needs_approval"
         case .connectedElsewhere?: return "connected_to_another_copy"
+        case .manualSetup?: return "manual_setup"
+        case .awaitingVerification?: return "awaiting_verification"
+        case .verifiedThisSession?: return "verified_this_session"
         case nil: return "unknown"
         }
     }

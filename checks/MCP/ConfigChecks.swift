@@ -7,6 +7,7 @@ import SrtFlowMCPKit
 
 func runConfigChecks() {
     jsonConfigChecks()
+    pairedClientChecks()
     tomlConfigChecks()
     permissionConfigChecks()
     textChecks()
@@ -29,6 +30,15 @@ private func jsonConfigChecks() {
     checkEqual(AIClientConfigFiles.jsonCommand(in: try? AIClientConfigFiles.jsonAdding(command: "/x", to: nil)), "/x",
                "a missing file becomes a fresh configuration")
     checkThrows("a broken JSON file is left alone") { _ = try AIClientConfigFiles.jsonAdding(command: "/x", to: Data("{oops".utf8)) }
+    let malformedServers = Data(#"{"mcpServers":["keep this"],"theme":"dark"}"#.utf8)
+    checkThrows("an existing non-object server list must survive Connect") {
+        _ = try AIClientConfigFiles.jsonAdding(command: "/x", to: malformedServers)
+    }
+    checkThrows("an existing non-object server list must survive Disconnect") {
+        _ = try AIClientConfigFiles.jsonRemoving(from: malformedServers)
+    }
+    let disabled = Data(#"{"mcpServers":{"skycut":{"command":"/x","disabled":true}}}"#.utf8)
+    check(AIClientConfigFiles.jsonCommand(in: disabled) == nil, "a disabled local server is not connected")
 }
 
 private func tomlConfigChecks() {

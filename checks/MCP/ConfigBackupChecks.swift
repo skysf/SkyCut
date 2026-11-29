@@ -44,6 +44,8 @@ func runConfigBackupChecks() {
     try? AIClientConfigWrite.rewrite(link) { _ in Data("b = 2\n".utf8) }
     checkEqual(mode(link + AIClientConfigWrite.backupSuffix), 0o600, "a linked config's backup takes the target's permissions")
     checkEqual(text(link + AIClientConfigWrite.backupSuffix), "a = 1\n", "a linked config's backup holds the target's text")
+    checkEqual(try? fm.destinationOfSymbolicLink(atPath: link), target, "Connect preserves the user's config symlink")
+    checkEqual(text(target), "b = 2\n", "the client and its linked dotfile still see the same change")
 
     // 没有原文件：不建备份，直接建配置。
     let fresh = folder.appendingPathComponent("new/claude_desktop_config.json").path

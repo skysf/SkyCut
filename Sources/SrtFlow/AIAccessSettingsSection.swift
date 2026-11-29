@@ -8,28 +8,43 @@ struct AIAccessSettingsSection: View {
     @ObservedObject private var standing = SkyStudioVoiceStanding.shared
     @State private var explainingFullAccess = false
 
+    @State private var showingModes = false
+
+    private var modeHelp: String {
+        var parts = [
+            L10n("Ask for approval pauses before exceeding defaults. Full access proceeds and reports what it did."),
+            L10n("Both modes start with low-cost drafts and respect daily budgets. AI needs your explicit approval to change modes.")
+        ]
+        if access.mode == .full, case .notRecorded = standing.status {
+            parts.append(L10n("Your voice consent is not recorded on Sky Studio yet, so AI asks once before the first voice recording, voice design or MiniMax version."))
+        }
+        return parts.joined(separator: "\n\n")
+    }
+
     var body: some View {
         let _ = PerfCounters.body(Self.self)
-        Section("AI permissions") {
-            Picker("Permission mode", selection: Binding(get: { access.mode }, set: choose)) {
-                ForEach(AIAccessMode.allCases, id: \.rawValue) { mode in
-                    Text(LocalizedStringKey(mode.title)).tag(mode)
+        Section {
+            HStack(spacing: 6) {
+                Text("Permission mode")
+                Button { showingModes.toggle() } label: {
+                    Image(systemName: "info.circle")
                 }
-            }
-            .accessibilityIdentifier("ai-access-mode")
-            Text("Start with low-cost drafts in both modes. Ask for approval pauses before exceeding defaults. Full access proceeds and reports what it did. Daily budgets remain hard limits.")
-                .font(.caption)
+                .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("AI can change this mode only after asking you and receiving your explicit approval, including when Full access is enabled.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if access.mode == .full, case .notRecorded = standing.status {
-                Text("Your voice consent is not recorded on Sky Studio yet, so AI asks once before the first voice recording, voice design or MiniMax version.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(Text("About permission modes"))
+                .accessibilityIdentifier("ai-access-help")
+                .instantHelp(verbatim: modeHelp)
+                .popover(isPresented: $showingModes) {
+                    Text(verbatim: modeHelp).font(.callout).padding(14).frame(width: 300).appLanguage()
+                }
+                Spacer()
+                Picker("Permission mode", selection: Binding(get: { access.mode }, set: choose)) {
+                    ForEach(AIAccessMode.allCases, id: \.rawValue) { mode in
+                        Text(LocalizedStringKey(mode.title)).tag(mode)
+                    }
+                }
+                .labelsHidden()
+                .accessibilityIdentifier("ai-access-mode")
             }
         }
         .sheet(isPresented: $explainingFullAccess) {

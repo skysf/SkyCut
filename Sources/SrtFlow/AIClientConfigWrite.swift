@@ -12,15 +12,32 @@ enum AIClientConfigWrite {
     static let backupSuffix = ".skycut-backup"
 
     static func rewrite(_ path: String, _ transform: (Data?) throws -> Data) throws {
-        let fm = FileManager.default
-        let original = fm.contents(atPath: path)
-        let next = try transform(original)
-        let backup = path + backupSuffix
-        if let original, !fm.fileExists(atPath: backup) {
-            try writeBackup(original, to: backup, mode: permissions(of: path))
+        let target = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        var coordinationError: NSError?
+        var result: Result<Void, Error>?
+        NSFileCoordinator().coordinate(writingItemAt: target, options: .forMerging, error: &coordinationError) { url in
+            result = Result {
+                let fm = FileManager.default
+                let original = try contents(at: url)
+                let next = try transform(original)
+                guard next != original, original != nil || !next.isEmpty else { return }
+                let backup = path + backupSuffix
+                if let original, !fm.fileExists(atPath: backup) {
+                    try writeBackup(original, to: backup, mode: permissions(of: url.path))
+                }
+                try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                guard try contents(at: url) == original else { throw CocoaError(.fileWriteFileExists) }
+                try next.write(to: url, options: .atomic)
+            }
         }
-        try fm.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-        try next.write(to: URL(fileURLWithPath: path), options: .atomic)
+        if let coordinationError { throw coordinationError }
+        guard let result else { throw CocoaError(.fileWriteUnknown) }
+        try result.get()
+    }
+
+    private static func contents(at url: URL) throws -> Data? {
+        do { return try Data(contentsOf: url) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile { return nil }
     }
 
     /// 原文件的权限位（链接按它指着的那个文件算）；读不到按最严的 600。

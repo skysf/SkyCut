@@ -1823,3 +1823,36 @@
 "“%@” is still being saved" = "“%@” todavía se está guardando";
 "The drive has not finished writing it. Cancel leaves everything as it is, and the file is still saved when the drive finishes." = "La unidad aún no ha terminado de escribirlo. Si cancelas, todo queda como está y el archivo se guarda igualmente cuando la unidad termine.";
 "Keep Waiting" = "Seguir esperando";
+
+/* Connect AI clients and setup instructions. */
+"AI apps" = "Aplicaciones de IA";
+"Antigravity" = "Antigravity";
+"WorkBuddy China" = "WorkBuddy China";
+"WorkBuddy International" = "WorkBuddy internacional";
+"Doubao Desktop" = "Doubao de escritorio";
+"Doubao Work" = "Doubao Work";
+"Give editing instructions in your AI app and see the results in SkyCut. Press Command-Z to undo an edit." = "Da instrucciones en tu aplicación de IA y ve los resultados en SkyCut. Pulsa Comando-Z para deshacer una edición.";
+"About permission modes" = "Acerca de los modos de permisos";
+"Ask for approval pauses before exceeding defaults. Full access proceeds and reports what it did." = "Solicitar aprobación: la IA pide permiso antes de superar los valores predeterminados.\nAcceso completo: la IA continúa y luego informa de lo que hizo.";
+"Both modes start with low-cost drafts and respect daily budgets. AI needs your explicit approval to change modes." = "Ambos modos empiezan con borradores de bajo coste y respetan el presupuesto diario. La IA necesita tu aprobación explícita para cambiar de modo.";
+"Connect other AI apps" = "Conectar otras aplicaciones de IA";
+"Copy a chat instruction or the MCP configuration" = "Copia las instrucciones para el chat o la configuración MCP";
+"Manual setup" = "Configuración manual";
+"Awaiting verification" = "Pendiente de verificar";
+"Verified this session" = "Verificado en esta sesión";
+"Set up…" = "Configurar…";
+"Open the local connector instructions for this app" = "Ver cómo configurar el conector local de esta aplicación";
+"Add SkyCut to this app’s MCP settings" = "Añadir SkyCut a la configuración MCP de esta aplicación";
+"Connect %@" = "Conectar %@";
+"In Doubao Desktop, choose Work Mode and Local Computer. Use a custom STDIO connector if prompted." = "En Doubao de escritorio, elige el modo de trabajo y el equipo local. Si se te pide, crea un conector STDIO personalizado.";
+"In Doubao Work, select Local Computer for the task. Use a custom STDIO connector if prompted." = "En Doubao Work, elige el equipo local para la tarea. Si se te pide, crea un conector STDIO personalizado.";
+"Copy to AI chat" = "Copiar para el chat de IA";
+"Paste into the chat and ask the app to connect." = "Pégalo en el chat para que la aplicación se conecte.";
+"Copied. Paste it into your AI chat." = "Copiado. Pégalo en el chat de IA.";
+"Copy a chat instruction with this SkyCut’s helper path" = "Copiar instrucciones con la ruta del auxiliar de esta copia de SkyCut";
+"Copy MCP configuration" = "Copiar configuración MCP";
+"Import this JSON in the app’s MCP settings." = "Importa este JSON en la configuración MCP de la aplicación.";
+"Copy the JSON for a local stdio server" = "Copiar el JSON de un servidor stdio local";
+"SkyCut was added to %@. Reload its MCP servers or start a new session, then ask it to read the open projects." = "Se ha añadido SkyCut a %@. Recarga sus servidores MCP o inicia otra sesión y pídele que lea los proyectos abiertos.";
+"Connect this Mac's SkyCut to this AI app as the local stdio MCP server skycut, using the executable at “%@” with no arguments. Preserve my other settings, tell me where to click if needed, then call get_status and tell me which projects are open." = "Conecta SkyCut de este Mac a esta aplicación de IA como servidor MCP stdio local skycut. Usa el ejecutable «%@» sin argumentos. Conserva mis demás ajustes, dime dónde pulsar si hace falta y luego llama a get_status para decirme qué proyectos están abiertos.";
+"Could not copy to the clipboard." = "No se pudo copiar al portapapeles.";

@@ -2,6 +2,10 @@
 
 SkyCut is licensed under AGPL-3.0 (see LICENSE). It includes or downloads the following work by others.
 
+## AI client icons
+
+The client icons in Connect AI identify Claude (Anthropic), Codex (OpenAI), Antigravity (Google), WorkBuddy (Tencent) and Doubao (ByteDance). The marks belong to their respective owners.
+
 ## FFmpeg
 
 See ffmpeg-LICENSE.md next to this file.

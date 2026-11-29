@@ -1823,3 +1823,36 @@
 "“%@” is still being saved" = "「%@」还在保存中";
 "The drive has not finished writing it. Cancel leaves everything as it is, and the file is still saved when the drive finishes." = "磁盘还没写完。取消的话一切照旧，磁盘写完时文件照样会保存。";
 "Keep Waiting" = "继续等待";
+
+/* Connect AI clients and setup instructions. */
+"AI apps" = "AI 应用";
+"Antigravity" = "Antigravity";
+"WorkBuddy China" = "WorkBuddy 中国版";
+"WorkBuddy International" = "WorkBuddy 国际版";
+"Doubao Desktop" = "豆包电脑版";
+"Doubao Work" = "豆包工作";
+"Give editing instructions in your AI app and see the results in SkyCut. Press Command-Z to undo an edit." = "在 AI 应用里发出剪辑指令，在 SkyCut 里查看结果。按 ⌘Z 可撤销剪辑。";
+"About permission modes" = "查看两种权限模式的区别";
+"Ask for approval pauses before exceeding defaults. Full access proceeds and reports what it did." = "请求批准：超出默认范围时，AI 会先征得你同意。\n全部权限：AI 可以继续执行，事后告诉你做了什么。";
+"Both modes start with low-cost drafts and respect daily budgets. AI needs your explicit approval to change modes." = "两种模式都先用低成本草稿，并遵守每日预算上限。AI 更改权限模式前，始终需要你的明确同意。";
+"Connect other AI apps" = "连接其他 AI 应用";
+"Copy a chat instruction or the MCP configuration" = "复制给 AI 的连接说明或 MCP 配置";
+"Manual setup" = "待设置";
+"Awaiting verification" = "待验证";
+"Verified this session" = "本次已验证";
+"Set up…" = "设置…";
+"Open the local connector instructions for this app" = "查看此应用的本地连接器设置说明";
+"Add SkyCut to this app’s MCP settings" = "将 SkyCut 添加到此应用的 MCP 设置";
+"Connect %@" = "连接%@";
+"In Doubao Desktop, choose Work Mode and Local Computer. Use a custom STDIO connector if prompted." = "在豆包电脑版选择「工作模式 → 本地电脑」。如需手动设置，请新建自定义连接器并选择 STDIO。";
+"In Doubao Work, select Local Computer for the task. Use a custom STDIO connector if prompted." = "在豆包工作的新任务中选择「本地电脑」。如需手动设置，请新建自定义连接器并选择 STDIO。";
+"Copy to AI chat" = "复制到 AI 聊天对话框";
+"Paste into the chat and ask the app to connect." = "粘贴到聊天窗口，让 AI 帮你连接。";
+"Copied. Paste it into your AI chat." = "已复制，粘贴到 AI 聊天窗口即可。";
+"Copy a chat instruction with this SkyCut’s helper path" = "复制包含当前 SkyCut 程序路径的连接说明";
+"Copy MCP configuration" = "复制 MCP 配置";
+"Import this JSON in the app’s MCP settings." = "粘贴到应用的 MCP 设置，导入 JSON。";
+"Copy the JSON for a local stdio server" = "复制本地 stdio 服务器的 JSON 配置";
+"SkyCut was added to %@. Reload its MCP servers or start a new session, then ask it to read the open projects." = "已将 SkyCut 添加到%@。请刷新该应用的 MCP 服务或开始新会话，然后让它读出已打开的工程。";
+"Connect this Mac's SkyCut to this AI app as the local stdio MCP server skycut, using the executable at “%@” with no arguments. Preserve my other settings, tell me where to click if needed, then call get_status and tell me which projects are open." = "请把这台 Mac 上的 SkyCut 接到当前 AI 应用，使用本地 MCP 服务 skycut（类型 stdio，程序路径「%@」，参数留空）。请保留其他设置，需要我操作时告诉我点哪里，连好后调用 get_status 读出当前打开的工程名。";
+"Could not copy to the clipboard." = "无法复制到剪贴板。";

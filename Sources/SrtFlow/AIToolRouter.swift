@@ -159,6 +159,9 @@ final class AIToolRouter {
         let context = AICallContext(session: call.session, client: call.client, project: target?.shortID, stopsWith: project.shortID)
         let outcome = await AICallContext.$current.withValue(context) { await run(call, project, onProject: target != nil) }
         // 开 / 建 / 关回它开 / 建 / 关的那个（工具结果里带着），别的碰工程的回它落在的那个；出错的不回（小程序记的不变）。
+        if call.tool == .getStatus, !outcome.failed, AIConnectClient.manualClient(named: call.request.client) != nil {
+            AIClientSetup.shared.verifiedRead(from: call.request.client)
+        }
         let stamp = outcome.failed ? nil : outcome.stamp ?? target.map(sessions.stamp)
         return Answer(result: outcome.json, project: stamp)
     }

@@ -1489,6 +1489,15 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
 | Claude 桌面版 | `~/Library/Application Support/Claude/claude_desktop_config.json` | 直接改（第一次改前备份成 `.skycut-backup`） | 官方就是让用户改这个文件 |
 | Claude Code | `~/.claude.json` | 走它自己的命令行 `claude mcp add --scope user`；找不到命令行就「复制一段话」 | 正在跑的 Claude Code 会整份重写这个文件，直接改会被冲掉 |
 | Codex | `~/.codex/config.toml` | 直接改 `[mcp_servers.skycut]`（先备份） | 桌面版和命令行共用一份，很少被程序重写 |
+| Antigravity | `~/.gemini/config/mcp_config.json` | Add the local stdio command under `mcpServers.skycut` | User-wide Antigravity settings, including the CLI |
+| WorkBuddy China / International | `~/.workbuddy/` / `~/.workbuddy-ai/` | Edit the existing `.mcp.json`, otherwise `mcp.json`, in that edition only | Each edition owns a separate user profile |
+| Doubao Desktop / Doubao Work | The app's custom STDIO connector on the local computer | Copy the chat instruction or JSON and follow the client’s setup UI | Each edition is tracked separately. Copying means awaiting verification. A successful `get_status` with an identifiable client name verifies that edition for the current SkyCut session. |
+
+Each edition occupies an equal cell in the two-column grid. The two copy actions always refer to the executable inside the running SkyCut bundle, including Beta. The universal chat instruction asks for a read-only `get_status` and the open project names. A manual connector with an unknown client identity can still return the project names in its own chat.
+
+Doubao Work 2.38.21 launches the stdio helper from a nested `McpHelperWorker`. Its wire-level client name alone does not identify the edition. The helper checks enclosing bundles of its own immediate parent for the Doubao Work or Desktop bundle identifier before using the MCP client name. This affects display and read-back verification only.
+
+JSON edits require an object-valued `mcpServers`. A linked configuration is updated at its target and its original symlink survives. Coordinated writers re-read the original before replacement. See [client configuration preservation](../bugfixes/2026-11-29-client-config-shape-and-links.md).
 
 只动 `skycut` 这一项，别的原样留着；文件格式不对就报错、一个字节都不写（`AIClientConfigFiles`，自检钉着）。
 第一次改之前存的备份（`<原名>.skycut-backup`）**一建出来就和原文件同样的权限**：这几份配置里可能直接写着密钥，原文件一般是 600，

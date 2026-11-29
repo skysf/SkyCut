@@ -20,6 +20,11 @@ struct SettingsWindowView: View {
                     .padding(.horizontal, 24)
                     .padding(.top, 22)
                     .padding(.bottom, 8)
+                if selection == .ai {
+                    Text("Give editing instructions in your AI app and see the results in SkyCut. Press Command-Z to undo an edit.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .padding(.horizontal, 24)
+                }
                 Form { content }
                     .formStyle(.grouped)
                     .scrollContentBackground(AppThemePalette.current.isForest ? .hidden : .visible)
