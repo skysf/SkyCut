@@ -34,11 +34,12 @@ final class AIClientSetup: ObservableObject {
         // A staged smoke app can exercise real writes against the E2E launcher's private home.
         if Bundle.main.bundleIdentifier?.hasSuffix(".skystudiosmoke") == true,
            let isolatedHome = ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"], !isolatedHome.isEmpty {
-            locations = AIClientLocations(home: isolatedHome)
+            locations = AIClientLocations(home: isolatedHome, binaryDirectories: [],
+                                          registeredApp: NSWorkspace.shared.urlForApplication(withBundleIdentifier:))
             return
         }
         #endif
-        locations = AIClientLocations(home: home)
+        locations = AIClientLocations(home: home, registeredApp: NSWorkspace.shared.urlForApplication(withBundleIdentifier:))
     }
 
     /// 包里的那个小程序。`swift run` 直接跑的开发版里没有它。
@@ -117,19 +118,25 @@ final class AIClientSetup: ObservableObject {
             switch client {
             case .claudeDesktop, .antigravity, .workBuddyChina, .workBuddyInternational:
                 guard let path = locations.jsonConfig(client) else { return }
-                try rewrite(path) { data in
-                    connecting ? try AIClientConfigFiles.jsonAdding(command: helper, to: data)
+                try await rewrite(path) { data in
+                    if !connecting, AIClientConfigFiles.jsonCommand(in: data) != helper {
+                        throw AIClientConfigFiles.FormatError(message: "This connection changed. Check its current status and try again.")
+                    }
+                    return connecting ? try AIClientConfigFiles.jsonAdding(command: helper, to: data)
                         : try AIClientConfigFiles.jsonRemoving(from: data)
                 }
             case .codex:
-                try rewrite(locations.codexConfig) { data in
-                    let text = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                try await rewrite(locations.codexConfig) { data in
+                    guard let text = String(data: data ?? Data(), encoding: .utf8) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+                    if !connecting, AIClientConfigFiles.tomlCommand(in: text) != helper {
+                        throw AIClientConfigFiles.FormatError(message: "This connection changed. Check its current status and try again.")
+                    }
                     let next = connecting ? AIClientConfigFiles.tomlAdding(command: helper, to: text)
                         : AIClientConfigFiles.tomlRemoving(from: text)
                     return Data(next.utf8)
                 }
             case .claudeCode:
-                guard let cli = locations.claudeCLI else {
+                guard let cli = claudeCLI else {
                     message = L10n("Claude Code's command-line tool was not found. Copy the prompt and paste it into Claude Code instead.")
                     return
                 }
@@ -143,7 +150,7 @@ final class AIClientSetup: ObservableObject {
                 let rule = AIClientConfigFiles.claudeCodeAllowRule
                 let allows = AIClientConfigFiles.jsonAllows(rule: rule, in: FileManager.default.contents(atPath: locations.claudeCodeSettings))
                 if connecting != allows {
-                    try rewrite(locations.claudeCodeSettings) { data in
+                    try await rewrite(locations.claudeCodeSettings) { data in
                         connecting ? try AIClientConfigFiles.jsonAllowing(rule: rule, in: data)
                             : try AIClientConfigFiles.jsonDisallowing(rule: rule, in: data)
                     }
@@ -163,21 +170,26 @@ final class AIClientSetup: ObservableObject {
                 )
             }
         } catch let error as AIClientConfigFiles.FormatError {
-            message = String(format: L10n("Could not update %@: %@"), L10n(client.title), error.message)
+            message = String(format: L10n("Could not update %@: %@"), L10n(client.title), L10n(error.message))
         } catch {
             message = String(format: L10n("Could not update %@: %@"), L10n(client.title), error.localizedDescription)
         }
     }
 
     /// 读 → 改 → 原子写回，第一次改之前备份一份、权限和原文件一样（AIClientConfigWrite）。
-    private func rewrite(_ path: String, _ transform: (Data?) throws -> Data) throws {
-        try AIClientConfigWrite.rewrite(path, transform)
+    private func rewrite(_ path: String, _ transform: @escaping @Sendable (Data?) throws -> Data) async throws {
+        try await Task.detached(priority: .userInitiated) {
+            try AIClientConfigWrite.rewrite(path, transform)
+        }.value
     }
+
+    // Claude Code selects its own user profile. Never run it from a staged test profile.
+    private var claudeCLI: URL? { locations.home == MCPBridge.realHomeDirectory() ? locations.claudeCLI : nil }
 
     /// 「连接」在这台机器上能不能直接接上：Claude Code 要有它的命令行，另外两家直接改配置文件、总能接。
     /// 接不上的那一行只给「复制一段话」（设置页一行只放一个按钮）。
     func canConnect(_ client: Client) -> Bool {
-        !client.needsManualSetup && (client != .claudeCode || locations.claudeCLI != nil)
+        !client.needsManualSetup && (client != .claudeCode || claudeCLI != nil)
     }
 
     // MARK: 复制

@@ -39,7 +39,7 @@ struct AIClientTile: View {
             .frame(minHeight: 24)
         }
         .padding(.horizontal, 9).padding(.vertical, 5)
-        .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("ai-client-" + client.rawValue)
     }

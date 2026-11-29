@@ -23,6 +23,7 @@ struct SettingsWindowView: View {
                 if selection == .ai {
                     Text("Give editing instructions in your AI app and see the results in SkyCut. Press Command-Z to undo an edit.")
                         .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 24)
                 }
                 Form { content }

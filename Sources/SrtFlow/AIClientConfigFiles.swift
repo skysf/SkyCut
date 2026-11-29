@@ -32,7 +32,20 @@ enum AIClientConfigFiles {
     static func jsonAdding(command: String, to data: Data?) throws -> Data {
         var root = try jsonRoot(data)
         var servers = try jsonServers(in: root)
-        servers[serverName] = ["command": command, "args": [String]()]
+        var entry: [String: Any] = [:]
+        if let value = servers[serverName] {
+            guard let old = value as? [String: Any],
+                  ["url", "serverUrl", "httpUrl"].allSatisfy({ old[$0] == nil }),
+                  ["type", "transport"].allSatisfy({ old[$0] == nil || old[$0] as? String == "stdio" }) else {
+                throw FormatError(message: "Another kind of server already uses the name skycut. Rename it in the client first.")
+            }
+            entry = old
+        }
+        entry["command"] = command
+        entry["args"] = [String]()
+        if entry["disabled"] as? Bool == true { entry["disabled"] = false }
+        if entry["enabled"] as? Bool == false { entry["enabled"] = true }
+        servers[serverName] = entry
         root["mcpServers"] = servers
         return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     }
@@ -40,7 +53,7 @@ enum AIClientConfigFiles {
     static func jsonRemoving(from data: Data?) throws -> Data {
         var root = try jsonRoot(data)
         var servers = try jsonServers(in: root)
-        guard servers.removeValue(forKey: serverName) != nil, root["mcpServers"] != nil else { return data ?? Data() }
+        guard servers.removeValue(forKey: serverName) != nil else { return data ?? Data() }
         root["mcpServers"] = servers
         return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     }

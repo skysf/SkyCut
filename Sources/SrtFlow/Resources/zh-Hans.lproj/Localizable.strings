@@ -1856,3 +1856,7 @@
 "SkyCut was added to %@. Reload its MCP servers or start a new session, then ask it to read the open projects." = "已将 SkyCut 添加到%@。请刷新该应用的 MCP 服务或开始新会话，然后让它读出已打开的工程。";
 "Connect this Mac's SkyCut to this AI app as the local stdio MCP server skycut, using the executable at “%@” with no arguments. Preserve my other settings, tell me where to click if needed, then call get_status and tell me which projects are open." = "请把这台 Mac 上的 SkyCut 接到当前 AI 应用，使用本地 MCP 服务 skycut（类型 stdio，程序路径「%@」，参数留空）。请保留其他设置，需要我操作时告诉我点哪里，连好后调用 get_status 读出当前打开的工程名。";
 "Could not copy to the clipboard." = "无法复制到剪贴板。";
+"This connection changed. Check its current status and try again." = "连接已发生变化。请核对当前状态后再试。";
+"The configuration link has no reachable target. Repair it in the client and try again." = "配置文件链接的目标不可用。请在客户端中修复后再试。";
+"The mcpServers setting must be a JSON object. The original configuration was preserved." = "mcpServers 必须是 JSON 对象。原配置已保留。";
+"Another kind of server already uses the name skycut. Rename it in the client first." = "另一种服务器已使用 skycut 这个名称。请先在客户端中将它重命名。";

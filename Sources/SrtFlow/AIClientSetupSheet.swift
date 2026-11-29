@@ -26,7 +26,7 @@ struct AIClientSetupSheet: View {
                 Spacer()
                 Button { dismiss() } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.plain).foregroundStyle(.secondary)
-                    .accessibilityLabel(Text("Close")).keyboardShortcut(.cancelAction)
+                    .accessibilityLabel(Text("Close"))
                     .instantHelp("Close this panel")
             }.font(.headline)
             if let client = destination.client {
@@ -56,6 +56,7 @@ struct AIClientSetupSheet: View {
             }
         }
         .padding(20).frame(width: 385)
+        .onExitCommand { dismiss() }
     }
 
     private func option(_ title: LocalizedStringKey, subtitle: LocalizedStringKey, icon: String) -> some View {
@@ -63,7 +64,7 @@ struct AIClientSetupSheet: View {
             Image(systemName: icon).frame(width: 25).foregroundStyle(AppThemePalette.current.accent)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.body.weight(.medium))
-                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
             Image(systemName: "doc.on.doc").foregroundStyle(.secondary)

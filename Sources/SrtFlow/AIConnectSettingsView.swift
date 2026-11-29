@@ -11,15 +11,13 @@ struct AIConnectSection: View {
             if setup.helperURL == nil {
                 Text("This copy of SkyCut has no AI helper inside, so AI apps cannot connect to it.")
                     .font(.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
-                VStack(spacing: 0) {
-                    ForEach(stride(from: 0, to: AIConnectClient.allCases.count, by: 2).map { $0 }, id: \.self) { index in
-                        if index > 0 { Divider() }
-                        HStack(spacing: 0) {
-                            tile(AIConnectClient.allCases[index])
-                            Divider()
-                            if index + 1 < AIConnectClient.allCases.count { tile(AIConnectClient.allCases[index + 1]) }
-                        }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 0), spacing: 0, alignment: .topLeading), count: 2), spacing: 0) {
+                    ForEach(Array(AIConnectClient.allCases.enumerated()), id: \.element) { index, client in
+                        tile(client)
+                            .overlay(alignment: .top) { if index >= 2 { Divider() } }
+                            .overlay(alignment: .leading) { if index % 2 == 1 { Divider() } }
                     }
                 }
                 Button {

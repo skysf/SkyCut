@@ -35,7 +35,8 @@ struct AIAccessSettingsSection: View {
                 .accessibilityIdentifier("ai-access-help")
                 .instantHelp(verbatim: modeHelp)
                 .popover(isPresented: $showingModes) {
-                    Text(verbatim: modeHelp).font(.callout).padding(14).frame(width: 300).appLanguage()
+                    Text(verbatim: modeHelp).font(.callout).fixedSize(horizontal: false, vertical: true)
+                        .padding(14).frame(width: 300).appLanguage()
                 }
                 Spacer()
                 Picker("Permission mode", selection: Binding(get: { access.mode }, set: choose)) {

@@ -1856,3 +1856,7 @@
 "SkyCut was added to %@. Reload its MCP servers or start a new session, then ask it to read the open projects." = "SkyCut was added to %@. Reload its MCP servers or start a new session, then ask it to read the open projects.";
 "Connect this Mac's SkyCut to this AI app as the local stdio MCP server skycut, using the executable at “%@” with no arguments. Preserve my other settings, tell me where to click if needed, then call get_status and tell me which projects are open." = "Connect this Mac's SkyCut to this AI app as the local stdio MCP server skycut, using the executable at “%@” with no arguments. Preserve my other settings, tell me where to click if needed, then call get_status and tell me which projects are open.";
 "Could not copy to the clipboard." = "Could not copy to the clipboard.";
+"This connection changed. Check its current status and try again." = "This connection changed. Check its current status and try again.";
+"The configuration link has no reachable target. Repair it in the client and try again." = "The configuration link has no reachable target. Repair it in the client and try again.";
+"The mcpServers setting must be a JSON object. The original configuration was preserved." = "The mcpServers setting must be a JSON object. The original configuration was preserved.";
+"Another kind of server already uses the name skycut. Rename it in the client first." = "Another kind of server already uses the name skycut. Rename it in the client first.";

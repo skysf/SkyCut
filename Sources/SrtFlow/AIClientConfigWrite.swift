@@ -12,27 +12,44 @@ enum AIClientConfigWrite {
     static let backupSuffix = ".skycut-backup"
 
     static func rewrite(_ path: String, _ transform: (Data?) throws -> Data) throws {
+        let fm = FileManager.default
+        if (try? fm.destinationOfSymbolicLink(atPath: path)) != nil, !fm.fileExists(atPath: path) {
+            throw AIClientConfigFiles.FormatError(message: "The configuration link has no reachable target. Repair it in the client and try again.")
+        }
         let target = URL(fileURLWithPath: path).resolvingSymlinksInPath()
         var coordinationError: NSError?
         var result: Result<Void, Error>?
         NSFileCoordinator().coordinate(writingItemAt: target, options: .forMerging, error: &coordinationError) { url in
             result = Result {
-                let fm = FileManager.default
                 let original = try contents(at: url)
                 let next = try transform(original)
                 guard next != original, original != nil || !next.isEmpty else { return }
+                try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                guard try contents(at: url) == original else { throw configurationChanged }
                 let backup = path + backupSuffix
+                var createdBackup = false
                 if let original, !fm.fileExists(atPath: backup) {
                     try writeBackup(original, to: backup, mode: permissions(of: url.path))
+                    createdBackup = true
                 }
-                try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                guard try contents(at: url) == original else { throw CocoaError(.fileWriteFileExists) }
-                try next.write(to: url, options: .atomic)
+                do {
+                    guard try contents(at: url) == original else { throw configurationChanged }
+                    try next.write(to: url, options: .atomic)
+                } catch {
+                    if createdBackup, let original, fm.contents(atPath: backup) == original {
+                        try fm.removeItem(atPath: backup)
+                    }
+                    throw error
+                }
             }
         }
         if let coordinationError { throw coordinationError }
         guard let result else { throw CocoaError(.fileWriteUnknown) }
         try result.get()
+    }
+
+    private static var configurationChanged: AIClientConfigFiles.FormatError {
+        .init(message: "This connection changed. Check its current status and try again.")
     }
 
     private static func contents(at url: URL) throws -> Data? {
@@ -52,7 +69,12 @@ enum AIClientConfigWrite {
         let fd = open(path, O_WRONLY | O_CREAT | O_EXCL, mode)
         guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        try handle.write(contentsOf: data)
-        try handle.close()
+        do {
+            try handle.write(contentsOf: data)
+            try handle.close()
+        } catch {
+            unlink(path)
+            throw error
+        }
     }
 }

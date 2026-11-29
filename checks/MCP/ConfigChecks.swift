@@ -39,6 +39,19 @@ private func jsonConfigChecks() {
     }
     let disabled = Data(#"{"mcpServers":{"skycut":{"command":"/x","disabled":true}}}"#.utf8)
     check(AIClientConfigFiles.jsonCommand(in: disabled) == nil, "a disabled local server is not connected")
+    let options = Data(#"{"mcpServers":{"skycut":{"command":"/old","enabled":false,"env":{"TEST":"keep"},"timeout":45}}}"#.utf8)
+    check(AIClientConfigFiles.jsonCommand(in: options) == nil, "enabled false also disables the connection")
+    let changed = try? AIClientConfigFiles.jsonAdding(command: "/new", to: options)
+    let entry = changed.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        .flatMap { $0["mcpServers"] as? [String: Any] }.flatMap { $0["skycut"] as? [String: Any] }
+    checkEqual(AIClientConfigFiles.jsonCommand(in: changed), "/new", "reconnecting enables the new path")
+    checkEqual(entry?["env"] as? [String: String], ["TEST":"keep"], "reconnecting preserves custom server options")
+    checkEqual(entry?["timeout"] as? Int, 45, "client-specific options survive")
+    checkThrows("a remote server with a colliding name is preserved") {
+        _ = try AIClientConfigFiles.jsonAdding(command: "/new", to: Data(#"{"mcpServers":{"skycut":{"url":"https://example.test"}}}"#.utf8))
+    }
+    let noEntry = Data(#"{ "mcpServers": {} }"#.utf8)
+    checkEqual(try? AIClientConfigFiles.jsonRemoving(from: noEntry), noEntry, "removing an absent entry preserves the bytes")
 }
 
 private func tomlConfigChecks() {

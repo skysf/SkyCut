@@ -10,11 +10,11 @@ The JSON edit treated a failed dictionary cast like an absent setting. The atomi
 
 ## Fix
 
-The shared JSON editor rejects an unexpected server-list type on addition and removal. The writer resolves the target, propagates read failures, coordinates the edit and keeps the permission-matched backup beside the named config.
+The shared JSON editor rejects an unexpected server-list type on addition and removal. The writer resolves the target, propagates read failures, coordinates the edit and keeps the permission-matched backup beside the named config. A missing symlink target is refused. On reconnect, existing environment and other local server preferences survive.
 
 ## Verification
 
-The added configuration checks failed with the old implementation for both malformed-list edits, the link identity and its target content. The same checks passed with the fix. A separate status assertion checks that a disabled entry does not count as connected.
+The added configuration checks failed with the old implementation for both malformed-list edits, the link identity and its target content. The same checks passed with the fix. The checks also cover a missing symlink target, a no-op disconnect, an unreadable file, and preservation of custom options. A separate status assertion checks that a disabled entry does not count as connected.
 
 ## Lessons
 
