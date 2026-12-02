@@ -132,6 +132,15 @@
     `group`); the topic has `using` (when to read cards, how many, what comes first, never save them) and `availability` (Pro or the
     trial, this Mac's copy, nothing published yet, refusals); the map lists it on the "Whole video" line beside recipes. Card text
     itself is never in the guide (item 2: the guide answers without a licence). No limit was raised.
+20. **The paid steps the editing rules point at** (2026-12-02, MCP-41): shared rules 11 and 13 keep only the editing
+    judgment and send the AI to `topic=paid` before the first paid call (add_voiceover's own topic before its first use), so
+    the steps they spelled out moved into the guide. `paid` now says to tell the user the price before making anything, unless
+    the user named a setting to draft video with the low-cost draft (leave resolution out) and remake only the shots you keep,
+    and that no token gets past the daily limit and nothing is charged over it. add_voiceover's `voices` section lists the fallback's causes (no key, no
+    connection, a server error, a key it does not accept) and that a request Sky Studio refuses returns that error and keeps
+    the voice; `paid_confirmation` says to relay the quoted credits. `RecipeContractChecks` (`paidGuideChecks`) pins each of
+    these where it lives ([AI interface](ai-control-mcp.md) section 4, item 32). No limit was raised: paid's whole answer is
+    about 3,400 of 6,000, and the two add_voiceover sections that grew stay under 2,000 each.
 
 ## 四、守卫
 

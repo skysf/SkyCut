@@ -737,6 +737,10 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
      `add_voiceover` 先回建声音那一步（`kind: voice_enroll`，或在建的那一单 `already_building`），那一笔 `credits` 是建版本的钱，旁白还没读、没预留，
      跟着 `next_step` 走。改第 11、13 条时对着 `SkyStudioGenerateTool`、`SkyStudioJobGate`、`SkyStudioVoiceoverStart` / `SkyStudioVoiceOneTimeStep`
      里每个提前返回的地方核一遍；检查查「不写成某一个原因」「不把会问说满」「讲旁白积分的那一条讲到建声音那一步」。
+     Since 2026-12-02 (MCP-41) rules 11 and 13 keep only the editing judgment, which voices spend credits and the pointer to
+     `topic=paid`, so a contract change goes into the paid topic and the paid tool's own topic, where `RecipeContractChecks`
+     (`paidGuideChecks`) pins each step the rules used to spell out; a shared rule describing the narration's job or reservation
+     must still cover the voice-building step (`recipeVoiceoverEnrolmentScoped`).
    - **The shared editing rules are for every SkyCut user, with or without a style** (2026-11-16, user decision: general rules and
      checks live in SkyCut; how to cut one kind of film lives on the Sky Studio server later). ① After rules 1–13 the shared rules have
      four sections — Sound belongs to the picture, Cuts, Voice and music, Title cards — that **hold in every style; only the user's own
@@ -760,11 +764,25 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
      again 5), and `inspect_video` as the step before every delivery (Look again 6, 7: every frame of a `quick_review` copy, fix and
      inspect again, mark what was meant with `intentional`, findings mapped to the rules). Tier 2 added FL-45 (Voice and music 5: measure
      generated music, land its own stop and return on the cut) and the title-card placement (where no one speaks, empty and dark
-     enough, company cards about 1 s after a hit, the title on a big hit; written so no style card contradicts it). Still waiting:
-     off-screen sound, placing music backwards beyond taste 18, quiet is not empty, taste 23–27, two more AI tells, a loudness target
-     (−17 LUFS, the user's call). Largest answer after it: product-promo, 32,223 characters (about 9.0 thousand tokens).
-     `RecipeChecks` pins each pointer in its section (`toolRouteChecks`) and every built-in answer, card plus rules as the App encodes
-     it, at ≤ 36,000 characters (`answerSizeChecks`, `recipeAnswerLimit`): new rules make room first, the line is not raised.
+     enough, company cards about 1 s after a hit, the title on a big hit; written so no style card contradicts it).
+     ⑥ **The rest of tiers 2 and 3 went in on 2026-12-02** (MCP-41, the user: 「可以做MCP 41」), each appended at the end of its
+     section: Sound belongs to the picture 7 (off-screen sound from the scene's own place, `sound_scene` for distance); Voice and
+     music 6 (music placed backwards from the moment it must hit, beyond taste 18) and 7 (quiet is not empty, sound over black, a
+     big hit with a run-up and never on a word); taste 23–27 under Story (a reaction after an event, the biggest close-up once,
+     every cut oriented, narration that says what the picture cannot, its last line excepted, one world, style line, palette and
+     `character_id` in every generated shot); two AI tells (the footage's sound muted almost everywhere; a sound or voice over
+     another place or another mouth); and the loudness target in Look again 5: the whole video about −17 LUFS (±1), speech scenes
+     −15 to −19, the loudest scene about 3 dB over the whole, measured with `listen mix=true` (`loudness_lufs`) and set on the
+     master fader. Export only reports loudness and never normalizes it (the user's 2026-09-30 decision); the target is the AI's,
+     decided on the user's behalf on 2026-11-26. Nothing from the research draft is still waiting. Room came from rules 11 and 13
+     (3,112 → 1,203 bytes): they keep the editing judgment (when generation is worth it, never replacing or passing off the user's
+     footage, the terms and `music_credits`, which voices are free and which spend credits), the pointer to `skycut_guide
+     topic=paid` before the first paid call and the two results to act on (`needs_confirmation`, `daily_budget_exceeded`); every
+     step they spelled out lives in the paid topic or add_voiceover's topic, pinned there by `RecipeContractChecks`
+     (`paidGuideChecks`). The shared rules went from 25,724 to 26,716 bytes; largest answer after it: product-promo, 33,360
+     characters (about 9.3 thousand tokens; 32,366 before). `RecipeChecks` pins each pointer in its section (`toolRouteChecks`,
+     the new rules' too) and every built-in answer, card plus rules as the App encodes it, at ≤ 36,000 characters
+     (`answerSizeChecks`, `recipeAnswerLimit`): new rules make room first, the line is not raised.
    - **Sky Studio's styles and craft cards name only what SkyCut has** (2026-11-19, MCP-62, SkyCut's half). ① Sky Studio's publish
      gate checks every published text against the vocabulary of the build users have: at each release `VERSION=x.y.z
      scripts/export-tool-vocabulary.sh <file>` (format `skycut-tool-vocabulary/1`: every tool with the schema the App checks

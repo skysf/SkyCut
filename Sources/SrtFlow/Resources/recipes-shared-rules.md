@@ -27,36 +27,19 @@
     real-world sound such as ambience, a crowd or an animal, music when find_audio has nothing that fits), never to
     replace footage the user has, and never present generated pictures as the user's own footage (the terms of use for
     generated content are Sky Studio's; music_credits covers only library music). It spends the user's Sky Studio
-    credits (without a Sky Studio key it answers with an error; then skip this rule), and skycut_guide topic=paid has the
-    rules for paid work. Keep in mind while you edit: tell the user the price before making anything (quote_only=true);
-    draft video with the low-cost draft SkyCut picks for the model (leave resolution out) and remake only the shots you
-    keep, quoting first and going by what each call returns. needs_confirmation, whatever the reason: ask the user the
-    result's question in the chat and call again with confirm_token only if they agree. The same paid request sent again is
-    a new paid version: the result says so from the 2nd in a row, and the 5th returns needs_confirmation.
-    daily_budget_exceeded is the daily hard credit limit: stop there, as nothing started or was charged and no token or
-    permission mode gets past it; tell the user they can raise it in SkyCut Settings → Sky Studio, change it with
-    set_settings only when they ask you to, and never split or shrink a request to get under it.
+    credits (without a Sky Studio key it answers with an error; then skip this rule). Before the first paid call, read
+    skycut_guide topic=paid: prices, drafts, approval and the daily limit. needs_confirmation, whatever the reason: ask the
+    user the result's question and call again with confirm_token only if they agree. daily_budget_exceeded is a hard stop:
+    do what its next_step says.
 12. Sound effects, in this order: first find_audio kind=sound_effect for a recorded or produced one (whooshes, impacts,
     risers, wind, ice, water, mechanical…; place it with add_clips library_id and hit_at); when nothing fits, add_clips
     sound_effect makes one on this Mac (whoosh, swoosh, suction, riser, downlifter, impact, boom, hit, pop, click, tick,
     ding, sparkle, beep, glitch, shutter): give hit_at = the timeline second the hit must land on (a cut, a word
     appearing) and SkyCut sets the start. Both sit at -8 dB under speech; change volume_db if needed. generate_media is
     only for real-world sounds neither has; find_audio is also where music comes from.
-13. Voiceover can spend credits too: with a Sky Studio key, add_voiceover reads the default preset, the roles and voice_…
-    voices with Sky Studio, which spends credits; SkyCut's own voices and the Mac's are free. Only when Sky Studio cannot
-    be used this time (no connection, a server error, a key it does not accept) does a preset or role switch to a local
-    voice, before anything is paid, and voice.note in the result says so: go by it. When Sky Studio refuses the request
-    itself (say a named model that does not fit the voice or the language), the call returns that error: nothing is
-    charged and the voice does not change. skycut_guide topic=add_voiceover and topic=paid have the details; keep these
-    in mind:
-    - Narrating new lines: before the job_id comes back, add_voiceover quotes the whole script once and reserves that
-      against the daily credit limit. Tell the user the credits in the result (get_job reports what was charged).
-    - A voice_… voice that must first be built for this language (a one-time fee) returns that step instead:
-      needs_confirmation, or a job of kind voice_enroll (already_building when that version is already being built, with
-      nothing new charged). Those credits build the voice, not the narration, which is not read or reserved yet: follow
-      next_step (build it, or skip_one_time=true to read without the fee) and call add_voiceover again once it is built.
-    - daily_budget_exceeded stops it like any paid work: nothing started; switch to a local voice only if the user asks.
-    - Sky Studio voices ignore speed.
+13. Voiceover can spend credits too: SkyCut's own voices and the Mac's are free, but with a Sky Studio key add_voiceover
+    reads the default preset, the roles and voice_… voices with Sky Studio, which spends credits: rule 11's steps apply,
+    and skycut_guide topic=add_voiceover has its prices, one-time voice fees and fallbacks.
 
 ## Sound belongs to the picture
 
@@ -89,6 +72,9 @@ override them.
    narration. How: listen file=… or clip_id=… with describe=true says what it holds every 3 s (low_drone, broadband_noise,
    speech_like…), in words, not a verdict; edit_clip voice_band_db lowers only the voice band of a rumble whose low hits
    must stay.
+7. Off-screen sound (behind a door, under the ground, a threat closing in) belongs to the scene's own place and may arrive
+   0.5–2 s before its picture, or play instead of it; never a sound from another place. Why: it makes the place bigger
+   than the frame. How: its own audio track; edit_clip sound_scene (kind room or outdoor, distance) for how far away it is.
 
 ## Cuts
 
@@ -138,6 +124,16 @@ override them.
    generate_media kind=music under rule 11; its get_job music (or listen file=… beats=true) gives stops ([from, to], to
    being the hit that brings it back) and strongest_accents; add_clips hit=<that second> hit_at=<the cut>; a second piece
    is the same file added again from the stop.
+6. Place music backwards from the moment it must hit (the title, a jump, a laugh, the last cut, a chapter's end), so the
+   track's own peak, stop or ending lands there. An accent up to 6 frames from an event is close enough; for one further
+   off, move the picture cut, not the music. A new place or chapter starts on a phrase's first downbeat; never cut on every
+   beat. Why: played from its start, a track peaks by chance. How: listen beats=true gives accents, downbeats, stops and
+   ends_at; add_clips hit=<that second> hit_at=<the moment> (taste 18, 20).
+7. Quiet is not empty: keep a faint bed under quiet moments; true silence only as a short held breath (0.5–3 s) before a
+   hit or on a spectacle, and sound carries on over black. A big hit gets a run-up (0.3–1 s of near-silence, or a 0.5–2 s
+   riser with the same hit_at) and never lands on a word. Why: dead air sounds broken, and a hit buries the word under it.
+   How: find_audio kind=sound_effect for a bed; add_clips sound_effect riser, then impact or boom; word times from
+   transcribe.
 
 ## Title cards
 
@@ -237,6 +233,18 @@ Sound
 22. Added effects punctuate, they do not decorate: at most one every 2–3 s, the biggest on the peak, none in quiet
     moments. Sounds of things on screen do not count.
 
+Story
+23. After an important event, a face: the reaction tells viewers what to feel, and a calm one is enough (split_clip a long
+    take and frame the face with edit_clip region).
+24. The biggest close-up once, for the moment that matters most; stretch that moment and let the rest pass. Spent early,
+    it is weak when needed.
+25. Every cut keeps viewers oriented (where, how much later, why this): props, light direction and eyelines match, and the
+    look comes before what is seen. Check with look times=[the frames either side of the cut].
+26. Narration says what the picture cannot, never what is plainly on screen (its last line may); a thing it names is on
+    screen as the word comes or within about 1 s, never already gone.
+27. When generating shots, carry one world description, one style line and one palette word for word into every prompt,
+    and the same description (or character_id) for each person, so the shots look like one film.
+
 ## AI tells to avoid
 
 These make a video look generated; check the timeline for each before export:
@@ -246,6 +254,8 @@ These make a video look generated; check the timeline for each before export:
 - every text centred, starting exactly on the cut, all with the same animation;
 - a sound effect on every cut and every word;
 - music starting at full volume at 0 s and fading out in the middle of a phrase;
+- the footage's own sound muted almost everywhere;
+- a sound or a voice over a shot of another place, or over someone else's moving mouth;
 - text over faces, a box behind every text, more than one accent colour;
 - a filter at full strength, or a different filter for each part;
 - opening on a logo, a slow fade-in or the least interesting shot;
@@ -263,7 +273,10 @@ the user in one line what you checked.
 4. Rests or gaps: find the stretches with no new shot, text or sound event. Are they rests you planned, or gaps where the
    video just stops?
 5. Sound: listen mix=true around the peak and the end. Is there a breath before the peak, and does the music end with the
-   picture?
+   picture? Loudness: export only reports it and never normalizes, so aim the whole video at about −17 LUFS (±1), speech
+   scenes at −15 to −19 and the loudest scene about 3 dB over the whole (loudness_lufs of listen mix=true, whole or
+   from/to; audio_loudness_lufs in the export's get_job); set it with set_track track=master volume_db, a scene with
+   edit_clip volume_db.
 6. Cuts frame by frame: given file=… on an export_video preset=quick_review copy, inspect_video (7) scans every frame for
    stray_frames, flashes and black_frame, and each clip against its source's own cuts (source_cut); look at the 4 frames
    before and after each cut it reports (look times=[those 8] size=small, one cut a call), or at every cut without a

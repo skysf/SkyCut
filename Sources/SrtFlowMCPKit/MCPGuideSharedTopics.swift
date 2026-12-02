@@ -85,6 +85,9 @@ enum MCPGuideSharedTopics {
 
     // 出处：sky-studio-jobs.md（报价、任务、取消、作品库），ai-control-mcp.md 第四节第 6、39、44、56 条，SkyStudioJobGate、AIDraftPolicy。
     // Identical requests: sky-studio-jobs.md "Identical paid requests in a row" (SkyStudioRepeatGuard, 2026-11-26).
+    // The editing rules point here before the first paid call (2026-12-02, MCP-41): telling the price first, drafting and
+    // remaking only the keepers, and "no token gets past" the daily limit moved here from shared rules 11 and 13;
+    // RecipeContractChecks pins them (ai-control-mcp.md section 4, item 32).
     static let paid = MCPGuideTopic(name: "paid", sections: [
         MCPGuideSection(name: MCPGuideSection.overview, text: """
         Paid work uses the user's Sky Studio credits.
@@ -94,8 +97,10 @@ enum MCPGuideSharedTopics {
         with Sky Studio voices. list_characters, get_character and list_voices are free. \
         get_status models=true lists the current models with their defaults and limits, free and without generating anything.
 
-        Prices. quote_only=true returns the exact credit price without spending, uploading or reserving anything. By default SkyCut \
-        uses the low-cost draft model and settings for the request.
+        Prices. quote_only=true returns the exact credit price without spending, uploading or reserving anything: tell the user \
+        the price before making anything. By default SkyCut uses the low-cost draft model and settings for the request: unless \
+        the user named a setting, draft video that way (leave resolution out) and remake only the shots you keep, going by what \
+        each call returns.
 
         When SkyCut asks. In ask_for_approval mode, a request beyond the low-cost draft (a higher resolution, a longer duration, the \
         highest quality, a pricier model) returns needs_confirmation with the price and the reason. Ask the user; only if they agree, \
@@ -108,8 +113,9 @@ enum MCPGuideSharedTopics {
         result says which one it is, and the 5th returns needs_confirmation in every mode (one question with any other): a yes \
         stops this question until a different request; another question still comes for each one it applies to.
 
-        The daily budget. SkyCut's own daily credit limit (a SkyCut setting, not the Sky Studio balance) applies in every mode: over \
-        it, the result is status blocked with daily_budget_exceeded and nothing starts. Tell the user plainly; next_step has the \
+        The daily budget. SkyCut's own daily credit limit (a SkyCut setting, not the Sky Studio balance) applies in every mode and \
+        no token gets past it: over it, the result is status blocked with daily_budget_exceeded and nothing starts or is \
+        charged. Tell the user plainly; next_step has the \
         numbers and their options (raise it: the first option carries SkyCut's question and a confirm_token for set_settings, used \
         only after their yes; change it in Settings; wait for the reset when that helps). Never split or reshape a request to get \
         under it. A low Sky Studio balance is the user's account instead: the job fails with \

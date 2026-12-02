@@ -41,6 +41,8 @@ enum MCPGuideVoiceTopics {
     """)
 
     // 出处：声音方案 4.3（认声音的顺序、本机退档）、第十二节（不再收不带前缀的 Eleven 旧名）；ai-control-mcp.md 第四节第 34、35 条。
+    // The fallback's causes and the refusal that keeps the voice came from shared rule 13 (2026-12-02, MCP-41;
+    // SkyStudioVoiceoverStart: fall back only before paying, a 4xx refusal is an error); RecipeContractChecks pins them here.
     static let voices = MCPGuideSection(name: "voices", about: "who speaks: the default, roles, presets, Eleven voices, the user's voice_… voices, local voices, fallbacks", text: """
     voice says who speaks (case does not matter):
     - Not given: Sky Studio's default preset, gemini:Charon, a male narrator. Without Sky Studio the local voice of \
@@ -57,9 +59,11 @@ enum MCPGuideVoiceTopics {
     - A SkyCut voice name such as af_heart (after download_voices=true) or a voice installed on this Mac: used as named, \
     never Sky Studio.
 
-    When Sky Studio cannot be used (no key, or it does not answer while quoting), a preset or role falls back to a local \
-    voice at once, before anything is paid: a role keeps its own local voice, a preset uses the local role of the same \
-    gender, and voice.note says why. Once a paid batch is sent there is no fallback.
+    When Sky Studio cannot be used this time (no key, no connection, a server error, a key it does not accept), a preset or \
+    role falls back to a local voice at once, before anything is paid: a role keeps its own local voice, a preset uses the \
+    local role of the same gender, and voice.note says why: go by it. When Sky Studio refuses the request itself (such as a \
+    named model that does not fit the voice or the language), the call returns that error: nothing is charged and the voice \
+    does not change. Once a paid batch is sent there is no fallback.
     """)
 
     // 出处：声音方案 4.2（model）、4.4（选模型、跨语言提示）、8.4（整段一个模型、每批带回 selection；中途换备用、line_models，声音 PR 4）、
@@ -86,10 +90,12 @@ enum MCPGuideVoiceTopics {
     """)
 
     // 出处：sky-studio-jobs.md 第一节、第五节、第十一节（每日硬预算）；ai-control-mcp.md 第四节第 6、39、40 条；声音方案 4.2 第 2–5 步。
+    // Relaying the quoted credits came from shared rule 13 (2026-12-02, MCP-41); RecipeContractChecks pins this section.
     static let paidConfirmation = MCPGuideSection(name: "paid_confirmation", about: "quotes, the daily credit limit, the one-time fee for a voice_… voice, skip_one_time and confirm_token", text: """
     Sky Studio narration costs credits. Before a narration's job_id comes back, SkyCut quotes the whole script once \
     (each batch's price is the most it can cost) and reserves that much against the daily credit limit; each batch is \
-    settled at what Sky Studio actually charged and the rest is returned.
+    settled at what Sky Studio actually charged and the rest is returned. Tell the user the credits in the result; get_job \
+    reports what was charged.
     - Over the daily credit limit: nothing starts and the result says daily_budget_exceeded. Tell the user; switch to a \
     local voice only if they ask.
     - Not enough Sky Studio credits: the job fails with recharge_url; tell the user.
