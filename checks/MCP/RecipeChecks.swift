@@ -9,7 +9,7 @@ import SrtFlowMCPKit
 // 卡里讲生成素材、花积分的话（条件句、报价、确认码、每日硬上限、档位）和现行合同对不对得上在 RecipeContractChecks.swift。
 // Since 2026-11-19 (MCP-41): the shared rules keep pointing at the tools built for each job (toolRouteChecks), and no recipes
 // answer outgrows Claude Code's 10,000-token warning (answerSizeChecks). 2026-12-02: tiers 2 and 3 went in after rules 11
-// and 13 made room (their paid steps live in the guide, RecipeContractChecks).
+// and 13 made room (their paid steps live in the guide, pinned by RecipePaidGuideChecks).
 // Since 2026-11-20 every preset's header says music: expected or optional, and the ones expecting it are pinned (builtInChecks).
 // 编法见 scripts/check-mcp.sh。
 
@@ -184,24 +184,31 @@ private func builtInChecks() {
 /// The shared rules send the AI to the tools built for each job (2026-11-19, MCP-41): the AI uses what the rules point at,
 /// so a rewrite that drops a pointer quietly brings back the old guesswork (whole-band levels for a covered line, music
 /// slid by ear, no report before delivery). Each phrase is pinned in the section whose rule needs it. Tiers 2 and 3
-/// (2026-12-02) added off-screen distance (sound_scene), music placed from its hit (listen beats=true), a bed and a run-up
-/// (kind=sound_effect), a reaction framed with edit_clip region, generated people kept alike (character_id) and the
-/// loudness target measured by listen mix=true's loudness_lufs and set on the master fader.
+/// (2026-12-02) added off-screen distance (sound_scene), music placed from its hit, a bed and a run-up (kind=sound_effect),
+/// a reaction framed with edit_clip region, generated people kept alike (character_id) and the loudness target measured by
+/// listen mix=true's loudness_lufs (the export's audio_loudness_lufs) and set on the master fader. Fix round 1 (Codex CXE1):
+/// which seconds each listen call gives (file= the file's, clip_id= the timeline's), edit_clip start for placed music,
+/// transcribe words=true and clip_ids for word times, look times in seconds. A name matches whole, so audio_loudness_lufs no
+/// longer passes for loudness_lufs.
 private func toolRouteChecks(shared: String) {
     let routes: [(section: String, phrases: [String])] = [
         ("Sound belongs to the picture", ["describe=true", "voice_band_db", "sound_scene"]),
         ("Cuts", ["set_transition after_clip_id", "source_cuts"]),
-        ("Voice and music", ["listen voice=", "voice_band_db", "stops", "hit_at", "listen beats=true", "kind=sound_effect"]),
+        ("Voice and music", ["listen voice=", "voice_band_db", "stops", "hit_at", "listen file=<the music> beats=true",
+                             "listen clip_id=… beats=true", "edit_clip start", "kind=sound_effect", "transcribe words=true", "clip_ids"]),
         ("Title cards", ["motion_preset", "hit_at"]),
-        ("Taste for every style", ["strongest_accents", "ends_at", "hit_at", "edit_clip region", "character_id"]),
+        ("Taste for every style", ["strongest_accents", "ends_at", "hit_at", "edit_clip region", "character_id",
+                                   "listen file=… beats=true", "listen clip_id=… beats=true", "look times=[the seconds"]),
         ("Look again before export", ["listen mix=true", "inspect_video", "preset=quick_review", "intentional=", "loudness_lufs",
-                                      "track=master"])
+                                      "audio_loudness_lufs", "track=master"])
     ]
     for route in routes {
         let text = shared.components(separatedBy: "\n## \(route.section)\n").dropFirst().first?
             .components(separatedBy: "\n## ").first ?? ""
         for phrase in route.phrases {
-            check(text.contains(phrase), "the shared rules' \(route.section) section still sends the AI to \(phrase)")
+            let found = phrase.range(of: #"^[a-z][a-z0-9_]*$"#, options: .regularExpression) != nil
+                ? recipeNames(phrase, in: text) : text.contains(phrase)
+            check(found, "the shared rules' \(route.section) section still sends the AI to \(phrase)")
         }
     }
 }

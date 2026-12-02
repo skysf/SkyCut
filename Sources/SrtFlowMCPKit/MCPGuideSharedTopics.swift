@@ -87,7 +87,11 @@ enum MCPGuideSharedTopics {
     // Identical requests: sky-studio-jobs.md "Identical paid requests in a row" (SkyStudioRepeatGuard, 2026-11-26).
     // The editing rules point here before the first paid call (2026-12-02, MCP-41): telling the price first, drafting and
     // remaking only the keepers, and "no token gets past" the daily limit moved here from shared rules 11 and 13;
-    // RecipeContractChecks pins them (ai-control-mcp.md section 4, item 32).
+    // RecipeContractChecks pins them (ai-control-mcp.md section 4, item 32). How each tool gives its price follows the code
+    // (fix round 1, Codex CXE1): only the tools whose schema has quote_only quote on their own (SkyStudioGenerateTool, the
+    // character tool); the others price when called and return credits or needs_confirmation (AIUpscaleTool, VoiceChangeTool,
+    // SkyStudioVoiceoverRun, SkyStudioVoiceDesignTool), and SkyStudioJobGate asks about the draft only in ask_for_approval
+    // mode (workbench-and-settings.md "AI 操作权限与草稿").
     static let paid = MCPGuideTopic(name: "paid", sections: [
         MCPGuideSection(name: MCPGuideSection.overview, text: """
         Paid work uses the user's Sky Studio credits.
@@ -97,17 +101,22 @@ enum MCPGuideSharedTopics {
         with Sky Studio voices. list_characters, get_character and list_voices are free. \
         get_status models=true lists the current models with their defaults and limits, free and without generating anything.
 
-        Prices. quote_only=true returns the exact credit price without spending, uploading or reserving anything: tell the user \
-        the price before making anything. By default SkyCut uses the low-cost draft model and settings for the request: unless \
-        the user named a setting, draft video that way (leave resolution out) and remake only the shots you keep, going by what \
-        each call returns.
+        Prices. Tell the user the price before or as the work starts, the way each tool gives it. generate_media and \
+        manage_characters (create, headshot) take quote_only=true, which returns the exact credit price without spending, \
+        uploading or reserving anything: report that quote before submitting, and in full_access continue after reporting it. \
+        upscale_clip, change_voice, add_voiceover and manage_voices (design) have no quote_only: they price when called and \
+        return the credits, or needs_confirmation with the price, so relay those credits at once. If the user only asked what \
+        one of these costs, say it cannot be priced without starting it instead of calling it. Wait for a reply only when SkyCut \
+        returns needs_confirmation. Stop on daily_budget_exceeded. By default SkyCut uses the low-cost draft model and settings: \
+        when the user names a setting, the others stay at the draft defaults; draft video that way (leave resolution out) and \
+        remake only the shots you keep, going by what each call returns.
 
         When SkyCut asks. In ask_for_approval mode, a request beyond the low-cost draft (a higher resolution, a longer duration, the \
         highest quality, a pricier model) returns needs_confirmation with the price and the reason. Ask the user; only if they agree, \
         repeat the call with confirm_token (approval_scope=project approves that model and specification for the project up to that \
         price). Set user_requested_overrides=true only when the user's own words name that setting ("4K", a model, a duration) and \
-        quote them in user_request; "best quality" names nothing, so quote and ask. Without such words SkyCut asks anyway \
-        (overrides_not_applied). full_access skips these questions.
+        quote them in user_request; "best quality" names nothing, so pick a specification and report its quote. Without such words \
+        SkyCut asks anyway in that mode (overrides_not_applied). full_access skips these questions.
 
         Identical requests. The same request sent again to the same tool in a project is a new paid job; from the 2nd in a row the \
         result says which one it is, and the 5th returns needs_confirmation in every mode (one question with any other): a yes \

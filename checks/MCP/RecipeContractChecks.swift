@@ -24,8 +24,8 @@ import SrtFlowMCPKit
 // Since 2026-12-02 (MCP-41) shared rules 11 and 13 keep only the editing judgment, which voices spend credits, the pointer to
 // skycut_guide topic=paid and the two results to act on (needs_confirmation, daily_budget_exceeded). The steps they spelled
 // out (quote first, drafts, the repeat question, the hard limit; the whole-script quote, the voice-building step, the scoped
-// local fallback) live in the guide's paid topic and add_voiceover's topic, and paidGuideChecks pins each one there: items 2
-// and 6 above moved with them, so nothing about money is stated nowhere.
+// local fallback) live in the guide's paid topic and add_voiceover's topic, and RecipePaidGuideChecks pins each one there:
+// items 2 and 6 above moved with them, so nothing about money is stated nowhere. The budget scans run on those guide texts too.
 // 不管什么：卡的格式、名字存不存在、各节在不在（RecipeChecks）；字号（RecipeSizeChecks）；合同本身（SkyStudioJobGate、说明书的 paid 主题
 // 各有各的检查）。长期约束见 docs/architecture/ai-control-mcp.md 第四节第 32 条。
 
@@ -47,7 +47,7 @@ func runRecipeContractChecks() {
     let texts = cards.map { ($0.id, $0.body) } + [("shared rules", shared)]
     conditionalChecks(cards: cards, shared: shared)
     paidFlowChecks(shared: shared, texts: texts)
-    paidGuideChecks()
+    runRecipePaidGuideChecks()
     paidToolChecks(texts: texts, shared: shared)
     voiceoverChecks(shared: shared)
     confirmationWordingChecks(shared: shared, texts: texts)
@@ -75,53 +75,28 @@ private func conditionalChecks(cards: [AIRecipe], shared: String) {
 }
 
 /// 花积分怎么问：报价、要点头、每日硬上限三样都讲到，而且每日预算和确认那一套不写在同一句里。
-/// Since 2026-12-02 the shared rules point at the paid topic from the rule that says generate_media spends credits and name
-/// the two results to act on; the price (quote_only) is pinned in that topic (paidGuideChecks).
+/// Since 2026-12-02 the shared rules point at the paid topic from the rule that says generate_media spends credits, and at
+/// add_voiceover's paid_confirmation from rule 13, and name the two results to act on; the steps are pinned where they live
+/// (RecipePaidGuideChecks). The scans also run on those guide texts and catch splitting or shrinking a request (fix round 1).
 private func paidFlowChecks(shared: String, texts: [(String, String)]) {
     check(recipeBlocks(shared).contains { recipeNames("generate_media", in: $0) && $0.contains("credits")
         && $0.contains("Before the first paid call, read skycut_guide topic=paid") },
           "the shared rule on generate_media's credits sends the AI to skycut_guide topic=paid before the first paid call")
+    check(recipeBlocks(shared).contains { recipeNames("add_voiceover", in: $0) && $0.contains("credits")
+        && $0.contains("skycut_guide topic=add_voiceover section=paid_confirmation") },
+          "the shared rule on add_voiceover's credits sends the AI to skycut_guide topic=add_voiceover section=paid_confirmation")
     for name in ["needs_confirmation", "confirm_token", "daily_budget_exceeded"] {
         check(shared.contains(name), "the shared rules mention \(name) (the approval and the daily hard limit the results report)")
     }
-    for (name, text) in texts {
+    for (name, text) in texts + recipePaidGuideTexts() {
         let mixed = recipeBudgetConfirmationSentences(text)
         check(mixed.isEmpty, "\(name): no sentence ties the daily budget to needs_confirmation / confirm_token (over the daily hard "
               + "limit the result is daily_budget_exceeded and nothing starts; the confirmation is only for an in-budget request beyond "
               + "the low-cost draft, SkyStudioJobGate.decide since 2026-11-01). Sentences: \(mixed)")
+        let around = recipeBudgetWorkaroundSentences(text)
+        check(around.isEmpty, "\(name): no sentence teaches splitting or shrinking a request to get under the daily limit "
+              + "(SkyCutDailyLimit: never split or shrink the request to fit it). Sentences: \(around)")
     }
-}
-
-/// The paid steps the shared rules used to spell out, pinned where they live since 2026-12-02 (MCP-41): the rules send the AI
-/// to topic=paid before the first paid call (and add_voiceover's own topic before its first use), so a guide rewrite that
-/// dropped one of these would leave it stated nowhere.
-private func paidGuideChecks() {
-    let paid = MCPGuideTopics.topic(named: "paid")?.sections.map(\.text).joined(separator: "\n\n") ?? ""
-    let steps = [("quote_only=true", "the exact price"), ("tell the user the price before making anything", "the price first"),
-                 ("draft video that way (leave resolution out)", "drafting video by default"),
-                 ("remake only the shots you keep", "remaking only the kept shots"),
-                 ("the 5th returns needs_confirmation", "the identical-request question"),
-                 ("no token gets past it", "no token passes the daily limit"),
-                 ("daily_budget_exceeded and nothing starts", "nothing starts over the limit"),
-                 ("used only after their yes", "set_settings raises it only on the user's yes"),
-                 ("Never split or reshape a request", "no splitting to get under it")]
-    for (phrase, step) in steps {
-        check(paid.contains(phrase), "the paid guide topic states \(step) (moved from the shared rules): \"\(phrase)\"")
-    }
-    let voiceover = MCPGuideTopics.topic(for: .addVoiceover)
-    func section(_ name: String) -> String { voiceover.sections.first { $0.name == name }?.text ?? "" }
-    let fee = section("paid_confirmation")
-    for phrase in ["quotes the whole script once", "reserves that much against the daily credit limit",
-                   "Tell the user the credits in the result", "switch to a local voice only if they ask"] {
-        check(fee.contains(phrase), "add_voiceover's paid_confirmation section says \"\(phrase)\" (moved from shared rule 13)")
-    }
-    check(recipeVoiceoverCoversEnrolment(fee), "add_voiceover's paid_confirmation section says a voice_enroll or already_building "
-          + "result is the voice-building step: follow next_step, its credits build the voice, not the narration")
-    let fallback = recipeBlocks(section("voices")).filter { $0.contains("role falls back to a local voice") }
-    check(!fallback.isEmpty && fallback.allSatisfy { $0.contains("before anything is paid") && $0.contains("voice.note")
-        && $0.range(of: #"\brefuses\b"#, options: .regularExpression) != nil && $0.contains("the voice does not change") },
-          "add_voiceover's voices section scopes the local fallback: before anything is paid, voice.note says why, and a "
-          + "request Sky Studio refuses returns that error and keeps the voice (SkyStudioVoiceoverStart.refusal)")
 }
 
 /// 花钱的工具：说明书的两处都正好认出 recipePaidTools；卡里提到哪一个，共用规矩就要有一条（列表的一项）同时讲到它和积分。

@@ -66,6 +66,10 @@ final class SkyStudioVoiceoverRun {
         ]
         if let prepared {
             var voice: [String: JSONValue] = ["name": .string(input.choice.name), "quality": .string(input.choice.qualityName)]
+            let credits = prepared.plan.batchCredits.reduce(0, +)
+            // The price comes with job_id (no quote_only here), so the result says to relay it (2026-12-02, MCP-41 fix round 1).
+            result["next_step"] = .string("Tell the user this narration costs up to \(SkyStudioCredits.text(credits)) Sky Studio credits "
+                + "(credits); get_job reports what was charged. " + (result["next_step"]?.stringValue ?? ""))
             if prepared.installsTranscription {
                 result["next_step"] = .string("SkyCut first installs this Mac's speech model for "
                     + "\(SkyStudioVoicePick.languageName(input.language)) (get_job local_step), before anything is paid. "
@@ -79,7 +83,7 @@ final class SkyStudioVoiceoverRun {
             result["voice"] = .object(voice)
             result["voice_plan"] = prepared.plan.voicePlan.json
             result["batches"] = .number(Double(prepared.plan.batches.count))
-            result["credits"] = .number(prepared.plan.batchCredits.reduce(0, +))
+            result["credits"] = .number(credits)
             if let expected = prepared.quote.creditsExpected { result["credits_expected"] = .number(expected) }
         }
         return .ok(.object(result))

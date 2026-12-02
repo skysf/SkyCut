@@ -11,6 +11,9 @@ import Foundation
 // 冒号、分号不切，所以父项结尾的「…：」和子项的第一句连成一句；**切句之前去掉认出来的列表记号**：「1.」「12.」的句点是记号、不是句号
 // （审查 D6R-13：嵌套的编号子项把父项带下来的条件切掉了，「1)」反倒没事）。标题不带给下面：标题是名字不是条件（同一节里分开写的两条不算一句）。
 // 拦不住的（文字扫描本来就够不着）：每日预算和确认码拆进两句、只靠意思连着（代词、「然后」、标题）；词表以外的说法。
+// Since 2026-12-02 (MCP-41 fix round 1) the scan also runs on the guide texts the paid steps moved to (RecipeContractChecks), lets
+// through the one legitimate tie (raising the limit with set_settings on the user's yes) and catches splitting or shrinking a
+// request to get under the limit; a sentence that names set_settings and a yes while also retrying the refused request passes.
 // 不管什么：卡里该写什么、合同是什么（RecipeContractChecks）。
 
 /// 卡里的段：标题、空行隔开的段、列表的每一项各算一段；续行接在上一行后面；嵌套的列表项、段落后面的列表项前面带着父项的话。
@@ -93,8 +96,28 @@ func recipeMentionsConfirmation(_ text: String) -> Bool {
 }
 
 /// 同一句里既讲每日预算、又讲确认码的句子：每日硬上限之外不发码（SkyStudioJobGate.decide），两件事写成一句就是教 AI 拿码越过预算。
+/// Except the legitimate raise (2026-12-02, MCP-41 fix round 1): the refusal's first option is the exact set_settings call with
+/// SkyCut's question and a token of its own, used after the user's yes; it raises the limit and never admits the refused request.
 func recipeBudgetConfirmationSentences(_ text: String) -> [String] {
-    recipeSentences(text).filter { recipeMentionsBudget($0) && recipeMentionsConfirmation($0) }
+    recipeSentences(text).filter { recipeMentionsBudget($0) && recipeMentionsConfirmation($0) && !recipeRaisesLimitOnYes($0) }
+}
+
+/// The raise a sentence may tie to a token: it names set_settings and the user's yes (or agreeing). A token for the refused request
+/// itself, a raise without the user, or one sentence that does both are still caught when they leave out either name.
+func recipeRaisesLimitOnYes(_ sentence: String) -> Bool {
+    sentence.contains("set_settings") && sentence.range(of: #"(?i)\b(yes|agrees?)\b"#, options: .regularExpression) != nil
+}
+
+/// Sentences that teach getting under the daily limit by splitting or shrinking the request (2026-12-02, MCP-41 fix round 1;
+/// SkyCutDailyLimit's next_step: "never split or shrink the request to fit it"): a budget word and a split / shrink word with no
+/// negation in the sentence, so "Never split or reshape a request to get under it" stays fine.
+func recipeBudgetWorkaroundSentences(_ text: String) -> [String] {
+    recipeSentences(text).filter {
+        recipeMentionsBudget($0)
+            && $0.range(of: #"(?i)\b(split|splitting|shrink|shrinking|reshape|smaller|shorter|cheaper|fewer|downgrade)\b"#,
+                        options: .regularExpression) != nil
+            && $0.range(of: #"(?i)\b(never|not|don't|nor)\b"#, options: .regularExpression) == nil
+    }
 }
 
 /// 把 needs_confirmation 说成某一个原因的句子（「needs_confirmation means / is a / = …」）：它是「要用户点头」，原因有好几种
@@ -138,7 +161,9 @@ func runRecipeTextScanSelfChecks() {
         ("a wrapped line", "Over the credit ceiling the result is\nneeds_confirmation."),
         ("the error code itself", "daily_budget_exceeded: ask the user, then call again with confirm_token."),
         ("a quota", "Past today's quota, needs_confirmation asks the user."),
-        ("caps", "Credit caps are lifted with confirm_token.")
+        ("caps", "Credit caps are lifted with confirm_token."),
+        ("a raise without the user", "Over the daily limit, call set_settings with its confirm_token."),
+        ("the refused request after a yes", "Over the daily limit, after the user agrees, call the same tool again with confirm_token.")
     ]
     for (name, text) in bad {
         check(!recipeBudgetConfirmationSentences(text).isEmpty, "the scan catches the daily budget tied to the confirmation (\(name)): \(text)")
@@ -149,10 +174,25 @@ func runRecipeTextScanSelfChecks() {
         ("a closed paragraph", "When the result is daily_budget_exceeded, stop.\n\n- needs_confirmation: ask the user."),
         ("a heading", "## Daily budget\n\nneeds_confirmation: ask the user."),
         ("caption and capitals", "Captions and elegant capitals stay; on needs_confirmation, call again with confirm_token."),
-        ("no token past the cap", "daily_budget_exceeded is the hard limit: no token or permission mode gets past it.")
+        ("no token past the cap", "daily_budget_exceeded is the hard limit: no token or permission mode gets past it."),
+        ("the raise on the user's yes", "Over the daily limit, call set_settings with the raise option's confirm_token only after the user's yes.")
     ]
     for (name, text) in fine {
         check(recipeBudgetConfirmationSentences(text).isEmpty, "the scan does not flag what keeps them apart (\(name)): \(text)")
+    }
+    workaroundSelfChecks()
+}
+
+/// Splitting or shrinking a request to get under the daily limit (2026-12-02, MCP-41 fix round 1): caught; the rule against it and
+/// tool names such as split_clip are not.
+private func workaroundSelfChecks() {
+    for bad in ["Over the daily limit, split the request into smaller parts.", "To stay under the daily budget, shrink the request.",
+                "If daily_budget_exceeded comes back, try again with a shorter duration.", "Past today's cap, use a cheaper model for fewer shots."] {
+        check(!recipeBudgetWorkaroundSentences(bad).isEmpty, "the scan catches a way around the daily limit: \(bad)")
+    }
+    for fine in ["Never split or reshape a request to get under the daily limit.", "Do not shrink a request to fit the daily budget.",
+                 "Within the daily limit, split_clip long takes as usual.", "Split long takes; keep the music under the voice."] {
+        check(recipeBudgetWorkaroundSentences(fine).isEmpty, "the scan does not flag: \(fine)")
     }
 }
 

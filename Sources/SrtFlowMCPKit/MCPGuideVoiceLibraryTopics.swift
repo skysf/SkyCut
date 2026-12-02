@@ -77,15 +77,18 @@ enum MCPGuideVoiceLibraryTopics {
             the user's standing voice consent is on record; without it the first recording asks once. 50 voices per account \
             (voice_limit).
             """),
+            // Who waits for a yes follows SkyStudioJobGate.voiceOneTime (2026-12-02, MCP-41 fix round 1): ask mode, or full access
+            // without the standing consent, returns needs_confirmation; full access with it starts and says so in full_access.
             MCPGuideSection(name: "design", about: "design from a description: the one-time fee, the job and its sample_url", text: """
             design creates a new voice from description (how it sounds; a Chinese description designs on MiniMax, any other \
             language on Qwen3), name and optional sample_text (the sentence its sample reads). It is a one-time fee in Sky Studio \
             credits, and the MiniMax design costs far more than Qwen3 (get_status models=true lists typical prices); Qwen3 \
             counts the characters of description plus sample_text, each 1,000 started costing again. The exact price is quoted \
-            first and returned with needs_confirmation. After the user agrees, repeat with confirm_token: it \
-            returns job_id (kind voice_design); wait with \
-            get_job, which reports the new voice and a sample_url to listen to (valid one hour). The daily credit limit always \
-            applies; a design that fails is refunded.
+            first. In ask mode, and in full access without the standing voice consent, it comes back with needs_confirmation: \
+            only after the user agrees, repeat with confirm_token. In full access with that consent the design starts at once and \
+            full_access in the result says what it costs: tell the user. The call that starts it returns job_id (kind \
+            voice_design); wait with get_job, which reports the new voice and a sample_url to listen to (valid one hour). The daily credit limit \
+            always applies; a design that fails is refunded.
             """),
             MCPGuideSection(name: "rename_delete", about: "rename, and delete for good (sent again after a storage failure)", text: """
             rename gives voice a new name (1 to 80 characters), free and immediate. delete removes voice and all of its \

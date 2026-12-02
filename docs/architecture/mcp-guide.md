@@ -133,14 +133,26 @@
     trial, this Mac's copy, nothing published yet, refusals); the map lists it on the "Whole video" line beside recipes. Card text
     itself is never in the guide (item 2: the guide answers without a licence). No limit was raised.
 20. **The paid steps the editing rules point at** (2026-12-02, MCP-41): shared rules 11 and 13 keep only the editing
-    judgment and send the AI to `topic=paid` before the first paid call (add_voiceover's own topic before its first use), so
-    the steps they spelled out moved into the guide. `paid` now says to tell the user the price before making anything, unless
-    the user named a setting to draft video with the low-cost draft (leave resolution out) and remake only the shots you keep,
-    and that no token gets past the daily limit and nothing is charged over it. add_voiceover's `voices` section lists the fallback's causes (no key, no
-    connection, a server error, a key it does not accept) and that a request Sky Studio refuses returns that error and keeps
-    the voice; `paid_confirmation` says to relay the quoted credits. `RecipeContractChecks` (`paidGuideChecks`) pins each of
-    these where it lives ([AI interface](ai-control-mcp.md) section 4, item 32). No limit was raised: paid's whole answer is
-    about 3,400 of 6,000, and the two add_voiceover sections that grew stay under 2,000 each.
+    judgment and send the AI to `topic=paid` before the first paid call and to add_voiceover's `paid_confirmation` before the
+    first cloud voiceover, so the steps they spelled out moved into the guide. `paid` → Prices says how each tool gives its
+    price, following the schemas: generate_media and manage_characters (create, headshot) take `quote_only`, so the quote is
+    reported before submitting and full access goes on after reporting it; upscale_clip, change_voice, add_voiceover and
+    manage_voices (design) price when called, so the returned credits (or the price in `needs_confirmation`) are relayed at
+    once, and a question about what one costs is answered without calling it. Only `needs_confirmation` waits for the user;
+    `daily_budget_exceeded` stops, no token gets past it and nothing is charged over it. When the user names a setting the
+    others stay at the draft; video is drafted (resolution left out) and only the kept shots are remade. A wish that names no
+    setting ("best quality", in `paid` and generate_media's `spending`) and voice design (`design`) wait for a yes only where
+    SkyCut returns `needs_confirmation` (`SkyStudioJobGate.decide` asks about the draft only in ask_for_approval mode;
+    `voiceOneTime` skips it in full access with the standing voice consent). add_voiceover's first answer sends the AI to
+    `section=paid_confirmation` (overview and reading tip) and names the voice-building step; `voices` lists the fallback's
+    causes (no key, no connection, a server error, a key it does not accept) and that a refused request keeps the voice;
+    `paid_confirmation` says to relay the quoted credits and that get_job reports the charge, and the cloud voiceover's start
+    result says so in its `next_step` (pinned in `checks/VoiceRecovery/StartChecks.swift`). `RecipePaidGuideChecks` pins each
+    of these where it lives, and RecipeContractChecks runs the budget scans on these texts too ([AI interface](ai-control-mcp.md)
+    section 4, item 32). The check vocabulary now counts the guide's own topic and section names as real names
+    (`catalogKnownNames`), since `section=paid_confirmation` is a value the AI passes. No limit was raised: paid's whole answer
+    is about 4,000 of 6,000, add_voiceover's first answer and sections stay well under 6,000, and the guide's largest first
+    answer is still manage_characters (5,829).
 
 ## 四、守卫
 

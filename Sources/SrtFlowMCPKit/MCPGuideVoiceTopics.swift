@@ -23,10 +23,13 @@ enum MCPGuideVoiceTopics {
             ["resume": "/path/to/Voiceover-1.recovery/voiceover-recovery.json", "generate_missing": true],
             ["lines": [["text": "This is my own voice."]], "voice": "voice_9b1deb4d3b7d4bad9bdd2b0d7b3dcb6d", "skip_one_time": true]
         ],
-        related: ["paid", "list_voices", "manage_voices", "sync_voiceover", "generate_subtitles", "get_job", "add_clips"]
+        related: ["paid", "list_voices", "manage_voices", "sync_voiceover", "generate_subtitles", "get_job", "add_clips"],
+        readingTip: "Before the first Sky Studio voiceover, read only section=paid_confirmation."
     )
 
     // 出处：ai-control-mcp.md 第四节第 34、40 条；sky-studio-jobs.md 第五节；声音方案 4.2。
+    // The first answer sends the AI to paid_confirmation before its first cloud voiceover, which old shared rule 13 explained up
+    // front (2026-12-02, MCP-41 fix round 1): a voice_… voice may first return the voice-building step, not the narration.
     static let overview = MCPGuideSection(name: MCPGuideSection.overview, text: """
     Narrate lines with a voice, put them on one audio track and optionally add subtitles timed to the voice. The whole \
     call is one undo step. Each line becomes one audio file in a SkyCut voiceover folder; the lines go on one track \
@@ -34,8 +37,10 @@ enum MCPGuideVoiceTopics {
 
     Two kinds of voices:
     - Sky Studio voices (cloud; the user's Sky Studio key): presets such as gemini:Charon, the default, and the user's own \
-    voices (voice_…, list_voices). Paid in credits. The call quotes the whole script first and only then returns job_id; \
-    wait with get_job.
+    voices (voice_…, list_voices). Paid in credits: before the first one, read section=paid_confirmation. The call quotes \
+    the whole script, then returns job_id with the credits to tell the user; wait with get_job. A voice_… voice may first \
+    return a one-time step instead (needs_confirmation, or a voice_enroll job whose credits build the voice, not the \
+    narration).
     - Local voices: SkyCut's own voices (after download_voices=true) and the voices installed on this Mac. Free; they \
     finish in the same call and return the result directly.
     """)
