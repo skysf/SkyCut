@@ -96,6 +96,10 @@ private func installChecks(_ root: URL) async throws {
     let started = try fixture.started(await fixture.narrate(twoLines))
     require(started.payload["next_step"]?.stringValue?.contains("installs this Mac's speech model") == true,
             "job_id says the speech model is installed first")
+    // A failed install re-quotes the script (withoutTranscription), so the charge can differ from what is reserved now (MCP-41 fix
+    // round 2; Codex saw 2.5 reserved and 5 charged with a named model).
+    require(started.payload["next_step"]?.stringValue?.contains("if that fails, it quotes the script again without it, so the batches "
+            + "and the charge can change") == true, "job_id says a failed install can change the batches and the charge")
     let done = try await fixture.wait(started)
     require(done["status"] == "done" && fixture.installs == [0], "the model is installed once, before any paid batch (got \(fixture.installs))")
     require(done["subtitle_timing"] == "aligned" && VoiceRecoveryHTTP.bodies("/jobs").count == 1, "then the packed batch is split and aligned")

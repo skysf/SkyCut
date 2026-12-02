@@ -790,8 +790,12 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
      topic. The paid topic says how each tool gives its price (generate_media and manage_characters quote first with
      `quote_only`; upscale_clip, change_voice, add_voiceover and manage_voices design price when called, so their credits are
      relayed at once, and a price question about them is not a call), that only `needs_confirmation` waits for the user (full
-     access goes on after reporting the quote), and keeps the draft rule; `RecipePaidGuideChecks` pins all of it against the
-     schemas (fix round 1 after Codex's first review). The shared rules went from 25,724 to 27,072 bytes; largest answer after
+     access goes on after reporting the quote, but only when the user asked for the thing to be made: a price-only question
+     stops after the price, as both `quote_only` results also say), that add_voiceover's credits are what is reserved now (a
+     failed speech-model install re-quotes the script, so its batches and charge can change; `get_job` `credits_charged` is the
+     final charge) while `resume` with `generate_missing` is priced only after its job_id, and keeps the draft rule;
+     `RecipePaidGuideChecks` pins all of it against the schemas and the quote results' source (fix rounds 1 and 2 after Codex's
+     reviews). The shared rules went from 25,724 to 27,072 bytes; largest answer after
      it: product-promo, 33,712 characters (about 9.4 thousand tokens; 32,366 before). `RecipeChecks` pins each pointer in its
      section (`toolRouteChecks`, the new rules' too, names matched whole) and every built-in answer, card plus rules as the App
      encodes it, at ≤ 36,000 characters (`answerSizeChecks`, `recipeAnswerLimit`): new rules make room first, the line is not

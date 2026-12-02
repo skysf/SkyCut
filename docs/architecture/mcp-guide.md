@@ -136,7 +136,8 @@
     judgment and send the AI to `topic=paid` before the first paid call and to add_voiceover's `paid_confirmation` before the
     first cloud voiceover, so the steps they spelled out moved into the guide. `paid` → Prices says how each tool gives its
     price, following the schemas: generate_media and manage_characters (create, headshot) take `quote_only`, so the quote is
-    reported before submitting and full access goes on after reporting it; upscale_clip, change_voice, add_voiceover and
+    reported before submitting and, only when the user asked for the thing to be made, full access goes on after reporting it
+    (a price-only question stops after the price; both quote results' `next_step` say the same); upscale_clip, change_voice, add_voiceover and
     manage_voices (design) price when called, so the returned credits (or the price in `needs_confirmation`) are relayed at
     once, and a question about what one costs is answered without calling it. Only `needs_confirmation` waits for the user;
     `daily_budget_exceeded` stops, no token gets past it and nothing is charged over it. When the user names a setting the
@@ -146,8 +147,14 @@
     `voiceOneTime` skips it in full access with the standing voice consent). add_voiceover's first answer sends the AI to
     `section=paid_confirmation` (overview and reading tip) and names the voice-building step; `voices` lists the fallback's
     causes (no key, no connection, a server error, a key it does not accept) and that a refused request keeps the voice;
-    `paid_confirmation` says to relay the quoted credits and that get_job reports the charge, and the cloud voiceover's start
-    result says so in its `next_step` (pinned in `checks/VoiceRecovery/StartChecks.swift`). `RecipePaidGuideChecks` pins each
+    `paid_confirmation` says the credits in the result are what is reserved now and `get_job` `credits_charged` the final charge
+    (a failed speech-model install re-quotes the script, so the batches and charge can change; `resume` with `generate_missing`
+    is priced only after its job_id), and the cloud voiceover's start result says so in its `next_step` (pinned in
+    `checks/VoiceRecovery/StartChecks.swift` and `TimingChecks.swift`). The 5th identical design asks even with the standing
+    consent (`design`). The budget scans tie a token only to set_settings in its own clause after the user's yes, and need a
+    negation to govern the split / shrink verb itself (fix round 2). `paid` sends the AI to `get_status models=true
+    model=<id>` for the one model it is about to use: the real-client smoke SMK580 saw the whole catalogue at about 50 KB,
+    of which Claude Code showed a 2 KB preview. `RecipePaidGuideChecks` pins each
     of these where it lives, and RecipeContractChecks runs the budget scans on these texts too ([AI interface](ai-control-mcp.md)
     section 4, item 32). The check vocabulary now counts the guide's own topic and section names as real names
     (`catalogKnownNames`), since `section=paid_confirmation` is a value the AI passes. No limit was raised: paid's whole answer

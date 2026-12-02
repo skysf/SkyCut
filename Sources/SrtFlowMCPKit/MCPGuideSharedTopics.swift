@@ -91,7 +91,9 @@ enum MCPGuideSharedTopics {
     // (fix round 1, Codex CXE1): only the tools whose schema has quote_only quote on their own (SkyStudioGenerateTool, the
     // character tool); the others price when called and return credits or needs_confirmation (AIUpscaleTool, VoiceChangeTool,
     // SkyStudioVoiceoverRun, SkyStudioVoiceDesignTool), and SkyStudioJobGate asks about the draft only in ask_for_approval
-    // mode (workbench-and-settings.md "AI 操作权限与草稿").
+    // mode (workbench-and-settings.md "AI 操作权限与草稿"). Fix round 2 (Codex CXE2): a price-only question stops after the
+    // price, like both quote results say; add_voiceover's credits are what is reserved now (SkyStudioVoiceoverRun re-quotes
+    // after a failed speech-model install) and resume generate_missing is priced inside the job (prepareMissing).
     static let paid = MCPGuideTopic(name: "paid", sections: [
         MCPGuideSection(name: MCPGuideSection.overview, text: """
         Paid work uses the user's Sky Studio credits.
@@ -99,15 +101,19 @@ enum MCPGuideSharedTopics {
         Which tools. generate_media (images, camera angles, image upscale, videos, lipsync, background cutout, music, sound \
         effects), upscale_clip, change_voice, manage_characters (create and headshot), manage_voices (design) and add_voiceover \
         with Sky Studio voices. list_characters, get_character and list_voices are free. \
-        get_status models=true lists the current models with their defaults and limits, free and without generating anything.
+        get_status models=true lists the current models with their defaults and limits, free and without generating anything; \
+        the whole list is long, so for the one model you are about to use, call get_status models=true model=<id>.
 
         Prices. Tell the user the price before or as the work starts, the way each tool gives it. generate_media and \
         manage_characters (create, headshot) take quote_only=true, which returns the exact credit price without spending, \
-        uploading or reserving anything: report that quote before submitting, and in full_access continue after reporting it. \
+        uploading or reserving anything: report that quote before submitting. Submit only when the user asked for the thing to \
+        be made (in full_access, go on after reporting it); when they only asked what it costs, stop after telling the price. \
         upscale_clip, change_voice, add_voiceover and manage_voices (design) have no quote_only: they price when called and \
         return the credits, or needs_confirmation with the price, so relay those credits at once. If the user only asked what \
-        one of these costs, say it cannot be priced without starting it instead of calling it. Wait for a reply only when SkyCut \
-        returns needs_confirmation. Stop on daily_budget_exceeded. By default SkyCut uses the low-cost draft model and settings: \
+        one of these costs, say it cannot be priced without starting it instead of calling it. add_voiceover's credits for a \
+        new script are what is reserved now, and get_job reports the final charge; resume with generate_missing=true fills an \
+        existing narration's missing batches and prices them only after its job_id comes back. Wait for a reply only when \
+        SkyCut returns needs_confirmation. Stop on daily_budget_exceeded. By default SkyCut uses the low-cost draft model and settings: \
         when the user names a setting, the others stay at the draft defaults; draft video that way (leave resolution out) and \
         remake only the shots you keep, going by what each call returns.
 

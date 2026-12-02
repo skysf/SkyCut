@@ -38,7 +38,7 @@ enum MCPGuideVoiceTopics {
     Two kinds of voices:
     - Sky Studio voices (cloud; the user's Sky Studio key): presets such as gemini:Charon, the default, and the user's own \
     voices (voice_…, list_voices). Paid in credits: before the first one, read section=paid_confirmation. The call quotes \
-    the whole script, then returns job_id with the credits to tell the user; wait with get_job. A voice_… voice may first \
+    the whole script, then returns job_id with the credits it reserves (tell the user); wait with get_job. A voice_… voice may first \
     return a one-time step instead (needs_confirmation, or a voice_enroll job whose credits build the voice, not the \
     narration).
     - Local voices: SkyCut's own voices (after download_voices=true) and the voices installed on this Mac. Free; they \
@@ -95,12 +95,16 @@ enum MCPGuideVoiceTopics {
     """)
 
     // 出处：sky-studio-jobs.md 第一节、第五节、第十一节（每日硬预算）；ai-control-mcp.md 第四节第 6、39、40 条；声音方案 4.2 第 2–5 步。
-    // Relaying the quoted credits came from shared rule 13 (2026-12-02, MCP-41); RecipeContractChecks pins this section.
+    // Relaying the quoted credits came from shared rule 13 (2026-12-02, MCP-41); RecipePaidGuideChecks pins this section. Fix round
+    // 2: the credits are what is reserved now, since a failed speech-model install re-quotes the script (SkyStudioVoiceoverRun
+    // .withoutTranscription) and generate_missing is priced inside the job (SkyStudioVoiceCloudBatches.prepareMissing).
     static let paidConfirmation = MCPGuideSection(name: "paid_confirmation", about: "quotes, the daily credit limit, the one-time fee for a voice_… voice, skip_one_time and confirm_token", text: """
     Sky Studio narration costs credits. Before a narration's job_id comes back, SkyCut quotes the whole script once \
     (each batch's price is the most it can cost) and reserves that much against the daily credit limit; each batch is \
-    settled at what Sky Studio actually charged and the rest is returned. Tell the user the credits in the result; get_job \
-    reports what was charged.
+    settled at what Sky Studio actually charged and the rest is returned. Tell the user the credits in the result as what \
+    is reserved now, and the final charge from get_job (credits_charged): if SkyCut must first install this Mac's speech \
+    model and that fails, it quotes the script again without it, so the batches and the charge can change. resume with \
+    generate_missing=true prices the missing batches only after its job_id comes back.
     - Over the daily credit limit: nothing starts and the result says daily_budget_exceeded. Tell the user; switch to a \
     local voice only if they ask.
     - Not enough Sky Studio credits: the job fails with recharge_url; tell the user.

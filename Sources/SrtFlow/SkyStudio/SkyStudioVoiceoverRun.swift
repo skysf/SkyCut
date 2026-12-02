@@ -67,12 +67,15 @@ final class SkyStudioVoiceoverRun {
         if let prepared {
             var voice: [String: JSONValue] = ["name": .string(input.choice.name), "quality": .string(input.choice.qualityName)]
             let credits = prepared.plan.batchCredits.reduce(0, +)
-            // The price comes with job_id (no quote_only here), so the result says to relay it (2026-12-02, MCP-41 fix round 1).
-            result["next_step"] = .string("Tell the user this narration costs up to \(SkyStudioCredits.text(credits)) Sky Studio credits "
-                + "(credits); get_job reports what was charged. " + (result["next_step"]?.stringValue ?? ""))
+            // The price comes with job_id (no quote_only here): what is reserved now, and the final charge from get_job (MCP-41 fix
+            // rounds 1 and 2). Only a failed speech-model install changes it after this: withoutTranscription quotes the script
+            // again, refunds this reservation and reserves the new one, which can hold more batches.
+            result["next_step"] = .string("Tell the user what is reserved now, \(SkyStudioCredits.amount(credits)) (credits), and, when "
+                + "it is done, the final charge from get_job (credits_charged). " + (result["next_step"]?.stringValue ?? ""))
             if prepared.installsTranscription {
                 result["next_step"] = .string("SkyCut first installs this Mac's speech model for "
-                    + "\(SkyStudioVoicePick.languageName(input.language)) (get_job local_step), before anything is paid. "
+                    + "\(SkyStudioVoicePick.languageName(input.language)) (get_job local_step), before anything is paid; if that fails, "
+                    + "it quotes the script again without it, so the batches and the charge can change. "
                     + (result["next_step"]?.stringValue ?? ""))
             }
             if let note = input.choice.note {

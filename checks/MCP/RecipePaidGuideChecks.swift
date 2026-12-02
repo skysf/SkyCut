@@ -15,11 +15,16 @@ import SrtFlowMCPKit
 func runRecipePaidGuideChecks() {
     let paid = MCPGuideTopics.topic(named: "paid")?.sections.map(\.text).joined(separator: "\n\n") ?? ""
     let steps = [
+        ("call get_status models=true model=<id>", "one model's record instead of the whole catalogue (SMK580)"),
         ("Tell the user the price before or as the work starts", "the price comes first"),
         ("quote_only=true", "the exact price"), ("report that quote before submitting", "a quote is reported before submitting"),
-        ("in full_access continue after reporting it", "full access goes on after reporting it"),
+        ("Submit only when the user asked for the thing to be made", "only a request to make it submits"),
+        ("in full_access, go on after reporting it", "full access goes on after reporting it"),
+        ("when they only asked what it costs, stop after telling the price", "a price-only question stops after the price"),
         ("relay those credits at once", "credits from a tool that prices when called are relayed at once"),
         ("say it cannot be priced without starting it instead of calling it", "a price question never starts paid work"),
+        ("are what is reserved now, and get_job reports the final charge", "a new narration's credits are its reservation"),
+        ("prices them only after its job_id comes back", "generate_missing is priced after its job_id comes back"),
         ("Wait for a reply only when SkyCut returns needs_confirmation", "only needs_confirmation waits for the user"),
         ("Stop on daily_budget_exceeded", "the hard limit stops the work"),
         ("the others stay at the draft defaults", "a named setting leaves the rest at the draft"),
@@ -37,8 +42,21 @@ func runRecipePaidGuideChecks() {
         check(paid.contains(phrase), "the paid guide topic states \(step): \"\(phrase)\"")
     }
     quotingChecks(paid)
+    quoteResultChecks()
     voiceoverGuideChecks()
     approvalWordingChecks()
+}
+
+/// The two quote_only results say what the paid topic says (fix round 2, Codex CXE2): submit only when the user asked for it to be
+/// made; a price-only question stops after the price. The tools are App code this binary does not compile, so their result text is
+/// read from the source; scripts/check-voice-recovery.sh runs generate_media's quote for real (PaidToolEntryChecks).
+private func quoteResultChecks() {
+    let sentence = "Submit (quote_only=false) only if the user asked for it to be made; if they only asked what it costs, stop after telling the price."
+    for file in ["Sources/SrtFlow/SkyStudio/SkyStudioGenerateTool.swift", "Sources/SrtFlow/SkyStudio/SkyStudioCharacterManageTool.swift"] {
+        let source = (try? String(contentsOfFile: file, encoding: .utf8)) ?? ""
+        check(source.contains("\"status\": \"quoted\"") && source.contains(sentence),
+              "\(file): its quote_only result says to submit only when the user asked for it to be made and to stop after the price otherwise")
+    }
 }
 
 /// The guide texts the paid steps moved to: the paid topic and add_voiceover's written sections (its fields sections come from
@@ -79,7 +97,8 @@ private func voiceoverGuideChecks() {
     func section(_ name: String) -> String { topic.sections.first { $0.name == name }?.text ?? "" }
     let fee = section("paid_confirmation")
     for phrase in ["quotes the whole script once", "reserves that much against the daily credit limit",
-                   "Tell the user the credits in the result", "get_job reports what was charged",
+                   "Tell the user the credits in the result", "the final charge from get_job (credits_charged)",
+                   "so the batches and the charge can change", "prices the missing batches only after its job_id comes back",
                    "switch to a local voice only if they ask"] {
         check(fee.contains(phrase), "add_voiceover's paid_confirmation section says \"\(phrase)\" (moved from shared rule 13)")
     }
@@ -103,7 +122,8 @@ private func approvalWordingChecks() {
     check(!spending.contains("quote it and ask"), "generate_media's spending section does not ask about a wish in every mode")
     let design = MCPGuideTopics.topic(for: .manageVoices).sections.first { $0.name == "design" }?.text ?? ""
     for phrase in ["in full access without the standing voice consent, it comes back with needs_confirmation",
-                   "In full access with that consent the design starts at once"] {
+                   "In full access with that consent the design starts at once",
+                   "The 5th identical design in a row asks once even with that consent"] {
         check(design.contains(phrase), "manage_voices' design section says \"\(phrase)\"")
     }
 }

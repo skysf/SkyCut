@@ -45,6 +45,11 @@ private func generateMediaEntryChecks(_ folder: URL) async throws {
     try await withGenerationHTTP {
         let posts = { GenerationHTTP.bodies("POST", "/api/skycut/v1/jobs") }
         let args: JSONValue = ["kind": "image", "prompt": "a cabin in snow"]
+        // A price-only question never orders, also in full access (MCP-41 fix round 2, Codex CXE2): the quote says to stop there.
+        let quoted = try await SkyStudioGenerateTool.generate(AIToolArguments(["kind": "image", "prompt": "a cabin in snow", "quote_only": true]), project)
+        require(quoted.payload["status"] == "quoted" && posts().isEmpty && (quoted.payload["next_step"]?.stringValue ?? "").contains(
+                "Submit (quote_only=false) only if the user asked for it to be made; if they only asked what it costs, stop after telling the price."),
+                "a quote_only result starts nothing and says to stop after the price when the user only asked: \(quoted.payload)")
         GenerationHTTP.lock.withLock { GenerationHTTP.drops = 3 }
         let first = try await SkyStudioGenerateTool.generate(AIToolArguments(args), project)
         guard let id = first.payload["job_id"]?.stringValue, let key = first.payload["idempotency_key"]?.stringValue,
