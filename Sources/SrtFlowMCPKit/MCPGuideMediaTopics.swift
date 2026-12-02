@@ -68,7 +68,8 @@ enum MCPGuideMediaTopics {
             // A wish that names no setting (2026-12-02, MCP-41 fix round 1): report the quote; only ask_for_approval mode waits for a
             // reply (SkyStudioJobGate.decide asks about the draft only in that mode; workbench-and-settings.md "AI 操作权限与草稿").
             MCPGuideSection(name: "spending", about: "quote_only, when the user must approve, confirm_token, the daily credit limit", text: """
-            Spending. quote_only=true returns the exact price and the approval reasons without uploading, reserving or charging. The \
+            Spending. quote_only=true returns the exact price and the approval reasons without uploading, reserving or charging. If \
+            the user only asked what it costs, stop after telling the price; submit only when they asked for it to be made. The \
             low-cost draft (default model and settings) goes ahead in both permission modes. In ask_for_approval mode, going beyond the \
             draft (a higher resolution, a longer duration, quality=highest, a pricier model) returns needs_confirmation with the price and \
             the reason: ask the user, and only if they agree repeat the same call with confirm_token (approval_scope is once by default; \
@@ -130,9 +131,10 @@ enum MCPGuideMediaTopics {
             original-film flow: read get_status film_contract=true first for the shot, context and sound contract and its steps. \
             prepare_references=true only prepares and uploads the references (no quote, no reservation; leave out film, quote_only and the \
             tokens) and returns a job: wait with get_job. Then pass its token as prepared_references and repeat the same paths and roles; \
-            the token stops working after an account, project or file change. Keep a stable idempotency_key per shot and do a fresh \
-            seam_review before each submission. The film flow only generates (operation generate): no remove_background, camera_angle, \
-            upscale or lipsync.
+            the token stops working after an account, project or file change. A film quote answers a price question too: if the user \
+            only asked what a shot costs, stop after telling the price; submit only when they asked for it to be made. Keep a stable \
+            idempotency_key per shot and do a fresh seam_review before each submission. The film flow only generates (operation \
+            generate): no remove_background, camera_angle, upscale or lipsync.
             """)
         ],
         examples: [

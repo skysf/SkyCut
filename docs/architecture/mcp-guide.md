@@ -154,7 +154,11 @@
     consent (`design`). The budget scans tie a token only to set_settings in its own clause after the user's yes, and need a
     negation to govern the split / shrink verb itself (fix round 2). `paid` sends the AI to `get_status models=true
     model=<id>` for the one model it is about to use: the real-client smoke SMK580 saw the whole catalogue at about 50 KB,
-    of which Claude Code showed a 2 KB preview. `RecipePaidGuideChecks` pins each
+    of which Claude Code showed a 2 KB preview. Fix round 3 closed the class: the official film quote result, its
+    submit-without-token error and film_contract's submit step carry the same price-only stop, and so does every paid tool's
+    money section (generate_media `spending` and `official_film`, manage_characters `spending` and card, upscale_clip
+    `spending`, change_voice `cost_and_limits`, manage_voices `design`, add_voiceover `paid_confirmation`); the check covers
+    every paid tool and every App source with a `quoted` result. `RecipePaidGuideChecks` pins each
     of these where it lives, and RecipeContractChecks runs the budget scans on these texts too ([AI interface](ai-control-mcp.md)
     section 4, item 32). The check vocabulary now counts the guide's own topic and section names as real names
     (`catalogKnownNames`), since `section=paid_confirmation` is a value the AI passes. No limit was raised: paid's whole answer

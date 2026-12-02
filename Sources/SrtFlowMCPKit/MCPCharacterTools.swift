@@ -35,7 +35,7 @@ enum MCPCharacterTools {
         MCPToolDefinition(.manageCharacters, title: "Manage characters", description:
             """
             Edit Sky Studio characters: create (text or photo), import views, update, replace_view, headshot, delete. create and \
-            headshot: Paid (Sky Studio credits); quote_only prices first. Over-plan work or a delete \
+            headshot: Paid (Sky Studio credits); quote_only prices first (a price-only question stops there). Over-plan work or a delete \
             may return needs_confirmation: ask, repeat with confirm_token. The daily credit limit applies. job_id: wait with \
             get_job. Read skycut_guide topic=manage_characters first.
             """,

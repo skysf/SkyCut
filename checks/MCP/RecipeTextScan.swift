@@ -12,9 +12,11 @@ import SrtFlowMCPKit
 // 冒号、分号不切，所以父项结尾的「…：」和子项的第一句连成一句；**切句之前去掉认出来的列表记号**：「1.」「12.」的句点是记号、不是句号
 // （审查 D6R-13：嵌套的编号子项把父项带下来的条件切掉了，「1)」反倒没事）。标题不带给下面：标题是名字不是条件（同一节里分开写的两条不算一句）。
 // 拦不住的（文字扫描本来就够不着）：每日预算和确认码拆进两句、只靠意思连着（代词、「然后」、标题）；词表以外的说法。
-// Since 2026-12-02 (MCP-41 fix round 1) the scan also runs on the guide texts the paid steps moved to (RecipeContractChecks), lets
-// through the one legitimate tie (raising the limit with set_settings on the user's yes) and catches splitting or shrinking a
-// request to get under the limit; a sentence that names set_settings and a yes while also retrying the refused request passes.
+// Since 2026-12-02 (MCP-41) the scan also runs on the guide texts the paid steps moved to (RecipeContractChecks). It lets through
+// one tie only, raising the limit: the sentence names the user's yes and every clause that carries the token gives it to
+// set_settings alone (no other tool, no retry word), so retrying the refused request in the same sentence is caught. It catches
+// splitting or shrinking a request to get under the limit unless a negation governs that verb in its own clause. Still out of
+// reach: a retry or split worded without any of these words, or spread over two sentences.
 // 不管什么：卡里该写什么、合同是什么（RecipeContractChecks）。
 
 /// 卡里的段：标题、空行隔开的段、列表的每一项各算一段；续行接在上一行后面；嵌套的列表项、段落后面的列表项前面带着父项的话。

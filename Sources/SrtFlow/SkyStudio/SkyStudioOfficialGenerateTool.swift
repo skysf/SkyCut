@@ -184,13 +184,14 @@ enum SkyStudioOfficialGenerateTool {
                     "official_recipe": ["expires_at": .string(ISO8601DateFormatter().string(from: official.expiresAt)), "preflight_only": true],
                     "model_id": .string(plan.model.id), "params": .object(plan.generation.params), "character_usage": quoted.characterUsage?.json ?? .null, "credits": .number(quoted.credits), "charged": false, "uploaded": false,
                     "approval_reasons": .array(deviations(plan).map(JSONValue.string)),
-                    "next_step": "Review the declared current shot, both adjacent states/renders/cuts and sound bed. Submit the unchanged request with quote_only=false, quote_token and these exact seam_review fingerprints. Preflight is not proof of generated picture or sound continuity. Do not mechanically reuse an old review after any change."])
+                    // A price-only question never orders (MCP-41 fix round 3): the same sentence as the other two quote results.
+                    "next_step": "Submit (quote_only=false) only if the user asked for it to be made; if they only asked what it costs, stop after telling the price. Before submitting, review the declared current shot, both adjacent states/renders/cuts and sound bed, then repeat the unchanged request with quote_only=false, quote_token and these exact seam_review fingerprints. Preflight is not proof of generated picture or sound continuity. Do not mechanically reuse an old review after any change."])
     }
 
     private static func submit(_ plan: Plan, request: SkyStudioJobRequest, identity: JSONValue, authority: JSONValue, args: AIToolArguments,
                                operationKey: String, project: VideoEditProject) async throws -> AIToolResult {
         guard let token = try args.string("quote_token"), let reviewJSON = args.raw["seam_review"] else {
-            throw AIToolError("First obtain an official quote with quote_only=true, review each adjacent seam and then pass quote_token and seam_review. Nothing was reserved or submitted.")
+            throw AIToolError("First obtain an official quote with quote_only=true; if the user only asked what it costs, stop after telling the price. Only when they asked for it to be made, review each adjacent seam and then pass quote_token and seam_review. Nothing was reserved or submitted.")
         }
         let review = try SkyStudioSeamReview(json: reviewJSON)
         let cached = try SkyStudioOfficialPrepared.shared.reviewedQuote(token, scope: plan.scope, identity: identity, review: review)

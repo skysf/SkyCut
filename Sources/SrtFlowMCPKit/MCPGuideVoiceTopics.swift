@@ -104,7 +104,8 @@ enum MCPGuideVoiceTopics {
     settled at what Sky Studio actually charged and the rest is returned. Tell the user the credits in the result as what \
     is reserved now, and the final charge from get_job (credits_charged): if SkyCut must first install this Mac's speech \
     model and that fails, it quotes the script again without it, so the batches and the charge can change. resume with \
-    generate_missing=true prices the missing batches only after its job_id comes back.
+    generate_missing=true prices the missing batches only after its job_id comes back. There is no quote_only, so a \
+    price-only question is not a call: it cannot be priced without starting it.
     - Over the daily credit limit: nothing starts and the result says daily_budget_exceeded. Tell the user; switch to a \
     local voice only if they ask.
     - Not enough Sky Studio credits: the job fails with recharge_url; tell the user.

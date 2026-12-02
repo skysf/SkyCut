@@ -43,19 +43,53 @@ func runRecipePaidGuideChecks() {
     }
     quotingChecks(paid)
     quoteResultChecks()
+    priceOnlyGuideChecks()
     voiceoverGuideChecks()
     approvalWordingChecks()
 }
 
-/// The two quote_only results say what the paid topic says (fix round 2, Codex CXE2): submit only when the user asked for it to be
-/// made; a price-only question stops after the price. The tools are App code this binary does not compile, so their result text is
-/// read from the source; scripts/check-voice-recovery.sh runs generate_media's quote for real (PaidToolEntryChecks).
+/// Every quote_only result says what the paid topic says (fix rounds 2 and 3, Codex CXE2 / CXE3): submit only when the user asked
+/// for it to be made; a price-only question stops after the price. The class, not a list: each App source with a "quoted" result
+/// carries the sentence at least as often, and the files with one are exactly the three known (a new one gets the sentence and is
+/// named here). The tools are App code this binary does not compile, so the text is read from the source;
+/// scripts/check-voice-recovery.sh runs generate_media's quote for real (PaidToolEntryChecks). The film contract's submit step too.
 private func quoteResultChecks() {
     let sentence = "Submit (quote_only=false) only if the user asked for it to be made; if they only asked what it costs, stop after telling the price."
-    for file in ["Sources/SrtFlow/SkyStudio/SkyStudioGenerateTool.swift", "Sources/SrtFlow/SkyStudio/SkyStudioCharacterManageTool.swift"] {
-        let source = (try? String(contentsOfFile: file, encoding: .utf8)) ?? ""
-        check(source.contains("\"status\": \"quoted\"") && source.contains(sentence),
-              "\(file): its quote_only result says to submit only when the user asked for it to be made and to stop after the price otherwise")
+    var files: [String] = []
+    let walker = FileManager.default.enumerator(at: URL(fileURLWithPath: "Sources/SrtFlow", isDirectory: true), includingPropertiesForKeys: nil)
+    while let url = walker?.nextObject() as? URL {
+        guard url.pathExtension == "swift", let source = try? String(contentsOf: url, encoding: .utf8) else { continue }
+        let quoted = source.components(separatedBy: "\"status\": \"quoted\"").count - 1
+        guard quoted > 0 else { continue }
+        files.append(url.lastPathComponent)
+        let stops = source.components(separatedBy: sentence).count - 1
+        check(stops >= quoted, "\(url.lastPathComponent): each of its \(quoted) quote_only result(s) says to submit only when the user asked "
+              + "for it to be made and to stop after the price otherwise (found \(stops))")
+    }
+    checkEqual(files.sorted(), ["SkyStudioCharacterManageTool.swift", "SkyStudioGenerateTool.swift", "SkyStudioOfficialGenerateTool.swift"],
+               "the App's quote_only results are the three known ones")
+    let film = MCPFilmSchema.contract["workflow"]?.encodedString() ?? ""
+    check(film.contains("If the user only asked what it costs, stop after telling the price; only when they asked for it to be made, submit"),
+          "film_contract's submit step stops after the price when the user only asked what a shot costs")
+}
+
+/// Each paid tool's money section in the guide carries the price-only stop (fix round 3, closing the class): the tools that take
+/// quote_only stop after the quote's price, the others are not called for a price question. Every paid tool is listed, so a new one
+/// turns this red until its section says the same.
+private func priceOnlyGuideChecks() {
+    let stops: [(MCPToolName, String, String)] = [
+        (.generateMedia, "spending", "If the user only asked what it costs, stop after telling the price"),
+        (.generateMedia, "official_film", "if the user only asked what a shot costs, stop after telling the price"),
+        (.manageCharacters, "spending", "If the user only asked what it costs, stop after telling the price"),
+        (.upscaleClip, "spending", "a price-only question is not a call: it cannot be priced without starting it"),
+        (.changeVoice, "cost_and_limits", "a price-only question is not a call: it cannot be priced without starting it"),
+        (.manageVoices, "design", "A price-only question is not a call: it cannot be priced without starting it"),
+        (.addVoiceover, "paid_confirmation", "a price-only question is not a call: it cannot be priced without starting it")
+    ]
+    checkEqual(recipeToolList(Set(stops.map { $0.0 })), recipeToolList(recipePaidTools), "every paid tool's money section is checked for the price-only stop")
+    for (tool, name, phrase) in stops {
+        let text = MCPGuideTopics.topic(for: tool).sections.first { $0.name == name }?.text ?? ""
+        check(text.contains(phrase), "\(tool.rawValue)'s \(name) section says \"\(phrase)\"")
     }
 }
 

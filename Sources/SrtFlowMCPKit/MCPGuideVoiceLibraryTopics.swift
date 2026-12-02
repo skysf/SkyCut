@@ -84,8 +84,8 @@ enum MCPGuideVoiceLibraryTopics {
             design creates a new voice from description (how it sounds; a Chinese description designs on MiniMax, any other \
             language on Qwen3), name and optional sample_text (the sentence its sample reads). It is a one-time fee in Sky Studio \
             credits, and the MiniMax design costs far more than Qwen3 (get_status models=true lists typical prices); Qwen3 \
-            counts the characters of description plus sample_text, each 1,000 started costing again. The exact price is quoted \
-            first. In ask mode, and in full access without the standing voice consent, it comes back with needs_confirmation: \
+            counts the characters of description plus sample_text, each 1,000 started costing again. A price-only question is \
+            not a call: it cannot be priced without starting it. The exact price is quoted first. In ask mode, and in full access without the standing voice consent, it comes back with needs_confirmation: \
             only after the user agrees, repeat with confirm_token. In full access with that consent the design starts at once and \
             full_access in the result says what it costs: tell the user. The 5th identical design in a row asks once even with \
             that consent. The call that starts it returns job_id (kind voice_design); wait with get_job, which reports the new \
