@@ -8,7 +8,7 @@
 #
 # 钉着：
 #   1. 身份：bundle id、测试版的 bundle id、UTType 标识、钥匙串 service (the signing team: checks/release-signing.sh)；
-#   2. 数据：Application Support / Caches / Logs 下的 SrtFlow 文件夹、fal 的两个 UserDefaults 键；
+#   2. 数据：Application Support / Caches / Logs 下的 SrtFlow 文件夹（names in AppDataFolder, each store taking its own）、fal 的两个 UserDefaults 键；
 #   3. 通道：小程序 ↔ App 的内部工具名和 /tmp 兜底的 socket 前缀；
 #   4. 看得见的：App 名、可执行文件、打包脚本的 APP_NAME、小程序的产品名、两处 MCP 服务器名都是 SkyCut / skycut；
 #   5. 工程后缀和 AI 的子文件夹：新存的用 .skycut、新建的子文件夹叫 SkyCut，老的 .srtflowproj 和 SrtFlow 子文件夹照认、只有一处在认。
@@ -44,13 +44,28 @@ done
 require Sources/SrtFlow/SkyStudio/SkyStudioKey.swift '(Bundle.main.bundleIdentifier ?? "com.srtflow.SrtFlow") + ".skystudio"' "钥匙串里 Sky Studio Key 的 service（改了用户存的 Key 就找不到了）"
 
 echo "==> 2. 数据文件夹与设置的键"
-require Sources/SrtFlow/AIRecipeStore.swift '"SrtFlow/Recipes"' "用户存的剪辑风格"
-require Sources/SrtFlow/AudioLibraryCache.swift '"SrtFlow/AudioLibrary"' "音频库缓存"
-require Sources/SrtFlow/KokoroVoicePack.swift '"SrtFlow/Voices/Kokoro-82M-CoreML"' "下载的配音模型（333 MB）"
-require Sources/SrtFlow/ScreenRecordingCoordinator.swift 'bundleIdentifier: Bundle.main.bundleIdentifier ?? "com.srtflow.SrtFlow"' "录屏账本按原 bundle id 隔离，不改产品身份"
-require Sources/SrtFlow/OptimizedMedia/OptimizedMediaStore.swift '"SrtFlow/OptimizedMedia"' "优化媒体缓存"
-require Sources/SrtFlow/SubtitleGen/TranscriptSidecarStore.swift '"SrtFlow/Transcripts"' "转写缓存"
-require Sources/SrtFlow/StillImageClipFactory.swift '"SrtFlow/StillClips"' "静帧缓存"
+# Every store's folder name is in AppDataFolder (the release's and the beta's; other apps keep the same names in a folder of their
+# own: checks/test-defaults-cleanup.sh section 5, swift run SrtFlowCoreChecks), and each store takes its own case from it.
+FOLDERS=Sources/SrtFlowCore/AppDataFolder.swift
+require "${FOLDERS}" 'public static let releaseIdentities: Set<String> = ["com.srtflow.SrtFlow", "com.srtflow.SrtFlow.beta"]' \
+  "only the release and the beta use the user's data folders"
+store_folder() {
+  local name="$1" folder="$2" file="$3" why="$4"
+  require "${FOLDERS}" "case ${name} = \"${folder}\"" "${why}"
+  require "${file}" "AppDataFolder.url(.${name})" "${why}"
+}
+store_folder recipes SrtFlow/Recipes Sources/SrtFlow/AIRecipeStore.swift "用户存的剪辑风格"
+store_folder skyStudioContent SrtFlow/SkyStudioContent Sources/SrtFlow/SkyStudio/SkyStudioContentCache.swift "this Mac's copies of Sky Studio's styles"
+store_folder versions SrtFlow/Versions Sources/SrtFlow/ProjectVersionStore.swift "saved project versions"
+store_folder updates SrtFlow/Updates Sources/SrtFlow/AppUpdate/AppUpdater.swift "the updater's downloads and staged copy"
+store_folder audioLibrary SrtFlow/AudioLibrary Sources/SrtFlow/AudioLibraryCache.swift "音频库缓存"
+store_folder kokoroVoices SrtFlow/Voices/Kokoro-82M-CoreML Sources/SrtFlow/KokoroVoicePack.swift "下载的配音模型（333 MB）"
+store_folder stillClips SrtFlow/StillClips Sources/SrtFlow/StillImageClipFactory.swift "静帧缓存"
+store_folder alphaSources SrtFlow/AlphaSources Sources/SrtFlow/AlphaSourceCopies.swift "copies of videos with transparency"
+store_folder optimizedMedia SrtFlow/OptimizedMedia Sources/SrtFlow/OptimizedMedia/OptimizedMediaStore.swift "优化媒体缓存"
+store_folder transcripts SrtFlow/Transcripts Sources/SrtFlow/SubtitleGen/TranscriptSidecarStore.swift "转写缓存"
+store_folder previewBases SrtFlowPreview Sources/SrtFlow/VideoEditBlackBaseVideo.swift "the preview's base movies"
+require Sources/SrtFlow/ScreenRecordingCoordinator.swift 'bundleIdentifier: AppDataFolder.current.name' "录屏账本按原 bundle id 隔离，不改产品身份（a process without a bundle id never uses the release's）"
 require Sources/SrtFlow/MainThreadWatchdog.swift '"Logs/SrtFlow"' "卡顿日志的位置（docs/testing/main-thread-stalls.md）"
 require Sources/SrtFlow/SkyStudio/SkyStudioAccount.swift '"SrtFlow.skystudio.me.v1"' "上一次问到的 Sky Studio 授权（断网时照它用到 valid_until）"
 

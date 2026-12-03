@@ -1,11 +1,12 @@
 import Foundation
+import SrtFlowCore
 
 // MARK: - 本机配音模型（Kokoro）的下载、安装、删除
 //
 // 管什么：从我们自己的 R2（`downloads.skylu.ai/Models/…`，方案第 51 条）读清单，一个文件一个文件下到临时目录、核大小和
 // SHA-256，全部对上才一次换进正式目录（半截的永远不会被当成装好了）；断了再下时已经核对过的文件跳过。设置 → AI 里的
 // 那一行和 AI 的 `add_voiceover download_voices` 用的是同一次下载（第 50 条：两边都能下，AI 下的时候要告诉用户）。
-// 装在 `~/Library/Application Support/SrtFlow/Voices/`，测试版和正式版共用（同音乐库缓存）。
+// 装在 `~/Library/Application Support/SrtFlow/Voices/`，测试版和正式版共用（同音乐库缓存）；a test app has its own (AppDataFolder).
 // 不管什么：清单的格式和校验（KokoroVoiceManifest）、怎么读（KokoroVoiceSpeech）。
 
 @MainActor
@@ -31,8 +32,7 @@ final class KokoroVoicePack: ObservableObject {
         if let override = ProcessInfo.processInfo.environment["SRTFLOW_VOICES_DIR"], !override.isEmpty {
             return URL(fileURLWithPath: override, isDirectory: true)
         }
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("SrtFlow/Voices/Kokoro-82M-CoreML", isDirectory: true)
+        return AppDataFolder.url(.kokoroVoices)
     }
 
     nonisolated static var stagingDirectory: URL {

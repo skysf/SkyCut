@@ -1,14 +1,12 @@
 import Foundation
+import SrtFlowCore
 import SrtFlowMCPKit
 
 // MCP 任务与持久角色回执的桥：同 key / 本机 job_id 重启后仍定位原单；只读 get_job 从不 POST。
 @MainActor
 enum SkyStudioCharacterJobs {
-    static var directory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.srtflow.SrtFlow", isDirectory: true)
-            .appendingPathComponent("CharacterReceipts", isDirectory: true)
-    }
+    /// `Application Support/<bundle id>/CharacterReceipts`: this app's own (never the release's for a process without one).
+    static var directory: URL { AppDataFolder.current.own.appendingPathComponent("CharacterReceipts", isDirectory: true) }
 
     static func read(_ id: String) async throws -> SkyStudioCharacterReceipt? {
         let directory = directory

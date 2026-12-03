@@ -1,4 +1,5 @@
 import Foundation
+import SrtFlowCore
 
 // 音频库素材的本地缓存。产品口径见
 // docs/plans/2026-09-22-audio-library.md 第二、六节。
@@ -30,15 +31,12 @@ final class AudioLibraryCache: ObservableObject {
 
     // MARK: - 位置
 
-    /// `~/Library/Application Support/SrtFlow/AudioLibrary/`
+    /// `~/Library/Application Support/SrtFlow/AudioLibrary/` (a test app's own folder: AppDataFolder)
     ///
     /// **nonisolated**：打开工程时的素材重链接是个不碰共享状态的纯函数
     /// （`VideoEditProjectFile.load`），它要在主 actor 之外算出「这条 remoteKey
     /// 的文件在不在本地」。路径纯粹是拼字符串，没有状态可争。
-    nonisolated static var directory: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("SrtFlow/AudioLibrary", isDirectory: true)
-    }
+    nonisolated static var directory: URL { AppDataFolder.url(.audioLibrary) }
 
     var directory: URL { Self.directory }
 

@@ -4,7 +4,7 @@ import SrtFlowCore
 
 // 词级转写缓存的磁盘仓（docs/plans/…… 第 11 节）。
 //
-// 位置：~/Library/Caches/SrtFlow/Transcripts/（系统视为可重建缓存）；
+// 位置：~/Library/Caches/SrtFlow/Transcripts/（系统视为可重建缓存；a test app's own folder: AppDataFolder）；
 // 形态：紧凑 JSON（非 pretty），每素材一个文件，键名 = 指纹哈希；
 // 纪律：原子写、读回校验（版本/指纹不合直接作废）、容量上限 LRU 清理、
 // 丢失/损坏一律安全退化为重新转写 ——「文件存在 ≠ 文件可用」。
@@ -18,10 +18,7 @@ enum TranscriptSidecarStore {
     /// 写缓存（TranscriptHarvester）、生成字幕读缓存、AI 读缓存都用这一个数。
     static let configVersion = 1
 
-    static var directory: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("SrtFlow/Transcripts", isDirectory: true)
-    }
+    static var directory: URL { AppDataFolder.url(.transcripts) }
 
     /// 素材指纹：路径 + 大小 + 时长（对齐 MediaRecord 的定位线索）。
     /// 探测信息拿不到时（纯音频 clip 的 info 为 nil）回退到磁盘实测大小与

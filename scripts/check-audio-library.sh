@@ -43,7 +43,8 @@ xcrun swiftc \
   Sources/SrtFlow/AppThemePalette.swift \
   Sources/SrtFlow/AppThemeAppearance.swift \
   Sources/SrtFlow/SoundEffects/SoundEffectClipGain.swift \
-  checks/AudioLibrary/main.swift
+  checks/AudioLibrary/main.swift \
+  "$BUILD_DIR"/SrtFlowCore.build/*.o
 
 echo "==> 跑自检"
 "$OUT"

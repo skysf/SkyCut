@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import Foundation
 import os
+import SrtFlowCore
 
 // MARK: - The updater: checks quietly, downloads in the background, installs at quit
 //
@@ -47,7 +48,8 @@ final class AppUpdater: ObservableObject {
     private(set) var running: AppUpdateVersion?
 
     private let defaults = UserDefaults.standard
-    private let files = AppUpdateFiles.standard()
+    /// Application Support/SrtFlow/Updates for the release (only the release updates; another app's own folder, AppDataFolder).
+    private let files = AppUpdateFiles(root: AppDataFolder.url(.updates))
     private var started = false
     /// The check in flight (its window's Cancel stops it).
     private var checkTask: Task<Void, Never>?

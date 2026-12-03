@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreVideo
 import Foundation
+import SrtFlowCore
 
 // MARK: - 预览合成垫底的纯色素材
 //
@@ -10,7 +11,7 @@ import Foundation
 
 /// 预览合成的纯色底素材：64×36 的两帧纯色 H.264，AVAssetWriter 直接生成，
 /// 不依赖 ffmpeg。黑底垫在半透明合成下面；白底给上层轨关键帧段的蒙版
-/// 预渲染当「白块」用。放在缓存目录，被系统清掉就重新写一个。
+/// 预渲染当「白块」用。放在缓存目录（`Caches/SrtFlowPreview`; a test app's own folder: AppDataFolder），被系统清掉就重新写一个。
 ///
 /// actor + 单飞：预览重建高频触发，并发进来只允许一个真正去写；生成先落
 /// **唯一命名的临时文件**，写完验证能读出视频轨才原子替换到正式路径 ——
@@ -41,9 +42,7 @@ actor BlackBaseVideoFactory {
     }
 
     private static func cacheURL(_ fileName: String) -> URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("SrtFlowPreview", isDirectory: true)
-            .appendingPathComponent(fileName)
+        AppDataFolder.url(.previewBases).appendingPathComponent(fileName)
     }
 
     /// 真能当素材用吗：必须读得出视频轨且时长正常，坏文件当场删掉重来。
