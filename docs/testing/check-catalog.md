@@ -96,7 +96,8 @@
     inside a folder that exists.
   - Both measurement runners, copied with a `smoke-env.sh` that only logs, refused before their own start (an existing
     folder, a `--label` that is not a plain name) never run it, and make nothing.
-  - `smoke_session.mcp_env()` drops inherited `SRTFLOW_MCP_SOCKET`, `_APP` and `_PROVIDERS`.
+  - `smoke_session.mcp_env()` drops inherited `SRTFLOW_MCP_SOCKET`, `_APP` and `_PROVIDERS`, and a driver stops before any
+    helper starts when the session's app names no id, the release's, the beta's or another id, or the identity is the release.
 
 - `checks/test-defaults-cleanup.sh` keeps checks' preferences out of the login home: no Swift check (in `checks/` or
   `scripts/`) opens a UserDefaults suite by name or calls `CFPreferencesSet…`; each `ScratchDefaults` is removed in its file;

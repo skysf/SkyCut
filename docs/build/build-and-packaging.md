@@ -331,7 +331,8 @@ enough; don't install so many versions on this Mac). So the Mac keeps exactly tw
      pid checked against the command line or by its executable's path as plain text (`stop_test_app`); a measurement
      runner stops its session only after its own start. The smoke
      launchers and the fixture maker refuse an invalid identity before they touch anything, and the Sky Studio drivers'
-     helper drops every inherited `SRTFLOW_MCP_*` (`smoke_session.mcp_env()`): it talks only to the session's app.
+     helper drops every inherited `SRTFLOW_MCP_*` and starts only once the session's app names the session's smoke identity
+     (`smoke_session.mcp_env()`): it talks only to the session's app.
   2. *Two runs never share an identity.* A launcher whose id no other process needs takes a new one per run
      (`test_app_run_id`, `<base>.run<pid>`; a killed run's leftovers go at the next run once its script is gone). The
      smokes and the in-process smoke, whose ids other processes need, hold theirs (`test_identity_hold`, in

@@ -91,7 +91,8 @@ the measurement harness's fixture project.
          copy (its `open` and `projectWindow` steps too, and a snapshot's name is a plain file name: round 3);
        - the logged-run wrapper and the measurement reports write only new files;
        - the Sky Studio drivers take only a session folder `run.sh` made, and start their helper with
-         `smoke_session.mcp_env()`: every inherited `SRTFLOW_MCP_*` dropped, it talks only to the session's app (round 3);
+         `smoke_session.mcp_env()`: every inherited `SRTFLOW_MCP_*` dropped, it talks only to the session's app (round 3),
+         and none starts unless that app's plist names the session's smoke identity (round 4: no id meant the release's socket);
        - the web-motion check runs its own copy of the helper;
        - a check deletes an output folder the App picks only inside its own folder.
   2. **Two runs never share an identity.**

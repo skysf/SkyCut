@@ -9,6 +9,7 @@ smoke-env.sh only logs its calls.
 import json
 import os
 from pathlib import Path
+import plistlib
 import re
 import shlex
 import shutil
@@ -17,7 +18,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 LIBRARY = ROOT / "scripts/test-app-cleanup.sh"
@@ -287,12 +287,36 @@ class SmokeLauncherChecks(unittest.TestCase):
                     self.assertFalse((self.folder / "outside").exists())
 
     def test_drivers_talk_only_to_the_session_app(self):
-        # An inherited SRTFLOW_MCP_* would point the Sky Studio drivers' helper at another app (the user's SkyCut included).
-        sys.path.insert(0, str(ROOT / "scripts/gui-smoke/sky-studio"))
-        import smoke_session
-        inherited = {"SRTFLOW_MCP_SOCKET": "/nonexistent/x.sock", "SRTFLOW_MCP_APP": "/Applications/SkyCut.app",
-                     "SRTFLOW_MCP_PROVIDERS": "/nonexistent/providers"}
-        with mock.patch.dict(os.environ, inherited):
-            env = smoke_session.mcp_env()
-        self.assertEqual({key: value for key, value in env.items() if key.startswith("SRTFLOW_MCP_")},
+        # A Sky Studio driver's helper gets no inherited SRTFLOW_MCP_* (which would point it at another app), and starts only
+        # once the session's app names the session's own smoke identity: with no id, or the release's, the helper would take
+        # the release's socket, the user's running SkyCut. Run as a driver would, on a fake home and a marked session.
+        session = self.session("drivers")
+        plist = session / "SrtFlowSkyStudioSmoke.app/Contents/Info.plist"
+        plist.parent.mkdir(parents=True)
+        home = self.folder / "home"
+        home.mkdir()
+        probe = ("import json, sys; sys.path.insert(0, sys.argv[1]); import smoke_session; smoke_session.folder(); "
+                 "print(json.dumps(smoke_session.mcp_env()))")
+
+        def driver(named, identity):
+            plist.write_bytes(plistlib.dumps({} if named is None else {"CFBundleIdentifier": named}))
+            env = self.env(HOME=str(home), SKYSTUDIO_SMOKE_DIR=str(session), SKYSTUDIO_SMOKE_BUNDLE=identity,
+                           SRTFLOW_MCP_SOCKET="/nonexistent/x.sock", SRTFLOW_MCP_APP="/Applications/SkyCut.app",
+                           SRTFLOW_MCP_PROVIDERS="/nonexistent/providers")
+            return subprocess.run([sys.executable, "-c", probe, str(ROOT / "scripts/gui-smoke/sky-studio")],
+                                  capture_output=True, text=True, timeout=30, env=env)
+
+        mine, other = "com.srtflow.SrtFlow.d1.skystudiosmoke", "com.srtflow.SrtFlow.d2.skystudiosmoke"
+        wrong_app, wrong_id = "not this session's identity", "is not a smoke identity run.sh takes"
+        for named, identity, says in [(None, mine, wrong_app), ("com.srtflow.SrtFlow", mine, wrong_app),
+                                      ("com.srtflow.SrtFlow.beta", mine, wrong_app), (other, mine, wrong_app),
+                                      ("com.srtflow.SrtFlow", "com.srtflow.SrtFlow", wrong_id)]:
+            with self.subTest(plist=named, identity=identity):
+                result = driver(named, identity)
+                self.assertEqual(result.returncode, 1)
+                self.assertTrue(result.stdout == "", "a refused driver made its helper's environment")  # never print it
+                self.assertIn(says, result.stderr)
+        result = driver(mine, mine)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual({key: value for key, value in json.loads(result.stdout).items() if key.startswith("SRTFLOW_MCP_")},
                          {"SRTFLOW_MCP_NO_LAUNCH": "1"})
