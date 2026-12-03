@@ -49,21 +49,46 @@
 
 - `checks/test-app-cleanup.sh` scans test app staging scripts for an exit trap and exercises the shared cleanup on success
   and failure. See [installed copies](../build/build-and-packaging.md#installed-copies-on-the-developer-mac).
-  Since 2026-12-03 (B84 fix round 1) also who decides what goes:
-  - every `remove_test_app` names the identity its run assigned;
-  - `test_app_cleanup_on_exit` is called only for a bundle built in a `"$(mktemp -d)"` root, and refuses one outside it;
-  - only `remove_test_app_folders` deletes under `Library/Application Support`, `Caches` or `Saved Application State` in a
-    shell or Python file of `scripts/` and `checks/` (`checks/test-app-cleanup/deletions.py`);
-  - no `pkill` / `pgrep` pattern is built from a path without `test_app_literal`, whose output matches a path with `|`, `.`
-    or brackets as plain text and never the user's SkyCut.
+  Since 2026-12-03 (B84 fix rounds 1 and 2) also the two rules of `scripts/test-app-cleanup.sh`
+  ([installed copies](../build/build-and-packaging.md#installed-copies-on-the-developer-mac)):
+  - Rule 1, a run touches only its own things:
+    - every `remove_test_app` names the identity its run assigned;
+    - `test_app_cleanup_on_exit` gets a bundle built straight in a `"$(mktemp -d)"` root and the id from `test_app_run_id`;
+    - only the library reads a bundle's plist id;
+    - only the bodies of `remove_test_app_folders` and `delete_test_defaults_now` delete under a Library folder, in any
+      shell, Python or Swift file of `scripts/` and `checks/`, tracked or not (`checks/test-app-cleanup/deletions.py`).
+      It reads shell continuations, path-prefixed `rm` and names assigned a Library path. Its `--self-test` holds the
+      reverse pair: the same deletion in a launcher and in another function of the shared script is reported;
+    - only `stop_test_app` runs `pkill`, a `pgrep` with an `f` flag goes through `test_app_literal`, a Swift `pkill`
+      takes `--` and `literalProcessPattern`, Python runs neither, and nothing runs `killall`;
+    - every output folder or file named by input is claimed new (the renders, both benchmarks, the copy tools, the
+      measurement runners and reports, the MCP client, the logged-run wrapper, the listening dump, the region-framing
+      evidence);
+    - the in-process smoke opens only a project in a `copy-project.sh` copy;
+    - no smoke driver reads `SKYSTUDIO_SMOKE_DIR` itself: it goes through `smoke_session.folder()`.
+  - Rule 2, two runs never share an identity: every launcher that stages an app takes a `$$` id, an id from
+    `test_app_run_id`, or holds its id with `test_identity_hold`.
+  - The helpers:
+    - the exit hook refuses a bundle outside its root, an empty or `/` root, a `..`, a nested path and a non-test id;
+    - `test_app_literal` matches odd paths as plain text;
+    - `stop_test_app ""` does nothing;
+    - `test_lock` takes over a lock whose process is gone, or one left half made, and never one whose process runs. It is
+      not `shlock`: on macOS that never takes over a lock whose process is gone;
+    - the holds live in `getconf DARWIN_USER_TEMP_DIR`. They take a free id, refuse one whose holder or app runs, take
+      over from a run that is gone, and release only for their holder.
 
-  `python3 checks/MCP/SmokeClientChecks.py` checks the smoke launchers with `rm`, `security`, `defaults` and `pkill` faked.
-  - The Sky Studio smoke's `stop` deletes exactly its two pid files and its identity's Application Support, Caches and
-    saved state.
-  - It makes one keychain and one preferences call, for that identity.
-  - Its one stop pattern matches its app and not the user's SkyCut.
-  - Both launchers refuse an invalid identity with exit 2 and none of those calls: empty, `/`, `..`, non-ASCII, the release
-    or the beta, no suffix.
+  `python3 checks/MCP/SmokeClientChecks.py` also runs `checks/MCP/SmokeLauncherCases.py`: both smoke launchers and the fixture
+  maker with `rm`, `security`, `defaults`, `pkill`, `getconf`, `lsappinfo`, `swift` and `open` faked.
+  - Each launcher's `stop` deletes exactly its pid files and its identity's Application Support, Caches, HTTPStorages and
+    saved state, with one keychain and one preferences call. Its one stop pattern, in a folder named `clean|.|up`, matches
+    its app and not the user's SkyCut.
+  - A second session of an identity another session holds, or one whose app runs outside the scripts, is refused at
+    start with no calls. Its `stop` deletes nothing of the identity.
+  - A folder these scripts did not make is refused, and so is a second command of a session while one runs.
+  - An invalid identity gets exit 2 and none of those calls from both launchers and the fixture maker: empty, `/`, `..`,
+    non-ASCII, the release or the beta, no suffix.
+  - The fixture maker writes only a new folder of a session that holds its identity: an existing folder, also one reached
+    through `..`, stays as it was.
 
 - `checks/test-defaults-cleanup.sh` keeps checks' preferences out of the login home: no Swift check (in `checks/` or
   `scripts/`) opens a UserDefaults suite by name or calls `CFPreferencesSet…`; each `ScratchDefaults` is removed in its file;
@@ -73,15 +98,23 @@
   the wait, alone or collected, never the real apps', and the comparison reports only new SkyCut-looking names.
   Case: [checks left preference files in the home](../bugfixes/2026-11-19-check-defaults-leftovers.md).
   Since 2026-12-03 also the test apps' data folders. On the fake home, `remove_test_app <bundle> <id>` deletes the
-  `Application Support/<id>`, `Caches/<id>` and saved state of the id its run assigned (a check app, a smoke app).
+  `Application Support/<id>`, `Caches/<id>`, `HTTPStorages/<id>` and saved state of the id its run assigned (a check app, a
+  smoke app).
   - A stale bundle naming a live smoke identity keeps that identity's data.
   - An empty id (a fixture home) deletes nothing.
   - The release's, the beta's (also named in other letter case) and the shared `SrtFlow` folders stay.
-  - Through `test_app_cleanup_on_exit`, the id of the bundle built in the run's root goes, with its preferences and the root.
-  - The id filters (`test_app_folders_ok`, `test_smoke_identity_ok`) take and refuse lists of ids. Only `Sources/SrtFlowCore/AppDataFolder.swift` looks up Application Support, Caches or Library;
-  the stall log's lookup is the one exception. No path into them is built elsewhere, except Claude Desktop's own folder and
-  the AI channel's per-id socket and marker. Only the AI channel's two ends and the keychain service fall back to the release's
-  identity. Case: [test apps used the user's data](../bugfixes/2026-12-03-test-apps-used-the-users-data.md).
+  - Through `test_app_cleanup_on_exit`, the id the run passed goes with its preferences and the root; a plist naming
+    another id decides nothing.
+  - `test_app_run_id` gives `<base>.run<pid>` and clears only a finished run's leftovers of the same base: a live run's,
+    a recent one's (written in the last 10 minutes), a non-run name's and another check's stay.
+  - An inherited `SRTFLOW_TEST_DEFAULTS_LIST` that is not an entry point's `skycut-test-defaults.XXXXXX` is ignored:
+    nothing is appended to it, and it is never deleted.
+  - The id filters (`test_app_folders_ok`, `test_smoke_identity_ok`) take and refuse lists of ids.
+
+  Only `Sources/SrtFlowCore/AppDataFolder.swift` looks up Application Support, Caches or Library, in `Sources`, `checks` and
+  `scripts`; the stall log's lookup is the one exception. No path into them is built elsewhere in `Sources`, except Claude
+  Desktop's own folder and the AI channel's per-id socket and marker. Only the AI channel's two ends and the keychain service
+  fall back to the release's identity. Case: [test apps used the user's data](../bugfixes/2026-12-03-test-apps-used-the-users-data.md).
 
 - Web-motion renderer: `scripts/check-web-motion.sh` builds the helper, compiles SkyCut's side with `checks/WebMotion/` and renders real pages
   (needs a logged-in session for WebKit, as on CI; about a minute; `SRTFLOW_WEB_MOTION_CHECKS=pure,clock,normal,alpha,hostile,reach,memory,load-memory`
@@ -339,6 +372,8 @@
   `source` 进来，含「拖动会话不进时间线的 @State」`drag-box.sh`、联动的接线 `linkage.sh`：`perform` / `liveApply` 收尾调 `TimelineLinkage.follow`、
   只有 ⌫ / delete_items / cut_speech 传 `deletesContent: true`、三个拖动计划带上压着的东西；the teardown `teardown.sh`: the auto-scroll heartbeat stops and `dismantleNSView` lets go through `detach`, which publishes nothing）。
 - 冒烟拷工程的脚本不许整夹拷「下载」「桌面」「文稿」、家目录、根目录，太大的文件夹也不拷（真跑脚本、假的家目录）：`checks/copy-project-guard.sh`。
+  Since 2026-12-03 also: an existing destination, named or reached through `..`, is refused with its files unchanged; a copy
+  that stops half way leaves no `Edit.srtflowproj` and no mark; a finished one carries the mark the in-process smoke needs.
 - **进程内 GUI 冒烟**（人在用这台机器时也能跑：不动鼠标、不抢前台，按步骤表点 / 拖 / 滚 / 按键，
   结果里带选择、各段位置和每个视图重算了几次）：`scripts/gui-smoke/in-process/run.sh <步骤.json> [工程拷贝]`。
   **要图形会话，不在 `check-all.sh` 里**；格式与坑见 [GUI 冒烟流程](../testing/gui-smoke-testing.md)「四之六」。
@@ -784,7 +819,7 @@
   `set -u` 下当场退出）：`checks/shell-var-boundary.sh`。
 - 开着 pipefail 的 shell 脚本里，管道末端不许用 `grep -q`（命中就退出，上游吃 SIGPIPE，
   整条管道判失败 → 时灵时不灵的假红；查变量用 `<<<`，查管道用 `grep -c … >/dev/null`）：
-  `checks/shell-pipe-grep-q.sh`。
+  `checks/shell-pipe-grep-q.sh`. Since 2026-12-03 also a `grep` with a path (`/usr/bin/grep`); a `||` is not a pipe.
 - `"$(…)"` 里不许再套带 `{…,…}` 的双引号字符串（CI 的 /bin/bash 3.2 会把它花括号展开、拆成几个词；放在 `[ ]` 里就是 too many arguments、
   `if` 走 else，守卫永远不红 —— 先赋给变量再比较）：`checks/shell-brace-in-nested-quotes.sh`。
 - Every shell script parses, and no `${…}` word holds a lone apostrophe: `checks/shell-syntax.sh` (2026-11-27,
