@@ -49,7 +49,7 @@
 
 - `checks/test-app-cleanup.sh` scans test app staging scripts for an exit trap and exercises the shared cleanup on success
   and failure. See [installed copies](../build/build-and-packaging.md#installed-copies-on-the-developer-mac).
-  Since 2026-12-03 (B84 fix rounds 1 and 2) also the two rules of `scripts/test-app-cleanup.sh`
+  Since 2026-12-03 (B84 fix rounds 1 to 3) also the two rules of `scripts/test-app-cleanup.sh`
   ([installed copies](../build/build-and-packaging.md#installed-copies-on-the-developer-mac)):
   - Rule 1, a run touches only its own things:
     - every `remove_test_app` names the identity its run assigned;
@@ -64,8 +64,11 @@
     - every output folder or file named by input is claimed new (the renders, both benchmarks, the copy tools, the
       measurement runners and reports, the MCP client, the logged-run wrapper, the listening dump, the region-framing
       evidence);
-    - the in-process smoke opens only a project in a `copy-project.sh` copy;
-    - no smoke driver reads `SKYSTUDIO_SMOKE_DIR` itself: it goes through `smoke_session.folder()`.
+    - the in-process smoke opens only a project in a `copy-project.sh` copy, its `open` and `projectWindow` steps too
+      (`madeCopy` in `SmokeDriver.swift`), and a snapshot's name is a plain file name;
+    - no smoke driver reads `SKYSTUDIO_SMOKE_DIR` itself: it goes through `smoke_session.folder()`. Every Sky Studio
+      driver starts its helper with `smoke_session.mcp_env()` and names no fixed identity (`smoke_session.bundle()`);
+    - the listening dump and the region-framing evidence refuse a `.` or `..` part.
   - Rule 2, two runs never share an identity: every launcher that stages an app takes a `$$` id, an id from
     `test_app_run_id`, or holds its id with `test_identity_hold`.
   - The helpers:
@@ -89,6 +92,11 @@
     non-ASCII, the release or the beta, no suffix.
   - The fixture maker writes only a new folder of a session that holds its identity: an existing folder, also one reached
     through `..`, stays as it was.
+  - A path with a `.` or `..` part makes nothing (`test_claim_folder`, `test_session_folder`): no folder on its way, none
+    inside a folder that exists.
+  - Both measurement runners, copied with a `smoke-env.sh` that only logs, refused before their own start (an existing
+    folder, a `--label` that is not a plain name) never run it, and make nothing.
+  - `smoke_session.mcp_env()` drops inherited `SRTFLOW_MCP_SOCKET`, `_APP` and `_PROVIDERS`.
 
 - `checks/test-defaults-cleanup.sh` keeps checks' preferences out of the login home: no Swift check (in `checks/` or
   `scripts/`) opens a UserDefaults suite by name or calls `CFPreferencesSet…`; each `ScratchDefaults` is removed in its file;
@@ -109,6 +117,8 @@
     a recent one's (written in the last 10 minutes), a non-run name's and another check's stay.
   - An inherited `SRTFLOW_TEST_DEFAULTS_LIST` that is not an entry point's `skycut-test-defaults.XXXXXX` is ignored:
     nothing is appended to it, and it is never deleted.
+  - `delete_test_defaults_now` checks every domain itself: the release's and the beta's, named directly or in an entry
+    point's list, stay, and a list line with two ids is one bad name, never split.
   - The id filters (`test_app_folders_ok`, `test_smoke_identity_ok`) take and refuse lists of ids.
 
   Only `Sources/SrtFlowCore/AppDataFolder.swift` looks up Application Support, Caches or Library, in `Sources`, `checks` and
@@ -374,6 +384,7 @@
 - 冒烟拷工程的脚本不许整夹拷「下载」「桌面」「文稿」、家目录、根目录，太大的文件夹也不拷（真跑脚本、假的家目录）：`checks/copy-project-guard.sh`。
   Since 2026-12-03 also: an existing destination, named or reached through `..`, is refused with its files unchanged; a copy
   that stops half way leaves no `Edit.srtflowproj` and no mark; a finished one carries the mark the in-process smoke needs.
+  A destination with a `..` part makes nothing: no folder on its way, none inside an existing folder.
 - **进程内 GUI 冒烟**（人在用这台机器时也能跑：不动鼠标、不抢前台，按步骤表点 / 拖 / 滚 / 按键，
   结果里带选择、各段位置和每个视图重算了几次）：`scripts/gui-smoke/in-process/run.sh <步骤.json> [工程拷贝]`。
   **要图形会话，不在 `check-all.sh` 里**；格式与坑见 [GUI 冒烟流程](../testing/gui-smoke-testing.md)「四之六」。
