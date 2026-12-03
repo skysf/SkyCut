@@ -22,6 +22,7 @@ func runVoiceLibraryOrderChecks(_ root: URL) async throws {
     defer { spend.refund(spend.spentToday() - base, on: Date()) }
     try await designOnceChecks(root)
     try await designSettlementChecks(root)
+    try await designLostChecks(root)
     try await enrollOnceChecks(root)
     try await consentVersionChecks(root)
     try await temporaryFolderChecks(root)
@@ -93,6 +94,26 @@ private func designOnceChecks(_ root: URL) async throws {
     let keys = VoiceLibraryHTTP.orderPosts("voice_design").compactMap { $0["idempotency_key"]?.stringValue }
     require(keys.count == 3 && Set(keys).count == 3, "a changed design is a different order with its own key")
     model.close()
+}
+
+/// A design whose answer was lost after it was sent (MCP-41 fix round 5, Codex CXE5): Sky Studio may still make it, so the order and
+/// its reservation are kept and the step says not to design it again (a new design is a second paid order), never "No voice was
+/// designed". The runner refunds the day's spend at the end; the kept order is removed here.
+@MainActor
+private func designLostChecks(_ root: URL) async throws {
+    let fixture = try VoiceLibraryFixture(folder: root.appendingPathComponent("order-design-lost"))
+    VoiceLibraryHTTP.reset()
+    let args: JSONValue = ["action": "design", "description": "A bright, quick narrator", "name": "Bright"]
+    var confirmed = args.objectValue ?? [:]
+    confirmed["confirm_token"] = try await fixture.manage(args).payload["confirm_token"] ?? .null
+    VoiceLibraryHTTP.lock.withLock { VoiceLibraryHTTP.loseNextOrderAnswer = true }
+    let lost = try await fixture.wait(try await fixture.manage(.object(confirmed)))
+    let key = VoiceLibraryHTTP.calls("POST", "/jobs").last?["idempotency_key"]?.stringValue ?? ""
+    let next = lost["next_step"]?.stringValue ?? ""
+    require(lost["status"] == "failed" && SkyStudioVoiceLibraryOrders.records[key] != nil && next.contains("Do not design it again")
+            && next.contains("list_voices include=mine") && !next.contains("No voice was designed"),
+            "a design whose answer was lost keeps its order, and its step never leads to a second one: \(lost)")
+    SkyStudioVoiceLibraryOrders.remove(key)
 }
 
 @MainActor

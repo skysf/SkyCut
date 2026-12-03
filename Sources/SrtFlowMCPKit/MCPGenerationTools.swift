@@ -90,9 +90,9 @@ enum MCPGenerationTools {
                 .upscaleClip, title: "Upscale clip",
                 description: """
                 Paid (Sky Studio credits): upscale a video clip's source; when done it replaces every clip using that file (one undo step; \
-                revert later). job_id: wait with get_job. Ask mode returns needs_confirmation first (full access starts it): ask, repeat \
-                with confirm_token. The daily credit limit applies. At most 30 s and 30 fps per job. Images: generate_media \
-                operation=upscale. Read skycut_guide topic=upscale_clip first.
+                revert later). job_id: wait with get_job. No quote_only: it cannot be priced without starting it. May return \
+                needs_confirmation: ask, repeat with confirm_token. The daily credit limit applies. At most 30 s and 30 fps per job. \
+                Images: generate_media operation=upscale. Read skycut_guide topic=upscale_clip first.
                 """,
                 input: MCPSchema.object([
                     "clip_id": MCPSchema.string("Video clip whose source to upscale."),

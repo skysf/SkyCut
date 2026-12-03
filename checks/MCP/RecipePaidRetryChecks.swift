@@ -23,6 +23,7 @@ func runRecipePaidRetryChecks() {
     voiceRetryChecks(app)
     freeQuoteChecks(app)
     guidePins()
+    roundFiveChecks(app)
 }
 
 /// What an official film submission needs (SkyStudioOfficialGenerateTool: the key at the top, the token and review in submit).
@@ -157,4 +158,44 @@ private func guidePins() {
     let resolution = paidParameters().first { $0.path == "generate_media.resolution" }?.text ?? ""
     check(resolution.contains("ask_for_approval") && !resolution.contains("need approval"),
           "generate_media.resolution says only ask_for_approval mode asks first: \(resolution)")
+}
+
+/// Fix round 5 (Codex CXE5): after a result that may already be charged, no new order; a result a price question can reach names no
+/// paid call; a retry step does not lead to a refused call.
+private func roundFiveChecks(_ app: [SwiftSourceText.File]) {
+    func code(_ name: String) -> String { app.first { $0.name == name }?.code ?? "" }
+    // A refused character / price change / not_found may follow an accepted, charged order: main's step, no new request.
+    check(code("SkyStudioGenerationRun.swift").contains("payload[\"next_step\"] = .string(SkyStudioCharacterError.nextStep(code))\n"),
+          "a refused character, price change or not_found keeps main's step, never a new film request (the order may be charged)")
+    // The version already exists: this step cost nothing, and the receipt names no paid reading.
+    for file in app {
+        for text in file.texts where text.contains("already has its MiniMax version") {
+            check(!text.contains("add_voiceover") && !text.contains("generate_missing"),
+                  "\(file.name): a MiniMax-exists receipt names no paid reading: \(text.prefix(160))")
+        }
+    }
+    // A film retry that prepares again saves the plan before quoting (a quote must match the saved render: AIFilmProduction).
+    for file in app {
+        for text in file.texts where text.contains("prepare_references=true") && text.contains("quote_only=true") {
+            check(text.contains("save_project production") && text.contains("expected_revision"),
+                  "\(file.name): a film retry that prepares again saves the production plan before quoting: \(text.prefix(160))")
+        }
+    }
+    // upscale_clip cannot quote on its own, and its card does not promise a question.
+    let upscale = MCPToolName.upscaleClip.definition.description
+    check(upscale.contains("No quote_only: it cannot be priced without starting it.") && upscale.contains("May return needs_confirmation"),
+          "upscale_clip's card says it cannot be priced without starting it: \(upscale)")
+    // A design whose outcome was lost keeps its order: the step says not to design it again.
+    let words = app.first { $0.name == "SkyStudioVoiceRetryWords.swift" }?.texts.joined(separator: "\n") ?? ""
+    check(words.contains("Do not design it again (a new design is a second paid order)"), "the lost design's step forbids a second order")
+    let job = code("SkyStudioVoiceLibraryJob.swift")
+    check(job.components(separatedBy: "SkyStudioVoiceRetryWords.designPending(").count == 3
+          && job.contains("pending: !refund && SkyStudioVoiceLibraryOrders.unresolved(error, accepted: serverID != nil)"),
+          "SkyStudioVoiceLibraryJob gives a kept design order the pending step in both failure paths")
+    // An unavailable voice library never sends the AI to start a narration.
+    for topic in MCPGuideTopics.all {
+        for section in topic.sections where section.text.contains("narrate with a preset") {
+            check(false, "skycut_guide topic=\(topic.name) section=\(section.name) sends the AI to narrate as a fallback")
+        }
+    }
 }

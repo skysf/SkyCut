@@ -12,7 +12,10 @@ without asking; voice design and MiniMax-version failures ("call again: it quote
 a narration's fallback fee ("resume … to be asked again with the current price") and the recovery guide ("It never pays."),
 while in full access with the standing voice consent those calls reserve and start at once; and notes that promised a quote
 first for tools that price only as they start ("quoted again first", "add_voiceover quotes before it spends anything"). Each
-could turn "what would it cost?" into a paid job, or "go ahead" into a refused call. Nothing reached a user: the PR was in review.
+could turn "what would it cost?" into a paid job, or "go ahead" into a refused call. Round 5 (CXE5) found the same class in round
+4's own fixes and in older texts: a film suffix offering a new request after `not_found` or a charged `price_changed`, MiniMax-exists
+receipts naming a paid reading, a film retry that quoted before saving its new render, upscale_clip's card promising a question,
+a lost voice design said to be "not designed", and "narrate with a preset" as a fallback. Nothing reached a user: the PR was in review.
 
 ## Root cause
 
@@ -28,17 +31,20 @@ could turn "what would it cost?" into a paid job, or "go ahead" into a refused c
 ## Fix
 
 - Official film: the quote result and the submit-without-token error name every key (`SkyStudioOfficialGenerateTool.swift`);
-  every way on after a film job did not go through (nothing sent, a balance refusal, a refund-proven failure, a refused quote
-  change, references too large together, a retired key) is a new quote, seam review and key
-  (`SkyStudioGenerationRun.newRequest(film:)`, `SkyStudioReferenceFitFailure.togetherNextStep(limit:film:)`,
-  `SkyStudioOfficialRecovery`); `quote_token` is only for a shot the user asked to be made.
-- Paid parameters and cards say when a question comes: `resolution`, `quality`, the generate_media and upscale_clip cards.
+  every way on after a film job did not go through (nothing sent, a balance refusal before admission, a refund-proven failure, a
+  retired key) is a new quote, seam review and key (`SkyStudioGenerationRun.newRequest(film:)`, `SkyStudioOfficialRecovery`), and
+  too large together saves the changed render in the production plan first (`SkyStudioReferenceFitFailure.togetherNextStep`); a
+  refused character, price change or not_found keeps main's step (the order may be charged); `quote_token` is only for a shot the
+  user asked to be made.
+- Paid parameters and cards say when a question comes: `resolution`, `quality`, the generate_media card; upscale_clip's card says
+  it cannot be priced without starting it.
 - Voice steps that did not happen come from one place, `SkyStudioVoiceRetryWords`: a price-only question is answered from
   `credits_now` / `one_time` (or said to need a start), a new call only on the user's go-ahead, and what that call does in each
   mode; a restart's step makes no claim about a cleared fee question and never offers `skip_one_time`; the MiniMax-exists message
-  names no call (a narration that stopped part-way resumes, never resends its lines).
+  and receipts name no call (that step cost nothing; reading is paid); a design whose outcome was lost keeps its order and says not
+  to design it again (`designPending`); add_voiceover's card scopes `resume=recovery_file` to a failed narration.
 - The recovery guide says what a plain resume can pay for; list_voices and the mixed-models note no longer promise a quote;
-  manage_characters' overview points at its spending section.
+  neither voice library topic sends the AI to narrate with a preset; manage_characters' overview points at its spending section.
 
 ## Verification
 
@@ -51,7 +57,8 @@ could turn "what would it cost?" into a paid job, or "go ahead" into a refused c
 - Reverse runs, each file restored byte for byte afterwards: thirteen sabotages (each old text back, the character quote's stop
   moved into a comment) turned exactly 22 of 12,214 MCP checks red; four voice steps and the film's retry set back turned
   exactly those 5 voice recovery checks red; the film's too-large-together step set back to the ordinary one turned exactly 1
-  of 9,139 Sky Studio checks red, and the run calling it without the film flag turned `checks/sky-studio-wiring.sh` red.
+  of 9,139 Sky Studio checks red, and the run calling it without the film flag turned `checks/sky-studio-wiring.sh` red. Round 5's
+  pins and its lost-design scenario (`LibraryOrderChecks`) were reverse-run the same way.
 
 ## Lessons
 

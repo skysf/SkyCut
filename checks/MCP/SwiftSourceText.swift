@@ -138,7 +138,8 @@ enum SwiftSourceText {
                 let after = i + 1 + hashes
                 if after < s.count, s[after] == "(" {
                     let end = interpolationEnd(s, after)
-                    text.append(contentsOf: s[i..<end])
+                    // Kept as written, without its comments: a sentence in a comment there is not in the string (fix round 5, CXE5).
+                    text.append(contentsOf: code(String(String.UnicodeScalarView(s[i..<end]))).unicodeScalars)
                     i = end
                 } else {
                     text.append(contentsOf: s[i..<min(after + 1, s.count)])
@@ -186,6 +187,7 @@ func runSwiftSourceTextChecks() {
     let a = "kept // here" + "and /* here */"  // "a comment"
     /* "block" /* nested */ "still a comment" */
     let b = "x \(f("y)")) z"
+    let e = "p \(q /* hidden */) r"
     let c = #"raw "quoted" \(n)"#
     let d = """
         multi "line"
@@ -199,4 +201,6 @@ func runSwiftSourceTextChecks() {
     check(expressions.contains(#"x \(f("y)")) z"#), "an interpolation's own quotes do not end its literal")
     check(expressions.contains(#"raw "quoted" \(n)"#), "a raw string ends only at its own quote and #")
     check(expressions.contains { $0.contains(#"multi "line""#) }, "a multi-line literal keeps its quotes")
+    check(expressions.contains { $0.hasPrefix("p ") } && !expressions.contains { $0.contains("hidden") },
+          "a comment inside an interpolation is not part of the literal's text")
 }

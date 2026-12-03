@@ -40,12 +40,10 @@ enum SkyStudioVoiceRetryWords {
     }
 
     /// The MiniMax version add_voiceover needed before narrating was not built. `noFeeModel`: what the script reads with if the fee is
-    /// skipped (nil when there is nothing to skip to: skip_one_time would be refused); `exists`: Sky Studio has that version already.
+    /// skipped (nil when there is nothing to skip to: skip_one_time would be refused); `exists`: Sky Studio has that version already,
+    /// which answers a price question by itself (no call named: a narration is paid reading, fix round 5, CXE5).
     static func enrol(newPrice: Double?, noFeeModel: String?, exists: Bool) -> String {
-        if exists {
-            return "The voice already has its MiniMax version for this language; nothing was charged and nothing was narrated yet. Call "
-                + "add_voiceover again with the same lines and voice (no confirm_token): Sky Studio now reads it with that version."
-        }
+        if exists { return "The voice already has its MiniMax version for this language; nothing was charged and nothing was narrated yet." }
         return changed(newPrice) + "The MiniMax version was not built and nothing was narrated. Tell the user. " + priceOnly(newPrice)
             + " Call add_voiceover again with the same lines and voice only if they want to go ahead: " + asks("builds the version")
             + (noFeeModel.map { "; or, to read now with \($0) without the fee, pass skip_one_time=true" } ?? "")
@@ -77,6 +75,16 @@ enum SkyStudioVoiceRetryWords {
             + "ahead: for a narration that stopped part-way, resume it from its recovery file (never send its lines again); otherwise "
             + "call add_voiceover again with the same lines and voice. When the version is still needed, " + asks("builds the version")
             + ". Never reuse the old confirm_token."
+    }
+
+    /// A design SkyCut lost the outcome of after sending it: the order and its reservation are kept (SkyStudioVoiceLibraryOrders
+    /// .unresolved) and, with a job id, followed at the next key read; a new design is a new order and a second charge (fix round 5,
+    /// Codex CXE5).
+    static func designPending(followed: Bool) -> String {
+        "SkyCut lost this design's outcome after sending it, so Sky Studio may still make it and charge for it: the reservation is kept"
+            + (followed ? " and SkyCut follows the order (GET only) the next time it reads the Sky Studio key, at its next start or account check" : "")
+            + ". Tell the user. Do not design it again (a new design is a second paid order): list_voices include=mine shows the voice "
+            + "once it is made; design again only once this order is known to have failed without a charge or been refunded."
     }
 
     /// What to do once the user has added Sky Studio credits after a balance refusal, when the caller gave no next step.

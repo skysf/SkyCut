@@ -180,6 +180,12 @@
     too), and the voice recovery suite runs each voice case and an official film stopped before sending. No limit was raised:
     manage_characters' first answer is 5,987 of 6,000 (the next addition there answers it in parts), the catalog 97,747 of
     100,000, the generate_media card 449 of 450 ([case](../bugfixes/2026-12-03-paid-texts-lead-ai-into-unasked-or-refused-calls.md)).
+    Fix round 5 (Codex CXE5) went the other way where it could, deleting what round 4 had added: an official film's refused
+    character, price change or not_found keeps main's step (the order may be charged), and its retries no longer claim that
+    preparing again needs no saved plan; the too-large-together retry saves the new prepared_render in `save_project production`
+    first; upscale_clip's card says it cannot be priced without starting it; add_voiceover's card scopes `resume=recovery_file` to a
+    failed narration (a first voice build has no recovery file) and says `topic=add_voiceover first`; list_voices' and
+    manage_voices' pitfalls no longer send the AI to narrate with a preset. Both cards stay within 450 (434, 441).
 
 ## 四、守卫
 

@@ -176,9 +176,9 @@ enum SkyStudioVoiceFallbackFee {
         if code == SkyStudioVoiceCodes.minimaxVoiceExists {
             recovery.value.fallbackFee = nil
             await SkyStudioVoiceRecovery.updateFee(in: file) { _ in nil }
+            // No call named: reading the missing parts is paid, and this result answers a price question itself (fix round 5, CXE5).
             return ["recovery_file": .string(file.path),
-                    "next_step": .string("The voice already has its MiniMax version for this language; nothing was charged. Call add_voiceover "
-                        + "resume=\(file.path) generate_missing=true to read the missing parts. Never send the original lines again.")]
+                    "next_step": "The voice already has its MiniMax version for this language; nothing was charged. Never send the original lines again."]
         }
         var repriced = fee
         if let changed { repriced.credits = changed }

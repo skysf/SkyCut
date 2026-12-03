@@ -38,9 +38,11 @@ enum MCPGuideVoiceLibraryTopics {
             preset can still read any language, with a warning in voice.note when it is not listed for it.
             """),
             // MCP-41 fix round 4 (Codex CXE4): no hint of a free quote before a narration; the price is in add_voiceover's fee section.
+            // Fix round 5 (CXE5): no "narrate with a preset" here or in manage_voices' pitfalls, so a question about voices or prices
+            // never starts a paid narration.
             MCPGuideSection(name: "pitfalls", about: "invented ids, an unavailable voice library, prices", text: """
             Pitfalls. Never invent a voice_… id: use one from mine. When Sky Studio's voice library is unavailable, mine says so \
-            (voice_library_unavailable) and presets still come back: narrate with a preset or try the library later. The list \
+            (voice_library_unavailable) and presets still come back; try the library later. The list \
             has no prices, and add_voiceover has no quote_only: it prices a narration as it starts (its paid_confirmation section).
             """)
         ],
@@ -112,7 +114,7 @@ enum MCPGuideVoiceLibraryTopics {
             MCPGuideSection(name: "pitfalls", about: "consent from the speaker, one voice per person, an unavailable voice library", text: """
             Pitfalls. Never call create on a recording of someone who did not agree. Do not pass the same recording again to \
             make a second voice; use add_reference for a new language instead. voice_library_unavailable means Sky Studio's \
-            voice library is not available right now: nothing was charged; try later, and narrate with a preset meanwhile.
+            voice library is not available right now: nothing was charged; try later.
             """)
         ],
         examples: [

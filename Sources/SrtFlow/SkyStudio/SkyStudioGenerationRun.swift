@@ -499,7 +499,7 @@ final class SkyStudioGenerationRun: ObservableObject, Identifiable {
             payload["next_step"] = .string("Nothing was submitted to Sky Studio and nothing was charged, so there is no original job to query. Tell the user what stopped it (message); once that is fixed, " + Self.newRequest(film: official != nil) + ".")
         }
         if let code = lastFailure?.code, code.hasPrefix("character_") || code == "price_changed" || code == "not_found" {
-            payload["next_step"] = .string(SkyStudioCharacterError.nextStep(code) + (official == nil ? "" : " An official film then needs a new request: " + Self.newRequest(film: true) + "."))
+            payload["next_step"] = .string(SkyStudioCharacterError.nextStep(code))
         }
         if together { payload["next_step"] = .string(SkyStudioReferenceFitFailure.togetherNextStep(limit: lastFailure?.limit, film: official != nil)) }
         // The Sky Studio balance (not SkyCut's daily limit): the numbers, where only the user adds credits, and the row in the app's
@@ -528,9 +528,8 @@ final class SkyStudioGenerationRun: ObservableObject, Identifiable {
     /// A new request after this one was not submitted or was refused for the balance. An official film's quote is claimed by this job's
     /// key and a film call without a key is refused, so it needs a new quote, seam review and key (MCP-41 fix round 4, Codex CXE4).
     static func newRequest(film: Bool) -> String {
-        film ? "get a new official quote (generate_media with film and quote_only=true; prepare the references again first if the account, "
-                + "project or files changed), review its seams again, then submit with the new quote_token, seam_review and a new "
-                + "idempotency_key (this one stays bound to this failed job)"
+        film ? "get a new official quote (generate_media with film and quote_only=true) and review its seams again, then submit with the "
+                + "new quote_token, seam_review and a new idempotency_key (this one stays bound to this failed job)"
             : "call generate_media again without idempotency_key or with a new one (this one stays bound to this failed job)"
     }
 
