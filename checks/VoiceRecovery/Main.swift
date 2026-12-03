@@ -54,10 +54,8 @@ import SrtFlowMCPKit
         require(AIKeepAwake.shared.holders == 0, "every AI job in these checks gave its keep-awake lease back (\(AIKeepAwake.shared.holders) left)")
         ProjectTeardown.stopPreview(OpenProjects.shared.primary)
         UserDefaults.standard.removePersistentDomain(forName: domain)
-        // This run's own Application Support folder (official receipts, the provider marker): the script removes it too.
-        if let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
-            try? FileManager.default.removeItem(at: support.appendingPathComponent(domain, isDirectory: true))
-        }
+        // This run's own Application Support folder (official receipts, the provider marker) goes with the script's exit hook,
+        // remove_test_app: the one deletion of a test identity's data (scripts/test-app-cleanup.sh).
         if VoiceCheckLog.failures > 0 { print("FAIL: \(VoiceCheckLog.failures) production voice recovery checks"); exit(1) }
         print("PASS: production voice: whole-segment quote before job_id, one selection per segment, budget / refusal / local fallback before paying, "
             + "batches read together within the audio slots and landed in order, mid-script fallback for later batches, fallback_needs_one_time "

@@ -9,6 +9,9 @@
   run_claude.py preload --label <名字>                 # 整份预先加载 / 默认按需加载，各挂 / 不挂 skycut 一次（4 次，一问一答）
 
 目录：MEASURE_DIR（smoke-env.sh 的环境）、MEASURE_FIXTURE（母版文件夹）、MEASURE_RUNS（输出）。
+Only a finished master (make_fixture.sh wrote .fixture-complete last) is used. Outputs go to folders these scripts made
+(scripts/test-app-cleanup.sh): MEASURE_RUNS/<label> is a session folder, kept across invocations, and each task's folder and
+preload/ are new, claimed with an exclusive mkdir: a run never deletes or overwrites what an earlier one left.
 """
 import argparse
 import json
@@ -29,6 +32,22 @@ BUNDLE = os.environ.get("MEASURE_BUNDLE", "com.srtflow.SrtFlow.measure.skystudio
 APP = ENV_DIR / "SrtFlowMeasureSmoke.app"
 SOCKET = Path.home() / "Library/Application Support" / BUNDLE / "mcp.sock"
 TIMEOUT = int(os.environ.get("MEASURE_TIMEOUT", "2400"))
+
+
+LIBRARY = HERE.parents[1] / "test-app-cleanup.sh"
+
+
+def owned_folder(path, rule):
+    """`rule` is test_claim_folder (a new folder) or test_session_folder (made by these scripts, or new): scripts/test-app-cleanup.sh."""
+    done = subprocess.run(["/bin/bash", "-c", '. "$1" && "$2" "$3"', "owned_folder", str(LIBRARY), rule, str(path)])
+    if done.returncode != 0:
+        sys.exit(f"{path}: refused ({rule}); give a new --label")
+    return path
+
+
+def finished_fixture():
+    if not (FIXTURE / ".fixture-complete").is_file():
+        sys.exit(f"{FIXTURE} is not a finished master (make_fixture.sh writes .fixture-complete last): make a new one")
 
 
 def env_script(action):
@@ -97,13 +116,12 @@ def run_claude(cwd, prompt, config, stream, debug, extra_env=None):
 
 def tasks(label, only):
     spec = json.loads((HERE / "tasks.json").read_text())
-    base = RUNS / label
+    finished_fixture()
+    base = owned_folder(RUNS / label, "test_session_folder")
     for task in spec["tasks"]:
         if only and task["id"].split("-")[0] not in only:
             continue
-        run = base / task["id"]
-        if run.exists():
-            shutil.rmtree(run)
+        run = owned_folder(base / task["id"], "test_claim_folder")
         work = run / "work"
         shutil.copytree(FIXTURE, work, ignore=shutil.ignore_patterns(".DS_Store"))
         relocate_project(work)
@@ -124,10 +142,8 @@ def tasks(label, only):
 
 def preload(label):
     spec = json.loads((HERE / "tasks.json").read_text())
-    base = RUNS / label / "preload"
-    if base.exists():
-        shutil.rmtree(base)
-    base.mkdir(parents=True)
+    owned_folder(RUNS / label, "test_session_folder")
+    base = owned_folder(RUNS / label / "preload", "test_claim_folder")
     env_script("start")
     for search in ("default", "off"):
         for skycut in (True, False):

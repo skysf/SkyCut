@@ -8,10 +8,12 @@
 #     (scripts/test-app-cleanup.sh, scripts/test-defaults-cleanup.sh). The E2E apps run sandboxed away from the real home.
 #  3. The run entry points collect those domains and remove them after one wait; check-all.sh compares the home on CI.
 #  4. The removal itself, against a fake home: a check app's plist goes after the wait, the real apps' plists never; a test
-#     app's own data folders (Application Support/<id>, Caches/<id>) go with its bundle, the release's and the beta's never.
-#  5. Only Sources/SrtFlowCore/AppDataFolder.swift looks up Application Support or Caches: it gives the release and the beta
-#     the user's data folders and every other app folders of its own, so no test app reaches the user's data
-#     (docs/bugfixes/2026-12-03-test-apps-used-the-users-data.md; the rule itself: swift run SrtFlowCoreChecks).
+#     app's own data folders (Application Support, Caches, HTTPStorages, saved state) go with its bundle, the release's and
+#     the beta's never; a new run's id clears only what finished runs of the same check left.
+#  5. Only Sources/SrtFlowCore/AppDataFolder.swift looks up Application Support or Caches (no Swift in checks/ or scripts/
+#     either): it gives the release and the beta the user's data folders and every other app folders of its own, so no test
+#     app reaches the user's data (docs/bugfixes/2026-12-03-test-apps-used-the-users-data.md; the rule itself: swift run
+#     SrtFlowCoreChecks).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/test-defaults-cleanup.sh
@@ -59,7 +61,7 @@ for script in scripts/check-*.sh scripts/render-*.sh; do
   for id in ${ids}; do
     staged=$((staged + 1))
     if [ "${id}" = '${BUNDLE_ID}' ]; then
-      id="$(sed -n -E 's/^BUNDLE_ID="([^"]+)".*/\1/p' "${script}" | head -n 1)"
+      id="$(sed -n -E 's/^BUNDLE_ID="\$\(test_app_run_id ([^)]+)\)".*/\1.run$$/p' "${script}" | head -n 1)"
     fi
     id="${id//\$\$/4242}"
     if ! test_defaults_domain_ok "${id}"; then
@@ -120,21 +122,37 @@ remove_test_defaults com.srtflow.SrtFlow.listedrender
 test_defaults_remove_collected
 [ ! -e "${prefs}/com.srtflow.SrtFlow.listedrender.plist" ] && [ -n "${slept}" ] && [ ! -e "${list}" ] \
   && [ -z "${SRTFLOW_TEST_DEFAULTS_LIST:-}" ] || fail "the end of the run does not wait, delete the collected plists and its list"
+# An inherited list that is not an entry point's is ignored: nothing is written into it, and it is never deleted.
+other="${scratch}/someone-elses-list.txt"
+printf 'kept\n' > "${other}"
+(
+  export SRTFLOW_TEST_DEFAULTS_LIST="${other}"
+  remove_test_defaults com.srtflow.SrtFlow.alonecheck.run4242
+  test_defaults_remove_collected
+)
+[ "$(cat "${other}" 2>/dev/null)" = kept ] || fail "an inherited list that is not an entry point's was written into or deleted"
 # Through remove_test_app: the bundle goes, and the data of the identity the run assigned (a check app's preferences too), never
 # the identity a stale bundle names; the release's and the beta's (also named in other letter case) and the shared SrtFlow
 # folders stay; an empty id deletes nothing in the home.
 library="${TEST_DEFAULTS_HOME}/Library"
 data_names="com.srtflow.SrtFlow.stagedcheck com.srtflow.SrtFlow.x.skystudiosmoke com.srtflow.SrtFlow.live.skystudiosmoke"
-data_names="${data_names} com.srtflow.SrtFlow.mine.skystudiosmoke com.srtflow.SrtFlow.trapcheck com.srtflow.e2e4242.skystudiosmoke"
+data_names="${data_names} com.srtflow.SrtFlow.mine.skystudiosmoke com.srtflow.SrtFlow.trapcheck.run4242 com.srtflow.e2e4242.skystudiosmoke"
 data_names="${data_names} com.srtflow.SrtFlow com.srtflow.SrtFlow.beta SrtFlow"
-for name in ${data_names}; do
-  mkdir -p "${library}/Application Support/${name}/SrtFlow/Recipes" "${library}/Caches/${name}/SrtFlow/StillClips" \
-    "${library}/Saved Application State/${name}.savedState"
-  : > "${library}/Application Support/${name}/SrtFlow/Recipes/style.md"
-done
-: > "${prefs}/com.srtflow.SrtFlow.trapcheck.plist"
-has_data() { [ -e "${library}/Application Support/$1/SrtFlow/Recipes/style.md" ] || [ -e "${library}/Caches/$1" ] || [ -e "${library}/Saved Application State/$1.savedState" ]; }
-all_data() { [ -e "${library}/Application Support/$1/SrtFlow/Recipes/style.md" ] && [ -d "${library}/Caches/$1/SrtFlow/StillClips" ] && [ -d "${library}/Saved Application State/$1.savedState" ]; }
+make_data() {
+  mkdir -p "${library}/Application Support/$1/SrtFlow/Recipes" "${library}/Caches/$1/SrtFlow/StillClips" \
+    "${library}/HTTPStorages/$1" "${library}/Saved Application State/$1.savedState"
+  : > "${library}/Application Support/$1/SrtFlow/Recipes/style.md"
+}
+for name in ${data_names}; do make_data "${name}"; done
+: > "${prefs}/com.srtflow.SrtFlow.trapcheck.run4242.plist"
+has_data() {
+  [ -e "${library}/Application Support/$1/SrtFlow/Recipes/style.md" ] || [ -e "${library}/Caches/$1" ] ||
+    [ -e "${library}/HTTPStorages/$1" ] || [ -e "${library}/Saved Application State/$1.savedState" ]
+}
+all_data() {
+  [ -e "${library}/Application Support/$1/SrtFlow/Recipes/style.md" ] && [ -d "${library}/Caches/$1/SrtFlow/StillClips" ] &&
+    [ -d "${library}/HTTPStorages/$1" ] && [ -d "${library}/Saved Application State/$1.savedState" ]
+}
 for case_ in "check:com.srtflow.SrtFlow.stagedcheck:com.srtflow.SrtFlow.stagedcheck" \
   "smoke:com.srtflow.SrtFlow.x.skystudiosmoke:com.srtflow.SrtFlow.x.skystudiosmoke" \
   "stale:com.srtflow.SrtFlow.live.skystudiosmoke:com.srtflow.SrtFlow.mine.skystudiosmoke" \
@@ -156,17 +174,43 @@ done
 for name in com.srtflow.SrtFlow.live.skystudiosmoke com.srtflow.e2e4242.skystudiosmoke com.srtflow.SrtFlow com.srtflow.SrtFlow.beta SrtFlow; do
   all_data "${name}" || fail "removing a test app deleted data folders it was not assigned (${name}: a stale plist, a fixture home, the release's)"
 done
-# Through test_app_cleanup_on_exit: the bundle the run built in its fresh root names the id; that id's data and plist go.
+# Through test_app_cleanup_on_exit: the id the run passed goes (data folders, preferences) with the bundle and the root; a
+# plist naming another id decides nothing.
 trap_root="${scratch}/trap root"
 (
-  test_app_cleanup_on_exit "${trap_root}/Fixture.app" "${trap_root}"
+  test_app_cleanup_on_exit "${trap_root}/Fixture.app" "${trap_root}" com.srtflow.SrtFlow.trapcheck.run4242
   mkdir -p "${trap_root}/Fixture.app/Contents"
-  /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string com.srtflow.SrtFlow.trapcheck" "${trap_root}/Fixture.app/Contents/Info.plist" >/dev/null
+  /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string com.srtflow.SrtFlow.live.skystudiosmoke" "${trap_root}/Fixture.app/Contents/Info.plist" >/dev/null
   exit 0
-)
-if has_data com.srtflow.SrtFlow.trapcheck || [ -e "${trap_root}" ] || [ -e "${prefs}/com.srtflow.SrtFlow.trapcheck.plist" ]; then
-  fail "the exit trap of a bundle built in the run's root does not delete that id's data folders, preferences and root"
+) 2>/dev/null
+if has_data com.srtflow.SrtFlow.trapcheck.run4242 || [ -e "${trap_root}" ] || [ -e "${prefs}/com.srtflow.SrtFlow.trapcheck.run4242.plist" ]; then
+  fail "the exit hook does not delete the run's id's data folders, preferences and root"
 fi
+all_data com.srtflow.SrtFlow.live.skystudiosmoke || fail "the exit hook deleted the data of the id a plist named"
+# A new run's id clears what finished runs of the same check left (data and preferences), only once their script is gone and
+# nothing wrote them for 10 minutes; a live run's, a recent one's and other checks' stay.
+base=com.srtflow.SrtFlow.sweepcheck
+( : ) & gone="$!"
+wait "${gone}"
+( : ) & recent="$!"
+wait "${recent}"
+for name in "${base}.run${gone}" "${base}.run${recent}" "${base}.run$$" "${base}.runX" "com.srtflow.SrtFlow.othercheck.run${gone}"; do
+  make_data "${name}"
+  : > "${prefs}/${name}.plist"
+done
+age() { # every file of an identity's data and its plist untouched for months
+  find "${library}/Application Support/$1" "${library}/Caches/$1" "${library}/HTTPStorages/$1" \
+    "${library}/Saved Application State/$1.savedState" "${prefs}/$1.plist" -exec touch -t 202601010000 {} +
+}
+for name in "${base}.run${gone}" "${base}.run$$" "${base}.runX" "com.srtflow.SrtFlow.othercheck.run${gone}"; do age "${name}"; done
+new_id="$(test_app_run_id "${base}")"
+[ "${new_id}" = "${base}.run$$" ] || fail "test_app_run_id gave '${new_id}', not ${base}.run<this script's pid>"
+if has_data "${base}.run${gone}" || [ -e "${prefs}/${base}.run${gone}.plist" ]; then
+  fail "a new run's id leaves what a finished run of the same check left"
+fi
+for name in "${base}.run${recent}" "${base}.run$$" "${base}.runX" "com.srtflow.SrtFlow.othercheck.run${gone}"; do
+  { all_data "${name}" && [ -e "${prefs}/${name}.plist" ]; } || fail "a new run's id cleared ${name} (recent, live, not a run id or another check's)"
+done
 for id in "" SrtFlow com.srtflow.SrtFlow com.srtflow.SrtFlow.beta com.srtflow.srtflow com.srtflow.SrtFlow.BETA \
   com.srtflow.SrtFlow.x/../.. "com.srtflow.SrtFlow.x y" com.example.app "com.srtflow.ŞrtFlow.x" com.srtflow..x; do
   if test_app_folders_ok "${id}"; then fail "taken for a test app's own data folders: '${id}'"; fi
@@ -192,12 +236,12 @@ FOLDERS=Sources/SrtFlowCore/AppDataFolder.swift
 [ -f "${FOLDERS}" ] || fail "${FOLDERS} is missing"
 # Matching lines of the Swift sources with comments cut off (a line's file and number stay in front).
 code_lines() {
-  /usr/bin/grep -rnE "$1" --include='*.swift' Sources | sed 's#//.*$##' | { /usr/bin/grep -E "$1" || true; }
+  /usr/bin/grep -rnE "$1" --include='*.swift' "${2:-Sources}" ${3:-} ${4:-} | sed 's#//.*$##' | { /usr/bin/grep -E "$1" || true; }
 }
-lookups="$(code_lines 'applicationSupportDirectory|cachesDirectory|libraryDirectory' | { /usr/bin/grep -v "^${FOLDERS}:" || true; } \
+lookups="$(code_lines 'applicationSupportDirectory|cachesDirectory|libraryDirectory' Sources checks scripts | { /usr/bin/grep -v "^${FOLDERS}:" || true; } \
   | { /usr/bin/grep -v '^Sources/SrtFlow/MainThreadWatchdog\.swift:[0-9]*:.*libraryDirectory' || true; })"
 if [ -n "${lookups}" ]; then
-  fail "only ${FOLDERS} looks up Application Support or Caches (a store takes AppDataFolder.url(.<store>), or AppDataFolder.current.own for its app's own folder), so a test app never gets the user's folders:"
+  fail "only ${FOLDERS} looks up Application Support or Caches, in Sources, checks and scripts (a store takes AppDataFolder.url(.<store>), or AppDataFolder.own for its app's own folder), so a test app never gets the user's folders:"
   printf '%s\n' "${lookups}" | sed 's/^/    /' >&2
 fi
 literals="$(code_lines 'Application Support|Library/Caches|"Caches"' | { /usr/bin/grep -v "^${FOLDERS}:" || true; } \

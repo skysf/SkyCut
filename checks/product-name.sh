@@ -52,7 +52,10 @@ require "${FOLDERS}" 'public static let releaseIdentities: Set<String> = ["com.s
 store_folder() {
   local name="$1" folder="$2" file="$3" why="$4"
   require "${FOLDERS}" "case ${name} = \"${folder}\"" "${why}"
-  require "${file}" ".url(.${name})" "${why}" # AppDataFolder.url, or current.url where the store went without a folder before
+  # AppDataFolder.url stops where the store stopped before; AlphaSources, which went without a folder, asks current.url.
+  local call="AppDataFolder.url(.${name})"
+  if [ "${name}" = alphaSources ]; then call="AppDataFolder.current.url(.alphaSources)"; fi
+  require "${file}" "${call}" "${why}"
 }
 store_folder recipes SrtFlow/Recipes Sources/SrtFlow/AIRecipeStore.swift "用户存的剪辑风格"
 store_folder skyStudioContent SrtFlow/SkyStudioContent Sources/SrtFlow/SkyStudio/SkyStudioContentCache.swift "this Mac's copies of Sky Studio's styles"

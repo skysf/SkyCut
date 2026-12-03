@@ -62,13 +62,25 @@ func runHelper(_ job: WebMotionJob, watch: WebMotionHelperProcess.Watch = .init(
     return RawRun(report: report, seconds: elapsed(since: start), timedOut: timedOut)
 }
 
-/// `pkill -9 -f <path>`: the path is this check's own build product or a script in its scratch folder.
+/// `pkill -9 -f -- <path as plain text>`: the path is this check's own build product or a script in its scratch folder. Raw, a
+/// "|" or "." in it would be pattern syntax: a folder named like "a|.|b" would match every process, the user's SkyCut included.
 func stopProcesses(startedFrom path: URL) async {
     await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
-        process.arguments = ["-9", "-f", path.path]
+        process.arguments = ["-9", "-f", "--", literalProcessPattern(path.path)]
         process.terminationHandler = { _ in done.resume() }
         do { try process.run() } catch { done.resume() }
     }
+}
+
+/// A path as a POSIX extended regular expression that matches only that text: the same escaping as test_app_literal in
+/// scripts/test-app-cleanup.sh (pkill compiles POSIX ERE, not ICU, so NSRegularExpression.escapedPattern does not fit).
+func literalProcessPattern(_ path: String) -> String {
+    var pattern = ""
+    for character in path {
+        if "[]\\.*^$+?(){}|".contains(character) { pattern.append("\\") }
+        pattern.append(character)
+    }
+    return pattern
 }

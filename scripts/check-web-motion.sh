@@ -55,4 +55,7 @@ xcrun swiftc \
   "${BUILD_DIR}"/SrtFlowWebMotionKit.build/*.o
 
 echo "==> run (bounded: a hang is a failure after 600 s, not a stuck check)"
-SRTFLOW_WEB_MOTION_HELPER="${BUILD_DIR}/skycut-web-motion" perl -e 'alarm shift; exec @ARGV' 600 "${OUT}"
+# This run's own copy of the helper, as check-motion-placement.sh does: a run past its bound stops the processes started from
+# the helper's path, so that path is this run's alone, never another run's helper or one started by hand from .build.
+cp "${BUILD_DIR}/skycut-web-motion" "$(dirname "${OUT}")/skycut-web-motion"
+SRTFLOW_WEB_MOTION_HELPER="$(dirname "${OUT}")/skycut-web-motion" perl -e 'alarm shift; exec @ARGV' 600 "${OUT}"

@@ -9,8 +9,7 @@ import SrtFlowMCPKit
 @main enum VideoInspectionChecks {
     @MainActor static func main() async {
         setbuf(stdout, nil)
-        let domain = "com.srtflow.SrtFlow.inspectioncheck"
-        guard Bundle.main.bundleIdentifier == domain else { fatalError("Isolated check bundle required") }
+        let domain = isolatedRunDomain("com.srtflow.SrtFlow.inspectioncheck")
         UserDefaults.standard.removePersistentDomain(forName: domain)
         _ = NSApplication.shared
         let root = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SRTFLOW_INSPECTION_CHECK_DIR"]!)

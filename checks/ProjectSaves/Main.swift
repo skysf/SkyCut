@@ -34,8 +34,7 @@ final class Checks {
 
 @main enum ProjectSaveChecks {
     @MainActor static func main() async {
-        let domain = "com.srtflow.SrtFlow.projectsavescheck"
-        guard Bundle.main.bundleIdentifier == domain else { fatalError("Use the isolated project saves check bundle") }
+        let domain = isolatedRunDomain("com.srtflow.SrtFlow.projectsavescheck")
         UserDefaults.standard.removePersistentDomain(forName: domain)
         defer { UserDefaults.standard.removePersistentDomain(forName: domain) }
         setbuf(stdout, nil)

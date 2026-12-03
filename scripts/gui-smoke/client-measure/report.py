@@ -16,6 +16,16 @@ from pathlib import Path
 SKY = "mcp__skycut__"
 
 
+def write_new(path, text):
+    """Writes a new file only: an existing one, an earlier report's or anyone's, is never overwritten
+    (scripts/test-app-cleanup.sh, rule 1)."""
+    try:
+        with open(path, "x") as out:
+            out.write(text)
+    except FileExistsError:
+        sys.exit(f"{path} already exists: give --out a new file, or move the old one away")
+
+
 def events(path):
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
 
@@ -250,7 +260,7 @@ if __name__ == "__main__":
     evidence = {"schema_version": 1, "client": "Claude Code (claude -p, stream-json)", "label": base.name,
                 "preload": preload(base), "cases": cases}
     out = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else base / "evidence.json"
-    out.write_text(json.dumps(evidence, ensure_ascii=False, indent=1))
+    write_new(out, json.dumps(evidence, ensure_ascii=False, indent=1))
     print(table(cases))
     print(json.dumps(evidence["preload"], indent=1))
     for c in cases:

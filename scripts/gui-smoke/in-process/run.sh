@@ -7,8 +7,9 @@
 # 用法：
 #   scripts/gui-smoke/in-process/run.sh <脚本.json> [工程.srtflowproj]
 #
-#   工程**会被自动保存改写** —— 传一份拷贝，别传用户的原件。
-#   结果：<脚本名>.out.json（和脚本同目录）；脚本里 snapshot 要的截图也落在那个目录。
+#   工程**会被自动保存改写** —— 传一份拷贝，别传用户的原件 (it takes only a project in a folder copy-project.sh made).
+#   结果：<脚本名>.run.XXXXXX/<脚本名>.out.json, in a new folder next to the steps file for each run (the log and the screenshots a
+#   snapshot asks for land there too): a run never overwrites or deletes an earlier one's files.
 #   SKIP_BUILD=1：跳过 swift build（刚编过时省半分钟）。
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
@@ -22,24 +23,23 @@ fi
 SCRIPT="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 PROJECT=""
 if [ $# -ge 2 ]; then PROJECT="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"; fi
-OUT_DIR="$(dirname "${SCRIPT}")"
-OUT="${OUT_DIR}/$(basename "${SCRIPT}" .json).out.json"
-LOG="${OUT_DIR}/$(basename "${SCRIPT}" .json).log"
+STEPS="$(basename "${SCRIPT}" .json)"
+# The project is auto-saved while the smoke runs, so it must be a copy these scripts made (copy-project.sh marks its folder):
+# never the user's own project or a folder of theirs (scripts/test-app-cleanup.sh, rule 1).
+if [ -n "${PROJECT}" ] && ! test_folder_made "$(dirname "${PROJECT}")"; then
+  echo "✗ ${PROJECT} is not in a copy made by scripts/gui-smoke/in-process/copy-project.sh: copy it first." >&2
+  exit 2
+fi
 
-# One run of the dev identity at a time. Every run is com.srtflow.SrtFlowDev, and the run that ends first deletes that
-# identity's data folders (caches, recording journal) under one still going: a run is refused while another holds the lock
-# or a SrtFlowDev runs (one started by hand too).
-LOCK="${TMPDIR:-/tmp}"
-LOCK="${LOCK%/}/skycut-in-process-smoke.lock"
-if ! shlock -f "${LOCK}" -p $$; then
-  echo "✗ Another in-process smoke is running (${LOCK}): wait for it to end." >&2
-  exit 2
-fi
-trap 'rm -f "${LOCK}"' EXIT
-if pgrep -x SrtFlowDev >/dev/null; then
-  echo "✗ A SrtFlowDev is running: quit it first (it is com.srtflow.SrtFlowDev too)." >&2
-  exit 2
-fi
+# One run of the dev identity at a time (scripts/test-app-cleanup.sh, rule 2). Every run is com.srtflow.SrtFlowDev, the id
+# gui-smoke-testing.md §1 also has testers assemble by hand, and a run's end deletes that identity's data folders (caches,
+# recording journal). So a run holds the id from here to its end, in the per-user holds folder whatever TMPDIR it has: it is
+# refused, touching nothing, while another run holds it or a SrtFlowDev runs that no run holds (one started by hand).
+DEV_ID=com.srtflow.SrtFlowDev
+RUN_NAME="in-process $$"
+test_identity_hold "${DEV_ID}" "${RUN_NAME}" "the in-process smoke $$ for ${SCRIPT}" || exit 2
+trap 'test_identity_release "${DEV_ID}" "${RUN_NAME}"' EXIT
+test_app_exit_signals
 
 # ---- 1. 编译（Rosetta 终端下必须显式 arm64，见 docs/build/build-and-packaging.md）----
 if [ -z "${SKIP_BUILD:-}" ]; then
@@ -51,14 +51,7 @@ BIN_DIR="$(swift build --arch arm64 --show-bin-path)"
 # ---- 2. 组装 SrtFlowDev.app：改名、换 bundle id，避开常开着的正式版 ----
 APP_ROOT="$(mktemp -d)"
 APP="${APP_ROOT}/SrtFlowDev.app"
-cleanup() {
-  stop_test_app "${APP}/Contents/MacOS/SrtFlowDev"
-  remove_test_app "${APP}" com.srtflow.SrtFlowDev
-  rm -rf "${APP_ROOT}"
-  rm -f "${LOCK}"
-}
-trap cleanup EXIT
-test_app_exit_signals
+trap 'remove_test_app "${APP}" ""; rm -rf -- "${APP_ROOT}"; test_identity_release "${DEV_ID}" "${RUN_NAME}"' EXIT
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
 cp "${BIN_DIR}/SrtFlow" "${APP}/Contents/MacOS/SrtFlowDev"
 cp -R "${BIN_DIR}/SrtFlow_SrtFlow.bundle" "${APP}/Contents/Resources/"
@@ -66,12 +59,31 @@ cp -R "${BIN_DIR}/SrtFlow_SrtFlow.bundle" "${APP}/Contents/MacOS/"
 cp packaging/Info.plist "${APP}/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable SrtFlowDev" "${APP}/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleName SrtFlowDev" "${APP}/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.srtflow.SrtFlowDev" "${APP}/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier ${DEV_ID}" "${APP}/Contents/Info.plist"
 # 两份资源包不加 --deep 会报 "In subcomponent"（gui-smoke-testing.md 第一节）。
 codesign --force --deep --sign - "${APP}" >/dev/null 2>&1
 
 # ---- 3. 后台起进程（-g：不抢前台；环境变量用 --env 带进去）----
-rm -f "${OUT_DIR}"/*.request "${OUT}" "${LOG}"
+# Just before the launch: a SrtFlowDev started by hand during the build is not this run's, and its data stays.
+if test_identity_app_runs "${DEV_ID}"; then
+  echo "✗ A SrtFlowDev started meanwhile (it is ${DEV_ID} too): quit it, then run this again." >&2
+  exit 2
+fi
+# At the end: this run's app, then the identity's data while this run holds it and no other SrtFlowDev runs.
+cleanup() {
+  stop_test_app "${APP}/Contents/MacOS/SrtFlowDev"
+  if test_identity_mine "${DEV_ID}" "${RUN_NAME}"; then
+    remove_test_app "${APP}" "${DEV_ID}"
+  else
+    remove_test_app "${APP}" ""
+  fi
+  rm -rf -- "${APP_ROOT}"
+  test_identity_release "${DEV_ID}" "${RUN_NAME}"
+}
+trap cleanup EXIT
+OUT_DIR="$(mktemp -d "$(dirname "${SCRIPT}")/${STEPS}.run.XXXXXX")"
+OUT="${OUT_DIR}/${STEPS}.out.json"
+LOG="${OUT_DIR}/${STEPS}.log"
 OPEN_ARGS=(-g -n
   --env "SRTFLOW_SMOKE_SCRIPT=${SCRIPT}"
   --env "SRTFLOW_SMOKE_OUT=${OUT}"
@@ -86,7 +98,7 @@ open "${OPEN_ARGS[@]}" -a "${APP}" --args -mainWindowSection videoEdit
 
 PID=""
 for _ in $(seq 1 100); do
-  PID="$(pgrep -n -f "$(test_app_literal "${APP}/Contents/MacOS/SrtFlowDev")" || true)"
+  PID="$(pgrep -n -f -- "$(test_app_literal "${APP}/Contents/MacOS/SrtFlowDev")" || true)"
   [ -n "${PID}" ] && break
   sleep 0.1
 done

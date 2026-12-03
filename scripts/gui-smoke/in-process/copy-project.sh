@@ -14,7 +14,11 @@
 #
 # 产物：<目标目录>/Edit.template.json（改好路径的工程，只读模板）和
 #      <目标目录>/Edit.srtflowproj（每次跑之前从模板复原：cp 模板 → 它）。
+# <目标目录> must be new: the script claims it with an exclusive mkdir (scripts/test-app-cleanup.sh, test_claim_folder) and
+# writes only there, never in a folder that existed. Edit.srtflowproj is written last (a rename): a copy that stopped half
+# way has none, so it can't pass for a finished one.
 set -euo pipefail
+. "$(dirname "$0")/../../test-app-cleanup.sh"
 if [ $# -ne 2 ] || [ ! -f "$1" ]; then
   echo "✗ 用法：$0 <工程.srtflowproj> <目标目录>" >&2
   exit 2
@@ -43,14 +47,10 @@ if [ "${SIZE_KB}" -gt $((MAX_GB * 1024 * 1024)) ]; then
   echo "  挪进一个只放这个工程和素材的文件夹再拷；确实要拷就设 SRTFLOW_COPY_PROJECT_MAX_GB。" >&2
   exit 2
 fi
-# The destination must be new: this script deletes no folder, so a wrong argument can't take the user's files with it.
-if [ -e "${DST}" ] || [ -L "${DST}" ]; then
-  echo "✗ ${DST} already exists: give a new folder (this script never deletes one), or remove the old copy yourself." >&2
-  exit 2
-fi
-mkdir -p "$(dirname "$DST")"
-cp -R "$SRC_DIR" "$DST"
-rm -f "$DST/$(basename "$SRC_FILE")"
+test_claim_folder "$DST" || exit 2
+cp -R "$SRC_DIR/." "$DST/"
+# This run's own copies, in the folder it just claimed: the project file, any earlier products of this script and its mark.
+rm -f "$DST/$(basename "$SRC_FILE")" "$DST/Edit.template.json" "$DST/Edit.srtflowproj" "$DST/.skycut-test-session"
 SRC_DIR="$SRC_DIR" DST="$DST" SRC_FILE="$SRC_FILE" python3 - <<'PY'
 import json, os, shutil, urllib.parse
 src, dst, src_file = os.environ["SRC_DIR"], os.path.abspath(os.environ["DST"]), os.environ["SRC_FILE"]
@@ -85,8 +85,11 @@ def walk(o):
         for x in o: walk(x)
 walk(d)
 template = dst + "/Edit.template.json"
-json.dump(d, open(template, "w"), ensure_ascii=False, indent=2)
-shutil.copy(template, dst + "/Edit.srtflowproj")
+with open(template, "x") as out:
+    json.dump(d, out, ensure_ascii=False, indent=2)
+shutil.copy(template, dst + "/.Edit.srtflowproj.partial")
+os.rename(dst + "/.Edit.srtflowproj.partial", dst + "/Edit.srtflowproj")  # last: its presence means the copy is whole
 print(f"✓ 拷到 {dst}：改了 {counts['path']} 处路径、{counts['sourceURL']} 处 sourceURL，去掉 {counts['bookmark']} 份书签，"
       f"工程目录外的素材 {counts['stray']} 个")
 PY
+test_folder_mark "$DST" # last: a finished copy these scripts made, the only kind the in-process smoke opens

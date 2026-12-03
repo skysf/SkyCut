@@ -7,8 +7,7 @@ import SrtFlowMCPKit
 // 完整 App 对象验收：短 / 长音频，V1 / V2 / 文字 / 形状 / 原稿字幕，原生定格和一次撤销。
 @main enum VoiceoverSyncChecks {
     @MainActor static func main() async {
-        let domain = "com.srtflow.SrtFlow.voiceoversynccheck"
-        guard Bundle.main.bundleIdentifier == domain else { fatalError("Isolated check bundle required") }
+        let domain = isolatedRunDomain("com.srtflow.SrtFlow.voiceoversynccheck")
         UserDefaults.standard.removePersistentDomain(forName: domain)
         _ = NSApplication.shared
         let root = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SRTFLOW_VOICE_SYNC_CHECK_DIR"]!).standardizedFileURL.resolvingSymlinksInPath()

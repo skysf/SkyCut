@@ -11,16 +11,17 @@
 # certificate. Then sign-app.sh signs the fixture ad-hoc with the opt-out and refuses stray code in the bundle.
 . scripts/test-app-cleanup.sh
 
+FIXTURE_ID="$(test_app_run_id com.srtflow.signing-fixture)"
 FIXTURE_ROOT="$(mktemp -d)"
 FIXTURE_APP="${FIXTURE_ROOT}/SkyCut.app"
 STUBS="${FIXTURE_ROOT}/stubs"
-test_app_cleanup_on_exit "${FIXTURE_APP}" "${FIXTURE_ROOT}"
+test_app_cleanup_on_exit "${FIXTURE_APP}" "${FIXTURE_ROOT}" "${FIXTURE_ID}"
 mkdir -p "${FIXTURE_APP}/Contents/MacOS" "${FIXTURE_APP}/Contents/Helpers" "${FIXTURE_APP}/Contents/Resources" \
   "${STUBS}/bin" "${STUBS}/codesign" "${STUBS}/listing" "${STUBS}/pin/packaging"
 for piece in MacOS/SkyCut Helpers/ffmpeg Helpers/skycut-mcp Helpers/skycut-web-motion; do
   cp /usr/bin/true "${FIXTURE_APP}/Contents/${piece}"
 done
-cat > "${FIXTURE_APP}/Contents/Info.plist" <<'PLIST'
+cat > "${FIXTURE_APP}/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -28,7 +29,7 @@ cat > "${FIXTURE_APP}/Contents/Info.plist" <<'PLIST'
 	<key>CFBundleExecutable</key>
 	<string>SkyCut</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.srtflow.signing-fixture</string>
+	<string>${FIXTURE_ID}</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 </dict>

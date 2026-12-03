@@ -7,7 +7,7 @@ BUILD_OUT="$(swift build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n
 BUILD_OUT="$(swift build --arch arm64 --product skycut-web-motion 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
 BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
 CHECK_ROOT="$(mktemp -d)"
-BUNDLE_ID="com.srtflow.SrtFlow.motionplacementcheck.run$$"
+BUNDLE_ID="$(test_app_run_id com.srtflow.SrtFlow.motionplacementcheck)"
 CHECK_APP="${CHECK_ROOT}/MotionPlacementCheck.app"
 cleanup() {
   local status=$?

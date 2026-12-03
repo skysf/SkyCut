@@ -16,8 +16,7 @@ import SwiftUI
 
 @main enum AppUpdateRender {
     @MainActor static func main() async {
-        let domain = "com.srtflow.SrtFlow.appupdaterender"
-        guard Bundle.main.bundleIdentifier == domain else { fatalError("The update render requires the isolated bundle") }
+        let domain = isolatedRunDomain("com.srtflow.SrtFlow.appupdaterender")
         UserDefaults.standard.removePersistentDomain(forName: domain)
         defer { UserDefaults.standard.removePersistentDomain(forName: domain) }
         NSApplication.shared.setActivationPolicy(.accessory)

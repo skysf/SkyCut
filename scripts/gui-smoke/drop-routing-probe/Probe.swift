@@ -15,7 +15,9 @@ import UniformTypeIdentifiers
 // 顶上两张卡片（A / B）是 App 内 `.onDrag` 的拖源。**合成事件驱动不了它们**
 // （拖动图像会跟着走，但落点一个回调都收不到），App 内那一半只能人手拖。
 
-let logPath = CommandLine.arguments.count > 1 && CommandLine.arguments[1].hasSuffix(".log") ? CommandLine.arguments[1] : "/tmp/dropprobe.log"
+// Opened by hand without a log: a new file of its own in the temporary folder, never a fixed shared path.
+let logPath = CommandLine.arguments.count > 1 && CommandLine.arguments[1].hasSuffix(".log") ? CommandLine.arguments[1]
+    : NSTemporaryDirectory() + "dropprobe-\(UUID().uuidString).log"
 func plog(_ s: String) {
     let line = "\(String(format: "%.3f", Date().timeIntervalSince1970)) \(s)\n"
     if let h = FileHandle(forWritingAtPath: logPath) {

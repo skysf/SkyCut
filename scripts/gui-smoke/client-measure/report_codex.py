@@ -227,7 +227,7 @@ def batch(base, out):
     cases = [case(run, catalog) for run in sorted(p for p in base.iterdir() if (p / "run.json").exists())]
     evidence = {"schema_version": 1, "client": "Codex (codex exec --json, code mode)", "label": base.name,
                 "catalog": catalog, "preload": preload(base), "cases": cases}
-    out.write_text(json.dumps(report.scrub(evidence, base), ensure_ascii=False, indent=1))
+    report.write_new(out, json.dumps(report.scrub(evidence, base), ensure_ascii=False, indent=1))
     print(table(cases))
     print(json.dumps(evidence["preload"], ensure_ascii=False, indent=1))
     for c in cases:

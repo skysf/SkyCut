@@ -7,8 +7,7 @@ import SrtFlowMCPKit
 // 完整 App 验证：失败请求零修改，单项 / 批量同一限制，转换与探测真实重试，成功反馈与最终工程相符。
 @main enum ParameterLimitAppChecks {
     @MainActor static func main() async {
-        let domain = "com.srtflow.SrtFlow.parameterlimitscheck"
-        guard Bundle.main.bundleIdentifier == domain else { fatalError("Isolated bundle required") }
+        let domain = isolatedRunDomain("com.srtflow.SrtFlow.parameterlimitscheck")
         UserDefaults.standard.removePersistentDomain(forName: domain)
         setbuf(stdout, nil)
         _ = NSApplication.shared

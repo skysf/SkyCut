@@ -63,25 +63,47 @@ the measurement harness's fixture project.
   `99fd007e` (`Store.withoutSystemFolder`): StillClips and OptimizedMedia use the temporary directory, AlphaSources makes
   no copy, the updater uses the home's `Library/Application Support`, and the rest stop as they did (`[0]`). A test app
   then uses its scratch folder, never a folder the release would.
-- Deleting a test identity's data (fix round 1, Codex CXT1):
-  - `remove_test_app <bundle> <id>` (`scripts/test-app-cleanup.sh`) deletes the bundle, then the data folders
-    (Application Support, Caches, saved state) and a check app's preferences of `<id>`, the identity the run assigned.
-    A bundle there that names another id is removed, but that id's data stays: a stale bundle in a reused staging folder
-    never decides whose data goes.
-  - Only `test_app_cleanup_on_exit` takes the id from a plist: that of the bundle the run built in its own `mktemp -d`
-    root.
-  - `remove_test_app_folders` is the only code in `scripts/` and `checks/` that deletes under those Library folders.
-    It refuses anything but ASCII reverse-DNS `com.srtflow.…` ids, and the release's and the beta's in any letter case.
-  - Both smoke launchers check their identity with that rule plus the `.skystudiosmoke` suffix before the first stop,
-    keychain, preferences or file call, and refuse anything else with exit 2: an id with `/` or `..`, non-ASCII, the
-    release, none, or set but empty.
-  - Test apps are stopped by their executable's path matched as plain text (`stop_test_app`, `test_app_literal`). A folder
-    name in a `pkill -f` pattern was regex syntax: a name holding a lone `|` matched every process, the user's SkyCut
-    included.
-  - The E2E apps run with a fixture home, so their cleanup deletes only the fixture root.
-  - Every in-process smoke run is `com.srtflow.SrtFlowDev`, so one run's end would delete the identity's folders under
-    another still running. A second run is refused while one holds the lock (`shlock`) or a SrtFlowDev runs. Smaller than
-    an id per run, which would break `defaults write com.srtflow.SrtFlowDev …` and leave a preferences file per run.
+- The two rules for check, render and smoke scripts (fix rounds 1 and 2: Codex CXT1, CXT2, Gemini GEMT1). Both live once in
+  `scripts/test-app-cleanup.sh`, and `checks/test-app-cleanup.sh` pins them:
+  1. **A run deletes, overwrites or stops only its own things.**
+     - It writes only in a folder it made: a fresh `mktemp -d`; a folder claimed with an exclusive `mkdir`
+       (`test_claim_folder`: the copy tools' destinations, the measurement master, each measured task's folder); or a
+       session folder these scripts made and marked (`test_session_folder`: a smoke session's folder, a measurement label).
+       An existing folder is refused, also one reached through a `..`. The in-process smoke puts each run's results in a new
+       folder next to its steps file.
+     - A test identity's data goes only through `remove_test_app_folders`: Application Support, Caches, HTTPStorages and
+       saved state of an ASCII reverse-DNS `com.srtflow.…` id, never the release's or the beta's in any letter case. A check
+       app's preferences go only through `delete_test_defaults_now`. Nothing else in `scripts/` or `checks/` (shell, Python
+       or Swift) deletes under a Library folder: only those two function bodies are exempt, not their files.
+     - The id the run assigned decides: `remove_test_app <bundle> <id>` and `test_app_cleanup_on_exit <bundle> <root> <id>`
+       take it. A bundle's plist never decides; a stale bundle naming another id keeps that id's data.
+     - It stops only its own processes: by a pid it recorded and checked against the command line, or by its executable's
+       path in a folder of its own, matched as plain text (`stop_test_app`; in Swift `literalProcessPattern` after `--`).
+       Raw, a folder named like `a|.|b` matched every process, the user's SkyCut included.
+     - The smoke launchers and the fixture maker check their identity (that rule plus `.skystudiosmoke`) before the first
+       stop, keychain, preferences or file call, and refuse anything else with exit 2.
+     - A sweep of the class (round 2) put every other target named by input on the same rule:
+       - the render scripts, the two benchmarks and the MCP client claim their output folder;
+       - the in-process smoke writes each run's results to a new folder, and opens a project only from a `copy-project.sh`
+         copy;
+       - the logged-run wrapper and the measurement reports write only new files;
+       - the Sky Studio drivers take only a session folder `run.sh` made;
+       - the web-motion check runs its own copy of the helper;
+       - a check deletes an output folder the App picks only inside its own folder.
+  2. **Two runs never share an identity.**
+     - A launcher whose id no other process needs takes a new one per run, `<base>.run<pid>` (`test_app_run_id`): the
+       check and render apps, the probes, the signing fixture. What a killed run left goes at the next run of the same
+       check, once its script is gone and nothing has written it for 10 minutes.
+     - A launcher whose id other processes need holds it (`test_identity_hold`). These are the two smokes, whose drivers find
+       the app by `SKYSTUDIO_SMOKE_BUNDLE` or `MEASURE_BUNDLE`, and the in-process smoke, always `com.srtflow.SrtFlowDev`.
+       - The holds live in macOS's per-user temporary folder (`getconf DARWIN_USER_TEMP_DIR`), whatever `TMPDIR` a
+         terminal has.
+       - A start is refused, touching nothing, while another run holds the id, or while an app with that id runs that no
+         run holds (one started by hand). The in-process smoke checks again just before its launch.
+       - A run deletes the identity's data, keychain item and preferences only while it holds the id and no other app with
+         it runs (`test_identity_mine`).
+     - So saved window state can stay in the one deletion: no two runs share an identity.
+  - The E2E apps run with a fixture home and a pid in their id, so their cleanup deletes only the fixture root.
 - No smoke needs the voice model or the music cache, so nothing is cloned from the user's folders.
 - Not changed, listed for later: the stall log (`~/Library/Logs/SrtFlow`, appended to and rotated by any app), and the AI
   channel's socket and provider marker of a process without a bundle id (`AIBridgeLocation`, and `AppConnection` in the
@@ -127,12 +149,24 @@ the measurement harness's fixture project.
     - `recipes` listed only the presets.
     - The AI round's end saved `v1 after AI round` into the app's own `Versions`.
   - Every `stop`, after three failed driver runs too, left neither folder of its identity.
+- Fix round 2 (the two rules, 2026-12-03). Each guard went red when its rule was sabotaged, 34 sabotages in all; each ran
+  against a fake home, with every machine-level command faked, or as a pure scan. With the fix in place:
+  - A second Sky Studio smoke session with the same identity in another folder was refused at start; its `stop` kept the
+    first session's data, and the first went on answering.
+  - A second measurement session was refused while the first ran.
+  - A second in-process smoke with another `TMPDIR` was refused while the first held `com.srtflow.SrtFlowDev`. The first
+    left its results in a new folder of its own, and none of the identity's data.
+  - `check-project-versions.sh` ran under a per-run id.
+  - The user's folders, listed read-only before and after, were unchanged.
 
 ## Lessons
 
 - A cleanup deletes what its run assigned, never what it finds on disk: a stale plist, a pid file or a fixed id shared
   with a run still going. An id or folder that comes from the environment is validated before the first delete, and a
   folder name is never a pattern.
+- Close a class with one rule in one place and a scan that finds every instance, in each language the scripts use. Round
+  1 fixed the launchers the review named and missed the copy tools, a Swift `pkill`, a check binary's own deletion and the
+  fixed ids two runs share; round 2 found them by scanning for the class, not the instance.
 - Isolating a test identity's defaults, keychain and support folder is not isolation when the App never uses that
   identity for its paths. Put identity in the one place that resolves paths, with an allowlist of the real apps, so that
   forgetting an environment variable fails closed.

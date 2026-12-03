@@ -10,7 +10,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mcpclient import MCP
 
-D = Path(os.environ.get("SKYSTUDIO_SMOKE_DIR", "/private/tmp/srtflow-skystudio-smoke"))
+import smoke_session  # noqa: E402 (the session folder run.sh made)
+D = smoke_session.folder()
 SERVER = "http://127.0.0.1:" + os.environ.get("SKYSTUDIO_SMOKE_PORT", "18766")
 mcp = MCP(str(D / "SrtFlowSkyStudioSmoke.app/Contents/Helpers/skycut-mcp"),
           env={**os.environ, "SRTFLOW_MCP_NO_LAUNCH": "1"})

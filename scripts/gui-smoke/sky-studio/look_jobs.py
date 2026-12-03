@@ -21,7 +21,8 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / 'scripts/gui-smoke'))
 from mcpclient import MCP
 
-ROOT = Path(os.environ.get('SKYSTUDIO_SMOKE_DIR', '/private/tmp/srtflow-skystudio-smoke'))
+import smoke_session  # noqa: E402 (the session folder run.sh made)
+ROOT = smoke_session.folder()
 HELPER = str(ROOT / 'SrtFlowSkyStudioSmoke.app/Contents/Helpers/skycut-mcp')
 MEDIA = ROOT / 'work' / 'look-jobs'
 FFMPEG = os.environ.get('SRTFLOW_FFMPEG', str(REPO / 'vendor/ffmpeg'))

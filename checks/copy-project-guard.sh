@@ -4,6 +4,8 @@
 # 由来（docs/bugfixes/2026-10-17-copy-project-copied-all-of-downloads.md）：这个脚本把工程所在的整个文件夹当素材目录拷，
 # 一份直接放在「下载」根目录的工程让它拷了 45 GB、把磁盘写满。这里真跑它：在一个假的家目录里造工程，
 # 放在「下载」根目录的、放在超过上限的文件夹里的都必须被拒、一个文件都不拷；放在自己文件夹里的照常拷、路径改好。
+# Since 2026-12-03 (docs/bugfixes/2026-12-03-test-apps-used-the-users-data.md, rule 1) also: an existing destination, also one
+# reached through a "..", is refused with its files intact; a copy that stops half way has no Edit.srtflowproj.
 #
 # 用法：checks/copy-project-guard.sh
 set -uo pipefail
@@ -45,8 +47,33 @@ HOME="${FAKE_HOME}" /bin/bash "${SCRIPT}" "${FAKE_HOME}/Projects/Trip/Edit.srtfl
   || fail "放在自己文件夹里的工程拷不动了"
 [ -f "${DST}/a.mp4" ] || fail "素材没跟着拷过去"
 grep -q "${DST}/a.mp4" "${DST}/Edit.srtflowproj" 2>/dev/null || fail "拷过去的工程里素材路径没改到目标目录"
+[ -s "${DST}/.skycut-test-session" ] || fail "a finished copy is not marked as one these scripts made (the in-process smoke takes only those)"
+
+# 4. An existing destination, named or reached through a "..": refused (2), its files exactly as they were.
+mkdir -p "${WORK}/existing"
+printf 'the user'"'"'s file\n' > "${WORK}/existing/Edit.srtflowproj"
+before="$(ls -lA "${WORK}/existing"; cat "${WORK}/existing/Edit.srtflowproj")"
+for DST in "${WORK}/existing" "${WORK}/not-yet/../existing"; do
+  HOME="${FAKE_HOME}" /bin/bash "${SCRIPT}" "${FAKE_HOME}/Projects/Trip/Edit.srtflowproj" "${DST}" >/dev/null 2>&1
+  CODE=$?
+  [ "${CODE}" -eq 2 ] || fail "an existing destination (${DST}) was not refused (exit ${CODE})"
+  [ "$(ls -lA "${WORK}/existing"; cat "${WORK}/existing/Edit.srtflowproj")" = "${before}" ] \
+    || fail "an existing destination's files changed (${DST})"
+done
+
+# 5. A copy that stops half way (the project is not JSON; the folder holds an old Edit.srtflowproj too): it fails, and the
+#    destination has no Edit.srtflowproj that could pass for a finished copy.
+mkdir -p "${FAKE_HOME}/Projects/Broken"
+printf 'not json' > "${FAKE_HOME}/Projects/Broken/Cut.srtflowproj"
+printf '{}' > "${FAKE_HOME}/Projects/Broken/Edit.srtflowproj"
+DST="${WORK}/out-broken"
+if HOME="${FAKE_HOME}" /bin/bash "${SCRIPT}" "${FAKE_HOME}/Projects/Broken/Cut.srtflowproj" "${DST}" >/dev/null 2>&1; then
+  fail "a project that can't be read was reported copied"
+fi
+[ ! -e "${DST}/Edit.srtflowproj" ] || fail "a half-made copy has an Edit.srtflowproj: it could pass for a finished one"
+[ ! -e "${DST}/.skycut-test-session" ] || fail "a half-made copy is marked as finished"
 
 if [ "${FAILED}" = "0" ]; then
-  echo "✓ copy-project-guard：「下载」根目录的工程、超过上限的文件夹都拒绝且一个文件都不拷；自己文件夹里的照常拷、路径改好"
+  echo "✓ copy-project-guard：「下载」根目录的工程、超过上限的文件夹都拒绝且一个文件都不拷；自己文件夹里的照常拷、路径改好; an existing destination is refused untouched; a half-made copy has no project file"
 fi
 exit "${FAILED}"

@@ -11,7 +11,8 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / 'scripts/gui-smoke'))
 from mcpclient import MCP
 
-ROOT = Path(os.environ.get('SKYSTUDIO_SMOKE_DIR', '/private/tmp/srtflow-inspection-empty-mcp-20261104'))
+import smoke_session  # noqa: E402 (the session folder run.sh made)
+ROOT = smoke_session.folder("/private/tmp/srtflow-inspection-empty-mcp-20261104")
 WORK = ROOT / 'work'
 HELPER = ROOT / 'SrtFlowSkyStudioSmoke.app/Contents/Helpers/skycut-mcp'
 EVIDENCE = ROOT / ('inspection-empty-evidence-' + str(time.time_ns()))

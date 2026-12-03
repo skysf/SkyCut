@@ -6,7 +6,7 @@ import SrtFlowMCPKit
 // The official recovery whose output download did not finish (2026-11-25 / 26, the narrowed round and CXD3 on PR #554;
 // docs/bugfixes/2026-11-24-download-lost-connection-no-retry.md), through generate_media's own entry (film arguments and the
 // operation's idempotency_key), with the real SkyStudioOfficialRecoveryRun and its receipt against GenerationHTTP, POSTs counted (the
-// receipt goes to this run's own Application Support folder, which Main and the script remove; the account is verified against the
+// receipt goes to this run's own Application Support folder, which the script removes at exit; the account is verified against the
 // fake /me, so this runs after PaidToolEntryChecks marked a key on it):
 // - the operation's key starts its recovery; three lost connections: failed with download_network; the next step names that key;
 //   held on its row;

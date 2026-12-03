@@ -327,7 +327,7 @@ clicks while playing red.
 Run locally from a logged-in graphical session with the repo's ffmpeg available.
 
 ```bash
-PLAYBACK_START_OUT=/tmp/playback-start /bin/bash scripts/check-playback-start.sh
+PLAYBACK_START_OUT="$(mktemp -d)/playback-start" /bin/bash scripts/check-playback-start.sh  # a new folder each run
 ```
 
 Update the versioned budgets in a PR. Attach fresh local and CI runs with all initial and confirmation samples, machine

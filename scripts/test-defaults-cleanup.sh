@@ -29,16 +29,28 @@ delete_test_defaults_now() {
   done
 }
 
+# The list an entry point made (test_defaults_collect): a file skycut-test-defaults.XXXXXX. Any other value is ignored, so an
+# inherited variable never makes a check write into, or delete, a file that is not that list.
+test_defaults_list() {
+  case "${SRTFLOW_TEST_DEFAULTS_LIST:-}" in
+    */skycut-test-defaults.??????)
+      if [ -f "${SRTFLOW_TEST_DEFAULTS_LIST}" ] && [ ! -L "${SRTFLOW_TEST_DEFAULTS_LIST}" ]; then
+        printf '%s' "${SRTFLOW_TEST_DEFAULTS_LIST}"
+      fi ;;
+  esac
+}
+
 remove_test_defaults() {
-  local domain
+  local domain list
   for domain in "$@"; do
     if ! test_defaults_domain_ok "${domain}"; then
       echo "✗ Not a staged check app's defaults domain, left alone: ${domain}" >&2
       return 1
     fi
   done
-  if [ -n "${SRTFLOW_TEST_DEFAULTS_LIST:-}" ]; then
-    printf '%s\n' "$@" >> "${SRTFLOW_TEST_DEFAULTS_LIST}"
+  list="$(test_defaults_list)"
+  if [ -n "${list}" ]; then
+    printf '%s\n' "$@" >> "${list}"
     return 0
   fi
   sleep "${TEST_DEFAULTS_SETTLE}"
@@ -53,7 +65,8 @@ test_defaults_collect() {
 
 # Waits until the last collected app has been gone for TEST_DEFAULTS_SETTLE seconds, then deletes them all.
 test_defaults_remove_collected() {
-  local list="${SRTFLOW_TEST_DEFAULTS_LIST:-}" age domains
+  local list age domains
+  list="$(test_defaults_list)"
   [ -n "${list}" ] || return 0
   unset SRTFLOW_TEST_DEFAULTS_LIST
   if [ -s "${list}" ]; then

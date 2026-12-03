@@ -17,8 +17,11 @@ cleanup() {
 trap cleanup EXIT
 out="${PLAYBACK_START_OUT:-${work}/out}"
 media="${work}/media"
-mkdir -p "${out}" "${media}"
-rm -f "${out}/confirmed-summary.md"
+# The results folder is a new one this run claims (PLAYBACK_START_OUT too): it never writes into or deletes from one that was
+# there (scripts/test-app-cleanup.sh, rule 1).
+. scripts/test-app-cleanup.sh
+test_claim_folder "${out}" || exit 2
+mkdir -p "${media}"
 
 ffmpeg="${SRTFLOW_FFMPEG:-$(pwd)/vendor/ffmpeg}"
 if [ ! -x "${ffmpeg}" ]; then

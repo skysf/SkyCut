@@ -11,15 +11,16 @@ assert source.count("clip.isScreenRecording = true") == 2, "native import and re
 PROVENANCE
 BUILD_OUT="$(swift build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
 BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
+BUNDLE_ID="$(test_app_run_id com.srtflow.SrtFlow.inspectioncheck)"
 ROOT="$(mktemp -d)"
 APP="${ROOT}/InspectionCheck.app"
-test_app_cleanup_on_exit "${APP}" "${ROOT}"
+test_app_cleanup_on_exit "${APP}" "${ROOT}" "${BUNDLE_ID}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources" "${ROOT}/work"
-cat > "${APP}/Contents/Info.plist" <<'PLIST'
+cat > "${APP}/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.srtflow.SrtFlow.inspectioncheck</string>
+<key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
 <key>CFBundleExecutable</key><string>InspectionCheck</string>
 <key>CFBundleName</key><string>InspectionCheck</string>
 </dict></plist>
@@ -29,6 +30,7 @@ ditto "${BUILD_DIR}/SrtFlow_SrtFlow.bundle" "${APP}/Contents/MacOS/SrtFlow_SrtFl
 # The presets where the packaged App has them (build-app.sh flattens the resources): StyleMusicChecks reads their headers.
 cp Sources/SrtFlow/Resources/recipe-*.md "${APP}/Contents/Resources/"
 xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/Modules" \
+  checks/Shared/IsolatedRun.swift \
   checks/VideoInspection/*.swift @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" \
   -o "${APP}/Contents/MacOS/InspectionCheck"
 FFMPEG="${SRTFLOW_FFMPEG:-${PWD}/vendor/ffmpeg}"

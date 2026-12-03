@@ -4,22 +4,24 @@
 # 要图形会话（建真的 NSWindow，摆在屏幕外、不抢前台），**不在 check-all.sh 里**；不碰网络、钥匙串、麦克风，不花钱，不动用户的 SkyCut。
 # 复用完整 App 的目标文件（同 scripts/check-voice-recovery.sh），独立的 bundle id 隔离设置。
 set -euo pipefail
-OUT_DIR="${1:?用法：scripts/render-voice-library.sh <输出目录>}"
-mkdir -p "${OUT_DIR}"
+OUT_DIR="${1:?用法：scripts/render-voice-library.sh <新的输出目录>}"
+. "$(dirname "$0")/test-app-cleanup.sh"
+test_claim_folder "${OUT_DIR}" || exit 2 # a new folder this run claims (rule 1): it never writes into one that was there
 OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 cd "$(dirname "$0")/.."
 . scripts/test-app-cleanup.sh
 BUILD_OUT="$(swift build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
 BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
+BUNDLE_ID="$(test_app_run_id com.srtflow.SrtFlow.voicelibraryrender)"
 ROOT="$(mktemp -d)"
 APP="${ROOT}/VoiceLibraryRender.app"
-test_app_cleanup_on_exit "${APP}" "${ROOT}"
+test_app_cleanup_on_exit "${APP}" "${ROOT}" "${BUNDLE_ID}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources" "${ROOT}/work"
-cat > "${APP}/Contents/Info.plist" <<'PLIST'
+cat > "${APP}/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.srtflow.SrtFlow.voicelibraryrender</string>
+<key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
 <key>CFBundleExecutable</key><string>VoiceLibraryRender</string>
 <key>CFBundleName</key><string>VoiceLibraryRender</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
@@ -35,6 +37,7 @@ for table in "${BUILD_DIR}/SrtFlow_SrtFlow.bundle"/*.lproj; do
 done
 xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 \
   -I "${BUILD_DIR}/Modules" \
+  checks/Shared/IsolatedRun.swift \
   checks/VoiceRecovery/Fixture.swift checks/VoiceRecovery/LibraryFixture.swift checks/VoiceRecovery/VoiceChangeFixture.swift \
   checks/VoiceLibraryUI/Render.swift checks/VoiceLibraryUI/RenderVoiceChange.swift checks/OffscreenRender/Snapshot.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" \

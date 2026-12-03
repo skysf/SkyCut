@@ -7,8 +7,7 @@ import SrtFlowMCPKit
 // 真正的 MCP 编辑 / 批量计划、look、预览与生产导出，不把纯几何断言冒充渲染验收。
 @main enum RegionFramingChecks {
     @MainActor static func main() async {
-        let domain = "com.srtflow.SrtFlow.regionframingcheck"
-        guard Bundle.main.bundleIdentifier == domain else { fatalError("Isolated check bundle required") }
+        let domain = isolatedRunDomain("com.srtflow.SrtFlow.regionframingcheck")
         UserDefaults.standard.removePersistentDomain(forName: domain)
         setbuf(stdout, nil)
         _ = NSApplication.shared
@@ -22,7 +21,10 @@ import SrtFlowMCPKit
             if !value { failures += 1; print("FAIL: \(message)") }
         }
         do {
-            try FileManager.default.createDirectory(at: evidence, withIntermediateDirectories: true)
+            // A new folder this run claims (scripts/test-app-cleanup.sh, rule 1): SRTFLOW_REGION_ARTIFACTS must not exist yet, so
+            // no file of a folder that was there is overwritten.
+            try FileManager.default.createDirectory(at: evidence.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: evidence, withIntermediateDirectories: false)
             var infos: [String: MediaInfo] = [:]
             var sources: [String: RegionPixels] = [:]
             for name in ["landscape", "portrait", "rotate90", "rotate180", "rotate270"] {

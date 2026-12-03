@@ -66,7 +66,8 @@ shows it ([web-motion renderer](web-motion-renderer.md)); its test-only environm
    `~/Library/Application Support/SrtFlow/<store>`, `~/Library/Caches/SrtFlow/<store>` and `~/Library/Caches/SrtFlowPreview`,
    byte for byte the paths they always used. Every other app that runs SkyCut's code (check, render, smoke, measurement, dev,
    E2E and probe apps) keeps the same names under `Application Support/<bundle id>/` and `Caches/<bundle id>/`, which its
-   launcher deletes for the identity it assigned (`remove_test_app`, the smoke `stop`). A process without a usable bundle id
+   launcher deletes for the identity it assigned and owns (`remove_test_app`, the smoke `stop`; the two rules of test tooling:
+   [installed copies](../build/build-and-packaging.md#installed-copies-on-the-developer-mac)). A process without a usable bundle id
    (`swift run`, check binaries, the benches) keeps them in a scratch folder in its temporary directory. When macOS gives no
    Application Support or Caches folder, the release and the beta do what each store did before (`Store.withoutSystemFolder`)
    and a test app uses its scratch folder. An app's own folder (`Application Support/<bundle id>`:
