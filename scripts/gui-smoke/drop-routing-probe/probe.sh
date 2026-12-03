@@ -19,8 +19,8 @@ OUT="$(mktemp -d "${TMPDIR:-/tmp}/srtflow-drop-probe.XXXXXX")"
 APP="$OUT/DropProbe.app"
 LOG="$OUT/probe.log"
 cleanup() {
-  pkill -f "$APP/Contents/MacOS/DropProbe" 2>/dev/null || true
-  remove_test_app "$APP"
+  stop_test_app "$APP/Contents/MacOS/DropProbe"
+  remove_test_app "$APP" com.srtflow.dropprobe
 }
 trap cleanup EXIT
 test_app_exit_signals
@@ -57,4 +57,4 @@ sleep 3
 echo "探针日志：${LOG}"
 grep 'REGION' "$LOG" | sed 's/^[0-9.]* REGION /  /' | sort
 echo "Leave this command running while probing. Quit the probe or press Ctrl-C to clean up."
-while pgrep -f "$APP/Contents/MacOS/DropProbe" >/dev/null; do sleep 1; done
+while pgrep -f "$(test_app_literal "$APP/Contents/MacOS/DropProbe")" >/dev/null; do sleep 1; done

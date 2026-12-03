@@ -48,8 +48,7 @@ enum AlphaSourceCopies {
     /// 源不在、缓存目录建不出来 = nil。
     static func cacheURL(_ kind: Kind, for source: URL) -> URL? {
         var info = stat()
-        guard stat(source.path, &info) == 0 else { return nil }
-        let directory = AppDataFolder.url(.alphaSources)
+        guard stat(source.path, &info) == 0, let directory = AppDataFolder.current.url(.alphaSources) else { return nil }
         guard (try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)) != nil else { return nil }
         let identity = "\(source.path)|\(info.st_ino)|\(info.st_dev)|\(info.st_size)|"
             + "\(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec)"

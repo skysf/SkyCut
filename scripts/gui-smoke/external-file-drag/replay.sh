@@ -33,8 +33,8 @@ OUT="${TMPDIR:-/tmp}/srtflow-drag-harness"
 LOG="$OUT/dragsource.log"
 APP="$OUT/DragSource.app"
 cleanup() {
-  pkill -f "$APP/Contents/MacOS/DragSource" 2>/dev/null || true
-  remove_test_app "$APP"
+  stop_test_app "$APP/Contents/MacOS/DragSource"
+  remove_test_app "$APP" com.srtflow.dragsource
 }
 trap cleanup EXIT
 test_app_exit_signals
@@ -72,7 +72,7 @@ codesign --force --sign - "$APP" >/dev/null 2>&1
 
 # 同名进程坑（见 docs/testing/gui-smoke-testing.md）：别处编出来的同一个 bundle id
 # 还活着的话，`open` 只会把它叫到前台，日志写去别处，这里就等不到。全杀。
-pkill -f "$APP/Contents/MacOS/DragSource" 2>/dev/null || true
+stop_test_app "$APP/Contents/MacOS/DragSource"
 sleep 0.5
 rm -f "$LOG"
 # 必须用 open 起：后台直接拉起来的进程会跟着调用方一起被收走。

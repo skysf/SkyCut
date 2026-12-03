@@ -13,6 +13,8 @@ import Foundation
 // forgets an environment variable still never reaches the user's data.
 // Also each app's own folder (`own`, `Application Support/<bundle id>`: the screen-recording journal, the paid receipts),
 // which a process without a bundle id no longer borrows from the release.
+// When macOS gives no Application Support or Caches folder, the release and the beta do exactly what each store did before
+// AppDataFolder (`Store.withoutSystemFolder`); any other app falls back to its scratch folder.
 // What it doesn't: the overrides a store keeps for checks (SRTFLOW_VERSIONS_ROOT, SRTFLOW_VOICES_DIR,
 // OptimizedMediaStore.rootOverride); making or emptying folders (each store); the AI channel's socket (MCPBridge).
 
@@ -52,38 +54,109 @@ public enum AppDataFolder {
             case .stillClips, .alphaSources, .optimizedMedia, .transcripts, .previewBases: return .caches
             }
         }
+
+        /// What the store did before AppDataFolder (99fd007e) when macOS gave no folder for its domain: the release and the
+        /// beta still do exactly that.
+        public var withoutSystemFolder: WithoutSystemFolder {
+            switch self {
+            case .stillClips, .optimizedMedia: return .temporaryDirectory
+            case .alphaSources: return .noFolder
+            case .updates: return .homeLibrary
+            case .recipes, .skyStudioContent, .versions, .audioLibrary, .kokoroVoices, .transcripts, .previewBases: return .stops
+            }
+        }
+    }
+
+    /// See `Store.withoutSystemFolder`. The journal and both receipt stores stopped too.
+    public enum WithoutSystemFolder: Sendable {
+        /// Indexed macOS's empty answer (`urls(for:in:)[0]`) and stopped.
+        case stops
+        /// Used the temporary directory instead.
+        case temporaryDirectory
+        /// Had no folder: the store went without (AlphaSources made no copy).
+        case noFolder
+        /// Used `Library/Application Support` in the home folder.
+        case homeLibrary
+    }
+
+    /// What a place is worked out from.
+    public struct Bases: Equatable, Sendable {
+        /// macOS's Application Support and Caches folders; nil when it gives none.
+        public var applicationSupport: URL?
+        public var caches: URL?
+        /// The home folder and the temporary directory, where some of the release's stores went without a system folder.
+        public var home: URL
+        public var temporary: URL
+        /// This process's own folder in the temporary directory: everything of a process without a usable bundle id, and a
+        /// test app's stores when macOS gives no folder (never a folder the release uses).
+        public var scratch: URL
+
+        public init(applicationSupport: URL?, caches: URL?, home: URL, temporary: URL, scratch: URL) {
+            (self.applicationSupport, self.caches, self.home, self.temporary, self.scratch) =
+                (applicationSupport, caches, home, temporary, scratch)
+        }
+
+        /// This process's.
+        public static var thisProcess: Bases {
+            let manager = FileManager.default
+            return Bases(applicationSupport: manager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+                         caches: manager.urls(for: .cachesDirectory, in: .userDomainMask).first,
+                         home: manager.homeDirectoryForCurrentUser, temporary: manager.temporaryDirectory,
+                         scratch: manager.temporaryDirectory.appendingPathComponent("SkyCut unbundled \(getpid())", isDirectory: true))
+        }
     }
 
     /// Where one app's folders are.
     public struct Place: Equatable, Sendable {
-        /// The Application Support and Caches folders its stores go under: the user's, or the scratch folder's.
-        public let applicationSupport: URL
-        public let caches: URL
-        /// Its own folder's name under Application Support: its bundle id ("unbundled" in a scratch folder).
+        public let bases: Bases
+        /// Its own folder's name under Application Support: its bundle id ("unbundled" for a process without a usable one).
         public let name: String
         /// The release or the beta: its stores are the user's, straight under Application Support and Caches.
         public let isRelease: Bool
 
-        public func url(_ store: Store) -> URL {
-            let base = store.domain == .applicationSupport ? applicationSupport : caches
-            let root = isRelease ? base : base.appendingPathComponent(name, isDirectory: true)
-            return root.appendingPathComponent(store.rawValue, isDirectory: true)
+        /// The folder for `store`. nil only for the release or the beta when macOS gives no folder and the store had none
+        /// then either (`withoutSystemFolder` `.stops` or `.noFolder`).
+        public func url(_ store: Store) -> URL? {
+            let system = store.domain == .applicationSupport ? bases.applicationSupport : bases.caches
+            guard isRelease else {
+                return (system ?? scratch(store.domain)).appendingPathComponent(name, isDirectory: true)
+                    .appendingPathComponent(store.rawValue, isDirectory: true)
+            }
+            if let system { return system.appendingPathComponent(store.rawValue, isDirectory: true) }
+            switch store.withoutSystemFolder {
+            case .temporaryDirectory: return bases.temporary.appendingPathComponent(store.rawValue, isDirectory: true)
+            case .homeLibrary:
+                return bases.home.appendingPathComponent("Library/Application Support", isDirectory: true)
+                    .appendingPathComponent(store.rawValue, isDirectory: true)
+            case .stops, .noFolder: return nil
+            }
+        }
+
+        /// The Application Support folder its own folder is in; nil only for the release or the beta without one from macOS.
+        public var ownParent: URL? {
+            isRelease ? bases.applicationSupport : bases.applicationSupport ?? scratch(.applicationSupport)
         }
 
         /// Its own folder, never shared, the release's included: `Application Support/<bundle id>`.
-        public var own: URL { applicationSupport.appendingPathComponent(name, isDirectory: true) }
+        public var own: URL? { ownParent?.appendingPathComponent(name, isDirectory: true) }
+
+        private func scratch(_ domain: Domain) -> URL {
+            bases.scratch.appendingPathComponent(domain == .applicationSupport ? "Application Support" : "Caches", isDirectory: true)
+        }
     }
 
-    /// The rule. `scratch` is the folder a process without a usable bundle id keeps everything in.
-    public static func place(bundleIdentifier: String?, applicationSupport: URL, caches: URL, scratch: URL) -> Place {
+    /// The rule.
+    public static func place(bundleIdentifier: String?, bases: Bases) -> Place {
         if let identifier = bundleIdentifier, releaseIdentities.contains(identifier) {
-            return Place(applicationSupport: applicationSupport, caches: caches, name: identifier, isRelease: true)
+            return Place(bases: bases, name: identifier, isRelease: true)
         }
         if let identifier = bundleIdentifier, isOwnFolderName(identifier) {
-            return Place(applicationSupport: applicationSupport, caches: caches, name: identifier, isRelease: false)
+            return Place(bases: bases, name: identifier, isRelease: false)
         }
-        return Place(applicationSupport: scratch.appendingPathComponent("Application Support", isDirectory: true),
-                     caches: scratch.appendingPathComponent("Caches", isDirectory: true), name: "unbundled", isRelease: false)
+        var unbundled = bases
+        unbundled.applicationSupport = bases.scratch.appendingPathComponent("Application Support", isDirectory: true)
+        unbundled.caches = bases.scratch.appendingPathComponent("Caches", isDirectory: true)
+        return Place(bases: unbundled, name: "unbundled", isRelease: false)
     }
 
     /// A bundle id that can name a folder of its own: reverse-DNS letters, digits and hyphens in two parts or more (so never
@@ -100,17 +173,24 @@ public enum AppDataFolder {
     }
 
     /// This process's.
-    public static let current: Place = {
-        let manager = FileManager.default
-        let library = manager.homeDirectoryForCurrentUser.appendingPathComponent("Library", isDirectory: true)
-        return place(bundleIdentifier: Bundle.main.bundleIdentifier,
-                     applicationSupport: manager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-                         ?? library.appendingPathComponent("Application Support", isDirectory: true),
-                     caches: manager.urls(for: .cachesDirectory, in: .userDomainMask).first
-                         ?? library.appendingPathComponent("Caches", isDirectory: true),
-                     scratch: manager.temporaryDirectory.appendingPathComponent("SkyCut unbundled \(getpid())", isDirectory: true))
-    }()
+    public static let current = place(bundleIdentifier: Bundle.main.bundleIdentifier, bases: .thisProcess)
 
-    /// This process's folder for `store`.
-    public static func url(_ store: Store) -> URL { current.url(store) }
+    /// This process's folder for `store`. Stops where the store stopped before when macOS gives the release no folder
+    /// (`Store.withoutSystemFolder`); AlphaSources, which went without, asks `current.url(_:)`.
+    public static func url(_ store: Store) -> URL {
+        guard let url = current.url(store) else { preconditionFailure("macOS gave no folder for \(store.rawValue)") }
+        return url
+    }
+
+    /// This process's own folder and the Application Support folder it is in. They stop like the journal and the receipts
+    /// did when macOS gives the release no Application Support folder.
+    public static var own: URL {
+        guard let own = current.own else { preconditionFailure("macOS gave no Application Support folder") }
+        return own
+    }
+
+    public static var ownParent: URL {
+        guard let parent = current.ownParent else { preconditionFailure("macOS gave no Application Support folder") }
+        return parent
+    }
 }

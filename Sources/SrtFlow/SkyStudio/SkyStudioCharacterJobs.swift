@@ -6,7 +6,7 @@ import SrtFlowMCPKit
 @MainActor
 enum SkyStudioCharacterJobs {
     /// `Application Support/<bundle id>/CharacterReceipts`: this app's own (never the release's for a process without one).
-    static var directory: URL { AppDataFolder.current.own.appendingPathComponent("CharacterReceipts", isDirectory: true) }
+    static var directory: URL { AppDataFolder.own.appendingPathComponent("CharacterReceipts", isDirectory: true) }
 
     static func read(_ id: String) async throws -> SkyStudioCharacterReceipt? {
         let directory = directory

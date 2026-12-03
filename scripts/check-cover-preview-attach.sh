@@ -15,6 +15,7 @@
 #   scripts/check-cover-preview-attach.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/test-app-cleanup.sh # test_app_literal: the watchdog's pattern is a path, matched as plain text
 
 # Rosetta 终端下必须显式指定 arm64（见 docs/build/）。
 ARCH_FLAG="--arch arm64"
@@ -136,7 +137,7 @@ echo "==> 运行（会短暂弹出一个窗口）"
 PROBE_PID=$!
 
 # 看门狗：自检程序一开口就退出（参数不对、没有图形会话）时，下面 `cat` 在 FIFO 上永远等不到写的人 —— 90 秒没走完就杀掉它们。
-( sleep 90; kill "$PROBE_PID" 2>/dev/null; pkill -f "cat ${WORK}/out.fifo" 2>/dev/null ) &
+( sleep 90; kill "$PROBE_PID" 2>/dev/null; pkill -f "$(test_app_literal "cat ${WORK}/out.fifo")" 2>/dev/null ) &
 WATCHDOG=$!
 
 # 两次换手：每次拿窗口号 → 按窗口号截图（无视遮挡）→ 放行。

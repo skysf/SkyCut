@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# 独立测试 App + 本机假 Sky Studio。只装假 Key，不碰生产钱包；stop 清理测试身份（its data folders included: it never uses the user's).
+# 独立测试 App + 本机假 Sky Studio。只装假 Key，不碰生产钱包；stop 清理测试身份 (its data folders included: it never uses the user's).
+# The identity is checked before anything is stopped, deleted or written: com.srtflow.<letters, digits, hyphens, dots>.skystudiosmoke,
+# never the release or the beta (test_smoke_identity_ok). Unset means the default; set but empty is refused.
 # 同一台机器上几个会话同时跑：各自给 SKYSTUDIO_SMOKE_DIR、SKYSTUDIO_SMOKE_BUNDLE（必须以 .skystudiosmoke 结尾，假 Key 只认这种身份）、
 # SKYSTUDIO_SMOKE_PORT，冒烟脚本按同样的环境变量找自己的服务和 App（只换目录不够：默认的身份和端口是共用的）。
 # SKYSTUDIO_SMOKE_CONTROL（JSON）是假服务起手的控制项（/me 的两个池、读稿每批的字数上限这些 App 启动就读的），见 server.py。
@@ -9,13 +11,17 @@ cd "$(dirname "$0")/../../.."
 REPO="$PWD"
 D="${SKYSTUDIO_SMOKE_DIR:-/private/tmp/srtflow-skystudio-smoke}"
 APP="$D/SrtFlowSkyStudioSmoke.app"
-BUNDLE="${SKYSTUDIO_SMOKE_BUNDLE:-com.srtflow.SrtFlow.skystudiosmoke}"
-case "$BUNDLE" in *.skystudiosmoke) ;; *) echo "SKYSTUDIO_SMOKE_BUNDLE must end with .skystudiosmoke" >&2; exit 2 ;; esac
+BUNDLE="${SKYSTUDIO_SMOKE_BUNDLE-com.srtflow.SrtFlow.skystudiosmoke}"
+if ! test_smoke_identity_ok "$BUNDLE"; then
+  echo "SKYSTUDIO_SMOKE_BUNDLE must be com.srtflow.<letters, digits, hyphens and dots>.skystudiosmoke, not the release or the beta" >&2
+  exit 2
+fi
 SUPPORT="$HOME/Library/Application Support/$BUNDLE"
 PORT="${SKYSTUDIO_SMOKE_PORT:-18766}"
 stop() {
-  pkill -f "$APP/Contents/MacOS/SrtFlowSkyStudioSmoke" 2>/dev/null || true
-  remove_test_app "$APP"
+  stop_test_app "$APP/Contents/MacOS/SrtFlowSkyStudioSmoke"
+  # The bundle, and this identity's data folders even when the bundle is already gone (a bundle naming another id: kept data).
+  remove_test_app "$APP" "$BUNDLE"
   # PID 会被系统复用；App 只按完整路径停，服务器还要核对命令和本轮素材目录。
   if [ -f "$D/server.pid" ]; then
     local server_pid server_command
@@ -33,9 +39,6 @@ stop() {
   rm -f "$D/app.pid" "$D/server.pid"
   security delete-generic-password -a api-key -s "$BUNDLE.skystudio" >/dev/null 2>&1 || true
   defaults delete "$BUNDLE" >/dev/null 2>&1 || true
-  # The test identity's own data folders (every store of an app that is not the release or the beta is there: AppDataFolder),
-  # also when the bundle is already gone. Only this identity's: its name ends in .skystudiosmoke (checked above).
-  rm -rf "$SUPPORT" "$HOME/Library/Caches/$BUNDLE"
 }
 if [ "${1:-}" = stop ]; then stop; exit 0; fi
 stop

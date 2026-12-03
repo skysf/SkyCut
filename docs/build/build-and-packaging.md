@@ -313,12 +313,19 @@ enough; don't install so many versions on this Mac). So the Mac keeps exactly tw
   `~/Library/Application Support/SrtFlow` and `~/Library/Caches/SrtFlow` (`AppDataFolder`, [product name](../architecture/product-name.md)
   §3 item 7). Every other identity keeps the same stores under `Application Support/<bundle id>/` and `Caches/<bundle id>/`:
   saved styles, Sky Studio copies, versions, the music and voice-model downloads, all caches, its journal and receipts.
-  `remove_test_app` deletes both folders with the bundle, for any `com.srtflow.…` id except the release's and the beta's in
-  any letter case; the Sky Studio smoke's and the measurement app's `stop` delete them too. A process without a bundle id keeps
-  them in a scratch folder in its temporary directory. A smoke step that needs the voice model or the music cache gets an
+  `remove_test_app <bundle> <id>` deletes the bundle and the data folders (and a check app's preferences) of the id its run
+  assigned, never of one a stale bundle names. Only `test_app_cleanup_on_exit` reads the id from a plist: the plist of the
+  bundle the run built in its own `mktemp -d` root. `remove_test_app_folders` is the only deletion under
+  `Library/Application Support`, `Caches` or `Saved Application State` in `scripts/` and `checks/`; it takes only ASCII
+  reverse-DNS `com.srtflow.…` ids, never the release's or the beta's in any letter case. The smoke launchers refuse any other
+  identity before they stop or delete anything. Test apps are stopped by their executable's path as plain text
+  (`stop_test_app`), never a raw `pkill -f` pattern. The E2E apps run with a fixture home: only the fixture root goes. One
+  in-process smoke (`com.srtflow.SrtFlowDev`) runs at a time. A process without a bundle id keeps its data in a scratch
+  folder in its temporary directory. A smoke step that needs the voice model or the music cache gets an
   APFS clone (`cp -c`) of that folder, never a link into the user's; no smoke needs one yet. Never open, write or clean the
   user's folders from a test; a read-only listing (`stat`) is the most a verification takes. `checks/test-defaults-cleanup.sh`
-  scans this and exercises the removal.
+  and `checks/test-app-cleanup.sh` scan this and exercise the removal; `checks/MCP/SmokeClientChecks.py` pins the smoke
+  `stop`'s exact deletions and its refusals.
 - **Never reset the LaunchServices database** (`lsregister -kill`, `-delete`, `-seed` and the like): it holds every app
   on the Mac, not only SkyCut.
 

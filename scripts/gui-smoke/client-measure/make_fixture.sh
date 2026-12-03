@@ -12,7 +12,11 @@ F="${MEASURE_FIXTURE:?}"
 BUNDLE="${MEASURE_BUNDLE:-com.srtflow.SrtFlow.measure.skystudiosmoke}"
 APP="$D/SrtFlowMeasureSmoke.app"
 FF="$D/ffmpeg"
-rm -rf "$F"
+# A new folder for the master: this script deletes no folder, so a MEASURE_FIXTURE pointing at the wrong one can't take its files.
+if [ -e "${F}" ] || [ -L "${F}" ]; then
+  echo "MEASURE_FIXTURE ${F} already exists: give a new folder, or remove the old master yourself." >&2
+  exit 2
+fi
 mkdir -p "$F"
 "$FF" -y -v error -f lavfi -i testsrc2=s=640x640:r=24 -t 2 -an -c:v libx264 -pix_fmt yuv420p "$F/shot-a.mp4"
 "$FF" -y -v error -f lavfi -i smptebars=s=640x640:r=24 -t 2 -an -c:v libx264 -pix_fmt yuv420p "$F/shot-b.mp4"

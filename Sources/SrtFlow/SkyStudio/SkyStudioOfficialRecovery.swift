@@ -15,7 +15,7 @@ final class SkyStudioOfficialRecovery {
 
     /// `Application Support/<bundle id>/OfficialGenerationReceipts`: this app's own (a process without a bundle id never uses the
     /// release's: AppDataFolder).
-    static var directory: URL { AppDataFolder.current.own.appendingPathComponent("OfficialGenerationReceipts", isDirectory: true) }
+    static var directory: URL { AppDataFolder.own.appendingPathComponent("OfficialGenerationReceipts", isDirectory: true) }
 
     static func create(_ value: SkyStudioOfficialReceipt) async throws -> SkyStudioOfficialRecovery {
         let file = SkyStudioOfficialReceiptStore.url(accountID: value.accountID, key: value.idempotencyKey, directory: directory)

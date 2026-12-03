@@ -13,7 +13,7 @@ MOUNT="${WORK}/mount"
 FIXTURE_APP="${WORK}/fixture/SkyCut.app"
 MOUNTED=0
 cleanup() {
-    remove_test_app "${FIXTURE_APP}"
+    remove_test_app "${FIXTURE_APP}" "" # never runs: nothing of it in the login home
     if [ "${MOUNTED}" -eq 1 ]; then
         unregister_test_app "${MOUNT}/SkyCut.app"
         hdiutil detach "${MOUNT}" >/dev/null

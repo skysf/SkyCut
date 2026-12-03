@@ -33,10 +33,13 @@ the measurement harness's fixture project.
    - Test apps saved project versions into the user's `Versions` folder: AI rounds in the measurement app's `Review`
      project, most likely. A test app's first version also ran the once-per-run sweep that deletes other projects' versions
      older than 60 days there. `save_recipe` in a test app would have saved into the user's `Recipes`.
-   - Every launched test app ran the launch sweeps on the user's caches: `StillCacheSweep`, OptimizedMedia's stale scan and
-     LRU, and the transcript cap. Check binaries wrote their conversions into the user's `StillClips`, `AlphaSources` and
-     `SrtFlowPreview`; the still clip check says so: 「真缓存目录：用完删掉自己转的那几份」. A test app built from a branch
-     that bumps a cache version can sweep the user's whole cache.
+   - Test apps ran the cache cleanups on the user's caches:
+     - at launch, `StillCacheSweep` and OptimizedMedia's expiry of chunks unused for 30 days;
+     - when a chunk was committed or the limit changed, OptimizedMedia's LRU;
+     - after a transcript was saved, the transcript cap (`TranscriptSidecarStore.save`).
+     Check binaries wrote their conversions into the user's `StillClips`, `AlphaSources` and `SrtFlowPreview`; the still clip
+     check says so: 「真缓存目录：用完删掉自己转的那几份」. A test app built from a branch that bumps a cache version can
+     sweep the user's whole cache.
 3. **A missing bundle id meant the release.** The performance and playback benches run the raw `SrtFlow` binary, which has
    no bundle id. The journal's store and the two receipt stores fell back to `com.srtflow.SrtFlow`. A bench's main window
    runs the launch recovery on the release's journal. If the user was recording at that moment, the recovery could probe
@@ -56,9 +59,29 @@ the measurement harness's fixture project.
   - Each app's own folder (`own`: the journal, the receipts) comes from the same place.
   - The eleven stores, the journal and both receipt stores take their folder from it. `SRTFLOW_VERSIONS_ROOT`,
     `SRTFLOW_VOICES_DIR`, the smoke and bench versions folder and `OptimizedMediaStore.rootOverride` still win.
-- `remove_test_app` (`scripts/test-app-cleanup.sh`) deletes a test app's two folders with its bundle. That covers every
-  `com.srtflow.…` id except the release's and the beta's in any letter case. `scripts/gui-smoke/sky-studio/run.sh stop`
-  deletes them even when the bundle is already gone, as `smoke-env.sh stop` already did.
+- When macOS gives no Application Support or Caches folder, the release and the beta do exactly what each store did at
+  `99fd007e` (`Store.withoutSystemFolder`): StillClips and OptimizedMedia use the temporary directory, AlphaSources makes
+  no copy, the updater uses the home's `Library/Application Support`, and the rest stop as they did (`[0]`). A test app
+  then uses its scratch folder, never a folder the release would.
+- Deleting a test identity's data (fix round 1, Codex CXT1):
+  - `remove_test_app <bundle> <id>` (`scripts/test-app-cleanup.sh`) deletes the bundle, then the data folders
+    (Application Support, Caches, saved state) and a check app's preferences of `<id>`, the identity the run assigned.
+    A bundle there that names another id is removed, but that id's data stays: a stale bundle in a reused staging folder
+    never decides whose data goes.
+  - Only `test_app_cleanup_on_exit` takes the id from a plist: that of the bundle the run built in its own `mktemp -d`
+    root.
+  - `remove_test_app_folders` is the only code in `scripts/` and `checks/` that deletes under those Library folders.
+    It refuses anything but ASCII reverse-DNS `com.srtflow.…` ids, and the release's and the beta's in any letter case.
+  - Both smoke launchers check their identity with that rule plus the `.skystudiosmoke` suffix before the first stop,
+    keychain, preferences or file call, and refuse anything else with exit 2: an id with `/` or `..`, non-ASCII, the
+    release, none, or set but empty.
+  - Test apps are stopped by their executable's path matched as plain text (`stop_test_app`, `test_app_literal`). A folder
+    name in a `pkill -f` pattern was regex syntax: a name holding a lone `|` matched every process, the user's SkyCut
+    included.
+  - The E2E apps run with a fixture home, so their cleanup deletes only the fixture root.
+  - Every in-process smoke run is `com.srtflow.SrtFlowDev`, so one run's end would delete the identity's folders under
+    another still running. A second run is refused while one holds the lock (`shlock`) or a SrtFlowDev runs. Smaller than
+    an id per run, which would break `defaults write com.srtflow.SrtFlowDev …` and leave a preferences file per run.
 - No smoke needs the voice model or the music cache, so nothing is cloned from the user's folders.
 - Not changed, listed for later: the stall log (`~/Library/Logs/SrtFlow`, appended to and rotated by any app), and the AI
   channel's socket and provider marker of a process without a bundle id (`AIBridgeLocation`, and `AppConnection` in the
@@ -107,6 +130,9 @@ the measurement harness's fixture project.
 
 ## Lessons
 
+- A cleanup deletes what its run assigned, never what it finds on disk: a stale plist, a pid file or a fixed id shared
+  with a run still going. An id or folder that comes from the environment is validated before the first delete, and a
+  folder name is never a pattern.
 - Isolating a test identity's defaults, keychain and support folder is not isolation when the App never uses that
   identity for its paths. Put identity in the one place that resolves paths, with an allowlist of the real apps, so that
   forgetting an environment variable fails closed.

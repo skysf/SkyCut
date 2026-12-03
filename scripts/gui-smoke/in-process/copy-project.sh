@@ -29,7 +29,7 @@ case "$DST" in
 esac
 # 拷的是工程所在的**整个文件夹**（素材多半就在旁边）。工程直接放在根目录、家目录、「下载」「桌面」「文稿」里时，那就是把整个
 # 文件夹拷过去 —— 2026-10-17 拷了 45 GB、把磁盘写满（docs/bugfixes/2026-10-17-copy-project-copied-all-of-downloads.md）。
-# 这几处一律不整夹拷；别的文件夹太大也不拷（上限 SRTFLOW_COPY_PROJECT_MAX_GB，默认 4 GB）。先判、后删目标、再拷。
+# 这几处一律不整夹拷；别的文件夹太大也不拷（上限 SRTFLOW_COPY_PROJECT_MAX_GB，默认 4 GB）。先判、再拷 (into a new folder only)。
 case "$SRC_DIR" in
   "/"|"$HOME"|"$HOME/Downloads"|"$HOME/Desktop"|"$HOME/Documents")
     echo "✗ 工程直接放在 ${SRC_DIR} 里：这个脚本会把工程所在的整个文件夹当素材目录拷过去。" >&2
@@ -43,7 +43,11 @@ if [ "${SIZE_KB}" -gt $((MAX_GB * 1024 * 1024)) ]; then
   echo "  挪进一个只放这个工程和素材的文件夹再拷；确实要拷就设 SRTFLOW_COPY_PROJECT_MAX_GB。" >&2
   exit 2
 fi
-rm -rf "$DST"
+# The destination must be new: this script deletes no folder, so a wrong argument can't take the user's files with it.
+if [ -e "${DST}" ] || [ -L "${DST}" ]; then
+  echo "✗ ${DST} already exists: give a new folder (this script never deletes one), or remove the old copy yourself." >&2
+  exit 2
+fi
 mkdir -p "$(dirname "$DST")"
 cp -R "$SRC_DIR" "$DST"
 rm -f "$DST/$(basename "$SRC_FILE")"

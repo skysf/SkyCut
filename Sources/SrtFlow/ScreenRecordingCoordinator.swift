@@ -57,7 +57,7 @@ final class ScreenRecordingCoordinator: ObservableObject {
     private var sessionEpoch = 0
 
     let store = ScreenRecordingManifestStore(
-        applicationSupport: AppDataFolder.current.applicationSupport,
+        applicationSupport: AppDataFolder.ownParent,
         bundleIdentifier: AppDataFolder.current.name
     )
 

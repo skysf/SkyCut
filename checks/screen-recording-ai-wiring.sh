@@ -209,7 +209,7 @@ grep -q 'file = plannedFile(pending)' "${LEFTOVERS}" && grep -q 'object\["file"\
 # 14. 账本只按本构建的 bundle id 定位。旧的共用账本不读、不迁移、不清理。A process without a bundle id (the benches, swift run) keeps
 # its journal in its own scratch folder (AppDataFolder), never the release's.
 grep -qF 'let store = ScreenRecordingManifestStore(' "${COORDINATOR}" \
-  && grep -qF 'applicationSupport: AppDataFolder.current.applicationSupport,' "${COORDINATOR}" \
+  && grep -qF 'applicationSupport: AppDataFolder.ownParent,' "${COORDINATOR}" \
   && grep -qF 'bundleIdentifier: AppDataFolder.current.name' "${COORDINATOR}" \
   || fail "${COORDINATOR}：录屏账本必须使用本构建 bundle id 的入口，不能接管别的 App 的录制 (through AppDataFolder.current: no fallback to the release's)"
 if grep -nE 'ScreenRecordingManifestStore\(directory:|appendingPathComponent\("SrtFlow"|active-recording-manifest\.json' \

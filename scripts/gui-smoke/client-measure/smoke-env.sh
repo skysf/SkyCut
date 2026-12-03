@@ -5,23 +5,28 @@
 #
 #   MEASURE_DIR=<目录> smoke-env.sh assemble <仓库>   # 组装 App、拷 ffmpeg 和假服务、造假服务的素材
 #   MEASURE_DIR=<目录> smoke-env.sh start              # 起假服务和 App，等 socket
-#   MEASURE_DIR=<目录> smoke-env.sh stop               # 停 App 和假服务，删测试身份的钥匙串项、设置、支持目录
+#   MEASURE_DIR=<目录> smoke-env.sh stop               # 停 App 和假服务，删测试身份的钥匙串项、设置、支持目录 (and its Caches and saved state)
 # 可选：MEASURE_BUNDLE（默认 com.srtflow.SrtFlow.measure.skystudiosmoke，必须以 .skystudiosmoke 结尾：假 Key 只认这种身份）、
 #      MEASURE_PORT（默认 18797）。不碰正式版、测试版、用户的工程和钥匙串里别的项；不发任何收费请求。
+# MEASURE_BUNDLE is checked before anything is stopped, deleted or written: com.srtflow.<letters, digits, hyphens and
+# dots>.skystudiosmoke, never the release or the beta (test_smoke_identity_ok); set but empty is refused.
 set -euo pipefail
 . "$(dirname "$0")/../../test-app-cleanup.sh"
 D="${MEASURE_DIR:?set MEASURE_DIR}"
-BUNDLE="${MEASURE_BUNDLE:-com.srtflow.SrtFlow.measure.skystudiosmoke}"
+BUNDLE="${MEASURE_BUNDLE-com.srtflow.SrtFlow.measure.skystudiosmoke}"
+if ! test_smoke_identity_ok "$BUNDLE"; then
+  echo "MEASURE_BUNDLE must be com.srtflow.<letters, digits, hyphens and dots>.skystudiosmoke, not the release or the beta" >&2
+  exit 2
+fi
 PORT="${MEASURE_PORT:-18797}"
 NAME=SrtFlowMeasureSmoke
 APP="$D/$NAME.app"
 TEMPLATE="$D/app-template"
 SUPPORT="$HOME/Library/Application Support/$BUNDLE"
 KEY="sk-SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
-case "$BUNDLE" in *.skystudiosmoke) ;; *) echo "MEASURE_BUNDLE must end with .skystudiosmoke" >&2; exit 2 ;; esac
 
 stop_runtime() {
-  pkill -f "$APP/Contents/MacOS/$NAME" 2>/dev/null || true
+  stop_test_app "$APP/Contents/MacOS/$NAME"
   if [ -f "$D/server.pid" ]; then
     local pid command
     pid="$(cat "$D/server.pid")"
@@ -35,14 +40,13 @@ stop_runtime() {
   rm -f "$D/server.pid"
   security delete-generic-password -a api-key -s "$BUNDLE.skystudio" >/dev/null 2>&1 || true
   defaults delete "$BUNDLE" >/dev/null 2>&1 || true
-  # 只删这个测试身份自己的目录（名字里一定带 .skystudiosmoke，上面已核对）。
-  rm -rf "$SUPPORT" "$HOME/Library/Caches/$BUNDLE" "$HOME/Library/Saved Application State/$BUNDLE.savedState"
 }
 
 stop() {
   local status=0
   stop_runtime || status=$?
-  remove_test_app "$APP"
+  # The bundle, and this identity's data folders (support, caches, saved state) even when the bundle is already gone.
+  remove_test_app "$APP" "$BUNDLE"
   return "$status"
 }
 
@@ -89,7 +93,7 @@ start() {
   trap stop EXIT
   test_app_exit_signals
   stop_runtime
-  remove_test_app "$APP"
+  remove_test_app "$APP" "$BUNDLE"
   ditto "$TEMPLATE" "$APP"
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE" "$APP/Contents/Info.plist"
   codesign --force --deep --sign - "$APP" >/dev/null 2>&1

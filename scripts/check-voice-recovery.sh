@@ -14,12 +14,11 @@ ROOT="$(mktemp -d)"
 BUNDLE_ID="com.srtflow.SrtFlow.voicerecoverycheck.run$$"
 find "${HOME}/Library/Preferences" -maxdepth 1 -name 'com.srtflow.SrtFlow.voicerecoverycheck.run*.plist' -mmin +5 -delete 2>/dev/null || true
 APP="${ROOT}/VoiceRecoveryCheck.app"
-# The run's own Application Support folder (the official recovery's receipt, the provider marker the paid tool checks write when they
-# mark a key on the account) goes with the bundle, also when a check fails.
-SUPPORT="${HOME}/Library/Application Support/${BUNDLE_ID}"
+# The run's own data folders (the official recovery's receipt, the provider marker the paid tool checks write when they mark a
+# key on the account, every store) go with the bundle, also when a check fails: remove_test_app, for the id this run assigned.
 cleanup() {
-  remove_test_app "${APP}"
-  rm -rf -- "${ROOT}" "${SUPPORT}"
+  remove_test_app "${APP}" "${BUNDLE_ID}"
+  rm -rf -- "${ROOT}"
 }
 trap cleanup EXIT
 test_app_exit_signals

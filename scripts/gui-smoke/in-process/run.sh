@@ -26,6 +26,21 @@ OUT_DIR="$(dirname "${SCRIPT}")"
 OUT="${OUT_DIR}/$(basename "${SCRIPT}" .json).out.json"
 LOG="${OUT_DIR}/$(basename "${SCRIPT}" .json).log"
 
+# One run of the dev identity at a time. Every run is com.srtflow.SrtFlowDev, and the run that ends first deletes that
+# identity's data folders (caches, recording journal) under one still going: a run is refused while another holds the lock
+# or a SrtFlowDev runs (one started by hand too).
+LOCK="${TMPDIR:-/tmp}"
+LOCK="${LOCK%/}/skycut-in-process-smoke.lock"
+if ! shlock -f "${LOCK}" -p $$; then
+  echo "✗ Another in-process smoke is running (${LOCK}): wait for it to end." >&2
+  exit 2
+fi
+trap 'rm -f "${LOCK}"' EXIT
+if pgrep -x SrtFlowDev >/dev/null; then
+  echo "✗ A SrtFlowDev is running: quit it first (it is com.srtflow.SrtFlowDev too)." >&2
+  exit 2
+fi
+
 # ---- 1. 编译（Rosetta 终端下必须显式 arm64，见 docs/build/build-and-packaging.md）----
 if [ -z "${SKIP_BUILD:-}" ]; then
   echo "==> swift build --arch arm64"
@@ -37,9 +52,10 @@ BIN_DIR="$(swift build --arch arm64 --show-bin-path)"
 APP_ROOT="$(mktemp -d)"
 APP="${APP_ROOT}/SrtFlowDev.app"
 cleanup() {
-  pkill -f "${APP}/Contents/MacOS/SrtFlowDev" 2>/dev/null || true
-  remove_test_app "${APP}"
+  stop_test_app "${APP}/Contents/MacOS/SrtFlowDev"
+  remove_test_app "${APP}" com.srtflow.SrtFlowDev
   rm -rf "${APP_ROOT}"
+  rm -f "${LOCK}"
 }
 trap cleanup EXIT
 test_app_exit_signals
@@ -70,7 +86,7 @@ open "${OPEN_ARGS[@]}" -a "${APP}" --args -mainWindowSection videoEdit
 
 PID=""
 for _ in $(seq 1 100); do
-  PID="$(pgrep -n -f "${APP}/Contents/MacOS/SrtFlowDev" || true)"
+  PID="$(pgrep -n -f "$(test_app_literal "${APP}/Contents/MacOS/SrtFlowDev")" || true)"
   [ -n "${PID}" ] && break
   sleep 0.1
 done

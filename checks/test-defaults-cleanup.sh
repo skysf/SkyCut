@@ -120,39 +120,65 @@ remove_test_defaults com.srtflow.SrtFlow.listedrender
 test_defaults_remove_collected
 [ ! -e "${prefs}/com.srtflow.SrtFlow.listedrender.plist" ] && [ -n "${slept}" ] && [ ! -e "${list}" ] \
   && [ -z "${SRTFLOW_TEST_DEFAULTS_LIST:-}" ] || fail "the end of the run does not wait, delete the collected plists and its list"
-# Through the staged app's exit trap: the check app's domain goes, the real app's stays. A test app's own data folders go with
-# it; the release's and the beta's (also named in other letter case) and the shared SrtFlow folders stay.
-support="${TEST_DEFAULTS_HOME}/Library/Application Support"
-caches="${TEST_DEFAULTS_HOME}/Library/Caches"
-for name in com.srtflow.SrtFlow.stagedcheck com.srtflow.SrtFlow.x.skystudiosmoke com.srtflow.SrtFlow com.srtflow.SrtFlow.beta SrtFlow; do
-  mkdir -p "${support}/${name}/SrtFlow/Recipes" "${caches}/${name}/SrtFlow/StillClips"
-  : > "${support}/${name}/SrtFlow/Recipes/style.md"
+# Through remove_test_app: the bundle goes, and the data of the identity the run assigned (a check app's preferences too), never
+# the identity a stale bundle names; the release's and the beta's (also named in other letter case) and the shared SrtFlow
+# folders stay; an empty id deletes nothing in the home.
+library="${TEST_DEFAULTS_HOME}/Library"
+data_names="com.srtflow.SrtFlow.stagedcheck com.srtflow.SrtFlow.x.skystudiosmoke com.srtflow.SrtFlow.live.skystudiosmoke"
+data_names="${data_names} com.srtflow.SrtFlow.mine.skystudiosmoke com.srtflow.SrtFlow.trapcheck com.srtflow.e2e4242.skystudiosmoke"
+data_names="${data_names} com.srtflow.SrtFlow com.srtflow.SrtFlow.beta SrtFlow"
+for name in ${data_names}; do
+  mkdir -p "${library}/Application Support/${name}/SrtFlow/Recipes" "${library}/Caches/${name}/SrtFlow/StillClips" \
+    "${library}/Saved Application State/${name}.savedState"
+  : > "${library}/Application Support/${name}/SrtFlow/Recipes/style.md"
 done
-for pair in "check:com.srtflow.SrtFlow.stagedcheck" "real:com.srtflow.SrtFlow.beta" "smoke:com.srtflow.SrtFlow.x.skystudiosmoke" \
-  "release:com.srtflow.SrtFlow" "variant:com.srtflow.srtflow" "betavariant:COM.SRTFLOW.SRTFLOW.BETA"; do
-  bundle="${scratch}/${pair%%:*}/Fixture.app"
+: > "${prefs}/com.srtflow.SrtFlow.trapcheck.plist"
+has_data() { [ -e "${library}/Application Support/$1/SrtFlow/Recipes/style.md" ] || [ -e "${library}/Caches/$1" ] || [ -e "${library}/Saved Application State/$1.savedState" ]; }
+all_data() { [ -e "${library}/Application Support/$1/SrtFlow/Recipes/style.md" ] && [ -d "${library}/Caches/$1/SrtFlow/StillClips" ] && [ -d "${library}/Saved Application State/$1.savedState" ]; }
+for case_ in "check:com.srtflow.SrtFlow.stagedcheck:com.srtflow.SrtFlow.stagedcheck" \
+  "smoke:com.srtflow.SrtFlow.x.skystudiosmoke:com.srtflow.SrtFlow.x.skystudiosmoke" \
+  "stale:com.srtflow.SrtFlow.live.skystudiosmoke:com.srtflow.SrtFlow.mine.skystudiosmoke" \
+  "fixturehome:com.srtflow.e2e4242.skystudiosmoke:" "real:com.srtflow.SrtFlow.beta:com.srtflow.SrtFlow.beta" \
+  "release:com.srtflow.SrtFlow:com.srtflow.SrtFlow" "variant:com.srtflow.SrtFlow:com.srtflow.srtflow" \
+  "betavariant:com.srtflow.SrtFlow.beta:COM.SRTFLOW.SRTFLOW.BETA"; do
+  label="${case_%%:*}" rest="${case_#*:}"
+  bundle="${scratch}/${label}/Fixture.app"
   mkdir -p "${bundle}/Contents"
-  /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string ${pair#*:}" "${bundle}/Contents/Info.plist" >/dev/null
-  remove_test_app "${bundle}"
+  /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string ${rest%%:*}" "${bundle}/Contents/Info.plist" >/dev/null
+  remove_test_app "${bundle}" "${rest#*:}" 2>/dev/null
   [ ! -e "${bundle}" ] || fail "remove_test_app left ${bundle}"
 done
 [ ! -e "${prefs}/com.srtflow.SrtFlow.stagedcheck.plist" ] || fail "removing a staged check app leaves its preferences"
 [ -e "${prefs}/com.srtflow.SrtFlow.beta.plist" ] || fail "removing a staged app with the beta's bundle id deleted the beta's preferences"
-for name in com.srtflow.SrtFlow.stagedcheck com.srtflow.SrtFlow.x.skystudiosmoke; do
-  [ ! -e "${support}/${name}" ] && [ ! -e "${caches}/${name}" ] || fail "removing a staged test app (${name}) leaves its own data folders"
+for name in com.srtflow.SrtFlow.stagedcheck com.srtflow.SrtFlow.x.skystudiosmoke com.srtflow.SrtFlow.mine.skystudiosmoke; do
+  if has_data "${name}"; then fail "removing a test app leaves the data folders of the identity its run assigned (${name})"; fi
 done
-for name in com.srtflow.SrtFlow com.srtflow.SrtFlow.beta SrtFlow; do
-  [ -e "${support}/${name}/SrtFlow/Recipes/style.md" ] && [ -d "${caches}/${name}/SrtFlow/StillClips" ] \
-    || fail "removing a staged test app deleted the data folders of ${name}"
+for name in com.srtflow.SrtFlow.live.skystudiosmoke com.srtflow.e2e4242.skystudiosmoke com.srtflow.SrtFlow com.srtflow.SrtFlow.beta SrtFlow; do
+  all_data "${name}" || fail "removing a test app deleted data folders it was not assigned (${name}: a stale plist, a fixture home, the release's)"
 done
+# Through test_app_cleanup_on_exit: the bundle the run built in its fresh root names the id; that id's data and plist go.
+trap_root="${scratch}/trap root"
+(
+  test_app_cleanup_on_exit "${trap_root}/Fixture.app" "${trap_root}"
+  mkdir -p "${trap_root}/Fixture.app/Contents"
+  /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string com.srtflow.SrtFlow.trapcheck" "${trap_root}/Fixture.app/Contents/Info.plist" >/dev/null
+  exit 0
+)
+if has_data com.srtflow.SrtFlow.trapcheck || [ -e "${trap_root}" ] || [ -e "${prefs}/com.srtflow.SrtFlow.trapcheck.plist" ]; then
+  fail "the exit trap of a bundle built in the run's root does not delete that id's data folders, preferences and root"
+fi
 for id in "" SrtFlow com.srtflow.SrtFlow com.srtflow.SrtFlow.beta com.srtflow.srtflow com.srtflow.SrtFlow.BETA \
-  com.srtflow.SrtFlow.x/../.. "com.srtflow.SrtFlow.x y" com.example.app; do
+  com.srtflow.SrtFlow.x/../.. "com.srtflow.SrtFlow.x y" com.example.app "com.srtflow.ŞrtFlow.x" com.srtflow..x; do
   if test_app_folders_ok "${id}"; then fail "taken for a test app's own data folders: '${id}'"; fi
 done
 for id in com.srtflow.SrtFlow.parameterlimitscheck com.srtflow.SrtFlow.lookjobscheck.run4242 com.srtflow.SrtFlowDev \
   com.srtflow.e2e4242.skystudiosmoke com.srtflow.SrtFlow.measure.skystudiosmoke; do
   test_app_folders_ok "${id}" || fail "a test app's own data folders are not recognized: ${id}"
 done
+for id in com.srtflow.SrtFlowDev com.srtflow.SrtFlow.skystudiosmoke.x "x.skystudiosmoke" "com.srtflow.a/b.skystudiosmoke"; do
+  if test_smoke_identity_ok "${id}"; then fail "taken for a smoke identity: '${id}'"; fi
+done
+test_smoke_identity_ok com.srtflow.SrtFlow.measure.skystudiosmoke || fail "a smoke identity is not recognized"
 # The CI comparison: only new names with srtflow, skycut or check, outside com.apple.
 before="$(test_defaults_snapshot)"
 : > "${prefs}/keychain-notice-checks-0001.plist"

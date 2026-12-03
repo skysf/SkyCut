@@ -11,7 +11,7 @@ BUNDLE_ID="com.srtflow.SrtFlow.motionplacementcheck.run$$"
 CHECK_APP="${CHECK_ROOT}/MotionPlacementCheck.app"
 cleanup() {
   local status=$?
-  remove_test_app "${CHECK_APP}"
+  remove_test_app "${CHECK_APP}" "${BUNDLE_ID}"
   if [ "${status}" -eq 0 ]; then
     rm -rf "${CHECK_ROOT}"
   else
