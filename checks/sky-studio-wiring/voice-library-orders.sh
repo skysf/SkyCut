@@ -114,7 +114,7 @@ grep -qF 'static func updateFee(in file: URL' "${VOICE_DIR}/SkyStudioVoiceRecove
   || fail "恢复记录里那笔费用只许现读现改（SkyStudioVoiceRecovery.updateFee），不拿旧的整份记录去盖"
 
 # 没做成的单：原因和新价进 get_job。
-grep -qF 'detail: await failureDetail(error)' "${ORDER_JOB}" || fail "${ORDER_JOB}：没做成时 get_job 要带服务器的原因（failureDetail）"
+grep -qF 'detail: await failureDetail(error, pending:' "${ORDER_JOB}" || fail "${ORDER_JOB}：没做成时 get_job 要带服务器的原因（failureDetail）"
 grep -qF '"credits_now"' "${ORDER_JOB}" || fail "${ORDER_JOB}：price_changed 的新价要带进 get_job（credits_now）"
 
 # 每日预算的规矩只有一份。

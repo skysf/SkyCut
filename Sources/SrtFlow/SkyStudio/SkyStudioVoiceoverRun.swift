@@ -62,13 +62,20 @@ final class SkyStudioVoiceoverRun {
         task = Task { @MainActor in await self.execute() }
         var result: [String: JSONValue] = [
             "status": "started", "job_id": .string(job.id), "provider": "Sky Studio", "recovery_file": .string(recoveryFile.path),
-            "next_step": "Wait with get_job. On failure preserve recovery_file; call add_voiceover resume=recovery_file for local recovery, never repeat the original lines. Only generate_missing=true may pay for missing batches."
+            "next_step": "Wait with get_job. On failure preserve recovery_file; call add_voiceover resume=recovery_file to recover what exists, never repeat the original lines. Only generate_missing=true pays for missing batches; a plain resume pays only for a fallback fee still open, in full access with the standing voice consent."
         ]
         if let prepared {
             var voice: [String: JSONValue] = ["name": .string(input.choice.name), "quality": .string(input.choice.qualityName)]
+            let credits = prepared.plan.batchCredits.reduce(0, +)
+            // The price comes with job_id (no quote_only here): what is reserved now, and the final charge from get_job (MCP-41 fix
+            // rounds 1 and 2). Only a failed speech-model install changes it after this: withoutTranscription quotes the script
+            // again, refunds this reservation and reserves the new one, which can hold more batches.
+            result["next_step"] = .string("Tell the user what is reserved now, \(SkyStudioCredits.amount(credits)) (credits), and, when "
+                + "it is done, the final charge from get_job (credits_charged). " + (result["next_step"]?.stringValue ?? ""))
             if prepared.installsTranscription {
                 result["next_step"] = .string("SkyCut first installs this Mac's speech model for "
-                    + "\(SkyStudioVoicePick.languageName(input.language)) (get_job local_step), before anything is paid. "
+                    + "\(SkyStudioVoicePick.languageName(input.language)) (get_job local_step), before anything is paid; if that fails, "
+                    + "it quotes the script again without it, so the batches and the charge can change. "
                     + (result["next_step"]?.stringValue ?? ""))
             }
             if let note = input.choice.note {
@@ -79,7 +86,7 @@ final class SkyStudioVoiceoverRun {
             result["voice"] = .object(voice)
             result["voice_plan"] = prepared.plan.voicePlan.json
             result["batches"] = .number(Double(prepared.plan.batches.count))
-            result["credits"] = .number(prepared.plan.batchCredits.reduce(0, +))
+            result["credits"] = .number(credits)
             if let expected = prepared.quote.creditsExpected { result["credits_expected"] = .number(expected) }
         }
         return .ok(.object(result))
@@ -436,7 +443,8 @@ final class SkyStudioVoiceoverRun {
 
     /// 中途换了备用（`line_models` 里各句不全是同一个模型）：前后可能听得出差别，要统一只能整段重读（另报价）。
     static let mixedModelsNote = "Sky Studio switched to its fallback model part-way, so some lines were read by another model "
-        + "(line_models) and may sound slightly different. To make them match, narrate the whole script again (it is quoted again first)."
+        + "(line_models) and may sound slightly different. To make them match, narrate the whole script again only if the user asks: a new "
+        + "paid narration, priced as it starts."
 
     /// 句界是按字数估的那几句（`estimated_split_line_indices`）：一句的头尾可能带进旁边那句的一点声音，叫用户先听一下。
     /// `transcribes`：这台 Mac 转写得了（那就是试了两次、转写出来的字都对不回这几句）。

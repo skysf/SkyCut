@@ -64,7 +64,8 @@ enum SkyStudioCharacterManageTool {
                 "effective_params": .object(plan.quote!.effectiveParams), "character_usage": plan.quote!.characterUsage?.json ?? .null,
                 "billing_policy": plan.quote!.billingPolicy ?? capabilities.json["billing_policy"] ?? .null,
                 "charged": false, "uploaded": false,
-                "next_step": "Present this exact Character specification and quote. Submit with quote_only=false and a stable idempotency_key under the current approval mode and hard daily budget. No Character or upload was created by the quote."])
+                // A price-only question never orders (MCP-41 fix round 2): the same sentence as generate_media's quote and the paid topic.
+                "next_step": "Present this exact Character specification and quote. Submit (quote_only=false) only if the user asked for it to be made; if they only asked what it costs, stop after telling the price. A submission takes a stable idempotency_key and follows the current approval mode and hard daily budget. No Character or upload was created by the quote."])
         }
         let identities = try files.map { try SkyStudioApproval.file($0.file) }
         if let mutation = plan.mutation, action != .replaceView {

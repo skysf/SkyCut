@@ -77,7 +77,7 @@ final class SkyStudioOfficialRecovery {
         if let code = value.submissionRejection {
             return .ok(["status": "not_submitted", "recovery_state": "confirmed_not_submitted", "rejection_code": .string(code),
                         "idempotency_key": .string(key), "charged": false, "submitted_again": false, "local_budget_reconciliation": "pending", "recovery_evidence_saved": true,
-                        "next_step": "The original operation was explicitly rejected before admission. This key remains retired; no quote, upload, reservation or POST was repeated. If a new operation is wanted, obtain a new quote and review under the current budget and permission mode."])
+                        "next_step": "The original operation was explicitly rejected before admission. This key remains retired; no quote, upload, reservation or POST was repeated. If a new operation is wanted, obtain a new quote and seam review under the current budget and permission mode, and submit it with a new idempotency_key."])
         }
         guard value.jobID != nil || value.savedFile != nil else {
             return .ok(["status": "unknown", "recovery_state": "cloud_outcome_unknown", "idempotency_key": .string(key),

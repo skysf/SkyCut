@@ -108,6 +108,12 @@ enum SkyStudioCredits {
         credits == credits.rounded() ? String(Int(credits)) : String(format: "%.1f", credits)
     }
 
+    /// The amount with its noun, singular for exactly one ("1 Sky Studio credit", "2.5 Sky Studio credits"): the smoke test SMK580
+    /// (2026-12-02) saw "1 Sky Studio credits" in a result the AI repeats to the user.
+    static func amount(_ credits: Double) -> String {
+        text(credits) + (text(credits) == "1" ? " Sky Studio credit" : " Sky Studio credits")
+    }
+
     /// 给 AI 的 JSON 里那个数（留一位小数）。
     static func number(_ credits: Double) -> Double { (credits * 10).rounded() / 10 }
 }

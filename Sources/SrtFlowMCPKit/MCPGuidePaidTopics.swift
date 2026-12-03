@@ -23,9 +23,10 @@ enum MCPGuidePaidTopics {
             clip). A job is at most 30 s including handles, at most 30 fps.
             """),
             MCPGuideSection(name: "spending", about: "price, approval, the daily limit and cancelling", text: """
-            Spending. The upscale goes beyond the draft settings, so in ask_for_approval mode it returns needs_confirmation with the \
-            price: ask the user, then repeat with confirm_token (approval_scope is once by default; project only with explicit \
-            project-wide agreement). full_access proceeds and notifies. Set user_requested_overrides=true only when the user asked \
+            Spending. There is no quote_only and full_access starts the job, so a price-only question is not a call: it cannot be \
+            priced without starting it. The upscale goes beyond the draft settings, so in ask_for_approval mode it returns \
+            needs_confirmation with the price: ask the user, then repeat with confirm_token (approval_scope is once by default; \
+            project only with explicit project-wide agreement). full_access proceeds and notifies. Set user_requested_overrides=true only when the user asked \
             for this paid upscale, and quote their words in user_request ("upscale this to 4K"); otherwise SkyCut asks anyway. The \
             daily credit limit is a hard cap in both modes: if it blocks the job, tell the user they can raise it in Settings. \
             cancel_job can only cancel a queued job; check the original billing afterwards.
@@ -45,8 +46,10 @@ enum MCPGuidePaidTopics {
     static let manageCharacters = MCPGuideWrittenTopics.Written(
         previousCard: MCPGuidePreviousCards.manageCharacters,
         sections: [
+            // The overview read on its own points at the fee section (MCP-41 fix round 4, CXE4 note 2; the whole answer is 5,987 of 6,000).
             MCPGuideWrittenTopics.overview(MCPGuidePreviousCards.manageCharacters, """
-            manage_characters writes the user's Sky Studio character library; list_characters and get_character read it.
+            manage_characters writes the user's Sky Studio character library; list_characters and get_character read it. Prices and \
+            approval: section=spending.
             """),
             MCPGuideSection(name: "actions", about: "create, import, update, replace_view, headshot and delete", text: """
             Actions. action=create makes a character from text (source_type=text with prompt and no media) or a photo \
@@ -62,7 +65,8 @@ enum MCPGuidePaidTopics {
             """),
             MCPGuideSection(name: "spending", about: "which actions are paid, quotes, approval and the daily limit", text: """
             Spending. create and headshot are paid with Sky Studio credits: quote_only=true prices them without uploading, creating, \
-            reserving or spending; then the shared approval rules and the hard daily budget apply (needs_confirmation, \
+            reserving or spending. If the user only asked what it costs, stop after telling the price; a submission, only when they \
+            asked for it to be made, follows the shared approval rules and the hard daily budget (needs_confirmation, \
             confirm_token, approval_scope). Other writes are free; a delete follows the permission mode and may ask first. Set \
             user_requested_overrides=true only when the user asked for it, quoting their words in user_request ("make a character \
             from this photo"); otherwise SkyCut asks anyway. approval_scope is once by default; project needs the user's explicit \

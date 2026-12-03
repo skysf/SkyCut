@@ -125,7 +125,8 @@ enum SkyStudioVoiceLibraryErrors {
         case .referenceExists(let language):
             return referenceExists(languageName: name(language), voice: nil) + " Nothing was changed."
         case .minimaxVoiceExists(let language):
-            return "This voice already has its MiniMax version for \(name(language)); nothing was charged. Call add_voiceover again."
+            // No call here: a narration that stopped part-way resumes, never sends its lines again; next_step says which (MCP-41).
+            return "This voice already has its MiniMax version for \(name(language)); nothing was charged."
         case .notFound:
             return "There is no voice with that id in the user's library (it may have been deleted). Use list_voices."
         case .tooLittleSpeech(let limit):

@@ -37,10 +37,13 @@ enum MCPGuideVoiceLibraryTopics {
             language, both the Chinese and the English lists come back. Pick by the description in the script's language; any \
             preset can still read any language, with a warning in voice.note when it is not listed for it.
             """),
+            // MCP-41 fix round 4 (Codex CXE4): no hint of a free quote before a narration; the price is in add_voiceover's fee section.
+            // Fix round 5 (CXE5): no "narrate with a preset" here or in manage_voices' pitfalls, so a question about voices or prices
+            // never starts a paid narration.
             MCPGuideSection(name: "pitfalls", about: "invented ids, an unavailable voice library, prices", text: """
             Pitfalls. Never invent a voice_… id: use one from mine. When Sky Studio's voice library is unavailable, mine says so \
-            (voice_library_unavailable) and presets still come back: narrate with a preset or try the library later. The list \
-            has no prices; add_voiceover quotes before it spends anything.
+            (voice_library_unavailable) and presets still come back; try the library later. The list \
+            has no prices, and add_voiceover has no quote_only: it prices a narration as it starts (its paid_confirmation section).
             """)
         ],
         examples: [
@@ -77,15 +80,20 @@ enum MCPGuideVoiceLibraryTopics {
             the user's standing voice consent is on record; without it the first recording asks once. 50 voices per account \
             (voice_limit).
             """),
+            // Who waits for a yes follows SkyStudioJobGate.voiceOneTime (2026-12-02, MCP-41 fix round 1): ask mode, or full access
+            // without the standing consent, returns needs_confirmation; full access with it starts and says so in full_access. The 5th
+            // identical design in a row asks even then (repeatAsks in voiceOneTime; fix round 2).
             MCPGuideSection(name: "design", about: "design from a description: the one-time fee, the job and its sample_url", text: """
             design creates a new voice from description (how it sounds; a Chinese description designs on MiniMax, any other \
             language on Qwen3), name and optional sample_text (the sentence its sample reads). It is a one-time fee in Sky Studio \
             credits, and the MiniMax design costs far more than Qwen3 (get_status models=true lists typical prices); Qwen3 \
-            counts the characters of description plus sample_text, each 1,000 started costing again. The exact price is quoted \
-            first and returned with needs_confirmation. After the user agrees, repeat with confirm_token: it \
-            returns job_id (kind voice_design); wait with \
-            get_job, which reports the new voice and a sample_url to listen to (valid one hour). The daily credit limit always \
-            applies; a design that fails is refunded.
+            counts the characters of description plus sample_text, each 1,000 started costing again. A price-only question is \
+            not a call: it cannot be priced without starting it. The exact price is quoted first. In ask mode, and in full access without the standing voice consent, it comes back with needs_confirmation: \
+            only after the user agrees, repeat with confirm_token. In full access with that consent the design starts at once and \
+            full_access in the result says what it costs: tell the user. The 5th identical design in a row asks once even with \
+            that consent. The call that starts it returns job_id (kind voice_design); wait with get_job, which reports the new \
+            voice and a sample_url to listen to (valid one hour). The daily credit limit always applies; a design that fails is \
+            refunded.
             """),
             MCPGuideSection(name: "rename_delete", about: "rename, and delete for good (sent again after a storage failure)", text: """
             rename gives voice a new name (1 to 80 characters), free and immediate. delete removes voice and all of its \
@@ -106,7 +114,7 @@ enum MCPGuideVoiceLibraryTopics {
             MCPGuideSection(name: "pitfalls", about: "consent from the speaker, one voice per person, an unavailable voice library", text: """
             Pitfalls. Never call create on a recording of someone who did not agree. Do not pass the same recording again to \
             make a second voice; use add_reference for a new language instead. voice_library_unavailable means Sky Studio's \
-            voice library is not available right now: nothing was charged; try later, and narrate with a preset meanwhile.
+            voice library is not available right now: nothing was charged; try later.
             """)
         ],
         examples: [

@@ -33,7 +33,8 @@ enum MCPGuideVoiceChangeTopic {
             """),
             MCPGuideSection(name: "cost_and_limits", about: "the quote, the daily credit limit, the longest clip, almost silent clips", text: """
             Cost. SkyCut quotes the clip's source seconds first and returns credits (the most it can cost) with job_id; tell \
-            the user the price. An ordinary change does not ask: the gate is the daily credit limit, in every permission mode. \
+            the user the price. There is no quote_only, so a price-only question is not a call: it cannot be priced without \
+            starting it. An ordinary change does not ask: the gate is the daily credit limit, in every permission mode. \
             The one question is the 5th identical change in a row in a project: it returns needs_confirmation in every mode; \
             repeat with confirm_token only if the user agrees. Over the limit, the result is status blocked with \
             daily_budget_exceeded and nothing starts. The charge is \

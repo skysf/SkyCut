@@ -137,7 +137,8 @@ enum SkyStudioGenerateTool {
                 "operation": .string(generation.operation), "character_usage": quote.characterUsage?.json ?? .null,
                 "credits": .number(quote.credits), "approval_reasons": .array(deviations.map(JSONValue.string)),
                 "ai_access_mode": .string(AIAccessStore.shared.mode.rawValue), "charged": false,
-                "next_step": "No generation, upload or reservation was started. Present the specification and quote in the conversation language; submitting requires quote_only=false and follows permissions and hard budgets."])
+                // A price-only question never orders (MCP-41 fix round 2): the same sentence as the character quote and the paid topic.
+                "next_step": "No generation, upload or reservation was started. Present the specification and quote in the conversation language. Submit (quote_only=false) only if the user asked for it to be made; if they only asked what it costs, stop after telling the price. Submitting follows permissions and hard budgets."])
         }
         // What is sent, local files by their bytes: identical requests in a row are counted and the 5th asks (SkyStudioRepeatGuard).
         let sent = try await SkyStudioRequestDigest.identity(generation.job(model: model.id),
@@ -187,7 +188,7 @@ enum SkyStudioGenerateTool {
             "daily_limit_credits": .number(store.dailyLimit),
             "spent_today_credits": .number(SkyStudioCredits.number(store.spentToday())),
             "next_step": .string(
-                "Tell the user the reservation is \(SkyStudioCredits.text(quote.credits)) Sky Studio credits. Explain billing_note before waiting. Wait with get_job (usually about "
+                "Tell the user the reservation is \(SkyStudioCredits.amount(quote.credits)). Explain billing_note before waiting. Wait with get_job (usually about "
                     + "\(minutes) min); when it is done, put the file on the timeline with add_clips"
                     + (kind.isSound ? " (track new_audio)." : ".")
             )

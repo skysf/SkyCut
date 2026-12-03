@@ -132,6 +132,60 @@
     `group`); the topic has `using` (when to read cards, how many, what comes first, never save them) and `availability` (Pro or the
     trial, this Mac's copy, nothing published yet, refusals); the map lists it on the "Whole video" line beside recipes. Card text
     itself is never in the guide (item 2: the guide answers without a licence). No limit was raised.
+20. **The paid steps the editing rules point at** (2026-12-02, MCP-41): shared rules 11 and 13 keep only the editing
+    judgment and send the AI to `topic=paid` before the first paid call and to add_voiceover's `paid_confirmation` before the
+    first cloud voiceover, so the steps they spelled out moved into the guide. `paid` → Prices says how each tool gives its
+    price, following the schemas: generate_media and manage_characters (create, headshot) take `quote_only`, so the quote is
+    reported before submitting and, only when the user asked for the thing to be made, full access goes on after reporting it
+    (a price-only question stops after the price; both quote results' `next_step` say the same); upscale_clip, change_voice, add_voiceover and
+    manage_voices (design) price when called, so the returned credits (or the price in `needs_confirmation`) are relayed at
+    once, and a question about what one costs is answered without calling it. Only `needs_confirmation` waits for the user;
+    `daily_budget_exceeded` stops, no token gets past it and nothing is charged over it. When the user names a setting the
+    others stay at the draft; video is drafted (resolution left out) and only the kept shots are remade. A wish that names no
+    setting ("best quality", in `paid` and generate_media's `spending`) and voice design (`design`) wait for a yes only where
+    SkyCut returns `needs_confirmation` (`SkyStudioJobGate.decide` asks about the draft only in ask_for_approval mode;
+    `voiceOneTime` skips it in full access with the standing voice consent). add_voiceover's first answer sends the AI to
+    `section=paid_confirmation` (overview and reading tip) and names the voice-building step; `voices` lists the fallback's
+    causes (no key, no connection, a server error, a key it does not accept) and that a refused request keeps the voice;
+    `paid_confirmation` says the credits in the result are what is reserved now and `get_job` `credits_charged` the final charge
+    (a failed speech-model install re-quotes the script, so the batches and charge can change; `resume` with `generate_missing`
+    is priced only after its job_id), and the cloud voiceover's start result says so in its `next_step` (pinned in
+    `checks/VoiceRecovery/StartChecks.swift` and `TimingChecks.swift`). The 5th identical design asks even with the standing
+    consent (`design`). The budget scans tie a token only to set_settings in its own clause after the user's yes, and need a
+    negation to govern the split / shrink verb itself (fix round 2). `paid` sends the AI to `get_status models=true
+    model=<id>` for the one model it is about to use: the real-client smoke SMK580 saw the whole catalogue at about 50 KB,
+    of which Claude Code showed a 2 KB preview. Fix round 3 closed the class: the official film quote result, its
+    submit-without-token error and film_contract's submit step carry the same price-only stop, and so does every paid tool's
+    money section (generate_media `spending` and `official_film`, manage_characters `spending` and card, upscale_clip
+    `spending`, change_voice `cost_and_limits`, manage_voices `design`, add_voiceover `paid_confirmation`); the check covers
+    every paid tool and every App source with a `quoted` result. `RecipePaidGuideChecks` pins each
+    of these where it lives, and RecipeContractChecks runs the budget scans on these texts too ([AI interface](ai-control-mcp.md)
+    section 4, item 32). The check vocabulary now counts the guide's own topic and section names as real names
+    (`catalogKnownNames`), since `section=paid_confirmation` is a value the AI passes. No limit was raised: paid's whole answer
+    is about 4,000 of 6,000, add_voiceover's first answer and sections stay well under 6,000, and the guide's largest first
+    answer is still manage_characters (5,829; 5,948 after fix round 3). Fix round 4 (2026-12-03, Codex CXE4) swept the class the
+    reviews kept finding one branch further, texts an AI reads on its own and follows into a paid call nobody asked for or into a
+    call SkyCut refuses: the official quote result and the submit-without-token error name every key a film submission needs
+    (`quote_only=false`, `quote_token`, `seam_review`, a stable `idempotency_key`; without one it is refused before anything
+    else), and every way on after a film job did not go through asks for a new quote, seam review and key, never a call without
+    a key (`SkyStudioGenerationRun.newRequest(film:)`); `quote_token` is only for a shot the user asked to be made; `resolution`
+    and `quality` say only ask_for_approval mode asks first, and so do the generate_media and upscale_clip cards for
+    `needs_confirmation` (full access took "Upgrades need approval" as a safety net and would have started the job); a voice
+    design or MiniMax version that did not happen answers a price-only question from `credits_now` / `one_time`, calls again
+    only on the user's go-ahead and says that full access with the standing voice consent starts at once
+    (`SkyStudioVoiceRetryWords`, [voice library](voice-library.md) section 10, item 5); add_voiceover's `batches_recovery` says
+    the one thing a plain resume can pay for, list_voices and the mixed-models note no longer promise a quote before a narration,
+    and manage_characters' overview points at `section=spending`. `RecipePaidRetryChecks` checks these as classes over the tool
+    list, the guide, film_contract and the App's sources read without comments (`SwiftSourceText`; the quote-result count
+    too), and the voice recovery suite runs each voice case and an official film stopped before sending. No limit was raised:
+    manage_characters' first answer is 5,987 of 6,000 (the next addition there answers it in parts), the catalog 97,747 of
+    100,000, the generate_media card 449 of 450 ([case](../bugfixes/2026-12-03-paid-texts-lead-ai-into-unasked-or-refused-calls.md)).
+    Fix round 5 (Codex CXE5) went the other way where it could, deleting what round 4 had added: an official film's refused
+    character, price change or not_found keeps main's step (the order may be charged), and its retries no longer claim that
+    preparing again needs no saved plan; the too-large-together retry saves the new prepared_render in `save_project production`
+    first; upscale_clip's card says it cannot be priced without starting it; add_voiceover's card scopes `resume=recovery_file` to a
+    failed narration (a first voice build has no recovery file) and says `topic=add_voiceover first`; list_voices' and
+    manage_voices' pitfalls no longer send the AI to narrate with a preset. Both cards stay within 450 (434, 441).
 
 ## 四、守卫
 

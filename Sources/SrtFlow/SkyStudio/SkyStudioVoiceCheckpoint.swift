@@ -220,7 +220,8 @@ struct SkyStudioVoiceCheckpoint: Codable, Sendable {
         }
         result["next_step"] = .string(applied != nil
             ? "Already inserted. Do not add these lines again; repeating resume will not insert audio or subtitles."
-            : "Call add_voiceover with resume=recovery_file. Default recovery only processes existing audio / original jobs and never pays to generate. "
+            : "Call add_voiceover with resume=recovery_file. Default recovery only processes existing audio / original jobs and never pays to generate; "
+                + "the one thing it can pay for is a fallback fee still open, in full access with the standing voice consent. "
                 + "When local recovery succeeds, set generate_missing=true to generate only not_generated batches. Unknown outcomes only query original jobs; never resubmit them. Wait with get_job.")
         return result
     }

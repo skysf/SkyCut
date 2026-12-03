@@ -16,17 +16,17 @@ enum MCPGenerationTools {
             return MCPToolDefinition(
                 .generateMedia, title: "Generate media",
                 description: """
-                Paid (Sky Studio credits): images, video, lipsync, cutouts, music, sound effects; import with add_clips (video upscale: \
-                upscale_clip). job_id: wait with get_job. quote_only=true is free. Beyond the draft: needs_confirmation, ask, repeat with \
-                confirm_token. user_requested_overrides needs user_request naming it in the user's words (4K, a model), never \"best quality\". A \
-                daily credit limit applies. Read skycut_guide topic=generate_media first.
+                Paid (Sky Studio credits): images, video, lipsync, cutouts, music, sound effects; add_clips imports (video upscale: \
+                upscale_clip). job_id: wait with get_job. quote_only=true is free. Ask mode, beyond the draft: needs_confirmation, ask, \
+                repeat with confirm_token. user_requested_overrides needs user_request naming it in the user's words (4K, a model), never \
+                \"best quality\". A daily credit limit applies. Read skycut_guide topic=generate_media first.
                 """,
                 input: MCPSchema.object([
                     "kind": MCPSchema.string("What to make.", oneOf: MCPVocabulary.generationKinds),
                     "prepare_references": MCPSchema.boolean("Official film: only prepare references."),
                     "prepared_references": MCPSchema.string("Official film: the preparation's token."),
                     "film": MCPSchema.object([:], description: "Original-film schema: get_status film_contract=true."),
-                    "quote_token": MCPSchema.string("Official token; submit unchanged with seam_review."),
+                    "quote_token": MCPSchema.string("Official film quote's token; only to submit a shot the user asked to be made, with seam_review and idempotency_key."),
                     "seam_review": MCPFilmSchema.review,
                     "prompt": MCPSchema.string("Generators only."),
                     "operation": MCPSchema.string("Image job; default generate.", oneOf: ["generate", "remove_background", "camera_angle", "upscale"]),
@@ -46,7 +46,7 @@ enum MCPGenerationTools {
                     "character_roles": MCPSchema.array(of: MCPSchema.string("View.", oneOf: ["front", "headshot", "side", "back"]), "Character views; default: server picks."),
                     "character_revision": MCPSchema.string("From the quote, unchanged."),
                     "image_context": MCPSchema.string("Subject; mixed/unclear defaults other.", oneOf: ["asian", "other"]),
-                    "quality": MCPSchema.string("Video quality; highest requires unrestricted request.", oneOf: ["standard", "highest"]),
+                    "quality": MCPSchema.string("Video quality; highest costs more; only ask_for_approval mode asks first.", oneOf: ["standard", "highest"]),
                     "input_mode": MCPSchema.string("Video mode; default inferred.", oneOf: ["frames", "multimodal"]),
                     "image": MCPSchema.string("Local image: first frame, reference, portrait, or the camera_angle/upscale source."),
                     "last_image": MCPSchema.string("Optional final frame with image (frames mode)."),
@@ -70,7 +70,7 @@ enum MCPGenerationTools {
                     "enable_safety_checker": MCPSchema.boolean("Default true; false needs provider authorization."),
                     "sync_mode": MCPSchema.boolean("Cutout: false default; async job/durable PNG."),
                     "seed": MCPSchema.number("Integer seed in catalog range."),
-                    "resolution": MCPSchema.string("Catalog tier; default lowest. Upgrades need approval."),
+                    "resolution": MCPSchema.string("Catalog tier; default lowest. Higher tiers cost more; only ask_for_approval mode asks first."),
                     "quote_only": MCPSchema.boolean("Price only: no upload or charge."),
                     "approval_scope": MCPSchema.string("Default once; project only on explicit approval.", oneOf: ["once", "project"]),
                     "user_requested_overrides": MCPSchema.boolean("true only if user_request names the setting."),
@@ -90,9 +90,9 @@ enum MCPGenerationTools {
                 .upscaleClip, title: "Upscale clip",
                 description: """
                 Paid (Sky Studio credits): upscale a video clip's source; when done it replaces every clip using that file (one undo step; \
-                revert later). job_id: wait with get_job. Over-plan work returns needs_confirmation: ask, repeat with confirm_token. The daily \
-                credit limit applies. At most 30 s and 30 fps per job. Images: generate_media operation=upscale. Read skycut_guide \
-                topic=upscale_clip first.
+                revert later). job_id: wait with get_job. No quote_only: it cannot be priced without starting it. May return \
+                needs_confirmation: ask, repeat with confirm_token. The daily credit limit applies. At most 30 s and 30 fps per job. \
+                Images: generate_media operation=upscale. Read skycut_guide topic=upscale_clip first.
                 """,
                 input: MCPSchema.object([
                     "clip_id": MCPSchema.string("Video clip whose source to upscale."),

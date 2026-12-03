@@ -492,30 +492,25 @@ final class SkyStudioGenerationRun: ObservableObject, Identifiable {
         if let lastFailure { payload["failure"] = lastFailure.json }
         if billing?.netCharged == nil && creditsUnconfirmed { payload["credits_unknown"] = true }
         if status != .done {
-            payload["next_step"] = .string("Query this original job with get_job and preserve idempotency_key. Unknown or delivery failures must recover the original operation, never regenerate. A terminal generation failure with confirmed refund/no-charge evidence may use a new operation under the current approval mode and hard budget. " + SkyStudioBilling.policyMessage)
+            payload["next_step"] = .string("Query this original job with get_job and preserve idempotency_key. Unknown or delivery failures must recover the original operation, never regenerate. A terminal generation failure with confirmed refund/no-charge evidence may use a new operation under the current approval mode and hard budget" + (official == nil ? "" : ": " + Self.newRequest(film: true)) + ". " + SkyStudioBilling.policyMessage)
         }
         // Nothing left this Mac (an upload, the key, a frame, a check before submitting): there is no original job to query.
         if status != .done, !requestSent {
-            payload["next_step"] = .string("Nothing was submitted to Sky Studio and nothing was charged, so there is no original job to query. Tell the user what stopped it (message); once that is fixed, call generate_media again without idempotency_key or with a new one (this one stays bound to this failed job).")
+            payload["next_step"] = .string("Nothing was submitted to Sky Studio and nothing was charged, so there is no original job to query. Tell the user what stopped it (message); once that is fixed, " + Self.newRequest(film: official != nil) + ".")
         }
         if let code = lastFailure?.code, code.hasPrefix("character_") || code == "price_changed" || code == "not_found" {
             payload["next_step"] = .string(SkyStudioCharacterError.nextStep(code))
         }
-        if together { payload["next_step"] = .string(SkyStudioReferenceFitFailure.togetherNextStep(limit: lastFailure?.limit)) }
+        if together { payload["next_step"] = .string(SkyStudioReferenceFitFailure.togetherNextStep(limit: lastFailure?.limit, film: official != nil)) }
         // The Sky Studio balance (not SkyCut's daily limit): the numbers, where only the user adds credits, and the row in the app's
         // language (MSG1, SkyStudioBalanceRefusal).
         if let balance = lastBalance {
-            // An official film needs a new quote, a new seam review and a new key; an ordinary generation a new key (or none).
-            let retry = official != nil
-                ? "get a new official quote (generate_media with film and quote_only=true) and review its seams again, then submit "
-                    + "with the new quote_token, seam_review and a new idempotency_key (this one stays bound to this failed job)"
-                : "call generate_media again without idempotency_key or with a new one (this one stays bound to this failed job)"
-            payload.merge(SkyStudioBalanceRefusal.fields(balance, retry: retry)) { _, new in new }
+            payload.merge(SkyStudioBalanceRefusal.fields(balance, retry: Self.newRequest(film: official != nil))) { _, new in new }
             self.status.issue = SkyStudioBalanceRefusal.shown(balance)
         }
         // Last, over the generic next step: an upload that did not happen was never submitted, so there is no original job to query.
         if let uploadFailure {
-            payload.merge(uploadFailure.fields(retry: "call generate_media again without idempotency_key or with a new one (this one stays bound to this failed job).")) { _, upload in upload }
+            payload.merge(uploadFailure.fields(retry: Self.newRequest(film: official != nil) + ".")) { _, upload in upload }
         }
         // A paid result whose download gave up: this job's own key or row downloads it again at no charge; anything else is a new job.
         if let downloadFailure {
@@ -528,6 +523,14 @@ final class SkyStudioGenerationRun: ObservableObject, Identifiable {
     static func downloadRetry(key: String, film: Bool) -> String {
         "call generate_media again with the same " + (film ? "film " : "") + "arguments and idempotency_key \"\(key)\": SkyCut then only "
             + "downloads this result again under this job id. Or " + SkyStudioDownloadFailure.taskListRetry + " " + otherCall(film: film)
+    }
+
+    /// A new request after this one was not submitted or was refused for the balance. An official film's quote is claimed by this job's
+    /// key and a film call without a key is refused, so it needs a new quote, seam review and key (MCP-41 fix round 4, Codex CXE4).
+    static func newRequest(film: Bool) -> String {
+        film ? "get a new official quote (generate_media with film and quote_only=true) and review its seams again, then submit with the "
+                + "new quote_token, seam_review and a new idempotency_key (this one stays bound to this failed job)"
+            : "call generate_media again without idempotency_key or with a new one (this one stays bound to this failed job)"
     }
 
     /// What a call without this job's own key does. A film submission without a key is refused before anything is sent, so it is never

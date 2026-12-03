@@ -102,7 +102,7 @@ final class SkyStudioVoiceLibraryJob {
         serverID = jobID
         accepted = true
         resumed = jobID
-        onFailure = { _, _ in ["next_step": .string(record.failureStep ?? Self.retryStep(kind))] }
+        onFailure = { _, credits in ["next_step": .string(Self.retryStep(kind, stored: record.failureStep, newPrice: credits))] }
     }
 
     func start() -> AIJobs.Job {
@@ -172,15 +172,17 @@ final class SkyStudioVoiceLibraryJob {
             if outcome == .failed, let balance = SkyStudioBalanceRefusal.refusal(of: error, accepted: serverID != nil) {
                 status?.issue = SkyStudioBalanceRefusal.shown(balance)
             }
-            finish(outcome, SkyStudioVoiceLibraryErrors.message(error), detail: await failureDetail(error))
+            finish(outcome, SkyStudioVoiceLibraryErrors.message(error),
+                   detail: await failureDetail(error, pending: !refund && SkyStudioVoiceLibraryOrders.unresolved(error, accepted: serverID != nil)))
         } catch {
             // 不是 Sky Studio 说的：没受理的退回；受理了的留着记录接着跟。
             if serverID == nil {
                 SkyStudioVoiceLibraryOrders.remove(order)
                 held.refund()
             }
-            // 别的错（不是 Sky Studio 说的）：没有原因可带，下一步照样由起它的地方说。
-            let next = await onFailure?(nil, nil) ?? [:]
+            // 别的错（不是 Sky Studio 说的）：没有原因可带，下一步照样由起它的地方说。An accepted design keeps its order (above).
+            var next = await onFailure?(nil, nil) ?? [:]
+            if serverID != nil, kind == .voiceDesign { next["next_step"] = .string(SkyStudioVoiceRetryWords.designPending(followed: true)) }
             finish(Task.isCancelled ? .cancelled : .failed, SkyStudioVoiceLibraryErrors.message(error), detail: next)
         }
     }
@@ -195,7 +197,8 @@ final class SkyStudioVoiceLibraryJob {
 
     /// 没做成：服务器的原因原样带上（`failure`）；改了价的把新价单独写出来（`credits_now`，旧的那个数在 `credits_approved`），
     /// 调用方说下一步（重新问价、再问用户；旁白中途那一笔把新价记进恢复记录）。
-    private func failureDetail(_ error: SkyStudioJobError) async -> [String: JSONValue] {
+    /// `pending`: the order is kept because its outcome is unknown; a design then must not be ordered again (fix round 5, CXE5).
+    private func failureDetail(_ error: SkyStudioJobError, pending: Bool) async -> [String: JSONValue] {
         var value: [String: JSONValue] = [:]
         var priced: Double?
         if let failure = error.failure {
@@ -209,6 +212,7 @@ final class SkyStudioVoiceLibraryJob {
             if let approved = request.maxCredits { value["credits_approved"] = .number(approved) }
         }
         if let onFailure { value.merge(await onFailure(error.failure?.code, priced)) { _, new in new } }
+        if pending, kind == .voiceDesign { value["next_step"] = .string(SkyStudioVoiceRetryWords.designPending(followed: serverID != nil)) }
         // The Sky Studio balance, not SkyCut's daily limit (MSG1): the numbers and where only the user adds credits, with the
         // caller's own next step as the way on once they have (a MiniMax version mid-voiceover resumes from its recovery file and
         // never sends the lines again: MSG1 review, 2026-11-25).
@@ -240,18 +244,13 @@ final class SkyStudioVoiceLibraryJob {
     }
 
     /// How to try again once the user has added Sky Studio credits (the balance refusal's next step).
-    private static func retryCall(_ kind: AIJobs.Kind) -> String {
-        kind == .voiceDesign
-            ? "call manage_voices action=design again (it quotes the current price and asks the user again)"
-            : "call add_voiceover again with the same lines and voice, or resume the narration's recovery file (it quotes again)"
-    }
+    private static func retryCall(_ kind: AIJobs.Kind) -> String { SkyStudioVoiceRetryWords.afterTopUp(design: kind == .voiceDesign) }
 
-    /// 重启之后接着跟的那一单没做成：起它的那次调用早没了，按种类说下一步。
-    private static func retryStep(_ kind: AIJobs.Kind) -> String {
-        kind == .voiceDesign
-            ? "No voice was designed. To try again, call manage_voices action=design again: it quotes the current price and asks the user again."
-            : "The MiniMax version was not built. Call add_voiceover again with the same lines and voice (or resume the narration's recovery "
-                + "file): it quotes the current price and asks the user again."
+    /// An order followed after a restart that did not happen (the call that started it is gone): the step kept with it, after any
+    /// new price, or the kind's own (SkyStudioVoiceRetryWords).
+    private static func retryStep(_ kind: AIJobs.Kind, stored: String?, newPrice: Double?) -> String {
+        if let stored { return SkyStudioVoiceRetryWords.changed(newPrice) + stored }
+        return kind == .voiceDesign ? SkyStudioVoiceRetryWords.design(newPrice: newPrice) : SkyStudioVoiceRetryWords.enrolAfterRestart(newPrice: newPrice)
     }
 
     private func observe(_ update: SkyStudioJobRun.Update) {

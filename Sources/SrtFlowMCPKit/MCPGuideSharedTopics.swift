@@ -85,6 +85,15 @@ enum MCPGuideSharedTopics {
 
     // 出处：sky-studio-jobs.md（报价、任务、取消、作品库），ai-control-mcp.md 第四节第 6、39、44、56 条，SkyStudioJobGate、AIDraftPolicy。
     // Identical requests: sky-studio-jobs.md "Identical paid requests in a row" (SkyStudioRepeatGuard, 2026-11-26).
+    // The editing rules point here before the first paid call (2026-12-02, MCP-41): telling the price first, drafting and
+    // remaking only the keepers, and "no token gets past" the daily limit moved here from shared rules 11 and 13;
+    // RecipeContractChecks pins them (ai-control-mcp.md section 4, item 32). How each tool gives its price follows the code
+    // (fix round 1, Codex CXE1): only the tools whose schema has quote_only quote on their own (SkyStudioGenerateTool, the
+    // character tool); the others price when called and return credits or needs_confirmation (AIUpscaleTool, VoiceChangeTool,
+    // SkyStudioVoiceoverRun, SkyStudioVoiceDesignTool), and SkyStudioJobGate asks about the draft only in ask_for_approval
+    // mode (workbench-and-settings.md "AI 操作权限与草稿"). Fix round 2 (Codex CXE2): a price-only question stops after the
+    // price, like both quote results say; add_voiceover's credits are what is reserved now (SkyStudioVoiceoverRun re-quotes
+    // after a failed speech-model install) and resume generate_missing is priced inside the job (prepareMissing).
     static let paid = MCPGuideTopic(name: "paid", sections: [
         MCPGuideSection(name: MCPGuideSection.overview, text: """
         Paid work uses the user's Sky Studio credits.
@@ -92,24 +101,36 @@ enum MCPGuideSharedTopics {
         Which tools. generate_media (images, camera angles, image upscale, videos, lipsync, background cutout, music, sound \
         effects), upscale_clip, change_voice, manage_characters (create and headshot), manage_voices (design) and add_voiceover \
         with Sky Studio voices. list_characters, get_character and list_voices are free. \
-        get_status models=true lists the current models with their defaults and limits, free and without generating anything.
+        get_status models=true lists the current models with their defaults and limits, free and without generating anything; \
+        the whole list is long, so for the one model you are about to use, call get_status models=true model=<id>.
 
-        Prices. quote_only=true returns the exact credit price without spending, uploading or reserving anything. By default SkyCut \
-        uses the low-cost draft model and settings for the request.
+        Prices. Tell the user the price before or as the work starts, the way each tool gives it. generate_media and \
+        manage_characters (create, headshot) take quote_only=true, which returns the exact credit price without spending, \
+        uploading or reserving anything: report that quote before submitting. Submit only when the user asked for the thing to \
+        be made (in full_access, go on after reporting it); when they only asked what it costs, stop after telling the price. \
+        upscale_clip, change_voice, add_voiceover and manage_voices (design) have no quote_only: they price when called and \
+        return the credits, or needs_confirmation with the price, so relay those credits at once. If the user only asked what \
+        one of these costs, say it cannot be priced without starting it instead of calling it. add_voiceover's credits for a \
+        new script are what is reserved now, and get_job reports the final charge; resume with generate_missing=true fills an \
+        existing narration's missing batches and prices them only after its job_id comes back. Wait for a reply only when \
+        SkyCut returns needs_confirmation. Stop on daily_budget_exceeded. By default SkyCut uses the low-cost draft model and settings: \
+        when the user names a setting, the others stay at the draft defaults; draft video that way (leave resolution out) and \
+        remake only the shots you keep, going by what each call returns.
 
         When SkyCut asks. In ask_for_approval mode, a request beyond the low-cost draft (a higher resolution, a longer duration, the \
         highest quality, a pricier model) returns needs_confirmation with the price and the reason. Ask the user; only if they agree, \
         repeat the call with confirm_token (approval_scope=project approves that model and specification for the project up to that \
         price). Set user_requested_overrides=true only when the user's own words name that setting ("4K", a model, a duration) and \
-        quote them in user_request; "best quality" names nothing, so quote and ask. Without such words SkyCut asks anyway \
-        (overrides_not_applied). full_access skips these questions.
+        quote them in user_request; "best quality" names nothing, so pick a specification and report its quote. Without such words \
+        SkyCut asks anyway in that mode (overrides_not_applied). full_access skips these questions.
 
         Identical requests. The same request sent again to the same tool in a project is a new paid job; from the 2nd in a row the \
         result says which one it is, and the 5th returns needs_confirmation in every mode (one question with any other): a yes \
         stops this question until a different request; another question still comes for each one it applies to.
 
-        The daily budget. SkyCut's own daily credit limit (a SkyCut setting, not the Sky Studio balance) applies in every mode: over \
-        it, the result is status blocked with daily_budget_exceeded and nothing starts. Tell the user plainly; next_step has the \
+        The daily budget. SkyCut's own daily credit limit (a SkyCut setting, not the Sky Studio balance) applies in every mode and \
+        no token gets past it: over it, the result is status blocked with daily_budget_exceeded and nothing starts or is \
+        charged. Tell the user plainly; next_step has the \
         numbers and their options (raise it: the first option carries SkyCut's question and a confirm_token for set_settings, used \
         only after their yes; change it in Settings; wait for the reset when that helps). Never split or reshape a request to get \
         under it. A low Sky Studio balance is the user's account instead: the job fails with \

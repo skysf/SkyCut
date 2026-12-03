@@ -23,10 +23,13 @@ enum MCPGuideVoiceTopics {
             ["resume": "/path/to/Voiceover-1.recovery/voiceover-recovery.json", "generate_missing": true],
             ["lines": [["text": "This is my own voice."]], "voice": "voice_9b1deb4d3b7d4bad9bdd2b0d7b3dcb6d", "skip_one_time": true]
         ],
-        related: ["paid", "list_voices", "manage_voices", "sync_voiceover", "generate_subtitles", "get_job", "add_clips"]
+        related: ["paid", "list_voices", "manage_voices", "sync_voiceover", "generate_subtitles", "get_job", "add_clips"],
+        readingTip: "Before the first Sky Studio voiceover, read only section=paid_confirmation."
     )
 
     // 出处：ai-control-mcp.md 第四节第 34、40 条；sky-studio-jobs.md 第五节；声音方案 4.2。
+    // The first answer sends the AI to paid_confirmation before its first cloud voiceover, which old shared rule 13 explained up
+    // front (2026-12-02, MCP-41 fix round 1): a voice_… voice may first return the voice-building step, not the narration.
     static let overview = MCPGuideSection(name: MCPGuideSection.overview, text: """
     Narrate lines with a voice, put them on one audio track and optionally add subtitles timed to the voice. The whole \
     call is one undo step. Each line becomes one audio file in a SkyCut voiceover folder; the lines go on one track \
@@ -34,13 +37,17 @@ enum MCPGuideVoiceTopics {
 
     Two kinds of voices:
     - Sky Studio voices (cloud; the user's Sky Studio key): presets such as gemini:Charon, the default, and the user's own \
-    voices (voice_…, list_voices). Paid in credits. The call quotes the whole script first and only then returns job_id; \
-    wait with get_job.
+    voices (voice_…, list_voices). Paid in credits: before the first one, read section=paid_confirmation. The call quotes \
+    the whole script, then returns job_id with the credits it reserves (tell the user); wait with get_job. A voice_… voice may first \
+    return a one-time step instead (needs_confirmation, or a voice_enroll job whose credits build the voice, not the \
+    narration).
     - Local voices: SkyCut's own voices (after download_voices=true) and the voices installed on this Mac. Free; they \
     finish in the same call and return the result directly.
     """)
 
     // 出处：声音方案 4.3（认声音的顺序、本机退档）、第十二节（不再收不带前缀的 Eleven 旧名）；ai-control-mcp.md 第四节第 34、35 条。
+    // The fallback's causes and the refusal that keeps the voice came from shared rule 13 (2026-12-02, MCP-41;
+    // SkyStudioVoiceoverStart: fall back only before paying, a 4xx refusal is an error); RecipeContractChecks pins them here.
     static let voices = MCPGuideSection(name: "voices", about: "who speaks: the default, roles, presets, Eleven voices, the user's voice_… voices, local voices, fallbacks", text: """
     voice says who speaks (case does not matter):
     - Not given: Sky Studio's default preset, gemini:Charon, a male narrator. Without Sky Studio the local voice of \
@@ -57,9 +64,11 @@ enum MCPGuideVoiceTopics {
     - A SkyCut voice name such as af_heart (after download_voices=true) or a voice installed on this Mac: used as named, \
     never Sky Studio.
 
-    When Sky Studio cannot be used (no key, or it does not answer while quoting), a preset or role falls back to a local \
-    voice at once, before anything is paid: a role keeps its own local voice, a preset uses the local role of the same \
-    gender, and voice.note says why. Once a paid batch is sent there is no fallback.
+    When Sky Studio cannot be used this time (no key, no connection, a server error, a key it does not accept), a preset or \
+    role falls back to a local voice at once, before anything is paid: a role keeps its own local voice, a preset uses the \
+    local role of the same gender, and voice.note says why: go by it. When Sky Studio refuses the request itself (such as a \
+    named model that does not fit the voice or the language), the call returns that error: nothing is charged and the voice \
+    does not change. Once a paid batch is sent there is no fallback.
     """)
 
     // 出处：声音方案 4.2（model）、4.4（选模型、跨语言提示）、8.4（整段一个模型、每批带回 selection；中途换备用、line_models，声音 PR 4）、
@@ -78,18 +87,25 @@ enum MCPGuideVoiceTopics {
     The whole script reads with one selection: every batch is sent with the same voice_plan selection. If one batch's \
     model fails, Sky Studio may finish that batch with its fallback; batches sent after that use the fallback too \
     (finished ones are not read again). get_job reports each batch's model and fallback_used, line_models says which \
-    model read each line, and voice.note says they may sound different: tell the user. Making them match means reading \
-    the whole script again (quoted again first). A batch whose fallback first needs a one-time fee stops with \
+    model read each line, and voice.note says they may sound different: tell the user. Making them match means a new paid \
+    narration of the whole script, priced as it starts: only if the user asks. A batch whose fallback first needs a one-time fee stops with \
     fallback_needs_one_time (nothing is charged for it); get_job then asks whether to pay it, with the price and a \
     confirm_token (how to answer is under recovery below). In full access with the standing voice consent on record, \
     SkyCut builds it right away instead (get_job has enroll_job_id and full_access).
     """)
 
     // 出处：sky-studio-jobs.md 第一节、第五节、第十一节（每日硬预算）；ai-control-mcp.md 第四节第 6、39、40 条；声音方案 4.2 第 2–5 步。
+    // Relaying the quoted credits came from shared rule 13 (2026-12-02, MCP-41); RecipePaidGuideChecks pins this section. Fix round
+    // 2: the credits are what is reserved now, since a failed speech-model install re-quotes the script (SkyStudioVoiceoverRun
+    // .withoutTranscription) and generate_missing is priced inside the job (SkyStudioVoiceCloudBatches.prepareMissing).
     static let paidConfirmation = MCPGuideSection(name: "paid_confirmation", about: "quotes, the daily credit limit, the one-time fee for a voice_… voice, skip_one_time and confirm_token", text: """
     Sky Studio narration costs credits. Before a narration's job_id comes back, SkyCut quotes the whole script once \
     (each batch's price is the most it can cost) and reserves that much against the daily credit limit; each batch is \
-    settled at what Sky Studio actually charged and the rest is returned.
+    settled at what Sky Studio actually charged and the rest is returned. Tell the user the credits in the result as what \
+    is reserved now, and the final charge from get_job (credits_charged): if SkyCut must first install this Mac's speech \
+    model and that fails, it quotes the script again without it, so the batches and the charge can change. resume with \
+    generate_missing=true prices the missing batches only after its job_id comes back. There is no quote_only, so a \
+    price-only question is not a call: it cannot be priced without starting it.
     - Over the daily credit limit: nothing starts and the result says daily_budget_exceeded. Tell the user; switch to a \
     local voice only if they ask.
     - Not enough Sky Studio credits: the job fails with recharge_url; tell the user.
@@ -130,7 +146,9 @@ enum MCPGuideVoiceTopics {
     """)
 
     // 出处：sky-studio-jobs.md 第五节「2026-11-01：后续本地失败不否定已成功的生成」；声音方案 8.1（合批）、8.2（几批同时交，声音 PR 4）、
-    // 8.4（恢复只 GET 原单、补的批照原来的 selection）。
+    // 8.4（恢复只 GET 原单、补的批照原来的 selection）。MCP-41 fix round 4 (Codex CXE4): a plain resume pays for a fallback fee still
+    // open in full access with the standing voice consent (SkyStudioVoiceoverRun.process → SkyStudioVoiceFallbackFee.waiting), so it
+    // no longer says "It never pays"; a price-only question about that fee is answered from one_time.
     static let batchesRecovery = MCPGuideSection(name: "batches_recovery",
                                                  about: "batches of whole lines read several at once, recovery_file, resume and generate_missing after a failure",
                                                  text: """
@@ -144,11 +162,13 @@ enum MCPGuideVoiceTopics {
     which batch, and Sky Studio's job ids. When get_job reports failed or cancelled:
     - Never call add_voiceover with the original lines again: that pays twice.
     - add_voiceover resume=<recovery_file> finishes from what exists: it fetches finished batches, splits and aligns them \
-    on this Mac and inserts once. It never pays.
+    on this Mac and inserts once. It sends no new batch; the one thing it can pay for is a fallback fee still open \
+    (below), in full access with the standing voice consent on record.
     - Add generate_missing=true to also pay for batches that were never generated. They are quoted again with the saved \
     voice_plan selection, so the voice and model stay the same.
     - A batch whose outcome is unknown is only looked up on Sky Studio, never sent again.
-    - fallback_needs_one_time: get_job carries the question, one_time (the price) and a confirm_token. Ask the user: \
+    - fallback_needs_one_time: get_job carries the question, one_time (the price) and a confirm_token. If the user only \
+    asks what it costs, tell them one_time's credits and call nothing. Ask the user: \
     resume=<recovery_file> with that confirm_token builds the voice's MiniMax version (a voice_enroll job; then call \
     resume=<recovery_file> generate_missing=true for the missing parts), and resume=<recovery_file> skip_one_time=true \
     retries them with the same model instead. A plain resume recovers what exists and asks again (same confirm_token). \

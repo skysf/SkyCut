@@ -30,6 +30,11 @@ private func happyPathChecks(_ root: URL) async throws {
     require(started.payload["voice"]?["name"] == "gemini:Charon", "no voice named: gemini:Charon reads it")
     require(started.payload["voice_plan"]?["selection"] == geminiCharon, "job_id comes back with the server's voice_plan")
     require(started.payload["credits"] == 7.5 && started.payload["credits_expected"] == 6, "and the quote's most / expected credits")
+    // No quote_only on add_voiceover: the price comes with job_id, so next_step says to relay what is reserved now and the final
+    // charge from get_job (2026-12-02, MCP-41 fix rounds 1 and 2).
+    require(started.payload["next_step"]?.stringValue?.contains("Tell the user what is reserved now, 7.5 Sky Studio credits (credits), "
+            + "and, when it is done, the final charge from get_job (credits_charged).") == true,
+            "next_step tells the AI to relay what is reserved now and the final charge")
     let quotes = VoiceRecoveryHTTP.bodies("/quote")
     require(quotes.count == 1, "the whole script is quoted once, before job_id")
     require(quotes.first?["kind"] == "voice" && quotes.first?["model"] == "auto" && quotes.first?["params"]?["voice"] == "gemini:Charon"

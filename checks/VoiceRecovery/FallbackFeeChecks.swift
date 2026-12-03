@@ -119,6 +119,12 @@ private func repricedChecks(_ root: URL, _ lines: [String]) async throws {
     require(refused["status"] == "failed" && refused["code"] == "price_changed" && refused["credits_now"] == 400 && refused["credits_approved"] == 377.6
             && refused["next_step"]?.stringValue?.contains("resume=") == true && refused["one_time"]?.arrayValue?.first?["credits"] == 400,
             "an enrolment refused for its price ends with the new price and how to be asked again: \(refused)")
+    // A price-only question is answered from one_time, a resume only on the user's go-ahead (in full access with the standing voice
+    // consent it builds at once): MCP-41 fix round 4, Codex CXE4.
+    let open = refused["next_step"]?.stringValue ?? ""
+    require(open.contains("price changed to 400 Sky Studio credits (credits_now)") && open.contains("tell them one_time's credits and call nothing")
+            && open.contains("Only if they want to go ahead") && open.contains("standing voice consent on record, where it builds the version at once")
+            && !open.contains("to be asked again"), "the open fee's next step answers a price question without a call: \(open)")
     require(SkyStudioSpendStore.shared.spentToday() == spent, "nothing stays on the day's spend")
     require(try SkyStudioVoiceRecoveryStore.read(record).fallbackFee?.credits == 400,
             "the question is still open in the recovery record, at the new price")

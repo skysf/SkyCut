@@ -323,6 +323,18 @@
    `SkyStudioVoiceRecovery.updateFee`（现读现改现写）。
 5. **没做成的单把原因带进 `get_job`**：`failure`（服务器的原样）、`code`；改价的另有 `credits_now` / `credits_approved`；下一步由起它的
    地方说（`onFailure`：重新问价、再问用户，旧令牌不能再用）。
+   Since 2026-12-03 (MCP-41 fix round 4, Codex CXE4) every such next step comes from `SkyStudioVoiceRetryWords` and says three things
+   the code does: a price-only question is answered from the result (`credits_now`, or `one_time` for a narration's fee still open)
+   or said to need a start, never by calling again; a new call (or a plain `resume` with a fee still open) happens only when the user
+   asked to go ahead; and that call asks first with the current price in ask mode and in full access without the standing voice
+   consent, while in full access with it it starts at once (`SkyStudioJobGate.voiceOneTime`; a design's 5th identical request in a
+   row still asks). A step kept with an order for after a restart makes no claim about the fee question (it was cleared when Sky
+   Studio accepted the order) and never offers `skip_one_time` (refused with no question waiting). Checked in
+   `checks/MCP/RecipePaidRetryChecks.swift` and by the voice recovery suite (design, first MiniMax version and narration fee, each
+   refused for its price). Fix round 5 (Codex CXE5): a design whose outcome SkyCut lost (the order is kept: `unresolved`) says the
+   order may still be made and charged and not to design it again, since a new design is a new order and a second charge
+   (`designPending`; a MiniMax version needs no such step: the next call follows the kept order, or Sky Studio answers with the open
+   one); a `minimax_voice_exists` receipt names no call, since this step cost nothing and reading is paid.
 6. **每日预算的规矩只有 `SkyStudioSpendStore.decide` 一份**：界面上「超没超」问它，按下去时 `SkyStudioJobGate` 问的也是它。
 7. **授权那句升了版本**（`consent_outdated`，这一次的 `consent: true` 被拒）：忘掉目录（`SkyStudioCatalogCache.forget()`）、读新的那一句，
    用新版本、新文案**再问一次**——AI 那一路另发令牌（令牌绑着版本）、结果带 `consent_statement_updated`；对话框显示新的那一句、

@@ -34,8 +34,8 @@ enum MCPMediaTools {
                 Narrate lines, optional subtitles (recordings: add_clips). One undo step. Voices: gemini:Name (default \
                 gemini:Charon), voice_… (list_voices), eleven:Name, a role or local voice. Cloud: Paid (Sky Studio credits). \
                 Returns job_id; wait with get_job; relay voice.note. May return needs_confirmation. The daily credit limit \
-                always applies. On failure: resume=recovery_file, never resend lines. Read skycut_guide topic=add_voiceover \
-                before the first call.
+                always applies. A failed narration: resume=recovery_file, never resend lines. Read skycut_guide \
+                topic=add_voiceover first.
                 """,
                 input: MCPSchema.object([
                     "lines": MCPSchema.array(of: MCPSchema.object([

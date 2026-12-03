@@ -80,5 +80,36 @@ func runOfficialFilmRunChecks(_ root: URL) async throws {
         require(SkyStudioHeldDownloads.retry(job.id), "its own key path downloads it again")
         let done = await finishedJob(job)
         require(done["status"] == "done" && !SkyStudioHeldDownloads.isHeld(job.id), "then the film is saved: \(done)")
+
+        // Stopped before anything left this Mac (MCP-41 fix round 4, Codex CXE4): its quote is claimed by its key and a film call without
+        // a key is refused, so the way on is a new quote, seam review and key, never "without idempotency_key"; the reservation goes back.
+        let unsentKey = "film-\(UUID().uuidString.prefix(8))"
+        var unsentRequest = request
+        unsentRequest.idempotencyKey = unsentKey
+        let unsentReceipt = SkyStudioOfficialReceipt(
+            accountID: scope.accountID, projectPath: scope.projectPath, idempotencyKey: unsentKey,
+            argumentsDigest: String(repeating: "e", count: 64), renderDigest: String(repeating: "f", count: 64), kind: "image",
+            modelID: "seedream5-flash", modelTitle: "Seedream 5.0 Flash", params: [:], folder: folder, stem: "film-unsent", reservedCredits: 8,
+            reservedDay: Date())
+        let unsentOperation = SkyStudioOfficialOperation(request: unsentRequest, key: key, scope: scope,
+            recovery: try await SkyStudioOfficialRecovery.create(unsentReceipt), expiresAt: Date().addingTimeInterval(3600), sources: sources,
+            authority: authority, catalog: catalog)
+        let spent = SkyStudioSpendStore.shared.spentToday(), now = Date()
+        let booked = SkyStudioSpendStore.shared.record(8, now: now)
+        let unsent = SkyStudioGenerationRun(
+            generation: SkyStudioGeneration(kind: .image, prompt: prompt, params: [:], notes: [], operation: "generate"), model: model,
+            quote: quote, references: references, folder: folder, stem: "film-unsent", project: project,
+            reservation: SkyStudioJobGate.Reservation(credits: 8, day: now, dayKey: booked), idempotencyKey: unsentKey, official: unsentOperation)
+        let sentBefore = GenerationHTTP.count("POST", "/generation-check/api/skycut/v1/jobs")
+        let stoppedJob = unsent.start()
+        unsent.cancel()
+        let stopped = await finishedJob(stoppedJob)
+        let way = stopped["next_step"]?.stringValue ?? ""
+        require(stopped["status"] == "cancelled" && GenerationHTTP.count("POST", "/generation-check/api/skycut/v1/jobs") == sentBefore
+                && abs(SkyStudioSpendStore.shared.spentToday() - spent) < 0.001,
+                "an official film stopped before it was sent posts nothing and its reservation goes back: \(stopped)")
+        require(way.contains("so there is no original job to query") && way.contains("get a new official quote (generate_media with film and quote_only=true")
+                && way.contains("then submit with the new quote_token, seam_review and a new idempotency_key") && !way.contains("without idempotency_key"),
+                "its next step is a new quote, seam review and key, never a film call without a key: \(way)")
     }
 }

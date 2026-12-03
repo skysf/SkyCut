@@ -73,10 +73,10 @@ enum SkyStudioVoiceOneTimeStep {
                     + "confirm_token: nothing was narrated yet, and Sky Studio now reads it with that version.",
                 api: api
             )
-            enrolment.onFailure = { _, credits in
-                ["next_step": .string((credits.map { "Sky Studio's price changed to \(SkyStudioCredits.text($0)) credits and nothing was charged. " } ?? "")
-                    + "The MiniMax version was not built and nothing was narrated. Call add_voiceover again with the same lines and voice: "
-                    + "it quotes the current price and asks the user again (or pass skip_one_time=true). Never reuse the old confirm_token.")]
+            // skip_one_time only where there is a no-fee model to skip to; a price-only question is answered from the result.
+            enrolment.onFailure = { code, credits in
+                ["next_step": .string(SkyStudioVoiceRetryWords.enrol(newPrice: credits, noFeeModel: noFee,
+                                                                     exists: code == SkyStudioVoiceCodes.minimaxVoiceExists))]
             }
             let job = enrolment.start()
             await standing.recordAfterApproval(ask, key: key, api: api)

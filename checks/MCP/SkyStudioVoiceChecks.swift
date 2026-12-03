@@ -120,9 +120,10 @@ func runSpeechParserChecks() {
 private func voiceoverGuideChecks() {
     let definition = MCPToolName.addVoiceover.definition
     let card = definition.description
+    // "A failed narration", not every failure: a first voice build that fails has no recovery file (MCP-41 fix round 5, CXE5).
     for phrase in ["recordings: add_clips", "default gemini:Charon", "voice_… (list_voices)", "Returns job_id; wait with get_job", "relay voice.note",
-                   "The daily credit limit always applies", "resume=recovery_file, never resend lines",
-                   "Read skycut_guide topic=add_voiceover before the first call."] {
+                   "The daily credit limit always applies", "A failed narration: resume=recovery_file, never resend lines",
+                   "Read skycut_guide topic=add_voiceover first."] {
         check(card.contains(phrase), "the add_voiceover card says \"\(phrase)\"")
     }
     check(!card.contains("Rachel") && !card.contains("clone_from"), "the card no longer offers old Eleven names or clone_from")

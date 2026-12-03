@@ -185,6 +185,9 @@ private func designsAcrossRestartChecks(_ root: URL) async throws {
     require(failed?["status"] == "failed" && failed?["failure"]?["billing"] != nil
             && failed?["next_step"]?.stringValue?.contains("manage_voices action=design") == true,
             "the refunded design fails with its billing and what to do next: \(failed ?? .null)")
+    let redo = failed?["next_step"]?.stringValue ?? ""
+    require(redo.contains("say it cannot be priced without starting it") && redo.contains("only if they want to go ahead")
+            && redo.contains("standing voice consent"), "after a restart its next step needs the user's go-ahead (MCP-41 fix round 4): \(redo)")
     require(VoiceLibraryHTTP.calls("GET", containing: "/jobs/") > gets && VoiceLibraryHTTP.orderPosts("voice_design").count == 2,
             "the orders were followed with GET only, never sent again")
     require(abs(spend.spentToday() - spent - 751.4) < 0.001, "the day's spend is the charge once, the refunded one returned: \(spend.spentToday() - spent)")

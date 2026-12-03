@@ -21,6 +21,11 @@ import SrtFlowMCPKit
 // 7. needs_confirmation 不等于某一个原因（读点名文件夹以外的参考文件也回它，连 quote_only 都先问）：不写成「needs_confirmation means …」，
 //    共用规矩留着总的那句（照结果的 question 问、同意才带 confirm_token）；「SkyCut 会问」不说满 —— 全部权限、用户点名过这个规格、
 //    这个工程批准过的都不问（审查 D6R-07）。
+// Since 2026-12-02 (MCP-41) shared rules 11 and 13 keep only the editing judgment, which voices spend credits, the pointer to
+// skycut_guide topic=paid and the two results to act on (needs_confirmation, daily_budget_exceeded). The steps they spelled
+// out (quote first, drafts, the repeat question, the hard limit; the whole-script quote, the voice-building step, the scoped
+// local fallback) live in the guide's paid topic and add_voiceover's topic, and RecipePaidGuideChecks pins each one there:
+// items 2 and 6 above moved with them, so nothing about money is stated nowhere. The budget scans run on those guide texts too.
 // 不管什么：卡的格式、名字存不存在、各节在不在（RecipeChecks）；字号（RecipeSizeChecks）；合同本身（SkyStudioJobGate、说明书的 paid 主题
 // 各有各的检查）。长期约束见 docs/architecture/ai-control-mcp.md 第四节第 32 条。
 
@@ -42,6 +47,7 @@ func runRecipeContractChecks() {
     let texts = cards.map { ($0.id, $0.body) } + [("shared rules", shared)]
     conditionalChecks(cards: cards, shared: shared)
     paidFlowChecks(shared: shared, texts: texts)
+    runRecipePaidGuideChecks()
     paidToolChecks(texts: texts, shared: shared)
     voiceoverChecks(shared: shared)
     confirmationWordingChecks(shared: shared, texts: texts)
@@ -69,15 +75,27 @@ private func conditionalChecks(cards: [AIRecipe], shared: String) {
 }
 
 /// 花积分怎么问：报价、要点头、每日硬上限三样都讲到，而且每日预算和确认那一套不写在同一句里。
+/// Since 2026-12-02 the shared rules point at the paid topic from the rule that says generate_media spends credits, and at
+/// add_voiceover's paid_confirmation from rule 13, and name the two results to act on; the steps are pinned where they live
+/// (RecipePaidGuideChecks). The scans also run on those guide texts and catch splitting or shrinking a request (fix round 1).
 private func paidFlowChecks(shared: String, texts: [(String, String)]) {
-    for name in ["quote_only", "needs_confirmation", "confirm_token", "daily_budget_exceeded"] {
-        check(shared.contains(name), "the shared rules mention \(name) (the price, the approval beyond the low-cost draft, the daily hard limit)")
+    check(recipeBlocks(shared).contains { recipeNames("generate_media", in: $0) && $0.contains("credits")
+        && $0.contains("Before the first paid call, read skycut_guide topic=paid") },
+          "the shared rule on generate_media's credits sends the AI to skycut_guide topic=paid before the first paid call")
+    check(recipeBlocks(shared).contains { recipeNames("add_voiceover", in: $0) && $0.contains("credits")
+        && $0.contains("skycut_guide topic=add_voiceover section=paid_confirmation") },
+          "the shared rule on add_voiceover's credits sends the AI to skycut_guide topic=add_voiceover section=paid_confirmation")
+    for name in ["needs_confirmation", "confirm_token", "daily_budget_exceeded"] {
+        check(shared.contains(name), "the shared rules mention \(name) (the approval and the daily hard limit the results report)")
     }
-    for (name, text) in texts {
+    for (name, text) in texts + recipePaidGuideTexts() {
         let mixed = recipeBudgetConfirmationSentences(text)
         check(mixed.isEmpty, "\(name): no sentence ties the daily budget to needs_confirmation / confirm_token (over the daily hard "
               + "limit the result is daily_budget_exceeded and nothing starts; the confirmation is only for an in-budget request beyond "
               + "the low-cost draft, SkyStudioJobGate.decide since 2026-11-01). Sentences: \(mixed)")
+        let around = recipeBudgetWorkaroundSentences(text)
+        check(around.isEmpty, "\(name): no sentence teaches splitting or shrinking a request to get under the daily limit "
+              + "(SkyCutDailyLimit: never split or shrink the request to fit it). Sentences: \(around)")
     }
 }
 
@@ -103,8 +121,11 @@ private func voiceoverChecks(shared: String) {
           + "request Sky Studio refuses returns that error and keeps the voice (SkyStudioVoiceoverStart.refusal), and to go by voice.note")
     let guide = MCPGuideTopics.topic(for: .addVoiceover).sections.map(\.text).joined(separator: "\n")
     guard guide.contains("voice_enroll") else { return }  // 哪天不再先建声音的版本，这条自己让开（说明书必含它，SkyStudioVoiceChecks）
-    check(recipeVoiceoverCoversEnrolment(shared), "the shared rule on add_voiceover's credits says a voice_enroll or already_building "
-          + "result is the voice-building step: follow next_step, its credits pay for building the voice, not for the narration")
+    // The step itself is pinned in add_voiceover's topic since 2026-12-02 (paidGuideChecks); a shared rule only has to cover it
+    // when it tells what the narration's job or reservation costs.
+    check(recipeVoiceoverEnrolmentScoped(shared), "the shared rule on add_voiceover's credits that speaks of the narration's "
+          + "job_id or reservation also says a voice_enroll or already_building result is the voice-building step: follow "
+          + "next_step, its credits pay for building the voice, not for the narration")
 }
 
 /// needs_confirmation 怎么讲（审查 D6R-07）：不等于某一个原因、留着总的那句、「SkyCut 会问」不说满。
@@ -168,6 +189,16 @@ func recipeVoiceoverCoversEnrolment(_ shared: String) -> Bool {
         .contains { $0.contains("voice_enroll") && $0.contains("already_building") && $0.contains("next_step") }
 }
 
+/// A shared rule on add_voiceover's credits that tells what the narration's quote, job or reservation costs (quoting, job_id,
+/// reserving, the credits in the result) also covers the voice-building step (2026-12-02, MCP-41): one that only says which
+/// voices spend credits has nothing to scope, and the step itself is pinned in add_voiceover's paid_confirmation section.
+func recipeVoiceoverEnrolmentScoped(_ shared: String) -> Bool {
+    recipeBlocks(shared)
+        .filter { recipeNames("add_voiceover", in: $0) && $0.localizedCaseInsensitiveContains("credits")
+            && $0.range(of: #"(?i)\bjob_id\b|\breserv|\bquot|\bin the result\b"#, options: .regularExpression) != nil }
+        .allSatisfy { $0.contains("voice_enroll") && $0.contains("already_building") && $0.contains("next_step") }
+}
+
 /// 讲 add_voiceover 花积分的那一条（段，子项带着父项的话）说到本机的声音（local voice）时，同一段里也说到服务器明确拒绝的那一支
 /// （refuses：原话报错、一分不花、不换声音）和 voice.note（换没换以它为准）。一段都没说到本机的声音就不用讲。
 func recipeVoiceoverFallbackScoped(_ shared: String) -> Bool {
@@ -193,6 +224,12 @@ private func contractSelfChecks() {
           "the enrolment step written in another rule than add_voiceover's credits is caught")
     check(recipeVoiceoverCoversEnrolment("13. add_voiceover spends credits:\n    - a job of kind voice_enroll (already_building: nothing new is "
           + "charged) pays for building the voice: follow next_step."), "a sub-item of the add_voiceover rule covers the enrolment step")
+    check(!recipeVoiceoverEnrolmentScoped(oldRule), "a shared voiceover rule that tells the narration's job_id and reservation without "
+          + "the voice-building step is caught")
+    check(!recipeVoiceoverEnrolmentScoped("13. add_voiceover quotes the whole script first and spends credits: tell the user the "
+          + "credits in the result."), "a shared voiceover rule that calls the quoted credits the narration's price is caught")
+    check(recipeVoiceoverEnrolmentScoped("13. Voiceover can spend credits too: add_voiceover reads Sky Studio voices, which spends "
+          + "credits: rule 11's steps apply."), "a shared voiceover rule that only says which voices spend credits has nothing to scope")
     let oldFallback = "13. Voiceover can spend credits too: add_voiceover reads presets with Sky Studio. When Sky Studio cannot be used, a "
         + "preset or role is read by a local voice before anything is paid (voice.note says why).\n    - Sky Studio voices ignore speed."
     check(!recipeVoiceoverFallbackScoped(oldFallback), "the voiceover rule that switches to a local voice whenever Sky Studio cannot read is caught")

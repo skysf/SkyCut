@@ -48,11 +48,8 @@ enum SkyStudioVoiceDesignOrder {
                 + "with add_voiceover.",
             api: api
         )
-        job.onFailure = { _, credits in
-            ["next_step": .string((credits.map { "Sky Studio's price changed to \(SkyStudioCredits.text($0)) credits and nothing was charged. " } ?? "")
-                + "No voice was designed. To try again, call manage_voices action=design again: it quotes the current price and asks "
-                + "the user again. Never reuse the old confirm_token.")]
-        }
+        // A price-only question is answered from credits_now; a new design only on the user's go-ahead (SkyStudioVoiceRetryWords).
+        job.onFailure = { _, credits in ["next_step": .string(SkyStudioVoiceRetryWords.design(newPrice: credits))] }
         return job.start()
     }
 }

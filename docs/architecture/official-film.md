@@ -56,6 +56,9 @@ pin 只用来传输，不解密、不当作可编辑的配方；服务端保留�
 4. 阅读当前和邻镜的状态、render、cut、声音后，使用同一请求、`quote_token`、当前两侧指纹和稳定的
    `idempotency_key` 提交。不能代替调用方自动填审查，不能自动刷新过期报价再花钱。
    草稿越档批准绑定这一份完整官方请求，不复用普通模型规格的宽泛项目批准；每日硬预算照旧生效。
+   The quote result's `next_step` and the submit-without-token error name every key a submission needs (`quote_only=false`,
+   `quote_token`, `seam_review`, a stable `idempotency_key`) and submit only a shot the user asked to be made; a price-only question
+   stops at the quote; `quote_token`'s tool-list description says the same (MCP-41 fix rounds 3 and 4).
 
 新提交的幂等缓存只记已经返回真实本机 `job_id` 的 `started`。`needs_confirmation` 和每日预算 `blocked`
 都还没有提交、没有预留，返回后释放本次 pending 占位；用户确认或提高预算后，同一 key 必须重新核对当前

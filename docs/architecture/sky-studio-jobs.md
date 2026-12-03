@@ -154,6 +154,11 @@ upload by itself. The uplink to that storage can be slow and unstable with or wi
    - generate_media: the task row shows the localized line for all four kinds, and get_job carries the fields. **Any generate_media that
      ended before its request left this Mac** (an upload, the key, a frame, a check) gets a next step that says nothing was submitted,
      instead of "query this original job"; the upload fields then go in last;
+     an official film's way on (that step, a balance refusal, a refund-proven failure) is a new quote, seam review and
+     idempotency_key (`SkyStudioGenerationRun.newRequest(film:)`), and after a too-large-together refusal the changed request is
+     prepared and saved in the production plan before the quote (a quote must match the saved render); never a call without a key,
+     which is refused, nor the old quote, which this job's key claimed. A refused character, price change or not_found keeps its own
+     step, with no new request: the order may already be accepted and charged (MCP-41 fix rounds 4 and 5);
    - upscale_clip and the upscale panel;
    - change_voice and its panel / notice;
    - the voice library and manage_voices;
