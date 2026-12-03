@@ -46,8 +46,10 @@ enum MCPGuidePaidTopics {
     static let manageCharacters = MCPGuideWrittenTopics.Written(
         previousCard: MCPGuidePreviousCards.manageCharacters,
         sections: [
+            // The overview read on its own points at the fee section (MCP-41 fix round 4, CXE4 note 2; the whole answer is 5,987 of 6,000).
             MCPGuideWrittenTopics.overview(MCPGuidePreviousCards.manageCharacters, """
-            manage_characters writes the user's Sky Studio character library; list_characters and get_character read it.
+            manage_characters writes the user's Sky Studio character library; list_characters and get_character read it. Prices and \
+            approval: section=spending.
             """),
             MCPGuideSection(name: "actions", about: "create, import, update, replace_view, headshot and delete", text: """
             Actions. action=create makes a character from text (source_type=text with prompt and no media) or a photo \

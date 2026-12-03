@@ -163,7 +163,23 @@
     section 4, item 32). The check vocabulary now counts the guide's own topic and section names as real names
     (`catalogKnownNames`), since `section=paid_confirmation` is a value the AI passes. No limit was raised: paid's whole answer
     is about 4,000 of 6,000, add_voiceover's first answer and sections stay well under 6,000, and the guide's largest first
-    answer is still manage_characters (5,829).
+    answer is still manage_characters (5,829; 5,948 after fix round 3). Fix round 4 (2026-12-03, Codex CXE4) swept the class the
+    reviews kept finding one branch further, texts an AI reads on its own and follows into a paid call nobody asked for or into a
+    call SkyCut refuses: the official quote result and the submit-without-token error name every key a film submission needs
+    (`quote_only=false`, `quote_token`, `seam_review`, a stable `idempotency_key`; without one it is refused before anything
+    else), and every way on after a film job did not go through asks for a new quote, seam review and key, never a call without
+    a key (`SkyStudioGenerationRun.newRequest(film:)`); `quote_token` is only for a shot the user asked to be made; `resolution`
+    and `quality` say only ask_for_approval mode asks first, and so do the generate_media and upscale_clip cards for
+    `needs_confirmation` (full access took "Upgrades need approval" as a safety net and would have started the job); a voice
+    design or MiniMax version that did not happen answers a price-only question from `credits_now` / `one_time`, calls again
+    only on the user's go-ahead and says that full access with the standing voice consent starts at once
+    (`SkyStudioVoiceRetryWords`, [voice library](voice-library.md) section 10, item 5); add_voiceover's `batches_recovery` says
+    the one thing a plain resume can pay for, list_voices and the mixed-models note no longer promise a quote before a narration,
+    and manage_characters' overview points at `section=spending`. `RecipePaidRetryChecks` checks these as classes over the tool
+    list, the guide, film_contract and the App's sources read without comments (`SwiftSourceText`; the quote-result count
+    too), and the voice recovery suite runs each voice case and an official film stopped before sending. No limit was raised:
+    manage_characters' first answer is 5,987 of 6,000 (the next addition there answers it in parts), the catalog 97,747 of
+    100,000, the generate_media card 449 of 450 ([case](../bugfixes/2026-12-03-paid-texts-lead-ai-into-unasked-or-refused-calls.md)).
 
 ## 四、守卫
 

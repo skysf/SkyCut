@@ -102,7 +102,7 @@ final class SkyStudioVoiceLibraryJob {
         serverID = jobID
         accepted = true
         resumed = jobID
-        onFailure = { _, _ in ["next_step": .string(record.failureStep ?? Self.retryStep(kind))] }
+        onFailure = { _, credits in ["next_step": .string(Self.retryStep(kind, stored: record.failureStep, newPrice: credits))] }
     }
 
     func start() -> AIJobs.Job {
@@ -240,18 +240,13 @@ final class SkyStudioVoiceLibraryJob {
     }
 
     /// How to try again once the user has added Sky Studio credits (the balance refusal's next step).
-    private static func retryCall(_ kind: AIJobs.Kind) -> String {
-        kind == .voiceDesign
-            ? "call manage_voices action=design again (it quotes the current price and asks the user again)"
-            : "call add_voiceover again with the same lines and voice, or resume the narration's recovery file (it quotes again)"
-    }
+    private static func retryCall(_ kind: AIJobs.Kind) -> String { SkyStudioVoiceRetryWords.afterTopUp(design: kind == .voiceDesign) }
 
-    /// 重启之后接着跟的那一单没做成：起它的那次调用早没了，按种类说下一步。
-    private static func retryStep(_ kind: AIJobs.Kind) -> String {
-        kind == .voiceDesign
-            ? "No voice was designed. To try again, call manage_voices action=design again: it quotes the current price and asks the user again."
-            : "The MiniMax version was not built. Call add_voiceover again with the same lines and voice (or resume the narration's recovery "
-                + "file): it quotes the current price and asks the user again."
+    /// An order followed after a restart that did not happen (the call that started it is gone): the step kept with it, after any
+    /// new price, or the kind's own (SkyStudioVoiceRetryWords).
+    private static func retryStep(_ kind: AIJobs.Kind, stored: String?, newPrice: Double?) -> String {
+        if let stored { return SkyStudioVoiceRetryWords.changed(newPrice) + stored }
+        return kind == .voiceDesign ? SkyStudioVoiceRetryWords.design(newPrice: newPrice) : SkyStudioVoiceRetryWords.enrolAfterRestart(newPrice: newPrice)
     }
 
     private func observe(_ update: SkyStudioJobRun.Update) {

@@ -795,7 +795,11 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
      failed speech-model install re-quotes the script, so its batches and charge can change; `get_job` `credits_charged` is the
      final charge) while `resume` with `generate_missing` is priced only after its job_id, and keeps the draft rule;
      `RecipePaidGuideChecks` pins all of it against the schemas and the quote results' source (fix rounds 1 and 2 after Codex's
-     reviews). The shared rules went from 25,724 to 27,072 bytes; largest answer after
+     reviews); fix rounds 3 and 4 closed the class of texts an AI follows on its own into a paid call nobody asked for or a call
+     SkyCut refuses (every quote result and money section stops after a price-only question; the official film's quote, errors
+     and retries name a stable `idempotency_key` and never offer a call without one; paid parameters and cards say which mode
+     asks; voice steps that did not happen answer a price question from the result and call again only on the user's go-ahead):
+     `RecipePaidRetryChecks`, [MCP guide](mcp-guide.md) item 20. The shared rules went from 25,724 to 27,072 bytes; largest answer after
      it: product-promo, 33,712 characters (about 9.4 thousand tokens; 32,366 before). `RecipeChecks` pins each pointer in its
      section (`toolRouteChecks`, the new rules' too, names matched whole) and every built-in answer, card plus rules as the App
      encodes it, at ≤ 36,000 characters (`answerSizeChecks`, `recipeAnswerLimit`): new rules make room first, the line is not

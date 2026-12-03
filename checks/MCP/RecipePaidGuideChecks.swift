@@ -46,25 +46,25 @@ func runRecipePaidGuideChecks() {
     priceOnlyGuideChecks()
     voiceoverGuideChecks()
     approvalWordingChecks()
+    runRecipePaidRetryChecks()
 }
 
 /// Every quote_only result says what the paid topic says (fix rounds 2 and 3, Codex CXE2 / CXE3): submit only when the user asked
 /// for it to be made; a price-only question stops after the price. The class, not a list: each App source with a "quoted" result
 /// carries the sentence at least as often, and the files with one are exactly the three known (a new one gets the sentence and is
-/// named here). The tools are App code this binary does not compile, so the text is read from the source;
-/// scripts/check-voice-recovery.sh runs generate_media's quote for real (PaidToolEntryChecks). The film contract's submit step too.
+/// named here). The tools are App code this binary does not compile, so the text is read from the source, without its comments (fix
+/// round 4, CXE4 note 1: a sentence moved into a comment counted); scripts/check-voice-recovery.sh runs generate_media's quote for real
+/// (PaidToolEntryChecks). The film contract's submit step too.
 private func quoteResultChecks() {
     let sentence = "Submit (quote_only=false) only if the user asked for it to be made; if they only asked what it costs, stop after telling the price."
     var files: [String] = []
-    let walker = FileManager.default.enumerator(at: URL(fileURLWithPath: "Sources/SrtFlow", isDirectory: true), includingPropertiesForKeys: nil)
-    while let url = walker?.nextObject() as? URL {
-        guard url.pathExtension == "swift", let source = try? String(contentsOf: url, encoding: .utf8) else { continue }
-        let quoted = source.components(separatedBy: "\"status\": \"quoted\"").count - 1
+    for file in SwiftSourceText.app {
+        let quoted = file.code.components(separatedBy: "\"status\": \"quoted\"").count - 1
         guard quoted > 0 else { continue }
-        files.append(url.lastPathComponent)
-        let stops = source.components(separatedBy: sentence).count - 1
-        check(stops >= quoted, "\(url.lastPathComponent): each of its \(quoted) quote_only result(s) says to submit only when the user asked "
-              + "for it to be made and to stop after the price otherwise (found \(stops))")
+        files.append(file.name)
+        let stops = file.texts.filter { $0.contains(sentence) }.count
+        check(stops >= quoted, "\(file.name): each of its \(quoted) quote_only result(s) says to submit only when the user asked "
+              + "for it to be made and to stop after the price otherwise (found \(stops) outside comments)")
     }
     checkEqual(files.sorted(), ["SkyStudioCharacterManageTool.swift", "SkyStudioGenerateTool.swift", "SkyStudioOfficialGenerateTool.swift"],
                "the App's quote_only results are the three known ones")

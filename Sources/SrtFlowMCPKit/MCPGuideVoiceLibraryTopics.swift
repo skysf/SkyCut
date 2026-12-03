@@ -37,10 +37,11 @@ enum MCPGuideVoiceLibraryTopics {
             language, both the Chinese and the English lists come back. Pick by the description in the script's language; any \
             preset can still read any language, with a warning in voice.note when it is not listed for it.
             """),
+            // MCP-41 fix round 4 (Codex CXE4): no hint of a free quote before a narration; the price is in add_voiceover's fee section.
             MCPGuideSection(name: "pitfalls", about: "invented ids, an unavailable voice library, prices", text: """
             Pitfalls. Never invent a voice_… id: use one from mine. When Sky Studio's voice library is unavailable, mine says so \
             (voice_library_unavailable) and presets still come back: narrate with a preset or try the library later. The list \
-            has no prices; add_voiceover quotes before it spends anything.
+            has no prices, and add_voiceover has no quote_only: it prices a narration as it starts (its paid_confirmation section).
             """)
         ],
         examples: [

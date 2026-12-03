@@ -87,8 +87,8 @@ enum MCPGuideVoiceTopics {
     The whole script reads with one selection: every batch is sent with the same voice_plan selection. If one batch's \
     model fails, Sky Studio may finish that batch with its fallback; batches sent after that use the fallback too \
     (finished ones are not read again). get_job reports each batch's model and fallback_used, line_models says which \
-    model read each line, and voice.note says they may sound different: tell the user. Making them match means reading \
-    the whole script again (quoted again first). A batch whose fallback first needs a one-time fee stops with \
+    model read each line, and voice.note says they may sound different: tell the user. Making them match means a new paid \
+    narration of the whole script, priced as it starts: only if the user asks. A batch whose fallback first needs a one-time fee stops with \
     fallback_needs_one_time (nothing is charged for it); get_job then asks whether to pay it, with the price and a \
     confirm_token (how to answer is under recovery below). In full access with the standing voice consent on record, \
     SkyCut builds it right away instead (get_job has enroll_job_id and full_access).
@@ -146,7 +146,9 @@ enum MCPGuideVoiceTopics {
     """)
 
     // 出处：sky-studio-jobs.md 第五节「2026-11-01：后续本地失败不否定已成功的生成」；声音方案 8.1（合批）、8.2（几批同时交，声音 PR 4）、
-    // 8.4（恢复只 GET 原单、补的批照原来的 selection）。
+    // 8.4（恢复只 GET 原单、补的批照原来的 selection）。MCP-41 fix round 4 (Codex CXE4): a plain resume pays for a fallback fee still
+    // open in full access with the standing voice consent (SkyStudioVoiceoverRun.process → SkyStudioVoiceFallbackFee.waiting), so it
+    // no longer says "It never pays"; a price-only question about that fee is answered from one_time.
     static let batchesRecovery = MCPGuideSection(name: "batches_recovery",
                                                  about: "batches of whole lines read several at once, recovery_file, resume and generate_missing after a failure",
                                                  text: """
@@ -160,11 +162,13 @@ enum MCPGuideVoiceTopics {
     which batch, and Sky Studio's job ids. When get_job reports failed or cancelled:
     - Never call add_voiceover with the original lines again: that pays twice.
     - add_voiceover resume=<recovery_file> finishes from what exists: it fetches finished batches, splits and aligns them \
-    on this Mac and inserts once. It never pays.
+    on this Mac and inserts once. It sends no new batch; the one thing it can pay for is a fallback fee still open \
+    (below), in full access with the standing voice consent on record.
     - Add generate_missing=true to also pay for batches that were never generated. They are quoted again with the saved \
     voice_plan selection, so the voice and model stay the same.
     - A batch whose outcome is unknown is only looked up on Sky Studio, never sent again.
-    - fallback_needs_one_time: get_job carries the question, one_time (the price) and a confirm_token. Ask the user: \
+    - fallback_needs_one_time: get_job carries the question, one_time (the price) and a confirm_token. If the user only \
+    asks what it costs, tell them one_time's credits and call nothing. Ask the user: \
     resume=<recovery_file> with that confirm_token builds the voice's MiniMax version (a voice_enroll job; then call \
     resume=<recovery_file> generate_missing=true for the missing parts), and resume=<recovery_file> skip_one_time=true \
     retries them with the same model instead. A plain resume recovers what exists and asks again (same confirm_token). \

@@ -55,12 +55,15 @@ struct SkyStudioReferenceFitFailure: Error, Equatable, Sendable, LocalizedError 
     static let preparedNextStep = "Nothing was uploaded, reserved or charged. Tell the user what stopped it (message) and what to change: "
         + "fewer or smaller images, or images the models take. Then prepare again (prepare_references=true) with a new idempotency_key."
 
-    /// get_job's next step when Sky Studio's /jobs refused the reference images as too large together, before creating a job.
-    static func togetherNextStep(limit: Double?) -> String {
+    /// get_job's next step when Sky Studio's /jobs refused the reference images as too large together, before creating a job. An
+    /// official film's changed request is prepared, quoted and reviewed again: its old quote and key belong to the refused job
+    /// (MCP-41 fix round 4).
+    static func togetherNextStep(limit: Double?, film: Bool = false) -> String {
         "Sky Studio refused the reference images before creating a job: together they pass the model's limit of "
             + (limit.map { "\(SkyStudioReferenceFit.text($0)) bytes" } ?? "bytes") + " for all of them, a character's views included. "
             + "Nothing was submitted or charged, so there is no original job to query. Tell the user and change the request: fewer or "
-            + "smaller images, fewer character views (character_roles), or a model without that total; then call generate_media again "
-            + "with a new idempotency_key."
+            + "smaller images, fewer character views (character_roles), or a model without that total; then "
+            + (film ? "prepare it again (prepare_references=true), quote it with film and quote_only=true, review its seams and submit "
+                + "with the new quote_token, seam_review and a new idempotency_key." : "call generate_media again with a new idempotency_key.")
     }
 }

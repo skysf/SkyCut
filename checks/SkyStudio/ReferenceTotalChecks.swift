@@ -198,6 +198,11 @@ private func runReferenceTotalWordChecks() {
     check(next.contains("7,340,032 bytes for all of them") && next.contains("a character's views included") && next.contains("Nothing was submitted or charged")
           && next.contains("character_roles") && next.contains("new idempotency_key") && !next.contains("Query this original job"),
           "its next step says nothing was submitted or charged and what to change: \(next)")
+    // An official film's way on is its own (MCP-41 fix round 4): its quote and key belong to the refused job, so it is prepared,
+    // quoted and reviewed again and submitted with a new key; the ordinary "call generate_media again" would be refused.
+    let film = SkyStudioReferenceFitFailure.togetherNextStep(limit: refused.limit, film: true)
+    check(film.contains("prepare_references=true") && film.contains("quote_only=true") && film.contains("new quote_token, seam_review and a new idempotency_key")
+          && !film.contains("call generate_media again"), "an official film's next step prepares, quotes and reviews again: \(film)")
     // The guide tells the AI the same: an over-total refusal reports the combined limit, and a character's views count on the server.
     let inputs = MCPGuide.answer(topic: "generate_media", section: "inputs").encodedString()
     check(inputs.contains("refused with the combined limit") && inputs.contains("A character's views also count toward")

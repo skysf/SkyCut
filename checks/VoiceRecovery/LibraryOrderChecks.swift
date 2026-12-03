@@ -132,6 +132,12 @@ private func designSettlementChecks(_ root: URL) async throws {
             && repriced["credits_approved"] == 22.5 && repriced["failure"]?["code"] == "price_changed"
             && repriced["next_step"]?.stringValue?.contains("manage_voices") == true,
             "a changed price ends the job with the new price and what to do next: \(repriced)")
+    // A price-only question is answered from credits_now; a new design only on the user's go-ahead, and the step says what that call
+    // does in full access with the standing voice consent (MCP-41 fix round 4, Codex CXE4).
+    let redo = repriced["next_step"]?.stringValue ?? ""
+    require(redo.contains("price changed to 30 Sky Studio credits (credits_now)") && redo.contains("tell them credits_now and call nothing")
+            && redo.contains("only if they want to go ahead") && redo.contains("standing voice consent on record, where it designs the voice at once")
+            && !redo.contains("asks the user again"), "the changed price's next step answers a price question without a call: \(redo)")
     require(abs(spend.spentToday() - spent) < 0.001, "and nothing stays on the day's spend")
     let again = try await fixture.manage(.object(confirmed))
     require(again.payload["status"] == "needs_confirmation" && again.payload["confirm_token_refused"] != nil

@@ -60,8 +60,8 @@ grep -qF 'status.issue = SkyStudioReferenceFitWords.shown(failure)' "${PREPARATI
   && grep -qF 'detail["next_step"] = .string(SkyStudioReferenceFitFailure.preparedNextStep)' "${PREPARATION_FILE}" \
   || fail "${PREPARATION_FILE}: an image that cannot be fitted keeps the row in the user's words and gives get_job what to change"
 grep -qF 'if together, let limit = lastFailure?.limit { self.status.issue = SkyStudioReferenceFitWords.together(limit: limit) }' "${RUN_FILE}" \
-  && grep -qF 'if together { payload["next_step"] = .string(SkyStudioReferenceFitFailure.togetherNextStep(limit: lastFailure?.limit)) }' "${RUN_FILE}" \
-  || fail "${RUN_FILE}: a /jobs too_large_together refusal shows the user's words and says nothing was submitted or charged and what to change"
+  && grep -qF 'if together { payload["next_step"] = .string(SkyStudioReferenceFitFailure.togetherNextStep(limit: lastFailure?.limit, film: official != nil)) }' "${RUN_FILE}" \
+  || fail "${RUN_FILE}: a /jobs too_large_together refusal shows the user's words and says nothing was submitted or charged and what to change (an official film's own way)"
 for file in "${GENERATE_FILE}" "${OFFICIAL_TOOL_FILE}"; do
   grep -qF 'references.fit = SkyStudioReferenceFit.strictest(SkyStudioModelPolicy.chain(catalog: catalog, kind: kind.rawValue, requested: requested,' "${file}" \
     || fail "${file}: the reference plan's target must be the strictest limits of the chosen model and its fallbacks"

@@ -191,6 +191,23 @@ private func narrationChecks(_ root: URL) async throws {
             && enroll?["params"]?["voice"] == .string(VoiceLibraryHTTP.voiceID) && enroll?["params"]?["language"] == "en" && enroll?["max_credits"] == 377.6,
             "voice_enroll names the model, voice, language and the approved price")
 
+    // The MiniMax version refused for its price (MCP-41 fix round 4, Codex CXE4): credits_now answers a price-only question; a new call
+    // only on the user's go-ahead, saying what it does in full access with the standing voice consent; skip_one_time where a no-fee
+    // model reads it.
+    VoiceLibraryHTTP.reset()
+    VoiceLibraryHTTP.needsEnroll = true
+    guard case .result(let feeAsked) = try await fixture.narrate(lines), let fee = feeAsked.payload["confirm_token"]?.stringValue else {
+        return require(false, "the fee question comes back once more")
+    }
+    VoiceLibraryHTTP.lock.withLock { VoiceLibraryHTTP.priceChange = 400 }
+    guard case .result(let repriced) = try await fixture.narrate(lines, token: fee) else { return require(false, "the approved fee starts a job") }
+    let refused = try await fixture.wait(repriced)
+    let redo = refused["next_step"]?.stringValue ?? ""
+    require(refused["status"] == "failed" && refused["credits_now"] == 400 && redo.contains("tell them credits_now and call nothing")
+            && redo.contains("only if they want to go ahead") && redo.contains("where it builds the version at once")
+            && redo.contains("index-tts-2 without the fee, pass skip_one_time=true") && !redo.contains("asks the user again"),
+            "a MiniMax version refused for its price: \(refused)")
+
     VoiceLibraryHTTP.reset()
     VoiceLibraryHTTP.quoteFailure = (503, ["error": ["code": "voice_library_unavailable", "message": "Not configured.", "reason": "not_configured"]])
     do {

@@ -143,9 +143,9 @@ enum SkyStudioVoiceFallbackFee {
                 modelTitle: catalog?.models.first { $0.id == model }?.title ?? "MiniMax", project: project,
                 nextStep: "The voice's MiniMax version is ready. Call add_voiceover resume=\(file.path) generate_missing=true to read "
                     + "the missing parts; the fallback can be used now. Never send the original lines again.",
-                failureStep: "The MiniMax version was not built. Resume the narration from its recovery file: add_voiceover "
-                    + "resume=\(file.path) asks about the fee again with the current price, or resume=\(file.path) skip_one_time=true "
-                    + "retries the missing parts with the same model. Never send the original lines again.",
+                // Read after a restart, when the fee question was cleared at acceptance: no claim that a plain resume asks it.
+                failureStep: "The MiniMax version was not built. Resume the narration from its recovery file only if the user wants to go "
+                    + "ahead. " + SkyStudioVoiceRetryWords.fallbackAfterRestart(file: file.path),
                 api: services.api
             )
             // 这一笔的问题留到 Sky Studio 受理了建的那一单才清：受理之前就没做成（改了价、断网、等不到槽）预留退了，问题还在，
@@ -186,10 +186,7 @@ enum SkyStudioVoiceFallbackFee {
         recovery.value.fallbackFee = open
         await SkyStudioVoiceRecovery.updateFee(in: file) { _ in open }
         return ["recovery_file": .string(file.path), "one_time": .array([open.json]),
-                "next_step": .string((changed.map { "Sky Studio's price changed to \(SkyStudioCredits.text($0)) credits and nothing was charged. " } ?? "")
-                    + "The MiniMax version was not built, so the one-time fee question is still open: call add_voiceover resume=\(file.path) "
-                    + "to be asked again with the current price, or resume=\(file.path) skip_one_time=true to retry the missing parts with "
-                    + "the same model. Never reuse the old confirm_token or send the original lines again.")]
+                "next_step": .string(SkyStudioVoiceRetryWords.fallback(file: file.path, newPrice: changed))]
     }
 
     /// 结束码带的那一笔没有价就报一次（`/quote` voice_enroll，免费）；声音没写就照恢复记录。
