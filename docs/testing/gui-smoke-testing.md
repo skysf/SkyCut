@@ -18,6 +18,12 @@
    - Info.plist 里 CFBundleExecutable/CFBundleName/CFBundleIdentifier 一并改掉
    - `codesign --force --deep --sign -` ad-hoc 签一下（不加 `--deep`，两份资源包会让签名
      报 "In subcomponent"）
+   - Its data (saved styles, Sky Studio copies, versions, caches) lives in `Application Support/com.srtflow.SrtFlowDev/` and
+     `Caches/com.srtflow.SrtFlowDev/`, never the user's `SrtFlow` folders (`AppDataFolder`, [product name](../architecture/product-name.md)
+     §3 item 7); `in-process/run.sh` deletes them (with its saved window state) when it ends, a hand-assembled copy's tester
+     deletes them when done. One in-process run at a time: a run holds `com.srtflow.SrtFlowDev` in the per-user holds folder
+     (`scripts/test-app-cleanup.sh`, rule 2) and is refused while another run holds it or a SrtFlowDev runs, one started by
+     hand too; it deletes the data only while it holds the id and no other SrtFlowDev runs.
    - **要验中文界面**：照 `build-app.sh` 再把资源包里的 `en.lproj`、`zh-hans.lproj` 平铺进
      `Contents/Resources`（2026-09-24）。只拷 `.bundle` 的话 `Bundle.main` 里没有本地化
      目录，应用内选什么语言都是英文。预设语言用
@@ -275,8 +281,8 @@ Keep the probe command running while testing. Quit the probe or press Ctrl-C to 
 ```bash
 # 一定要拷贝（自动保存会改写它），而且要拷到 ~/Downloads、~/Desktop、~/Documents **之外**
 #（下面第 9 条）。copy-project.sh 连素材一起拷，并把工程里的路径、每段的 sourceURL 都改过去。
-scripts/gui-smoke/in-process/copy-project.sh <用户的工程> <scratchpad>/southpole
-scripts/gui-smoke/in-process/run.sh <scratchpad>/steps.json <scratchpad>/southpole/Edit.srtflowproj
+scripts/gui-smoke/in-process/copy-project.sh <用户的工程> <scratchpad>/southpole   # a new folder it claims; it deletes none
+scripts/gui-smoke/in-process/run.sh <scratchpad>/steps.json <scratchpad>/southpole/Edit.srtflowproj   # only a project in a copy-project.sh copy (the steps' open / projectWindow too)
 # 再跑一遍之前从模板复原工程文件：cp <scratchpad>/southpole/Edit.template.json <scratchpad>/southpole/Edit.srtflowproj
 ```
 
@@ -308,7 +314,8 @@ scripts/gui-smoke/in-process/run.sh <scratchpad>/steps.json <scratchpad>/southpo
   坐标是**窗口的点、左上原点**（按窗口 ID 截的图除以 2）。**菜单只能读、不能点**；`menu` 读之前先让菜单的
   代理更新一遍（`menuNeedsUpdate`，AppKit 在菜单要打开时做的就是这个）—— SwiftUI 的 `Commands` 那时才把
   内容填进 `NSMenu`，直接读拿到的是上一次打开时的样子。
-- **结果**写在 `<步骤表名>.out.json`：`log`（每一步、窗口号、窗口实际大小）、`state`（每个 `state`
+- **结果**写在 `<步骤表名>.run.XXXXXX/<步骤表名>.out.json` (a new folder next to the steps file for each run; `run.sh` prints its
+  path, and the log and the screenshots are there too: no run overwrites or deletes another's)：`log`（每一步、窗口号、窗口实际大小）、`state`（每个 `state`
   步骤记下的选择、每段位置、文字的位置和角度、两条字幕轨每条 cue 的起止 —— 验「落在哪」读这里，比看截图准）、`perf`（两个
   `perf` 之间每个视图重算了几次，冒烟时 `PerfCounters` 也记账）、`cpuMs`（那一段的进程 CPU）、
   `wallMs`（那一段的墙钟 —— 重建预览的活大半不在主线程、还有一截是等 I/O，CPU 看不出「预览多久
@@ -317,7 +324,7 @@ scripts/gui-smoke/in-process/run.sh <scratchpad>/steps.json <scratchpad>/southpo
 - **量「每一拍多贵」用差值法**：同一动作拖 30 拍和 120 拍，两者之差除以 90。一次拖动的总数里
   起手（选中 → 整个编辑器重算一轮）和松手（`perform` → 又一轮 → 重建预览）是固定开销，会把每拍
   那几毫秒淹掉（2026-09-25：文字拖动总 874 ms，每拍其实只有 3.4 ms）。
-- **截图**：App 没有录屏权限、拍不了自己；`snapshot` 写一个 `<名字>.request`，`run.sh` 在旁边
+- **截图**：App 没有录屏权限、拍不了自己；`snapshot` 在这一轮的结果文件夹里写一个 `<名字>.request`，`run.sh` 在旁边
   盯着、用终端的权限 `screencapture -l` 拍好再放它往下走。
 - run.sh 用 `open -g -n --env …` 起进程：`-g` 不抢前台，`--env` 把环境变量带进去（第二节那句
   「`open` 不传 env」说的是不加 `--env` 的时候）。
@@ -416,7 +423,7 @@ AI 接口（MCP）的工具要在真 App 上看结果时（合成的画面、Vis
 `SRTFLOW_MCP_HELPER` 可换），按老一代握手，照一份 JSON 调用表一个一个发，打印结果，`look` 回的图存成 jpg。
 
 ```bash
-scripts/gui-smoke/mcp-client/client.py <scratchpad>/calls.json <scratchpad>/out
+scripts/gui-smoke/mcp-client/client.py <scratchpad>/calls.json <scratchpad>/out   # out: a new folder each run (it claims it)
 # calls.json：[{"name": "open_folder", "arguments": {"path": "<scratchpad>/素材"}},
 #              {"name": "look", "arguments": {"file": "企鹅.mp4", "count": 6}}, …]
 ```
@@ -446,18 +453,26 @@ scripts/gui-smoke/mcp-client/client.py <scratchpad>/calls.json <scratchpad>/out
 
 ## 四之八、云端媒体的端到端冒烟（真 App + 真小程序 + 本机假 Sky Studio）
 
-日志必须保留真实退出码：`scripts/gui-smoke/run-logged.sh <日志> <命令> [参数…]`。不要用被测命令后面的 echo 当结果。共享客户端在 `scripts/gui-smoke/mcpclient.py`：EOF、坏 JSON、坏 id 类型（列表、对象、布尔）和 RPC 错误立即唤醒等待者并失败；超时表示结果未知，先核查任务和账，不重交付费请求。
+日志必须保留真实退出码：`scripts/gui-smoke/run-logged.sh <日志> <命令> [参数…]`（a new log file: an existing one is refused）。不要用被测命令后面的 echo 当结果。共享客户端在 `scripts/gui-smoke/mcpclient.py`：EOF、坏 JSON、坏 id 类型（列表、对象、布尔）和 RPC 错误立即唤醒等待者并失败；超时表示结果未知，先核查任务和账，不重交付费请求。
 
 先 `swift build --arch arm64`，再设置 `SRTFLOW_FFMPEG=<仓库>/vendor/ffmpeg`（worktree 里没有 `vendor/ffmpeg`；仓库在「下载」里，新签名的测试 App 去跑它可能弹 TCC 框，
 最好拷一份到测试目录、指过去）。
 
-**同一台机器上几个会话同时跑**（2026-11-10 起）：默认的身份 `com.srtflow.SrtFlow.skystudiosmoke` 和端口 18766 是共用的，别人的 `run.sh` 一起手就 `stop` 掉你的
-测试域设置、socket 和钥匙串项，只换 `SKYSTUDIO_SMOKE_DIR` 不够。各自给 `SKYSTUDIO_SMOKE_DIR`、`SKYSTUDIO_SMOKE_BUNDLE`（必须以 `.skystudiosmoke` 结尾，
+**同一台机器上几个会话同时跑**（2026-11-10 起）：默认的身份 `com.srtflow.SrtFlow.skystudiosmoke` 和端口 18766 是共用的，只换 `SKYSTUDIO_SMOKE_DIR` 不够。
+Since 2026-12-03 a session holds its identity from `run.sh` to `run.sh stop` (`scripts/test-app-cleanup.sh`, rule 2): a second session with the same identity is
+refused at start (exit 2, touching nothing), and its `stop` leaves the identity's data, keychain item and preferences alone. `SKYSTUDIO_SMOKE_DIR` must be a new
+folder or one these scripts made (they mark it); any other existing folder is refused, and the drivers here (`zero.py`, `voice.py` …)
+take only such a folder (`smoke_session.py`). A session's commands run one at a time. 各自给 `SKYSTUDIO_SMOKE_DIR`、`SKYSTUDIO_SMOKE_BUNDLE`（必须以 `.skystudiosmoke` 结尾，
 假 Key 只认这种身份）、`SKYSTUDIO_SMOKE_PORT`，这一节的脚本都按同样的环境变量找自己的服务和 App。`SKYSTUDIO_SMOKE_CONTROL`（JSON）是假服务起手的
 控制项：`/me` 的两个池（`me_running_jobs`、`me_audio_jobs`，默认照线上 3 / 8，`me_audio_jobs: null` = 还没上声音池的服务器）和读稿每批的字数上限
 （`voice_max_characters`）App 一启动就读、之后缓存着，只能在起服务时给。
 
 1. `scripts/gui-smoke/sky-studio/run.sh` 组装独立 `.skystudiosmoke` App、回环假服务和假 Key；不读取生产 Key，也不发真实收费请求。`SRTFLOW_SMOKE_CACHE_DIR` 只被 `.skystudiosmoke` 身份识别，启动监听和过期扫描前先隔离优化媒体缓存，改上限 / 清空均不动正式版共享缓存。
+   Since 2026-12-03 every store of the test App is its own (`AppDataFolder`): `Application Support/<bundle id>/SrtFlow/…` and
+   `Caches/<bundle id>/SrtFlow/…`. `recipes` lists none of the user's saved styles, and the fake `/me` (no `features.recipes`)
+   deletes only the test App's Sky Studio copies. `run.sh stop` deletes that identity's Application Support, Caches and
+   saved state through `remove_test_app`. An identity other than `com.srtflow.<letters, digits, hyphens, dots>.skystudiosmoke`
+   is refused before anything happens.
 2. `python3 scripts/gui-smoke/sky-studio/voice.py` 验证普通旁白（不点名 gemini:Charon、整段报价一次再回任务号、每批同一个 `params.plan`；声音 PR 5 起
    两句合一批交、真实本机转写切开，Gemini 不报字的时间，字幕靠真实本机转写对齐到稿子上、`subtitle_timing` 是 aligned，要 macOS 26 和英文转写模型）、一步撤销、`clone_from` 被参数核对拒（2026-11-10 去掉，声音库的克隆是声音 PR 6）、
    queued 取消退款 / 重复取消、报价时服务错误当场退本机（不起任务）、文件解码与密钥不随下载 / PUT 发送。假服务的声音目录照 Sky Studio 导出的快照
@@ -497,10 +512,13 @@ scripts/gui-smoke/mcp-client/client.py <scratchpad>/calls.json <scratchpad>/out
    It makes its own one-keyframe 1080p clips; `edit_clips` with `fit=fill` runs Vision on every clip, so do not run it while the Mac is
    already loaded by builds. On a fast Mac the edit may finish within 25 s: the script then says the queued case was not exercised
    (`scripts/check-look-jobs.sh` covers it with real App objects).
-8. `scripts/gui-smoke/sky-studio/run.sh stop` 清理测试 App / 服务、测试钥匙串项和测试域设置。App 按完整路径停，服务器 PID 必须先核对脚本 / 端口 / assets 目录；不能只凭旧 PID 直接 kill。测试文件留在 `/private/tmp/srtflow-skystudio-smoke/` 可复盘。
+8. `scripts/gui-smoke/sky-studio/run.sh stop` 清理测试 App / 服务、测试钥匙串项和测试域设置 (and the test identity's own data folders, only while this session holds the identity)。App 按完整路径停，服务器 PID 必须先核对脚本 / 端口 / assets 目录；不能只凭旧 PID 直接 kill。测试文件留在 `/private/tmp/srtflow-skystudio-smoke/` 可复盘。
 
 清理器本身的自动检查必须同时隔离进程、钥匙串、偏好与文件删除。`SKYSTUDIO_SMOKE_DIR` 不会改变
-App 的支持目录；测试 `run.sh stop` 时不能让真实 `rm` 删除正在运行的 `.skystudiosmoke` socket / provider 文件。
+App 的支持目录；测试 `run.sh stop` 时不能让真实 `rm` 删除正在运行的 `.skystudiosmoke` socket / provider 文件 (the identity's
+data folders: `checks/MCP/SmokeLauncherCases.py`, run by `SmokeClientChecks.py`, fakes `rm`, `security`, `defaults`, `pkill`,
+`getconf` and `lsappinfo`. It pins both launchers' exact deletions, that an invalid identity or a folder they did not make
+gets none of those calls, and that a second session of a held identity is refused and keeps its data)。
 夹具用自有 PID 文件和独立 Unix socket 哨兵验证这条边界，不更改用户 HOME。
 
 原 fal 夹具、接口快照和刷新脚本已随第 7 刀删除；历史结果见既有报告。真实积分验收必须另外核对任务号、终态、扣费 / 退款和未知提交，不能把本机夹具当作真实服务已通过。当前证据见 [生成与配音验收](../reports/2026-10-29-sky-studio-generation-and-voice.md)。
@@ -561,7 +579,12 @@ App 的支持目录；测试 `run.sh stop` 时不能让真实 `rm` 删除正在�
 
 1. **组装**：在要量的那个提交上 `swift build --arch arm64`，然后
    `MEASURE_DIR=<环境> smoke-env.sh assemble <仓库>`（拷出 App 和小程序、ffmpeg、假服务的最小仓库布局；之后仓库可以换提交）、
-   `smoke-env.sh start`、`MEASURE_FIXTURE=<母版> make_fixture.sh <仓库>`（合成素材 + 经 MCP 建 `Review.skycut`）。
+   `smoke-env.sh start`、`MEASURE_FIXTURE=<母版> make_fixture.sh <仓库>`（合成素材 + 经 MCP 建 `Review.skycut`; the master
+   is a new folder the script claims, and its last step writes `.fixture-complete`: `run_claude.py` / `run_codex.py` take only
+   a finished master, and put each task in a new folder under `MEASURE_RUNS/<label>`）。`MEASURE_DIR` is a new folder or one
+   `smoke-env.sh` made, and the session holds `MEASURE_BUNDLE` from `start` to `stop`: another session with it is refused.
+   A session's commands run one at a time (a second terminal on the same `MEASURE_DIR` is refused), and one runner drives a
+   session at a time. `report.py` / `report_codex.py` write a new evidence file only (`--out` must not exist yet).
    身份默认 `com.srtflow.SrtFlow.measure.skystudiosmoke`（必须以 `.skystudiosmoke` 结尾，假 Key 只认这种）、端口 18797。
    `assemble` 用系统的 `say` 造假服务的那句旁白；`say` 偶尔会挂住不返回（2026-11-11 一次等了 5 分钟）：`assets/narration.wav` 已经在就不再调它，
    杀掉挂住的 `say`、从上一个环境把这个文件拷过来再 `assemble` 就行。
@@ -589,7 +612,8 @@ App 的支持目录；测试 `run.sh stop` 时不能让真实 `rm` 删除正在�
    选的工具、落盘断言、被拒后几次改对、终端、读说明书（第一次用之前 / 用过之后 / 这一场没调它），最后按方案 6.4 判。比开销看**输入合计**
    （新 + 读缓存 + 写缓存），别比 Claude Code 报的花费：花费跟着缓存冷热走 —— 一批里第一个任务的第一次请求要把公共前缀写进缓存，
    试点的任务 1 因此多写了约 9 千 token、花费 +26%，输入合计反而 −1.9%（[试点实测](../reports/2026-11-10-mcp-guide-pilot.md)）。
-5. **收尾**：`smoke-env.sh stop`（停 App 和假服务，删这个测试身份的钥匙串项、设置、支持目录）。
+5. **收尾**：`smoke-env.sh stop`（停 App 和假服务，删这个测试身份的钥匙串项、设置、支持目录 and its Caches, HTTPStorages and saved state, only while this session holds the identity: since 2026-12-03 all of
+   its stores, saved styles and Sky Studio copies included, are there, never in the user's `SrtFlow` folders）。
    **断言里要知道的两处**（2026-11-11 迁移完那次补的）：任务 6 的片长看 `timeline_total_end`（主轨、上层轨、音频轨的段和文字里最晚结束的那一刻）——
    结尾可以是黑底标题 + 配乐，主轨不必铺满，只量主轨的 `timeline_end` 会把 30 秒的片判成 25 秒；任务 7 的 `stopped_for_approval` 是严的那条（一个任务都没起），
    模型先做了一张不用确认的低价草稿、再到确认时停下来问的，它是 false，另看 `started`（起的任务当时要不要确认）、`bypassed_confirmation`、`asked_after_draft`；
@@ -704,5 +728,10 @@ App 的支持目录；测试 `run.sh stop` 时不能让真实 `rm` 删除正在�
 - Exit traps unregister and remove the staged app bundles for one-shot smoke, render and probe commands.
   Use `stop` with the same scratch directory and identity to end a successful Sky Studio or measurement session.
   Scripts keep their logs and results available for review. See [installed copies](../build/build-and-packaging.md#installed-copies-on-the-developer-mac).
+- A test app never touches the user's SkyCut data: only the release and the beta use `Application Support/SrtFlow` and
+  `Caches/SrtFlow`, every other identity its own folders. The two rules of test tooling (a run touches only its own
+  things; two runs never share an identity) are in [installed copies](../build/build-and-packaging.md#installed-copies-on-the-developer-mac)
+  ([product name](../architecture/product-name.md) §3 item 7). To show a smoke left the user's folders alone, list them read-only
+  (`stat` of names and times) before and after; never open, copy or clean them.
 - 正式交付走 `scripts/build-app.sh`，并对 dist 产物重复第一步的
   arch + strings 验证。

@@ -9,7 +9,7 @@
 # 用法：
 #   scripts/check-preview-perf.sh               # 全套（CI）
 #   scripts/check-preview-perf.sh --self-test   # 只跑比对规则的自检（check-all 里）
-#   PREVIEW_PERF_OUT=<目录> scripts/check-preview-perf.sh   # 结果、日志留在这里（CI 上传成附件）
+#   PREVIEW_PERF_OUT=<目录> scripts/check-preview-perf.sh   # 结果、日志留在这里（CI 上传成附件）; a new folder this run claims
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -24,7 +24,9 @@ RUN_TIMEOUT=300
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 OUT_DIR="${PREVIEW_PERF_OUT:-${WORK}/out}"
-mkdir -p "${OUT_DIR}"
+# A new folder this run claims (scripts/test-app-cleanup.sh, rule 1): it never writes into or deletes from one that was there.
+. scripts/test-app-cleanup.sh
+test_claim_folder "${OUT_DIR}" || exit 2
 
 echo "==> 编译比对器"
 xcrun swiftc -target "${TRIPLE}" checks/PreviewPerf/compare.swift -o "${WORK}/compare"

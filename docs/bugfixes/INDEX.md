@@ -307,6 +307,7 @@
 - [2026-11-28 The subtitle editor's Replace wrote another subtitle into the chosen file](2026-11-28-subtitle-replace-writes-another-subtitle.md) — A retry after a question writes what it asked about, checked unchanged, never what the screen shows by then.
 - [2026-08-09 同语种翻译](2026-08-09-subtitle-translate-after-same-language.md) — 可见选择与提交前预检。
 - [2026-10-18 字幕自动折行把中文的词拆在两行](2026-10-18-subtitle-wrap-splits-chinese-words.md) — 「能断」和「断在这儿好」是两件事：中日文在词和词之间断、比一整行还宽的词才拆；先求最少行数再挑断点，同一件事别写两份。
+- [2026-12-03 Test apps used the user's saved styles, Sky Studio copies, versions and caches](2026-12-03-test-apps-used-the-users-data.md) — Resolve every data folder in one place with an allowlist of the real apps; any other identity, or none, gets its own: no bundle id is not the release.
 - [2026-10-14 带入场动画的字在成片里闪没一帧](2026-10-14-text-blinks-at-animation-seam.md) — 序列末尾多渲两帧、各段左闭右开；自检场景要像用户的工程（不对齐的输入）。
 - [2026-09-29 主字体里没有的字画成乱码](2026-09-29-text-fallback-glyphs-drawn-with-main-font.md) — 排版给了谁的字形号就用谁画；自检要拿故意缺字的字体。
 - [2026-09-24 预览里拖文字，一按下去变成旋转](2026-09-24-text-rotate-handle-hit-area-at-center.md) — `.contentShape` 写在 `.offset` 之前；样本要不对称才测得出写反的翻转。

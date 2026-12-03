@@ -561,6 +561,7 @@ runFFmpegProgressChecks()
 runSubtitleRowBreakChecks()
 do { try runSubtitleExportPlannerChecks() } catch { check(false, "subtitle export planner: \(error)") }
 runExclusivePlacementChecks()
+runAppDataFolderChecks()
 
 if failures == 0 {
     print("All \(checks) checks passed.")

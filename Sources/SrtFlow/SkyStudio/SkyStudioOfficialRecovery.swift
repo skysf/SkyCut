@@ -1,4 +1,5 @@
 import Foundation
+import SrtFlowCore
 import SrtFlowMCPKit
 
 // 官方收费操作的持久回执适配：先保原身份，收到原单立即落盘；不把 pin 写盘，不参与工程撤销。
@@ -12,11 +13,9 @@ final class SkyStudioOfficialRecovery {
 
     private init(file: URL, value: SkyStudioOfficialReceipt) { self.file = file; self.value = value }
 
-    static var directory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.srtflow.SrtFlow", isDirectory: true)
-            .appendingPathComponent("OfficialGenerationReceipts", isDirectory: true)
-    }
+    /// `Application Support/<bundle id>/OfficialGenerationReceipts`: this app's own (a process without a bundle id never uses the
+    /// release's: AppDataFolder).
+    static var directory: URL { AppDataFolder.own.appendingPathComponent("OfficialGenerationReceipts", isDirectory: true) }
 
     static func create(_ value: SkyStudioOfficialReceipt) async throws -> SkyStudioOfficialRecovery {
         let file = SkyStudioOfficialReceiptStore.url(accountID: value.accountID, key: value.idempotencyKey, directory: directory)

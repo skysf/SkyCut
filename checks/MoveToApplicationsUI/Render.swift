@@ -10,8 +10,7 @@ import AppKit
 
 @main enum MoveToApplicationsRender {
     @MainActor static func main() async {
-        let domain = "com.srtflow.SrtFlow.movetoapplicationsrender"
-        guard Bundle.main.bundleIdentifier == domain else { fatalError("The move render requires the isolated bundle") }
+        let domain = isolatedRunDomain("com.srtflow.SrtFlow.movetoapplicationsrender")
         UserDefaults.standard.removePersistentDomain(forName: domain)
         defer { UserDefaults.standard.removePersistentDomain(forName: domain) }
         NSApplication.shared.setActivationPolicy(.accessory)

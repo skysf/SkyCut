@@ -1,10 +1,12 @@
 import CryptoKit
 import Darwin
 import Foundation
+import SrtFlowCore
 
 // MARK: - 优化媒体的缓存：按源文件的身份存块、记索引、超过上限丢最久没用的
 //
-// 管什么：`~/Library/Caches/SrtFlow/OptimizedMedia/<源身份的哈希>/chunk-<i>.mov` + 同目录一份 `index.json`
+// 管什么：`~/Library/Caches/SrtFlow/OptimizedMedia/<源身份的哈希>/chunk-<i>.mov` + 同目录一份 `index.json`（a test app's own
+// folder: AppDataFolder）
 // （源的路径、身份、参数版本、每块最后用到的时间和大小）；总量上限（UserDefaults 里的键只有这里读写）、过期的天数、
 // 占了多少（设置里显示）、清空；源换了文件 / 原地改写过、参数版本变了就作废。
 // 不管什么：块怎么转（OptimizedMediaTranscoder）、要不要转（OptimizedMediaPolicy）、怎么换进预览（CompositionClipInsert）、
@@ -80,11 +82,7 @@ enum OptimizedMediaStore {
         var chunks: [Int: ChunkRecord] = [:]
     }
 
-    static var root: URL {
-        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return base.appendingPathComponent("SrtFlow/OptimizedMedia", isDirectory: true)
-    }
+    static var root: URL { AppDataFolder.url(.optimizedMedia) }
 
     /// 自检用：把缓存根换到别处（默认 `~/Library/Caches/SrtFlow/OptimizedMedia`）。
     nonisolated(unsafe) static var rootOverride: URL?

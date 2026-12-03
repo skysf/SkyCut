@@ -9,12 +9,13 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mcpclient import MCP
 
-D = Path(os.environ.get("SKYSTUDIO_SMOKE_DIR", "/private/tmp/srtflow-skystudio-smoke"))
+import smoke_session  # noqa: E402 (the session folder run.sh made)
+D = smoke_session.folder()
 HELPER = D / "SrtFlowSkyStudioSmoke.app/Contents/Helpers/skycut-mcp"
 
 
 def run():
-    mcp = MCP(str(HELPER), env={**os.environ, "SRTFLOW_MCP_NO_LAUNCH": "1"})
+    mcp = MCP(str(HELPER), env=smoke_session.mcp_env())
     try:
         def call(name, args=None):
             data, error = mcp.call(name, args, timeout=35)

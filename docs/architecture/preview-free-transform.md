@@ -180,7 +180,7 @@ undo for the complete change. Pure boundary-allowance checks are in `scripts/che
 
 `scripts/check-region-framing.sh` 在隔离 App 中运行实际编辑、look、预览和生产 plan() + ffmpeg；横屏、竖屏、
 90/180/270 度旋转、不同画布比例、4% × 6% 四个边角、奇数像素边界，独立源坐标像素尺对账，包含一次撤销 / 重做及批量失败原子性。
-`SRTFLOW_REGION_ARTIFACTS=/tmp/…` 可保留 look / 预览 / 导出图与测量值。MCP 参数和工程往返分别由 check-mcp / check-project-file 覆盖。
+`SRTFLOW_REGION_ARTIFACTS=/tmp/…`（a new folder each run: the check claims it）可保留 look / 预览 / 导出图与测量值。MCP 参数和工程往返分别由 check-mcp / check-project-file 覆盖。
 
 发版前人工回归：
 

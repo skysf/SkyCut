@@ -13,7 +13,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mcpclient import MCP
 
-D = Path(os.environ.get("SKYSTUDIO_SMOKE_DIR", "/private/tmp/srtflow-skystudio-smoke"))
+import smoke_session  # noqa: E402 (the session folder run.sh made)
+D = smoke_session.folder()
 WORK = D / "work"
 APP = D / "SrtFlowSkyStudioSmoke.app"
 SERVER = "http://127.0.0.1:" + os.environ.get("SKYSTUDIO_SMOKE_PORT", "18766")
@@ -41,7 +42,7 @@ def admitted():
 
 class Session:
     def __init__(self):
-        self.mcp = MCP(str(APP / "Contents/Helpers/skycut-mcp"), env={**os.environ, "SRTFLOW_MCP_NO_LAUNCH": "1"})
+        self.mcp = MCP(str(APP / "Contents/Helpers/skycut-mcp"), env=smoke_session.mcp_env())
         self.evidence = D / ("official-evidence-" + str(time.time_ns()))
         self.evidence.mkdir()
         self.passed = []
@@ -80,7 +81,7 @@ class Session:
         assert owned["yours"] and owned["view"] == "background" and owned["shown_in"] == "background (no window)", owned
 
     def ownership(self, project):
-        other = MCP(str(APP / "Contents/Helpers/skycut-mcp"), env={**os.environ, "SRTFLOW_MCP_NO_LAUNCH": "1"})
+        other = MCP(str(APP / "Contents/Helpers/skycut-mcp"), env=smoke_session.mcp_env())
         try:
             _, error = other.call("get_timeline", {"project": project}, timeout=30)
             assert error, "Another MCP helper must not claim this active project"
@@ -128,12 +129,12 @@ class Session:
             args.extend(["--env", value])
         launched_at = time.time_ns()
         subprocess.run(args + [str(APP)], check=True, timeout=10)
-        socket = Path.home() / "Library/Application Support/com.srtflow.SrtFlow.skystudiosmoke/mcp.sock"
+        socket = Path.home() / "Library/Application Support" / smoke_session.bundle() / "mcp.sock"
         deadline = time.monotonic() + 20
         while not socket.is_socket() or socket.stat().st_mtime_ns < launched_at:
             assert time.monotonic() < deadline, "Restarted test App did not expose MCP"
             time.sleep(0.2)
-        self.mcp = MCP(str(APP / "Contents/Helpers/skycut-mcp"), env={**os.environ, "SRTFLOW_MCP_NO_LAUNCH": "1"})
+        self.mcp = MCP(str(APP / "Contents/Helpers/skycut-mcp"), env=smoke_session.mcp_env())
         self.call("open_folder", {"path": str(WORK)})
         self.call("set_view", {"mode": "background"})
 

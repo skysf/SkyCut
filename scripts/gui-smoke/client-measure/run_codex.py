@@ -118,17 +118,15 @@ def run_codex(cwd, prompt, out, with_skycut=True):
 
 def tasks(label, only):
     spec = json.loads((shared.HERE / "tasks.json").read_text())
-    base = shared.RUNS / label
-    base.mkdir(parents=True, exist_ok=True)
+    shared.finished_fixture()
+    base = shared.owned_folder(shared.RUNS / label, "test_session_folder")
     # 先单独起一次 App 读清单（之后每个任务照旧重启，任务里的会话和 run_claude.py 的一样干净）。
     shared.env_script("start")
     catalog_facts(base / "catalog.json")
     for task in spec["tasks"]:
         if only and task["id"].split("-")[0] not in only:
             continue
-        run = base / task["id"]
-        if run.exists():
-            shutil.rmtree(run)
+        run = shared.owned_folder(base / task["id"], "test_claim_folder")
         work = run / "work"
         shutil.copytree(shared.FIXTURE, work, ignore=shutil.ignore_patterns(".DS_Store"))
         shared.relocate_project(work)
@@ -154,10 +152,8 @@ def tasks(label, only):
 def preload(label):
     """Codex 的代码模式里 MCP 的工具不进初始提示：同一句话挂 / 不挂 skycut 各问一次，比第一次请求的输入 token。"""
     spec = json.loads((shared.HERE / "tasks.json").read_text())
-    base = shared.RUNS / label / "preload"
-    if base.exists():
-        shutil.rmtree(base)
-    base.mkdir(parents=True)
+    shared.owned_folder(shared.RUNS / label, "test_session_folder")
+    base = shared.owned_folder(shared.RUNS / label / "preload", "test_claim_folder")
     shared.env_script("start")
     catalog_facts(base / "catalog.json")
     for skycut in (True, False):
@@ -173,7 +169,7 @@ def preload(label):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["tasks", "preload"])
-    parser.add_argument("--label", required=True)
+    parser.add_argument("--label", required=True, type=shared.plain_label)
     parser.add_argument("--only", default="")
     args = parser.parse_args()
     try:
@@ -182,4 +178,5 @@ if __name__ == "__main__":
         else:
             preload(args.label)
     finally:
-        shared.env_script("stop")
+        if shared.STARTED:  # refused before its own start: the live session in MEASURE_DIR is not this runner's to stop
+            shared.env_script("stop")

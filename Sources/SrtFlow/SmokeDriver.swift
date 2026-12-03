@@ -161,7 +161,8 @@ enum SmokeDriver {
                  + "播放跟随 \(project.timelineFollowsPlayhead)")
         case .open:
             guard case .file(let file) = step.path else { throw SmokeScriptError("open 要写 \"path\": \"/绝对路径\"") }
-            await project.openProject(at: URL(fileURLWithPath: file))
+            let copy = try madeCopy(file)
+            await project.openProject(at: copy)
             note("打开了 \(project.documentURL?.lastPathComponent ?? "nil")")
         case .menu:
             guard case .titles(let titles) = step.path else { throw SmokeScriptError("menu 要写 \"path\": [\"File\", …]") }
@@ -194,7 +195,8 @@ enum SmokeDriver {
             try await requestSnapshot(step.name ?? "snapshot", window: try SmokeUISteps.window(for: step, main: window), output: output)
         case .projectWindow:
             guard case .file(let file) = step.path else { throw SmokeScriptError("projectWindow 要写 \"path\": \"/绝对路径\"") }
-            guard let opened = await OpenProjects.shared.open(URL(fileURLWithPath: file)),
+            let copy = try madeCopy(file)
+            guard let opened = await OpenProjects.shared.open(copy),
                   let projectWindow = OpenProjects.shared.window(of: opened) else {
                 throw SmokeScriptError("projectWindow：没开成（\(OpenProjects.shared.failure ?? "?")）")
             }
@@ -230,8 +232,29 @@ enum SmokeDriver {
         return (project, window)
     }
 
+    /// A step opens only a project in a finished copy that scripts/gui-smoke/in-process/copy-project.sh made, never the user's
+    /// own: the smoke auto-saves what it opens. The copy's folder carries the mark test_folder_made checks (scripts/
+    /// test-app-cleanup.sh, rule 1): a real folder holding a non-empty regular `.skycut-test-session` (lstat: no symlinks).
+    private static func madeCopy(_ file: String) throws -> URL {
+        let project = URL(fileURLWithPath: file)
+        let folder = project.deletingLastPathComponent()
+        let manager = FileManager.default
+        let folderType = (try? manager.attributesOfItem(atPath: folder.path))?[.type] as? FileAttributeType
+        let mark = try? manager.attributesOfItem(atPath: folder.appendingPathComponent(".skycut-test-session").path)
+        guard folderType == .typeDirectory, mark?[.type] as? FileAttributeType == .typeRegular,
+              ((mark?[.size] as? NSNumber)?.intValue ?? 0) > 0 else {
+            throw SmokeScriptError("\(file) is not in a copy made by scripts/gui-smoke/in-process/copy-project.sh "
+                                   + "(the smoke saves what it opens): copy it first")
+        }
+        return project
+    }
+
     /// 请外面（run.sh）按窗口号拍一张，拍好了再往下走。
     private static func requestSnapshot(_ name: String, window: NSWindow, output: URL) async throws {
+        // The picture of that name is deleted first: only a plain file name, so nothing outside the results folder is reached.
+        guard !name.isEmpty, !name.contains("/"), !name.contains("..") else {
+            throw SmokeScriptError("A snapshot's name is a plain file name, without \"/\" or \"..\": \(name)")
+        }
         let folder = output.deletingLastPathComponent()
         let picture = folder.appendingPathComponent("\(name).png")
         try? FileManager.default.removeItem(at: picture)

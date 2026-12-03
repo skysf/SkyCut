@@ -20,7 +20,7 @@ import SrtFlowMCPKit
 //   the bill is pending, and get_job reads the original job until it is final, then the books and the receipt say 72 (CXD4).
 // Both tools need a key on the account (SkyStudioAccount.hasKey), so these run last: the account marks the key as present the way the
 // App does when macOS asks for the keychain's permission (the key itself comes from SkyCut's in-memory cache; the keychain is never
-// read). That writes the MCP provider marker into this run's own Application Support folder, which Main and the script remove.
+// read). That writes the MCP provider marker into this run's own Application Support folder, which the script removes at exit.
 
 @MainActor
 func runPaidToolEntryChecks(_ root: URL) async throws {
@@ -140,6 +140,16 @@ private func generateMediaKeyAndFolderChecks(_ folder: URL) async throws {
 
         // An output folder a file stands in for: held, with Download again on its row; nothing came down.
         let generated = AIWorkspace.shared.outputFolder(.generated, project: project)
+        // App code picks this folder (its fallbacks end in ~/Downloads): the check deletes it only inside its own folder.
+        // /var and /tmp are /private/var and /private/tmp: compared without that prefix.
+        let plain = { (url: URL) -> String in
+            let path = url.standardizedFileURL.path
+            return path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : path
+        }
+        guard plain(generated).hasPrefix(plain(folder) + "/") else {
+            require(false, "the output folder \(generated.path) is outside this check's folder \(folder.path): nothing deleted")
+            return
+        }
         try FileManager.default.createDirectory(at: generated.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: generated)
         try Data("a file where the folder should be".utf8).write(to: generated)

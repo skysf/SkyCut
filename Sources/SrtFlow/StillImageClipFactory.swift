@@ -2,6 +2,7 @@ import CoreGraphics
 import CryptoKit
 import Foundation
 import ImageIO
+import SrtFlowCore
 
 /// 把静态图片变成一段静帧循环视频，好让它走和视频完全一样的剪辑管线。
 ///
@@ -349,13 +350,9 @@ enum StillImageClipFactory {
         return directory
     }
 
-    /// Where converted stills live (`~/Library/Caches/SrtFlow/StillClips/`), not created. The only folder the launch rewrite
-    /// of old transparent stills looks in (`StillCacheSweep`).
-    static var cacheDirectoryURL: URL {
-        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return base.appendingPathComponent("SrtFlow/StillClips", isDirectory: true)
-    }
+    /// Where converted stills live (`~/Library/Caches/SrtFlow/StillClips/`; a test app's own folder: AppDataFolder), not
+    /// created. The only folder the launch rewrite of old transparent stills looks in (`StillCacheSweep`).
+    static var cacheDirectoryURL: URL { AppDataFolder.url(.stillClips) }
 
     /// 路径 + 修改时间 + 大小的指纹。图换了内容，指纹就变，不会用到旧缓存。
     private static func cacheKey(for url: URL) -> String {

@@ -29,23 +29,26 @@ TO_Y="${3:?缺落点 y}"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/../../test-app-cleanup.sh"
-OUT="${TMPDIR:-/tmp}/srtflow-drag-harness"
+# A folder and an identity of this run's own: two replays at once never stop or delete each other's drag source.
+BUNDLE_ID="$(test_app_run_id com.srtflow.dragsource)"
+OUT="$(mktemp -d "${TMPDIR:-/tmp}/srtflow-drag-harness.XXXXXX")"
 LOG="$OUT/dragsource.log"
 APP="$OUT/DragSource.app"
 cleanup() {
-  pkill -f "$APP/Contents/MacOS/DragSource" 2>/dev/null || true
-  remove_test_app "$APP"
+  stop_test_app "$APP/Contents/MacOS/DragSource"
+  remove_test_app "$APP" "${BUNDLE_ID}"
+  rm -rf -- "$OUT"
 }
 trap cleanup EXIT
 test_app_exit_signals
 mkdir -p "$APP/Contents/MacOS"
 
-cat > "$APP/Contents/Info.plist" <<'PLIST'
+cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>DragSource</string>
-<key>CFBundleIdentifier</key><string>com.srtflow.dragsource</string>
+<key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
 <key>CFBundleName</key><string>DragSource</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>NSHighResolutionCapable</key><true/>
@@ -66,15 +69,11 @@ SRC_X=$(( SCREEN_W - SRC_W ))
 SRC_BOTTOM=$(( SCREEN_H - 48 - SRC_H ))
 
 swiftc -O -o "$APP/Contents/MacOS/DragSource" "$HERE/DragSource.swift"
-[ -x "$OUT/dodrag" ] && [ "$OUT/dodrag" -nt "$HERE/DoDrag.swift" ] \
-  || swiftc -O -o "$OUT/dodrag" "$HERE/DoDrag.swift"
+swiftc -O -o "$OUT/dodrag" "$HERE/DoDrag.swift"
 codesign --force --sign - "$APP" >/dev/null 2>&1
 
-# 同名进程坑（见 docs/testing/gui-smoke-testing.md）：别处编出来的同一个 bundle id
-# 还活着的话，`open` 只会把它叫到前台，日志写去别处，这里就等不到。全杀。
-pkill -f "$APP/Contents/MacOS/DragSource" 2>/dev/null || true
-sleep 0.5
-rm -f "$LOG"
+# 同名进程坑（见 docs/testing/gui-smoke-testing.md）：别处编出来的同一个 bundle id 还活着的话，`open` 只会把它叫到前台，
+# 日志写去别处。Each run has its own id (and folder) now, so there is no other one to find or stop.
 # 必须用 open 起：后台直接拉起来的进程会跟着调用方一起被收走。
 open -n -a "$APP" --args "$FILE" "$SRC_X" "$SRC_BOTTOM" "$LOG"
 sleep 2

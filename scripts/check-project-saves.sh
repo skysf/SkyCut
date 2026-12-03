@@ -11,15 +11,16 @@ cd "$(dirname "$0")/.."
 . scripts/test-app-cleanup.sh
 BUILD_OUT="$(swift build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
 BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
+BUNDLE_ID="$(test_app_run_id com.srtflow.SrtFlow.projectsavescheck)"
 ROOT="$(mktemp -d)"
 APP="${ROOT}/ProjectSavesCheck.app"
-test_app_cleanup_on_exit "${APP}" "${ROOT}"
+test_app_cleanup_on_exit "${APP}" "${ROOT}" "${BUNDLE_ID}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources" "${ROOT}/work"
-cat > "${APP}/Contents/Info.plist" <<'PLIST'
+cat > "${APP}/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.srtflow.SrtFlow.projectsavescheck</string>
+<key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
 <key>CFBundleExecutable</key><string>ProjectSavesCheck</string>
 <key>CFBundleName</key><string>ProjectSavesCheck</string>
 </dict></plist>
@@ -27,6 +28,7 @@ PLIST
 ditto "${BUILD_DIR}/SrtFlow_SrtFlow.bundle" "${APP}/Contents/Resources/SrtFlow_SrtFlow.bundle"
 ditto "${BUILD_DIR}/SrtFlow_SrtFlow.bundle" "${APP}/Contents/MacOS/SrtFlow_SrtFlow.bundle"
 xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/Modules" \
+  checks/Shared/IsolatedRun.swift \
   checks/ProjectSaves/Main.swift checks/ProjectSaves/SaveChecks.swift checks/ProjectSaves/CloseQuitChecks.swift \
   checks/ProjectSaves/EditWhileClosingChecks.swift checks/ProjectSaves/ReplaceChecks.swift \
   checks/ProjectSaves/OffMainWriteChecks.swift checks/ProjectSaves/UntitledContentChecks.swift \

@@ -21,7 +21,8 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / 'scripts/gui-smoke'))
 from mcpclient import MCP
 
-ROOT = Path(os.environ.get('SKYSTUDIO_SMOKE_DIR', '/private/tmp/srtflow-skystudio-smoke'))
+import smoke_session  # noqa: E402 (the session folder run.sh made)
+ROOT = smoke_session.folder()
 HELPER = str(ROOT / 'SrtFlowSkyStudioSmoke.app/Contents/Helpers/skycut-mcp')
 MEDIA = ROOT / 'work' / 'look-jobs'
 FFMPEG = os.environ.get('SRTFLOW_FFMPEG', str(REPO / 'vendor/ffmpeg'))
@@ -83,7 +84,7 @@ for name, size in (('testsrc2', '1920x1080'), ('smptehdbars', '1440x1080'), ('ma
                         '-t', '6.5', '-c:v', 'libx264', '-preset', 'veryfast', '-g', '1000', '-keyint_min', '1000', '-sc_threshold', '0',
                         '-pix_fmt', 'yuv420p', str(target)], check=True, timeout=120)
 files = sorted(p.name for p in MEDIA.glob('*.mp4'))
-sessions, projects, clip_ids = [MCP(HELPER, env={**os.environ, 'SRTFLOW_MCP_NO_LAUNCH': '1'}) for _ in range(2)], [], []
+sessions, projects, clip_ids = [MCP(HELPER, env=smoke_session.mcp_env()) for _ in range(2)], [], []
 try:
     for index, mcp in enumerate(sessions):
         call(mcp, 'open_folder', {'path': str(MEDIA)})

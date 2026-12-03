@@ -11,8 +11,7 @@ import SrtFlowMCPKit
 
 @main enum ProjectVersionsRender {
     @MainActor static func main() async {
-        let domain = "com.srtflow.SrtFlow.projectversionsrender"
-        guard Bundle.main.bundleIdentifier == domain else { fatalError("The versions render requires its isolated bundle") }
+        let domain = isolatedRunDomain("com.srtflow.SrtFlow.projectversionsrender")
         UserDefaults.standard.removePersistentDomain(forName: domain)
         defer { UserDefaults.standard.removePersistentDomain(forName: domain) }
         NSApplication.shared.setActivationPolicy(.accessory)

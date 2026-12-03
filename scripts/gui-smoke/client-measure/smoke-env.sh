@@ -5,23 +5,45 @@
 #
 #   MEASURE_DIR=<目录> smoke-env.sh assemble <仓库>   # 组装 App、拷 ffmpeg 和假服务、造假服务的素材
 #   MEASURE_DIR=<目录> smoke-env.sh start              # 起假服务和 App，等 socket
-#   MEASURE_DIR=<目录> smoke-env.sh stop               # 停 App 和假服务，删测试身份的钥匙串项、设置、支持目录
+#   MEASURE_DIR=<目录> smoke-env.sh stop               # 停 App 和假服务，删测试身份的钥匙串项、设置、支持目录 (and its Caches and saved state)
 # 可选：MEASURE_BUNDLE（默认 com.srtflow.SrtFlow.measure.skystudiosmoke，必须以 .skystudiosmoke 结尾：假 Key 只认这种身份）、
 #      MEASURE_PORT（默认 18797）。不碰正式版、测试版、用户的工程和钥匙串里别的项；不发任何收费请求。
+# MEASURE_BUNDLE is checked before anything is stopped, deleted or written: com.srtflow.<letters, digits, hyphens and
+# dots>.skystudiosmoke, never the release or the beta (test_smoke_identity_ok); set but empty is refused.
+# MEASURE_DIR is a session folder these scripts made (test_session_folder): any other existing folder is refused. The session
+# holds its identity from start to stop (test_identity_hold): another session with the same identity is refused at start,
+# touching nothing, and its stop leaves the identity's data, keychain item and preferences alone.
 set -euo pipefail
 . "$(dirname "$0")/../../test-app-cleanup.sh"
 D="${MEASURE_DIR:?set MEASURE_DIR}"
-BUNDLE="${MEASURE_BUNDLE:-com.srtflow.SrtFlow.measure.skystudiosmoke}"
+BUNDLE="${MEASURE_BUNDLE-com.srtflow.SrtFlow.measure.skystudiosmoke}"
+if ! test_smoke_identity_ok "$BUNDLE"; then
+  echo "MEASURE_BUNDLE must be com.srtflow.<letters, digits, hyphens and dots>.skystudiosmoke, not the release or the beta" >&2
+  exit 2
+fi
+case "${1:-}" in
+  assemble|start|stop) ;;
+  *) echo "usage: MEASURE_DIR=… $0 assemble <repo> | start | stop" >&2; exit 2 ;;
+esac
+if [ "$1" = stop ] && [ ! -e "$D" ] && [ ! -L "$D" ]; then
+  echo "No session folder at $D: nothing of it to stop." >&2
+  exit 0
+fi
+test_session_folder "$D" || exit 2
+test_session_command "$D" || exit 2
+trap 'test_unlock "$D/.skycut-test-session.busy"' EXIT
+SESSION="$(test_session_name "$D")"
 PORT="${MEASURE_PORT:-18797}"
 NAME=SrtFlowMeasureSmoke
 APP="$D/$NAME.app"
 TEMPLATE="$D/app-template"
 SUPPORT="$HOME/Library/Application Support/$BUNDLE"
 KEY="sk-SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
-case "$BUNDLE" in *.skystudiosmoke) ;; *) echo "MEASURE_BUNDLE must end with .skystudiosmoke" >&2; exit 2 ;; esac
 
-stop_runtime() {
-  pkill -f "$APP/Contents/MacOS/$NAME" 2>/dev/null || true
+# This session's app, server and pid file; the identity's data, keychain item and preferences only while this session may
+# delete them (test_identity_mine: it holds the identity and no app with it runs any more).
+stop_session() {
+  stop_test_app "$APP/Contents/MacOS/$NAME"
   if [ -f "$D/server.pid" ]; then
     local pid command
     pid="$(cat "$D/server.pid")"
@@ -33,17 +55,19 @@ stop_runtime() {
     esac
   fi
   rm -f "$D/server.pid"
-  security delete-generic-password -a api-key -s "$BUNDLE.skystudio" >/dev/null 2>&1 || true
-  defaults delete "$BUNDLE" >/dev/null 2>&1 || true
-  # 只删这个测试身份自己的目录（名字里一定带 .skystudiosmoke，上面已核对）。
-  rm -rf "$SUPPORT" "$HOME/Library/Caches/$BUNDLE" "$HOME/Library/Saved Application State/$BUNDLE.savedState"
+  if test_identity_mine "$BUNDLE" "$SESSION"; then
+    remove_test_app "$APP" "$BUNDLE"
+    security delete-generic-password -a api-key -s "$BUNDLE.skystudio" >/dev/null 2>&1 || true
+    defaults delete "$BUNDLE" >/dev/null 2>&1 || true
+  else
+    remove_test_app "$APP" ""
+  fi
 }
 
 stop() {
-  local status=0
-  stop_runtime || status=$?
-  remove_test_app "$APP"
-  return "$status"
+  stop_session
+  test_identity_release "$BUNDLE" "$SESSION"
+  test_unlock "$D/.skycut-test-session.busy"
 }
 
 assemble() {
@@ -86,10 +110,10 @@ assemble() {
 }
 
 start() {
+  test_identity_hold "$BUNDLE" "$SESSION" "$D" || exit 2
   trap stop EXIT
   test_app_exit_signals
-  stop_runtime
-  remove_test_app "$APP"
+  stop_session
   ditto "$TEMPLATE" "$APP"
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE" "$APP/Contents/Info.plist"
   codesign --force --deep --sign - "$APP" >/dev/null 2>&1
@@ -120,7 +144,7 @@ READY
     --env "SRTFLOW_FFMPEG=$D/ffmpeg" --env SRTFLOW_SMOKE_MUTE=1 "$APP"
   for _ in $(seq 1 90); do
     if [ -S "$SUPPORT/mcp.sock" ]; then
-      trap - EXIT
+      trap 'test_unlock "$D/.skycut-test-session.busy"' EXIT # the session goes on, holding its identity
       echo "ready: $APP (socket $SUPPORT/mcp.sock, port $PORT)"
       return 0
     fi
@@ -130,9 +154,8 @@ READY
   return 1
 }
 
-case "${1:-}" in
+case "$1" in
   assemble) assemble "${2:?repo}" ;;
   start) start ;;
   stop) stop ;;
-  *) echo "usage: MEASURE_DIR=… $0 assemble <repo> | start | stop" >&2; exit 2 ;;
 esac

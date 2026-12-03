@@ -1,20 +1,21 @@
 #!/usr/bin/env bash
 # 完整 App 的矩形取景：真实单项 / 批量编辑、look、AVFoundation 预览及生产 ffmpeg 导出的像素对账。
-# 独立 bundle / 临时工程，不启动用户 App、不改用户工程；SRTFLOW_REGION_ARTIFACTS 可保留验收图。
+# 独立 bundle / 临时工程，不启动用户 App、不改用户工程；SRTFLOW_REGION_ARTIFACTS 可保留验收图 (a new folder: the check claims it).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/test-app-cleanup.sh
 BUILD_OUT="$(swift build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
 BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
+BUNDLE_ID="$(test_app_run_id com.srtflow.SrtFlow.regionframingcheck)"
 ROOT="$(mktemp -d)"
 APP="${ROOT}/RegionFramingCheck.app"
-test_app_cleanup_on_exit "${APP}" "${ROOT}"
+test_app_cleanup_on_exit "${APP}" "${ROOT}" "${BUNDLE_ID}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources" "${ROOT}/work"
-cat > "${APP}/Contents/Info.plist" <<'PLIST'
+cat > "${APP}/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.srtflow.SrtFlow.regionframingcheck</string>
+<key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
 <key>CFBundleExecutable</key><string>RegionFramingCheck</string>
 <key>CFBundleName</key><string>RegionFramingCheck</string>
 </dict></plist>
@@ -22,6 +23,7 @@ PLIST
 ditto "${BUILD_DIR}/SrtFlow_SrtFlow.bundle" "${APP}/Contents/Resources/SrtFlow_SrtFlow.bundle"
 ditto "${BUILD_DIR}/SrtFlow_SrtFlow.bundle" "${APP}/Contents/MacOS/SrtFlow_SrtFlow.bundle"
 xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/Modules" \
+  checks/Shared/IsolatedRun.swift \
   checks/RegionFraming/Fixture.swift checks/RegionFraming/Pixels.swift checks/RegionFraming/Main.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/RegionFramingCheck"
 # 坐标渐变 + 棋盘代表录屏，可独立判定四角与源方向；固定帧避免时刻误差。

@@ -14,8 +14,7 @@ import SrtFlowCore
 
 @main enum InspectorSoundRender {
     @MainActor static func main() async {
-        let domain = "com.srtflow.SrtFlow.inspectorsoundrender"
-        guard Bundle.main.bundleIdentifier == domain else { fatalError("The inspector sound render requires its isolated bundle") }
+        let domain = isolatedRunDomain("com.srtflow.SrtFlow.inspectorsoundrender")
         UserDefaults.standard.removePersistentDomain(forName: domain)
         defer { UserDefaults.standard.removePersistentDomain(forName: domain) }
         NSApplication.shared.setActivationPolicy(.accessory)

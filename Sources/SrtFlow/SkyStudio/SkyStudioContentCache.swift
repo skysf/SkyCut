@@ -1,7 +1,9 @@
 import Foundation
+import SrtFlowCore
 import SrtFlowMCPKit
 
-// MARK: - Copies of Sky Studio's content on this Mac (`~/Library/Application Support/SrtFlow/SkyStudioContent/`)
+// MARK: - Copies of Sky Studio's content on this Mac (`~/Library/Application Support/SrtFlow/SkyStudioContent/`; a test app's
+// own folder for it: AppDataFolder)
 //
 // What this owns: the files. `manifest.json` = the last manifest exactly as Sky Studio sent it, with its ETag and when it was
 // fetched or last confirmed by a 304; `styles/<id>@<version>.json` = one version of one style (its own fields and text), with when
@@ -17,10 +19,7 @@ import SrtFlowMCPKit
 struct SkyStudioContentCache: Sendable {
     let directory: URL
 
-    static var defaultDirectory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("SrtFlow/SkyStudioContent", isDirectory: true)
-    }
+    static var defaultDirectory: URL { AppDataFolder.url(.skyStudioContent) }
 
     struct Manifest: Equatable, Sendable {
         var manifest: SkyStudioContentManifest

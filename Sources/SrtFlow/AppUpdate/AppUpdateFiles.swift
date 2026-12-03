@@ -4,7 +4,8 @@ import Foundation
 // MARK: - Where the updater keeps its files, and what may be removed there
 //
 // What it does: one folder, Application Support/SrtFlow/Updates (the identity-class name stays SrtFlow:
-// docs/architecture/product-name.md; only the release app updates, so nothing else writes here):
+// docs/architecture/product-name.md; only the release app updates, so nothing else writes here; AppUpdater passes it from
+// AppDataFolder):
 //   downloads/SkyCut-<version>-<sha12>.dmg   a finished download: kept until the update is installed, the feed names another
 //                                            DMG or nothing newer, or it fails its check (AppUpdatePipeline)
 //   staged.noindex/<version>/<name>.app      the verified copy waiting for the next quit (`.noindex`: Spotlight never lists
@@ -24,12 +25,6 @@ import Foundation
 
 struct AppUpdateFiles: Sendable {
     let root: URL
-
-    static func standard() -> AppUpdateFiles {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support", isDirectory: true)
-        return AppUpdateFiles(root: support.appendingPathComponent("SrtFlow/Updates", isDirectory: true))
-    }
 
     var downloads: URL { root.appendingPathComponent("downloads", isDirectory: true) }
     /// Ends in `.noindex`: Spotlight never indexes the staged copy, so it is never listed or offered for a project.

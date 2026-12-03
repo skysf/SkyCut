@@ -1,4 +1,5 @@
 import Foundation
+import SrtFlowCore
 
 // MARK: - One open project's saved versions: save one when the project changed, list them, go back to one
 //
@@ -28,16 +29,16 @@ final class ProjectVersionStore: ObservableObject {
     }
 
     /// Every project's versions: `~/Library/Application Support/SrtFlow/Versions` (an identity name, so it stays SrtFlow:
-    /// docs/architecture/product-name.md). Checks point it elsewhere with `SRTFLOW_VERSIONS_ROOT`; script-driven runs (in-process
-    /// smoke, the performance bench) get a folder of their own in the temporary directory, so they never write into the user's.
+    /// docs/architecture/product-name.md) for the release and the beta, a folder of the app's own for any other (AppDataFolder).
+    /// Checks point it elsewhere with `SRTFLOW_VERSIONS_ROOT`; script-driven runs (in-process smoke, the performance bench) get a
+    /// folder of their own in the temporary directory.
     nonisolated static var root: URL {
         let environment = ProcessInfo.processInfo.environment
         if let path = environment["SRTFLOW_VERSIONS_ROOT"], !path.isEmpty { return URL(fileURLWithPath: path, isDirectory: true) }
         if environment[PerfCounters.smokeScriptKey] != nil || environment[PerfCounters.outputKey] != nil {
             return FileManager.default.temporaryDirectory.appendingPathComponent("SkyCut versions \(getpid())", isDirectory: true)
         }
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("SrtFlow/Versions", isDirectory: true)
+        return AppDataFolder.url(.versions)
     }
 
     /// The project's versions, newest first, as `refresh` last read them (every save refreshes it).

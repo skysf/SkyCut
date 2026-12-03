@@ -13,8 +13,7 @@ import SrtFlowMCPKit
 
 @main enum PaidPanelsRender {
     @MainActor static func main() async {
-        let domain = "com.srtflow.SrtFlow.paidpanelsrender"
-        guard Bundle.main.bundleIdentifier == domain else { fatalError("The panels render requires the isolated bundle") }
+        let domain = isolatedRunDomain("com.srtflow.SrtFlow.paidpanelsrender")
         UserDefaults.standard.removePersistentDomain(forName: domain)
         defer { UserDefaults.standard.removePersistentDomain(forName: domain) }
         NSApplication.shared.setActivationPolicy(.accessory)

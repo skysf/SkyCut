@@ -1,9 +1,11 @@
 import Foundation
+import SrtFlowCore
 
 // MARK: - 剪辑风格：从哪读、往哪写
 //
 // 管什么：内置的五张从 App 资源里读（recipe-*.md，外加所有剪辑风格共用的那段规矩 recipes-shared-rules.md）；用户的存在
 // `~/Library/Application Support/SrtFlow/Recipes/`，一套一个 .md（方案第 41 条：测试版和正式版共用，同音乐库缓存）。
+// Test apps keep theirs in a folder of their own (AppDataFolder).
 // 存一套（`save`）：同名 = 改这一套，旧的那份先挪走（默认进废纸篓，找得回来）再写新的；和内置的同名 = 用户改过的
 // 那一版（同一个 id）。删一套也是进废纸篓。设置 → AI 里的列表订阅 `AIRecipeLibrary`。
 // 不管什么：卡的格式和合并规则（AIRecipe / AIRecipeCatalog）、给 AI 的工具（AIRecipeTools）。
@@ -18,10 +20,7 @@ struct AIRecipeStore: Sendable {
         return trashed as URL?
     }
 
-    static var userDirectory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("SrtFlow/Recipes", isDirectory: true)
-    }
+    static var userDirectory: URL { AppDataFolder.url(.recipes) }
 
     static let shared = AIRecipeStore(directory: userDirectory)
 

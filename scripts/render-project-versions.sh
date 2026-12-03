@@ -6,22 +6,24 @@
 # (screencapture); **not in check-all.sh**. Isolated bundle id, temporary projects / media / versions root; touches nothing of
 # the user's. Links the full App's object files (like scripts/check-project-versions.sh). docs/architecture/project-versions.md.
 set -euo pipefail
-OUT_DIR="${1:?usage: scripts/render-project-versions.sh <output folder>}"
-mkdir -p "${OUT_DIR}"
+OUT_DIR="${1:?usage: scripts/render-project-versions.sh <new output folder>}"
+. "$(dirname "$0")/test-app-cleanup.sh"
+test_claim_folder "${OUT_DIR}" || exit 2 # a new folder this run claims (rule 1): it never writes into one that was there
 OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 cd "$(dirname "$0")/.."
 . scripts/test-app-cleanup.sh
 BUILD_OUT="$(swift build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
 BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
+BUNDLE_ID="$(test_app_run_id com.srtflow.SrtFlow.projectversionsrender)"
 ROOT="$(mktemp -d)"
 APP="${ROOT}/ProjectVersionsRender.app"
-test_app_cleanup_on_exit "${APP}" "${ROOT}"
+test_app_cleanup_on_exit "${APP}" "${ROOT}" "${BUNDLE_ID}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources" "${ROOT}/work" "${ROOT}/versions"
-cat > "${APP}/Contents/Info.plist" <<'PLIST'
+cat > "${APP}/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.srtflow.SrtFlow.projectversionsrender</string>
+<key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
 <key>CFBundleExecutable</key><string>ProjectVersionsRender</string>
 <key>CFBundleName</key><string>ProjectVersionsRender</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
@@ -36,6 +38,7 @@ for table in "${BUILD_DIR}/SrtFlow_SrtFlow.bundle"/*.lproj; do
   ditto "${table}" "${APP}/Contents/Resources/$(basename "${table}")"
 done
 xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/Modules" \
+  checks/Shared/IsolatedRun.swift \
   checks/ProjectVersionsUI/Render.swift checks/OffscreenRender/Snapshot.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/ProjectVersionsRender"
 SRTFLOW_VERSIONS_RENDER_OUT="${OUT_DIR}" SRTFLOW_VERSIONS_RENDER_WORK="${ROOT}/work" SRTFLOW_VERSIONS_ROOT="${ROOT}/versions" \

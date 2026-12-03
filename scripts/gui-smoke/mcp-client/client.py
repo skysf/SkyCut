@@ -15,6 +15,7 @@ import sys
 import time
 
 HELPER = os.environ.get("SRTFLOW_MCP_HELPER", "/Applications/SkyCut Beta.app/Contents/Helpers/skycut-mcp")
+LIBRARY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "test-app-cleanup.sh")
 
 
 def read_reply(proc, want_id, timeout):
@@ -42,7 +43,9 @@ def main():
     calls = json.load(open(sys.argv[1]))
     outdir = sys.argv[2]
     full = "--full" in sys.argv
-    os.makedirs(outdir, exist_ok=True)
+    # A new folder this run claims (scripts/test-app-cleanup.sh, rule 1): its images never overwrite files that were there.
+    if subprocess.run(["/bin/bash", "-c", '. "$1" && test_claim_folder "$2"', "claim", LIBRARY, outdir]).returncode != 0:
+        sys.exit(f"{outdir}: give a new folder for the images")
     proc = subprocess.Popen([HELPER], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 
     def send(message):

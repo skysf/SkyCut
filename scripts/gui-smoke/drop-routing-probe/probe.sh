@@ -15,23 +15,24 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/../../test-app-cleanup.sh"
+BUNDLE_ID="$(test_app_run_id com.srtflow.dropprobe)"
 OUT="$(mktemp -d "${TMPDIR:-/tmp}/srtflow-drop-probe.XXXXXX")"
 APP="$OUT/DropProbe.app"
 LOG="$OUT/probe.log"
 cleanup() {
-  pkill -f "$APP/Contents/MacOS/DropProbe" 2>/dev/null || true
-  remove_test_app "$APP"
+  stop_test_app "$APP/Contents/MacOS/DropProbe"
+  remove_test_app "$APP" "${BUNDLE_ID}" # the log stays in $OUT for reading afterwards
 }
 trap cleanup EXIT
 test_app_exit_signals
 mkdir -p "$APP/Contents/MacOS"
 
-cat > "$APP/Contents/Info.plist" <<'PLIST'
+cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>DropProbe</string>
-<key>CFBundleIdentifier</key><string>com.srtflow.dropprobe</string>
+<key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
 <key>CFBundleName</key><string>DropProbe</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>NSHighResolutionCapable</key><true/>
@@ -57,4 +58,4 @@ sleep 3
 echo "探针日志：${LOG}"
 grep 'REGION' "$LOG" | sed 's/^[0-9.]* REGION /  /' | sort
 echo "Leave this command running while probing. Quit the probe or press Ctrl-C to clean up."
-while pgrep -f "$APP/Contents/MacOS/DropProbe" >/dev/null; do sleep 1; done
+while pgrep -f -- "$(test_app_literal "$APP/Contents/MacOS/DropProbe")" >/dev/null; do sleep 1; done

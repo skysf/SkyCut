@@ -305,10 +305,43 @@ enough; don't install so many versions on this Mac). So the Mac keeps exactly tw
   (`removePersistentDomain`, `defaults delete`) leaves its plist, and cfprefsd rewrites a plist deleted within about 10 s
   of the domain's last change. A Swift check's own suite is a `ScratchDefaults` (`checks/Shared/ScratchDefaults.swift`):
   named by a path in a temporary folder, so cfprefsd stores it there. A staged check or render app is
-  `com.srtflow.SrtFlow.<name>check` or `<name>render` (`.run<pid>` when parallel runs need their own), and
+  `com.srtflow.SrtFlow.<name>check.run<pid>` or `<name>render.run<pid>` (a new id per run, rule 2 below), and
   `remove_test_app` deletes that domain 15 s after the app exits (`scripts/test-defaults-cleanup.sh`); `check-all.sh` and
   `check-local.sh` collect them and wait once. On CI, `check-all.sh` fails if new SkyCut-looking preferences are left.
   `checks/test-defaults-cleanup.sh` scans this and exercises the removal.
+- **No test app uses the user's SkyCut data.** Only the release and the beta keep their stores in
+  `~/Library/Application Support/SrtFlow` and `~/Library/Caches/SrtFlow` (`AppDataFolder`, [product name](../architecture/product-name.md)
+  §3 item 7). Every other identity keeps the same stores under `Application Support/<bundle id>/` and `Caches/<bundle id>/`:
+  saved styles, Sky Studio copies, versions, the music and voice-model downloads, all caches, its journal and receipts. A
+  process without a bundle id keeps its data in a scratch folder in its temporary directory. A smoke step that needs the
+  voice model or the music cache gets an APFS clone (`cp -c`) of that folder, never a link into the user's; no smoke needs
+  one yet. Never open, write or clean the user's folders from a test; a read-only listing (`stat`) is the most a
+  verification takes.
+- **The two rules of test tooling** (`scripts/test-app-cleanup.sh`, the one place; the case:
+  [test apps used the user's data](../bugfixes/2026-12-03-test-apps-used-the-users-data.md)):
+  1. *A run deletes, overwrites or stops only its own things.* It writes only in a folder it made (a fresh `mktemp -d`, a
+     folder claimed with an exclusive `mkdir` by `test_claim_folder`, a session folder made and marked by
+     `test_session_folder`), and refuses any existing folder (and, before anything is made, a path with a `.` or `..`
+     part): renders, benchmarks and the copy, measurement and MCP-client
+     tools claim their output folders, and the smoke drivers and the in-process smoke (its steps' projects too) take only folders these scripts made. A test identity's data goes only through
+     `remove_test_app_folders` (Application Support, Caches, HTTPStorages, saved state; ASCII reverse-DNS `com.srtflow.…`
+     ids, never the release's or the beta's in any letter case), a check app's preferences only through
+     `delete_test_defaults_now` (which checks every domain itself), and always for the id the run assigned (`remove_test_app <bundle> <id>`,
+     `test_app_cleanup_on_exit <bundle> <root> <id>`): no plist decides. It stops only processes it started, by a recorded
+     pid checked against the command line or by its executable's path as plain text (`stop_test_app`); a measurement
+     runner stops its session only after its own start. The smoke
+     launchers and the fixture maker refuse an invalid identity before they touch anything, and the Sky Studio drivers'
+     helper drops every inherited `SRTFLOW_MCP_*` and starts only once the session's app names the session's smoke identity
+     (`smoke_session.mcp_env()`): it talks only to the session's app.
+  2. *Two runs never share an identity.* A launcher whose id no other process needs takes a new one per run
+     (`test_app_run_id`, `<base>.run<pid>`; a killed run's leftovers go at the next run once its script is gone). The
+     smokes and the in-process smoke, whose ids other processes need, hold theirs (`test_identity_hold`, in
+     `getconf DARWIN_USER_TEMP_DIR`): a second run is refused, touching nothing, and a run deletes the identity's data only
+     while it holds it and no other app with it runs. The E2E apps run with a fixture home: only the fixture root goes.
+
+  `checks/test-app-cleanup.sh` (with `checks/test-app-cleanup/deletions.py`) and `checks/test-defaults-cleanup.sh` scan
+  both rules and exercise the helpers on a fake home; `checks/MCP/SmokeClientChecks.py` runs the smoke launchers and the
+  fixture maker with every machine-level command faked; `checks/copy-project-guard.sh` runs the copy tool.
 - **Never reset the LaunchServices database** (`lsregister -kill`, `-delete`, `-seed` and the like): it holds every app
   on the Mac, not only SkyCut.
 
@@ -316,6 +349,8 @@ Why: on 2026-11-19 macOS still knew 17 extra SkyCut-type bundles (build outputs,
 registrations. They show up in Spotlight and "Open With", and a project file can open in a test build. Later that day,
 24 `MotionPlacementCheck.app` fixtures kept by failed check runs (2026-11-17 to 11-19) were still on disk and registered.
 `~/Library/Preferences` held 2,353 plists from checks ([case](../bugfixes/2026-11-19-check-defaults-leftovers.md)).
+On 2026-12-02 a measurement app listed the user's saved styles; the voice recovery check, run locally, deleted the user's
+Sky Studio style copies on every run ([case](../bugfixes/2026-12-03-test-apps-used-the-users-data.md)).
 The release records below that moved old bundles to the Trash or kept a backup predate this rule.
 
 ## 产物验收清单

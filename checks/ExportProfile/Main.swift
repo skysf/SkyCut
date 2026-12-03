@@ -8,7 +8,7 @@ import SrtFlowMCPKit
 // 生产子进程收尾、导出计时、设置、排队/取消与 PNG 解码计数；无用户工程、云端请求或硬件编码依赖。
 @main enum ExportProfileChecks {
     @MainActor static func main() async {
-        guard Bundle.main.bundleIdentifier == "com.srtflow.SrtFlow.exportprofilecheck" else { fatalError("Isolated bundle required") }
+        _ = isolatedRunDomain("com.srtflow.SrtFlow.exportprofilecheck")
         _ = NSApplication.shared
         let root = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SRTFLOW_EXPORT_PROFILE_CHECK_DIR"]!)
         let ffmpeg = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SRTFLOW_FFMPEG"]!)

@@ -57,8 +57,8 @@ final class ScreenRecordingCoordinator: ObservableObject {
     private var sessionEpoch = 0
 
     let store = ScreenRecordingManifestStore(
-        applicationSupport: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0],
-        bundleIdentifier: Bundle.main.bundleIdentifier ?? "com.srtflow.SrtFlow"
+        applicationSupport: AppDataFolder.ownParent,
+        bundleIdentifier: AppDataFolder.current.name
     )
 
     private init() {}

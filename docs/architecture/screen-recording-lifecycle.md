@@ -26,7 +26,10 @@
 - **账本必须按完整 bundle id 隔离**：`~/Library/Application Support/<bundle id>/active-recording-manifest.json`，
   与 `mcp.sock` 的正常位置同目录。正式版 `com.srtflow.SrtFlow`、Beta `com.srtflow.SrtFlow.beta`、Dev、
   冒烟构建各用自己的身份；同一身份升级后继续恢复自己的账。身份沿用 SrtFlow，见 [产品名与代码名](product-name.md)。
-- App 只经 `ScreenRecordingManifestStore(applicationSupport:bundleIdentifier:)` 定位。
+- App 只经 `ScreenRecordingManifestStore(applicationSupport:bundleIdentifier:)` 定位，both from `AppDataFolder.current`: a process
+  without a bundle id (`swift run`, the performance and playback benches) keeps its journal in its own scratch folder. Until
+  2026-12-03 it fell back to the release's and, with its main window up, ran the launch recovery on the release's journal
+  ([case](../bugfixes/2026-12-03-test-apps-used-the-users-data.md)).
   **启动恢复、开录前的未结账检查、持久化与清账只能碰自己的 store**。
   本进程处于 `.idle` 不能证明别的构建没有在录；不能用这道状态闸代替身份隔离。
 - **彻底停止读取旧共用位置 `Application Support/SrtFlow/active-recording-manifest.json`**：

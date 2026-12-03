@@ -5,7 +5,15 @@ import Foundation
 
 enum ListeningDump {
     static func write(to directory: URL) throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // A new folder this run claims (scripts/test-app-cleanup.sh, rule 1): the parents, then the folder itself, which fails
+        // when it is there already, so no file of a folder that existed is overwritten. A "." or ".." part is refused before
+        // anything is made (test_folder_path_ok).
+        guard !directory.pathComponents.contains(where: { $0 == "." || $0 == ".." }) else {
+            throw NSError(domain: "ListeningDump", code: 2, userInfo: [
+                NSLocalizedDescriptionKey: "\(directory.path) has a \".\" or \"..\" part: give the folder's plain path"])
+        }
+        try FileManager.default.createDirectory(at: directory.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         var manifest: [[String: Any]] = []
         for item in ListeningParity.estoiCases() {
             try save(item.clean, "estoi_\(item.name)_clean.f32", in: directory)

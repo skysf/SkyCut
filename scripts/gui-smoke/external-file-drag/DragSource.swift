@@ -1,6 +1,6 @@
 import AppKit
 
-var logPath = "/tmp/dragsource.log"
+var logPath = NSTemporaryDirectory() + "dragsource-\(UUID().uuidString).log" // replay.sh passes its own; never a fixed shared path
 func dslog(_ m: String) {
     let line = "\(Date()) \(m)\n"
     if let h = FileHandle(forWritingAtPath: logPath) {

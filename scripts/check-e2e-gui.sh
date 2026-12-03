@@ -14,7 +14,14 @@ swift build --arch arm64 --product skycut-web-motion
 BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
 root="$(mktemp -d /tmp/skycut-e2e-gui.XXXXXX)"
 app="${root}/SkyCutGUICheck.app"
-test_app_cleanup_on_exit "${app}" "${root}"
+# The app runs with a fixture home inside the root (scripts/gui-smoke/e2e/launch.py): its data goes with the root, and nothing
+# of it is in the login home's Library, so nothing there is deleted.
+cleanup() {
+  remove_test_app "${app}" ""
+  rm -rf -- "${root}"
+}
+trap cleanup EXIT
+test_app_exit_signals
 mkdir -p "${app}/Contents/"{MacOS,Resources,Helpers}
 resources="${BUILD_DIR}/SrtFlow_SrtFlow.bundle"
 ditto "${resources}" "${app}/Contents/Resources/SrtFlow_SrtFlow.bundle"

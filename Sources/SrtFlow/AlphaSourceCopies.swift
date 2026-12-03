@@ -3,6 +3,7 @@ import AVFoundation
 import CryptoKit
 import Darwin
 import Foundation
+import SrtFlowCore
 
 // MARK: - 带透明的视频：AVFoundation 那一边要用的两份副本（预乘副本、灰度遮罩）
 //
@@ -14,7 +15,7 @@ import Foundation
 // - **带透明的源 → 灰度遮罩**（白 = 不透明，ProRes 422，没有 alpha）：带关键帧的上层轨段走 fill + matte 预渲染，matte 要是
 //   源自己的 alpha（同透明静帧的那份遮罩），纯白的话透明的地方照样不透明。
 // 两份都**逐帧照抄时间戳、照抄旋转矩阵**：和原片逐帧对得上，段的起止、变速、关键帧一个数都不用换算。按「路径 + 文件身份 + 版本」
-// 缓存在 ~/Library/Caches/SrtFlow/AlphaSources/，丢了重转；同一份同时只转一次。读和写都会卡住线程，在 `MediaReadQueue.alpha` 上跑。
+// 缓存在 ~/Library/Caches/SrtFlow/AlphaSources/（a test app's own folder: AppDataFolder），丢了重转；同一份同时只转一次。读和写都会卡住线程，在 `MediaReadQueue.alpha` 上跑。
 // 不管什么：哪一段带透明、预乘还是直通（`SourceAlpha` / `EditClip.sourceAlpha`）；合成里换哪条轨（`CompositionSource`）；
 // 遮罩怎么用（`AnimatedClipPrerenderer`）。
 
@@ -47,9 +48,7 @@ enum AlphaSourceCopies {
     /// 源不在、缓存目录建不出来 = nil。
     static func cacheURL(_ kind: Kind, for source: URL) -> URL? {
         var info = stat()
-        guard stat(source.path, &info) == 0,
-              let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
-        let directory = base.appendingPathComponent("SrtFlow/AlphaSources", isDirectory: true)
+        guard stat(source.path, &info) == 0, let directory = AppDataFolder.current.url(.alphaSources) else { return nil }
         guard (try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)) != nil else { return nil }
         let identity = "\(source.path)|\(info.st_ino)|\(info.st_dev)|\(info.st_size)|"
             + "\(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec)"

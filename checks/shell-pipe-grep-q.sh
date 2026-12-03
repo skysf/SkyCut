@@ -27,12 +27,13 @@ HITS="$(git ls-files --cached --others --exclude-standard '*.sh' | while IFS= re
     if (/^\s*#/) { next }
     my $line = $_;
     my $hit = 0;
-    # 同一行里：| grep <选项…> —— 选项里带 q（-q / -qE / -vq …）或 --quiet / --silent
-    while ($line =~ /\|\s*grep((?:\s+(?:-[A-Za-z]+|--quiet|--silent))+)/g) {
+    # 同一行里：| grep <选项…> —— 选项里带 q（-q / -qE / -vq …）或 --quiet / --silent; also a grep with a path (/usr/bin/grep).
+    # A pipe only: "||" (or) is not one.
+    while ($line =~ /(?<!\|)\|(?!\|)\s*(?:\S*\/)?grep((?:\s+(?:-[A-Za-z]+|--quiet|--silent))+)/g) {
       $hit = 1 if $1 =~ /(?:^|\s)-[A-Za-z]*q|--quiet|--silent/;
     }
     # 上一行以 | 结尾（可带续行符），这一行以 grep -q 开头
-    if ($prev =~ /\|\s*\\?\s*$/ && $line =~ /^\s*grep((?:\s+(?:-[A-Za-z]+|--quiet|--silent))+)/) {
+    if ($prev =~ /(?<!\|)\|\s*\\?\s*$/ && $line =~ /^\s*(?:\S*\/)?grep((?:\s+(?:-[A-Za-z]+|--quiet|--silent))+)/) {
       $hit = 1 if $1 =~ /(?:^|\s)-[A-Za-z]*q|--quiet|--silent/;
     }
     print "'"$f"':$.: $line" if $hit;

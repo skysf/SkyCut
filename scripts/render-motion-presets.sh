@@ -8,7 +8,7 @@
 # SRTFLOW_FFMPEG，默认 vendor/ffmpeg），**不在 check-all.sh 里**；不碰网络、钥匙串，不动用户的 SkyCut 和设置（独立的 bundle id）。
 # 复用完整 App 的目标文件（同 scripts/render-voice-library.sh）。
 set -euo pipefail
-OUT_DIR="${1:?用法：scripts/render-motion-presets.sh <输出目录>}"
+OUT_DIR="${1:?用法：scripts/render-motion-presets.sh <新的输出目录>}"
 WEB_ONLY=0
 OFFICIAL_ONLY=0
 case "${2:-}" in
@@ -17,7 +17,8 @@ case "${2:-}" in
   --official-only) OFFICIAL_ONLY=1 ;;
   *) echo "Usage: scripts/render-motion-presets.sh <output directory> [--web-only|--official-only]" >&2; exit 2 ;;
 esac
-mkdir -p "${OUT_DIR}"
+. "$(dirname "$0")/test-app-cleanup.sh"
+test_claim_folder "${OUT_DIR}" || exit 2 # a new folder this run claims (rule 1): it never writes into one that was there
 OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 cd "$(dirname "$0")/.."
 . scripts/test-app-cleanup.sh
@@ -30,10 +31,10 @@ if [ "${WEB_ONLY}" -eq 1 ]; then
   BUILD_OUT="$(swift build --arch arm64 --product skycut-web-motion 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
 fi
 BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
+BUNDLE_ID="$(test_app_run_id com.srtflow.SrtFlow.motionpresetrender)"
 ROOT="$(mktemp -d)"
 APP="${ROOT}/MotionPresetRender.app"
-test_app_cleanup_on_exit "${APP}" "${ROOT}"
-BUNDLE_ID="com.srtflow.SrtFlow.motionpresetrender.run$$"
+test_app_cleanup_on_exit "${APP}" "${ROOT}" "${BUNDLE_ID}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources" "${APP}/Contents/Helpers" "${ROOT}/web-project"
 cat > "${APP}/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

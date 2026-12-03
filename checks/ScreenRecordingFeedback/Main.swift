@@ -7,8 +7,7 @@ import SrtFlowMCPKit
 // 独立测试 App 只执行对象与媒体回读，不运行 SrtFlowApp.main，不显示窗口、不开捕获、不碰安装包。
 @main enum RecordingFeedbackChecks {
     @MainActor static func main() async {
-        let domain = "com.srtflow.SrtFlow.recordingfeedbackcheck"
-        guard Bundle.main.bundleIdentifier == domain else { fatalError("Use the isolated recording feedback check bundle") }
+        let domain = isolatedRunDomain("com.srtflow.SrtFlow.recordingfeedbackcheck")
         UserDefaults.standard.removePersistentDomain(forName: domain)
         _ = NSApplication.shared
         let checks = FeedbackAssertions()

@@ -7,22 +7,24 @@
 # placeholder media file; touches nothing of the user's. Links the full App's object files (like scripts/render-project-versions.sh).
 # docs/architecture/sound-scenes.md section 5.
 set -euo pipefail
-OUT_DIR="${1:?usage: scripts/render-inspector-sound.sh <output folder>}"
-mkdir -p "${OUT_DIR}"
+OUT_DIR="${1:?usage: scripts/render-inspector-sound.sh <new output folder>}"
+. "$(dirname "$0")/test-app-cleanup.sh"
+test_claim_folder "${OUT_DIR}" || exit 2 # a new folder this run claims (rule 1): it never writes into one that was there
 OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 cd "$(dirname "$0")/.."
 . scripts/test-app-cleanup.sh
 BUILD_OUT="$(swift build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
 BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
+BUNDLE_ID="$(test_app_run_id com.srtflow.SrtFlow.inspectorsoundrender)"
 ROOT="$(mktemp -d)"
 APP="${ROOT}/InspectorSoundRender.app"
-test_app_cleanup_on_exit "${APP}" "${ROOT}"
+test_app_cleanup_on_exit "${APP}" "${ROOT}" "${BUNDLE_ID}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources" "${ROOT}/work"
-cat > "${APP}/Contents/Info.plist" <<'PLIST'
+cat > "${APP}/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.srtflow.SrtFlow.inspectorsoundrender</string>
+<key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
 <key>CFBundleExecutable</key><string>InspectorSoundRender</string>
 <key>CFBundleName</key><string>InspectorSoundRender</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
@@ -37,6 +39,7 @@ for table in "${BUILD_DIR}/SrtFlow_SrtFlow.bundle"/*.lproj; do
   ditto "${table}" "${APP}/Contents/Resources/$(basename "${table}")"
 done
 xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/Modules" \
+  checks/Shared/IsolatedRun.swift \
   checks/InspectorSoundUI/Render.swift checks/OffscreenRender/Snapshot.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/InspectorSoundRender"
 SRTFLOW_INSPECTOR_SOUND_RENDER_OUT="${OUT_DIR}" SRTFLOW_INSPECTOR_SOUND_RENDER_WORK="${ROOT}/work" \

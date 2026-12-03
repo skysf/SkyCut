@@ -60,11 +60,27 @@ shows it ([web-motion renderer](web-motion-renderer.md)); its test-only environm
 6. **可执行文件也必须叫 SkyCut**：菜单栏上的 App 菜单（「关于 / 隐藏 / 退出 SkyCut」）取的是可执行文件名，不是 `CFBundleName`
    （2026-10-18 冒烟实测：测试版的 `CFBundleName` 是「SkyCut Beta」，菜单仍是「SkyCut」，[冒烟报告](../reports/2026-10-18-skycut-rename-smoke.md)）。
    只改 `CFBundleName` 的话正式版菜单里还会写「退出 SrtFlow」。打包脚本把 SwiftPM 产品 `SrtFlow` 拷成 `MacOS/SkyCut`，守卫第 4 节钉着 `CFBundleExecutable`。
+7. **Only the release and the beta use the user's data folders** (2026-12-03, [case](../bugfixes/2026-12-03-test-apps-used-the-users-data.md)).
+   Every folder SkyCut keeps under Application Support or Caches comes from `AppDataFolder` (`Sources/SrtFlowCore/AppDataFolder.swift`),
+   the only code that looks those two up. The release (`com.srtflow.SrtFlow`) and the beta (`com.srtflow.SrtFlow.beta`) get
+   `~/Library/Application Support/SrtFlow/<store>`, `~/Library/Caches/SrtFlow/<store>` and `~/Library/Caches/SrtFlowPreview`,
+   byte for byte the paths they always used. Every other app that runs SkyCut's code (check, render, smoke, measurement, dev,
+   E2E and probe apps) keeps the same names under `Application Support/<bundle id>/` and `Caches/<bundle id>/`, which its
+   launcher deletes for the identity it assigned and owns (`remove_test_app`, the smoke `stop`; the two rules of test tooling:
+   [installed copies](../build/build-and-packaging.md#installed-copies-on-the-developer-mac)). A process without a usable bundle id
+   (`swift run`, check binaries, the benches) keeps them in a scratch folder in its temporary directory. When macOS gives no
+   Application Support or Caches folder, the release and the beta do what each store did before (`Store.withoutSystemFolder`)
+   and a test app uses its scratch folder. An app's own folder (`Application Support/<bundle id>`:
+   the screen-recording journal, the paid receipts) comes from `AppDataFolder.current` too, so a process without a bundle id
+   never borrows the release's. It is an allowlist of two, so a harness that forgets an environment variable still can't reach
+   the user's data. A new store adds a case to `AppDataFolder.Store`. Not covered yet (the case lists them): the stall log
+   (`Logs/SrtFlow`), the AI channel's socket and marker, and the keychain service of a process without a bundle id.
 
 ## 四、守卫
 
 | 检查 | 钉什么 |
 | --- | --- |
+| `swift run SrtFlowCoreChecks`（`AppDataFolderChecks`）、`checks/test-defaults-cleanup.sh` sections 4–5 | §3 item 7: the release's and the beta's paths written out; no other identity, odd or missing id reaches the user's folders or the release's own; only `AppDataFolder` looks up Application Support / Caches; a test app's folders go with its bundle |
 | `checks/product-name.sh`（扫描守卫） | 第 5 节：Info.plist 里工程的后缀先 `skycut` 再 `srtflowproj`、两个后缀常量、两个子文件夹名、AI 的输出位置经 `aiFolder`、列文件夹跳过两个名字、没有别处拿后缀直接比（只许问 `isProjectFile`）、没有别处直接拼 `aiFolderName`。其余几节 —— 身份：bundle id、测试版 bundle id、八个 UTType 标识、钥匙串 service、签名证书和目录；数据：共享资源目录、按原 bundle id 隔离的录屏账本、卡顿日志位置、Sky Studio 的身份键；通道：两个内部工具名、`/tmp` 兜底前缀；看得见的：`CFBundleName` / `CFBundleDisplayName` / `CFBundleExecutable` 是 SkyCut、打包的 `APP_NAME`、小程序产品名、两处服务器名是 `skycut` |
 | `checks/MCP/ProtocolChecks.swift` | 小程序握手和 `server/discover` 报的 `serverInfo.name` 是 `skycut` |
 | `checks/MCP/ConfigChecks.swift` | 「连接 AI」往 Claude / Codex 配置里写、删的是 `skycut` 那一项，放行规则是 `mcp__skycut` |

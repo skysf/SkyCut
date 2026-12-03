@@ -115,8 +115,8 @@ def lifecycle(run):
     run.reopen()
     assert run.save(run.production()["plan"]) == run.production()
     # A second real helper is deliberately denied; it never opens/claims this project's path.
-    from official_client import APP, MCP, os
-    other = MCP(str(APP / "Contents/Helpers/skycut-mcp"), env={**os.environ, "SRTFLOW_MCP_NO_LAUNCH": "1"})
+    from official_client import APP, MCP, smoke_session
+    other = MCP(str(APP / "Contents/Helpers/skycut-mcp"), env=smoke_session.mcp_env())
     try:
         for tool, args in [("get_timeline", {}), ("save_project", {}), ("undo", {"steps": 1})]:
             _, error = other.call(tool, {"project": run.project, **args}, timeout=30)

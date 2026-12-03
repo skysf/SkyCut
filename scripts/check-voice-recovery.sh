@@ -9,17 +9,14 @@ BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
 ROOT="$(mktemp -d)"
 # 每次运行一个自己的 bundle id，也就各用一份 UserDefaults：本机几个会话同时跑这一项时，别人开头 / 结尾那一下
 # removePersistentDomain 不会抹掉这边还在读的账和记录（2026-11-11 撞上过：重启那一组要从盘上读回来）。
-# 检查结尾清空了自己那一份，系统还会在进程退出后十秒左右写下一个空 plist（这时脚本早结束了）：每次开头清掉
-# 五分钟以前留下的（正在跑的那一份一直在被写，碰不到）。
-BUNDLE_ID="com.srtflow.SrtFlow.voicerecoverycheck.run$$"
-find "${HOME}/Library/Preferences" -maxdepth 1 -name 'com.srtflow.SrtFlow.voicerecoverycheck.run*.plist' -mmin +5 -delete 2>/dev/null || true
+# What a killed run left goes at the next run's start, only once its script is gone (test_app_run_id).
+BUNDLE_ID="$(test_app_run_id com.srtflow.SrtFlow.voicerecoverycheck)"
 APP="${ROOT}/VoiceRecoveryCheck.app"
-# The run's own Application Support folder (the official recovery's receipt, the provider marker the paid tool checks write when they
-# mark a key on the account) goes with the bundle, also when a check fails.
-SUPPORT="${HOME}/Library/Application Support/${BUNDLE_ID}"
+# The run's own data folders (the official recovery's receipt, the provider marker the paid tool checks write when they mark a
+# key on the account, every store) go with the bundle, also when a check fails: remove_test_app, for the id this run assigned.
 cleanup() {
-  remove_test_app "${APP}"
-  rm -rf -- "${ROOT}" "${SUPPORT}"
+  remove_test_app "${APP}" "${BUNDLE_ID}"
+  rm -rf -- "${ROOT}"
 }
 trap cleanup EXIT
 test_app_exit_signals

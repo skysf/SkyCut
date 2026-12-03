@@ -28,8 +28,7 @@ final class Checks {
 
 @main enum ProjectVersionChecks {
     @MainActor static func main() async {
-        let domain = "com.srtflow.SrtFlow.projectversionscheck"
-        guard Bundle.main.bundleIdentifier == domain else { fatalError("Use the isolated project versions check bundle") }
+        let domain = isolatedRunDomain("com.srtflow.SrtFlow.projectversionscheck")
         UserDefaults.standard.removePersistentDomain(forName: domain)
         defer { UserDefaults.standard.removePersistentDomain(forName: domain) }
         setbuf(stdout, nil)
