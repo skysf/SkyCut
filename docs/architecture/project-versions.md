@@ -62,7 +62,9 @@
   and beta apps share it (they edit the same project files).
 - **Checks and scripted runs never write into the user's folder**: `SRTFLOW_VERSIONS_ROOT` points it elsewhere; a run with the
   in-process smoke script or the performance bench (`SRTFLOW_SMOKE_SCRIPT`, `SRTFLOW_BENCH_OUT`) uses a folder of its own in the
-  temporary directory.
+  temporary directory. Without either, any app but the release and the beta still keeps its versions in a folder of its own
+  (`AppDataFolder`, [product name](product-name.md) §3 item 7). Before 2026-12-03 such an app wrote into the user's folder,
+  which still holds `Review` versions, most likely from the measurement app's fixture project.
 
 ## 4. Pruning (the disk does not fill)
 

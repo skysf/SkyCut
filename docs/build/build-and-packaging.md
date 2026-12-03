@@ -309,6 +309,16 @@ enough; don't install so many versions on this Mac). So the Mac keeps exactly tw
   `remove_test_app` deletes that domain 15 s after the app exits (`scripts/test-defaults-cleanup.sh`); `check-all.sh` and
   `check-local.sh` collect them and wait once. On CI, `check-all.sh` fails if new SkyCut-looking preferences are left.
   `checks/test-defaults-cleanup.sh` scans this and exercises the removal.
+- **No test app uses the user's SkyCut data.** Only the release and the beta keep their stores in
+  `~/Library/Application Support/SrtFlow` and `~/Library/Caches/SrtFlow` (`AppDataFolder`, [product name](../architecture/product-name.md)
+  §3 item 7). Every other identity keeps the same stores under `Application Support/<bundle id>/` and `Caches/<bundle id>/`:
+  saved styles, Sky Studio copies, versions, the music and voice-model downloads, all caches, its journal and receipts.
+  `remove_test_app` deletes both folders with the bundle, for any `com.srtflow.…` id except the release's and the beta's in
+  any letter case; the Sky Studio smoke's and the measurement app's `stop` delete them too. A process without a bundle id keeps
+  them in a scratch folder in its temporary directory. A smoke step that needs the voice model or the music cache gets an
+  APFS clone (`cp -c`) of that folder, never a link into the user's; no smoke needs one yet. Never open, write or clean the
+  user's folders from a test; a read-only listing (`stat`) is the most a verification takes. `checks/test-defaults-cleanup.sh`
+  scans this and exercises the removal.
 - **Never reset the LaunchServices database** (`lsregister -kill`, `-delete`, `-seed` and the like): it holds every app
   on the Mac, not only SkyCut.
 
@@ -316,6 +326,8 @@ Why: on 2026-11-19 macOS still knew 17 extra SkyCut-type bundles (build outputs,
 registrations. They show up in Spotlight and "Open With", and a project file can open in a test build. Later that day,
 24 `MotionPlacementCheck.app` fixtures kept by failed check runs (2026-11-17 to 11-19) were still on disk and registered.
 `~/Library/Preferences` held 2,353 plists from checks ([case](../bugfixes/2026-11-19-check-defaults-leftovers.md)).
+On 2026-12-02 a measurement app listed the user's saved styles; the voice recovery check, run locally, deleted the user's
+Sky Studio style copies on every run ([case](../bugfixes/2026-12-03-test-apps-used-the-users-data.md)).
 The release records below that moved old bundles to the Trash or kept a backup predate this rule.
 
 ## 产物验收清单

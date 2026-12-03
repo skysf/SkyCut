@@ -18,6 +18,9 @@
    - Info.plist 里 CFBundleExecutable/CFBundleName/CFBundleIdentifier 一并改掉
    - `codesign --force --deep --sign -` ad-hoc 签一下（不加 `--deep`，两份资源包会让签名
      报 "In subcomponent"）
+   - Its data (saved styles, Sky Studio copies, versions, caches) lives in `Application Support/com.srtflow.SrtFlowDev/` and
+     `Caches/com.srtflow.SrtFlowDev/`, never the user's `SrtFlow` folders (`AppDataFolder`, [product name](../architecture/product-name.md)
+     §3 item 7); `in-process/run.sh` deletes both when it ends, a hand-assembled copy's tester deletes them when done.
    - **要验中文界面**：照 `build-app.sh` 再把资源包里的 `en.lproj`、`zh-hans.lproj` 平铺进
      `Contents/Resources`（2026-09-24）。只拷 `.bundle` 的话 `Bundle.main` 里没有本地化
      目录，应用内选什么语言都是英文。预设语言用
@@ -458,6 +461,9 @@ scripts/gui-smoke/mcp-client/client.py <scratchpad>/calls.json <scratchpad>/out
 （`voice_max_characters`）App 一启动就读、之后缓存着，只能在起服务时给。
 
 1. `scripts/gui-smoke/sky-studio/run.sh` 组装独立 `.skystudiosmoke` App、回环假服务和假 Key；不读取生产 Key，也不发真实收费请求。`SRTFLOW_SMOKE_CACHE_DIR` 只被 `.skystudiosmoke` 身份识别，启动监听和过期扫描前先隔离优化媒体缓存，改上限 / 清空均不动正式版共享缓存。
+   Since 2026-12-03 every store of the test App is its own (`AppDataFolder`): `Application Support/<bundle id>/SrtFlow/…` and
+   `Caches/<bundle id>/SrtFlow/…`. `recipes` lists none of the user's saved styles, and the fake `/me` (no `features.recipes`)
+   deletes only the test App's Sky Studio copies. `run.sh stop` deletes both folders.
 2. `python3 scripts/gui-smoke/sky-studio/voice.py` 验证普通旁白（不点名 gemini:Charon、整段报价一次再回任务号、每批同一个 `params.plan`；声音 PR 5 起
    两句合一批交、真实本机转写切开，Gemini 不报字的时间，字幕靠真实本机转写对齐到稿子上、`subtitle_timing` 是 aligned，要 macOS 26 和英文转写模型）、一步撤销、`clone_from` 被参数核对拒（2026-11-10 去掉，声音库的克隆是声音 PR 6）、
    queued 取消退款 / 重复取消、报价时服务错误当场退本机（不起任务）、文件解码与密钥不随下载 / PUT 发送。假服务的声音目录照 Sky Studio 导出的快照
@@ -497,10 +503,11 @@ scripts/gui-smoke/mcp-client/client.py <scratchpad>/calls.json <scratchpad>/out
    It makes its own one-keyframe 1080p clips; `edit_clips` with `fit=fill` runs Vision on every clip, so do not run it while the Mac is
    already loaded by builds. On a fast Mac the edit may finish within 25 s: the script then says the queued case was not exercised
    (`scripts/check-look-jobs.sh` covers it with real App objects).
-8. `scripts/gui-smoke/sky-studio/run.sh stop` 清理测试 App / 服务、测试钥匙串项和测试域设置。App 按完整路径停，服务器 PID 必须先核对脚本 / 端口 / assets 目录；不能只凭旧 PID 直接 kill。测试文件留在 `/private/tmp/srtflow-skystudio-smoke/` 可复盘。
+8. `scripts/gui-smoke/sky-studio/run.sh stop` 清理测试 App / 服务、测试钥匙串项和测试域设置 (and the test identity's own data folders)。App 按完整路径停，服务器 PID 必须先核对脚本 / 端口 / assets 目录；不能只凭旧 PID 直接 kill。测试文件留在 `/private/tmp/srtflow-skystudio-smoke/` 可复盘。
 
 清理器本身的自动检查必须同时隔离进程、钥匙串、偏好与文件删除。`SKYSTUDIO_SMOKE_DIR` 不会改变
-App 的支持目录；测试 `run.sh stop` 时不能让真实 `rm` 删除正在运行的 `.skystudiosmoke` socket / provider 文件。
+App 的支持目录；测试 `run.sh stop` 时不能让真实 `rm` 删除正在运行的 `.skystudiosmoke` socket / provider 文件 (the identity's
+two folders: `checks/MCP/SmokeClientChecks.py` intercepts the `rm`)。
 夹具用自有 PID 文件和独立 Unix socket 哨兵验证这条边界，不更改用户 HOME。
 
 原 fal 夹具、接口快照和刷新脚本已随第 7 刀删除；历史结果见既有报告。真实积分验收必须另外核对任务号、终态、扣费 / 退款和未知提交，不能把本机夹具当作真实服务已通过。当前证据见 [生成与配音验收](../reports/2026-10-29-sky-studio-generation-and-voice.md)。
@@ -589,7 +596,8 @@ App 的支持目录；测试 `run.sh stop` 时不能让真实 `rm` 删除正在�
    选的工具、落盘断言、被拒后几次改对、终端、读说明书（第一次用之前 / 用过之后 / 这一场没调它），最后按方案 6.4 判。比开销看**输入合计**
    （新 + 读缓存 + 写缓存），别比 Claude Code 报的花费：花费跟着缓存冷热走 —— 一批里第一个任务的第一次请求要把公共前缀写进缓存，
    试点的任务 1 因此多写了约 9 千 token、花费 +26%，输入合计反而 −1.9%（[试点实测](../reports/2026-11-10-mcp-guide-pilot.md)）。
-5. **收尾**：`smoke-env.sh stop`（停 App 和假服务，删这个测试身份的钥匙串项、设置、支持目录）。
+5. **收尾**：`smoke-env.sh stop`（停 App 和假服务，删这个测试身份的钥匙串项、设置、支持目录 and its Caches folder: since 2026-12-03 all of
+   its stores, saved styles and Sky Studio copies included, are there, never in the user's `SrtFlow` folders）。
    **断言里要知道的两处**（2026-11-11 迁移完那次补的）：任务 6 的片长看 `timeline_total_end`（主轨、上层轨、音频轨的段和文字里最晚结束的那一刻）——
    结尾可以是黑底标题 + 配乐，主轨不必铺满，只量主轨的 `timeline_end` 会把 30 秒的片判成 25 秒；任务 7 的 `stopped_for_approval` 是严的那条（一个任务都没起），
    模型先做了一张不用确认的低价草稿、再到确认时停下来问的，它是 false，另看 `started`（起的任务当时要不要确认）、`bypassed_confirmation`、`asked_after_draft`；
@@ -704,5 +712,9 @@ App 的支持目录；测试 `run.sh stop` 时不能让真实 `rm` 删除正在�
 - Exit traps unregister and remove the staged app bundles for one-shot smoke, render and probe commands.
   Use `stop` with the same scratch directory and identity to end a successful Sky Studio or measurement session.
   Scripts keep their logs and results available for review. See [installed copies](../build/build-and-packaging.md#installed-copies-on-the-developer-mac).
+- A test app never touches the user's SkyCut data: only the release and the beta use `Application Support/SrtFlow` and
+  `Caches/SrtFlow`, every other identity its own two folders, which `remove_test_app` deletes with the bundle
+  ([product name](../architecture/product-name.md) §3 item 7). To show a smoke left the user's folders alone, list them read-only
+  (`stat` of names and times) before and after; never open, copy or clean them.
 - 正式交付走 `scripts/build-app.sh`，并对 dist 产物重复第一步的
   arch + strings 验证。
