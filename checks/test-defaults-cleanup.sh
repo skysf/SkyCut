@@ -7,7 +7,11 @@
 #  2. Every app a check or render script stages carries a check app's bundle id, so the exit trap removes that domain
 #     (scripts/test-app-cleanup.sh, scripts/test-defaults-cleanup.sh). The E2E apps run sandboxed away from the real home.
 #  3. The run entry points collect those domains and remove them after one wait; check-all.sh compares the home on CI.
-#  4. The removal itself, against a fake home: a check app's plist goes after the wait, the real apps' plists never.
+#  4. The removal itself, against a fake home: a check app's plist goes after the wait, the real apps' plists never; a test
+#     app's own data folders (Application Support/<id>, Caches/<id>) go with its bundle, the release's and the beta's never.
+#  5. Only Sources/SrtFlowCore/AppDataFolder.swift looks up Application Support or Caches: it gives the release and the beta
+#     the user's data folders and every other app folders of its own, so no test app reaches the user's data
+#     (docs/bugfixes/2026-12-03-test-apps-used-the-users-data.md; the rule itself: swift run SrtFlowCoreChecks).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/test-defaults-cleanup.sh
@@ -116,8 +120,16 @@ remove_test_defaults com.srtflow.SrtFlow.listedrender
 test_defaults_remove_collected
 [ ! -e "${prefs}/com.srtflow.SrtFlow.listedrender.plist" ] && [ -n "${slept}" ] && [ ! -e "${list}" ] \
   && [ -z "${SRTFLOW_TEST_DEFAULTS_LIST:-}" ] || fail "the end of the run does not wait, delete the collected plists and its list"
-# Through the staged app's exit trap: the check app's domain goes, the real app's stays.
-for pair in "check:com.srtflow.SrtFlow.stagedcheck" "real:com.srtflow.SrtFlow.beta"; do
+# Through the staged app's exit trap: the check app's domain goes, the real app's stays. A test app's own data folders go with
+# it; the release's and the beta's (also named in other letter case) and the shared SrtFlow folders stay.
+support="${TEST_DEFAULTS_HOME}/Library/Application Support"
+caches="${TEST_DEFAULTS_HOME}/Library/Caches"
+for name in com.srtflow.SrtFlow.stagedcheck com.srtflow.SrtFlow.x.skystudiosmoke com.srtflow.SrtFlow com.srtflow.SrtFlow.beta SrtFlow; do
+  mkdir -p "${support}/${name}/SrtFlow/Recipes" "${caches}/${name}/SrtFlow/StillClips"
+  : > "${support}/${name}/SrtFlow/Recipes/style.md"
+done
+for pair in "check:com.srtflow.SrtFlow.stagedcheck" "real:com.srtflow.SrtFlow.beta" "smoke:com.srtflow.SrtFlow.x.skystudiosmoke" \
+  "release:com.srtflow.SrtFlow" "variant:com.srtflow.srtflow" "betavariant:COM.SRTFLOW.SRTFLOW.BETA"; do
   bundle="${scratch}/${pair%%:*}/Fixture.app"
   mkdir -p "${bundle}/Contents"
   /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string ${pair#*:}" "${bundle}/Contents/Info.plist" >/dev/null
@@ -126,6 +138,21 @@ for pair in "check:com.srtflow.SrtFlow.stagedcheck" "real:com.srtflow.SrtFlow.be
 done
 [ ! -e "${prefs}/com.srtflow.SrtFlow.stagedcheck.plist" ] || fail "removing a staged check app leaves its preferences"
 [ -e "${prefs}/com.srtflow.SrtFlow.beta.plist" ] || fail "removing a staged app with the beta's bundle id deleted the beta's preferences"
+for name in com.srtflow.SrtFlow.stagedcheck com.srtflow.SrtFlow.x.skystudiosmoke; do
+  [ ! -e "${support}/${name}" ] && [ ! -e "${caches}/${name}" ] || fail "removing a staged test app (${name}) leaves its own data folders"
+done
+for name in com.srtflow.SrtFlow com.srtflow.SrtFlow.beta SrtFlow; do
+  [ -e "${support}/${name}/SrtFlow/Recipes/style.md" ] && [ -d "${caches}/${name}/SrtFlow/StillClips" ] \
+    || fail "removing a staged test app deleted the data folders of ${name}"
+done
+for id in "" SrtFlow com.srtflow.SrtFlow com.srtflow.SrtFlow.beta com.srtflow.srtflow com.srtflow.SrtFlow.BETA \
+  com.srtflow.SrtFlow.x/../.. "com.srtflow.SrtFlow.x y" com.example.app; do
+  if test_app_folders_ok "${id}"; then fail "taken for a test app's own data folders: '${id}'"; fi
+done
+for id in com.srtflow.SrtFlow.parameterlimitscheck com.srtflow.SrtFlow.lookjobscheck.run4242 com.srtflow.SrtFlowDev \
+  com.srtflow.e2e4242.skystudiosmoke com.srtflow.SrtFlow.measure.skystudiosmoke; do
+  test_app_folders_ok "${id}" || fail "a test app's own data folders are not recognized: ${id}"
+done
 # The CI comparison: only new names with srtflow, skycut or check, outside com.apple.
 before="$(test_defaults_snapshot)"
 : > "${prefs}/keychain-notice-checks-0001.plist"
@@ -134,5 +161,28 @@ before="$(test_defaults_snapshot)"
 left="$(test_defaults_left_since "${before}")"
 [ "${left}" = "keychain-notice-checks-0001.plist" ] || fail "the before / after comparison reports '${left}'"
 
+# ---- 5. Who looks up Application Support and Caches ----
+FOLDERS=Sources/SrtFlowCore/AppDataFolder.swift
+[ -f "${FOLDERS}" ] || fail "${FOLDERS} is missing"
+# Matching lines of the Swift sources with comments cut off (a line's file and number stay in front).
+code_lines() {
+  /usr/bin/grep -rnE "$1" --include='*.swift' Sources | sed 's#//.*$##' | { /usr/bin/grep -E "$1" || true; }
+}
+lookups="$(code_lines 'applicationSupportDirectory|cachesDirectory|libraryDirectory' | { /usr/bin/grep -v "^${FOLDERS}:" || true; } \
+  | { /usr/bin/grep -v '^Sources/SrtFlow/MainThreadWatchdog\.swift:[0-9]*:.*libraryDirectory' || true; })"
+if [ -n "${lookups}" ]; then
+  fail "only ${FOLDERS} looks up Application Support or Caches (a store takes AppDataFolder.url(.<store>), or AppDataFolder.current.own for its app's own folder), so a test app never gets the user's folders:"
+  printf '%s\n' "${lookups}" | sed 's/^/    /' >&2
+fi
+literals="$(code_lines 'Application Support|Library/Caches|"Caches"' | { /usr/bin/grep -v "^${FOLDERS}:" || true; } \
+  | { /usr/bin/grep -vE '^Sources/(SrtFlowCoreChecks/|SrtFlow/AIConnectClient\.swift:|SrtFlowMCPKit/MCPBridge\.swift:|SrtFlowMCPKit/MCPProviders\.swift:)' || true; })"
+if [ -n "${literals}" ]; then
+  fail "a path into Application Support or Caches is built outside ${FOLDERS} (only Claude Desktop's own folder and the AI channel's socket and marker, per bundle id, may be):"
+  printf '%s\n' "${literals}" | sed 's/^/    /' >&2
+fi
+watched="$(code_lines 'bundleIdentifier \?\? "com\.srtflow\.SrtFlow"' | sed -E 's/:[0-9]+:.*//' | LC_ALL=C sort -u | tr '\n' ' ')"
+[ "${watched}" = "Sources/SrtFlow/AIBridgeLocation.swift Sources/SrtFlow/SkyStudio/SkyStudioKey.swift Sources/SrtFlowMCP/AppConnection.swift " ] \
+  || fail "a new place falls back to the release's identity when there is no bundle id (only the AI channel's two ends and the keychain service, listed in the case, may): ${watched}"
+
 [ "${failed}" -eq 0 ] || exit 1
-echo "✓ test-defaults-cleanup: ${made} scratch suites removed in their files, ${staged} staged check apps with check ids, entry points wired, removal verified on a fake home."
+echo "✓ test-defaults-cleanup: ${made} scratch suites removed in their files, ${staged} staged check apps with check ids, entry points wired, removal verified on a fake home, data folders only through AppDataFolder."

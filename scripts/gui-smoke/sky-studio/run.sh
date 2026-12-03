@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 独立测试 App + 本机假 Sky Studio。只装假 Key，不碰生产钱包；stop 清理测试身份。
+# 独立测试 App + 本机假 Sky Studio。只装假 Key，不碰生产钱包；stop 清理测试身份（its data folders included: it never uses the user's).
 # 同一台机器上几个会话同时跑：各自给 SKYSTUDIO_SMOKE_DIR、SKYSTUDIO_SMOKE_BUNDLE（必须以 .skystudiosmoke 结尾，假 Key 只认这种身份）、
 # SKYSTUDIO_SMOKE_PORT，冒烟脚本按同样的环境变量找自己的服务和 App（只换目录不够：默认的身份和端口是共用的）。
 # SKYSTUDIO_SMOKE_CONTROL（JSON）是假服务起手的控制项（/me 的两个池、读稿每批的字数上限这些 App 启动就读的），见 server.py。
@@ -33,7 +33,9 @@ stop() {
   rm -f "$D/app.pid" "$D/server.pid"
   security delete-generic-password -a api-key -s "$BUNDLE.skystudio" >/dev/null 2>&1 || true
   defaults delete "$BUNDLE" >/dev/null 2>&1 || true
-  rm -f "$SUPPORT/mcp-providers.json" "$SUPPORT/mcp.sock"
+  # The test identity's own data folders (every store of an app that is not the release or the beta is there: AppDataFolder),
+  # also when the bundle is already gone. Only this identity's: its name ends in .skystudiosmoke (checked above).
+  rm -rf "$SUPPORT" "$HOME/Library/Caches/$BUNDLE"
 }
 if [ "${1:-}" = stop ]; then stop; exit 0; fi
 stop

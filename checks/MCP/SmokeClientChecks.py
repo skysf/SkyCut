@@ -140,10 +140,11 @@ for argument in sys.argv[1:]:
             for name in ["app.pid", "server.pid"]:
                 self.assertFalse((cleanup / name).exists(), "the fixture must still exercise owned PID cleanup")
             rows = [json.loads(line) for line in removed.read_text().splitlines()]
-            support = Path(os.environ["HOME"]) / "Library/Application Support/com.srtflow.SrtFlow.skystudiosmoke"
-            for name in ["mcp-providers.json", "mcp.sock"]:
-                self.assertIn({"path": str((support / name).resolve()), "action": "blocked"}, rows,
-                              "shared smoke support cleanup must be intercepted")
+            library = Path(os.environ["HOME"]) / "Library"
+            for owned in ["Application Support", "Caches"]:
+                path = library / owned / "com.srtflow.SrtFlow.skystudiosmoke"
+                self.assertIn({"path": str(path.resolve()), "action": "blocked"}, rows,
+                              "the smoke identity's own folders: their cleanup must be intercepted")
             subprocess.run([str(remover), "-f", str(protected)], check=True, timeout=5)
             self.assertTrue(protected.is_socket(), "cleanup must preserve another live socket outside its owned directory")
         finally:
