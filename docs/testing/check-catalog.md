@@ -57,6 +57,12 @@
   `check-all.sh` compares the home on CI. On a fake home (the wait recorded, not taken) it removes a check app's plist after
   the wait, alone or collected, never the real apps', and the comparison reports only new SkyCut-looking names.
   Case: [checks left preference files in the home](../bugfixes/2026-11-19-check-defaults-leftovers.md).
+  Since 2026-12-03 also the test apps' data folders. On the fake home `remove_test_app` deletes a check app's and a smoke app's
+  `Application Support/<id>` and `Caches/<id>`. It keeps the release's, the beta's (also named in other letter case) and the
+  shared `SrtFlow` folders. Only `Sources/SrtFlowCore/AppDataFolder.swift` looks up Application Support, Caches or Library;
+  the stall log's lookup is the one exception. No path into them is built elsewhere, except Claude Desktop's own folder and
+  the AI channel's per-id socket and marker. Only the AI channel's two ends and the keychain service fall back to the release's
+  identity. Case: [test apps used the user's data](../bugfixes/2026-12-03-test-apps-used-the-users-data.md).
 
 - Web-motion renderer: `scripts/check-web-motion.sh` builds the helper, compiles SkyCut's side with `checks/WebMotion/` and renders real pages
   (needs a logged-in session for WebKit, as on CI; about a minute; `SRTFLOW_WEB_MOTION_CHECKS=pure,clock,normal,alpha,hostile,reach,memory,load-memory`
@@ -155,6 +161,7 @@
   in shards 1–3 (they build it; shard 1 is the light graphical shard), any other in the emptiest of shards 2–5. Docs
   never name a check's shard (only check-all.sh says).
 - 核心库：`swift run --arch arm64 SrtFlowCoreChecks`（含字幕折行的文字规矩 `SubtitleRowBreakChecks`：中日文的词在哪、能在哪儿断、断在哪好；含逐词高亮：词对到去完标点的字上、此刻亮哪个、跟着编辑走、按词切段、ASS 标签，`SubtitleWordChecks`）。
+  Since 2026-12-03 also where each app keeps its data (`AppDataFolderChecks`, [product name](../architecture/product-name.md) §3 item 7). It is pure, against a made-up home. The release's and the beta's paths are written out and equal what each store built before. Smoke, measurement, E2E, check, render, dev and probe ids get their own folders. Odd, case-variant and missing ids get the scratch folder. None of them reaches the user's shared folders or the release's own; this check process itself (no bundle id) resolves into its temporary directory.
   Since 2026-11-19 also how a new file takes its name (`ExclusivePlacementChecks`, [export settings](../architecture/export-settings.md) §5 item 9): real folders with each install step forced in turn (exclusive rename, hard link, `O_EXCL` copy) and a real exFAT disk image the check makes and attaches (it fails, not skips, when `hdiutil` can't): a name taken before or while the file is written keeps its bytes, an empty file at the name survives a failed write, a set takes back what it took and moves on whole, a series counts on from its number, nothing private is left. The subtitle export planner's checks moved to `SubtitleExportPlannerChecks.swift`.
 - 生成的字幕长什么样（去标点、断句、一行多长、显示时间、几段素材同时有字只留一条，用例是用户工程里真实转写出来的句子）：
   `SrtFlowCoreChecks` 的 `SubtitlePunctuationChecks` / `SubtitleSegmentationChecks` / `SubtitleSourceOverlapChecks`；
