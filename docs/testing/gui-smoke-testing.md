@@ -282,7 +282,7 @@ Keep the probe command running while testing. Quit the probe or press Ctrl-C to 
 # 一定要拷贝（自动保存会改写它），而且要拷到 ~/Downloads、~/Desktop、~/Documents **之外**
 #（下面第 9 条）。copy-project.sh 连素材一起拷，并把工程里的路径、每段的 sourceURL 都改过去。
 scripts/gui-smoke/in-process/copy-project.sh <用户的工程> <scratchpad>/southpole   # a new folder it claims; it deletes none
-scripts/gui-smoke/in-process/run.sh <scratchpad>/steps.json <scratchpad>/southpole/Edit.srtflowproj   # only a project in a copy-project.sh copy
+scripts/gui-smoke/in-process/run.sh <scratchpad>/steps.json <scratchpad>/southpole/Edit.srtflowproj   # only a project in a copy-project.sh copy (the steps' open / projectWindow too)
 # 再跑一遍之前从模板复原工程文件：cp <scratchpad>/southpole/Edit.template.json <scratchpad>/southpole/Edit.srtflowproj
 ```
 

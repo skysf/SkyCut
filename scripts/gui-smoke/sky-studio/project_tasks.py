@@ -13,8 +13,7 @@ from mcpclient import MCP
 import smoke_session  # noqa: E402 (the session folder run.sh made)
 D = smoke_session.folder()
 SERVER = "http://127.0.0.1:" + os.environ.get("SKYSTUDIO_SMOKE_PORT", "18766")
-mcp = MCP(str(D / "SrtFlowSkyStudioSmoke.app/Contents/Helpers/skycut-mcp"),
-          env={**os.environ, "SRTFLOW_MCP_NO_LAUNCH": "1"})
+mcp = MCP(str(D / "SrtFlowSkyStudioSmoke.app/Contents/Helpers/skycut-mcp"), env=smoke_session.mcp_env())
 
 
 def call(tool, args=None):
@@ -133,8 +132,7 @@ try:
         assert observed["generation"]["spent_today_credits"] == before_spend
     after_posts = [x for x in server_log() if x["method"] == "POST" and x["path"].endswith("/jobs")]
     assert len(before_posts) == len(after_posts), "status queries must never submit work"
-    observer = MCP(str(D / "SrtFlowSkyStudioSmoke.app/Contents/Helpers/skycut-mcp"),
-                   env={**os.environ, "SRTFLOW_MCP_NO_LAUNCH": "1"})
+    observer = MCP(str(D / "SrtFlowSkyStudioSmoke.app/Contents/Helpers/skycut-mcp"), env=smoke_session.mcp_env())
     try:
         observed, error = observer.call("get_status", timeout=30)
         assert not error, observed

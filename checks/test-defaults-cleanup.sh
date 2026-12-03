@@ -131,6 +131,18 @@ printf 'kept\n' > "${other}"
   test_defaults_remove_collected
 )
 [ "$(cat "${other}" 2>/dev/null)" = kept ] || fail "an inherited list that is not an entry point's was written into or deleted"
+# The deletion checks every domain itself, whoever calls it: named directly or in an entry point's list (one id per line, a
+# line with two ids is one bad name, never split), the release's and the beta's preferences stay.
+: > "${prefs}/com.srtflow.SrtFlow.acheck.plist"
+: > "${prefs}/com.srtflow.SrtFlow.bcheck.plist"
+delete_test_defaults_now com.srtflow.SrtFlow com.srtflow.SrtFlow.beta 2>/dev/null
+test_defaults_collect
+printf '%s\n' com.srtflow.SrtFlow com.srtflow.SrtFlow.beta 'com.srtflow.SrtFlow.acheck com.srtflow.SrtFlow.bcheck' \
+  >> "${SRTFLOW_TEST_DEFAULTS_LIST}"
+test_defaults_remove_collected >/dev/null 2>&1
+for name in com.srtflow.SrtFlow com.srtflow.SrtFlow.beta com.srtflow.SrtFlow.acheck com.srtflow.SrtFlow.bcheck; do
+  [ -e "${prefs}/${name}.plist" ] || fail "a defaults deletion took ${name}'s plist: only a check app's domain goes, one per line"
+done
 # Through remove_test_app: the bundle goes, and the data of the identity the run assigned (a check app's preferences too), never
 # the identity a stale bundle names; the release's and the beta's (also named in other letter case) and the shared SrtFlow
 # folders stay; an empty id deletes nothing in the home.

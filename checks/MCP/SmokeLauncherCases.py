@@ -3,17 +3,21 @@
 Every machine-level command the launchers run is a fake on PATH that logs its call: rm deletes nothing but the launcher's own
 pid files and the test's holds folder, security / defaults / pkill change nothing, swift and open fail (nothing is built or
 started), getconf points the identity holds at this test's folder and lsappinfo answers what the test says runs. So even a
-sabotaged launcher deletes nothing in the real home and starts no app.
+sabotaged launcher deletes nothing in the real home and starts no app. The measurement runners run from a copy whose
+smoke-env.sh only logs its calls.
 """
 import json
 import os
 from pathlib import Path
 import re
+import shlex
+import shutil
 import socket
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 LIBRARY = ROOT / "scripts/test-app-cleanup.sh"
@@ -235,4 +239,60 @@ class SmokeLauncherChecks(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                 self.assertEqual(sorted(p.name for p in existing.iterdir()), ["shot-a.mp4"])
                 self.assertEqual((existing / "shot-a.mp4").read_text(), "the user's file")
+        self.assertFalse((self.folder / "not-yet").exists(), "a refused path with a \"..\" made a folder on its way")
         self.assertEqual(self.calls(), [])
+
+    def test_a_dot_path_makes_nothing(self):
+        # A folder path with a "." or ".." part is refused before anything is made: no folder on its way, none inside a folder
+        # that exists (scripts/test-app-cleanup.sh, test_folder_path_ok).
+        existing = self.folder / "existing"
+        existing.mkdir()
+        before = sorted(p.name for p in self.folder.iterdir())
+        for rule in ("test_claim_folder", "test_session_folder"):
+            for path in (f"{self.folder}/not-yet/..", f"{self.folder}/not-yet/../made", f"{existing}/not-yet/..",
+                         f"{existing}/sub/.", f"{self.folder}/./made"):
+                with self.subTest(rule=rule, path=path):
+                    self.assertEqual(self.library(rule, path), 2)
+                    self.assertEqual(sorted(p.name for p in self.folder.iterdir()), before)
+                    self.assertEqual(list(existing.iterdir()), [])
+
+    def test_a_refused_runner_stops_no_session(self):
+        # A measurement runner refused before its own start (a --label that is no plain name, or names a folder these scripts
+        # did not make) never runs smoke-env.sh: its stop would end the session another runner is driving, and makes nothing.
+        tree = self.folder / "tree"
+        for part in ("scripts/test-app-cleanup.sh", "scripts/test-defaults-cleanup.sh", "scripts/gui-smoke/mcpclient.py",
+                     "scripts/gui-smoke/client-measure/run_claude.py", "scripts/gui-smoke/client-measure/run_codex.py",
+                     "scripts/gui-smoke/client-measure/tasks.json"):
+            (tree / part).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / part, tree / part)
+        calls = self.folder / "smoke-env-calls"
+        fake = tree / "scripts/gui-smoke/client-measure/smoke-env.sh"
+        fake.write_text(f'#!/bin/bash\necho "$1" >> {shlex.quote(str(calls))}\n')
+        fake.chmod(0o700)
+        runs, master = self.folder / "runs", self.folder / "master"
+        (runs / "taken").mkdir(parents=True)
+        master.mkdir()
+        (master / ".fixture-complete").write_text("")
+        for runner in ("run_claude.py", "run_codex.py"):
+            for label in ("taken", ".", "..", "../outside", "a/b"):
+                with self.subTest(runner=runner, label=label):
+                    calls.unlink(missing_ok=True)
+                    result = subprocess.run([sys.executable, str(fake.parent / runner), "tasks", "--label", label],
+                                            capture_output=True, text=True, timeout=60,
+                                            env=self.env(MEASURE_DIR=str(self.folder / "session"),
+                                                         MEASURE_FIXTURE=str(master), MEASURE_RUNS=str(runs)))
+                    self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertFalse(calls.exists(), "a refused runner ran smoke-env.sh (its stop ends the live session)")
+                    self.assertEqual(sorted(p.name for p in runs.iterdir()), ["taken"])
+                    self.assertFalse((self.folder / "outside").exists())
+
+    def test_drivers_talk_only_to_the_session_app(self):
+        # An inherited SRTFLOW_MCP_* would point the Sky Studio drivers' helper at another app (the user's SkyCut included).
+        sys.path.insert(0, str(ROOT / "scripts/gui-smoke/sky-studio"))
+        import smoke_session
+        inherited = {"SRTFLOW_MCP_SOCKET": "/nonexistent/x.sock", "SRTFLOW_MCP_APP": "/Applications/SkyCut.app",
+                     "SRTFLOW_MCP_PROVIDERS": "/nonexistent/providers"}
+        with mock.patch.dict(os.environ, inherited):
+            env = smoke_session.mcp_env()
+        self.assertEqual({key: value for key, value in env.items() if key.startswith("SRTFLOW_MCP_")},
+                         {"SRTFLOW_MCP_NO_LAUNCH": "1"})

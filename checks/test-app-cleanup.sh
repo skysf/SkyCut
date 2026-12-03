@@ -141,7 +141,9 @@ claims="$(printf '%s\n' \
   'scripts/gui-smoke/client-measure/report.py|open(path, "x")' \
   'scripts/gui-smoke/sky-studio/smoke_session.py|test_folder_made' \
   'checks/Listening/Dump.swift|createDirectory(at: directory, withIntermediateDirectories: false)' \
-  'checks/RegionFraming/Main.swift|createDirectory(at: evidence, withIntermediateDirectories: false)')"
+  'checks/Listening/Dump.swift|guard !directory.pathComponents.contains(where: { $0 == "."' \
+  'checks/RegionFraming/Main.swift|createDirectory(at: evidence, withIntermediateDirectories: false)' \
+  'checks/RegionFraming/Main.swift|guard !evidence.pathComponents.contains(where: { $0 == "."')"
 for script in scripts/render-*.sh; do claims="${claims}
 ${script}|test_claim_folder \"\${OUT_DIR}\" || exit 2"; done
 while IFS='|' read -r file text; do
@@ -153,6 +155,22 @@ drivers="$(code 'environ\.get\(["'"'"']SKYSTUDIO_SMOKE_DIR["'"'"'], ' $(listed p
   | { /usr/bin/grep -v '^scripts/gui-smoke/sky-studio/smoke_session\.py:' || true; })"
 [ -z "${drivers}" ] || fail "a smoke driver reads SKYSTUDIO_SMOKE_DIR itself; take smoke_session.folder() (a session folder run.sh made):
 ${drivers}"
+# Their helper talks only to the session's app: its environment is smoke_session.mcp_env(), which drops inherited SRTFLOW_MCP_*,
+# and the app's identity comes from smoke_session.bundle(), never a fixed one.
+helpers="$(code 'MCP\(' scripts/gui-smoke/sky-studio/*.py | { /usr/bin/grep -vF 'env=smoke_session.mcp_env())' || true; })"
+[ -z "${helpers}" ] || fail "a Sky Studio driver starts its helper with another environment than smoke_session.mcp_env() (an inherited \
+SRTFLOW_MCP_SOCKET would reach another app, the user's SkyCut included):
+${helpers}"
+fixed="$(code 'skystudiosmoke' scripts/gui-smoke/sky-studio/*.py \
+  | { /usr/bin/grep -v '^scripts/gui-smoke/sky-studio/smoke_session\.py:' || true; })"
+[ -z "${fixed}" ] || fail "a Sky Studio driver names a fixed identity; take smoke_session.bundle():
+${fixed}"
+# The in-process smoke's open and projectWindow steps open only a copy-project.sh copy; a snapshot's name is a plain file name.
+driver=Sources/SrtFlow/SmokeDriver.swift
+if [ "$(/usr/bin/grep -cF 'let copy = try madeCopy(file)' "${driver}")" != 2 ] || ! /usr/bin/grep -Fq '".skycut-test-session"' "${driver}" ||
+   ! /usr/bin/grep -Fq '!name.contains("/"), !name.contains("..")' "${driver}"; then
+  fail "${driver}: the open and projectWindow steps go through madeCopy (a copy-project.sh copy), and a snapshot name is a plain one"
+fi
 
 # ---- Rule 1: what a run stops (this file's own fakes and messages aside) ----
 # shellcheck disable=SC2086

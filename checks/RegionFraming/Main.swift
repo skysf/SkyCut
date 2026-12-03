@@ -22,7 +22,11 @@ import SrtFlowMCPKit
         }
         do {
             // A new folder this run claims (scripts/test-app-cleanup.sh, rule 1): SRTFLOW_REGION_ARTIFACTS must not exist yet, so
-            // no file of a folder that was there is overwritten.
+            // no file of a folder that was there is overwritten. A "." or ".." part is refused before anything is made.
+            guard !evidence.pathComponents.contains(where: { $0 == "." || $0 == ".." }) else {
+                throw NSError(domain: "RegionFraming", code: 2, userInfo: [
+                    NSLocalizedDescriptionKey: "SRTFLOW_REGION_ARTIFACTS has a \".\" or \"..\" part: \(evidence.path)"])
+            }
             try FileManager.default.createDirectory(at: evidence.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.createDirectory(at: evidence, withIntermediateDirectories: false)
             var infos: [String: MediaInfo] = [:]

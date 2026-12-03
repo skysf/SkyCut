@@ -12,7 +12,7 @@ from mcpclient import MCP
 
 import smoke_session  # noqa: E402 (the session folder run.sh made)
 D = smoke_session.folder()
-mcp = MCP(str(D / "SrtFlowSkyStudioSmoke.app/Contents/Helpers/skycut-mcp"), env={**os.environ, "SRTFLOW_MCP_NO_LAUNCH": "1"})
+mcp = MCP(str(D / "SrtFlowSkyStudioSmoke.app/Contents/Helpers/skycut-mcp"), env=smoke_session.mcp_env())
 
 
 def call(tool, args=None):

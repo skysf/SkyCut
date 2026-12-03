@@ -321,14 +321,17 @@ enough; don't install so many versions on this Mac). So the Mac keeps exactly tw
   [test apps used the user's data](../bugfixes/2026-12-03-test-apps-used-the-users-data.md)):
   1. *A run deletes, overwrites or stops only its own things.* It writes only in a folder it made (a fresh `mktemp -d`, a
      folder claimed with an exclusive `mkdir` by `test_claim_folder`, a session folder made and marked by
-     `test_session_folder`), and refuses any existing folder: renders, benchmarks and the copy, measurement and MCP-client
-     tools claim their output folders, and the smoke drivers and the in-process smoke take only folders these scripts made. A test identity's data goes only through
+     `test_session_folder`), and refuses any existing folder (and, before anything is made, a path with a `.` or `..`
+     part): renders, benchmarks and the copy, measurement and MCP-client
+     tools claim their output folders, and the smoke drivers and the in-process smoke (its steps' projects too) take only folders these scripts made. A test identity's data goes only through
      `remove_test_app_folders` (Application Support, Caches, HTTPStorages, saved state; ASCII reverse-DNS `com.srtflow.…`
      ids, never the release's or the beta's in any letter case), a check app's preferences only through
-     `delete_test_defaults_now`, and always for the id the run assigned (`remove_test_app <bundle> <id>`,
+     `delete_test_defaults_now` (which checks every domain itself), and always for the id the run assigned (`remove_test_app <bundle> <id>`,
      `test_app_cleanup_on_exit <bundle> <root> <id>`): no plist decides. It stops only processes it started, by a recorded
-     pid checked against the command line or by its executable's path as plain text (`stop_test_app`). The smoke
-     launchers and the fixture maker refuse an invalid identity before they touch anything.
+     pid checked against the command line or by its executable's path as plain text (`stop_test_app`); a measurement
+     runner stops its session only after its own start. The smoke
+     launchers and the fixture maker refuse an invalid identity before they touch anything, and the Sky Studio drivers'
+     helper drops every inherited `SRTFLOW_MCP_*` (`smoke_session.mcp_env()`): it talks only to the session's app.
   2. *Two runs never share an identity.* A launcher whose id no other process needs takes a new one per run
      (`test_app_run_id`, `<base>.run<pid>`; a killed run's leftovers go at the next run once its script is gone). The
      smokes and the in-process smoke, whose ids other processes need, hold theirs (`test_identity_hold`, in

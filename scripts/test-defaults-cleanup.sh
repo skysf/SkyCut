@@ -13,7 +13,7 @@ TEST_DEFAULTS_SETTLE="${TEST_DEFAULTS_SETTLE:-15}"
 # A staged check or render app's bundle id: com.srtflow.SrtFlow.<name>check or <name>render, maybe with .run<pid>.
 # Never the real apps (com.srtflow.SrtFlow, com.srtflow.SrtFlow.beta) or a dev or smoke identity.
 test_defaults_domain_ok() {
-  local pattern='^com\.srtflow\.SrtFlow\.[a-z]+(check|render)(\.run[0-9]+)?$' # a variable: /bin/bash 3.2 misreads it inline
+  local LC_ALL=C pattern='^com\.srtflow\.SrtFlow\.[a-z]+(check|render)(\.run[0-9]+)?$' # a variable: /bin/bash 3.2 misreads it inline
   [[ "$1" =~ ${pattern} ]]
 }
 
@@ -21,10 +21,15 @@ test_defaults_plist() {
   printf '%s/Library/Preferences/%s.plist' "${TEST_DEFAULTS_HOME:-${HOME:?}}" "$1"
 }
 
-# Deletes the plists now: only for domains whose app has been gone for TEST_DEFAULTS_SETTLE seconds.
+# Deletes the plists now: only for domains whose app has been gone for TEST_DEFAULTS_SETTLE seconds. It deletes in the user's
+# Library/Preferences, so it checks every domain itself, whoever calls it: anything but a check app's domain stays.
 delete_test_defaults_now() {
   local domain
   for domain in "$@"; do
+    if ! test_defaults_domain_ok "${domain}"; then
+      echo "✗ Not a staged check app's defaults domain, left alone: ${domain}" >&2
+      continue
+    fi
     rm -f -- "$(test_defaults_plist "${domain}")"
   done
 }
@@ -65,7 +70,7 @@ test_defaults_collect() {
 
 # Waits until the last collected app has been gone for TEST_DEFAULTS_SETTLE seconds, then deletes them all.
 test_defaults_remove_collected() {
-  local list age domains
+  local list age domain
   list="$(test_defaults_list)"
   [ -n "${list}" ] || return 0
   unset SRTFLOW_TEST_DEFAULTS_LIST
@@ -75,9 +80,10 @@ test_defaults_remove_collected() {
       echo "Removing the staged check apps' preferences once cfprefsd has written them ($(( TEST_DEFAULTS_SETTLE - age )) s)"
       sleep $(( TEST_DEFAULTS_SETTLE - age ))
     fi
-    domains="$(LC_ALL=C sort -u "${list}")"
-    # shellcheck disable=SC2086 # one bundle id per word
-    delete_test_defaults_now ${domains}
+    # One domain per line, as written: a line is never split into words or expanded as a pattern.
+    while IFS= read -r domain; do
+      delete_test_defaults_now "${domain}"
+    done <<< "$(LC_ALL=C sort -u "${list}")"
   fi
   rm -f -- "${list}"
 }

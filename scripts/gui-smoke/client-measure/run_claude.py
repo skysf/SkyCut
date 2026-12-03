@@ -45,13 +45,25 @@ def owned_folder(path, rule):
     return path
 
 
+def plain_label(text):
+    """--label names one folder in MEASURE_RUNS: a plain name, without "/" and not "." or ".."."""
+    if text in ("", ".", "..") or "/" in text:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a plain folder name")
+    return text
+
+
 def finished_fixture():
     if not (FIXTURE / ".fixture-complete").is_file():
         sys.exit(f"{FIXTURE} is not a finished master (make_fixture.sh writes .fixture-complete last): make a new one")
 
 
+STARTED = False  # this runner's own smoke-env.sh start succeeded: only then does it stop the session at its end
+
+
 def env_script(action):
+    global STARTED
     subprocess.run([str(HERE / "smoke-env.sh"), action], check=True, env={**os.environ, "MEASURE_DIR": str(ENV_DIR)})
+    STARTED = STARTED or action == "start"
 
 
 def clean_env(extra=None):
@@ -158,7 +170,7 @@ def preload(label):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["tasks", "preload"])
-    parser.add_argument("--label", required=True)
+    parser.add_argument("--label", required=True, type=plain_label)
     parser.add_argument("--only", default="")
     args = parser.parse_args()
     try:
@@ -167,4 +179,5 @@ if __name__ == "__main__":
         else:
             preload(args.label)
     finally:
-        env_script("stop")
+        if STARTED:  # refused before its own start: the live session in MEASURE_DIR is not this runner's to stop
+            env_script("stop")

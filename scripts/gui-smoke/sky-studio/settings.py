@@ -12,7 +12,7 @@ from mcpclient import MCP
 
 import smoke_session  # noqa: E402 (the session folder run.sh made)
 D = smoke_session.folder()
-DOMAIN = "com.srtflow.SrtFlow.skystudiosmoke"
+DOMAIN = smoke_session.bundle()
 HELPER = D / "SrtFlowSkyStudioSmoke.app/Contents/Helpers/skycut-mcp"
 
 
@@ -23,7 +23,7 @@ def preferences(settings):
 
 
 def run():
-    mcp = MCP(str(HELPER), env={**os.environ, "SRTFLOW_MCP_NO_LAUNCH": "1"})
+    mcp = MCP(str(HELPER), env=smoke_session.mcp_env())
     try:
         def call(name, arguments=None):
             data, error = mcp.call(name, arguments, timeout=35)

@@ -15,7 +15,7 @@ HELPER = D / "SrtFlowSkyStudioSmoke.app/Contents/Helpers/skycut-mcp"
 
 
 def run():
-    mcp = MCP(str(HELPER), env={**os.environ, "SRTFLOW_MCP_NO_LAUNCH": "1"})
+    mcp = MCP(str(HELPER), env=smoke_session.mcp_env())
     try:
         def call(name, args=None):
             data, error = mcp.call(name, args, timeout=35)

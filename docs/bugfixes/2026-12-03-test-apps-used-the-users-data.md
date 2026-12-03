@@ -63,31 +63,35 @@ the measurement harness's fixture project.
   `99fd007e` (`Store.withoutSystemFolder`): StillClips and OptimizedMedia use the temporary directory, AlphaSources makes
   no copy, the updater uses the home's `Library/Application Support`, and the rest stop as they did (`[0]`). A test app
   then uses its scratch folder, never a folder the release would.
-- The two rules for check, render and smoke scripts (fix rounds 1 and 2: Codex CXT1, CXT2, Gemini GEMT1). Both live once in
-  `scripts/test-app-cleanup.sh`, and `checks/test-app-cleanup.sh` pins them:
+- The two rules for check, render and smoke scripts (fix rounds 1 to 3: Codex CXT1 to CXT3, Gemini GEMT1 and GEMT2). Both
+  live once in `scripts/test-app-cleanup.sh`, and `checks/test-app-cleanup.sh` pins them:
   1. **A run deletes, overwrites or stops only its own things.**
      - It writes only in a folder it made: a fresh `mktemp -d`; a folder claimed with an exclusive `mkdir`
        (`test_claim_folder`: the copy tools' destinations, the measurement master, each measured task's folder); or a
        session folder these scripts made and marked (`test_session_folder`: a smoke session's folder, a measurement label).
-       An existing folder is refused, also one reached through a `..`. The in-process smoke puts each run's results in a new
+       An existing folder is refused. A path with a `.` or `..` part is refused before anything is made, and so is a
+       measurement `--label` that is not a plain name (round 3). The in-process smoke puts each run's results in a new
        folder next to its steps file.
      - A test identity's data goes only through `remove_test_app_folders`: Application Support, Caches, HTTPStorages and
        saved state of an ASCII reverse-DNS `com.srtflow.…` id, never the release's or the beta's in any letter case. A check
-       app's preferences go only through `delete_test_defaults_now`. Nothing else in `scripts/` or `checks/` (shell, Python
+       app's preferences go only through `delete_test_defaults_now`, which checks every domain itself and reads an entry
+       point's list one line at a time (round 3). Nothing else in `scripts/` or `checks/` (shell, Python
        or Swift) deletes under a Library folder: only those two function bodies are exempt, not their files.
      - The id the run assigned decides: `remove_test_app <bundle> <id>` and `test_app_cleanup_on_exit <bundle> <root> <id>`
        take it. A bundle's plist never decides; a stale bundle naming another id keeps that id's data.
      - It stops only its own processes: by a pid it recorded and checked against the command line, or by its executable's
        path in a folder of its own, matched as plain text (`stop_test_app`; in Swift `literalProcessPattern` after `--`).
-       Raw, a folder named like `a|.|b` matched every process, the user's SkyCut included.
+       Raw, a folder named like `a|.|b` matched every process, the user's SkyCut included. A measurement runner stops its
+       session only once its own start succeeded: one refused before it stops no session (round 3).
      - The smoke launchers and the fixture maker check their identity (that rule plus `.skystudiosmoke`) before the first
        stop, keychain, preferences or file call, and refuse anything else with exit 2.
      - A sweep of the class (round 2) put every other target named by input on the same rule:
        - the render scripts, the two benchmarks and the MCP client claim their output folder;
        - the in-process smoke writes each run's results to a new folder, and opens a project only from a `copy-project.sh`
-         copy;
+         copy (its `open` and `projectWindow` steps too, and a snapshot's name is a plain file name: round 3);
        - the logged-run wrapper and the measurement reports write only new files;
-       - the Sky Studio drivers take only a session folder `run.sh` made;
+       - the Sky Studio drivers take only a session folder `run.sh` made, and start their helper with
+         `smoke_session.mcp_env()`: every inherited `SRTFLOW_MCP_*` dropped, it talks only to the session's app (round 3);
        - the web-motion check runs its own copy of the helper;
        - a check deletes an output folder the App picks only inside its own folder.
   2. **Two runs never share an identity.**
@@ -149,7 +153,7 @@ the measurement harness's fixture project.
     - `recipes` listed only the presets.
     - The AI round's end saved `v1 after AI round` into the app's own `Versions`.
   - Every `stop`, after three failed driver runs too, left neither folder of its identity.
-- Fix round 2 (the two rules, 2026-12-03). Each guard went red when its rule was sabotaged, 34 sabotages in all; each ran
+- Fix round 2 (the two rules, 2026-12-03). Each guard went red when its rule was sabotaged, 42 sabotages in all; each ran
   against a fake home, with every machine-level command faked, or as a pure scan. With the fix in place:
   - A second Sky Studio smoke session with the same identity in another folder was refused at start; its `stop` kept the
     first session's data, and the first went on answering.
@@ -157,6 +161,15 @@ the measurement harness's fixture project.
   - A second in-process smoke with another `TMPDIR` was refused while the first held `com.srtflow.SrtFlowDev`. The first
     left its results in a new folder of its own, and none of the identity's data.
   - `check-project-versions.sh` ran under a per-run id.
+  - The user's folders, listed read-only before and after, were unchanged.
+- Fix round 3 (2026-12-03, the five highest-value findings of CXT3 and GEMT2). Each new case went red when its fix was
+  sabotaged, 14 sabotages in all (`checks/test-app-cleanup.sh` scans, `SmokeLauncherCases.py`, `copy-project-guard.sh`,
+  `test-defaults-cleanup.sh` on a fake home). With the fix in place:
+  - In-process steps that `open` or `projectWindow` a saved project outside a copy were refused, the project's `sha256`
+    unchanged; a snapshot named `../escape` was refused, the file it named unchanged; a run that opened a copy passed.
+  - A Sky Studio session's settings driver, with `SRTFLOW_MCP_SOCKET`, `_APP` and `_PROVIDERS` inherited and pointing
+    nowhere, talked to the session's app and read its identity's preferences. The old environment followed the socket.
+  - Both measurement runners, refused (an existing folder, a `../` label) while a session ran: the session still answered.
   - The user's folders, listed read-only before and after, were unchanged.
 
 ## Lessons
@@ -174,4 +187,6 @@ the measurement harness's fixture project.
 - When one store is found leaking, sweep the class: every store, every launcher, every process that runs the App's code,
   and the identity fallbacks.
 - Reading the code of a check that runs real App objects shows its side effects better than its own comments do.
+- Check where the action happens, not only where a run starts: a steps file names a project, an inherited variable names
+  an app, a list names a domain. Round 3's findings all came in through such a second route.
 - The rule: [product name](../architecture/product-name.md) §3 item 7.

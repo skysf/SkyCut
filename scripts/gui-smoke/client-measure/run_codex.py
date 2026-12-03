@@ -169,7 +169,7 @@ def preload(label):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["tasks", "preload"])
-    parser.add_argument("--label", required=True)
+    parser.add_argument("--label", required=True, type=shared.plain_label)
     parser.add_argument("--only", default="")
     args = parser.parse_args()
     try:
@@ -178,4 +178,5 @@ if __name__ == "__main__":
         else:
             preload(args.label)
     finally:
-        shared.env_script("stop")
+        if shared.STARTED:  # refused before its own start: the live session in MEASURE_DIR is not this runner's to stop
+            shared.env_script("stop")

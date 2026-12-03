@@ -49,17 +49,19 @@ HOME="${FAKE_HOME}" /bin/bash "${SCRIPT}" "${FAKE_HOME}/Projects/Trip/Edit.srtfl
 grep -q "${DST}/a.mp4" "${DST}/Edit.srtflowproj" 2>/dev/null || fail "拷过去的工程里素材路径没改到目标目录"
 [ -s "${DST}/.skycut-test-session" ] || fail "a finished copy is not marked as one these scripts made (the in-process smoke takes only those)"
 
-# 4. An existing destination, named or reached through a "..": refused (2), its files exactly as they were.
+# 4. An existing destination, named or reached through a "..": refused (2), its files exactly as they were. A path with a
+#    ".." is refused before anything is made: no folder appears on the way (not-yet), inside the existing one either.
 mkdir -p "${WORK}/existing"
 printf 'the user'"'"'s file\n' > "${WORK}/existing/Edit.srtflowproj"
 before="$(ls -lA "${WORK}/existing"; cat "${WORK}/existing/Edit.srtflowproj")"
-for DST in "${WORK}/existing" "${WORK}/not-yet/../existing"; do
+for DST in "${WORK}/existing" "${WORK}/not-yet/../existing" "${WORK}/existing/not-yet/.."; do
   HOME="${FAKE_HOME}" /bin/bash "${SCRIPT}" "${FAKE_HOME}/Projects/Trip/Edit.srtflowproj" "${DST}" >/dev/null 2>&1
   CODE=$?
   [ "${CODE}" -eq 2 ] || fail "an existing destination (${DST}) was not refused (exit ${CODE})"
   [ "$(ls -lA "${WORK}/existing"; cat "${WORK}/existing/Edit.srtflowproj")" = "${before}" ] \
     || fail "an existing destination's files changed (${DST})"
 done
+[ ! -e "${WORK}/not-yet" ] || fail "a refused path with a \"..\" made a folder on its way (${WORK}/not-yet)"
 
 # 5. A copy that stops half way (the project is not JSON; the folder holds an old Edit.srtflowproj too): it fails, and the
 #    destination has no Edit.srtflowproj that could pass for a finished copy.

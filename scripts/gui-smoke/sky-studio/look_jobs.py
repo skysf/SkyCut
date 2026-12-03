@@ -84,7 +84,7 @@ for name, size in (('testsrc2', '1920x1080'), ('smptehdbars', '1440x1080'), ('ma
                         '-t', '6.5', '-c:v', 'libx264', '-preset', 'veryfast', '-g', '1000', '-keyint_min', '1000', '-sc_threshold', '0',
                         '-pix_fmt', 'yuv420p', str(target)], check=True, timeout=120)
 files = sorted(p.name for p in MEDIA.glob('*.mp4'))
-sessions, projects, clip_ids = [MCP(HELPER, env={**os.environ, 'SRTFLOW_MCP_NO_LAUNCH': '1'}) for _ in range(2)], [], []
+sessions, projects, clip_ids = [MCP(HELPER, env=smoke_session.mcp_env()) for _ in range(2)], [], []
 try:
     for index, mcp in enumerate(sessions):
         call(mcp, 'open_folder', {'path': str(MEDIA)})

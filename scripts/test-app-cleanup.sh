@@ -155,14 +155,22 @@ test_app_sweep_runs() {
 
 # ---- Rule 1, folders a run makes ----
 
+# test_folder_path_ok <folder>: a folder named without a "." or ".." part, refused before anything is made. Past a "..",
+# `mkdir -p` would make folders the claim then refuses, and past a symlinked folder a ".." names another folder than the one
+# claimed. The callers drop every trailing slash first.
+test_folder_path_ok() {
+  case "/$1/" in
+    //) echo "✗ No folder given." >&2; return 1 ;;
+    */./*|*/../*) echo "✗ ${1} has a \".\" or \"..\" part: give the folder's plain path (nothing was made)." >&2; return 1 ;;
+  esac
+}
+
 # test_claim_folder <folder>: makes the parents, then claims <folder> itself with an exclusive mkdir. It fails when anything
-# is there already (also reached through a "..", or made by another run first), so all a run writes in it is its own.
+# is there already (or made by another run first), so all a run writes in it is its own.
 test_claim_folder() {
-  local folder="${1%/}"
-  if [ -z "${folder}" ]; then
-    echo "✗ test_claim_folder: no folder" >&2
-    return 2
-  fi
+  local folder="$1"
+  while [ "${folder}" != "${folder%/}" ] && [ "${folder}" != / ]; do folder="${folder%/}"; done
+  test_folder_path_ok "${folder}" || return 2
   mkdir -p -- "$(dirname -- "${folder}")" || return 2
   if ! mkdir -- "${folder}" 2>/dev/null; then
     echo "✗ ${folder} already exists: give a new folder (nothing in one that exists is written, overwritten or deleted)." >&2
@@ -174,8 +182,10 @@ test_claim_folder() {
 # is its own: claimed here and marked with a session name, or carrying that mark already. Any other folder is refused (2):
 # a session never writes, overwrites or deletes anything in a folder these scripts did not make.
 test_session_folder() {
-  local folder="${1%/}"
-  if [ -n "${folder}" ] && { [ -e "${folder}" ] || [ -L "${folder}" ]; }; then
+  local folder="$1"
+  while [ "${folder}" != "${folder%/}" ] && [ "${folder}" != / ]; do folder="${folder%/}"; done
+  test_folder_path_ok "${folder}" || return 2
+  if [ -e "${folder}" ] || [ -L "${folder}" ]; then
     test_folder_made "${folder}" && return 0
     echo "✗ ${folder} exists and is not a session folder these scripts made: give a new folder." >&2
     return 2

@@ -29,7 +29,7 @@ def write(name, value):
     (EVIDENCE / name).write_text(json.dumps(value,ensure_ascii=False,indent=2)+'\n')
 
 
-mcp = MCP(str(HELPER), env={**os.environ,'SRTFLOW_MCP_NO_LAUNCH':'1'})
+mcp = MCP(str(HELPER), env=smoke_session.mcp_env())
 try:
     def call(name,args=None):
         started=time.monotonic()
