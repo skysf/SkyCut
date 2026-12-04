@@ -1094,28 +1094,140 @@ Publish:
 No git tag and no GitHub release for 0.18.71–0.18.73, as before. Sky Studio's `min_version`, the Beta and the website are
 unchanged.
 
-**0.18.74 shipped on 2026-11-28** from main `d6bb03f9`. The update check gained a progress window. Burn In Subtitles
-keeps edits when reopening a subtitle and asks before discarding unsaved changes. Export As writes the chosen subtitle.
-The packaged app and mounted copy passed the Developer ID and Gatekeeper checks. [SkyCut #575](https://github.com/skysf/SkyCut/pull/575) · [main CI](https://github.com/skysf/SkyCut/actions/runs/46130392047)
+2026-11-28, publish **0.18.74**, the Check for Updates window and the subtitle-edit fixes. The user's OK: the standing one of
+0.18.72 and, for this round, 「…我想尽快做完了， 把更新那个 bug的版本尽快推到下载链接」; the notes were written by Master.
+Released by a Codex session (gpt-6.2-astra) the user handed the remaining work to (「尽快收尾，额度马上不够了，让codex完成全部剩下的」);
+release and verification facts from its report.
 
-- The notarized DMG has 42,281,237 bytes and SHA-256 `ccc63c37ba971974ad7807bd2546db6ac7a5ce5af2b400877e532bb282a85c49`.
-  Apple accepted app submission `777103c7-7937-4e4d-944d-e85c5846192b` and DMG submission `95f64062-5381-4e18-9cfd-79a3d35bc3ae`.
-- Both download entries and the update feed returned the verified DMG. The feed introduced three notes per language.
-  [Published installer](https://downloads.skylu.ai/skycut/SkyCut-0.18.74-ccc63c37ba97-arm64.dmg) · [personal-site PR #30](https://github.com/skysf/skystudio/pull/30)
+Build:
+- Source: main `d6bb03f9bb1eb8299fd61d074143c08ddf9402f0` (#575); its main run 46130392047 was green (`check-all`). #575:
+  SkyCut › Check for Updates… opens a small non-modal window at once (checking, download progress, verifying, the result);
+  subtitle edits on the Burn In page are never dropped without asking (a row's ✕, Clear Finished, another subtitle, Quit,
+  Restart and Update); reopening the open subtitle keeps its edits; Export As writes only the subtitle it was pressed for.
+- In the main checkout: `VERSION=0.18.74 nice -n 5 arch -arm64 /bin/bash scripts/build-app.sh` (Release compile 1,051 s),
+  built once.
 
-**0.18.75 shipped on 2026-11-29** from main `fb4420cb`. It fixes exports stalling before the first frame on trimmed clips
-with many blur or mosaic covers. A staged app built from the release tree exported the original 20-blur screen recording
-and a graded 10-blur/10-mosaic copy at 1080p and 24 fps. Both decoded to 232 frames. All 232 original frame hashes and
-presentation timestamps matched the hardware reference. [Fix #576](https://github.com/skysf/SkyCut/pull/576) · [regression and smoke #577](https://github.com/skysf/SkyCut/pull/577) · [main CI](https://github.com/skysf/SkyCut/actions/runs/46200097782)
+Product:
+- `SkyCut-0.18.74-arm64.dmg`, 42,281,237 bytes; SHA-256
+  `ccc63c37ba971974ad7807bd2546db6ac7a5ce5af2b400877e532bb282a85c49`; the App's CDHash `994865b5…`.
+- Notarization: the App `777103c7-7937-4e4d-944d-e85c5846192b`, the DMG `95f64062-5381-4e18-9cfd-79a3d35bc3ae`; both
+  Accepted and stapled.
 
-- The notarized DMG has 42,272,245 bytes and SHA-256 `bc0dddc380e3d8bfe7afd790da978568d0f7485dcdf861a7e92be02e1b44ec98`.
-  Apple accepted app submission `168670eb-c8fc-4d33-8d01-9d1c1a7c0742` and DMG submission `42fe3d86-015b-4f8a-82d8-df4811974950`.
-  Both tickets validated, Gatekeeper accepted both artifacts, and the mounted app matched the local bundle.
-- Both download entries and the live update feed returned the full DMG with the same SHA-256. All 12 download links on
-  the four localized homepages used the stable entry. The feed added the export fix to the three notes from 0.18.74.
-  [Published installer](https://downloads.skylu.ai/skycut/SkyCut-0.18.75-bc0dddc380e3-arm64.dmg) · [personal-site PR #31](https://github.com/skysf/skystudio/pull/31) · [Pages deployment](https://github.com/skysf/skystudio/actions/runs/46201650994)
-- Each release's Sky Studio vocabulary was exported from its shipping commit with clean sources. Each had 64 tools,
-  69 guide topics and 797 known names.
+Checks: as for 0.18.71, all passed (`skycut` / `0.18.74`, 64 tools); the new window's and the subtitle guard's code and the
+window's strings in all three languages are in the package. A quiet in-process smoke of a test copy (its own bundle id, a
+loopback feed, never the user's SkyCut): the real menu item opened the Software Update panel, which checked and then said
+the copy was up to date in the same panel, with one request to the feed and no keyboard focus taken.
+
+Publish:
+- Public object: `skycut/SkyCut-0.18.74-ccc63c37ba97-arm64.dmg` (200), read back in full with `--url`.
+- The feed: `scripts/write-update-feed.sh` from the verified DMG, three notes each in zh-Hans, en and es (the update window,
+  the Burn In save question, reopening a subtitle and Export As).
+- Personal site [skystudio PR #30](https://github.com/skysf/skystudio/pull/30) (merge `965eef7`); Cloudflare Pages deployed
+  it. Live: both entries and `--feed` passed, the live feed byte for byte the written one, `cache-control: no-cache`; all 12
+  download buttons on skycut.app's four homepages go through the stable entry.
+- Tool vocabulary: `skycut-0.18.74.json` from `d6bb03f9`, 64 tools, 69 guide topics, 797 known names, not dirty.
+- The record waited for the next release's docs PR (fewer CI runs).
+
+2026-11-29, publish **0.18.75**, the export stall with many blur or mosaic covers. Released by the same Codex session the
+user started; its report calls the new fix note newly approved. Release and verification facts from its report.
+
+Build:
+- Source: main `fb4420cbab7877ee48fcd9df8d6d1efbcf8098c4` (#576, #577); its main run 46200097782 was green (`check-all`).
+  #576: exporting a trimmed clip under many blur covers (the course's L07 recording: 20 covers, up to 18 at once) stalled
+  before the first frame with hardware and software encoding alike. FFmpeg 8.1 runs equally ready filters in declaration
+  order, so each cover's crop branch is now declared before its split: the old graph wrote 0 bytes in 105 s, the new one
+  finishes in about 10 s. #577 adds the check (a graded clip under 10 blur and 10 mosaic covers) and the real-project smoke.
+
+Product:
+- `SkyCut-0.18.75-arm64.dmg`, 42,272,245 bytes; SHA-256
+  `bc0dddc380e3d8bfe7afd790da978568d0f7485dcdf861a7e92be02e1b44ec98`.
+- Notarization: the App `168670eb-c8fc-4d33-8d01-9d1c1a7c0742`, the DMG `42fe3d86-015b-4f8a-82d8-df4811974950`; both
+  Accepted, stapled and validated.
+
+Checks: as for 0.18.71, all passed (`skycut` / `0.18.75`); the Release build's core checks passed all 1,175 assertions,
+including the mounted exFAT fixture; Finder showed the drag hint, the six installation instructions and the guide URL in
+the selected app's window. A staged app built from the release tree exported the original 20-blur recording and a graded
+10-blur / 10-mosaic copy at 1080p and 24 fps: both decoded to 232 frames, and all 232 original frame hashes and
+presentation timestamps matched the hardware reference.
+
+Publish:
+- Public object: `skycut/SkyCut-0.18.75-bc0dddc380e3-arm64.dmg` (200), read back in full before the redirect and the feed
+  changed.
+- The feed: four notes per language, the export fix first, then 0.18.74's three (cumulative, as 0.18.73 did).
+- Personal site [skystudio PR #31](https://github.com/skysf/skystudio/pull/31) (merge `fd4b4e8`); Pages run 46201650994.
+  Live: both entries and the feed each downloaded the same bytes, the live feed byte for byte the written one; all 12
+  buttons use the stable entry.
+- Tool vocabulary: `skycut-0.18.75.json` from `fb4420cb`, same counts as 0.18.74, not dirty.
+- #578 recorded 0.18.74 and 0.18.75 in a short form, which these two entries replace.
+
+2026-11-29, publish **0.18.76**, Connect AI with eight clients. Released by the same Codex session; the user approved the new
+Chinese Connect AI note. Release and verification facts from its report.
+
+Build:
+- Source: main `6b3685e9c18e186de4176b1a44658aba8670f9fc` (#579); its main run 46267826178 was green (`check-all`). #579:
+  Settings › Connect AI shows eight clients in two columns, adding Antigravity, WorkBuddy and Doubao; any other app gets a
+  chat instruction to copy or the MCP configuration; an ⓘ beside Permission mode compares the two modes; clients' own
+  options and linked configuration files are kept.
+
+Product:
+- `SkyCut-0.18.76-arm64.dmg`, 42,904,222 bytes; SHA-256
+  `1b60fce870ca8cb71b499bb3d6cc3f029c162be48bed1b99ce33f0d88cedf80c`; the App's CDHash `a37d2360…`.
+- Notarization: the App `f33fac3f-0f4f-485d-a84e-4bc3f13d1680`, the DMG `5ddc351e-4164-4f60-9bf4-ce66149f2a51`; both
+  Accepted and validated.
+
+Checks: as for 0.18.71, all passed (`skycut` / `0.18.76`, 64 tools); the five product icons and three languages are in
+the package; the Release build's core checks passed all 1,175 assertions; Finder showed the selected app, the Applications
+link, the drag hint, the six-language instructions and the guide URL.
+
+Publish:
+- Public object: `skycut/SkyCut-0.18.76-1b60fce870ca-arm64.dmg` (200), read back in full before the switch, then once more
+  through each stable entry and the feed.
+- The feed: five notes per language, the Connect AI note first, then 0.18.75's four.
+- Personal site [skystudio PR #32](https://github.com/skysf/skystudio/pull/32) (merge `cb84d6d`); Pages run 46270813334.
+  Live: the feed byte for byte the parser-verified one, `cache-control: no-cache`; all 12 buttons use the stable entry.
+- Tool vocabulary: `skycut-0.18.76.json` from `6b3685e9`: 64 tools, 69 guide topics, 797 known names.
+
+2026-12-04, publish **0.18.77**, the rest of the shared editing rules and test apps keeping their own data. The user's OK, to
+Master's 「同意先发下一版、只带 #580 和 #581、不等这三件吗？」: 「1: 可以」; the two new Chinese notes approved: 「可以」. Release
+and verification facts by Claude.
+
+Build:
+- Source: main `f8fca3025a38489da20b296616eb1a71816994ee` (#580, #581); its main run 47161439339 was green (`check-all`).
+  #580 (MCP-41): the rest of the shared editing rules in the AI's guide (off-screen sound, music placed back from its
+  landing point, quiet is not empty, more taste items and AI traces, a −17 LUFS target; export still only reports
+  loudness); the paid steps moved from the shared rules into the `paid` topic and each paid tool, and a price question
+  ends with the quote. #581 (B84): only the release and the Beta use the user's data folders
+  (`AppDataFolder.releaseIdentities`); check, smoke, render and measurement apps use their own. For the release nothing
+  moves: the same folders as 0.18.76.
+- In the main checkout: `VERSION=0.18.77 nice -n 10 arch -arm64 /bin/bash scripts/build-app.sh` (Release compile 499 s),
+  built once.
+
+Product:
+- `SkyCut-0.18.77-arm64.dmg`, 42,900,184 bytes; SHA-256
+  `2c4483edd15f009031213c6e6c2bf17b4fc764d571369c284dcc744abb532eed`; the App's CDHash `dbce78e8…`.
+- Notarization: the App `184e6d79-0264-4084-9d1f-7e63e4c9240e`, the DMG `b666eac8-7801-4170-a76e-069269ac2fe7`; both
+  Accepted and stapled.
+
+Checks: as for 0.18.71, all passed (`skycut` / `0.18.77`, 64 tools). The App's bundle id `com.srtflow.SrtFlow` is one of
+`AppDataFolder.releaseIdentities`, so an updated copy keeps its folders. The Release build's core checks passed all 5,169
+assertions (#581 added the folder checks) and left the user's preferences unchanged. #580's paid-topic line, its
+−17 LUFS rule in the bundled shared rules and #581's strings are in the package.
+
+Publish:
+- Public object: `skycut/SkyCut-0.18.77-2c4483edd15f-arm64.dmg`, uploaded from the release session (200 in 7.1 s), read back
+  in full with `--url`.
+- The feed: five notes per language, the two new ones (sound in AI edits; a price question ends with the quote), then
+  0.18.76's, 0.18.75's and the first of 0.18.74's.
+- Personal site [skystudio PR #33](https://github.com/skysf/skystudio/pull/33) (merge `cb032a2`): Claude Code's permission
+  system refused the merge from the release session, so the user merged it. Pages run 47252976178. Live: both entries and
+  `--feed` passed, the live feed byte for byte the written one, `cache-control: no-cache`; all 12 buttons use the stable
+  entry, which lands on this DMG.
+- Tool vocabulary: `skycut-0.18.77.json` from `f8fca302`: 64 tools, 69 guide topics, 921 known names (none removed; the 124
+  new ones are the guide's topic and section names, which #580 counts as real names, for example `paid_confirmation`), not
+  dirty.
+
+No git tag and no GitHub release for 0.18.74–0.18.77, as before. Sky Studio's `min_version`, the Beta and the website are
+unchanged.
 
 ## CI（.github/workflows/checks.yml）
 
