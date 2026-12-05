@@ -2,56 +2,49 @@ import Foundation
 import SrtFlowMCPKit
 @testable import SrtFlow
 
-// Approval must happen before a task or helper starts, with tokens bound to the exact request.
+// AI-written pages never ask, in either permission mode (user, 2026-12-05; web-motion-renderer.md section 15): a new page
+// renders and lands as one undo step in request-approval mode and in full access, and an older client's confirm_token is
+// ignored. Invalid requests are still refused before any job or render.
 @MainActor func runMotionApprovalChecks(_ fixture: MotionFixture) async throws {
     let project = fixture.project
-    AIAccessStore.shared.setMode(.ask)
-    let page = MotionFixture.page + "\n<!-- newly written page -->"
-    var values: [String: JSONValue] = ["page": .string(page), "name": "Approved page", "parameters": ["text": "APPROVED", "color": "#44bb99"],
-                                     "duration": 0.5, "hit": 0.25, "at": 5]
-    let before = project.state
-    let running = AIJobs.shared.running.map(\.id)
-    let files = try FileManager.default.contentsOfDirectory(atPath: WebMotionActions.cacheDirectory(for: project).path).sorted()
-    fixture.resetUndo()
-    let first = try await fixture.call(values)
-    motionRequire(first.payload["status"] == "needs_confirmation" && !first.isError, "request-approval mode asks before new page code runs")
-    guard let token = first.payload["confirm_token"]?.stringValue else { throw AIToolError("New-page approval returned no token") }
-    let repeated = try await fixture.call(values)
-    motionRequire(repeated.payload["confirm_token"]?.stringValue == token, "the same pending request returns the same approval token")
-    var changed = values
-    changed["parameters"] = ["text": "CHANGED", "color": "#44bb99"]
-    changed["confirm_token"] = .string(token)
-    let refused = try await fixture.call(changed)
-    motionRequire(refused.payload["status"] == "needs_confirmation" && refused.payload["confirm_token_refused"] != nil,
-                  "approval for one parameter set cannot authorize another")
-    motionRequire(project.state == before && !project.ownUndoManager.canUndo && AIJobs.shared.running.map(\.id) == running,
-                  "asking, retrying and refusing a token do not edit or start a motion task")
-    motionRequire(try FileManager.default.contentsOfDirectory(atPath: WebMotionActions.cacheDirectory(for: project).path).sorted() == files,
-                  "no cache file is created before approval")
-
-    values["confirm_token"] = .string(token)
     AIMotionTool.answerWithin = 0
-    let accepted = try await fixture.completed(fixture.call(values))
-    motionRequire(!accepted.failed && project.state.allClips.count == before.allClips.count + 1,
-                  "the exact approved call renders and adds one clip")
-    let approved = project.state.allClips.first { $0.webMotion?.page == page }!
-    motionRequire(approved.webMotion?.width == 320 && approved.webMotion?.height == 180,
-                  "an AI page uses the actual project's 320 by 180 canvas")
-    project.ownUndoManager.undo()
-    motionRequire(project.state == before && !project.ownUndoManager.canUndo, "one undo removes the accepted page placement")
-    project.ownUndoManager.redo()
+    defer { AIMotionTool.answerWithin = 25; AIAccessStore.shared.setMode(.ask) }
+    for (mode, label) in [(AIAccessMode.ask, "request approval"), (.full, "full access")] {
+        AIAccessStore.shared.setMode(mode)
+        let page = MotionFixture.page + "\n<!-- newly written page, \(label) -->"
+        let before = project.state
+        fixture.resetUndo()
+        let first = try await fixture.call(["page": .string(page), "name": .string("New page (\(label))"),
+                                            "parameters": ["text": "NO QUESTION", "color": "#44bb99"],
+                                            "duration": 0.5, "hit": 0.25, "at": .number(mode == .ask ? 5 : 6)])
+        motionRequire(first.payload["status"] != "needs_confirmation" && first.payload["confirm_token"] == nil && !first.isError,
+                      "\(label): a new AI-written page starts rendering without asking")
+        let answer = try await fixture.completed(first)
+        motionRequire(!answer.failed && answer.payload["clip_id"] != nil && project.state.allClips.count == before.allClips.count + 1,
+                      "\(label): the new page renders and adds one clip")
+        let placed = project.state.allClips.first { $0.webMotion?.page == page }
+        motionRequire(placed?.webMotion?.width == 320 && placed?.webMotion?.height == 180,
+                      "\(label): an AI page uses the actual project's 320 by 180 canvas")
+        motionRequire(project.ownUndoManager.canUndo, "\(label): the new page is an undo step")
+        if project.ownUndoManager.canUndo {
+            project.ownUndoManager.undo()
+            motionRequire(project.state == before && !project.ownUndoManager.canUndo, "\(label): one undo removes the new page")
+            project.ownUndoManager.redo()
+        }
+    }
 
-    let parameterChange = try await fixture.completed(fixture.call(["clip_id": .string(approved.id.uuidString), "parameters": ["text": "REVISED"]]))
-    motionRequire(!parameterChange.failed && parameterChange.payload["status"] != "needs_confirmation",
-                  "parameters of an approved stored page re-render without another question")
-
-    AIAccessStore.shared.setMode(.full)
-    let full = try await fixture.completed(fixture.call(["page": .string(MotionFixture.page + "\n<!-- full access page -->"),
-                                                       "parameters": ["text": "FULL ACCESS", "color": "#bb7799"], "duration": 0.5, "at": 6]))
-    motionRequire(!full.failed && full.payload["clip_id"] != nil && full.payload["status"] != "needs_confirmation",
-                  "full access renders a new page without asking")
     AIAccessStore.shared.setMode(.ask)
-    AIMotionTool.answerWithin = 25
+    let older = MotionFixture.page + "\n<!-- an older client's call -->"
+    let token = try await fixture.completed(fixture.call(["page": .string(older), "parameters": ["text": "OLD CLIENT", "color": "#bb7799"],
+                                                          "duration": 0.5, "at": 7, "confirm_token": "from-an-older-client"]))
+    motionRequire(!token.failed && token.payload["clip_id"] != nil && token.payload["status"] != "needs_confirmation",
+                  "an older client's confirm_token is ignored and the page renders")
+    guard let stored = project.state.allClips.first(where: { $0.webMotion?.page == older }) else {
+        throw AIToolError("The older client's page was not placed")
+    }
+    let parameterChange = try await fixture.completed(fixture.call(["clip_id": .string(stored.id.uuidString), "parameters": ["text": "REVISED"]]))
+    motionRequire(!parameterChange.failed && parameterChange.payload["status"] != "needs_confirmation",
+                  "parameters of a stored page re-render without a question")
     try await rejectedBeforeRender(fixture)
 }
 

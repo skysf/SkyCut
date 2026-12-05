@@ -152,9 +152,9 @@ def add_titles(session):
 
     motion = dict(name="Ink plate", page=PAGE, duration=0.75, hit=0.25, at=3.25, track="V3",
                   parameters={"ink": "#DE18B0"}, fields=[{"key": "ink", "label": "Ink", "type": "color"}])
-    question, error = session.client.call("set_motion", dict(motion, project=session.project), timeout=30)
-    assert not error and question.get("status") == "needs_confirmation", question
-    result = session.edit("set_motion", **motion, confirm_token=question["confirm_token"])
+    # The App runs in its default request-approval mode: a new AI-written page renders without asking (user, 2026-12-05;
+    # session.edit refuses needs_confirmation), and an older client's confirm_token passes the router and is ignored.
+    result = session.edit("set_motion", **motion, confirm_token="from-an-older-client")
     if "job_id" in result:
         result = session.job(result)["result"]
     assert result["start"] == 3.25 and result["end"] == 4 and result["track"] == "V3", result

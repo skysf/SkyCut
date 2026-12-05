@@ -14,7 +14,8 @@
   on a real unwritable directory followed by success with a taken output name. Run locally with `scripts/check-local.sh e2e`.
   The reference cut combines a two-frame source cut and intentional review, an audio crossfade, music accents and made effects
   aligned to picture, ducking and voice-band EQ, transparent ProRes and PNG, the native frame-reveal title, a rendered web
-  motion and a burned subtitle. It waits for the cut-bearing source scan before asserting the `add_clips` reminder.
+  motion (no question in the default request-approval mode, an older client's `confirm_token` ignored) and a burned subtitle.
+  It waits for the cut-bearing source scan before asserting the `add_clips` reminder.
   It checks a ripple with subtitle linkage, portrait canvas reframe, project save and reopen,
   Save As name collision, and single-step restore of a saved AI round. Its color patches, decoded audio, subtitle bounds and
   canonical timeline are pinned in `scripts/gui-smoke/e2e/reference_golden.json`. The delivered AAC also has an independent
@@ -142,12 +143,14 @@
 - Web-motion placement: `scripts/check-motion-placement.sh` links real App objects in an isolated bundle and uses its own helper,
   defaults and temporary project. Small synthetic pages exercise checked upper-track placement, local hit alignment, the shared native/web
   library, parameter-only same-clip replacement, preserved trims/speed/effects, one-step undo/redo, canonical/version/font fingerprints,
-  both page-approval modes and exact request-bound tokens, verbatim page failures without timeline mutation, missing-cache recovery,
+  new pages rendering without a question in both permission modes (an older client's `confirm_token` ignored), verbatim page
+  failures without timeline mutation, missing-cache recovery,
   portable font/system warnings, over-long durations / frame rates (AI calls, a reopened project) refused before any job, and
   same-fingerprint renders that keep the cached movie (reuse, a failed install, another system identity, a Save As mid-install),
   and recovery asking the drive off the main thread (`RecoveryOffMain`: a drive slow for its first answers, no question on the main
   thread, main-thread gaps under 0.5 s, the movie back without undo). `checks/MCP/motion-wiring.sh` and `approval-wiring.sh` are sourced by `check-mcp` scans-only; the former
-  pins the production router, jobs, document guards, undo, export readiness and discovery. Contract: [web motion](../architecture/web-motion-renderer.md#15-stored-motion-and-the-ai-call-mcp-74-2026-11-17).
+  pins the production router, that no web-motion file asks or reads the permission mode, jobs, document guards, undo, export
+  readiness and discovery. Contract: [web motion](../architecture/web-motion-renderer.md#15-stored-motion-and-the-ai-call-mcp-74-2026-11-17).
   Core placement and the official-template suite run in mandatory separate processes, each capped at 240 seconds; either failure
   fails the script. The official group also checks every default twice, independent parameter pixels, portrait output, bundled
   preview receipts, persistence/reuse and mounted labels across language changes. Both groups retain job/keep-awake cleanup checks.

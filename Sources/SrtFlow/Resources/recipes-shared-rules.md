@@ -140,13 +140,15 @@ override them.
 ## Title cards
 
 Opening, company, title and end cards go where no one speaks (never over the hook line or the tightest stretch), on an
-empty, dark enough part of the picture (white text leaves bright ones), and stay readable at least 3 s each (set_text
+empty, dark enough part of the picture (white text leaves bright ones), and stay readable at least 3 s each (its
 duration); a call to action on the last frame follows its style instead. Company and name cards: thin, widely spaced
 type, in slowly and out quickly, about 1 s after a hit (short of room: in on an accent, out on a cut), company and names
 on separate cards. A title lands on a big hit of the music, the heaviest when it closes the video. Taste rule 11 is for
-labels, not these cards. Why: a card over speech, or one that flashes by, is neither heard nor read. How: set_text
-motion_preset (focus_pull or frame_reveal for credits, title_counter) with hit_at where it comes in, or start,
-letter_spacing and animation_in focus or fade; look at that moment.
+labels, not these cards. Why: a card over speech, or one that flashes by, is neither heard nor read. How: an opening or
+title card is a signature moment: write its own page with set_motion (hit_at on the hit, its words, font and colour as
+fields), in the look the style's Text section names; company and name cards are ordinary text: set_text with start,
+letter_spacing and animation_in focus or fade. A motion_preset (focus_pull or frame_reveal for credits, title_counter)
+or a web template only when one fits exactly, speed matters or the user names it; look at that moment.
 
 ## Plan before you cut
 

@@ -143,8 +143,15 @@ ProRes 4444 upper-track clip. Its page and parameter form are retained in the pr
 imported media. `get_timeline.motion_library` advertises the entry id and correct tool; a custom page is available for reuse after its
 first successful placement. Do not add a competing web-only library or a separate entry point.
 
-Choose the existing native motion first, then a reusable template, and only write a new page when neither fits. New AI-written pages use
-the existing two permission modes: ask once in request-approval mode, proceed in full access. Neither mode can relax the page locks.
+Which tool for which words (user, 2026-12-05; it replaces "native first, then a template, a page only when neither fits"):
+signature moments (an opening, a title card, a key emphasis, motion graphics) get the AI's own page with `set_motion` first, because
+a page is richer and made for the video; ordinary text (explanations, names, numbers, labels, words the user will probably edit or
+that must follow a canvas change) uses native `set_text` with an animation the AI designs, not just a preset; presets and official
+templates are the fallback: when one fits exactly, when speed matters, or when the user names SkyCut's own. Two guards: every
+visible word, with its font and colour, is declared in `fields` so the user can edit it without the AI, and the AI looks at the
+result at its `look_times`. The library order above is a list, not a preference. Installed fonts only (a lock, not a taste),
+the page locks and limits and the six page checks are unchanged. The user decided on 2026-12-05 that AI pages never ask: the
+locked helper has no network or file access, and a toggle was declined (until then a new page asked once in request-approval mode).
 Parameters, portable caches, local hit alignment, system/font warnings and the six page checks are specified in
 [the renderer contract](web-motion-renderer.md#15-stored-motion-and-the-ai-call-mcp-74-2026-11-17). The official web designs are added as
 library entries rather than new rendering paths.

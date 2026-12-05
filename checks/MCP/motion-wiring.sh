@@ -18,9 +18,13 @@ def require(path, snippet):
 
 require("Sources/SrtFlow/AIToolRouter.swift", "case .setMotion: return try await AIMotionTool.set(args, project)")
 require("Sources/SrtFlow/AIToolRouter.swift", ".setTransition, .setText, .setMotion, .setShape")
-require("Sources/SrtFlow/WebMotion/AIMotionApproval.swift", "request.needsPageApproval, access.mode == .ask")
-require("Sources/SrtFlow/WebMotion/AIMotionApproval.swift", "AIConfirmations.shared.redeem(token, for: action)")
-require("Sources/SrtFlow/WebMotion/AIMotionApproval.swift", 'values["document_generation"]')
+# AI-written pages never ask, in either permission mode (user, 2026-12-05): nothing in the web-motion code may raise a
+# question or read the permission mode. The behaviour is pinned by the real App check's approval group (Approval.swift).
+for path in sorted(Path("Sources/SrtFlow/WebMotion").glob("*.swift")):
+    for snippet in ("AIConfirmations", "AIAccessStore", "needs_confirmation"):
+        if snippet in path.read_text():
+            raise SystemExit(f"FAIL: web motion wiring: {path} must not contain {snippet}: AI-written pages never ask (2026-12-05)")
+require("checks/MotionPlacement/Main.swift", "try await runMotionApprovalChecks(fixture)")
 require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "AIJobs.shared.start(.motion")
 require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "AIJobs.shared.finish(job, .done")
 require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "AIRoundVersions.reporting(project, in: answer)")
@@ -60,6 +64,6 @@ require(driver, 'if failures:\n    print("FAIL: motion placement groups: " + "; 
 require("checks/MotionPlacement/Main.swift", "CommandLine.arguments.count == 2")
 require("checks/MotionPlacement/Main.swift", "case .core: try await runCoreChecks(root)")
 require("checks/MotionPlacement/Main.swift", "case .official: try await runMotionOfficialChecks(root)")
-print("PASS: web motion uses the locked renderer, approval modes, jobs, document guards, one undo, cache recovery and discovery")
+print("PASS: web motion uses the locked renderer, never asks, jobs, document guards, one undo, cache recovery and discovery")
 PYTHON
 

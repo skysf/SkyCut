@@ -1,14 +1,15 @@
 import Foundation
 import SrtFlowMCPKit
 
-// set_motion: approve an AI-written page when needed, render through the shared UI service and return the clip or its job.
+// set_motion: render a page or template through the shared UI service and return the clip or its job.
+// An AI-written page never asks, in either permission mode (user, 2026-12-05): the locked helper has no network or file
+// access (docs/architecture/web-motion-renderer.md). An older client's confirm_token is accepted and ignored (MCPArgumentCheck).
 @MainActor
 enum AIMotionTool {
     static var answerWithin: Double = 25
 
     static func set(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
         let request = try AIMotionRequest(args, state: project.state, playhead: project.clock.time)
-        if let question = try AIMotionApproval.check(args, request: request, project: project) { return question }
         let call = Call(request: request, project: project)
         call.start()
         if let job = call.job { await AIJobs.shared.wait(for: job, seconds: answerWithin) }
