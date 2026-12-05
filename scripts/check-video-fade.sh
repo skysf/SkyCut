@@ -49,6 +49,7 @@ xcrun swiftc \
   Sources/SrtFlow/VideoEditCanvasRatio.swift \
   Sources/SrtFlow/StillAlphaNaming.swift \
   Sources/SrtFlow/StillImageClipFactory.swift \
+  Sources/SrtFlow/FFmpegQuitStop.swift \
   Sources/SrtFlow/StillFrameSharing.swift \
   Sources/SrtFlow/VideoEditMediaReferences.swift \
   Sources/SrtFlow/VideoEditClipUpscale.swift \

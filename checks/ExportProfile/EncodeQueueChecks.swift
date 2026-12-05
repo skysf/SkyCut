@@ -118,7 +118,8 @@ import SrtFlowMCPKit
         require(hidden(in: folder).isEmpty, "a cancelled job leaves no file of its own behind: \(hidden(in: folder))")
     }
 
-    /// Quitting while ffmpeg writes: the job's own file is gone when `stopAllForQuit` returns, and the job ends cancelled.
+    /// Quitting while ffmpeg writes: the job's own file is gone when the quit stop returns (FFmpegQuitStop: the one a quit
+    /// runs, without refusing later runs), its ffmpeg is no longer running, and the job ends cancelled.
     private static func quitDuringEncode(_ url: URL, root: URL, require: (Bool, String) -> Void) async {
         let folder = folder(root, "encode-quit")
         let queue = EncodeQueue(outputSuffix: "_compressed")
@@ -130,8 +131,10 @@ import SrtFlowMCPKit
         require(await waited { queue.items.first?.status == .running && (queue.items.first?.progress ?? 0) > 0 },
                 "the encode is writing its own file when SkyCut quits")
         require(!hidden(in: folder).isEmpty, "the encode writes a hidden file of its own, not the planned name")
-        EncodeJob.stopAllForQuit()
+        let report = FFmpegQuitStop.shared.stopRunning()
         require(hidden(in: folder).isEmpty, "quitting removes the encode's own file at once: \(hidden(in: folder))")
+        require(report.running == 1 && report.stillRunning == 0 && report.removed == 1,
+                "quitting stops the encode's ffmpeg and removes only its own file: \(report)")
         require(await settled(queue), "the encode stopped by quitting ends")
         require(queue.items.first?.status == .cancelled && contents(in: folder).isEmpty,
                 "and nothing is left in the folder: \(contents(in: folder))")

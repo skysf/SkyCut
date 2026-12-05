@@ -11,6 +11,8 @@
 # A Burn In subtitle's unsaved edits are asked about before a video's ✕, Clear Finished or another subtitle file drops them
 # (docs/bugfixes/2026-11-28-burn-in-subtitle-edits-dropped-unasked.md); the editor's Export As writes only the subtitle it
 # was pressed for, unedited (docs/bugfixes/2026-11-28-subtitle-replace-writes-another-subtitle.md).
+# A normal Quit stops every ffmpeg and removes only the jobs' own unfinished files, and the launch sweep ends only orphaned
+# SkyCut ffmpeg, on processes the check starts itself (docs/bugfixes/2026-12-05-ffmpeg-outlives-skycut.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/test-app-cleanup.sh
@@ -20,7 +22,9 @@ BUNDLE_ID="$(test_app_run_id com.srtflow.SrtFlow.exportprofilecheck)"
 ROOT="$(mktemp -d)"
 APP="${ROOT}/ExportProfileCheck.app"
 test_app_cleanup_on_exit "${APP}" "${ROOT}" "${BUNDLE_ID}"
-mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources" "${ROOT}/work"
+mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources" "${APP}/Contents/Helpers" "${ROOT}/work"
+# The orphan sweep checks' stand-in for the bundled ffmpeg, in this check app's own Helpers (OrphanSweepChecks).
+xcrun clang -O2 -o "${APP}/Contents/Helpers/ffmpeg" checks/ExportProfile/FakeFFmpeg.c
 cat > "${APP}/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
@@ -41,6 +45,7 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/M
   checks/ExportProfile/AIExportFolderChecks.swift checks/ExportProfile/ExportTargetChecks.swift \
   checks/ExportProfile/PanelTargetChecks.swift checks/ExportProfile/SubtitlePanelChecks.swift \
   checks/ExportProfile/EncodeQueueChecks.swift \
+  checks/ExportProfile/QuitStopChecks.swift checks/ExportProfile/OrphanSelectionChecks.swift checks/ExportProfile/OrphanSweepChecks.swift \
   checks/ExportProfile/EncodeOffMainChecks.swift checks/ExportProfile/EncodeInputsOffMainChecks.swift \
   checks/Shared/SubtitleEditsBench.swift checks/ExportProfile/SubtitleEditsChecks.swift \
   checks/ExportProfile/SubtitleExportChecks.swift \

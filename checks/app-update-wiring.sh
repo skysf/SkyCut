@@ -98,10 +98,10 @@ SERVICES="$(line_of 'private func startServices()' "${APP}")"
 START="$(line_of 'AppUpdater.shared.start()' "${APP}")"
 DID_FINISH="$(line_of 'func applicationDidFinishLaunching' "${APP}")"
 WILL_TERMINATE="$(line_of 'func applicationWillTerminate' "${APP}")"
-ENCODE="$(line_of 'MainActor.assumeIsolated { EncodeJob.stopAllForQuit() }' "${APP}")"
+ENCODE="$(line_of 'FFmpegQuitStop.shared.stopAll()' "${APP}")"
 INSTALL="$(line_of 'MainActor.assumeIsolated { AppUpdater.shared.installAtQuit() }' "${APP}")"
 if [ -z "${SERVICES}" ] || [ -z "${START}" ] || [ -z "${WILL_TERMINATE}" ] || [ -z "${ENCODE}" ] || [ -z "${INSTALL}" ] || [ -z "${DID_FINISH}" ]; then
-  fail "${APP}: startServices() starts the updater, applicationWillTerminate installs at quit after the Compress / Burn In stop"
+  fail "${APP}: startServices() starts the updater, applicationWillTerminate installs at quit after the ffmpeg stop"
 elif [ "${START}" -le "${SERVICES}" ] || [ "${START}" -ge "$(line_of 'private func expireOptimizedMedia()' "${APP}")" ] \
   || [ "${INSTALL}" -le "${ENCODE}" ] || [ "${ENCODE}" -le "${WILL_TERMINATE}" ]; then
   fail "${APP}: the updater starts inside startServices(); the install is the last step of applicationWillTerminate"

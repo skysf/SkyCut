@@ -117,6 +117,7 @@ xcrun swiftc \
   Sources/SrtFlow/OptimizedMedia/MediaKeyframeProbe.swift \
   Sources/SrtFlow/MediaReadQueue.swift \
   Sources/SrtFlow/StillImageClipFactory.swift \
+  Sources/SrtFlow/FFmpegQuitStop.swift \
   Sources/SrtFlow/StillFrameSharing.swift \
   Sources/SrtFlow/AppLanguage.swift \
   Sources/SrtFlow/AppTheme.swift \

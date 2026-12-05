@@ -33,6 +33,7 @@ xcrun swiftc \
   -I "$BUILD_DIR/Modules" \
   -o "$OUT" \
   Sources/SrtFlow/StillImageClipFactory.swift \
+  Sources/SrtFlow/FFmpegQuitStop.swift \
   Sources/SrtFlow/StillFrameSharing.swift \
   Sources/SrtFlow/StillMovieLayout.swift \
   Sources/SrtFlow/StillCacheSweep.swift \

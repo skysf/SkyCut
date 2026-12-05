@@ -133,6 +133,9 @@ final class VideoEditExporter: ObservableObject {
         cancellationToken = token
 
         Task {
+            // The workspace is this export's own from the plan until it is removed below: a quit meanwhile stops ffmpeg and
+            // removes it (FFmpegQuitStop).
+            var held: FFmpegQuitStop.Ticket?
             do {
                 let plan = try await VideoEditExportGraph.plan(
                     state: state,
@@ -145,6 +148,7 @@ final class VideoEditExporter: ObservableObject {
                     phase: { measured.begin($0) }
                 )
                 workspace = plan.workspace
+                held = FFmpegQuitStop.shared.hold([.temporaryFolder(plan.workspace)])
                 finishedAudioLevels = plan.audioLevels
                 // 预渲染和 ffmpeg 起跑之间有条窄缝：Stop 恰好点在这中间也要认。
                 if token.isCancelled { throw CancellationError() }
@@ -193,6 +197,7 @@ final class VideoEditExporter: ObservableObject {
             }
             measured.begin("finalize")
             if let workspace { try? FileManager.default.removeItem(at: workspace) }
+            if let held { FFmpegQuitStop.shared.release(held) }
             workspace = nil
             process = nil
             cancellationToken = nil

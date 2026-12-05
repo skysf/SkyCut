@@ -190,6 +190,61 @@ EOF 必须同时成立才能接受输出；后代继承写端时到期拒绝，�
 耗时和可取得的原生栈。故意损坏合成前置检查后不再进入定位兜底，防止反向验证误探测真实候选。
 案例：[后台引擎短探测无限等待且重复启动](../bugfixes/2026-11-04-engine-probe-hangs.md)。
 
+## ffmpeg never outlives SkyCut (2026-12-05)
+
+Since [an export's ffmpeg ran on for 5.5 days after its SkyCut was force quit](../bugfixes/2026-12-05-ffmpeg-outlives-skycut.md).
+ffmpeg is a child process: when SkyCut goes away it is handed to launchd and nothing stops it. A healthy export writes on into
+its workspace until it ends; a stuck filter graph spins forever (`-progress pipe:1` never writes, so the closed pipe never stops
+it). Two parts, and neither ever asks the person anything:
+
+1. **A normal Quit stops every ffmpeg job** (`FFmpegQuitStop`). Every ffmpeg job is admitted before it starts and let go once it
+   has exited: every `FFmpegProcess` run (the editor export, Compress / Burn In, the Burn In preview, the copy of a Sky Studio
+   generation, the upscale's sound) and the still conversion's own launch (`StillImageClipFactory`). Each job holds the files
+   that are its own while they are unfinished: the export's workspace (from its plan until it removes it), a Compress / Burn In
+   claim (from the claim until it is handed over or discarded), the private partial file of a conversion, a copy or a mux, the
+   preview's folder. At `applicationWillTerminate`, after the quit flow and before an update installs, `stopAll` refuses any new
+   ffmpeg, sends each run its own cancel (SIGTERM), sends SIGKILL to what still runs after 0.5 s, and removes the held files off
+   the main thread, all within one 2 s deadline. A held file is removed only as what it is: a private file only while it is a
+   regular file at its path, a claim only while it is the file the job created (`ExclusivePlacement.discard`), a folder only
+   when it is a real folder named `SrtFlow-…` straight in the temporary directory. Quitting during an export stays silent; Restart
+   and Update still waits for exports first (`AppUpdateBusy`).
+   - Two short ffmpeg reads are not admitted: the engine probe's `-version` / `-filters` (it owns its children, above) and
+     `MediaProbe`'s `ffmpeg -i` (it exits once it has read the file's header). They write nothing; one stuck on a drive that
+     never answers is ended by the next launch's sweep. A quit while a job is still planning (the audio mixdown, overlays,
+     animated clips rendered by AVFoundation inside SkyCut) has no ffmpeg to stop; its workspace stays in the temporary folder.
+   - Every file under `Sources/SrtFlow` that starts a process is in a known list (`checks/file-io-off-main-wiring.sh`): a new
+     one that runs ffmpeg is admitted and holds its own files before it goes on that list.
+2. **At launch, ffmpeg that a SkyCut which is gone left running is ended** (`OrphanedFFmpegSweep`, choice in
+   `OrphanedFFmpeg`, process reads in `ProcessTable`). Once per launch, off the main thread: a process whose executable is the
+   `Contents/Helpers/ffmpeg` of a SkyCut app bundle, whose parent is launchd (pid 1) and whose user is this user gets SIGTERM,
+   and SIGKILL 3 s later if it is still there. One log line per process (subsystem `com.srtflow.SrtFlow`, category
+   `orphaned-ffmpeg`).
+   - **Which bundles.** The release and the beta (`AppDataFolder.releaseIdentities`) end the orphans of every SkyCut bundle:
+     their own, and any bundle whose Info.plist names a `com.srtflow.…` identity (the release, the beta, a test identity). Any
+     other identity (check, render, smoke, E2E apps, SrtFlowDev) ends only the orphans of its own bundle path: test apps launch
+     on this Mac and on CI and run the real sweep against the real process table, so they never end an orphan of the user's
+     SkyCut or of another run; a leftover of an earlier launch of their very own bundle is the run's own, the way
+     `stop_test_app` stops what runs from its bundle's path. A process that is not an app bundle sweeps nothing.
+   - **Never**: an ffmpeg whose parent is alive (a running SkyCut, Beta or test app), an ffmpeg outside an app bundle's Helpers
+     (Homebrew's, the repository's `vendor/ffmpeg`), any other program, another user's process, the sweeping app itself;
+     never by name or process group.
+   - **Unsure, so left running and logged, never guessed**: an orphaned ffmpeg whose executable can't be read (its app deleted or
+     replaced by an update), a bundle whose Info.plist can't be read, and a bundle in a folder macOS may ask permission for. The
+     sweep reads Info.plists only in `/Applications`, `~/Applications` and the temporary folders (`/private/var/folders`,
+     `/private/tmp`): an orphan of a copy that ran from Downloads, Desktop, Documents, the Trash or another volume is ended only by
+     a launch of that same copy.
+   - **A pid can be reused.** Right before the SIGTERM, and again before the SIGKILL, the process is read again and signalled only
+     while it is still the one chosen: the same pid and start time, the same executable, the same user, its parent still launchd.
+     The window between that read and the signal is one system call (macOS hands out pids in order).
+   - **Checks never list or signal the Mac's processes.** The choice is a pure function over the records it is given; the checks
+     give it records of processes they started themselves (`ProcessTable.record` of their own pids). Only the launch sweep lists
+     every process (`ProcessTable.records()`, pinned by the wiring guard).
+
+`scripts/check-export-profile.sh` checks both on real processes (`QuitStopChecks`: TERM, KILL for one that ignores TERM, the held
+files and the decoys that must stay, nothing starting once quitting, a real export stopped mid-encode; `EncodeQueueChecks`: a
+Compress quit; `OrphanSelectionChecks`: the choice; `OrphanSweepChecks`: orphans the check makes with a stand-in ffmpeg in its
+own bundle and in made-up bundles, as a test identity and with the release's scope, and a reused pid that gets no signal).
+
 ## 回归
 
 | 检查 | 守什么 |
@@ -198,6 +253,8 @@ EOF 必须同时成立才能接受输出；后代继承写端时到期拒绝，�
 | `checks/blocking-media-reads.sh` | `copyNextSampleBuffer` 写在 async 函数里就红（白名单只有 `AudioWindowReader`，理由见上）；`AudioWindowReader.extract` 在 `SubtitleGen/` 以外被调就红；`QueuedAudioWindow` 的读取要交给 `MediaReadQueue`。已知盲区：同步函数里再包一层 `Task { }`，这条看不出来 |
 | `scripts/check-export-profile.sh` | 生产 `FFmpegProcess` 的立即退出、双管道 / 最后进度、错误和取消；独立线程的 30 秒看门狗在旧等待实现上实际变红 |
 | `scripts/check-engine-probe.sh` | 短探测的截止时间 / 双输出上限 / 退出码，父进程唯一回收、信号与描述符隔离、注册前后退出窗口、候选去重与单次定位任务 |
+| `scripts/check-export-profile.sh` (`QuitStopChecks`, `OrphanSelectionChecks`, `OrphanSweepChecks`, `EncodeQueueChecks`) | "ffmpeg never outlives SkyCut": SIGTERM then SIGKILL for a run that ignores it, an `FFmpegProcess` run ending cancelled, nothing admitted once quitting; only the jobs' own held files removed (a sibling, a `SrtFlow-…` folder outside the temporary directory, a link, a folder held as a file, a replaced claim, a released hold stay); a real export and a real Compress stopped mid-encode with their own files gone; the sweep's choice on made-up records; real orphans the check starts (own bundle: TERM, KILL; another SkyCut bundle only with the release's scope; another app's, a loose ffmpeg and a live child never), and a reused pid that gets no signal |
+| `checks/file-io-off-main-wiring.sh` ("SkyCut's ffmpeg never outlives it") | the quit stop at `applicationWillTerminate` and the sweep at launch; every ffmpeg job admitted and its own files held; every file that starts a process in the known list; only the launch sweep lists every process; one signal site, after the read; parent launchd; a test identity only its own bundle |
 | `scripts/check-mcp.sh` 的 `ListenRangeChecks` / `ListenReadTally` / `ListenReadEndChecks` / `ListenReaderLifecycleChecks` | 显式文件范围在 `analysis` 上有界读取：**被测的那一次文件 listen 里**恰好起一个 reader、它自己的 `timeRange` 就是请求的那一窗、原生一共交出的帧数不超过这一窗，一次都没向 `WaveformStore` 要整文件波形、没起节拍的读取（账是 `MediaReadAudit`，绑在这次调用上）；队列中超时/取消直接结束（先等 `queued` 探针证明排上了队；回来时队列还挂着、一次没开读），已开读时等本次 copy 返回再由读取体单点取消与释放（先等 `started`，读取体停住，等 `stopRequested` 再往下读）；原生探针固定线程交错，失败不发布半份统计 |
 
 **自检里的期限只拦卡死**（2026-11-13，[案例](../bugfixes/2026-11-13-listen-range-checks-timed-out-under-load.md)）：读取类自检传给生产入口的截止时间、整组的看门狗、
@@ -237,3 +294,9 @@ EOF 必须同时成立才能接受输出；后代继承写端时到期拒绝，�
 - [ ] 在自己的后台 MCP 验收工程中确认引擎可用；可中断的受阻引擎应在有限探测后返回不可用，
       官方请求在实际提交前失败，不产生 `/jobs` 或收费回执。真实 OS/TCC 原因须另以证据确认，
       不能从一次超时推断为授权问题。
+- [ ] ffmpeg never outlives SkyCut, with the release build: start a long export of a real project, then Force Quit SkyCut
+      (Activity Monitor, or ⌥⌘⎋). Relaunch the same SkyCut: within a few seconds no `…/SkyCut.app/Contents/Helpers/ffmpeg`
+      is left in Activity Monitor, and Console (subsystem `com.srtflow.SrtFlow`, category `orphaned-ffmpeg`) has one line for
+      it. With SkyCut Beta exporting at the same time, its ffmpeg keeps running (its parent is alive).
+- [ ] Quit SkyCut (⌘Q) during a long export: SkyCut quits at once without asking, no SkyCut ffmpeg is left, and no
+      `SrtFlow-Edit-…` folder of that export stays in the temporary folder (`getconf DARWIN_USER_TEMP_DIR`).

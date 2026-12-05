@@ -141,7 +141,9 @@
    it on to the next number, the row shows the real file and `compress_videos` / `burn_subtitles`' `get_job` add a
    `path_note`. A failed or cancelled job removes only its own file (`ExclusivePlacement.discard`: still the file it
    created), never the name; quitting SkyCut stops ffmpeg and removes it (an ffmpeg left running would finish a hidden
-   file). All of the job's file work is off the main thread (§8 item 4's rule), and since 2026-11-19 the name pick too
+   file; since 2026-12-05 through `FFmpegQuitStop` with every other ffmpeg job, SIGKILL included for one that ignores
+   SIGTERM: [blocking media reads](blocking-media-reads.md) "ffmpeg never outlives SkyCut"). All of the job's file work is
+   off the main thread (§8 item 4's rule), and since 2026-11-19 the name pick too
    ([case](../bugfixes/2026-11-19-drive-checks-on-main-thread.md)): an item is named at once against the other items and its
    input, and again once its folder's names are back from `ExportDestinationProbe` (`EncodeOutputFolder`, 5 s; an item that
    started or moved on keeps its name, a folder that does not answer keeps the names); the finished file's size is read

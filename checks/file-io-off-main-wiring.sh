@@ -22,9 +22,12 @@
 # - the files the AI encode tools name, burn_subtitles' subtitle reads, convert_subtitles' reads and writes
 #   (2026-11-19, docs/bugfixes/2026-11-19-ai-encode-inputs-on-main-thread.md);
 # - a Burn In subtitle's unsaved edits asked about before anything drops them, the question from a run-loop turn
-#   (2026-11-28, docs/bugfixes/2026-11-28-burn-in-subtitle-edits-dropped-unasked.md).
+#   (2026-11-28, docs/bugfixes/2026-11-28-burn-in-subtitle-edits-dropped-unasked.md);
+# - SkyCut's ffmpeg never outlives it: a normal Quit stops every ffmpeg job and removes only the jobs' own files within one
+#   deadline, the launch sweep ends only orphaned SkyCut ffmpeg (2026-12-05, docs/bugfixes/2026-12-05-ffmpeg-outlives-skycut.md).
 # Rules: docs/architecture/export-settings.md §8, §5 item 8 and §9, docs/architecture/video-edit-project-file.md §5,
-# docs/architecture/system-file-windows.md, docs/architecture/blocking-media-reads.md "Destination drives".
+# docs/architecture/system-file-windows.md, docs/architecture/blocking-media-reads.md "Destination drives" and "ffmpeg never
+# outlives SkyCut".
 # Moved out of checks/project-file-wiring.sh on 2026-11-19 (that file reached the 600-line limit).
 #
 # 用法：checks/file-io-off-main-wiring.sh
@@ -286,8 +289,63 @@ if [ -n "${QUEUE_REMOVALS}" ]; then
   echo "✗ 接线守卫：the queue removes nothing but the burn-in workspace; an encode's own file is removed only by EncodeJob: ${QUEUE_REMOVALS}" >&2
   WIRING_FAIL=1
 fi
-require "quitting stops a running encode and removes its own file" \
-  Sources/SrtFlow/SrtFlowApp.swift 'EncodeJob\.stopAllForQuit\(\)'
+require "quitting removes a running encode's own file: its claim is held for the quit stop until handed over or discarded" \
+  Sources/SrtFlow/EncodeJob.swift 'FFmpegQuitStop\.shared\.hold\(\[\.claim\(claim\)\]\)'
+
+# SkyCut's ffmpeg never outlives it (2026-12-05, docs/bugfixes/2026-12-05-ffmpeg-outlives-skycut.md): every ffmpeg job is
+# admitted to FFmpegQuitStop before it starts and the jobs' own unfinished files are held there; applicationWillTerminate
+# stops them all (before the update installs: checks/app-update-wiring.sh); the launch sweep ends only orphaned SkyCut
+# ffmpeg, and reads each process again right before each signal. scripts/check-export-profile.sh (QuitStopChecks,
+# OrphanSelectionChecks, OrphanSweepChecks, EncodeQueueChecks) checks the behaviour.
+require "a normal Quit stops every ffmpeg and removes the jobs' own files (FFmpegQuitStop)" \
+  Sources/SrtFlow/SrtFlowApp.swift '^        FFmpegQuitStop\.shared\.stopAll\(\)$'
+require "the launch ends ffmpeg that a SkyCut which is gone left running (OrphanedFFmpegSweep)" \
+  Sources/SrtFlow/SrtFlowApp.swift '^        OrphanedFFmpegSweep\.startAtLaunch\(\)$'
+require "an FFmpegProcess run is admitted before it starts, and refused once SkyCut is quitting" \
+  Sources/SrtFlow/FFmpegProcess.swift 'guard let admitted = quitStop\.admit\(process, stop: \{ \[self\] in cancel\(\) \}\) else \{'
+if [ "$(grep -cF 'quitStop.exited(admitted)' Sources/SrtFlow/FFmpegProcess.swift || true)" != 2 ]; then
+  echo "✗ 接线守卫：an FFmpegProcess run is let go once it has exited and when it fails to start (quitStop.exited(admitted) twice)" >&2
+  WIRING_FAIL=1
+fi
+require "the still conversion's ffmpeg is admitted before it starts" \
+  Sources/SrtFlow/StillImageClipFactory.swift 'guard let admitted = FFmpegQuitStop\.shared\.admit\(process, stop:'
+for held in 'VideoEditExporter.swift|\.temporaryFolder\(plan\.workspace\)' 'BurnInPreviewRenderer.swift|\.temporaryFolder\(workspace\.directory\)' \
+  'SkyStudio/SkyStudioGeneratedVideo.swift|\.privateFile\(partial\)' 'Upscale/UpscaleAudioMux.swift|\.privateFile\(output\)' \
+  'StillImageClipFactory.swift|\.privateFile\(temporary\)'; do
+  require "the job's own unfinished file is held for the quit stop" "Sources/SrtFlow/${held%%|*}" \
+    "FFmpegQuitStop\\.shared\\.hold\\(\\[${held#*|}\\]\\)"
+done
+# Every process SkyCut starts is known: the ffmpeg jobs admitted above, the two short ffmpeg reads that end by themselves
+# (FFmpegQuitStop's header), and launchers that never run ffmpeg. A new one fails here until it is sorted.
+KNOWN_LAUNCHERS="Sources/SrtFlow/AIFinderSelection.swift Sources/SrtFlow/AppUpdate/AppUpdateRelaunch.swift
+Sources/SrtFlow/AppUpdate/AppUpdateStager.swift Sources/SrtFlow/ChildProcess.swift Sources/SrtFlow/FFmpegProcess.swift
+Sources/SrtFlow/FFmpegRuntimeProbe.swift Sources/SrtFlow/InstallerDisk.swift Sources/SrtFlow/MediaProbe.swift
+Sources/SrtFlow/StillImageClipFactory.swift Sources/SrtFlow/WebMotion/WebMotionHelperProcess.swift"
+LAUNCHERS="$(grep -rnE '(^|[^A-Za-z_.])(Process\(\)|posix_spawn\()' Sources/SrtFlow --include='*.swift' \
+  | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' | cut -d: -f1 | LC_ALL=C sort -u | tr '\n' ' ' || true)"
+if [ "${LAUNCHERS}" != "$(printf '%s\n' ${KNOWN_LAUNCHERS} | LC_ALL=C sort -u | tr '\n' ' ')" ]; then
+  echo "✗ 接线守卫：the files that start a process changed (${LAUNCHERS}); one that runs ffmpeg is admitted to FFmpegQuitStop" \
+    "and holds its own files, then it goes into KNOWN_LAUNCHERS here (docs/architecture/blocking-media-reads.md)" >&2
+  WIRING_FAIL=1
+fi
+LISTINGS="$(grep -rnF 'ProcessTable.records()' Sources checks --include='*.swift' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' \
+  | cut -d: -f1 | LC_ALL=C sort -u | tr '\n' ' ' || true)"
+if [ "${LISTINGS}" != "Sources/SrtFlow/OrphanedFFmpegSweep.swift " ]; then
+  echo "✗ 接线守卫：only the launch sweep lists every process (a check reads only processes it started): ${LISTINGS}" >&2
+  WIRING_FAIL=1
+fi
+SWEEP=Sources/SrtFlow/OrphanedFFmpegSweep.swift
+require "the sweep reads a process again right before each signal and signals it only while it is the one chosen" "${SWEEP}" \
+  'guard OrphanedFFmpeg\.isSame\(reread\(chosen\.pid\), as: chosen\) else \{ return \.notSignalled \}'
+if [ "$(grep -cE 'signal\(chosen\.pid, number\)' "${SWEEP}" || true)" != 1 ] || [ "$(grep -cF 'Darwin.kill(' "${SWEEP}" || true)" != 1 ]; then
+  echo "✗ 接线守卫：the sweep sends a signal in one place only, after the read (${SWEEP})" >&2
+  WIRING_FAIL=1
+fi
+require "only an ffmpeg whose parent is launchd is chosen" Sources/SrtFlow/OrphanedFFmpeg.swift 'record\.parent == 1 else \{ return nil \}'
+require "...and still has launchd as its parent when it is signalled" Sources/SrtFlow/OrphanedFFmpeg.swift '&& now\.parent == 1$'
+require "a test app ends only its own bundle's orphans" Sources/SrtFlow/OrphanedFFmpeg.swift '^        guard scope\.everySkyCut else \{ return nil \}$'
+require "only the release and the beta sweep every SkyCut bundle" Sources/SrtFlow/OrphanedFFmpeg.swift \
+  'everySkyCut: AppDataFolder\.releaseIdentities\.contains\(identifier'
 
 # Drive checks that ran on the main thread (2026-11-19, docs/bugfixes/2026-11-19-drive-checks-on-main-thread.md): web-motion
 # recovery asks which movies are there on the cache folder's queue (it ran on every preview rebuild); Compress / Burn In name
@@ -350,4 +408,4 @@ if [ "$WIRING_FAIL" -ne 0 ]; then
   echo "file-io-off-main-wiring 失败" >&2
   exit 1
 fi
-echo "✓ file-io-off-main-wiring：导出文件夹、AI 导出、工程存盘、系统的打开 / 存储窗口都不在主线程上等盘或面板服务; Compress / Burn In write only their own file; motion recovery, encode names and folders, and the AI encode tools' files are asked off the main thread"
+echo "✓ file-io-off-main-wiring：导出文件夹、AI 导出、工程存盘、系统的打开 / 存储窗口都不在主线程上等盘或面板服务; Compress / Burn In write only their own file; motion recovery, encode names and folders, and the AI encode tools' files are asked off the main thread; ffmpeg never outlives SkyCut"
