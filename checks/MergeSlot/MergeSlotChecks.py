@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks for the merge slot (scripts/merge-slot.py, .github/workflows/merge-slot.yml).
+"""Checks for the merge slot (scripts/merge-slot.py, .github/workflows/merge-slot.yml, scripts/merge-slot-wait.sh).
 
 1. The slot against an in-memory GitHub (FakeGitHub.py): it merges only after a green checks run on the exact tree
    that lands (the pull request's own run while main hasn't moved, else its own test on merge-slot/pr-<N>), one test
@@ -8,11 +8,14 @@
    Batches (BatchCases.py, BatchLandingCases.py): ready pull requests tested together in one run; a green batch lands
    whole, in label order, or not at all (main rests on part of one only on the rare path a scenario injects on purpose);
    a red batch falls back to one at a time; any member or main changing mid-run cancels the run.
-2. The workflows' wiring: merge-slot.yml's triggers, one job-level slot that waits instead of cancelling, the token's
-   permissions, main's script only (pull_request_target never checks out the pull request); checks.yml takes the
-   slot's dispatches and skips every shard on a dispatch elsewhere, so check-all fails there.
+2. The workflows' wiring: merge-slot.yml's triggers (a label through pull_request, never the base-branch variant GitHub
+   blocks on public repositories since 2026-12-02), one job-level slot that waits instead of cancelling, the token's
+   permissions, main's script only (the job checks out main); checks.yml takes the slot's dispatches and skips every
+   shard on a dispatch elsewhere, so check-all fails there.
 3. Runs GitHub's infrastructure failed (InfraRerunCases.py): scripts/ci-infra-rerun.py re-runs only those, never a
    check's failure; the slot waits for such a re-run instead of sending the pull request back; rerun-infra.yml's wiring.
+4. The wait script starts the slot (WaitScriptCases.py, against a fake gh): only from its second poll, while the pull
+   request is open and labeled and no run of merge-slot.yml is active, at most once per call; exit codes unchanged.
 Usage: python3 checks/MergeSlot/MergeSlotChecks.py   (no network, a few seconds)
 """
 import datetime as dt
@@ -341,19 +344,27 @@ BatchLandingCases.run_all(check, slot_module, world, serve, never_merged_unteste
 import InfraRerunCases  # noqa: E402
 InfraRerunCases.run_all(check, slot_module, world, serve, never_merged_untested)
 
+# ---- 4. the wait script starts the slot when nothing else does (2026-12-05, B97) ----
+import WaitScriptCases  # noqa: E402
+WaitScriptCases.run_all(check)
+
 # ---- 2. the workflow ----
 workflow = open(os.path.join(ROOT, ".github", "workflows", "merge-slot.yml"), encoding="utf-8").read()
 code = "\n".join(line for line in workflow.splitlines() if not line.lstrip().startswith("#"))
 for want, why in (
-    (r"pull_request_target:\s*\n\s+types: \[labeled\]", "adding the label starts the slot"),
+    (r"\n  pull_request:\n    types: \[labeled\]\n", "adding the label starts the slot (pull_request, labeled only)"),
     (r"\n  workflow_dispatch:", "a manual start"),
     (r"\n  schedule:", "a safety net when an event is lost"),
     (r"\n    concurrency:\s*\n      group: merge-slot\s*\n      cancel-in-progress: false", "one job-level slot that waits, never cancels"),
-    (r"if: github.event_name != 'pull_request_target' \|\| github.event.label.name == 'merge-slot'", "other labels don't start it"),
+    (r"if: github.event_name != 'pull_request' \|\| github.event.label.name == 'merge-slot'", "other labels don't start it"),
     (r"run: python3 -I -B scripts/merge-slot.py --repo", "the script"),
-    (r"ref: main", "checks out main: pull_request_target never runs the pull request's code"),
+    (r"ref: main", "checks out main and runs main's script, never the pull request's code"),
 ):
     check(f"merge-slot.yml: {why}", re.search(want, code), want)
+check("merge-slot.yml never names the base-branch variant of the pull request event, not even in a comment: GitHub "
+      "blocks it on public repositories by default since 2026-12-02, so every label run ended in startup_failure (B97, "
+      "docs/bugfixes/2026-12-05-merge-slot-label-runs-blocked.md)", "pull_request_target" not in workflow,
+      "pull_request_target")
 for forbidden in ("github.event.pull_request.head", "github.head_ref", "cancel-in-progress: true"):
     check(f"merge-slot.yml must not use {forbidden}", forbidden not in code, forbidden)
 permissions = re.search(r"\npermissions:\n((?:  .*\n)+)", code)
@@ -377,4 +388,5 @@ if FAILURES:
 print(f"✓ merge slot: {CASES} cases (merges only what a green run tested, one test at a time, oldest label first; "
       "ready PRs batched, up to four, and a green batch lands whole or not at all; a red batch falls back to one at a "
       "time; red, conflicts, drafts, forks and refusals leave with a comment; only GitHub's infrastructure failures are "
-      "re-run, at most twice, never a check's; workflow wiring)")
+      "re-run, at most twice, never a check's; workflow wiring; the wait script starts the slot only when no run is "
+      "active)")
