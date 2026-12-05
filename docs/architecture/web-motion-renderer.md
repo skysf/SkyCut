@@ -228,6 +228,21 @@ pixels: clock rules, alpha handling, zoom / layout, capture, encoding), macOS ve
 Same page + parameters + versions → the same frame hashes: two renders compared hash for hash and decoded frame for frame
 in the checks. Different macOS / WebKit versions may change text pixels (probe, inferred): MCP-74 stores the versions.
 
+**One backing scale for every page instance (2026-12-05).** The calibration page and every worker are pinned to backing
+scale 1 before they load (`BackingScale.pin`: WebKit's non-public device-scale override, read back). A view is sized in
+points equal to the output's pixels, and `pageZoom` is the pixel ratio. Each page instance's reported ratio is still checked
+after it loads. Never size a view from a display's scale, and never assume one scale per helper or per Mac:
+- WebKit gives a windowless view the scale of the display with the keyboard focus when the view is made. On a Retina panel
+  plus a 1x display, one render's views got 2 and 1 (the first view 2, every later one 1), and every page was refused
+  ([case](../bugfixes/2026-12-05-web-motion-mixed-display-scales.md)).
+- Sizing each view for the scale it got is no fix, because the zoom changes the pixels. At scale 2 (zoom 0.5 on a page
+  1080 px high), WebKit's minimum logical font size (9 pt after the zoom) drew 15.5 px text at 18 px, and SVG and shadow
+  edges moved. A scale-1 and a scale-2 view draw different frames, so "same t twice" and "two renders identical" fail.
+- A WebKit without the override renders at the scale it gives each view, as before 2026-12-05. A page instance at another
+  scale than the calibration page then refuses the render, naming both scales.
+
+Renderer version 2 is the first with the pin. On a Retina display, version 1 drew small text larger.
+
 Official templates are checked pages, rather than exceptions to these rules. Each shipped page is rendered completely twice in
 the App-linked motion checks and every frame hash must match; the helper's six checks also run on both renders. Their small bundled
 browser movies have receipts binding source HTML, default parameters and movie bytes to the actual helper result. Template changes
@@ -273,7 +288,7 @@ processes, and a Developer-ID, hardened build rendered the E2E reference motion 
 
 | Check | Pins |
 | --- | --- |
-| `scripts/check-web-motion.sh` (`checks/WebMotion/`) | the clock (production script driven directly in a WKWebView); normal pages pass, two renders identical, movie tagged premultiplied; alpha values, fast = public, broken fast path switches / is refused; hostile pages (loops, error, kept state, no entry, flicker, huge canvas) and an out-of-bounds request the helper refuses itself; a listener sees no connection or datagram, no file read, no permission, no surviving storage; hog killed at budget, injected pressure kills, both backstops; the check's own main thread never stalls (it stands in for SkyCut). `SRTFLOW_WEB_MOTION_CHECKS=group,…` runs some groups |
+| `scripts/check-web-motion.sh` (`checks/WebMotion/`) | the clock (production script driven directly in a WKWebView); normal pages pass, two renders identical, movie tagged premultiplied; alpha values, fast = public, broken fast path switches / is refused; views given a Retina, a 1x or mixed backing scales draw the same frames at scale 1; hostile pages (loops, error, kept state, no entry, flicker, huge canvas) and an out-of-bounds request the helper refuses itself; a listener sees no connection or datagram, no file read, no permission, no surviving storage; hog killed at budget, injected pressure kills, both backstops; the check's own main thread never stalls (it stands in for SkyCut). `SRTFLOW_WEB_MOTION_CHECKS=group,…` runs some groups |
 | `checks/web-motion-wiring.sh` | packaging and signing order; pages only in the helper; one HTML loader, every load locked, every configuration from `Lockdown` with its locks; the fonts rule; no probe-tool clock names; the check in check-all |
 | `checks/release-signing.sh` | `sign-app.sh` signs four things (ffmpeg, `skycut-mcp`, `skycut-web-motion`, the app) |
 
@@ -281,7 +296,9 @@ Test-only environment variables the helper reads: `SRTFLOW_WEB_MOTION_TEST_BREAK
 macOS without it would), `SRTFLOW_WEB_MOTION_TEST_LINGER=<s>` (keep the pages alive after the result, so a lock that
 failed has time to leak before the process is gone), and `SRTFLOW_WEB_MOTION_TEST_LOAD_PROBE=<temporary JSON path>`
 (the negative load-memory fixture uses request HTML in the first locked calibration view and records exact WebContent,
-held bytes and load deadline without emitting a process event).
+held bytes and load deadline without emitting a process event). `SRTFLOW_WEB_MOTION_TEST_SCALES=2,1` gives each new view
+that scale before the pin, in creation order (the calibration page first, the last value repeating), as WebKit does on a
+Mac whose displays differ.
 
 **Reverse verification (2026-11-17)**: each lock and rule sabotaged on its own, the relevant group run, restored.
 
@@ -306,6 +323,11 @@ sabotages (copy after signing, helper unsigned or not required, a `WKWebView` in
 dropped, a switch not read back, unguarded `fonts.ready`, a probe-tool clock name, a second configuration), each red with its
 own message.
 
+Reverse verification of the pin (2026-12-05, a Retina panel plus a 1x display): with `BackingScale.pin` removed, the
+`scale` group failed 5 of its 6 checks. This Mac's own displays and every mixed injection were refused ("could not fix the
+page's size"). A Retina-only injection was accepted at scale 2, with all 12 frames different from scale 1. With the pin
+restored, all 6 passed.
+
 ## 14. Manual regression (before a release)
 
 - [ ] Packaged app: `Contents/Helpers/skycut-web-motion` exists, is arm64, signed with the pinned certificate
@@ -313,6 +335,8 @@ own message.
 - [ ] A downloaded (quarantined) app: the helper is not killed by the system (else the error carries the fix command).
 - [ ] Real memory pressure on a spare Mac: a render under "critical" is stopped and SkyCut keeps running.
 - [ ] A non-Retina display (backing scale 1) and a Retina one give the same frame hashes for the same page.
+- [ ] A Mac with a Retina panel plus a 1x external display: render a page via set_motion and via the Motion panel, once
+      with the keyboard focus on each display. Every render is accepted, with the same frames.
 - [ ] A 4K, 60 s page: total time stays within its limit; SkyCut stays responsive.
 
 ## 15. Stored motion and the AI call (MCP-74, 2026-11-17)
