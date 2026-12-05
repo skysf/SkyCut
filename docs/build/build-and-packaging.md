@@ -1322,6 +1322,50 @@ Publish:
 
 No git tag and no GitHub release for 0.18.79, as before. Sky Studio's `min_version`, the Beta and the website are unchanged.
 
+2026-12-05, publish **0.18.80**: Qwen Angles on Sky Studio's new camera stops. The user approved the release on 2026-12-05
+and the three new Chinese notes: 「可以」. Built, uploaded and verified that evening, then held until Sky Studio's matching server
+change was live: the feed and the download entry moved only then. Release and verification facts by Claude.
+
+Build:
+- Source: main `ed5f4e6386ebdc1e43fdfe186564293ee4b34e4e` (#591); its main run 47521022414 was green (`check-all`). #591: SkyCut
+  offers and sends only the camera stops Sky Studio's catalog publishes for qwen-angles on fal's 2511 multiple-angles endpoint:
+  tilt −30 / 0 / 30 / 60 and zoom −1 / 0 / 1 as the shot distance (wide shot, medium shot, close-up). A refused stop names each
+  stop's meaning, the approval summary names the distance, and the guide says Sky Studio makes one provider call per move,
+  including ±135° ([case](../bugfixes/2026-12-05-camera-angle-stops-new-qwen-endpoint.md)). The tool count is unchanged.
+- In a fresh worktree detached at that commit, so the main checkout stayed free for other windows (`vendor/ffmpeg` cloned from
+  the main checkout: the same ffmpeg 8.1 binary, SHA-256 `9a08d61f…`):
+  `VERSION=0.18.80 nice -n 10 arch -arm64 /bin/bash scripts/build-app.sh` (Release compile 283 s), built once.
+
+Product:
+- `SkyCut-0.18.80-arm64.dmg`, 42,949,206 bytes; SHA-256
+  `d832ee0501d9565061dc0aa3a4080f08007765204db5f8ba688bf0aeff136e15`; the App's CDHash `eb2e4234…`.
+- Notarization: the App `1fe82ea3-2b52-45aa-b079-1f238fae7cb4`, the DMG `529fd6c3-01c8-479f-9f28-69509d8e2edc`; both
+  Accepted and stapled.
+
+Checks: as for 0.18.71, all passed (`skycut` / `0.18.80`, 64 tools). The App's bundle id `com.srtflow.SrtFlow` is one of
+`AppDataFolder.releaseIdentities`. The Release build's core checks passed all 5,169 assertions and left the user's
+preferences unchanged. #591: generate_media's schema in the packaged `skycut-mcp` has tilt [-30, 0, 30, 60] and zoom
+[-1, 0, 1] with "zoom is shot distance"; the refusal's distance words are in the App and the guide's headshot line in
+`skycut-mcp`.
+
+Publish:
+- Public object: `skycut/SkyCut-0.18.80-d832ee0501d9-arm64.dmg`, uploaded from the release-prep session (200 in 10.6 s), read
+  back in full with `--url`, and referenced by nothing until the switch.
+- The feed: three notes per language, all new (the camera-angle model, the tilt stops, the distance stops); none carried over
+  from 0.18.79, because the user approved exactly these three Chinese lines.
+- The hold: Sky Studio PR #275 (main `9b387dc7`, the move to the 2511 endpoint and its camera stops) went out with its
+  production release run 47537770060 at 15:45 UTC; its smokes passed (one Qwen Angles generation on the production website, and
+  a rotate-only move from SkyCut 0.18.79 over MCP).
+- Personal site [skystudio PR #36](https://github.com/skysf/skystudio/pull/36) (merge `fb84424`), opened as a draft by the
+  release-prep session and merged by the coordinator at 15:58 UTC, after Sky Studio's release. Pages run 47539247292. Live: both
+  entries and `--feed` passed, the live feed byte for byte the written one, `cache-control: no-cache`; all 12 buttons use the
+  stable entry, which lands on this DMG (the coordinator's checks, repeated by the release-prep session at 16:02 UTC).
+- Tool vocabulary: `skycut-0.18.80.json` from `ed5f4e63`: 64 tools, 69 guide topics, 921 known names, not dirty. Only
+  generate_media changed against 0.18.79: camera_angle's description and its tilt and zoom stops, and its parameter section
+  now splits into `fields` and `fields_2` (MCPGuideFields: the longer description no longer fits one section).
+
+No git tag and no GitHub release for 0.18.80, as before. Sky Studio's `min_version`, the Beta and the website are unchanged.
+
 ## CI（.github/workflows/checks.yml）
 
 CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runner 上并行跑。
