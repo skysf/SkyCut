@@ -32,6 +32,9 @@ enum UpscaleAudioMux {
         ffmpeg: URL, upscaled: URL, original: URL, start: Double, duration: Double, videoCodec: String, output: URL
     ) async throws {
         try? FileManager.default.removeItem(at: output)
+        // Unfinished while ffmpeg writes it: a quit meanwhile removes it (FFmpegQuitStop). Once done, the caller places it.
+        let held = FFmpegQuitStop.shared.hold([.privateFile(output)])
+        defer { FFmpegQuitStop.shared.release(held) }
         let process = FFmpegProcess()
         try await process.run(
             executable: ffmpeg,

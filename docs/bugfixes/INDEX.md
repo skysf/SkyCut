@@ -106,6 +106,7 @@
 - [2026-10-02 状态行上的小标折成两行](2026-10-02-fal-status-pill-wraps.md) — 一行里谁让步要明说（小件 `fixedSize`、长话去截）。
 - [2026-11-27 The update feed writer never parsed](2026-11-27-feed-writer-apostrophe-never-parsed.md) — An apostrophe in a `${…:?…}` message opens a single quote even inside double quotes; every shell script must parse under `/bin/bash -n`; ask whether a DMG is still mounted by device, not path.
 - [2026-11-03 短导出卡在退出等待](2026-11-03-ffmpeg-exit-wait-runloop.md) — 启动前注册退出回调、排空双管道后再汇合。
+- [2026-12-05 SkyCut's ffmpeg outlived SkyCut](2026-12-05-ffmpeg-outlives-skycut.md) — A child process needs a bounded, silent stop at Quit and a sweep at the next launch; follow SIGTERM with SIGKILL; read a pid's start time again before each signal; a test app touches only its own bundle's processes.
 - [2026-09-23 磁吸开着时拖文件的落点框画错位置](2026-09-23-file-drop-frame-ignores-magnet.md) — 画框要在副本上把落地原样走一遍（含 `packMain`）。
 - [2026-11-17 fills_frame said a turned or moving picture fills the frame, and look never said where it was bare](2026-11-17-fills-frame-ignores-rotation-and-motion.md) — Answer "does it cover" with the renderer's geometry at every frame on screen, never from pixels; give the fix (fill_scale, fills_except) with the verdict.
 - [2026-10-14 滤镜把纯黑抬成灰](2026-10-14-filters-lift-pure-black.md) — 纯黑不抬（`FilterLUT.holdingBlack`）：调色作用于画面，不作用于编辑出来的黑。

@@ -273,6 +273,9 @@ enum StillImageClipFactory {
         finishing: (URL) throws -> Void = { _ in }
     ) async throws -> URL {
         let temporary = directory.appendingPathComponent("partial-\(UUID().uuidString).\(output.pathExtension)")
+        // The partial file is this conversion's own until it lands: a quit meanwhile removes it (FFmpegQuitStop).
+        let held = FFmpegQuitStop.shared.hold([.privateFile(temporary)])
+        defer { FFmpegQuitStop.shared.release(held) }
         do {
             try await run(ffmpeg: ffmpeg, arguments: arguments(temporary), imageName: image.lastPathComponent)
             try finishing(temporary)
@@ -374,6 +377,10 @@ enum StillImageClipFactory {
                 process.standardError = errorPipe
                 process.standardOutput = FileHandle.nullDevice
                 process.standardInput = FileHandle.nullDevice
+                // A quit stops it (FFmpegQuitStop); once SkyCut is quitting it never starts.
+                guard let admitted = FFmpegQuitStop.shared.admit(process, stop: { if process.isRunning { process.terminate() } })
+                else { return continuation.resume(throwing: CancellationError()) }
+                defer { FFmpegQuitStop.shared.exited(admitted) }
                 do {
                     try process.run()
                 } catch {

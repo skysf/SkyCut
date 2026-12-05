@@ -11,8 +11,8 @@ import SrtFlowCore
 // fails or the job is cancelled, only the job's own file is removed (ExclusivePlacement.discard: only while it is still the
 // file the job created). The job touches the destination folder only off the main thread
 // (docs/architecture/blocking-media-reads.md "Destination drives"). A cancel lands wherever the job is, also before ffmpeg
-// starts; quitting SkyCut stops ffmpeg and removes the job's file (`stopAllForQuit`), because ffmpeg would otherwise go on
-// writing a hidden file nobody will ever see.
+// starts; quitting SkyCut stops ffmpeg and removes the job's file (FFmpegQuitStop: the claim is held from the moment it is
+// made until it is handed over or discarded), because ffmpeg would otherwise go on writing a hidden file nobody will ever see.
 // What it doesn't: picking and reserving the planned name (EncodeQueue, against the other items); the ffmpeg command
 // (FFmpegArgumentBuilder); the burn-in workspace; the item's status and progress (EncodeQueue).
 //
@@ -29,13 +29,9 @@ final class EncodeJob {
         case failed(String)
     }
 
-    /// The jobs whose ffmpeg may be running, for quitting.
-    private static var running: [ObjectIdentifier: EncodeJob] = [:]
-
     /// Where the finished file goes (always a new file).
     let target: ExportTarget
     private var process: FFmpegProcess?
-    private var scratch: ExclusivePlacement.Claim?
     private var isCancelled = false
 
     init(target: ExportTarget) {
@@ -49,21 +45,6 @@ final class EncodeJob {
         process?.cancel()
     }
 
-    /// SkyCut is quitting: every running encode's ffmpeg is stopped and its own file removed now (the runs will not get
-    /// to the end). Waits for a drive at most `deadline` per file: the main thread never waits on a drive without one.
-    static func stopAllForQuit(deadline: TimeInterval = 2) {
-        for job in running.values {
-            job.cancel()
-            guard let scratch = job.scratch else { continue }
-            let removed = DispatchSemaphore(value: 0)
-            DispatchQueue.global(qos: .userInitiated).async {
-                ExclusivePlacement.discard(scratch)
-                removed.signal()
-            }
-            _ = removed.wait(timeout: .now() + deadline)
-        }
-    }
-
     /// Encodes into the job's own file and hands it over. `command` makes the ffmpeg command for the output path it is
     /// given (the job's own file, never the planned name).
     func run(
@@ -73,8 +54,6 @@ final class EncodeJob {
         guard case .newFile(let folder, let stem, let pathExtension, _) = target else {
             return .failed("An encode only ever writes a new file.")
         }
-        Self.running[ObjectIdentifier(self)] = self
-        defer { Self.running[ObjectIdentifier(self)] = nil }
         if isCancelled { return .cancelled }
         let claim: ExclusivePlacement.Claim
         do {
@@ -82,10 +61,12 @@ final class EncodeJob {
         } catch {
             return isCancelled ? .cancelled : .failed(error.localizedDescription)
         }
-        scratch = claim
+        // The claim is this job's own until it is handed over or discarded: a quit meanwhile removes it (FFmpegQuitStop),
+        // and stops its ffmpeg.
+        let held = FFmpegQuitStop.shared.hold([.claim(claim)])
+        defer { FFmpegQuitStop.shared.release(held) }
         let outcome = await encode(into: claim, executable: executable, workingDirectory: workingDirectory, progress: progress,
                                    command: command(claim.url.path))
-        scratch = nil
         // Handed over = renamed onto its name; anything else leaves the job's own file to remove, and only that file.
         if case .finished = outcome { return outcome }
         try? await Self.offMain { ExclusivePlacement.discard(claim) }
