@@ -5,6 +5,7 @@
 #   - the page clock takeover itself (production script in a WKWebView: timers, rAF, Date, seeded randomness, CSS);
 #   - normal pages pass the six page checks, two renders are pixel-identical, the movie is tagged premultiplied;
 #   - alpha: known values in the decoded movie, fast and public paths agree, a broken fast path switches by itself;
+#   - backing scale: views given a Retina, a 1x or mixed scales (injected) draw the same frames, never a refusal;
 #   - hostile pages: endless loops (frame, load), page error, kept state, no motion.frame, a huge canvas;
 #   - nothing reaches outside: a local TCP + UDP listener sees no connection or datagram, no file is read, no permission;
 #   - memory: a hog is killed at its budget, injected "out of memory" kills, the backstops stop a helper with no limits;

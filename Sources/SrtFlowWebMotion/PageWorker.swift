@@ -7,7 +7,8 @@ import WebKit
 // pixel: the view is sized in points = pixels / backing scale and `pageZoom` makes CSS px map onto output pixels, as
 // the probe found — rendering at 2× and scaling down was 2.7× slower), loading, drawing one frame, the public path's
 // backdrop and snapshots. No window and no NSApplication: measured as fast as an off-screen window, and nothing can
-// appear on screen. Does not own: locks (`Lockdown`), the clock script (`PageClock`), time limits (`Deadline`).
+// appear on screen. Every view is pinned to one backing scale before it loads (`BackingScale`).
+// Does not own: locks (`Lockdown`), the clock script (`PageClock`), time limits (`Deadline`).
 
 @MainActor
 final class PageWorker {
@@ -34,8 +35,11 @@ final class PageWorker {
     ///   - points: the view's size in points (pixels / backing scale).
     ///   - zoom: `pageZoom` (CSS px → points).
     ///   - transparent: switch WebKit's background off (the fast alpha path).
-    init(configuration: WKWebViewConfiguration, points: CGSize, zoom: Double, pixels: (Int, Int), transparent: Bool) {
+    /// - Throws: only when a test asked for a display scale that cannot be given (`BackingScale.simulateDisplay`).
+    init(configuration: WKWebViewConfiguration, points: CGSize, zoom: Double, pixels: (Int, Int), transparent: Bool) throws {
         web = WKWebView(frame: CGRect(origin: .zero, size: points), configuration: configuration)
+        try BackingScale.simulateDisplay(web)
+        BackingScale.pin(web)
         web.pageZoom = zoom
         web.navigationDelegate = navigation
         web.uiDelegate = navigation

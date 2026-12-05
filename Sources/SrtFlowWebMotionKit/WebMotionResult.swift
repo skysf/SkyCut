@@ -56,7 +56,7 @@ public struct WebMotionAlphaReport: Codable, Sendable, Equatable {
     public var fastPathProblem: String?
     /// The calibration page's measured patches (premultiplied BGRA), for the record.
     public var calibration: String
-    /// The backing scale WebKit drew at before the zoom (2 on Retina).
+    /// The backing scale WebKit drew at before the zoom: the pinned 1 on every display (the helper's `BackingScale`).
     public var deviceScale: Double
 
     public init(path: WebMotionAlphaPath, fastPathProblem: String?, calibration: String, deviceScale: Double) {
@@ -70,8 +70,9 @@ public struct WebMotionAlphaReport: Codable, Sendable, Equatable {
 public enum WebMotionVersion {
     /// Bump whenever the same page, parameters and system can draw different pixels: the clock rules, alpha handling,
     /// zoom / layout, capture or encoding settings. Stored with a rendered clip (the next task), so a bump means "render
-    /// again on purpose", never by accident.
-    public static let renderer = 1
+    /// again on purpose", never by accident. 2 (2026-12-05): every page instance is pinned to backing scale 1; a Retina
+    /// display used to draw at 2, where WebKit enlarged small text (docs/bugfixes/2026-12-05-web-motion-mixed-display-scales.md).
+    public static let renderer = 2
 }
 
 /// What drew the pixels: the same page, parameters and versions draw the same pixels (to store with the clip later).
