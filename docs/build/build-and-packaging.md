@@ -1571,7 +1571,32 @@ label order, or not at all ("Batches" below).
   sends the PR back; it removes the label and comments why. Red: fix, push, label again.
   Known flake: re-run the failed jobs of the run it names, label again once green. Conflict: merge `origin/main`,
   push, label again. Done when the PR is MERGED. `scripts/merge-slot-wait.sh N [max minutes]` waits: exit 0 merged,
-  1 sent back (it prints the slot's comment), 2 closed, 3 still queued at the time limit (run it again).
+  1 sent back (it prints the slot's comment), 2 closed, 3 still queued at the time limit (run it again). While it
+  waits it also starts the slot when nothing else does ("Starting it" below).
+- **Starting it** (since 2026-12-05, [case](../bugfixes/2026-12-05-merge-slot-label-runs-blocked.md)). A run of
+  `merge-slot.yml` starts in four ways. Each run reads the whole queue, and the job's concurrency keeps one running.
+  - **The label.** The trigger is `pull_request` with `types: [labeled]`; the job's `if` skips other labels. It was
+    `pull_request_target` until B97, which GitHub blocks on public repositories by default since 2026-12-02: every
+    label run from #580 to #588 ended in `startup_failure` with no job, and each merge needed a dispatch by hand. The
+    slot needs neither that event nor an Actions policy allowing it (the user chose `pull_request` on 2026-12-05): it
+    needs no opt-out and works the same if the repository goes private. `MergeSlotChecks.py` fails on the old event's
+    name anywhere in `merge-slot.yml`, comments included.
+  - **The wait script.** From its second poll (the first gives GitHub time to list the label run), while the PR is open
+    and labeled and no run of `merge-slot.yml` is active, `scripts/merge-slot-wait.sh` dispatches the workflow on main,
+    at most once per call, and prints a line saying so. Active means any status but `completed` among the newest 50
+    runs, a run whose job waits for the concurrency group included (an active run older than those isn't seen; the
+    extra run then just waits for the concurrency group). A failed `gh` call never dispatches and never changes the
+    exit code; after a failed dispatch the next call tries again. It covers three gaps:
+    - GitHub starts no `pull_request` run for a PR with a merge conflict (it needs the merge commit). The dispatched
+      run then treats the PR as the label run did before: the conflict comment once its head's `check-all` is green.
+    - The cron fires far less often than written.
+    - A label run takes `merge-slot.yml` from the PR's merge commit, which GitHub refreshes for new commits, not when
+      main moves ([stale test merge](../bugfixes/2026-11-20-merge-slot-waits-for-stale-test-merge.md)). A PR last
+      pushed before a change to the file may run an older copy, or start no label run when that copy has no
+      `pull_request` trigger (expected for PRs last pushed before this change merged; not seen yet).
+  - **The cron** (`17,47 * * * *`), a safety net for a run that hit its deadline. GitHub fired it every 5 to 27 hours
+    between 11-28 and 12-05 instead of twice an hour.
+  - **By hand:** `gh workflow run merge-slot.yml --ref main`.
 - **What the slot does** (`scripts/merge-slot.py`), oldest label first:
   1. It waits until `check-all` on the PR's head is green; red sends the PR back, unless GitHub's infrastructure failed
      the run before any check started: then the slot re-runs it, at most twice ("GitHub's own failures" in "CI"
@@ -1674,8 +1699,8 @@ label order, or not at all ("Batches" below).
   skipped required check would count as passed.
 - **One at a time.** The job has `concurrency: merge-slot` with `cancel-in-progress: false`, so a run that finds the
   slot busy waits. Every run reads the whole queue from GitHub (labels, runs, markers), so nothing is lost when a newer
-  waiting run replaces an older one. The script stops after 320 minutes; a new label or the half-hourly cron starts it
-  again.
+  waiting run replaces an older one. The script stops after 320 minutes; a new label, a waiting author's
+  `merge-slot-wait.sh`, the cron or a dispatch by hand starts it again ("Starting it" above).
   - **One test at a time.** A PR holds the slot while a `merge-slot/pr-<N>` run of it is queued or in progress, for
     ten minutes after that run ends (a green test merges next, a red one sends the PR back), and for ten minutes after
     the job dispatched it (GitHub lists a dispatched run a little later). Only the holder moves, even when a PR with an
@@ -1689,12 +1714,18 @@ label order, or not at all ("Batches" below).
 - **Safety.** It merges only what a green run tested: a single PR onto the exact main its tree was tested on, or a
   batch whole (main rests on part of one only on the rare path above), with the head pinned and main read just before
   merging. A manual merge in the second between those two calls could still
-  land an untested tree, so nobody merges by hand. It never runs a pull request's code: `pull_request_target` runs
-  main's copy of the workflow, and the job checks out main. The ruleset still requires `check-all` on the head.
+  land an untested tree, so nobody merges by hand. The job checks out main and runs main's script, never the pull
+  request's code. Since 2026-12-05 a label run takes `merge-slot.yml` from the PR's merge commit, so a PR that edits
+  the file runs its own copy. A branch of this repository gets the write token the file declares: no new power, since
+  such a branch already runs `checks.yml` on `pull_request` and could add any workflow. A fork's PR gets a read-only
+  token and no secrets, so it can merge nothing: if its label run runs at all, it fails at the slot's first write,
+  and the next run with the write token sends the PR back. The ruleset still requires `check-all` on the head.
 - **Cost.** One ubuntu job while the queue isn't empty, polling every 90 seconds. That is about seven API calls a
   pass (the batch's branch is read too), under the token's 1,000 an hour. A PR whose own run tested the current main
   gets no second run; otherwise it gets one slot test, which costs what a pull_request run does, shared with up to
   three more ready PRs in a batch. A red batch costs one run more, and main's run after a batch runs in full (above).
+  The wait script adds one `gh run list` call (the newest 50 runs, about 0.6 MB) per poll, from its second poll until
+  it dispatches, on the author's token.
 - `checks/MergeSlot/MergeSlotChecks.py` runs the slot against an in-memory GitHub (`FakeGitHub.py`) and pins both
   workflows. The fake copies GitHub's quirk that broke the first version: the test merge isn't recomputed when main
   moves, and its token can't write workflow files. Reverse verification on 2026-11-20: 24 mutations of the script each
@@ -1716,3 +1747,12 @@ label order, or not at all ("Batches" below).
   next job; no comment on the rare path; an unpinned head; a resumed job taking a hand merge for the batch's own; an
   empty queue skipping the finish-off; and the first round's batching, fallback, cancel and holding mutations re-made
   on the new code.
+  Since 2026-12-05 it runs `WaitScriptCases.py`: `scripts/merge-slot-wait.sh` under `/bin/bash` against a fake `gh`
+  (`FakeGh.py`, whose `--jq` goes through the real `jq`), with only the fake and the system folders on `PATH`. It pins
+  the wait script's start ("Starting it" above) and the exit codes; the workflow pins add `pull_request` with
+  `types: [labeled]` only and the old event's name nowhere in `merge-slot.yml`. Red with main's workflow and wait
+  script (11 failures), and with each of 16 mutations: the old trigger back (with or without the `if`), its name in a
+  comment, `types` widened, the dispatch or the whole start removed, a dispatch at the first poll, without the
+  active-run check, with only `in_progress` counting as active, without the once-per-call flag, with a failed run list
+  read as none active, without the open-and-labeled check, with a failed `pr view` keeping the last state, a failed
+  dispatch exiting 1 or retried in the same call, and a dispatch on another ref.

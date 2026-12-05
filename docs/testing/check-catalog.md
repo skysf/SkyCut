@@ -763,6 +763,16 @@
     `rerun-infra.yml`'s trigger, `if:`, permissions, main-only checkout and arguments. Reverse verification: 25
     mutations of the verdict, the slot, `rerun-infra.yml` and checks.yml each turned it red. Rules: [build doc
     "CI"](../build/build-and-packaging.md).
+  - Since 2026-12-05 (B97, [case](../bugfixes/2026-12-05-merge-slot-label-runs-blocked.md)) the same check runs
+    `checks/MergeSlot/WaitScriptCases.py`: `scripts/merge-slot-wait.sh` under `/bin/bash` against a fake `gh`
+    (`FakeGh.py`, its `--jq` through the real `jq`; the check fails without `jq`), only the fake and the system folders
+    on `PATH`. With no run of the slot active it dispatches `merge-slot.yml` on main once, at the second poll; a run
+    active at the second poll that ends before the third makes the third dispatch; a queued, in_progress, waiting,
+    pending or requested run anywhere in the list stops it; the first poll, a failed run list, a failed `pr view` and
+    an unlabeled PR never dispatch; a failed dispatch isn't tried again in that call; exits 0, 1 (with the slot's
+    comment), 2 and 3 stay. `merge-slot.yml`: `pull_request` with `types: [labeled]` only, its `if`, and
+    `pull_request_target` nowhere in the file, comments included. Red with main's workflow and wait script (11
+    failures) and with each of 16 mutations (build doc "Merge slot").
 - `checks/` 顶层的每一条扫描守卫都在 `scripts/check-all.sh` 里（CI 只跑 check-all 列着的；check-guards 按通配符跑，漏进 check-all 的本地照样绿）;
   every run_check command exactly once; every `scripts/check-*.sh` named by check-all or a workflow step, or listed
   in the guard as deliberately local (graphical session, real keychain), and every `*Checks` executable and
