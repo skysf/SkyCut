@@ -1530,13 +1530,40 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
 | Codex | `~/.codex/config.toml` | 直接改 `[mcp_servers.skycut]`（先备份） | 桌面版和命令行共用一份，很少被程序重写 |
 | Antigravity | `~/.gemini/config/mcp_config.json` | Add the local stdio command under `mcpServers.skycut` | User-wide Antigravity settings, including the CLI |
 | WorkBuddy China / International | `~/.workbuddy/` / `~/.workbuddy-ai/` | Edit the existing `.mcp.json`, otherwise `mcp.json`, in that edition only | Each edition owns a separate user profile |
-| Doubao Desktop / Doubao Work | The app's custom STDIO connector on the local computer | Copy the chat instruction or JSON and follow the client’s setup UI | Each edition is tracked separately. Copying means awaiting verification. A successful `get_status` with an identifiable client name verifies that edition for the current SkyCut session. |
+| Doubao Work (豆包工作: Doubao Desktop and Doubao Work) | A custom STDIO connector in the app's own UI, stored in its account | The user adds it by hand with the sheet's three steps; SkyCut never writes Doubao's storage | One tile for both apps (user, 2026-12-05). Copying means awaiting verification; only a read through Doubao's own connector verifies it for the current SkyCut session (below). |
 
 WorkBuddy 5.11.3's bundled client was tested with two competing files. It selected the hidden file's command and could not find a server unique to the plain file. Connect and Disconnect therefore edit only the active file, including when an inactive file contains a different configuration. Gemini for Mac with an embedded Antigravity helper and modern `agy` use the shared global configuration. A classic-only IDE installation with an existing `~/.gemini/antigravity/mcp_config.json` uses that file.
 
-Each edition occupies an equal cell in the two-column grid. The two copy actions always refer to the executable inside the running SkyCut bundle, including Beta. The universal chat instruction asks for a read-only `get_status` and the open project names. A manual connector with an unknown client identity can still return the project names in its own chat.
+Each edition occupies an equal cell in the two-column grid; with seven tiles the eighth cell stays empty for a later app (user, 2026-12-05), with the row line above it and no column line beside it. Every copy action refers to the executable inside the running SkyCut bundle, including Beta, and refuses from the installer disk. "Connect other AI apps" copies the universal chat instruction (a read-only `get_status` and the open project names) or the JSON.
 
-Doubao Work 2.38.21 launches the stdio helper from a nested `McpHelperWorker`. Its wire-level client name alone does not identify the edition. The helper checks enclosing bundles of its own immediate parent for the Doubao Work or Desktop bundle identifier before using the MCP client name. This affects display and read-back verification only.
+**Doubao Work** (tested 2026-12-05 on Doubao 2.38.20 and Doubao Work 2.39.17; [case](../bugfixes/2026-12-05-doubao-verified-without-its-connector.md)):
+
+- **The tile** shows when either app is installed (`com.bot.pc.doubao`, `com.work.pc.doubao`, or the app by name). Its id in
+  `get_settings` is `doubaoWork`.
+- **The sheet** (「连接豆包工作」) has three steps with Doubao's labels in Chinese, exactly as Doubao shows them (English and
+  Spanish add a gloss): open a work task (sidebar 「新工作任务」; from a chat the middle 「工作」 or top left 「豆包」 → 「豆包工作」;
+  the bar under the message box must say 「本地电脑」); add the connector (「插件 · 技能」 → 「+ 添加」 → 「新建自定义连接器」,
+  「服务器名称」 skycut, 「传输类型」 STDIO, the program path in 「命令」, no 「参数」, 「保存」); start a new work task and paste the
+  copied text. Buttons: "Copy program path" and "Copy message for Doubao" (「复制发给豆包的消息」: not "Copy to AI chat", whose
+  "chat" is the gloss of 对话 in the hint); no JSON (the dialog has no import). After either copy a line says what to paste
+  where; after the message it says to paste into 「工作任务 · 本地电脑」, not into a 「对话」.
+- **What Doubao does**: saving the connector starts the helper at once, from `McpService.xpc/Contents/Helpers/McpHelperWorker`
+  inside the app's `… Browser.app`. The connector names itself `rmcp` on the wire. A task sees only the connectors that existed
+  when it started, so step 3 needs a new task. 「命令」 is split at spaces (a path with one fails with 「运行失败」) and reads
+  double quotes, so "Copy program path" quotes a path that needs it (the Beta's; `AIConnectClient.doubaoCommand`). Doubao's
+  agent runs its commands as `/bin/bash` under `AgentInfraService`, inside the same bundle.
+- **The copied text** only asks for one `get_status` through the skycut connector. A chat model cannot tell it is in a 对话
+  (asked to check first, it still answered 「还没加」), so whenever it can't use the connector the text makes it answer with
+  the way into a work task (and to add the connector first if needed), never a web search. It forbids starting or ending
+  `skycut-mcp` or any process and changing Doubao's files. Doubao's agent must never start the helper itself: on 2026-12-04
+  it did, and ended a Codex-started helper while probing.
+- **Verification** (the rule): a successful `get_status` verifies the tile only when the request's `host` names a Doubao app.
+  The helper sets `host` from its own parent process (`MCPLocalClient.doubaoHost`): the parent's executable must be Doubao's
+  `McpHelperWorker` inside Doubao Desktop or Doubao Work. A helper started by a shell, an interpreter or any other process,
+  even one inside Doubao's bundle, and any client that only names itself after Doubao, never verify. The helper still shows
+  Doubao's connector as "Doubao Work" (its wire name is `rmcp`). `host` is a display hint and verifies a status line only,
+  never an authorization. An older helper still running in a connector after an update sends no `host`: the tile then
+  stays "Awaiting verification" until Doubao restarts the connector.
 
 JSON edits require an object-valued `mcpServers`. A linked configuration is updated at its target and its original symlink survives. Coordinated writers re-read the original before replacement. See [client configuration preservation](../bugfixes/2026-11-29-client-config-shape-and-links.md).
 
@@ -1745,6 +1772,16 @@ project's distinct on-screen clip and picture, cancellation / Stop, explicit-pro
 - [ ] Codex 连接同一套走一遍。设置页每行只有一个按钮：连上了只有「断开」，没连上只有「连接」；Claude Code 找不到
       命令行时那一行只有「复制一段话」，贴进 Claude Code 它自己装好。
 - [ ] 同时开两份 SrtFlow（正式版 + 测试版）：各自的 AI 只连自己那份。
+- [ ] Doubao Work (section 6; needs a Doubao account with free quota left): in Doubao and in Doubao Work, follow the sheet's
+      three steps with "Copy program path" (the Beta's path comes in quotes and the connector runs), paste "Copy message for
+      Doubao" into a new 「工作任务 · 本地电脑」: it reads the open projects and the tile shows "Verified this session". The same text in a
+      「对话」 answers with the way into a work task, not a web search; in a work task without the connector it answers only
+      that, and starts no process. A helper started by a shell, or by a client that only names itself "doubao", reads
+      but never verifies. Delete the test connector (「连接器」 count back) and quit the app you opened.
+- [ ] **Pending**: a live read through Doubao Work.app's own connector (com.work.pc.doubao) on the fixed build, which must
+      verify the tile. Not done yet: that account's free quota is used up until 2026-12-11 23:21 (as of 2026-12-05). Until
+      then Doubao Work.app is checked only up to its connector starting the helper from its own `McpHelperWorker`, and the
+      live reads go through Doubao Desktop's 「豆包工作」 mode ([case](../bugfixes/2026-12-05-doubao-verified-without-its-connector.md)).
 - [ ] 让 AI 用 look 看时间线上有文字、字幕、滤镜、裁切过的一刻：回来的图和预览里那一刻长得一样（文字位置、字幕、
       调色、铺满与否都对得上）；看一个素材文件：6 帧拼成一张、每格标着时刻。
 - [ ] On a real project with an impact on a cut (the MCP-66 acceptance: the South Pole fourth draft at 0:28–0:32), have the AI

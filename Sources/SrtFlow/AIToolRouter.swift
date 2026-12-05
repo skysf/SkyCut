@@ -158,10 +158,11 @@ final class AIToolRouter {
         let project = target ?? sessions.projects(of: call.session).last ?? OpenProjects.shared.primary
         let context = AICallContext(session: call.session, client: call.client, project: target?.shortID, stopsWith: project.shortID)
         let outcome = await AICallContext.$current.withValue(context) { await run(call, project, onProject: target != nil) }
-        // 开 / 建 / 关回它开 / 建 / 关的那个（工具结果里带着），别的碰工程的回它落在的那个；出错的不回（小程序记的不变）。
-        if call.tool == .getStatus, !outcome.failed, AIConnectClient.manualClient(named: call.request.client) != nil {
-            AIClientSetup.shared.verifiedRead(from: call.request.client)
+        // A read verifies Doubao Work only through the helper's parent (request.host), never the client's own name.
+        if let verified = AIConnectClient.verifiedClient(tool: call.tool, failed: outcome.failed, host: call.request.host) {
+            AIClientSetup.shared.verifiedRead(verified)
         }
+        // 开 / 建 / 关回它开 / 建 / 关的那个（工具结果里带着），别的碰工程的回它落在的那个；出错的不回（小程序记的不变）。
         let stamp = outcome.failed ? nil : outcome.stamp ?? target.map(sessions.stamp)
         return Answer(result: outcome.json, project: stamp)
     }

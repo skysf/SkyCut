@@ -329,3 +329,27 @@ callers = [str(p) for p in Path("Sources").rglob("*.swift") if "result(guide:" i
 assert not callers, "only the router adds the guide pointer, found: " + ", ".join(callers)
 PYTHON
 echo "   ✓ 报错的说明书指路只在路由的 catch 那一处加"
+
+echo "==> Connect AI: only Doubao's own connector verifies the Doubao Work tile"
+# A successful get_status verifies the tile only through the helper's attestation (request.host, read from its own
+# parent process by MCPLocalClient), never through the client's own name: on 2026-12-04 a script Doubao's agent ran the
+# helper with made SkyCut show Verified (docs/bugfixes/2026-12-05-doubao-verified-without-its-connector.md). The rule
+# itself is checked in checks/MCP/ClientSetupChecks.swift; this pins who calls it and where host comes from.
+python3 - <<'PYTHON'
+from pathlib import Path
+sources = {str(p): p.read_text() for p in Path("Sources").rglob("*.swift")}
+router = sources["Sources/SrtFlow/AIToolRouter.swift"]
+decision = "AIConnectClient.verifiedClient(tool: call.tool, failed: outcome.failed, host: call.request.host)"
+assert router.count(decision) == 1, "the router must decide verification only with " + decision
+callers = sorted(path for path, text in sources.items() if ".verifiedRead(" in text)
+assert callers == ["Sources/SrtFlow/AIToolRouter.swift"] and router.count(".verifiedRead(") == 1, \
+    "only the router marks a manual client verified, found: " + ", ".join(callers)
+named = sorted(path for path, text in sources.items() if "manualClient(named:" in text)
+assert not named, "a client's own name must never verify a manual connector, found: " + ", ".join(named)
+helper = sources["Sources/SrtFlowMCP/AppConnection.swift"]
+assert helper.count("let host = MCPLocalClient.doubaoHost") == 1 and helper.count("host: host") == 1, \
+    "the helper's host must come only from MCPLocalClient.doubaoHost"
+setters = sorted(path for path, text in sources.items() if path.startswith("Sources/SrtFlowMCP/") and "host:" in text)
+assert setters == ["Sources/SrtFlowMCP/AppConnection.swift"], "only AppConnection sets the request's host, found: " + ", ".join(setters)
+PYTHON
+echo "   ✓ the router verifies Doubao Work only through request.host; the helper's host comes only from its parent process"

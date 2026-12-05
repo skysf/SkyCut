@@ -65,8 +65,10 @@ struct AppConnection {
     func call(tool: String, arguments: JSONValue, client: String?) -> JSONValue {
         // 上一个调用等到 App 卡死了：还卡着就别发、别再干等，当场说。
         if let refusal = waiter.refusalIfStillFrozen() { return MCPBridge.textResult(refusal, isError: true) }
+        // Doubao's connector names itself "rmcp": show the app's name instead. Only `host` (the parent process) verifies.
+        let host = MCPLocalClient.doubaoHost
         let request = sessionProject.stamp(MCPBridge.Request(tool: tool, arguments: arguments,
-                                                            client: MCPLocalClient.doubaoParentName ?? client))
+                                                            client: host == nil ? client : MCPLocalClient.doubaoName, host: host))
         do {
             let payload = try JSONEncoder().encode(request)
             let (fd, launched) = try connectOrLaunch()

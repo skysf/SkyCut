@@ -71,7 +71,7 @@ The paid panels' Change Limit… (2026-11-24) edits the limit's own row in a pop
 
 Connect AI displays the permission picker and its information button on one row. Hovering or pressing the information button explains both modes, the daily limit, explicit consent to change modes, and any outstanding voice consent. Choosing Full access still opens the consent sheet.
 
-Manual regression: check both entries of each pair simultaneously in all interface languages. Connect or disconnect one WorkBuddy edition and inspect the other. Test the two clipboard formats using a Beta or moved copy, and read a known project name back through a real client before recording a successful connection.
+Manual regression: check both entries of each pair simultaneously in all interface languages, and the single Doubao Work tile beside the empty eighth cell. Connect or disconnect one WorkBuddy edition and inspect the other. Test the copies (Connect other AI apps: the chat instruction and the JSON; Doubao Work: the program path and the chat text) using a Beta or moved copy, and read a known project name back through a real client before recording a successful connection ([AI control](ai-control-mcp.md) section 6).
 
 - 原生设置「连接 AI」复用 `AIAccessSettingsSection` / `AIAccessStore`；默认 `ask_for_approval`，可改成 `full_access`。持久化键 `SrtFlow.ai.accessMode.v1`，设置窗口与 MCP 共用一份值。
 - 两种模式都从低成本草稿开始：图片取所选模型最低可用档（Nano2 1K、Seedream 2K）；视频取 720p 同档（H3 768p），模型只提供更高最低档时照实际能力。全部权限不把默认规格提高。
