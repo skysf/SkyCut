@@ -1010,6 +1010,10 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
     `get_job.file_content_type` 报本机格式；原单、扣退费规则照旧。完整合同和上线后人工清单见 [Sky Studio 的任务](sky-studio-jobs.md)第十二节。
     给 AI 的英文工具说明前 512 字写清两种用途、单图输入、禁用字段及 get_job / add_clips；角度与倍率字段都进入 schema，
     没有新增别名，受清单的上限守着（当时每工具 2,048 / 全清单 110,000；2026-11-10 起名片 ≤ 450、全清单 ≤ 100,000，第一节）。
+    Camera stops (2026-12-05): Sky Studio moved `qwen-angles` to fal's 2511 multiple-angles endpoint, so tilt is −30 / 0 / 30 / 60,
+    zoom the absolute shot distance −1 / 0 / 1 (wide shot, medium shot, close-up) and every move one call (a ±135° move no longer
+    runs as two steps); what each stop means, the refusal of the old ones and the release order: [Sky Studio jobs](sky-studio-jobs.md)
+    section 12.
     Music (2026-11-19, MCP-18): the length follows each music model's `length` in `/models` (none written in SkyCut): the first model in the
     server's order that takes it (Lyria 3 Pro: 60–180 s or its own; Stable Audio 3 Medium: an exact 1–380 s, instrumental only;
     `exact_length=true` asks for an exact one); `instrumental=false` may carry `lyrics`. Video `audio_mode` (full / ambient / none, `none`

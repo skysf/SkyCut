@@ -895,6 +895,8 @@ Manual regression for both (before a release; no automated check opens a real wi
 本节对应 Sky Studio `feat/skycut-image-model-catalog` 的最终 image catalog 合同（Commit 2），角色操作另见第十三节。
 客户端完成不代表服务器已上线；生产启用和 App 发版另行安排。回归 fixture `models-image-2026-11-07.json`
 从该服务端实现的 `buildSkycutModelCatalog()` 导出九条 image 记录（服务端 `af648a67`），不是在线生产目录的证明。
+Its `qwen-angles` record was hand-updated on 2026-12-05 to the contract of Sky Studio's move to the 2511 endpoint (camera stops,
+description, `max_calls` 1, below), from that PR's decisions rather than an export; the other eight records are unchanged.
 
 - 普通图片生成可点名 `nano2-lite`、`nano-banana-pro`、`gpt-image-2`、`seedream5-pro`，以及原来的 `seedream5-flash` / `nano2`。
   不发送内部 `pro` 或已停售的名字。未点名模型仍按原 `SkyStudioModelPolicy.ordered` 的 Seedream Flash / Nano 2 顺序，
@@ -902,10 +904,25 @@ Manual regression for both (before a release; no automated check opens a real wi
   Lite 的这两项仍可用。`credits_with_references_by_resolution` 只展示；实际价格只问 `/quote`，不乘参考图片数量。
 - `generate_media kind=image operation=camera_angle`：换机位、换角度，匹配目录中的 `qwen-angles`。
   用 `camera_angle:{rotate,tilt,zoom}`，缺的轴为 0；rotate 收 `-180,-135,-90,-45,0,45,90,135,180`，
-  tilt 收 `-45,0,45`，zoom 收 `-1,0,1,2`。全零、非离散值先在客户端拒绝；还要核对所选模型公布的轴取值。
+  tilt takes `-30,0,30,60` and zoom `-1,0,1` (since 2026-12-05; until then `-45,0,45` and `-1,0,1,2`)。全零、非离散值先在客户端拒绝；还要核对所选模型公布的轴取值。
   只收一张 `image` 或一项 `reference_images`，不收 prompt；画幅和 `1K` / `2K` 档位仍读目录。
   `/quote` 与 `/jobs` 都显式带顶层 operation 和完整 camera_angle，不发普通生成的 reference count 提示；不在客户端组供应商提示词。
-  ±135° 的多步执行和全部价格由服务器决定，客户端不拆单、不计算、不重试付费调用。
+  ±135° 的多步执行（until 2026-12-05; since then every move is one call）和全部价格由服务器决定，客户端不拆单、不计算、不重试付费调用。
+- Camera stops since 2026-12-05: fal retired the endpoint Sky Studio ran `qwen-angles` on, and Sky Studio moved the model to
+  fal's `qwen-image-edit-2511-multiple-angles`: one provider call for every move (±135° included); the price still comes only
+  from `/quote`. What the stops mean: rotate in degrees around the subject, positive moves the camera to the viewer's right,
+  ±180 is behind; tilt −30 low angle (the strongest low angle the endpoint makes), 0 eye level, 30 elevated, 60 high angle;
+  zoom is the absolute shot distance, not a step from the source's framing: −1 wide shot, 0 medium shot, 1 close-up, so 0
+  (also when zoom is left out) re-frames a headshot wider (half body) and a headshot that should stay one needs 1. Sky Studio
+  still accepts and maps the old stops (tilt 45 → 60, −45 → −30, zoom 2 → 1) for other callers (an open web page, a card's
+  stored settings); SkyCut 0.18.79 and earlier check the published stops first, so against the new catalog they refuse ±45 and
+  zoom 2 themselves and are left with tilt 0 until they update. SkyCut now offers and sends only the new stops and refuses an
+  old one with what the stops mean, since a client may keep the old tool list until it reconnects
+  ([MCP discovery](mcp-discovery.md)). The schema's note, the guide's `kinds` section, the refusal and the summary line
+  ("rotate 45, tilt 30, zoom 0 (medium shot)") say the same. The stops are Sky Studio's, so the parser must offer exactly the
+  catalog's (`ImageOperationChecks`), and an app with them is released only after Sky Studio's change is live: SkyCut also
+  checks the chosen model's published stops, so against the old catalog it would refuse tilt 30 and 60, and the old endpoint
+  reads zoom as steps ([case](../bugfixes/2026-12-05-camera-angle-stops-new-qwen-endpoint.md)).
 - `generate_media kind=image operation=upscale`：放大一张图片，匹配 `image-upscale`；
   `upscale_factor=x2|x3|x4`，默认 x2，只发这一项 params。不收 prompt / aspect_ratio / resolution；也不收 film。
   未给 `name` 时，两种操作按源图短名加 `angle` / 请求倍率起名（如 `小屋 angle.png`、`小屋 x2.png`）；显式名字优先、撞名照旧加编号。
@@ -924,9 +941,15 @@ Manual regression for both (before a release; no automated check opens a real wi
 验证：`scripts/check-sky-studio.sh` 的 ImageOperation / ImageApproval / ImageResult 组覆盖实际目录、全部离散角度、
 两种请求的精确 HTTP body、校验、报价 / 文件身份、硬预算、错误码、部分扣费与只 GET 原单，以及真 JPEG / PNG 下载落盘。
 `scripts/check-mcp.sh` 核对 schema、嵌套参数名与前 512 字用法；扫描守卫确认生产下载之后真的调用格式收口。
+Since 2026-12-05 ImageOperation also requires the parser's stops to equal the catalog record's for each axis, every tilt and
+zoom stop to have its words, the old stops (tilt ±45, zoom 2) to be refused with what the stops mean and the summary to name
+the distance; `ProviderChecks` (check-mcp) pins the schema's tilt and zoom stops, its note and the guide's words for each stop.
 
 上线后另行授权的人工回归：各一张真实换机位 / 放大结果核对画面、±135° 的账单和实际尺寸，
 Lite JPEG 能正常预览 / 入轨；服务器保存失败时只核查原单及 billing。免费假服务通过不等于真实提供方输出质量或生产联调通过。
+For the release with the 2026-12-05 stops (paid, once Sky Studio's change is live and only with the owner's approval): one
+headshot moved with tilt 30 or 60 and each zoom, checking the direction, that zoom 1 keeps a headshot and 0 widens it, and
+that a ±135° move is billed as one call.
 
 
 ## 十三、Sky Studio 角色 A/B（2026-11-07）
