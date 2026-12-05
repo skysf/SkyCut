@@ -85,6 +85,12 @@ assemble() {
   /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable $NAME" "$plist"
   /usr/libexec/PlistBuddy -c "Set :CFBundleName $NAME" "$plist"
   cp "$build/skycut-mcp" "$TEMPLATE/Contents/Helpers/skycut-mcp"
+  # The web-motion renderer next to it, where the App looks for it: without it set_motion cannot render in the test App.
+  if [ ! -x "$build/skycut-web-motion" ]; then
+    echo "No $build/skycut-web-motion: build it first (swift build --arch arm64 --product skycut-web-motion)." >&2
+    exit 1
+  fi
+  cp "$build/skycut-web-motion" "$TEMPLATE/Contents/Helpers/skycut-web-motion"
   # 引擎拷一份到本轮目录、显式指过去（2026-11-03：测试包不带引擎、覆盖路径又指向 Downloads 时只得到 not ready）。
   cp "$repo/vendor/ffmpeg" "$D/ffmpeg"
   # 假服务按仓库的布局找夹具（parents[3]/checks/SkyStudio/Fixtures），所以拷一份最小的仓库布局。
