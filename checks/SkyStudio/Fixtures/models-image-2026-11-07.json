@@ -459,7 +459,7 @@
       "kind": "image",
       "title": "Qwen Angles",
       "operation": "camera_angle",
-      "description": "Exactly one source image and a camera move. 135 degrees costs two calls.",
+      "description": "Exactly one source image and a camera move. zoom is the shot distance: -1 wide, 0 medium, 1 close-up.",
       "price": {
         "per": "provider_call",
         "credits": 8,
@@ -471,7 +471,7 @@
           "1K": 8,
           "2K": 30
         },
-        "max_calls": 2
+        "max_calls": 1
       },
       "params": {
         "aspect_ratio": [
@@ -507,15 +507,15 @@
             180
           ],
           "tilt": [
-            -45,
+            -30,
             0,
-            45
+            30,
+            60
           ],
           "zoom": [
             -1,
             0,
-            1,
-            2
+            1
           ]
         }
       },

@@ -169,13 +169,18 @@ struct SkyStudioGeneration: Equatable, Sendable {
         return request
     }
 
-    /// 「MiniMax H3 · 5 s · 768p」：确认的问句（SkyStudioJobGate）和状态行上给人看的几个记号，不带语言。
+    /// 「MiniMax H3 · 5 s · 768p」：确认的问句（SkyStudioJobGate）上给人看的几个记号，不带语言。The status line never shows it: it
+    /// has the model title and the file name (SkyStudioGenerationRun).
     /// 令牌绑的是完整请求（SkyStudioApproval.identity），不是它：同价同摘要的两单曾拿到同一张码（2026-10-29）。
     func summary(modelTitle: String) -> String {
         var parts = [modelTitle]
         switch kind {
         case .image:
-            if let angle = params["camera_angle"] { parts.append("rotate \(angle["rotate"]?.intValue ?? 0), tilt \(angle["tilt"]?.intValue ?? 0), zoom \(angle["zoom"]?.intValue ?? 0)") }
+            if let angle = params["camera_angle"] {
+                // zoom is the shot distance (since 2026-12-05), so a bare "zoom 0" would read as "no zoom": name the distance too.
+                let zoom = angle["zoom"]?.intValue ?? 0, distance = SkyStudioCameraAngle.distanceWords[zoom].map { " (\($0))" } ?? ""
+                parts.append("rotate \(angle["rotate"]?.intValue ?? 0), tilt \(angle["tilt"]?.intValue ?? 0), zoom \(zoom)\(distance)")
+            }
             if let factor = params["upscale_factor"]?.stringValue { parts.append(factor) }
             parts.append(params["aspect_ratio"]?.stringValue ?? "")
             if let resolution = params["resolution"]?.stringValue { parts.append(resolution) }

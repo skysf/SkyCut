@@ -44,6 +44,7 @@
 - [2026-08-06 构建版本与 shell 陷阱](2026-08-06-build-version-and-shell-traps.md) — 版本兜底、变量边界与 pipefail；改 shell 脚本前必读。
 - [2026-10-01 烧录页默认宽度下字幕列被裁](2026-10-01-burn-in-subtitle-column-clipped-at-default-width.md) — `HSplitView` 最后一栏的 ideal 要放得进；截图按用户默认的窗口大小拍。
 - [2026-11-28 A Burn In subtitle's unsaved edits were dropped without asking](2026-11-28-burn-in-subtitle-edits-dropped-unasked.md) — Every path that can drop unsaved work goes through one gate that asks; act only on what the answer was about.
+- [2026-12-05 Qwen Angles moved to a new endpoint: SkyCut still offered and explained the old camera stops](2026-12-05-camera-angle-stops-new-qwen-endpoint.md) — Check values a provider defines against the catalog snapshot both ways; a meaning that changes while the values stay is carried only by the words.
 - [2026-10-29 提交返回的瞬间取消，丢了任务号](2026-10-29-cancelled-submit-loses-job-id.md) — 付费提交的身份先交给调用方，然后才能抛停止。
 - [2026-11-17 Changing the canvas stretches rectangles and resizes texts and shapes out of proportion](2026-11-17-canvas-change-resizes-texts-and-shapes.md) — A length stored against one edge of the frame needs a rule for a new shape: one factor for all of an item's lengths, one that a switch back undoes.
 - [2026-11-17 Changing the canvas silently stretches clips framed for the old shape](2026-11-17-canvas-change-stretches-framed-clips.md) — Values stored relative to the canvas need a rule for when it changes: keep x, y and scale, never re-crop, and tell the AI.

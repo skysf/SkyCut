@@ -29,14 +29,20 @@ enum MCPGuideMediaTopics {
             generate_media spends the user's Sky Studio credits to make new media files; it never changes the timeline. Quotes, approval and \
             the daily credit limit are in the spending section.
             """),
-            MCPGuideSection(name: "kinds", about: "what each kind and image operation makes, the default video model, tools for other jobs", text: """
+            // camera_angle: docs/architecture/sky-studio-jobs.md section 12 (the stops and what they mean since 2026-12-05, when Sky
+            // Studio moved qwen-angles to fal's 2511 multiple-angles endpoint: one provider call a move, zoom an absolute distance).
+            MCPGuideSection(name: "kinds", about: "what each kind and image operation makes, camera_angle values, the default video model, tools for other jobs", text: """
             What it makes. kind is image, image_to_video, text_to_video, music, sound_effect or lipsync. With kind=image, operation picks \
             the job: generate (default), remove_background (a cutout with transparency), camera_angle (a new viewpoint of one image with \
-            the qwen-angles model: camera_angle {rotate, tilt, zoom}, rotate and tilt in degrees and zoom in steps, omitted axes are 0 and \
-            all zero is refused; a rotation of 135 or -135 degrees runs as two steps on Sky Studio and its price comes only from the \
-            quote) or upscale (one image enlarged by upscale_factor x2 (default), x3 or x4 with the image-upscale model; the model may \
-            reduce the factor, so read the result's size). Both take one image or one reference_images entry, no prompt, and never film. \
-            Video clips already on the timeline are upscaled with upscale_clip instead. The default video model is MiniMax H3. get_status \
+            the qwen-angles model, below) or upscale (one image enlarged by upscale_factor x2 (default), x3 or x4 with the image-upscale \
+            model; the model may reduce the factor, so read the result's size). Both take one image or one reference_images entry, no \
+            prompt, and never film. camera_angle {rotate, tilt, zoom}: omitted axes are 0 and all zero is refused. rotate turns the \
+            camera around the subject, in degrees: positive moves it to the viewer's right, 180 or -180 looks from behind. tilt is the \
+            camera's vertical angle, in degrees: -30 low angle (the strongest low angle it makes), 0 eye level, 30 elevated, 60 high \
+            angle. zoom is the shot distance itself, not a step from the source's framing: -1 wide shot, 0 medium shot, 1 close-up. So \
+            zoom 0, also when zoom is left out, re-frames a headshot wider (half body); a headshot that should stay a headshot needs \
+            zoom 1. Sky Studio makes one provider call per move, including ±135°; the quote shows the price. Video clips already on \
+            the timeline are upscaled with upscale_clip instead. The default video model is MiniMax H3. get_status \
             models=true lists the current models with prices, defaults and reference limits for free; model picks one by its public id, \
             otherwise SkyCut picks a compatible low-cost default. Narration is add_voiceover and subtitles are generate_subtitles, not \
             this tool.
@@ -139,7 +145,7 @@ enum MCPGuideMediaTopics {
         ],
         examples: [
             ["kind": "image", "prompt": "A product photo on a white table", "quote_only": true],
-            ["kind": "image", "operation": "camera_angle", "image": "photo.png", "camera_angle": ["rotate": 45]]
+            ["kind": "image", "operation": "camera_angle", "image": "photo.png", "camera_angle": ["rotate": 45, "tilt": 30, "zoom": 0]]
         ],
         related: ["paid", "upscale_clip", "add_clips", "get_job"],
         readingTip: "To quote and ask the user before spending, read only section=spending; for music length, section=music_length; "

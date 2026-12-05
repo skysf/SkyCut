@@ -66,6 +66,22 @@ private func checkCatalog() {
     checkEqual(properties["operation"]?["enum"], ["generate", "remove_background", "camera_angle", "upscale"], "all image operations are discoverable")
     checkEqual(properties["upscale_factor"]?["enum"], ["x2", "x3", "x4"], "image upscale factors are discoverable")
     for field in ["rotate", "tilt", "zoom"] { check(properties["camera_angle"]?["properties"]?[field] != nil, "typed camera axis: \(field)") }
+    // 2026-12-05: Sky Studio moved qwen-angles to fal's 2511 multiple-angles endpoint: tilt -30 / 0 / 30 / 60, zoom the absolute
+    // shot distance -1 / 0 / 1, one provider call a move (docs/bugfixes/2026-12-05-camera-angle-stops-new-qwen-endpoint.md). The
+    // App's parser equals these stops (check-sky-studio ImageOperationChecks). The meanings are pinned in the kinds section, the
+    // one whose contents line names camera_angle values.
+    let cameraAxes = properties["camera_angle"]?["properties"]
+    checkEqual(cameraAxes?["tilt"]?["enum"], [-30, 0, 30, 60] as JSONValue, "camera tilt offers the new endpoint's stops")
+    checkEqual(cameraAxes?["zoom"]?["enum"], [-1, 0, 1] as JSONValue, "camera zoom offers the three shot distances")
+    check(properties["camera_angle"]?["description"]?.stringValue?.contains("zoom is shot distance: -1 wide, 0 medium, 1 close-up") == true,
+          "the camera_angle note says zoom is the shot distance")
+    let kinds = MCPGuideTopics.topic(for: .generateMedia).sections.first { $0.name == "kinds" }?.text ?? ""
+    for words in ["viewer's right", "-30 low angle", "0 eye level", "30 elevated", "60 high angle", "-1 wide shot", "0 medium shot",
+                  "1 close-up", "not a step from the source's framing", "a headshot that should stay a headshot needs zoom 1",
+                  "Sky Studio makes one provider call per move, including ±135°"] {
+        check(kinds.contains(words), "the generate_media kinds section says what camera_angle's stops mean: \(words)")
+    }
+    for old in ["two steps", "two calls"] { check(!guide.contains(old), "the generate_media guide no longer says a ±135° move costs more: \(old)") }
     check(MCPArgumentCheck.problem(tool: .generateMedia, arguments: ["kind": "image", "operation": "camera_angle", "camera_angle": ["rotate": 45, "typo": 0]]) != nil,
           "unknown nested camera argument is rejected before execution")
     checkEqual(properties["kind"]?["enum"]?.arrayValue?.compactMap(\.stringValue), MCPVocabulary.generationKinds, "kind lists the generation kinds")
