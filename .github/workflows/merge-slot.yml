@@ -4,11 +4,21 @@
 # GitHub and pins this file.
 #
 # The workflow token does the merges, so a merge starts no push run: the script dispatches checks.yml on main itself.
-# It never runs the pull request's code: pull_request_target runs this file from main, and the job checks out main.
+#
+# A label starts the slot through pull_request, never through the base-branch variant of that event: GitHub blocks
+# that variant on public repositories by default since 2026-12-02, so every label run ended in startup_failure
+# (docs/bugfixes/2026-12-05-merge-slot-label-runs-blocked.md). A pull_request run takes this file from the pull
+# request's merge commit, so a pull request that edits it runs its own copy. A branch of this repository gets the
+# write token declared below: no new power, since such a branch already runs checks.yml on pull_request and could add
+# any workflow. A fork's pull request gets a read-only token and no secrets, so it can merge nothing. As written, the
+# job checks out main and runs main's script, never the pull request's code.
 name: merge-slot
 
 on:
-  pull_request_target:
+  # GitHub starts no pull_request run for a pull request with a merge conflict (it needs the merge commit), and the
+  # cron below fires far less often than written: scripts/merge-slot-wait.sh dispatches this workflow on main when the
+  # pull request is labeled and no run of it is active. By hand: gh workflow run merge-slot.yml --ref main
+  pull_request:
     types: [labeled]
   workflow_dispatch:
   # A safety net: a run that hit its deadline, or a label event that came while the slot was busy, is picked up here.
@@ -24,7 +34,7 @@ permissions:
 
 jobs:
   slot:
-    if: github.event_name != 'pull_request_target' || github.event.label.name == 'merge-slot'
+    if: github.event_name != 'pull_request' || github.event.label.name == 'merge-slot'
     runs-on: ubuntu-latest
     # One slot. A run that finds it busy waits (it never cancels the running one); a newer waiting run replaces an
     # older waiting one, which is fine: every run reads the whole queue. Job level, so other labels' runs, which skip
