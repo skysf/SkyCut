@@ -111,6 +111,18 @@ private func doubaoVerificationChecks() {
                  "com.bot.pc.doubao.browser", "com.bot.pc.doubao.browser.mcp"] as [String?] {
         check(AIConnectClient.verifiedClient(tool: .getStatus, failed: false, host: name) == nil, "\(name ?? "no host") does not verify")
     }
+    // The helper's real host reaches the App: through the session stamp and the bridge's encode / decode, still verifying.
+    let attested = MCPBridge.Request(tool: MCPToolName.getStatus.rawValue, arguments: [:], client: MCPLocalClient.doubaoName,
+                                     host: "com.bot.pc.doubao")
+    let stamped = MCPSessionProject().stamp(attested)
+    checkEqual(stamped.host, "com.bot.pc.doubao", "the session stamp keeps the helper's Doubao host")
+    if let data = try? JSONEncoder().encode(stamped), let arrived = try? JSONDecoder().decode(MCPBridge.Request.self, from: data) {
+        checkEqual(arrived.host, "com.bot.pc.doubao", "the Doubao host crosses the bridge's encode / decode")
+        checkEqual(AIConnectClient.verifiedClient(tool: MCPToolName(rawValue: arrived.tool) ?? .skycutGuide, failed: false,
+                                                  host: arrived.host), .doubaoWork, "the get_status that arrives verifies Doubao Work")
+    } else {
+        check(false, "a stamped request with a host encodes and decodes")
+    }
     // Doubao splits 「命令」 at spaces and reads double quotes: the Beta's path goes in quotes, a plain one as it is.
     let release = "/Applications/SkyCut.app/Contents/Helpers/skycut-mcp"
     checkEqual(AIConnectClient.doubaoCommand(helper: release), release, "a plain helper path is copied as it is")

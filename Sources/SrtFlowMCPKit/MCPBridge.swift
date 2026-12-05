@@ -29,7 +29,8 @@ public enum MCPBridge {
         /// The local app whose own connector service started the helper (`MCPLocalClient.doubaoHost`, a bundle identifier),
         /// read by the helper from its parent process, never from the client's own name. Only this verifies a manual
         /// connector in Connect AI. Optional like the two above: an older helper sends none, an older App ignores it.
-        public var host: String?
+        /// Set once, in `init`: nothing on the way to the App may change it.
+        public let host: String?
 
         public init(
             id: String = UUID().uuidString, tool: String, arguments: JSONValue, client: String?,

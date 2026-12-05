@@ -9,7 +9,7 @@ struct AIDoubaoSetupSteps: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 number(1)
-                Text("Open a work task: click 「新工作任务」 (New work task) in the sidebar. From a chat you can also click 「工作」 (Work) in the middle, or 「豆包」 (Doubao) at the top left, then 「豆包工作」 (Doubao Work). The bar under the message box must say 「本地电脑」 (Local computer), not 「云电脑」 (Cloud computer) or 「对话」 (Chat).")
+                Text("Open a work task: click 「新工作任务」 (New work task) in the sidebar. On the new chat page you can also click 「工作」 (Work) in the middle; inside a chat, click 「豆包」 (Doubao) at the top left, then 「豆包工作」 (Doubao Work). The bar under the message box must say 「本地电脑」 (Local computer), not 「云电脑」 (Cloud computer) or 「对话」 (Chat).")
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(alignment: .firstTextBaseline, spacing: 6) {

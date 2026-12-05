@@ -1541,8 +1541,9 @@ Each edition occupies an equal cell in the two-column grid; with seven tiles the
 - **The tile** shows when either app is installed (`com.bot.pc.doubao`, `com.work.pc.doubao`, or the app by name). Its id in
   `get_settings` is `doubaoWork`.
 - **The sheet** (「连接豆包工作」) has three steps with Doubao's labels in Chinese, exactly as Doubao shows them (English and
-  Spanish add a gloss): open a work task (sidebar 「新工作任务」; from a chat the middle 「工作」 or top left 「豆包」 → 「豆包工作」;
-  the bar under the message box must say 「本地电脑」); add the connector (「插件 · 技能」 → 「+ 添加」 → 「新建自定义连接器」,
+  Spanish add a gloss): open a work task (sidebar 「新工作任务」; on Doubao Desktop's new chat page also the middle 「工作」, which
+  an open chat doesn't show; inside a chat the top left 「豆包」 → 「豆包工作」; the bar under the message box must say
+  「本地电脑」); add the connector (「插件 · 技能」 → 「+ 添加」 → 「新建自定义连接器」,
   「服务器名称」 skycut, 「传输类型」 STDIO, the program path in 「命令」, no 「参数」, 「保存」); start a new work task and paste the
   copied text. Buttons: "Copy program path" and "Copy message for Doubao" (「复制发给豆包的消息」: not "Copy to AI chat", whose
   "chat" is the gloss of 对话 in the hint); no JSON (the dialog has no import). After either copy a line says what to paste
@@ -1562,8 +1563,9 @@ Each edition occupies an equal cell in the two-column grid; with seven tiles the
   `McpHelperWorker` inside Doubao Desktop or Doubao Work. A helper started by a shell, an interpreter or any other process,
   even one inside Doubao's bundle, and any client that only names itself after Doubao, never verify. The helper still shows
   Doubao's connector as "Doubao Work" (its wire name is `rmcp`). `host` is a display hint and verifies a status line only,
-  never an authorization. An older helper still running in a connector after an update sends no `host`: the tile then
-  stays "Awaiting verification" until Doubao restarts the connector.
+  never an authorization. An older helper (from before 2026-12-05) still running in a connector sends no `host`, so its
+  reads verify nothing: the tile stays "Awaiting verification" if something was copied this session, otherwise "Manual
+  setup" (its button "Set up…"), until Doubao restarts the connector.
 
 JSON edits require an object-valued `mcpServers`. A linked configuration is updated at its target and its original symlink survives. Coordinated writers re-read the original before replacement. See [client configuration preservation](../bugfixes/2026-11-29-client-config-shape-and-links.md).
 
@@ -1774,9 +1776,9 @@ project's distinct on-screen clip and picture, cancellation / Stop, explicit-pro
 - [ ] 同时开两份 SrtFlow（正式版 + 测试版）：各自的 AI 只连自己那份。
 - [ ] Doubao Work (section 6; needs a Doubao account with free quota left): in Doubao and in Doubao Work, follow the sheet's
       three steps with "Copy program path" (the Beta's path comes in quotes and the connector runs), paste "Copy message for
-      Doubao" into a new 「工作任务 · 本地电脑」: it reads the open projects and the tile shows "Verified this session". The same text in a
-      「对话」 answers with the way into a work task, not a web search; in a work task without the connector it answers only
-      that, and starts no process. A helper started by a shell, or by a client that only names itself "doubao", reads
+      Doubao" into a new 「工作任务 · 本地电脑」: it reads the open projects and the tile shows "Verified this session". In Doubao
+      Desktop (Doubao Work.app has no 「对话」), the same text in a 「对话」 answers with the way into a work task, not a web
+      search; in a work task without the connector it answers only that, and starts no process. A helper started by a shell, or by a client that only names itself "doubao", reads
       but never verifies. Delete the test connector (「连接器」 count back) and quit the app you opened.
 - [ ] **Pending**: a live read through Doubao Work.app's own connector (com.work.pc.doubao) on the fixed build, which must
       verify the tile. Not done yet: that account's free quota is used up until 2026-12-11 23:21 (as of 2026-12-05). Until

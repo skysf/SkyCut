@@ -16,7 +16,8 @@ same text made Doubao search the web and answer with steps for other apps: a 对
    lowercased and without punctuation, was "doubao", "doubaowork", "豆包" and so on (`AIConnectClient.manualClient(named:)`).
    That name is the MCP client's own `clientInfo.name`, which any script chooses. Reproduced on 2026-12-05 against origin/main
    `b060d19e` with a staged test app: a plain stdio client named "doubao", run from Python and unrelated to Doubao, turned
-   `doubao` into `verified_this_session`; one named "Doubao Work" verified both editions.
+   `doubao` into `verified_this_session`; a second one named "Doubao Work" then verified `doubaoWork` too (both tiles showed
+   verified because the first read's Desktop verification still stood in that session).
 2. **Any process inside Doubao's bundle counted as Doubao's connector.** `MCPLocalClient.doubaoParentName` walked up from the
    helper's parent executable and accepted any enclosing app with a Doubao bundle identifier. Doubao's agent runs commands as
    `/bin/bash` under `AgentInfraService` and its file tools under `file_utils_host`, both inside Doubao's bundle (seen on
@@ -36,7 +37,9 @@ same text made Doubao search the web and answer with steps for other apps: a 对
   its own parent process (`MCPLocalClient.doubaoHost`): the parent's executable must be `McpHelperWorker` inside Doubao
   Desktop or Doubao Work. The router verifies only with `AIConnectClient.verifiedClient(tool:failed:host:)`: a successful
   `get_status` with a Doubao host. A client's name never verifies (`manualClient(named:)` is gone). The helper still shows
-  Doubao's connector as "Doubao Work"; `host` stays a display hint, never an authorization.
+  Doubao's connector as "Doubao Work"; `host` stays a display hint, never an authorization. A helper only talks to its own
+  app's socket (`MCPBridge.socketPath(bundleIdentifier:)`) and an update swaps the whole bundle at quit, so a newer helper
+  never meets an older App that would read "Doubao Work" by name.
 - **One tile** 「豆包工作」 / "Doubao Work" for both apps (user, 2026-12-05), id `doubaoWork`; the eighth grid cell stays empty.
 - **The Doubao sheet**: three steps with Doubao's real labels; "Copy program path" (in quotes when needed: Doubao splits
   「命令」 at spaces, which broke the Beta's path) and "Copy message for Doubao" (「复制发给豆包的消息」) with a Doubao-only text
@@ -53,7 +56,8 @@ same text made Doubao search the web and answer with steps for other apps: a 对
 - **Checks** (`scripts/check-mcp.sh`): `checks/MCP/ClientSetupChecks.swift` (the real worker paths of both apps attest;
   `AgentInfraService`, `file_utils_host`, the browser and main executables, `McpService`, shells, interpreters, Doubao's
   sandbox `node` and a `McpHelperWorker` outside Doubao do not; only a successful `get_status` with a Doubao host verifies;
-  names never do; the quoted program path), `checks/MCP/ProtocolChecks.swift` (the real helper, run by a client named
+  names never do; a real Doubao host survives the session stamp and the bridge's encode / decode, and `Request.host` can't
+  be changed after `init`; the quoted program path), `checks/MCP/ProtocolChecks.swift` (the real helper, run by a client named
   "doubao", "Doubao Work" or "豆包", forwards no host) and `checks/MCP/router-wiring.sh` (only the router verifies, only
   through `request.host`; the helper's host comes only from `MCPLocalClient`).
 - **Reverse verification** (2026-12-05): the router deciding from `call.request.host ?? call.request.client` turned the scan
