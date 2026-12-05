@@ -774,10 +774,12 @@
   `scripts/check-mcp.sh` → `ClientSetupChecks` (seven tiles; either Doubao app, by bundle id or name, shows the one tile;
   only Doubao's `McpHelperWorker` in either app attests, never `AgentInfraService`, `file_utils_host`, the app's other
   executables, shells, interpreters or a worker outside Doubao; only a successful `get_status` with a Doubao host verifies,
-  no name a client gives itself; "Copy program path" quotes a path with a space) and `ProtocolChecks` (the real helper,
-  run by a client named "doubao", "Doubao Work" or "豆包", forwards no host); the scan in `checks/MCP/router-wiring.sh` pins
-  that only the router verifies, only through `request.host`, and that the helper's host comes only from
-  `MCPLocalClient.doubaoHost`. Reverse verification (2026-12-05): four sabotages, each red (the scan; 6, 3 and 10 checks).
+  no name a client gives itself; a real Doubao host survives the session stamp and the bridge's encode / decode; "Copy
+  program path" quotes a path with a space) and `ProtocolChecks` (the real helper, run by a client named "doubao", "Doubao
+  Work" or "豆包", forwards no host); the scan in `checks/MCP/router-wiring.sh` pins that only the router verifies, only
+  through `request.host`, and that the helper's host comes only from `MCPLocalClient.doubaoHost`. Reverse verification
+  (2026-12-05): four sabotages, each red (the scan; 6, 3 and 10 checks); a stamp that drops the host turns the round trip
+  red.
 - DMG 安装引导的接线 / 模板：`checks/dmg-packaging.sh`；真实组装、挂载和 Retina 背景：`scripts/check-dmg.sh`。
   The background check also requires the drag hint's icon copies to show ink, without pinning the icon's colours (a
   blank icon, transparent or cut off early, is red). Without a path, `check-dmg.sh` runs a copy of the builder with no icon

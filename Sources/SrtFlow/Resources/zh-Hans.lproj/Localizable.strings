@@ -1843,7 +1843,7 @@
 "Open the local connector instructions for this app" = "查看此应用的本地连接器设置说明";
 "Add SkyCut to this app’s MCP settings" = "将 SkyCut 添加到此应用的 MCP 设置";
 "Connect %@" = "连接%@";
-"Open a work task: click 「新工作任务」 (New work task) in the sidebar. From a chat you can also click 「工作」 (Work) in the middle, or 「豆包」 (Doubao) at the top left, then 「豆包工作」 (Doubao Work). The bar under the message box must say 「本地电脑」 (Local computer), not 「云电脑」 (Cloud computer) or 「对话」 (Chat)." = "打开工作任务：点左边栏的「新工作任务」（在对话里也可以点中间的「工作」，或左上角「豆包」→「豆包工作」）。输入框下面要显示「本地电脑」，不是「云电脑」或「对话」。";
+"Open a work task: click 「新工作任务」 (New work task) in the sidebar. On the new chat page you can also click 「工作」 (Work) in the middle; inside a chat, click 「豆包」 (Doubao) at the top left, then 「豆包工作」 (Doubao Work). The bar under the message box must say 「本地电脑」 (Local computer), not 「云电脑」 (Cloud computer) or 「对话」 (Chat)." = "打开工作任务：点左边栏的「新工作任务」（在新对话首页也可以点中间的「工作」；在对话里可以点左上角「豆包」→「豆包工作」）。输入框下面要显示「本地电脑」，不是「云电脑」或「对话」。";
 "Add the connector: 「插件 · 技能」 (Plugins · Skills) › 「+ 添加」 (Add, top right) › 「新建自定义连接器」 (New custom connector). Set 「服务器名称」 (Server name) to skycut and 「传输类型」 (Transport type) to STDIO, paste the program path into 「命令」 (Command), leave 「参数」 (Arguments) empty, and click 「保存」 (Save)." = "加连接器：「插件 · 技能」→ 右上角「+ 添加」→「新建自定义连接器」：「服务器名称」填 skycut，「传输类型」选 STDIO，「命令」里粘贴程序路径，「参数」不用加，点「保存」。";
 "Start a new work task (a task that was already open doesn't see a new connector) and paste the copied text. Once it reads the open projects, SkyCut shows “Verified this session”." = "新开一个工作任务（已经开着的任务看不到刚加的连接器），粘贴复制的那段话。它读到打开着的工程后，这里就显示“本次已验证”。";
 "Copy program path" = "复制程序路径";
