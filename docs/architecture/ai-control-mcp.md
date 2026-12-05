@@ -1780,10 +1780,11 @@ project's distinct on-screen clip and picture, cancellation / Stop, explicit-pro
       Desktop (Doubao Work.app has no 「对话」), the same text in a 「对话」 answers with the way into a work task, not a web
       search; in a work task without the connector it answers only that, and starts no process. A helper started by a shell, or by a client that only names itself "doubao", reads
       but never verifies. Delete the test connector (「连接器」 count back) and quit the app you opened.
-- [ ] **Pending**: a live read through Doubao Work.app's own connector (com.work.pc.doubao) on the fixed build, which must
-      verify the tile. Not done yet: that account's free quota is used up until 2026-12-11 23:21 (as of 2026-12-05). Until
-      then Doubao Work.app is checked only up to its connector starting the helper from its own `McpHelperWorker`, and the
-      live reads go through Doubao Desktop's 「豆包工作」 mode ([case](../bugfixes/2026-12-05-doubao-verified-without-its-connector.md)).
+- [x] **Done** 2026-12-05 on the fixed build (`fee50d93`, a staged test app): a live read through Doubao Work.app's own
+      connector (com.work.pc.doubao 2.39.17; the helper's parent `McpHelperWorker`) read the open projects in 9 s, including
+      a random project name that was in no prompt, and the tile showed "Verified this session" (`get_settings`: `doubaoWork`
+      = `verified_this_session`). Doubao Desktop passed the same read that day
+      ([case](../bugfixes/2026-12-05-doubao-verified-without-its-connector.md)).
 - [ ] 让 AI 用 look 看时间线上有文字、字幕、滤镜、裁切过的一刻：回来的图和预览里那一刻长得一样（文字位置、字幕、
       调色、铺满与否都对得上）；看一个素材文件：6 帧拼成一张、每格标着时刻。
 - [ ] On a real project with an impact on a cut (the MCP-66 acceptance: the South Pole fourth draft at 0:28–0:32), have the AI

@@ -1229,6 +1229,44 @@ Publish:
 No git tag and no GitHub release for 0.18.74–0.18.77, as before. Sky Studio's `min_version`, the Beta and the website are
 unchanged.
 
+2026-12-05, publish **0.18.78**, the Doubao Work connect guidance. The user's OK, given for after the live read through
+Doubao Work.app's own connector, which passed: 「等这次 smoke 测试结束了，都没有问题了，就可以发，说明也没有问题」; the last words
+approve the new Chinese note. Release and verification facts by Claude.
+
+Build:
+- Source: main `fee50d938bf007536604fb50ac37a0a0d632b65b` (#583); its main run 47468117559 was green (`check-all`). #583
+  (MCP-94): Settings › Connect AI shows one 「豆包工作」 / "Doubao Work" tile for Doubao Desktop and Doubao Work (seven tiles,
+  the eighth cell empty). Its sheet has three steps with Doubao's own labels, "Copy program path" (quoted when the path has
+  a space) and "Copy message for Doubao" (a read-only text). "Verified this session" now comes only from a helper whose
+  parent is Doubao's `McpHelperWorker` (`MCPBridge.Request.host`), never from a client's name
+  ([case](../bugfixes/2026-12-05-doubao-verified-without-its-connector.md)). The tool count is unchanged.
+- In the main checkout: `VERSION=0.18.78 nice -n 10 arch -arm64 /bin/bash scripts/build-app.sh` (Release compile 291 s),
+  built once.
+
+Product:
+- `SkyCut-0.18.78-arm64.dmg`, 42,920,860 bytes; SHA-256
+  `87a961fd19ad4c808f5c4571132a386073c56d3fe5ef0ed394d516eb1f990b6c`; the App's CDHash `95aead2c…`.
+- Notarization: the App `479c42e8-c9bd-4ec7-9c2b-b8ab608b5449`, the DMG `692b2d5c-6212-463b-b4e8-6da001949d2f`; both
+  Accepted and stapled.
+
+Checks: as for 0.18.71, all passed (`skycut` / `0.18.78`, 64 tools). The App's bundle id `com.srtflow.SrtFlow` is one of
+`AppDataFolder.releaseIdentities`. The Release build's core checks passed all 5,169 assertions and left the user's
+preferences unchanged. #583's `McpHelperWorker` check is in `skycut-mcp`, Doubao's bundle ids are in the App, and the
+sheet's new strings are in all three string tables.
+
+Publish:
+- Public object: `skycut/SkyCut-0.18.78-87a961fd19ad-arm64.dmg`, uploaded from the release session (200 in 11.4 s), read back
+  in full with `--url`.
+- The feed: five notes per language, the new Doubao Work one first, then 0.18.77's two, 0.18.75's and the first of
+  0.18.74's. 0.18.76's Connect AI note ("eight clients") was dropped: the new one supersedes it.
+- Personal site [skystudio PR #34](https://github.com/skysf/skystudio/pull/34) (merge `fa7a165`), merged from the release
+  session. Pages run 47470970042. Live: both entries and `--feed` passed, the live feed byte for byte the written one,
+  `cache-control: no-cache`; all 12 buttons use the stable entry, which lands on this DMG.
+- Tool vocabulary: `skycut-0.18.78.json` from `fee50d93`: 64 tools, 69 guide topics, 921 known names, every section the same
+  as 0.18.77's, not dirty.
+
+No git tag and no GitHub release for 0.18.78, as before. Sky Studio's `min_version`, the Beta and the website are unchanged.
+
 ## CI（.github/workflows/checks.yml）
 
 CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runner 上并行跑。
