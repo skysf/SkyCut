@@ -182,6 +182,9 @@ private func runMotionChoiceChecks() {
     let card = MCPToolName.setMotion.definition.description
     check(card.contains("signature moments") && card.contains("set_text with your own animation") && card.contains("fallback")
           && card.contains("fields"), "the set_motion card gives the same choice")
+    let mapEntry = guideMapText().components(separatedBy: "set_motion (").dropFirst().first?.components(separatedBy: ")").first ?? ""
+    check(mapEntry.hasPrefix("your own page first for openings, title cards"),
+          "the guide map's set_motion entry puts the AI's own page first for signature moments (it says \"\(mapEntry)\")")
     let texts = [card, guideMapText(), MCPToolName.setMotion.definition.inputSchema.encodedString()]
         + ["set_motion", "set_text"].flatMap { topic in MCPGuideTopics.topic(named: topic)?.sections.map(\.text) ?? [] }
     for stale in ["Prefer native", "preferable to writing page", "write a page only", "HTML fallback", "as the fallback.",

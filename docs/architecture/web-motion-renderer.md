@@ -349,6 +349,9 @@ become reusable project entries as soon as their clip is committed.
 
 `set_motion` takes a template id or full page, parameters/fields, optional `clip_id`, `at` or `hit_at`, local `hit`, duration, upper track,
 name and fixed fonts. Parameter changes merge top-level values and re-render the same clip identity, retaining its cut, speed and effects.
+With `clip_id`, a new `page` changes only the page (values, form, fonts, name, timing and geometry stay; the template origin
+is cleared), and a `template` brings its page, form and fonts while the clip's values (over the template's defaults), name
+and timing stay; passed values override ([case](../bugfixes/2026-12-05-web-motion-page-revision-loses-values.md)).
 The clip's length comes from the checked movie, including rounding a requested duration to whole frames; a 0.51 s request at 24 fps is
 a 0.5 s source. Parameter edits keep the existing lane, including a hidden lane, whenever the new span fits; a collision on a hidden lane
 is refused rather than making the picture visible. Reusing a template for a new clip adopts the destination canvas and project fps;

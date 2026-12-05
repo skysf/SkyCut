@@ -21,9 +21,7 @@ private let rateProblem = "The frame rate must be 1–120."
     }
     fixture.resetUndo()
     let before = project.state
-    // Full access, so a valid new page would render at once: the refusal must come from the bounds, not from approval.
-    AIAccessStore.shared.setMode(.full)
-    defer { AIAccessStore.shared.setMode(.ask) }
+    // A valid new page renders at once in either permission mode (pages never ask): the refusal must come from the bounds.
     let calls: [(String, [String: JSONValue])] = [
         ("top-level duration", ["clip_id": .string(id), "duration": 1e20]),
         ("reserved parameters.duration", ["clip_id": .string(id), "parameters": ["duration": 1e20]]),

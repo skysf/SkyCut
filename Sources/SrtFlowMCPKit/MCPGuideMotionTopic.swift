@@ -42,8 +42,10 @@ enum MCPGuideMotionTopic {
             it and the calculated start cannot be negative. track is V2 or above, or new_video; never V1 or audio. An \
             overlap lifts the new clip to a free upper track.
 
-            With clip_id, omitted values stay. parameters merges its top-level keys into the stored values, and the same \
-            clip id stays through the new render. Nothing changes until all checks pass; failure leaves the old clip and \
+            With clip_id, omitted values stay: page alone keeps the clip's parameters, fields, fonts, name and timing; \
+            template keeps its parameters (over the template's defaults), name and timing and brings its own form. \
+            parameters merges its top-level keys into the stored values, and the same clip id stays through the new \
+            render. Nothing changes until all checks pass; failure leaves the old clip and \
             its movie intact. A deleted clip or a project edited while rendering is never overwritten by an old result.
             """),
             MCPGuideSection(name: "official_templates", about: "the three bundled web designs, editable words and the collision's stable picture", text: """
@@ -91,7 +93,12 @@ enum MCPGuideMotionTopic {
             """)
         ],
         examples: [
-            ["page": "<canvas></canvas><script>window.motion = { frame(t) { /* draw MOTION_PARAMS at t */ } }</script>",
+            ["page": """
+             <style>body{margin:0}</style><canvas id="c"></canvas><script>const c=document.getElementById('c'),x=c.getContext('2d');\
+             c.width=MOTION_RENDER.width;c.height=MOTION_RENDER.height;window.motion={frame(t){const p=MOTION_PARAMS;\
+             x.clearRect(0,0,c.width,c.height);x.globalAlpha=Math.min(1,t/0.8);x.fillStyle=p.color;x.font='120px '+p.font;\
+             x.textAlign='center';x.fillText(p.title,c.width/2,c.height/2)}}</script>
+             """,
              "parameters": ["title": "EXPEDITION", "font": "Didot", "color": "#F2EEE6"],
              "fields": [["key": "title", "label": "Title", "type": "text"], ["key": "font", "label": "Font", "type": "font"],
                         ["key": "color", "label": "Colour", "type": "color"]],

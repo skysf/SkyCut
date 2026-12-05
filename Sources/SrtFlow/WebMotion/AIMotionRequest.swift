@@ -21,9 +21,22 @@ struct AIMotionRequest {
         let template = try args.string("template")
         guard page == nil || template == nil else { throw AIToolError("Pass template or page, not both.") }
         var source = try template.map { try MotionPresetLibrary.template($0, in: state) } ?? current?.webMotion
-        if let page {
+        if let page, var revised = current?.webMotion {
+            // Revising a clip's own page changes only the page: its values, form, fonts, name, timing and geometry stay.
+            revised.page = page
+            revised.templateID = nil
+            source = revised
+        } else if let page {
             let canvas = TimelineRenderSize.size(for: state)
             source = WebMotionClipRecord(page: page, width: Int(canvas.width), height: Int(canvas.height), fps: state.frameRate.fps)
+        } else if template != nil, let stored = current?.webMotion, var swapped = source {
+            // A template on an existing clip brings its page, form and fonts; the clip's values (over the template's
+            // defaults), name and timing stay.
+            var values = try WebMotionParameters.readObject(swapped.parametersJSON)
+            values.merge(try WebMotionParameters.readObject(stored.parametersJSON)) { _, kept in kept }
+            swapped.parametersJSON = try WebMotionParameters.canonical(values)
+            swapped.name = stored.name
+            source = swapped
         }
         guard var record = source else { throw AIToolError("Pass template, page, or an existing web-motion clip_id.") }
         // A project lookup chooses a copy; it does not replace the stored source's origin.
