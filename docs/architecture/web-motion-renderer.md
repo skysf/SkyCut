@@ -387,6 +387,11 @@ Reverse verification (2026-11-17): the initial 72 real placement assertions pass
 assertion fail (1/72), and bypassing page approval makes the approval/no-token group fail (2/46 before stopping). Both production edits
 were restored and the full assertions passed again. Additional regressions: a parameter edit on a hidden lane failed before the fix
 (1/74), and reverting movie-based source length failed both non-grid duration assertions (2/79); both were restored to green.
+Reverse verification (2026-12-05, pages never ask): putting `AIMotionApproval` and its call back into `AIMotionTool` turned the
+core group red (6 of 66 before stopping: the request-approval page asked, placed nothing and left no undo step, and the older
+client's token was refused) and turned `motion-wiring.sh` and `approval-wiring.sh` red; restored, 241 core and 167 official
+assertions passed. These runs used an uncommitted helper change on a Mac whose WebKit gave windowless views backing scale 1 or 2
+unpredictably (a Retina panel next to a 1x display), which otherwise refuses every render before any of these groups run.
 The first development harness run exposed mixed incremental App objects after a
 model layout change; a clean rebuild of only the App target removed that failure. This is not evidence of a source or compiler fix.
 

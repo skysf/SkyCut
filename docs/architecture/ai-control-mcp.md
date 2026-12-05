@@ -1286,6 +1286,9 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
     - 值是 null 的不算；`project` 哪个工具都能带（不收它的工具带了也不碍事，子代理被要求每次都带）；里层没写字段的对象（`generate_media` 的 `options`）照收。
     - **实现里认、说明上没写的别名要登记进 `MCPArgumentCheck.aliases`**（现在只有 `set_shape` 的 `length`），不然会被挡掉；能写进说明更好。
       新加的参数只要写进说明就自动认（`ArgumentCheckChecks` 拿每个工具说明上的全部名字验一遍）。
+    - **A parameter a tool stops reading leaves its schema but goes into `MCPArgumentCheck.retired`** (accepted, ignored, not
+      exported to the tool vocabulary), so a client holding the older tool list is not refused: since 2026-12-05 only
+      `set_motion`'s `confirm_token` (AI-written pages stopped asking; `GuidePilotChecks` pins it to set_motion alone).
     - **会回 `needs_confirmation` 的工具说明里要有 `confirm_token`**：问的那一处（`AIWorkspace.confirmReading`、`SkyStudioJobGate`……）从参数里读令牌，
       说明上没有它，点过头再调就被这里挡掉、永远做不成（`add_voiceover` 撞过，[案例](../bugfixes/2026-11-10-voiceover-confirm-token-refused.md)）。
       `ArgumentCheckChecks` 钉着：名片写着 `needs_confirmation` 的工具，带着 `confirm_token` 再调都过核对。
