@@ -43,6 +43,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         StillCacheSweep.startAtLaunch()
         // 上次崩溃 / 强退留在临时目录里的声音样本（新建声音的录音、参考录音、语言探针）：后台清掉一天以前的。
         MediaReadQueue.analysis.addOperation { VoiceLibraryTemp.sweepResidue() }
+        // ffmpeg that a SkyCut which is gone (force quit, crash) left running: ended in the background, asking nothing.
+        OrphanedFFmpegSweep.startAtLaunch()
         // Checks about a minute later, off the main thread; reopens what a Restart and Update left open
         // (docs/architecture/app-updates.md).
         AppUpdater.shared.start()
@@ -61,8 +63,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         AIBridgeServer.shared.stop()
         MainThreadWatchdog.shared.stop()
-        // A Compress / Burn In encode still running: its ffmpeg stopped and its own unfinished file removed (EncodeJob).
-        MainActor.assumeIsolated { EncodeJob.stopAllForQuit() }
+        // Every ffmpeg still running (an export, Compress / Burn In, a conversion…) stopped and each job's own unfinished
+        // files removed, within one short deadline and asking nothing (FFmpegQuitStop).
+        FFmpegQuitStop.shared.stopAll()
         // Last: every project was settled by the quit flow. A staged update goes in (one atomic swap), then Restart and
         // Update relaunches (docs/architecture/app-updates.md "Installing").
         MainActor.assumeIsolated { AppUpdater.shared.installAtQuit() }

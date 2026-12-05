@@ -80,7 +80,12 @@ final class BurnInPreviewRenderer: ObservableObject {
             errorMessage = error.localizedDescription
             return
         }
-        defer { try? FileManager.default.removeItem(at: workspace.directory) }
+        // The preview's folder is its own: a quit while ffmpeg renders removes it (FFmpegQuitStop).
+        let held = FFmpegQuitStop.shared.hold([.temporaryFolder(workspace.directory)])
+        defer {
+            try? FileManager.default.removeItem(at: workspace.directory)
+            FFmpegQuitStop.shared.release(held)
+        }
 
         let outputURL = workspace.directory.appendingPathComponent("preview.png")
         var command = FFmpegCommand(

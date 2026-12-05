@@ -36,11 +36,19 @@ enum FFmpegProcessError: LocalizedError {
 ///
 /// 可变状态只有 `isCancelled`，由 `lock` 保护；Process 启动前配置，取消只调线程安全的 terminate。
 /// 退出回调与管道读取通过 DispatchGroup 汇合，不从另一线程进入 waitUntilExit 的 RunLoop。
+/// A normal Quit stops every run (FFmpegQuitStop): admitted before it starts, let go once it has exited; once SkyCut is
+/// quitting a run never starts (it ends cancelled).
 final class FFmpegProcess: @unchecked Sendable {
 
     private let process = Process()
     private let lock = NSLock()
     private var isCancelled = false
+    private let quitStop: FFmpegQuitStop
+
+    /// `quitStop`: the checks pass their own; SkyCut always uses the shared one.
+    init(quitStop: FFmpegQuitStop = .shared) {
+        self.quitStop = quitStop
+    }
 
     /// - Parameters:
     ///   - workingDirectory: 烧字幕时设成任务的临时目录，滤镜里就能只写相对
@@ -52,6 +60,10 @@ final class FFmpegProcess: @unchecked Sendable {
         workingDirectory: URL?,
         onProgress: (@MainActor (FFmpegProgress) -> Void)? = nil
     ) async throws {
+        // SkyCut is quitting: nothing starts. Otherwise a quit from now on stops this run (its cancel, then SIGKILL).
+        guard let admitted = quitStop.admit(process, stop: { [self] in cancel() }) else {
+            throw FFmpegProcessError.cancelled
+        }
         process.executableURL = executable
         process.arguments = arguments
         if let workingDirectory {
@@ -70,7 +82,10 @@ final class FFmpegProcess: @unchecked Sendable {
         let group = DispatchGroup()
         let stderrBuffer = StderrBuffer()
         group.enter()
-        process.terminationHandler = { _ in group.leave() }
+        process.terminationHandler = { [quitStop] _ in
+            quitStop.exited(admitted)
+            group.leave()
+        }
 
         group.enter()
         DispatchQueue.global(qos: .utility).async {
@@ -103,6 +118,7 @@ final class FFmpegProcess: @unchecked Sendable {
             try process.run()
         } catch {
             process.terminationHandler = nil
+            quitStop.exited(admitted)
             group.leave()
             // 没启动就没有子进程关闭写端；显式关掉，让两条读取线程收到 EOF 后离开。
             try? stdoutPipe.fileHandleForWriting.close()

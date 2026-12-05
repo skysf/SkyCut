@@ -43,6 +43,7 @@ xcrun swiftc \
   Sources/SrtFlow/MediaProbe.swift \
   Sources/SrtFlow/MediaReadQueue.swift \
   Sources/SrtFlow/FFmpegProcess.swift \
+  Sources/SrtFlow/FFmpegQuitStop.swift \
   Sources/SrtFlow/Quarantine.swift \
   Sources/SrtFlow/OptimizedMedia/MediaKeyframeProbe.swift \
   Sources/SrtFlow/CloudMedia/CloudTransfer.swift \

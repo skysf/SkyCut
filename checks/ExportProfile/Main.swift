@@ -143,6 +143,15 @@ import SrtFlowMCPKit
             // Compress / Burn In never overwrite or delete a file that is not the job's own (2026-11-19 case).
             print("ENCODE QUEUE: one name per job, ffmpeg writes only the job's own file"); fflush(stdout)
             await EncodeQueueChecks.run(root: root, ffmpeg: ffmpeg, project: project, require: require)
+            // A normal Quit stops every ffmpeg and removes only the jobs' own unfinished files; the launch sweep ends only
+            // orphaned SkyCut ffmpeg, on processes this check started (2026-12-05 case).
+            print("QUIT STOP: every ffmpeg stopped, only the jobs' own files removed"); fflush(stdout)
+            await QuitStopChecks.run(root: root, ffmpeg: ffmpeg, project: project, require: require)
+            print("ORPHAN SWEEP: only orphaned SkyCut ffmpeg, re-read before each signal"); fflush(stdout)
+            let fixtures = root.appendingPathComponent("orphans", isDirectory: true)
+            try OrphanSweepChecks.makeFixtures(at: fixtures)
+            OrphanSelectionChecks.run(fixtures: fixtures, require: require)
+            await OrphanSweepChecks.run(fixtures: fixtures, require: require)
             // ...and never wait on a drive on the main thread to name their files (2026-11-19 case).
             print("ENCODE OFF MAIN: names and folders looked at off the main thread"); fflush(stdout)
             await EncodeOffMainChecks.run(root: root, input: source, project: project, require: require)
