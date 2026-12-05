@@ -277,7 +277,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 - `scripts/check-mcp.sh` — AI 接口（MCP）：协议、清单和说明的上限、说明书、AI 改时间线的规则、客户端配置、词表对账（`--scans-only` 只跑编译之前的扫描，含 `checks/MCP/*-wiring.sh`）。
 - `scripts/check-media-import.sh` — 拖文件进轨道的落点。
 - `scripts/check-mix-layers.sh` — 按层量混音：频段 / 帧 / 响度的 oracle、和导出逐位对账; `listen voice=` / `describe=` checks.
-- `scripts/check-motion-placement.sh` — Stored web motion: real rendering, template reuse, approval modes, same-clip parameter edits, undo and cache recovery.
+- `scripts/check-motion-placement.sh` — Stored web motion: real rendering, template reuse, pages that never ask, same-clip parameter edits, undo and cache recovery.
 - `scripts/check-move-to-applications.sh` — Moving SkyCut from the installer disk into Applications: the launch rule, the move against scratch folders, the disk image and its eject.
 - `scripts/check-app-update.sh` — The updater: feed, rules, states, downloads, install, killed swaps.
 - `scripts/check-optimized-media.sh` — 优化媒体：判据、真转一块、缓存。

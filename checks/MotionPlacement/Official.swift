@@ -122,8 +122,8 @@ import SrtFlowWebMotionKit
                   "\(template.id) defaults use installed fonts")
     try WebMotionValidation.validate(record)
     let request = try AIMotionRequest(AIToolArguments(["template": .string(template.id), "hit_at": 5]), state: state, playhead: 0)
-    motionRequire(!request.needsPageApproval && request.record.page == record.page && request.record.templateID == template.id,
-                  "\(template.id) is trusted bundled code resolved by the existing AI request")
+    motionRequire(request.record.page == record.page && request.record.templateID == template.id,
+                  "\(template.id) is bundled code resolved by the existing AI request")
     var portrait = state
     portrait.canvasRatio = .tall9x16
     portrait.frameRate = .fps30
@@ -207,6 +207,17 @@ import SrtFlowWebMotionKit
     motionRequire(defaults.parametersJSON == rendered.record.parametersJSON
                     && project.state.clip(with: addedClip!.id)?.webMotion?.parametersJSON == rendered.record.parametersJSON,
                   "editing a placement changes neither the bundled defaults nor another placement's parameters")
+    // A template on an existing clip brings its page and form; the clip's words, name and timing stay (Codex CXMOT1).
+    let swap = try AIMotionRequest(AIToolArguments(["clip_id": .string(changed.id.uuidString),
+                                                    "template": .string(OfficialWebMotionTemplate.wordCollision.id)]),
+                                   state: project.state, playhead: 0)
+    let collision = try OfficialWebMotionTemplate.wordCollision.record()
+    let swapped = WebMotionParameters.object(swap.record.parametersJSON)
+    motionRequire(swap.record.page == collision.page && swap.record.parameterFields == collision.parameterFields
+                    && swapped["text"] == "EXPEDITION" && swapped["font"] == "Helvetica" && swapped["color"] == "#3388CC"
+                    && swapped["second_text"] == WebMotionParameters.object(collision.parametersJSON)["second_text"]
+                    && swap.record.duration == 2.5 && swap.record.hitTime == 0.4 && swap.record.name == source.name,
+                  "clip_id + template keeps the clip's words, name and timing and brings the template's page and form")
 }
 
 @MainActor private func officialLabelChecks() throws {

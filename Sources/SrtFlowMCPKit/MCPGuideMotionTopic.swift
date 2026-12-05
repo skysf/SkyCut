@@ -1,8 +1,9 @@
 import Foundation
 
 // MARK: - How AI places and changes a web-motion clip
-// Sources: web-motion-renderer.md (page contract and six checks), motion-presets.md (one library, native first),
-// ai-control-mcp.md (approval modes, jobs, one undo step). No renderer or persistence implementation belongs here.
+// Sources: web-motion-renderer.md (page contract and six checks), motion-presets.md section 7 (one library; which tool for
+// which words, user 2026-12-05), ai-control-mcp.md (jobs, one undo step; pages never ask). No renderer or persistence
+// implementation belongs here.
 
 enum MCPGuideMotionTopic {
     static let written = MCPGuideWrittenTopics.Written(
@@ -10,35 +11,48 @@ enum MCPGuideMotionTopic {
         sections: [
             MCPGuideSection(name: "overview", text: """
             set_motion places a reusable web page, rendered on this Mac into a premultiplied ProRes 4444 movie, on an upper \
-            video track. One successful call is one undo step. Native motions still use set_text motion_preset: try those \
-            first, then a ready-made web template, and write a page only when neither fits. get_timeline returns motion_library \
-            in that order; native and web entries belong to the same motion-preset library.
+            video track. One successful call is one undo step.
 
-            No external browser, download, server, paid model or network is used. A result may include job_id: wait with \
-            get_job; do not submit the same page again merely because rendering is slow.
+            Which tool for words on screen. Signature moments (an opening, a title card, a key emphasis, motion graphics): \
+            write your own page with set_motion first; it is richer and made for this video. Ordinary text (explanations, \
+            names, numbers, labels, words the user will probably edit or that must follow a canvas change): set_text with an \
+            animation you design (animation_in, animation_out, their durations, animation_intensity, emphasis), not just a \
+            preset. Presets and official templates are the fallback: when one fits exactly, when speed matters, or when the \
+            user names SkyCut's own. get_timeline lists motion_library entries; that order is not a preference.
+
+            Two guards for every page: declare every visible word, and its font and colour, as parameters with fields, so \
+            the user can edit them without you; and look at the result at its look_times before calling it finished.
+
+            Pages never ask for approval, in either permission mode, and need none from the user: the renderer has no \
+            network or file access. No external \
+            browser, download, server, paid model or network is used. A result may include job_id: wait with get_job; do not \
+            submit the same page again merely because rendering is slow.
             """),
-            MCPGuideSection(name: "placing", about: "template or page, parameters, timing, upper tracks, changing the same clip", text: """
-            Choose template from get_timeline's web entries (official: is bundled; project: reuses this project's page), or \
-            supply page HTML as the fallback. parameters is a JSON object exposed to the page as frozen MOTION_PARAMS. \
+            MCPGuideSection(name: "placing", about: "page or template, parameters and fields, timing, upper tracks, changing the same clip", text: """
+            Pass page with your own HTML, or template with a web entry id from get_timeline (official: is bundled; project: \
+            reuses this project's page). parameters is a JSON object exposed to the page as frozen MOTION_PARAMS. \
             Pass fields to describe its editable form: key, label and type (text, font, color or number), with optional \
-            minimum and maximum for numbers. fonts lists fixed installed font dependencies used directly by the page; \
-            editable font choices belong in font-type fields and their parameter values. Font controls only offer fonts \
-            available on this Mac. name labels the reusable project page.
+            minimum and maximum for numbers. Give every visible word, and its font and colour, a parameter and a field: the \
+            user changes them in the inspector without you. fonts lists fixed installed font dependencies used directly by \
+            the page; editable font choices belong in font-type fields and their parameter values. Font controls only offer \
+            fonts available on this Mac. name labels the reusable project page.
 
             at is the timeline start; hit_at instead places the page's local hit second at that timeline second, so start \
             is hit_at minus hit. Never pass both. duration is the full page length (at most 60 seconds); hit must be inside \
             it and the calculated start cannot be negative. track is V2 or above, or new_video; never V1 or audio. An \
             overlap lifts the new clip to a free upper track.
 
-            With clip_id, omitted values stay. parameters merges its top-level keys into the stored values, and the same \
-            clip id stays through the new render. Nothing changes until all checks pass; failure leaves the old clip and \
+            With clip_id, omitted values stay: page alone keeps the clip's parameters, fields, fonts, name and timing; \
+            template keeps its parameters (over the template's defaults), name and timing and brings its own form. \
+            parameters merges its top-level keys into the stored values, and the same clip id stays through the new \
+            render. Nothing changes until all checks pass; failure leaves the old clip and \
             its movie intact. A deleted clip or a project edited while rendering is never overwritten by an old result.
             """),
             MCPGuideSection(name: "official_templates", about: "the three bundled web designs, editable words and the collision's stable picture", text: """
-            After the native presets, the shared library contains three original SkyCut web templates. Use the exact \
-            official: id returned by get_timeline; no page HTML is needed, and trusted bundled code does not ask for \
-            AI-page approval. Each placement stores its own page and values, so changing it cannot change another \
-            placement or the bundled defaults. A successfully placed clip can also be reused through its project: id.
+            The shared library also contains three original SkyCut web templates. Use the exact official: id returned by \
+            get_timeline; no page HTML is needed. Each placement stores its own page and values, so changing it cannot \
+            change another placement or the bundled defaults. A successfully placed clip can also be reused through its \
+            project: id.
 
             Box to Earth stretches a title box into a wire globe. Word Collision brings two editable words together \
             with a local flash and drifting fragments; it never shakes the whole picture. Light Through Ice opens \
@@ -46,9 +60,9 @@ enum MCPGuideMotionTopic {
             has a second editable word. Their default duration is 4 seconds, with local hits of 0.6, 0.9 and 0.5 seconds \
             respectively. Change duration or hit using the existing timing fields, and use hit_at for timeline alignment.
 
-            Use installed fonts. Native and official templates are preferable to writing page code. Inspect the result \
-            at its returned look_times, especially the impact and the settled title; page checks establish deterministic \
-            rendering, not whether the words fit the scene.
+            Use one when it fits exactly, when speed matters or when the user names SkyCut's own; otherwise write your own \
+            page. Use installed fonts. Inspect the result at its returned look_times, especially the impact and the settled \
+            title; page checks establish deterministic rendering, not whether the words fit the scene.
             """),
             MCPGuideSection(name: "page_contract", about: "frame entry, parameters, page time, resources, deterministic drawing and the network lock", text: """
             Define window.motion = { frame(t), duration, ready }. frame(t) draws the picture at t seconds; it may return a \
@@ -65,13 +79,6 @@ enum MCPGuideMotionTopic {
             lasting storage. These locks are never relaxed, including in full access mode. An unavailable lock refuses \
             the render. The page runs only in the separate locked renderer helper.
             """),
-            MCPGuideSection(name: "approval", about: "new page code, confirm_token, request approval and full access", text: """
-            New or changed AI-written page code follows the permission mode. Request approval returns needs_confirmation \
-            once before rendering: relay its question in the user's language and, only after agreement, repeat that exact \
-            call with confirm_token. The token is bound to the request; changing the page or parameters needs a new \
-            approval. Full access proceeds without asking. An already approved stored page, including a parameter-only \
-            re-render, does not ask again. Approval never unlocks network or relaxes rendering limits.
-            """),
             MCPGuideSection(name: "results", about: "page checks, verbatim errors, render time, look times and portable caches", text: """
             The accepted result identifies the clip and reports render_seconds, checks, and look_times: inspect those \
             timeline moments with look before calling it finished. The six checks are loads, frame_entry, same_twice, \
@@ -86,6 +93,16 @@ enum MCPGuideMotionTopic {
             """)
         ],
         examples: [
+            ["page": """
+             <style>body{margin:0}</style><canvas id="c"></canvas><script>const c=document.getElementById('c'),x=c.getContext('2d');\
+             c.width=MOTION_RENDER.width;c.height=MOTION_RENDER.height;window.motion={frame(t){const p=MOTION_PARAMS;\
+             x.clearRect(0,0,c.width,c.height);x.globalAlpha=Math.min(1,t/0.8);x.fillStyle=p.color;x.font='120px '+p.font;\
+             x.textAlign='center';x.fillText(p.title,c.width/2,c.height/2)}}</script>
+             """,
+             "parameters": ["title": "EXPEDITION", "font": "Didot", "color": "#F2EEE6"],
+             "fields": [["key": "title", "label": "Title", "type": "text"], ["key": "font", "label": "Font", "type": "font"],
+                        ["key": "color", "label": "Colour", "type": "color"]],
+             "duration": 4, "hit": 0.8, "hit_at": 12.5],
             ["template": "official:box_to_earth", "parameters": ["text": "EXPEDITION"], "hit_at": 12.5],
             ["template": "project:11111111-2222-3333-4444-555555555555", "parameters": ["text": "EXPEDITION"],
              "hit_at": 58.79, "hit": 1.2, "duration": 4],

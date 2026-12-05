@@ -18,6 +18,11 @@ public enum MCPArgumentCheck {
     /// 实现里认、说明上没写的别名（只列真在读的）：set_shape 把 `length` 当成 `width`（线的长度，说明里写在 width 那一句）。
     public static let aliases: [MCPToolName: Set<String>] = [.setShape: ["length"]]
 
+    /// Names a tool no longer reads but still accepts and ignores, so a client holding an older tool list keeps working.
+    /// Not in the schema, not exported to the tool vocabulary. set_motion's confirm_token: AI-written pages stopped asking
+    /// on 2026-12-05 (docs/architecture/web-motion-renderer.md).
+    public static let retired: [MCPToolName: Set<String>] = [.setMotion: ["confirm_token"]]
+
     /// The schema a call's names are checked against: production, film and batch tools validate deeper than their card.
     /// Public so the tool vocabulary exported for Sky Studio's content gate is this exact schema
     /// (scripts/export-tool-vocabulary.sh; docs/architecture/ai-control-mcp.md section 4 item 32).
@@ -28,7 +33,7 @@ public enum MCPArgumentCheck {
 
     /// 有说明上没有的名字，回一句写给 AI 的话（英文）；都认识回 nil。
     public static func problem(tool: MCPToolName, arguments: JSONValue) -> String? {
-        let extra = anywhere.union(aliases[tool] ?? [])
+        let extra = anywhere.union(aliases[tool] ?? []).union(retired[tool] ?? [])
         guard let finding = firstUnknown(in: arguments, schema: acceptedSchema(for: tool), path: nil, extra: extra) else { return nil }
         return message(tool: tool, finding)
     }

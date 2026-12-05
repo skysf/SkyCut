@@ -106,12 +106,15 @@
     现在只有 `generate_media` 切成两节（整份 4,771 字）。
 
 16. **Web motion** (2026-11-17): `set_motion` has its own short card and written topic from its first version
-    (`MCPMotionTool`, `MCPGuideMotionTopic`; no pre-migration card). The guide orders native `set_text motion_preset`, reusable web
-    templates from `get_timeline.motion_library`, then an AI-written page. It explains the isolated page contract, the two permission
-    modes, parameter-only rendering of the same clip, jobs, the six page checks and their verbatim errors, suggested look times,
-    project-owned pages and portable caches. The card retains `needs_confirmation`, `One undo step`, `wait with get_job` and the
-    guide pointer. Its schema is within 4,500 bytes and the catalog remains within 100,000; full wording removed from utility cards
-    is preserved verbatim in their existing written-topic overviews.
+    (`MCPMotionTool`, `MCPGuideMotionTopic`; no pre-migration card). Since 2026-12-05 (user) the card, the guide, the map and
+    `set_text`'s `motion_presets` section choose the tool by the words' job instead of "native first, a page as the fallback":
+    signature moments get the AI's own page first, ordinary text `set_text` with its own animation, presets and templates are
+    the fallback, and every page declares its words as `fields` and is looked at at its `look_times` (`GuidePilotChecks` pins
+    the rule and refuses the old wording). The guide explains the isolated page contract, that pages never ask, parameter-only
+    rendering of the same clip, jobs, the six page checks and their verbatim errors, suggested look times, project-owned pages
+    and portable caches. The card retains `One undo step`, `Never asks`, `wait with get_job` and the guide pointer
+    (`needs_confirmation` and `confirm_token` left it on 2026-12-05). Its schema is within 4,500 bytes and the catalog remains
+    within 100,000; full wording removed from utility cards is preserved verbatim in their existing written-topic overviews.
     The `official_templates` section describes the three bundled designs without expanding the tool card or schema; discovery
     remains in the single timeline motion library, after native presets and before project-owned pages.
 17. **Catalog diet** (2026-11-19): at 99,912 / 100,000 no lane could add a parameter. The cards and parameter descriptions of

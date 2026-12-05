@@ -77,7 +77,40 @@ import SrtFlowMCPKit
     try await hiddenTargetAndTiming(fixture, record: changed.webMotion!)
     try await hiddenExistingClipKeepsItsLane(fixture)
     try await nonGridDurationUsesTheMovieLength(fixture)
+    try await guideExampleAndPageRevision(fixture)
     AIMotionTool.answerWithin = 25
+}
+
+/// The guide's own page example renders, and clip_id + page alone keeps everything the call leaves out (Codex CXMOT1,
+/// 2026-12-05: the revision used to start from an empty record and lost the words, form and timing).
+@MainActor private func guideExampleAndPageRevision(_ fixture: MotionFixture) async throws {
+    let project = fixture.project
+    let start = project.state
+    fixture.resetUndo()
+    guard let example = MCPGuide.answer(topic: "set_motion", section: nil)["examples"]?.arrayValue?.first?.objectValue,
+          example["page"] != nil else { throw AIToolError("The motion guide's first example is not a page") }
+    let placed = try await fixture.completed(fixture.call(example))
+    motionRequire(!placed.failed && placed.payload["checks"]?.arrayValue?.allSatisfy { $0["passed"] == true } == true,
+                  "the guide's own page example renders and passes all six checks")
+    guard let id = placed.payload["clip_id"]?.stringValue,
+          let clip = try project.state.clip(with: AIShortIDs(state: project.state).resolve(id)), let stored = clip.webMotion else {
+        throw AIToolError("The guide example placed no web-motion clip")
+    }
+    let revisedPage = stored.page.replacingOccurrences(of: "t/0.8", with: "t/0.4")
+    let revision = try await fixture.completed(fixture.call(["clip_id": .string(clip.id.uuidString), "page": .string(revisedPage)]))
+    guard let after = project.state.clip(with: clip.id), let record = after.webMotion else {
+        throw AIToolError("The page revision lost its clip")
+    }
+    motionRequire(!revision.failed && record.page == revisedPage && revisedPage != stored.page, "clip_id + page renders the revised page")
+    motionRequire(record.parametersJSON == stored.parametersJSON && record.parameterFields == stored.parameterFields
+                    && record.fonts == stored.fonts && record.name == stored.name && record.duration == stored.duration
+                    && record.hitTime == stored.hitTime && [record.width, record.height, record.fps] == [stored.width, stored.height, stored.fps]
+                    && after.timelineStart == clip.timelineStart,
+                  "clip_id + page alone keeps the clip's parameters, form, fonts, name, timing, geometry and start")
+    project.ownUndoManager.undo()
+    motionRequire(project.state.clip(with: clip.id)?.webMotion == stored, "one undo restores the page before the revision")
+    project.ownUndoManager.undo()
+    motionRequire(project.state == start, "one more undo removes the guide example's placement")
 }
 
 /// File replacement consumes already-probed values; applying it is pure and must detach the old generated source.
