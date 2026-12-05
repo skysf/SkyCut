@@ -298,7 +298,9 @@ failed has time to leak before the process is gone), and `SRTFLOW_WEB_MOTION_TES
 (the negative load-memory fixture uses request HTML in the first locked calibration view and records exact WebContent,
 held bytes and load deadline without emitting a process event). `SRTFLOW_WEB_MOTION_TEST_SCALES=2,1` gives each new view
 that scale before the pin, in creation order (the calibration page first, the last value repeating), as WebKit does on a
-Mac whose displays differ.
+Mac whose displays differ. A scale that does not read back fails the render: without the override nothing is simulated,
+and on CI's one display every case would pass anyway. `SRTFLOW_WEB_MOTION_TEST_BREAK_SCALE_OVERRIDE=1` acts as a WebKit
+without the override; the `scale` group requires that refusal.
 
 **Reverse verification (2026-11-17)**: each lock and rule sabotaged on its own, the relevant group run, restored.
 
@@ -326,7 +328,10 @@ own message.
 Reverse verification of the pin (2026-12-05, a Retina panel plus a 1x display): with `BackingScale.pin` removed, the
 `scale` group failed 5 of its 6 checks. This Mac's own displays and every mixed injection were refused ("could not fix the
 page's size"). A Retina-only injection was accepted at scale 2, with all 12 frames different from scale 1. With the pin
-restored, all 6 passed.
+restored, all 6 passed. Review round 1 (Codex) found that a WebKit without the override passed all 6 on one 1x display,
+simulating nothing; the refusal and its negative control were added. With the read-back ignored again, that control went
+red. With the getter missing on one simulated 1x display, the 6 cases passed and only the control was red; with the
+refusal in place, the same simulation failed at the reference render, giving the reason.
 
 ## 14. Manual regression (before a release)
 

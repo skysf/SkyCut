@@ -35,9 +35,10 @@ final class PageWorker {
     ///   - points: the view's size in points (pixels / backing scale).
     ///   - zoom: `pageZoom` (CSS px → points).
     ///   - transparent: switch WebKit's background off (the fast alpha path).
-    init(configuration: WKWebViewConfiguration, points: CGSize, zoom: Double, pixels: (Int, Int), transparent: Bool) {
+    /// - Throws: only when a test asked for a display scale that cannot be given (`BackingScale.simulateDisplay`).
+    init(configuration: WKWebViewConfiguration, points: CGSize, zoom: Double, pixels: (Int, Int), transparent: Bool) throws {
         web = WKWebView(frame: CGRect(origin: .zero, size: points), configuration: configuration)
-        BackingScale.simulateDisplay(web)
+        try BackingScale.simulateDisplay(web)
         BackingScale.pin(web)
         web.pageZoom = zoom
         web.navigationDelegate = navigation

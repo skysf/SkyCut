@@ -82,7 +82,7 @@ final class HelperRun {
         let size = CGSize(width: WebMotionAlphaCalibration.cssWidth, height: WebMotionAlphaCalibration.cssHeight)
         let pixels = (Int(size.width), Int(size.height))
         let wantFast = request.alpha != .public
-        let page = PageWorker(configuration: try configuration(), points: size, zoom: 1, pixels: pixels, transparent: wantFast)
+        let page = try PageWorker(configuration: try configuration(), points: size, zoom: 1, pixels: pixels, transparent: wantFast)
         created.append(page)
         processTracker.sample()
         let limit = request.limits.load
@@ -145,8 +145,8 @@ final class HelperRun {
         let limit = request.limits.load
         var declared: Double?
         for index in 0..<count {
-            let worker = PageWorker(configuration: try configuration(), points: points, zoom: zoom,
-                                    pixels: (request.width, request.height), transparent: path == .fast)
+            let worker = try PageWorker(configuration: try configuration(), points: points, zoom: zoom,
+                                        pixels: (request.width, request.height), transparent: path == .fast)
             created.append(worker)
             processTracker.sample()
             let loaded: PageWorker.Loaded

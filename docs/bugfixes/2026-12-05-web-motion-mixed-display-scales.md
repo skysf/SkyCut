@@ -86,7 +86,9 @@ On the user's Mac, with both displays online: the built-in Retina LCD at 2560×1
   - 1 then 2;
   - 1, 2, 1, 2.
 
-  Each must be accepted at backing scale 1 with the reference's 12 frame hashes.
+  Each must be accepted at backing scale 1 with the reference's 12 frame hashes. A scale the helper cannot give refuses the
+  render, and a negative control (`SRTFLOW_WEB_MOTION_TEST_BREAK_SCALE_OVERRIDE`) requires that refusal: without it, a
+  WebKit with no override passed every case on one 1x display (found in review).
 - Reverse verification: with `BackingScale.pin` removed, the group failed 5 of its 6 checks. This Mac's own displays and
   each mixed injection were refused. The Retina-only injection was accepted at scale 2 with all 12 frames different.
   Restored, all 6 passed.

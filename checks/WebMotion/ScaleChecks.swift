@@ -7,14 +7,27 @@ import SrtFlowWebMotionKit
 // `SRTFLOW_WEB_MOTION_TEST_SCALES` makes the helper give its views such scales, in creation order (the calibration page
 // first, the last value repeating). Whatever they are, the page must be accepted with the same frames as on a 1x display:
 // the page's 13 px caption is what WebKit draws bigger at scale 2 (its 9 pt minimum font size after a 0.5 zoom).
+// A scale the helper cannot give must refuse the render: otherwise, on CI's one display, a WebKit without the override
+// would pass every case without simulating anything (`SRTFLOW_WEB_MOTION_TEST_BREAK_SCALE_OVERRIDE` acts as one).
 
 enum ScaleChecks {
     static let variable = "SRTFLOW_WEB_MOTION_TEST_SCALES"
+    static let breakOverride = "SRTFLOW_WEB_MOTION_TEST_BREAK_SCALE_OVERRIDE"
     /// The scale the helper pins every page instance to (`BackingScale.pinned`; this check does not link the helper).
     static let pinned = 1.0
 
     static func run() async {
         section("Backing scale")
+        Fixture.setEnvironment(breakOverride, "1")
+        let ungiven = await rendered(scales: "2")
+        Fixture.setEnvironment(breakOverride, nil)
+        if case .failed(.rendererFailed(let message)) = ungiven {
+            check(message.contains("asked for backing scale 2.0, but WebKit's device-scale override is missing"),
+                  "a scale the helper cannot give (no override) refuses the render instead of passing unsimulated: \(message)")
+        } else {
+            check(false, "a scale the helper cannot give (no override) refuses the render instead of passing unsimulated "
+                + "(\(ungiven.summary))")
+        }
         let reference = await rendered(scales: "1")
         guard let base = reference.render else {
             check(false, "the scale page is accepted on a 1x display (\(reference.summary))")

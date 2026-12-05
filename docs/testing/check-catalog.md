@@ -130,8 +130,8 @@
 - Web-motion renderer: `scripts/check-web-motion.sh` builds the helper, compiles SkyCut's side with `checks/WebMotion/` and renders real pages
   (needs a logged-in session for WebKit, as on CI; about a minute; `SRTFLOW_WEB_MOTION_CHECKS=pure,clock,normal,alpha,scale,hostile,reach,memory,load-memory`
   runs some groups): the page clock driven directly in a WKWebView, normal pages and identical renders, alpha values and fast = public,
-  views given Retina, 1x or mixed backing scales (`SRTFLOW_WEB_MOTION_TEST_SCALES`) drawing the same frames
-  ([case](../bugfixes/2026-12-05-web-motion-mixed-display-scales.md)),
+  views given Retina, 1x or mixed backing scales (`SRTFLOW_WEB_MOTION_TEST_SCALES`) drawing the same frames and a scale
+  that cannot be given refusing the render ([case](../bugfixes/2026-12-05-web-motion-mixed-display-scales.md)),
   hostile pages and a request out of bounds (refused by the helper itself, never a crash), a local listener that must see nothing, files and permissions, memory kills and the two backstops, the main-thread heartbeat.
   `checks/web-motion-wiring.sh` pins packaging / signing order and the locks in the source. Contract, test-only variables and the reverse
   verification: [web-motion renderer](../architecture/web-motion-renderer.md) sections 13–14.

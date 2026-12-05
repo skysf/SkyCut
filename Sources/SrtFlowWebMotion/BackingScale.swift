@@ -34,18 +34,25 @@ enum BackingScale {
 
     /// Test seam, `SRTFLOW_WEB_MOTION_TEST_SCALES=2,1`: the scale each new view is given before `pin`, in creation order
     /// (the calibration page first; the last value repeats), as WebKit does on a Mac with mixed displays. Unset: nothing.
-    static func simulateDisplay(_ web: WKWebView) {
+    /// A scale that does not read back fails the render: nothing was simulated, so a check passing anyway proves nothing.
+    static func simulateDisplay(_ web: WKWebView) throws {
         guard !simulated.isEmpty else { return }
-        _ = set(simulated[min(viewsMade, simulated.count - 1)], on: web)
+        let scale = simulated[min(viewsMade, simulated.count - 1)]
         viewsMade += 1
+        guard set(scale, on: web) else {
+            throw HelperFailure(description: "SRTFLOW_WEB_MOTION_TEST_SCALES asked for backing scale \(scale), but WebKit's "
+                + "device-scale override is missing or did not read it back: this run cannot stand in for that display.")
+        }
     }
 
     private static var viewsMade = 0
     private static let simulated: [Double] = (ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_TEST_SCALES"] ?? "")
         .split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }.filter { $0 > 0 }
+    /// Test seam, `SRTFLOW_WEB_MOTION_TEST_BREAK_SCALE_OVERRIDE=1`: act as a WebKit without the override.
+    private static let overrideBroken = ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_TEST_BREAK_SCALE_OVERRIDE"] == "1"
 
     private static func set(_ scale: Double, on web: WKWebView) -> Bool {
-        guard accessors.allSatisfy({ web.responds(to: $0) }) else { return false } // key-value coding would throw
+        guard !overrideBroken, accessors.allSatisfy({ web.responds(to: $0) }) else { return false } // KVC would throw
         web.setValue(scale, forKey: key)
         return (web.value(forKey: key) as? NSNumber)?.doubleValue == scale
     }
