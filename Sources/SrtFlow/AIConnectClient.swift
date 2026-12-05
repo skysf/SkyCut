@@ -1,8 +1,11 @@
 import Foundation
+import SrtFlowMCPKit
 
-// The order is the four pairs in Connect AI. Each case has its own settings and status.
+// The tiles of Connect AI, in order: three pairs, then Doubao Work alone (the grid's eighth cell stays empty for a
+// later app). Each case has its own settings and status. Doubao Work is one tile for Doubao Desktop and Doubao Work
+// (user, 2026-12-05: their work tasks are the same).
 enum AIConnectClient: String, CaseIterable, Identifiable {
-    case claudeDesktop, claudeCode, codex, antigravity, workBuddyChina, workBuddyInternational, doubao, doubaoWork
+    case claudeDesktop, claudeCode, codex, antigravity, workBuddyChina, workBuddyInternational, doubaoWork
 
     var id: String { rawValue }
 
@@ -14,7 +17,6 @@ enum AIConnectClient: String, CaseIterable, Identifiable {
         case .antigravity: return "Antigravity"
         case .workBuddyChina: return "WorkBuddy China"
         case .workBuddyInternational: return "WorkBuddy International"
-        case .doubao: return "Doubao Desktop"
         case .doubaoWork: return "Doubao Work"
         }
     }
@@ -25,19 +27,33 @@ enum AIConnectClient: String, CaseIterable, Identifiable {
         case .codex: return "codex"
         case .antigravity: return "antigravity"
         case .workBuddyChina, .workBuddyInternational: return "workbuddy"
-        case .doubao, .doubaoWork: return "doubao"
+        case .doubaoWork: return "doubao"
         }
     }
 
-    var needsManualSetup: Bool { self == .doubao || self == .doubaoWork }
+    var needsManualSetup: Bool { self == .doubaoWork }
 
-    // Only an unambiguous clientInfo name on a successful read identifies a manual edition.
-    static func manualClient(named name: String?) -> Self? {
-        switch name?.lowercased().filter({ $0.isLetter || $0.isNumber }) {
-        case "doubao", "doubaodesktop", "豆包", "豆包电脑版": return .doubao
-        case "doubaowork", "豆包工作": return .doubaoWork
-        default: return nil
+    /// The manual client a successful get_status verifies: only one whose helper its own connector service started
+    /// (`MCPBridge.Request.host`, read from the helper's parent process). The client's own MCP name never verifies:
+    /// Doubao's connector calls itself "rmcp", and a script Doubao's agent writes can call itself anything
+    /// (docs/bugfixes/2026-12-05-doubao-verified-without-its-connector.md).
+    static func verifiedClient(tool: MCPToolName, failed: Bool, host: String?) -> Self? {
+        guard tool == .getStatus, !failed, let host, MCPLocalClient.doubaoBundleIDs.contains(host) else { return nil }
+        return .doubaoWork
+    }
+
+    /// What goes into Doubao's 「命令」 field: the helper's path, in double quotes when it holds anything but plain path
+    /// characters. Doubao splits the field at spaces (SkyCut Beta's path then fails with 「运行失败」) and reads double
+    /// quotes (2.38.20, 2026-12-05); a quoted `\`, `"`, `$` or backtick gets a backslash.
+    static func doubaoCommand(helper path: String) -> String {
+        let plain = path.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "/._-+@%,:=".unicodeScalars.contains($0)) }
+        guard !plain else { return path }
+        var quoted = "\""
+        for character in path {
+            if "\\\"$`".contains(character) { quoted.append("\\") }
+            quoted.append(character)
         }
+        return quoted + "\""
     }
 }
 
@@ -76,7 +92,7 @@ struct AIClientLocations {
             // The real WorkBuddy client ignores the entire plain file when the hidden file exists.
             // An invalid or dangling high-priority entry must fail visibly, without editing its shadow.
             return entryExists(hidden) ? hidden : directory + "/mcp.json"
-        case .codex, .doubao, .doubaoWork: return nil
+        case .codex, .doubaoWork: return nil
         }
     }
 
@@ -89,8 +105,10 @@ struct AIClientLocations {
             return hasModernAntigravity || app(["Antigravity", "Antigravity IDE"]) || exists(".gemini/antigravity/mcp_config.json")
         case .workBuddyChina: return app(["WorkBuddy"]) || exists(".workbuddy")
         case .workBuddyInternational: return app(["WorkBuddy AI"]) || exists(".workbuddy-ai")
-        case .doubao: return registeredApp("com.bot.pc.doubao") != nil || app(["Doubao", "豆包"])
-        case .doubaoWork: return registeredApp("com.work.pc.doubao") != nil || app(["DoubaoWork", "Doubao Work", "豆包工作"])
+        case .doubaoWork:
+            // Either app: Doubao Desktop or Doubao Work, found by bundle id or by name.
+            return MCPLocalClient.doubaoBundleIDs.contains { registeredApp($0) != nil }
+                || app(["Doubao", "豆包", "DoubaoWork", "Doubao Work", "豆包工作"])
         }
     }
 

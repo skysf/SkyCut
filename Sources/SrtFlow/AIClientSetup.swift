@@ -80,9 +80,9 @@ final class AIClientSetup: ObservableObject {
         return .connected
     }
 
-    func verifiedRead(from clientName: String?) {
-        guard let client = Client.manualClient(named: clientName),
-              verifiedManualClients.insert(client).inserted else { return }
+    /// A successful read through the client's own connector (`AIConnectClient.verifiedClient`, called by the router).
+    func verifiedRead(_ client: Client) {
+        guard client.needsManualSetup, verifiedManualClients.insert(client).inserted else { return }
         statuses[client] = .verifiedThisSession
     }
 
@@ -95,8 +95,8 @@ final class AIClientSetup: ObservableObject {
     }
 
     /// Not from the installer disk: a client's config would name the helper on the disk, gone once it is ejected, and each
-    /// AI call would start the disk's copy (docs/build/build-and-packaging.md "Installing from the DMG"). Connect and the
-    /// two copies of the setup (the prompt, the JSON) all refuse with this line.
+    /// AI call would start the disk's copy (docs/build/build-and-packaging.md "Installing from the DMG"). Connect and every
+    /// copy of the setup (the prompts, the JSON, Doubao Work's program path and chat text) refuse with this line.
     private var installerDiskRefusal: String? {
         guard MoveToApplicationsOffer.runsFromInstallerDisk(MoveToApplicationsLaunch.currentFacts().0) else { return nil }
         return String(format: L10n("Move %@ to the Applications folder first: it's running from the installer disk, and the AI app couldn't find it once the disk is ejected."),
@@ -155,7 +155,7 @@ final class AIClientSetup: ObservableObject {
                             : try AIClientConfigFiles.jsonDisallowing(rule: rule, in: data)
                     }
                 }
-            case .doubao, .doubaoWork: return
+            case .doubaoWork: return
             }
             if !connecting {
                 message = String(format: L10n("Disconnected. Restart %@ to finish."), L10n(client.title))
@@ -217,6 +217,16 @@ final class AIClientSetup: ObservableObject {
     var universalPrompt: String? {
         guard let command = helperURL?.path else { return nil }
         return String(format: L10n("Connect this Mac's SkyCut to this AI app as the local stdio MCP server skycut, using the executable at “%@” with no arguments. Preserve my other settings, tell me where to click if needed, then call get_status and tell me which projects are open."), command)
+    }
+
+    /// Doubao Work's 「命令」: this SkyCut's helper, quoted when the path needs it (`AIConnectClient.doubaoCommand`).
+    var doubaoCommand: String? { helperURL.map { AIConnectClient.doubaoCommand(helper: $0.path) } }
+
+    /// Doubao Work's chat text: one read through the skycut connector. Where it can't use the connector (a 对话, a cloud
+    /// computer, no connector yet) it answers with the way into a work task, since a chat model can't tell it is in a 对话;
+    /// it never starts or ends skycut-mcp itself (docs/architecture/ai-control-mcp.md section 6).
+    var doubaoPrompt: String {
+        L10n("Use the skycut connector to call get_status and tell me which projects SkyCut has open.\nIf you can't use the skycut connector, don't search the web or try anything else. Reply with just these two sentences: Click 「新工作任务」 (New work task) on the left, check that the bar under the message box says 「本地电脑」 (Local computer), and send this again. If the skycut connector isn't added yet, add it first with the steps in SkyCut.\nDon't start or end skycut-mcp or any other process in a terminal, and don't change Doubao's files.")
     }
 
     func copy(_ text: String, confirmation: String, for client: Client? = nil) {

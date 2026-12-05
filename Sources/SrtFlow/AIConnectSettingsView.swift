@@ -1,6 +1,8 @@
 import SwiftUI
 
-// Two equal columns keep every edition's own status and action in view.
+// Two equal columns keep every edition's own status and action in view. With an odd number of tiles the last row's
+// second cell stays empty (user, 2026-12-05: kept for a later app): it gets the row line above it, like a tile, and the
+// column line runs only beside a neighbour.
 struct AIConnectSection: View {
     @ObservedObject private var setup = AIClientSetup.shared
     @Environment(\.displayScale) private var displayScale
@@ -18,11 +20,18 @@ struct AIConnectSection: View {
                     ForEach(Array(AIConnectClient.allCases.enumerated()), id: \.element) { index, client in
                         tile(client)
                             .overlay(alignment: .top) { if index >= 2 { Divider() } }
+                            .overlay(alignment: .trailing) {
+                                if index.isMultiple(of: 2), index + 1 < AIConnectClient.allCases.count {
+                                    Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1 / max(displayScale, 1))
+                                        .allowsHitTesting(false).accessibilityHidden(true)
+                                }
+                            }
                     }
-                }
-                .overlay {
-                    Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1 / max(displayScale, 1))
-                        .allowsHitTesting(false).accessibilityHidden(true)
+                    if !AIConnectClient.allCases.count.isMultiple(of: 2) {
+                        Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .overlay(alignment: .top) { Divider() }
+                            .accessibilityHidden(true)
+                    }
                 }
                 Button {
                     show(.other)

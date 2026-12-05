@@ -220,6 +220,20 @@ private func runModernChecks(_ app: FakeApp) {
     let unsupported = reply(messages, id: 13)?["error"]
     checkEqual(unsupported?["code"]?.intValue, -32022, "an unknown version is UnsupportedProtocolVersionError")
     check((unsupported?["data"]?["supported"]?.arrayValue ?? []).contains("2026-07-28"), "the error lists supported versions")
+    runSelfNamedDoubaoChecks(app)
+}
+
+/// A client that only names itself after Doubao (a script Doubao's agent starts the helper with, 2026-12-04) reaches
+/// the app with that name and no host: only Doubao's own MCP worker as the helper's parent attests a connector, and only
+/// a host verifies the Doubao Work tile (docs/bugfixes/2026-12-05-doubao-verified-without-its-connector.md).
+private func runSelfNamedDoubaoChecks(_ app: FakeApp) {
+    for name in ["doubao", "Doubao Work", "豆包"] {
+        let line = #"{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"\#(name)","version":"1"}},"name":"get_status","arguments":{}}}"#
+        _ = talkToHelper([line], socket: app.path)
+        let forwarded = app.requests.last { $0.tool == "get_status" && $0.client == name }
+        check(forwarded != nil, "a get_status from a client named \(name) reaches the app")
+        check(forwarded?.host == nil, "a client that only names itself \(name) carries no host, so it cannot verify Doubao Work")
+    }
 }
 
 /// App 没开、又不许拉起来：工具调用要回一句能转述给用户的话（isError），不是协议错误。

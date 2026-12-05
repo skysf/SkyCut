@@ -770,6 +770,16 @@
   workflow before the fix, on either shard upload or the marker upload without it, and on a new upload without it).
 - 「连接」AI 客户端时第一次改配置前存的备份，一建出来就和原文件同样的权限（只有 `AIClientConfigWrite` 写 `.skycut-backup`、`AIClientSetup` 经过它）：
   `checks/client-config-backup.sh`；行为（600 的备份还是 600、照原文件不一律 600、链接按目标算、再改不动备份）在 `scripts/check-mcp.sh` 的 `ConfigBackupChecks`。
+- Connect AI's Doubao Work tile (2026-12-05, [case](../bugfixes/2026-12-05-doubao-verified-without-its-connector.md)):
+  `scripts/check-mcp.sh` → `ClientSetupChecks` (seven tiles; either Doubao app, by bundle id or name, shows the one tile;
+  only Doubao's `McpHelperWorker` in either app attests, never `AgentInfraService`, `file_utils_host`, the app's other
+  executables, shells, interpreters or a worker outside Doubao; only a successful `get_status` with a Doubao host verifies,
+  no name a client gives itself; a real Doubao host survives the session stamp and the bridge's encode / decode; "Copy
+  program path" quotes a path with a space) and `ProtocolChecks` (the real helper, run by a client named "doubao", "Doubao
+  Work" or "豆包", forwards no host); the scan in `checks/MCP/router-wiring.sh` pins that only the router verifies, only
+  through `request.host`, and that the helper's host comes only from `MCPLocalClient.doubaoHost`. Reverse verification
+  (2026-12-05): four sabotages, each red (the scan; 6, 3 and 10 checks); a stamp that drops the host turns the round trip
+  red.
 - DMG 安装引导的接线 / 模板：`checks/dmg-packaging.sh`；真实组装、挂载和 Retina 背景：`scripts/check-dmg.sh`。
   The background check also requires the drag hint's icon copies to show ink, without pinning the icon's colours (a
   blank icon, transparent or cut off early, is red). Without a path, `check-dmg.sh` runs a copy of the builder with no icon

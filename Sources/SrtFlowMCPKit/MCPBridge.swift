@@ -26,10 +26,15 @@ public enum MCPBridge {
         public var project: ProjectStamp?
         /// 哪个会话（一个小程序进程一个随机号）：会话自己刚换了工程，并排发来的下一个调用不算「被别人换了」。
         public var session: String?
+        /// The local app whose own connector service started the helper (`MCPLocalClient.doubaoHost`, a bundle identifier),
+        /// read by the helper from its parent process, never from the client's own name. Only this verifies a manual
+        /// connector in Connect AI. Optional like the two above: an older helper sends none, an older App ignores it.
+        /// Set once, in `init`: nothing on the way to the App may change it.
+        public let host: String?
 
         public init(
             id: String = UUID().uuidString, tool: String, arguments: JSONValue, client: String?,
-            project: ProjectStamp? = nil, session: String? = nil
+            project: ProjectStamp? = nil, session: String? = nil, host: String? = nil
         ) {
             self.bridge = MCPBridge.version
             self.id = id
@@ -38,6 +43,7 @@ public enum MCPBridge {
             self.client = client
             self.project = project
             self.session = session
+            self.host = host
         }
     }
 
