@@ -1267,6 +1267,61 @@ Publish:
 
 No git tag and no GitHub release for 0.18.78, as before. Sky Studio's `min_version`, the Beta and the website are unchanged.
 
+2026-12-05, publish **0.18.79**: ffmpeg never outlives SkyCut, the AI's own motion first, and web motion on mixed displays.
+The user's OK, for once the three PRs were merged and a final gate of E2E plus a real smoke had passed: 「更新说明我听你的，全完成就后就发」;
+the notes were left to the coordinator. The gate passed on `8d3578bb`: both E2E checks, Quit and Force Quit with running
+ffmpeg, and real Claude Code and Codex sessions writing their own motion pages on a Retina + 1x Mac. Release and
+verification facts by Claude.
+
+Build:
+- Source: main `8d3578bb0afbc754abc102eeebcebd5d2fb9cb27` (#585, #586, #587); its main run 47496767689 was green
+  (`check-all`).
+  - #585 (B104): a normal Quit stops every ffmpeg SkyCut started (TERM, then KILL after 0.5 s, within 2 s) and removes only
+    each job's own unfinished files; at launch, ffmpeg left by a force-quit or crashed SkyCut is ended in the background
+    ([case](../bugfixes/2026-12-05-ffmpeg-outlives-skycut.md)).
+  - #586 (MOT1): the AI writes its own set_motion page first for signature moments, and ordinary text uses set_text with its
+    own animation; presets and templates are the fallback. AI-written pages never ask in either permission mode, so
+    set_motion's `confirm_token` is retired (accepted and ignored). clip_id keeps what the call leaves out.
+  - #587 (WM1): every web-motion page view is pinned to backing scale 1, so pages render on a Mac with a Retina panel plus a
+    1x display; the renderer version goes from 1 to 2, and stored clips keep their movies
+    ([case](../bugfixes/2026-12-05-web-motion-mixed-display-scales.md)).
+  - The tool count is unchanged.
+- In the main checkout: `VERSION=0.18.79 nice -n 10 arch -arm64 /bin/bash scripts/build-app.sh` (Release compile 230 s),
+  built once.
+
+Product:
+- `SkyCut-0.18.79-arm64.dmg`, 42,946,182 bytes; SHA-256
+  `a4f9eda624bf05ac0866b71bd75d20b3ef64ab55e4a003768f64e8ca43251c69`; the App's CDHash `695c0094…`.
+- Notarization: the App `696016fa-fafb-45a3-9149-7a26d106081f`, the DMG `35e3b4b2-6c58-489a-a2ae-54497dd03098`; both
+  Accepted and stapled.
+
+Checks: as for 0.18.71, all passed (`skycut` / `0.18.79`, 64 tools). The App's bundle id `com.srtflow.SrtFlow` is one of
+`AppDataFolder.releaseIdentities`. The Release build's core checks passed all 5,169 assertions and left the user's
+preferences unchanged.
+- #586: set_motion's schema in the packaged `skycut-mcp` has no `confirm_token`, its card puts the AI's own page first
+  and says it never asks, and the bundled shared rules call a title card a signature moment.
+- #585: the launch sweep and the Quit stop are in the App.
+- #587: the backing-scale pin is in `skycut-web-motion`.
+
+Found on the way: the first test feed was refused because the Spanish first note was 345 characters, over the parser's 300
+(`AppUpdateFeed.maxNoteCharacters`). The coordinator shortened it (Spanish 297, English 276), and the same DMG passed
+without a rebuild.
+
+Publish:
+- Public object: `skycut/SkyCut-0.18.79-a4f9eda624bf-arm64.dmg`, uploaded from the release session (200 in 9.6 s), read back
+  in full with `--url`.
+- The feed has five notes per language:
+  - three new ones (the AI's own motion first, web motion on mixed displays, encodes stopped at quit);
+  - 0.18.78's Doubao Work note;
+  - 0.18.77's sound note.
+- Personal site [skystudio PR #35](https://github.com/skysf/skystudio/pull/35) (merge `8bad9b1`), merged from the release
+  session. Pages run 47501629876. Live: both entries and `--feed` passed, the live feed byte for byte the written one,
+  `cache-control: no-cache`; all 12 buttons use the stable entry, which lands on this DMG.
+- Tool vocabulary: `skycut-0.18.79.json` from `8d3578bb`: 64 tools, 69 guide topics, 921 known names, not dirty. Only
+  set_motion changed against 0.18.78 (its texts and its guide topic; `confirm_token` gone, nothing added).
+
+No git tag and no GitHub release for 0.18.79, as before. Sky Studio's `min_version`, the Beta and the website are unchanged.
+
 ## CI（.github/workflows/checks.yml）
 
 CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runner 上并行跑。
