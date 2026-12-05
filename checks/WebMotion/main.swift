@@ -21,6 +21,7 @@ Task { @MainActor in
     heartbeat.start()
     if wanted("normal") { await NormalChecks.run() }
     if wanted("alpha") { await AlphaChecks.run() }
+    if wanted("scale") { await ScaleChecks.run() }
     if wanted("hostile") { await HostileChecks.run() }
     if wanted("reach") { await ReachChecks.run() }
     if wanted("memory") { await MemoryChecks.run() }

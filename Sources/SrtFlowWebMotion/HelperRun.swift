@@ -75,8 +75,9 @@ final class HelperRun {
         ])
     }
 
-    /// Measures WebKit's backing scale on a calibration page at zoom 1, redraws it at 1× and checks the alpha: the fast
-    /// path when it reads right (or was asked for), the public black-and-white path otherwise (`.auto`, user 2026-11-16).
+    /// Measures WebKit's backing scale on a calibration page at zoom 1 (the pinned scale wherever WebKit takes the pin,
+    /// `BackingScale`), redraws it at 1× and checks the alpha: the fast path when it reads right (or was asked for), the
+    /// public black-and-white path otherwise (`.auto`, user 2026-11-16).
     private func calibrate() async throws {
         let size = CGSize(width: WebMotionAlphaCalibration.cssWidth, height: WebMotionAlphaCalibration.cssHeight)
         let pixels = (Int(size.width), Int(size.height))
@@ -187,9 +188,11 @@ final class HelperRun {
         let fits = abs(loaded.width - request.layoutWidth) <= 1 && abs(loaded.height - request.layoutHeight) <= 1
             && abs(loaded.ratio - request.pixelRatio) <= 0.01
         guard fits else {
+            let scale = loaded.ratio * deviceScale / request.pixelRatio
             throw HelperFailure(description: "The renderer could not fix the page's size: the page sees "
                 + "\(loaded.width)×\(loaded.height) CSS px at \(loaded.ratio)x, expected "
-                + "\(request.layoutWidth)×\(request.layoutHeight) at \(request.pixelRatio)x.")
+                + "\(request.layoutWidth)×\(request.layoutHeight) at \(request.pixelRatio)x (WebKit's backing scale "
+                + "\(scale) for this page instance, \(deviceScale) for the calibration page).")
         }
     }
 
