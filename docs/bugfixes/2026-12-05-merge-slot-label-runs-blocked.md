@@ -75,12 +75,13 @@ The user's call on 2026-12-05, between moving to `pull_request` (A) and an Actio
   same call; the list is in the build doc's "Merge slot".
 - Against GitHub, read-only: the wait script's `gh run list` command, run alone under `/bin/bash`, answered `0`; the
   script exited 0 at its first poll on the merged #588.
-- Still to see on GitHub when this PR is labeled once (before the hand merge) and after the merge, as of
-  2026-12-05:
-  - labeling it starts two runs: its own copy of the file (event `pull_request`), which sends it back at once because
-    it changes `.github/workflows/`; and main's copy (the old event), which still fails at startup until this merges;
-  - after the merge, the next labeled PR last pushed after the merge gets a `pull_request` slot run with no dispatch
-    by hand (an older one may start no label run; its wait script then starts the slot).
+- Seen on GitHub on 2026-12-05:
+  - labeling #589 once (11:26:57Z) started two runs: its own copy of the file (event `pull_request`, run 47514521258)
+    started, and main's script sent it back at once with the by-hand comment because it changes
+    `.github/workflows/`; main's copy (the old event, run 47514521912) failed at startup; no checks run was spent;
+  - #589 was merged by hand as 3a3c2fd2; main's push run 47515064576 passed on the verified-tree path;
+  - after the merge, the PR that adds these lines started its slot run on `pull_request` when labeled, and the slot
+    merged it with nobody starting the slot by hand.
 
 ## Lessons
 
