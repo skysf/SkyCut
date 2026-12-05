@@ -175,7 +175,11 @@ struct SkyStudioGeneration: Equatable, Sendable {
         var parts = [modelTitle]
         switch kind {
         case .image:
-            if let angle = params["camera_angle"] { parts.append("rotate \(angle["rotate"]?.intValue ?? 0), tilt \(angle["tilt"]?.intValue ?? 0), zoom \(angle["zoom"]?.intValue ?? 0)") }
+            if let angle = params["camera_angle"] {
+                // zoom is the shot distance (since 2026-12-05), so a bare "zoom 0" would read as "no zoom": name the distance too.
+                let zoom = angle["zoom"]?.intValue ?? 0, distance = SkyStudioCameraAngle.distanceWords[zoom].map { " (\($0))" } ?? ""
+                parts.append("rotate \(angle["rotate"]?.intValue ?? 0), tilt \(angle["tilt"]?.intValue ?? 0), zoom \(zoom)\(distance)")
+            }
             if let factor = params["upscale_factor"]?.stringValue { parts.append(factor) }
             parts.append(params["aspect_ratio"]?.stringValue ?? "")
             if let resolution = params["resolution"]?.stringValue { parts.append(resolution) }

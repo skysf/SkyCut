@@ -38,7 +38,7 @@ func runImageApprovalChecks() {
             var route = request; route.operation = "generate"; variants.append((route, 60, originalFile))
             variants.append((request, 60.01, originalFile)); variants.append((request, 60, changedFile))
             if operation == "camera_angle" {
-                for (axis, value) in [("rotate", -135), ("tilt", 45), ("zoom", 2)] {
+                for (axis, value) in [("rotate", -135), ("tilt", 60), ("zoom", 1)] {
                     var changed = request; var angle = changed.params["camera_angle"]!.objectValue!
                     angle[axis] = .number(Double(value)); changed.params["camera_angle"] = .object(angle)
                     variants.append((changed, 60, originalFile))

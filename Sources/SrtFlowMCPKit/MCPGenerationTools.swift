@@ -30,11 +30,13 @@ enum MCPGenerationTools {
                     "seam_review": MCPFilmSchema.review,
                     "prompt": MCPSchema.string("Generators only."),
                     "operation": MCPSchema.string("Image job; default generate.", oneOf: ["generate", "remove_background", "camera_angle", "upscale"]),
+                    // The stops of Sky Studio's qwen-angles (fal's 2511 multiple-angles endpoint since 2026-12-05); the App's
+                    // SkyStudioCameraAngle equals them (check-sky-studio), the guide's kinds section says what each one means.
                     "camera_angle": MCPSchema.object([
                         "rotate": ["type": "integer", "enum": [-180, -135, -90, -45, 0, 45, 90, 135, 180]],
-                        "tilt": ["type": "integer", "enum": [-45, 0, 45]],
-                        "zoom": ["type": "integer", "enum": [-1, 0, 1, 2]]
-                    ], description: "Rotate/tilt in degrees, zoom in steps."),
+                        "tilt": ["type": "integer", "enum": [-30, 0, 30, 60]],
+                        "zoom": ["type": "integer", "enum": [-1, 0, 1]]
+                    ], description: "Rotate/tilt in degrees; zoom is shot distance: -1 wide, 0 medium, 1 close-up."),
                     "upscale_factor": MCPSchema.string("Image upscale; default x2.", oneOf: ["x2", "x3", "x4"]),
                     "idempotency_key": MCPSchema.string("Stable 1-128 chars; reuse on retry."),
                     "video": MCPSchema.string("Local lipsync video; catalog formats."),
