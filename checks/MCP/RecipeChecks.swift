@@ -189,14 +189,14 @@ private func builtInChecks() {
 /// listen mix=true's loudness_lufs (the export's audio_loudness_lufs) and set on the master fader. Fix round 1 (Codex CXE1):
 /// which seconds each listen call gives (file= the file's, clip_id= the timeline's), edit_clip start for placed music,
 /// transcribe words=true and clip_ids for word times, look times in seconds. A name matches whole, so audio_loudness_lufs no
-/// longer passes for loudness_lufs.
+/// longer passes for loudness_lufs. Title cards (2026-12-05): an opening or title card is the AI's own set_motion page.
 private func toolRouteChecks(shared: String) {
     let routes: [(section: String, phrases: [String])] = [
         ("Sound belongs to the picture", ["describe=true", "voice_band_db", "sound_scene"]),
         ("Cuts", ["set_transition after_clip_id", "source_cuts"]),
         ("Voice and music", ["listen voice=", "voice_band_db", "stops", "hit_at", "listen file=<the music> beats=true",
                              "listen clip_id=… beats=true", "edit_clip start", "kind=sound_effect", "transcribe words=true", "clip_ids"]),
-        ("Title cards", ["motion_preset", "hit_at"]),
+        ("Title cards", ["set_motion", "motion_preset", "hit_at"]),
         ("Taste for every style", ["strongest_accents", "ends_at", "hit_at", "edit_clip region", "character_id",
                                    "listen file=… beats=true", "listen clip_id=… beats=true", "look times=[the seconds"]),
         ("Look again before export", ["listen mix=true", "inspect_video", "preset=quick_review", "intentional=", "loudness_lufs",

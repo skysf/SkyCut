@@ -36,8 +36,8 @@ private enum MotionCheckGroup: String { case core, official }
             print("FAIL: \(MotionCheckLog.failures) of \(MotionCheckLog.assertions) motion placement \(group.rawValue) checks")
             exit(1)
         }
-        print("PASS: \(MotionCheckLog.assertions) motion placement \(group.rawValue) checks: real helper, timeline and AI calls; approval, "
-              + "one-step undo, immutable cache keys, template reuse, failure atomicity and automatic recovery")
+        print("PASS: \(MotionCheckLog.assertions) motion placement \(group.rawValue) checks: real helper, timeline and AI calls; no page question "
+              + "in either mode, one-step undo, immutable cache keys, template reuse, failure atomicity and automatic recovery")
         exit(0)
     }
 
@@ -49,7 +49,7 @@ private enum MotionCheckGroup: String { case core, official }
         defer { _ = OpenProjects.shared.close(fixture.project) }
         print("motion checks: placement and editing")
         try await runMotionActionChecks(fixture)
-        print("motion checks: approval")
+        print("motion checks: new pages render without a question in both permission modes")
         try await runMotionApprovalChecks(fixture)
         print("motion checks: duration and frame-rate bounds")
         try await runMotionDurationBoundsChecks(fixture)

@@ -36,7 +36,7 @@ private let pilotPreviousCardLengths: [MCPToolName: Int] = [
 private let pilotNature: [MCPToolName: [String]] = [
     .editClip: ["One undo step", "skycut_guide topic=edit_clip"],
     .setText: ["One undo step"],
-    .setMotion: ["One undo step", "needs_confirmation", "wait with get_job", "skycut_guide topic=set_motion"],
+    .setMotion: ["One undo step", "Never asks", "wait with get_job", "skycut_guide topic=set_motion"],
     .addClips: ["One undo step", "needs_confirmation"],
     .look: ["Read-only", "wait with get_job", "needs_confirmation", "skycut_guide topic=look"],
     // 2026-11-10：Codex 把「画质尽量好」当成用户点名、自带 user_requested_overrides 跳过了确认 —— 名片上写死只有用户原话点名的规格才算。
@@ -147,7 +147,7 @@ private func runMotionCatalogChecks() {
     let tool = MCPToolName.setMotion
     let properties = tool.definition.inputSchema["properties"]?.objectValue ?? [:]
     checkEqual(Set(properties.keys), ["template", "page", "parameters", "fields", "clip_id", "at", "hit_at", "hit", "duration",
-                                     "track", "name", "fonts", "confirm_token", "project"], "web-motion call exposes the documented fields")
+                                     "track", "name", "fonts", "project"], "web-motion call exposes the documented fields")
     check(tool.takesProject && !tool.definition.readOnly && !tool.definition.openWorld,
           "web motion edits the named project locally and advertises no network")
     checkEqual(properties["fields"]?["items"]?["properties"]?["type"]?["enum"], ["text", "font", "color", "number"],
@@ -157,15 +157,39 @@ private func runMotionCatalogChecks() {
                "page parameter keys are free and a parameter-only edit is callable")
     check(MCPArgumentCheck.problem(tool: tool, arguments: ["fields": [["key": "font", "label": "Font", "type": "font", "typo": true]]]) != nil,
           "unknown form-field metadata is rejected instead of silently lost")
+    // AI-written pages never ask (user, 2026-12-05): confirm_token left the schema, and an older client still passing it is not refused.
     checkEqual(MCPArgumentCheck.problem(tool: tool, arguments: ["page": "<script>window.motion={frame(t){}}</script>", "confirm_token": "approved"]), nil,
-               "new-page confirmation can be returned through the same tool")
+               "an older client's confirm_token on set_motion is accepted and ignored")
+    check(MCPArgumentCheck.problem(tool: .setText, arguments: ["text": "x", "confirm_token": "approved"]) != nil,
+          "the retired confirm_token is accepted only on set_motion")
     let topic = MCPGuide.answer(topic: "set_motion", section: "results")["text"]?.stringValue ?? ""
     for checkName in ["loads", "frame_entry", "same_twice", "no_blank_frames", "no_page_errors", "no_timeout"] {
         check(topic.contains(checkName), "the motion guide names the \(checkName) result")
     }
+    runMotionChoiceChecks()
+}
+
+/// Which tool for which words (user, 2026-12-05): signature moments get the AI's own page first, ordinary text set_text with
+/// its own animation, presets and templates are the fallback, every page declares its words as fields and is looked at, and
+/// no text the AI reads says the old order (native first, a page as the fallback) or that a page asks.
+private func runMotionChoiceChecks() {
     let overview = MCPGuide.answer(topic: "set_motion", section: "overview")["text"]?.stringValue ?? ""
-    check(overview.contains("try those first") && overview.contains("then a ready-made web template"),
-          "the motion guide prefers native motion before a web template and an AI-written page")
+    for phrase in ["Signature moments", "write your own page with set_motion first", "Ordinary text", "set_text with an animation you design",
+                   "Presets and official templates are the fallback", "as parameters with fields", "look_times",
+                   "Pages never ask for approval, in either permission mode"] {
+        check(overview.contains(phrase), "the motion guide's overview says \"\(phrase)\"")
+    }
+    let card = MCPToolName.setMotion.definition.description
+    check(card.contains("signature moments") && card.contains("set_text with your own animation") && card.contains("fallback")
+          && card.contains("fields"), "the set_motion card gives the same choice")
+    let texts = [card, guideMapText(), MCPToolName.setMotion.definition.inputSchema.encodedString()]
+        + ["set_motion", "set_text"].flatMap { topic in MCPGuideTopics.topic(named: topic)?.sections.map(\.text) ?? [] }
+    for stale in ["Prefer native", "preferable to writing page", "write a page only", "HTML fallback", "as the fallback.",
+                  "native motion_preset first", "then a custom page", "AI-page approval", "New page code may return"] {
+        check(!texts.contains { $0.contains(stale) }, "no motion text the AI reads still says \"\(stale)\"")
+    }
+    check(MCPGuideTopics.topic(named: "set_motion")?.sections.contains { $0.name == "approval" } == false,
+          "the motion guide has no approval section")
 }
 
 /// 分节回的主题：第一次回答列出每一节讲什么（contents）、叫 AI 只读要用的那几节；迁移过的工具每个手写的节都写了讲什么；

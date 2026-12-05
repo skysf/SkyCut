@@ -357,9 +357,11 @@ editing an existing clip retains its source geometry. Generated caches cannot en
 may move its hit into the new range. The default track is V2, with overlap lifted by the existing import landing rule. Hidden/removed
 targets become a new upper track; the helper never lands on V1.
 
-New AI-written pages ask once in request-approval mode using the existing confirmation protocol; full access proceeds. Approval binds the
-complete resolved request and document generation. A stored page's parameter edits/template reuse need no further page approval. The
-network lock is identical in both modes. No script runs or render job starts before approval. `AIMotionTool` owns an `AIJobs.motion` task;
+The user decided on 2026-12-05 that AI pages never ask: the locked helper has no network or file access, and a toggle was declined.
+A new AI-written page renders in either permission mode without a question (from 2026-11-17 until then it asked once in
+request-approval mode). `confirm_token` left `set_motion`'s schema; an older client still passing it is accepted and ignored
+(`MCPArgumentCheck.retired`). The network lock, page locks, memory/time limits, the six checks and the helper-only rule are identical
+in both modes, and nothing in `Sources/SrtFlow/WebMotion/` may ask or read the permission mode. `AIMotionTool` owns an `AIJobs.motion` task;
 after 25 s it returns the job id and finishes through `get_job`. The complete result includes clip id, render time, six checks and
 `look_times`; failures preserve the helper's original text and checks. Cancellation or a changed document/clip cannot commit stale output.
 Both AI and UI use `WebMotionActions`: asynchronous rendering, then one synchronous `AIUndoGrouping.step`/`perform` commit.
@@ -373,9 +375,10 @@ A successful lane-only move still notes/saves the AI round and reports `before_r
 both clip values and source-lane context to match. See [the regression case](../bugfixes/2026-11-17-web-motion-render-overwrites-track-edits.md).
 
 `scripts/check-motion-placement.sh` links real App objects in its own bundle/defaults domain and drives the real helper with small synthetic
-pages. It covers placement, template reuse, parameter edits, undo/redo, approval modes, error atomicity, system/font warnings, missing
+pages. It covers placement, template reuse, parameter edits, undo/redo, new pages rendering without a question in both permission
+modes (and an older client's ignored token), error atomicity, system/font warnings, missing
 cache recovery, over-long durations / frame rates (AI calls and a reopened project) refused before any job or render, and
-same-fingerprint renders that keep the cached movie (reuse, a failed install, another system identity, a Save As mid-install). `checks/MCP/motion-wiring.sh` pins router, approval, jobs, generation guards, undo, discovery and recovery; it is sourced by
+same-fingerprint renders that keep the cached movie (reuse, a failed install, another system identity, a Save As mid-install). `checks/MCP/motion-wiring.sh` pins router, that no web-motion file asks, jobs, generation guards, undo, discovery and recovery; it is sourced by
 `check-mcp`, including scans-only. Renderer lockdown checks remain `scripts/check-web-motion.sh`.
 The timeline drop wiring guard counts `WebMotionActions` as a separate, exactly-once consumer of `mediaImportLandings`, like the
 AI importer; the file drop's preview and commit must still be its only two calls. No second landing calculation is permitted.

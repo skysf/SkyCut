@@ -122,8 +122,8 @@ import SrtFlowWebMotionKit
                   "\(template.id) defaults use installed fonts")
     try WebMotionValidation.validate(record)
     let request = try AIMotionRequest(AIToolArguments(["template": .string(template.id), "hit_at": 5]), state: state, playhead: 0)
-    motionRequire(!request.needsPageApproval && request.record.page == record.page && request.record.templateID == template.id,
-                  "\(template.id) is trusted bundled code resolved by the existing AI request")
+    motionRequire(request.record.page == record.page && request.record.templateID == template.id,
+                  "\(template.id) is bundled code resolved by the existing AI request")
     var portrait = state
     portrait.canvasRatio = .tall9x16
     portrait.frameRate = .fps30

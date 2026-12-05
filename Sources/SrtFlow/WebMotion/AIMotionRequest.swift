@@ -1,7 +1,7 @@
 import Foundation
 import SrtFlowMCPKit
 
-// Reads one set_motion call into a validated source and placement. Approval, rendering and timeline mutation happen later.
+// Reads one set_motion call into a validated source and placement. Rendering and timeline mutation happen later.
 @MainActor
 struct AIMotionRequest {
     var record: WebMotionClipRecord
@@ -9,7 +9,6 @@ struct AIMotionRequest {
     var at: Double?
     var hitAt: Double?
     var target: TrackDropTarget?
-    var needsPageApproval: Bool
     var expectedClip: EditClip?
     var expectedSourceLane: WebMotionSourceLane?
     var expectedTargetLaneID: UUID?
@@ -56,7 +55,6 @@ struct AIMotionRequest {
         if case .overlay(let index)? = target, state.overlayTracks.indices.contains(index) {
             targetLaneID = state.overlayTracks[index].id
         } else { targetLaneID = nil }
-        // A successfully stored page has already passed its one approval. Parameter changes and template reuse need no new one.
         self.record = record
         self.replacing = replacing
         self.expectedClip = current
@@ -65,7 +63,6 @@ struct AIMotionRequest {
         self.hitAt = hitAt
         self.target = target
         self.expectedTargetLaneID = targetLaneID
-        self.needsPageApproval = page.map { html in !state.allClips.contains(where: { $0.webMotion?.page == html }) } ?? false
     }
 
     /// Existing destinations follow their identity across a queued job. A missing or hidden lane takes the existing upper

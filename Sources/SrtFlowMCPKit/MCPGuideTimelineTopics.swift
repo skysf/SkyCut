@@ -66,6 +66,9 @@ enum MCPGuideTimelineTopics {
             small line. Sizes follow the frame's short side, so the same call works on 9:16. With text_id of any text in a group: \
             motion_preset swaps it for another preset and keeps the words; hit_at alone moves the whole group. Moving or retyping \
             the title brings the rest along. The result's motion_preset lists the ids of every piece; get_timeline marks them.
+            A preset is the fallback: use one when it fits exactly, when speed matters or when the user names it. Otherwise \
+            design the text's own animation (animation_in, animation_out), and give a signature moment such as an opening or a \
+            title card its own page with set_motion.
             """),
             MCPGuideSection(name: "pitfalls", about: "newlines, timeline rows and stacking, clamped font_size, batches with set_texts", text: """
             Pitfalls. A newline (or the two characters \\n) starts a new line. Each new text gets its own row on the timeline, and the row \
