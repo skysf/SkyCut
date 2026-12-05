@@ -67,10 +67,12 @@ same text made Doubao search the web and answer with steps for other apps: a 对
   verified; on the fixed build, clients named "doubao", "Doubao Work", "豆包" and "rmcp" left the tile at `manual_setup`.
   Doubao 2.38.20's real connector ran the helper as `McpService` → `McpHelperWorker` → `skycut-mcp`, and its agent read the
   staged app's projects through it, including a random project name that was in no prompt.
-- **Pending**: a live read through Doubao Work.app's own connector on the fixed build. That account's free quota is used up
-  until 2026-12-11 23:21, so Doubao Work 2.39.17 was checked only up to its connector starting the helper from its own
-  `McpHelperWorker`; the live reads go through Doubao Desktop's 「豆包工作」 mode. It stays open in the manual list of
-  [AI control (MCP)](../architecture/ai-control-mcp.md) section 8.
+- **Live through Doubao Work.app** (2026-12-05 10:45, on the fixed build `fee50d93`, a staged test app with a random
+  project name that was in no prompt): Doubao Work 2.39.17's own connector ran the helper as launchd → `McpService` →
+  `McpHelperWorker` (in DoubaoWork Browser.app's `McpService.xpc`) → `skycut-mcp`. Its agent read both open projects in 9 s,
+  and the tile showed "Verified this session" (`get_settings`: `doubaoWork` = `verified_this_session`). Doubao Desktop passed
+  the same read on the fixed build that day. Both runs used accessibility actions only, never the clipboard. The item is done
+  in the manual list of [AI control (MCP)](../architecture/ai-control-mcp.md) section 8.
 
 ## Lessons
 
