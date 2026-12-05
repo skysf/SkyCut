@@ -17,13 +17,14 @@ Against the new catalog, SkyCut 0.18.79 and earlier:
 - describe zoom as "in steps": an AI that leaves zoom out on a headshot expects the framing to stay, but 0 now asks for a
   medium shot and re-frames the headshot wider, to half body;
 - tell the AI in the guide that "a rotation of 135 or -135 degrees runs as two steps on Sky Studio";
-- write "zoom 0" in the approval question and the status line, which reads as "no zoom" while it asks for a medium shot.
+- write "zoom 0" in the approval summary (the approval question's line), which reads as "no zoom" while it asks for a medium
+  shot.
 
 ## Root cause
 
 The stops and what they mean are the provider's, but SkyCut writes them down: in the parser `SkyStudioCameraAngle` (the
 local check before any quote), in `generate_media`'s schema (what the AI is offered, which has to be static), in the guide's
-`kinds` section (what they mean) and, for zoom, in the summary line. `SkyStudioImageOperation.problem` also checks the
+`kinds` section (what they mean) and, for zoom, in the approval summary. `SkyStudioImageOperation.problem` also checks the
 chosen model's published stops, but it can only narrow the parser's list, never widen it. So a provider change on Sky
 Studio's side needs a SkyCut release.
 
@@ -45,9 +46,11 @@ became an absolute distance), which no value check sees: only the words carry it
   degrees; zoom is shot distance: -1 wide, 0 medium, 1 close-up." (the card is unchanged).
 - The guide (`Sources/SrtFlowMCPKit/MCPGuideMediaTopics.swift`, generate_media's `kinds`): rotate turns the camera around the
   subject (positive to the viewer's right, ±180 behind), the four tilts, zoom as the absolute distance with the headshot hint
-  (0, also when zoom is left out, re-frames a headshot wider; a headshot that should stay one needs 1), one call a move and
-  "the quote shows the price"; the section's contents line names camera_angle values; the example spells out all three axes.
-- The summary line (`SkyStudioGeneration.summary`): "Qwen Angles · rotate 45, tilt 30, zoom 0 (medium shot) · 16:9 · 1K".
+  (0, also when zoom is left out, re-frames a headshot wider; a headshot that should stay one needs 1), "Sky Studio makes one
+  provider call per move, including ±135°; the quote shows the price"; the section's contents line names camera_angle values;
+  the example spells out all three axes.
+- The approval summary (`SkyStudioGeneration.summary`; only the approval question shows it):
+  "Qwen Angles · rotate 45, tilt 30, zoom 0 (medium shot) · 16:9 · 1K".
 - generate_media's `fields` in the guide now come in two sections, `fields` (4,464 UTF-16 units) and `fields_2` (70, only
   `web_url`): main sat at 4,495 of the 4,500 one section holds, and the note adds 39 and the stops 1. The split is automatic
   by design ([MCP guide](../architecture/mcp-guide.md) item 15). A note short enough to avoid it (42 characters at most, with
@@ -75,6 +78,15 @@ became an absolute distance), which no value check sees: only the words carry it
   9,150 failed (parser and catalog differ for tilt and zoom: 2; the word tables: 2; the three old stops accepted: 3; the summary
   without the distance: 3; 81 of the 107 nonzero moves refused by the new record). check-mcp: 14 of 12,289 failed (both enums,
   the note, the ten guide phrases, "two steps"). With the fix restored byte for byte, both suites are green again.
+- Review round 1 (Codex): the reconciliation compares whole JSON arrays, so an extra string or decimal in the schema or the
+  catalog no longer passes; each of the 107 published moves must go out unchanged in the `/quote` body; a copy of the record
+  without tilt 60 must refuse 60 before any quote and still take 30 (until then every check used a catalog identical to the
+  parser's list, so removing the catalog gate left them green). `ProviderChecks` finds "Sky Studio makes one provider call
+  per move, including ±135°" in the kinds section, and neither "two steps" nor "two calls" anywhere in the guide. With these:
+  all 9,259 Sky Studio checks and all 12,294 MCP checks pass. Reverse, one run with four breaks (the catalog gate removed,
+  tilt 60 sent as 30, a string "90" added to the fixture's tilt list, the guide saying "135 degrees costs two calls"): 29 of
+  9,259 Sky Studio checks failed (the narrowed record 1, the sent move 27, the tilt list 1) and 2 of 12,294 MCP checks (the
+  kinds sentence, "two calls"); each break failed only its own checks. Restored byte for byte.
 - Not verified here: a real camera move on the new endpoint (paid; Sky Studio's PR carries the provider tests, and the release's
   manual regression is in [Sky Studio jobs](../architecture/sky-studio-jobs.md) section 12) and a real MCP client.
 
@@ -84,6 +96,8 @@ became an absolute distance), which no value check sees: only the words carry it
   stops), not only schema against parser: when the snapshot is refreshed from a new export, every place SkyCut has to follow
   turns red.
 - A meaning can change while the values stay (zoom −1 / 0 / 1 went from steps to distances). Only the words carry that, so the
-  schema's note, the guide, the refusal and the summary line say it, and a check pins the words.
+  schema's note, the guide, the refusal and the approval summary say it, and a check pins the words.
+- A gate is tested only by a case it must refuse, and a request only by what goes out: with the catalog identical to the
+  parser's list, removing the catalog check left every test green, and validating a move never showed what was sent.
 - SkyCut validates against `/models`, so an app with new stops ships only after the server change is live; merging is not a
   release ([Sky Studio jobs](../architecture/sky-studio-jobs.md) section 12).

@@ -74,10 +74,12 @@ private func checkImageControls(_ catalog: SkyStudioCatalog) {
     let properties = MCPToolName.generateMedia.definition.inputSchema["properties"]
     checkEqual(properties?["operation"]?["enum"]?.arrayValue?.compactMap(\.stringValue), SkyStudioImageOperation.names, "operation schema matches parser")
     for (axis, stops) in [("rotate", SkyStudioCameraAngle.rotations), ("tilt", SkyStudioCameraAngle.tilts), ("zoom", SkyStudioCameraAngle.zooms)] {
-        checkEqual(properties?["camera_angle"]?["properties"]?[axis]?["enum"]?.arrayValue?.compactMap(\.intValue), stops, "axis schema matches parser: \(axis)")
+        // Whole JSON arrays, not the integers read out of them: an extra string or decimal must not pass unseen.
+        let published = JSONValue.array(stops.map { .number(Double($0)) })
+        checkEqual(properties?["camera_angle"]?["properties"]?[axis]?["enum"], published, "axis schema matches parser: \(axis)")
         // The stops are Sky Studio's, not SkyCut's: the parser offers exactly what the catalog publishes, so a refreshed catalog
         // fixture shows where SkyCut has to follow (2026-12-05, docs/bugfixes/2026-12-05-camera-angle-stops-new-qwen-endpoint.md).
-        checkEqual(camera.params["camera_angle"]?[axis]?.arrayValue?.compactMap(\.intValue), stops, "parser offers exactly the catalog's stops: \(axis)")
+        checkEqual(camera.params["camera_angle"]?[axis], published, "parser offers exactly the catalog's stops: \(axis)")
     }
     checkEqual(Set(SkyStudioCameraAngle.tiltWords.keys), Set(SkyStudioCameraAngle.tilts), "every tilt stop has its words")
     checkEqual(Set(SkyStudioCameraAngle.distanceWords.keys), Set(SkyStudioCameraAngle.zooms), "every zoom stop names its shot distance")
@@ -92,7 +94,7 @@ private func checkImageControls(_ catalog: SkyStudioCatalog) {
             check(error.message.contains(meaning), "the refusal of \(axis) \(old) says what the stops mean: \(error.message)")
         } catch { check(false, "the old endpoint's \(axis) \(old) is refused as a tool error: \(error)") }
     }
-    // The summary (the question and the status line) names the distance: a bare "zoom 0" would read as "no zoom".
+    // The approval summary (the line SkyStudioJobGate's question shows) names the distance: a bare "zoom 0" would read as "no zoom".
     for (zoom, said) in [(1, "zoom 1 (close-up)"), (0, "zoom 0 (medium shot)"), (-1, "zoom -1 (wide shot)")] {
         let ask = try? imageOperationAsk("camera_angle", ["camera_angle": ["rotate": 45, "tilt": 30, "zoom": .number(Double(zoom))],
                                                           "aspect_ratio": "16:9", "resolution": "1K"])
@@ -102,10 +104,25 @@ private func checkImageControls(_ catalog: SkyStudioCatalog) {
     for rotate in SkyStudioCameraAngle.rotations {
         for tilt in SkyStudioCameraAngle.tilts {
             for zoom in SkyStudioCameraAngle.zooms where rotate != 0 || tilt != 0 || zoom != 0 {
-                let ask = try? imageOperationAsk("camera_angle", ["camera_angle": ["rotate": .number(Double(rotate)), "tilt": .number(Double(tilt)), "zoom": .number(Double(zoom))]])
+                let move: JSONValue = ["rotate": .number(Double(rotate)), "tilt": .number(Double(tilt)), "zoom": .number(Double(zoom))]
+                let ask = try? imageOperationAsk("camera_angle", ["camera_angle": move])
                 check(ask.map { SkyStudioGenerationControls.problem(model: camera, ask: $0, prompt: "", references: plan) == nil } == true, "published camera move validates: \(rotate)/\(tilt)/\(zoom)")
+                // ...and goes out as asked: the /quote body (the /jobs body adds inputs to it) carries exactly this move.
+                let sent = ask.flatMap { SkyStudioGeneration.make(.image, prompt: "", ask: $0, canvas: 1, model: camera, references: plan).job(model: camera.id).quoteBody["params"]?["camera_angle"] }
+                checkEqual(sent, move, "the move is sent as asked: \(rotate)/\(tilt)/\(zoom)")
             }
         }
+    }
+    // The parser's list is not the only gate: SkyStudioImageOperation.problem also checks the chosen model's published stops. A
+    // record without tilt 60 (an older or narrower catalog) refuses 60 before any quote and still takes 30.
+    var narrow = camera, narrowAngle = camera.params["camera_angle"]?.objectValue ?? [:]
+    narrowAngle["tilt"] = [-30, 0, 30]
+    narrow.params["camera_angle"] = .object(narrowAngle)
+    for (tilt, listed) in [(60, false), (30, true)] {
+        let ask = try? imageOperationAsk("camera_angle", ["camera_angle": ["rotate": 45, "tilt": .number(Double(tilt))]])
+        let problem = ask.flatMap { SkyStudioGenerationControls.problem(model: narrow, ask: $0, prompt: "", references: plan) }
+        if listed { check(ask != nil && problem == nil, "a stop the record still lists is taken: tilt \(tilt)") }
+        else { checkEqual(problem, "camera_angle.tilt is not offered by this model.", "a stop the record leaves out is refused: tilt \(tilt)") }
     }
     for extra: [String: JSONValue] in [["camera_angle": [:]], ["camera_angle": ["rotate": 22]], ["camera_angle": ["rotate": 45.5]],
         ["camera_angle": ["tilt": 90]], ["camera_angle": ["zoom": 3]], ["camera_angle": []], ["camera_angle": ["rotate": 45, "pan": 0]]] {
@@ -222,10 +239,13 @@ private func checkImageErrors(_ catalog: SkyStudioCatalog) async {
                 checkEqual(error.message, "Server explanation", "server error message is preserved")
             } else { check(false, "expected server error: \(code)") }
         }
-        SkyStudioStub.reset { _ in .http(200, #"{"job_id":"original","status":"failed","generation_status":"failed","delivery_status":"review_required","error":{"code":"provider_error","message":"Second camera step failed","refunded":true},"billing":{"status":"refunded","credits_charged":30,"credits_refunded":30}}"#) }
+        // Recovering a job started before 2026-12-05, when a ±135° camera move ran as two provider steps and the second could fail
+        // after the first was billed (an upscale can end the same way): the partial charge survives. Camera moves made since then
+        // are one provider call each.
+        SkyStudioStub.reset { _ in .http(200, #"{"job_id":"original","status":"failed","generation_status":"failed","delivery_status":"review_required","error":{"code":"provider_error","message":"Second step of an older two-step job failed","refunded":true},"billing":{"status":"refunded","credits_charged":30,"credits_refunded":30}}"#) }
         var runner = SkyStudioJobRun(api: api, key: jobKey); runner.sleep = SleepLog().sleep
         let failure = await jobFailure { _ = try await runner.resume("original") }
-        checkEqual(failure?.failure?.billing?.netCharged, 30, "partial provider costs survive failed operation: \(operation)")
+        checkEqual(failure?.failure?.billing?.netCharged, 30, "partial provider costs survive a failed older job: \(operation)")
         check(failure?.canRefund(beforeAccepted: false) == false, "legacy refund flag cannot erase partial provider costs")
         checkEqual(SkyStudioStub.log.map(\.method), ["GET"], "recovery only reads original operation")
     }

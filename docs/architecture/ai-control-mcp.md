@@ -1005,7 +1005,7 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
     **2026-11-07 图片操作**：`kind=image operation=camera_angle` 换机位 / 换角度，`camera_angle:{rotate,tilt,zoom}` 为离散移动，
     缺的轴为 0、全零拒绝；`operation=upscale upscale_factor=x2|x3|x4` 放大单张图片，默认 x2。
     两者都必须正好一张 `image` 或一项 `reference_images`，省略 prompt；图片 upscale 还省略画幅 / 分辨率，不能调视频专用 `upscale_clip`。
-    两者均不收 film，模型、档位和画幅读目录，角度多步价格只问 `/quote`，确认码绑定完整角度 / 倍率、输入、模型和报价。
+    两者均不收 film，模型、档位和画幅读目录，价格只问 `/quote`，确认码绑定完整角度 / 倍率、输入、模型和报价。
     新普通图片模型均可用公开 id 点名；默认仍 Seedream Flash / Nano 2，Nano 2 的画幅不写死。JPEG / PNG 按实际下载字节定扩展名，
     `get_job.file_content_type` 报本机格式；原单、扣退费规则照旧。完整合同和上线后人工清单见 [Sky Studio 的任务](sky-studio-jobs.md)第十二节。
     给 AI 的英文工具说明前 512 字写清两种用途、单图输入、禁用字段及 get_job / add_clips；角度与倍率字段都进入 schema，

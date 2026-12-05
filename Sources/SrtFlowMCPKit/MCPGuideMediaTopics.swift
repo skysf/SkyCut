@@ -30,7 +30,7 @@ enum MCPGuideMediaTopics {
             the daily credit limit are in the spending section.
             """),
             // camera_angle: docs/architecture/sky-studio-jobs.md section 12 (the stops and what they mean since 2026-12-05, when Sky
-            // Studio moved qwen-angles to fal's 2511 multiple-angles endpoint: one call a move, zoom an absolute shot distance).
+            // Studio moved qwen-angles to fal's 2511 multiple-angles endpoint: one provider call a move, zoom an absolute distance).
             MCPGuideSection(name: "kinds", about: "what each kind and image operation makes, camera_angle values, the default video model, tools for other jobs", text: """
             What it makes. kind is image, image_to_video, text_to_video, music, sound_effect or lipsync. With kind=image, operation picks \
             the job: generate (default), remove_background (a cutout with transparency), camera_angle (a new viewpoint of one image with \
@@ -41,8 +41,8 @@ enum MCPGuideMediaTopics {
             camera's vertical angle, in degrees: -30 low angle (the strongest low angle it makes), 0 eye level, 30 elevated, 60 high \
             angle. zoom is the shot distance itself, not a step from the source's framing: -1 wide shot, 0 medium shot, 1 close-up. So \
             zoom 0, also when zoom is left out, re-frames a headshot wider (half body); a headshot that should stay a headshot needs \
-            zoom 1. Every move, 135 degrees included, is one Sky Studio call; the quote shows the price. Video clips already on the \
-            timeline are upscaled with upscale_clip instead. The default video model is MiniMax H3. get_status \
+            zoom 1. Sky Studio makes one provider call per move, including ±135°; the quote shows the price. Video clips already on \
+            the timeline are upscaled with upscale_clip instead. The default video model is MiniMax H3. get_status \
             models=true lists the current models with prices, defaults and reference limits for free; model picks one by its public id, \
             otherwise SkyCut picks a compatible low-cost default. Narration is add_voiceover and subtitles are generate_subtitles, not \
             this tool.

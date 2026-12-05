@@ -918,8 +918,8 @@ description, `max_calls` 1, below), from that PR's decisions rather than an expo
   stored settings); SkyCut 0.18.79 and earlier check the published stops first, so against the new catalog they refuse ±45 and
   zoom 2 themselves and are left with tilt 0 until they update. SkyCut now offers and sends only the new stops and refuses an
   old one with what the stops mean, since a client may keep the old tool list until it reconnects
-  ([MCP discovery](mcp-discovery.md)). The schema's note, the guide's `kinds` section, the refusal and the summary line
-  ("rotate 45, tilt 30, zoom 0 (medium shot)") say the same. The stops are Sky Studio's, so the parser must offer exactly the
+  ([MCP discovery](mcp-discovery.md)). The schema's note, the guide's `kinds` section, the refusal and the approval summary
+  ("rotate 45, tilt 30, zoom 0 (medium shot)" in the approval question) say the same. The stops are Sky Studio's, so the parser must offer exactly the
   catalog's (`ImageOperationChecks`), and an app with them is released only after Sky Studio's change is live: SkyCut also
   checks the chosen model's published stops, so against the old catalog it would refuse tilt 30 and 60, and the old endpoint
   reads zoom as steps ([case](../bugfixes/2026-12-05-camera-angle-stops-new-qwen-endpoint.md)).
@@ -941,9 +941,11 @@ description, `max_calls` 1, below), from that PR's decisions rather than an expo
 验证：`scripts/check-sky-studio.sh` 的 ImageOperation / ImageApproval / ImageResult 组覆盖实际目录、全部离散角度、
 两种请求的精确 HTTP body、校验、报价 / 文件身份、硬预算、错误码、部分扣费与只 GET 原单，以及真 JPEG / PNG 下载落盘。
 `scripts/check-mcp.sh` 核对 schema、嵌套参数名与前 512 字用法；扫描守卫确认生产下载之后真的调用格式收口。
-Since 2026-12-05 ImageOperation also requires the parser's stops to equal the catalog record's for each axis, every tilt and
-zoom stop to have its words, the old stops (tilt ±45, zoom 2) to be refused with what the stops mean and the summary to name
-the distance; `ProviderChecks` (check-mcp) pins the schema's tilt and zoom stops, its note and the guide's words for each stop.
+Since 2026-12-05 ImageOperation also requires the schema's and the catalog record's stops to equal the parser's as whole JSON
+arrays, every tilt and zoom stop to have its words, the old stops (tilt ±45, zoom 2) to be refused with what the stops mean,
+the approval summary to name the distance, every published move's `/quote` body to carry exactly that move, and a record
+without tilt 60 to refuse 60 and still take 30; `ProviderChecks` (check-mcp) pins the schema's tilt and zoom stops, its note
+and, in the guide's `kinds` section, the words for each stop and "one provider call per move, including ±135°".
 
 上线后另行授权的人工回归：各一张真实换机位 / 放大结果核对画面、±135° 的账单和实际尺寸，
 Lite JPEG 能正常预览 / 入轨；服务器保存失败时只核查原单及 billing。免费假服务通过不等于真实提供方输出质量或生产联调通过。

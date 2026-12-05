@@ -169,7 +169,8 @@ struct SkyStudioGeneration: Equatable, Sendable {
         return request
     }
 
-    /// 「MiniMax H3 · 5 s · 768p」：确认的问句（SkyStudioJobGate）和状态行上给人看的几个记号，不带语言。
+    /// 「MiniMax H3 · 5 s · 768p」：确认的问句（SkyStudioJobGate）上给人看的几个记号，不带语言。The status line never shows it: it
+    /// has the model title and the file name (SkyStudioGenerationRun).
     /// 令牌绑的是完整请求（SkyStudioApproval.identity），不是它：同价同摘要的两单曾拿到同一张码（2026-10-29）。
     func summary(modelTitle: String) -> String {
         var parts = [modelTitle]

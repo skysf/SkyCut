@@ -14,7 +14,7 @@ struct SkyStudioCameraAngle: Equatable, Sendable {
     static let tilts = [-30, 0, 30, 60]
     static let zooms = [-1, 0, 1]
     /// Each tilt and zoom stop in words: the refusal says them (an AI whose client still holds an older tool list reads the
-    /// meaning there) and the summary line names the distance.
+    /// meaning there) and the approval summary names the distance.
     static let tiltWords = [-30: "low angle", 0: "eye level", 30: "elevated", 60: "high angle"]
     static let distanceWords = [-1: "wide shot", 0: "medium shot", 1: "close-up"]
     var rotate: Int
