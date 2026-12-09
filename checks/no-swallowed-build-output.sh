@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # 扫描守卫：脚本里不许再写 `swift build/run … >/dev/null`。
+# The same for scripts/swiftpm.sh's `swiftpm build|run|test …`, the form every script uses since 2026-12-10.
 #
 # SwiftPM 的编译诊断走 **stdout**，>/dev/null 会把失败吞成无字天书 ——
 # CI 首跑 6 项自检齐红、日志里一行编译错误都没有，就是它（见
@@ -15,8 +16,8 @@ violations=""
 while IFS= read -r file; do
   # 排除本守卫自己（说明文字里要举反例）。
   [ "${file}" = "./checks/no-swallowed-build-output.sh" ] && continue
-  if grep -nE 'swift (build|run)[^|]*>[[:space:]]*/dev/null' "${file}" >/dev/null 2>&1; then
-    hits="$(grep -nE 'swift (build|run)[^|]*>[[:space:]]*/dev/null' "${file}")"
+  if grep -nE 'swift(pm)? (build|run|test)[^|]*>[[:space:]]*/dev/null' "${file}" >/dev/null 2>&1; then
+    hits="$(grep -nE 'swift(pm)? (build|run|test)[^|]*>[[:space:]]*/dev/null' "${file}")"
     violations="${violations}${file}:
 ${hits}
 "
@@ -28,5 +29,5 @@ if [ -n "${violations}" ]; then
   printf '%s' "${violations}" >&2
   exit 1
 fi
-echo "✓ 没有被吞掉的 swift build/run 输出"
+echo "✓ 没有被吞掉的 swift build/run（swiftpm build/run/test）输出"
 echo "All checks passed"

@@ -3,9 +3,10 @@
 # 独立 bundle / 临时工程，不启动用户 App、不改用户工程；SRTFLOW_REGION_ARTIFACTS 可保留验收图 (a new folder: the check claims it).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 . scripts/test-app-cleanup.sh
-BUILD_OUT="$(swift build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
-BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
+BUILD_OUT="$(swiftpm build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+BUILD_DIR="$(swiftpm build --arch arm64 --show-bin-path)"
 BUNDLE_ID="$(test_app_run_id com.srtflow.SrtFlow.regionframingcheck)"
 ROOT="$(mktemp -d)"
 APP="${ROOT}/RegionFramingCheck.app"

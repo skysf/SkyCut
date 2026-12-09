@@ -2,6 +2,7 @@
 # Mount the production editor controls and operate their own windows in-process.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 . scripts/test-app-cleanup.sh
 FFMPEG="${SRTFLOW_FFMPEG:-${PWD}/vendor/ffmpeg}"
 if [ ! -x "${FFMPEG}" ]; then
@@ -9,9 +10,9 @@ if [ ! -x "${FFMPEG}" ]; then
   exit 1
 fi
 
-built="$(swift build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${built}"; exit 1; }
-swift build --arch arm64 --product skycut-web-motion
-BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
+built="$(swiftpm build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${built}"; exit 1; }
+swiftpm build --arch arm64 --product skycut-web-motion
+BUILD_DIR="$(swiftpm build --arch arm64 --show-bin-path)"
 root="$(mktemp -d /tmp/skycut-e2e-gui.XXXXXX)"
 app="${root}/SkyCutGUICheck.app"
 # The app runs with a fixture home inside the root (scripts/gui-smoke/e2e/launch.py): its data goes with the root, and nothing

@@ -6,9 +6,10 @@
 # The router's own wiring (look goes through AILookCall, the lines replace the old queue tails) is scanned in checks/MCP/router-wiring.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 . scripts/test-app-cleanup.sh
-BUILD_OUT="$(swift build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
-BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
+BUILD_OUT="$(swiftpm build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+BUILD_DIR="$(swiftpm build --arch arm64 --show-bin-path)"
 ROOT="$(mktemp -d)"
 # A bundle id of its own per run (its own UserDefaults), like check-voice-recovery: several sessions on this Mac may run it at once.
 BUNDLE_ID="$(test_app_run_id com.srtflow.SrtFlow.lookjobscheck)"

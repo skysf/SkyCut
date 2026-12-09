@@ -10,6 +10,7 @@
 #   dist/SkyCut-<VERSION>-arm64.dmg
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 
 # 产品名 SkyCut（.app、可执行文件、DMG 都叫它）；SwiftPM 的产品和资源包沿用代码名 SrtFlow
 # （docs/architecture/product-name.md）。
@@ -46,8 +47,8 @@ fi
 scripts/signing/notarize.sh --check
 
 echo "==> swift build -c release (arm64, -O)"
-swift build -c release --arch arm64
-BUILD_DIR="$(swift build -c release --arch arm64 --show-bin-path)"
+swiftpm build -c release --arch arm64
+BUILD_DIR="$(swiftpm build -c release --arch arm64 --show-bin-path)"
 
 # Debug-only test hooks never ship: a release binary that still names one is refused here (SRTFLOW_TEST_UPLOAD_DROPS lives in
 # Sources/SrtFlow/CloudMedia/CloudUploadFault.swift inside #if DEBUG; docs/architecture/sky-studio-jobs.md).

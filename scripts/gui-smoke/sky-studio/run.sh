@@ -10,6 +10,7 @@
 # SKYSTUDIO_SMOKE_CONTROL（JSON）是假服务起手的控制项（/me 的两个池、读稿每批的字数上限这些 App 启动就读的），见 server.py。
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
+. scripts/swiftpm.sh
 . scripts/test-app-cleanup.sh
 REPO="$PWD"
 D="${SKYSTUDIO_SMOKE_DIR:-/private/tmp/srtflow-skystudio-smoke}"
@@ -67,7 +68,7 @@ trap stop EXIT
 test_app_exit_signals
 stop_session
 mkdir -p "$D/assets" "$D/work" "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"
-BUILD="$(swift build --arch arm64 --show-bin-path)"
+BUILD="$(swiftpm build --arch arm64 --show-bin-path)"
 cp "$BUILD/SrtFlow" "$APP/Contents/MacOS/SrtFlowSkyStudioSmoke"
 RES="$BUILD/SrtFlow_SrtFlow.bundle"
 if [ -d "$RES/Contents/Resources" ]; then ditto "$RES/Contents/Resources" "$APP/Contents/Resources"; else ditto "$RES" "$APP/Contents/Resources"; fi

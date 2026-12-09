@@ -15,6 +15,7 @@
 set -euo pipefail
 . "$(dirname "$0")/native-arch.sh"
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 # Staged check apps hand their UserDefaults domains to the end of the run, which deletes them after one wait for cfprefsd
 # (scripts/test-defaults-cleanup.sh).
 . scripts/test-defaults-cleanup.sh
@@ -41,7 +42,7 @@ run_one() {
 run_one "扫描守卫（scripts/check-guards.sh）" /bin/bash scripts/check-guards.sh
 for name in "$@"; do
   if [ "${name}" = "core" ]; then
-    run_one "SrtFlowCoreChecks" swift run --arch arm64 SrtFlowCoreChecks
+    run_one "SrtFlowCoreChecks" swiftpm run --arch arm64 SrtFlowCoreChecks
   elif [ -f "${name}" ]; then
     if [ "${name%.py}" != "${name}" ]; then
       run_one "${name}" python3 "${name}"

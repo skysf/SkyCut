@@ -2,6 +2,7 @@
 # Drive a built SkyCut and its real MCP helper with synthetic media in CI's graphical session.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 . scripts/test-app-cleanup.sh
 
 FFMPEG="${SRTFLOW_FFMPEG:-${PWD}/vendor/ffmpeg}"
@@ -11,11 +12,11 @@ if [ ! -x "${FFMPEG}" ]; then
 fi
 
 # These products are already built in CI. Build here too for check-local runs.
-built="$(swift build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${built}"; exit 1; }
-swift build --arch arm64 --product skycut-mcp
-swift build --arch arm64 --product skycut-web-motion
+built="$(swiftpm build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${built}"; exit 1; }
+swiftpm build --arch arm64 --product skycut-mcp
+swiftpm build --arch arm64 --product skycut-web-motion
 python3 -I -B checks/E2E/Harness.py
-BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
+BUILD_DIR="$(swiftpm build --arch arm64 --show-bin-path)"
 root="$(mktemp -d /tmp/skycut-e2e.XXXXXX)"
 
 app="${root}/SkyCutE2E.app"

@@ -2,6 +2,7 @@
 # 完整 App 的成片检查：合成缺陷、真实混音/取帧/试听/任务，不启动或触碰用户 App。
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 . scripts/test-app-cleanup.sh
 # Capture provenance must be connected to both native import paths, not only synthetic model values.
 python3 - <<'PROVENANCE'
@@ -9,8 +10,8 @@ from pathlib import Path
 source = Path("Sources/SrtFlow/VideoEditProject+ScreenRecording.swift").read_text()
 assert source.count("clip.isScreenRecording = true") == 2, "native import and recovery must preserve screen-capture provenance"
 PROVENANCE
-BUILD_OUT="$(swift build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
-BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
+BUILD_OUT="$(swiftpm build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+BUILD_DIR="$(swiftpm build --arch arm64 --show-bin-path)"
 BUNDLE_ID="$(test_app_run_id com.srtflow.SrtFlow.inspectioncheck)"
 ROOT="$(mktemp -d)"
 APP="${ROOT}/InspectionCheck.app"

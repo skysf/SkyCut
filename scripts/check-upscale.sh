@@ -17,13 +17,14 @@
 #   scripts/check-upscale.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 
 ARCH_FLAG="--arch arm64"
 TRIPLE="arm64-apple-macosx15.0"
 
 echo "==> swift build ${ARCH_FLAG} --target SrtFlowCore --target SrtFlowMCPKit"
-BUILD_OUT="$(swift build ${ARCH_FLAG} --target SrtFlowCore --target SrtFlowMCPKit 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
-BUILD_DIR="$(swift build ${ARCH_FLAG} --show-bin-path)"
+BUILD_OUT="$(swiftpm build ${ARCH_FLAG} --target SrtFlowCore --target SrtFlowMCPKit 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+BUILD_DIR="$(swiftpm build ${ARCH_FLAG} --show-bin-path)"
 
 OUT="$(mktemp -d)/upscalecheck"
 trap 'rm -rf "$(dirname "$OUT")"' EXIT
