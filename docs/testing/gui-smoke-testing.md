@@ -5,9 +5,10 @@
 
 ## 一、构建与组装
 
-1. **必须 `swift build --arch arm64`**。终端可能跑在 Rosetta 下，裸 `swift build`
+1. **必须 `swift build --build-system native --arch arm64`**。终端可能跑在 Rosetta 下，裸 `swift build`
    会编成 x86_64，`.build/arm64-apple-macosx/debug/` 里还是旧二进制——详见
-   `docs/build/build-and-packaging.md`。
+   `docs/build/build-and-packaging.md`。Since 2026-12-10 the build system too: on Xcode 27 a build without
+   `--build-system native` goes to `.build/out/` and leaves that folder stale the same way ("SwiftPM's build system").
 2. 用 `strings <二进制> | grep <本次新增的字符串>` 验明产物真含新代码再往下走。
 3. **改名启动，避开同名进程**：用户常年开着 /Applications/SkyCut.app（2026-10-18 改名之前叫 SrtFlow.app），同名进程
    会让 System Events 匹配错乱（连 `whose unix id is` 都不可靠）。把调试二进制
@@ -455,7 +456,7 @@ scripts/gui-smoke/mcp-client/client.py <scratchpad>/calls.json <scratchpad>/out 
 
 日志必须保留真实退出码：`scripts/gui-smoke/run-logged.sh <日志> <命令> [参数…]`（a new log file: an existing one is refused）。不要用被测命令后面的 echo 当结果。共享客户端在 `scripts/gui-smoke/mcpclient.py`：EOF、坏 JSON、坏 id 类型（列表、对象、布尔）和 RPC 错误立即唤醒等待者并失败；超时表示结果未知，先核查任务和账，不重交付费请求。
 
-先 `swift build --arch arm64`，再设置 `SRTFLOW_FFMPEG=<仓库>/vendor/ffmpeg`（worktree 里没有 `vendor/ffmpeg`；仓库在「下载」里，新签名的测试 App 去跑它可能弹 TCC 框，
+先 `swift build --build-system native --arch arm64`，再设置 `SRTFLOW_FFMPEG=<仓库>/vendor/ffmpeg`（worktree 里没有 `vendor/ffmpeg`；仓库在「下载」里，新签名的测试 App 去跑它可能弹 TCC 框，
 最好拷一份到测试目录、指过去）。
 
 **同一台机器上几个会话同时跑**（2026-11-10 起）：默认的身份 `com.srtflow.SrtFlow.skystudiosmoke` 和端口 18766 是共用的，只换 `SKYSTUDIO_SMOKE_DIR` 不够。
@@ -577,7 +578,7 @@ gets none of those calls, and that a second session of a held identity is refuse
 用用户自己的 Claude Code / Codex 额度：方案第八节第 8 条原定**每次开跑前先问用户**；2026-11-10 用户同意方案剩下的两次 Claude Code 实测（试点、全部迁移完）直接跑，Codex 那一半照旧等额度、命令里写死 gpt-6.1-sol / max。不花 Sky Studio 积分（假 Sky Studio）、不碰用户的工程、正式版和测试版。
 要和以前的某一次比，组装那一次的提交（基线 `7a9d8c9`、试点 `08fa1b3`），用**同一个母版**（`MEASURE_FIXTURE`）和同一份 `tasks.json`，输入才一样。
 
-1. **组装**：在要量的那个提交上 `swift build --arch arm64`，然后
+1. **组装**：在要量的那个提交上 `swift build --build-system native --arch arm64`，然后
    `MEASURE_DIR=<环境> smoke-env.sh assemble <仓库>`（拷出 App 和小程序、ffmpeg、假服务的最小仓库布局；之后仓库可以换提交）、
    `smoke-env.sh start`、`MEASURE_FIXTURE=<母版> make_fixture.sh <仓库>`（合成素材 + 经 MCP 建 `Review.skycut`; the master
    is a new folder the script claims, and its last step writes `.fixture-complete`: `run_claude.py` / `run_codex.py` take only

@@ -13,9 +13,10 @@
 #   `swiftpm build --arch arm64 --product SrtFlow`, `BUILD_DIR="$(swiftpm build --arch arm64 --show-bin-path)"` or
 #   `swiftpm run --arch arm64 SrtFlowCoreChecks`. A script elsewhere sources it by its path from "$0".
 # - It runs `swift` from PATH (checks/MCP/SmokeLauncherCases.py puts a fake one there) and returns swift's status.
-# - Swift 6.4 prints a deprecation warning for `native` on stderr, once per call. stdout, a bin path for example, stays
-#   clean. The day a toolchain drops `native`, every call fails with SwiftPM's own error: then supporting swiftbuild's
-#   layout becomes a task (the build doc says what it takes), not a flag to delete.
+# - Swift 6.4's `swift build` and `swift package` print a deprecation warning for `native` on stderr, once per call
+#   (`swift run` prints none). stdout, a bin path for example, stays clean. The day a toolchain drops `native`, every
+#   call fails with SwiftPM's own error: then supporting swiftbuild's layout becomes a task (the build doc says what it
+#   takes), not a flag to delete.
 # - A caller's own --build-system is refused: SwiftPM takes the last one it is given.
 # - Runs under /bin/bash 3.2 with set -euo pipefail (CI and check-all.sh use it): only "$@", never an array, since bash
 #   3.2 calls an empty array unbound.

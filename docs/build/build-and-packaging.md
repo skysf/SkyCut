@@ -11,7 +11,9 @@
 
 **规则：**
 
-1. 一律显式 `swift build --arch arm64`（Release 同理：`-c release --arch arm64`）。
+1. 一律显式 `swift build --arch arm64`（Release 同理：`-c release --arch arm64`）。Since 2026-12-10 also with
+   `--build-system native` (scripts get it from `scripts/swiftpm.sh`): a bare build on Xcode 27 leaves the same kind of
+   stale products behind, see "SwiftPM's build system" below.
 2. 测试/交付前用本次新增的字符串验明产物：
    `strings <二进制> | grep <新增字符串>`，配合 `lipo -archs` 确认 arm64。
    **挑长度 ≥16 字节的标记串**：Swift 的小字符串优化会把 ≤15 字节的字面量内联进
@@ -21,17 +23,17 @@
 ## 常用命令
 
 ```bash
-swift build --arch arm64                      # 调试构建
-swift run --arch arm64 SrtFlowCoreChecks      # 核心自检（184 项断言，CLT 无 XCTest）
-scripts/check-local.sh timeline-snap          # 推之前：全部扫描守卫 + 点名的检查（原生 arm64）
-./scripts/build-app.sh                        # Release + 组装 .app + 签名 + DMG
+swift build --build-system native --arch arm64   # 调试构建（native: "SwiftPM's build system" below）
+scripts/check-local.sh core                      # 核心自检 SrtFlowCoreChecks（184 项断言，CLT 无 XCTest）
+scripts/check-local.sh timeline-snap             # 推之前：全部扫描守卫 + 点名的检查（原生 arm64）
+./scripts/build-app.sh                           # Release + 组装 .app + 签名 + DMG
 ```
 
 ## 本地怎么跑检查（2026-11-04 起）
 
 **本地只跑扫描守卫和这次改动直接相关的几项，完整的一遍交给 CI**（2026-11-04 用户定）：`scripts/check-local.sh <名字…>`
 先跑 `scripts/check-guards.sh`，再一项一项跑点名的检查（名字先找 `scripts/check-<名字>.sh`，再找 `checks/<名字>.sh`；
-也可以写路径；`core` 是 `swift run SrtFlowCoreChecks`）。CI 在每个 PR 上 5 台 runner 全跑 `scripts/check-all.sh`，绿了才合，
+也可以写路径；`core` 是 `swiftpm run --arch arm64 SrtFlowCoreChecks`）。CI 在每个 PR 上 5 台 runner 全跑 `scripts/check-all.sh`，绿了才合，
 所以每一项照样会在合并之前跑到；本地全跑一遍要满载十几到三十分钟，笔记本烫，还和 CI 重复。想在本地全跑也可以。
 
 **一律用原生 arm64、`/bin/bash` 跑**。在用户的 M1 上量的（2026-11-04）：
@@ -61,6 +63,49 @@ Claude Code 里 PATH 上的 bash 是原生的 5.x，命令 shell 也是原生的
 和 CI 不是一个解析器，[陷阱 5、6](../bugfixes/2026-08-06-build-version-and-shell-traps.md) 那一类「本机绿、CI 红」它也挡不住）。`checks/native-local-checks.sh` 钉着；装了 Rosetta 的机器上
 它还真起一个 x86_64 的探针，看 source 之后是不是换成了原生。单独跑某一个检查时也照样写 `scripts/check-local.sh <名字>`，
 别直接 `scripts/check-x.sh`（那样走的是 PATH 上的 bash）。
+
+## SwiftPM's build system (since 2026-12-10)
+
+Every SwiftPM command the repository runs uses the native build system: `swift <build|run|test|package>
+--build-system native …`, `--show-bin-path` included. Scripts get it from `scripts/swiftpm.sh`: after their `cd` to the
+repository root they run `. scripts/swiftpm.sh`, then `swiftpm build …`, `swiftpm run …`. The workflow's "Build app"
+step writes the flag out. The user's choice on 2026-12-10 (task B116): pin native everywhere, CI included, rather than
+teach the scripts swiftbuild's layout. The case: [Xcode 27.2's SwiftPM switched to swiftbuild](../bugfixes/2026-12-10-swiftpm-default-build-system.md).
+
+- **Why.** Xcode 27.2 (Swift 6.4.2, on the developer Mac since 2026-12-08) builds with SwiftPM's new default build
+  system, swiftbuild. Its products go to `.build/out/Products/<Debug|Release>`, with one `<Target>.swiftmodule` and one
+  `<Target>.o` per library target and no `Modules/` folder or `<Target>.build/` folders. The checks compile against
+  `$BUILD_DIR/Modules` and link `$BUILD_DIR/<Target>.build/*.o` or `SrtFlow.product/Objects.LinkFileList`, the native
+  layout (`.build/arm64-apple-macosx/<debug|release>`), so every compiled check failed with "no such module". CI's
+  macos-26 runners (Xcode 26.6, Swift 6.3.3) still build native by default.
+- **A build and its bin path go together.** `--show-bin-path` names the folder of the build system it is given. A
+  bare `swift build` on Xcode 27 builds a second tree under `.build/out/` and leaves the products in
+  `.build/arm64-apple-macosx/debug` as they were: a smoke or check that then reads the native folder tests the code of
+  the last native build (the Rosetta trap above, in a new form). By hand: `swift build --build-system native --arch
+  arm64`; `scripts/check-local.sh core` for SrtFlowCoreChecks.
+- **No environment variable picks the build system** (`SWIFTPM_BUILD_SYSTEM`, `SWIFT_BUILD_SYSTEM` and
+  `SWIFTPM_DEFAULT_BUILD_SYSTEM` changed nothing, 2026-12-09). Before this fix a `swift` wrapper first in PATH was the
+  workaround. Don't keep one: it would hide from local runs a call that misses the flag.
+- **The warning.** Swift 6.4.2's `swift build` and `swift package` print «warning: '--build-system native' has been
+  deprecated and will be removed in a future release…» on stderr, once per call (`swift run` printed none, 2026-12-10).
+  It changes no result: stdout, where a bin path is read, stays clean; checks print
+  the build output they capture (`2>&1`) only when the build fails; and the one check that reads build output,
+  `scripts/check-ci-build-cache.sh`, counts lines with `Compiling` or `Emitting module`, which the warning has neither of.
+- **The guard**: `checks/native-local-checks.sh` section 5 (details in the [check catalog](../testing/check-catalog.md)).
+  Every SwiftPM call in `scripts/`, `checks/` and `.github/workflows/` goes through `swiftpm` or carries
+  `--build-system native`, and `swiftpm` itself is run against a fake `swift` under `/bin/bash` 3.2.
+- **When a toolchain drops `native`** (the warning says it will): every SwiftPM call fails with SwiftPM's own error, first
+  on the developer Mac, on CI the day the runner image gets that Xcode. Then supporting swiftbuild's layout (B116's
+  option B) becomes a task of its own, not a flag to delete:
+  - one helper finds the module folder and the object files of whichever layout the toolchain made, and every script uses it
+    instead of `$BUILD_DIR/Modules`, `$BUILD_DIR/<Target>.build/*.o` and `SrtFlow.product/Objects.LinkFileList`;
+  - `scripts/build-app.sh`'s product, resource bundle and helper paths, and what `scripts/signing/sign-app.sh` signs, proven
+    on a release build the way the native one was (the case's verification);
+  - the native paths written out in `scripts/check-ci-build-cache.sh`;
+  - `scripts/swiftpm.sh`, the workflow's "Build app" step and the guard's rule change together.
+
+  The CI cache key carries the toolchain's fingerprint, so a new toolchain starts a new cache anyway. Until then, don't
+  take the flag out of one place: the guard keeps every script, the release build and CI on one build system.
 
 ## 打包流程（scripts/build-app.sh）
 
@@ -367,7 +412,7 @@ The release records below that moved old bundles to the Trash or kept a backup p
   `codesign -d -r- dist/SkyCut.app` names `certificate leaf[subject.OU] = "26TVX3S9FR"`, not `cdhash H"…"`
 - `spctl --assess --type execute -vv dist/SkyCut.app` and `spctl --assess --type open --context context:primary-signature
   -vv dist/SkyCut-<版本>-arm64.dmg` → `source=Notarized Developer ID`; `xcrun stapler validate` passes on both
-- `swift run --arch arm64 SrtFlowCoreChecks` → "All 184 checks passed."
+- `scripts/check-local.sh core` (`swiftpm run --arch arm64 SrtFlowCoreChecks`) → "All 184 checks passed."
   （断言数会随功能增长，以当次输出为准）
 - DMG：`/bin/bash scripts/check-dmg.sh dist/SkyCut-<版本>-arm64.dmg` 通过；按上节真开 Finder 验背景、图标位置和 Retina。
 - 涉及 UI 改动时按 `docs/testing/gui-smoke-testing.md` 做真实窗口验证
@@ -1392,7 +1437,7 @@ CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runne
   - A check that links the App's object files (`@"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList"`: video-inspection,
     motion-placement, voice-recovery and others) builds `--product SrtFlow` itself. In shards 2 and 3 the first such check
     compiles what changed since main's cache, one to four minutes. Shards 4 and 5 hold none: there a single one would add
-    that build for one check. The other scripts build only the libraries they need (`swift build --target SrtFlowCore`).
+    that build for one check. The other scripts build only the libraries they need (`swiftpm build --target SrtFlowCore`).
   - Shard 1 is the graphical shard. The playback start benchmark runs before its checks and the preview perf ratchet
     after them, both on the App that "Build app" just built (in another shard the benchmark would compile inside its
     six-minute limit). It holds the lightest share of check-all, about 13 minutes in all, so re-running a timing flake

@@ -675,7 +675,8 @@
   `checks/sfx-catalog.sh`。
 - 压缩 / 烧录记住的设置和字幕样式在队列创建时读回来（不挂在页面的 `onAppear` 上），剪辑页和 AI 的字幕样式都经
   `subtitleStyle(appWide:)`（工程自己的样式优先）：`checks/encode-settings-memory.sh`。
-- 构建日志不得被吞：`checks/no-swallowed-build-output.sh`。
+- 构建日志不得被吞：`checks/no-swallowed-build-output.sh`。Since 2026-12-10 also `swiftpm build|run|test … >/dev/null`, the
+  helper's form (`scripts/swiftpm.sh`); red on a temporary script with it, green once removed.
 - CI 的 `.build` 缓存：key 和 restore-keys 带检出目录（`github.workspace`，仓库改名 / 换目录后不捡旧目录编的缓存）、工具链指纹和提交;
   one full-App cache for every shard (`-app-`, never the shard number; the first restore key is the key without the
   commit, any other one a prefix for the same checkout and toolchain), restore and save separate with the same key,
@@ -784,6 +785,9 @@
   an orphan script each turn it red. The same guard pins `continue-on-error: true` on every `actions/upload-artifact`
   step: an upload is a diagnostic ([case](../bugfixes/2026-11-20-ci-artifact-upload-fails-green-shard.md); red on the
   workflow before the fix, on either shard upload or the marker upload without it, and on a new upload without it).
+  Since 2026-12-10 the plain build and the `--product SrtFlow` builds count in the helper's form too (`swiftpm build`):
+  `origin/main`'s guard read the converted scripts as 12 full-App checks instead of 14 and stayed green with the plain
+  build moved to shard 5; this one is red there.
 - 「连接」AI 客户端时第一次改配置前存的备份，一建出来就和原文件同样的权限（只有 `AIClientConfigWrite` 写 `.skycut-backup`、`AIClientSetup` 经过它）：
   `checks/client-config-backup.sh`；行为（600 的备份还是 600、照原文件不一律 600、链接按目标算、再改不动备份）在 `scripts/check-mcp.sh` 的 `ConfigBackupChecks`。
 - Connect AI's Doubao Work tile (2026-12-05, [case](../bugfixes/2026-12-05-doubao-verified-without-its-connector.md)):
@@ -910,6 +914,24 @@
 - 本地推之前那一步：`scripts/check-local.sh <相关的检查>`（扫描守卫 + 点名的几项；完整的一遍交给 CI）。本地跑检查的三个入口
   （check-local / check-guards / check-all）在 Rosetta 下会换成原生 arm64 的 `/bin/bash` 重跑自己（`scripts/native-arch.sh`）、
   起检查用 `/bin/bash` 不用 PATH 上的 bash：`checks/native-local-checks.sh`（装了 Rosetta 就真起一个 x86_64 的探针看它换没换成原生）。
+  Since 2026-12-10 the same guard pins SwiftPM's build system (section 5; [build doc](../build/build-and-packaging.md)
+  "SwiftPM's build system"). `scripts/swiftpm.sh` must still run `swift "${command}" --build-system native "$@"`.
+  `checks/native-local-checks/swiftpm-calls.py` reads every file `git ls-files` lists (untracked ones too) in `scripts/`,
+  `checks/` and `.github/workflows/`. Every SwiftPM call there either goes through `swiftpm` (its file sources
+  `scripts/swiftpm.sh` before the first call, and it gets no `--build-system`) or carries `--build-system native` in its
+  own command; another build system is red. In shell code (scripts, workflow `run:` blocks, strings run by `bash -c` /
+  `eval`) a call is the driver by name or by path anywhere a word starts (after `xcrun`, `env`, `run_check "…"`, in
+  `$( … )`, backticks, continuation lines), a variable named for swift with a literal subcommand, the driver with a quoted
+  or variable subcommand, `swift package`, and the `swift-build` / `swift-run` / `swift-test` / `swift-package` tools.
+  Text in quotes is a message or a pattern and comments don't count. Python, Swift and heredoc bodies go line by line:
+  argument lists such as `["swift", "build"]`, shell strings, and a driver path (`"/usr/bin/swift"`, which needs the flag
+  somewhere in its file). The scanner runs its own cases first (`swiftpm-cases.py`: each form red on the right line, each
+  mention and pinned form green). `swiftpm-probe.sh` then runs the helper against a fake `swift` under `/bin/bash` 3.2 with
+  `set -euo pipefail`: what swift receives, a clean stdout, swift's status, and refusals of a caller's `--build-system` and
+  of an unknown command. Reverse validation (2026-12-10) went red for each of these, then green once restored: one
+  script's call without the helper, the workflow's "Build app" line without the flag, a temporary Python spawn, the
+  helper without the flag, a script that no longer sources it, and the helper given `--build-system swiftbuild`. On
+  `origin/main` before the fix the scanner reported exactly the 133 script calls and the workflow line, nothing else.
 - AGENTS.md 和 Bug 案例索引（`docs/bugfixes/INDEX.md`）必须是全的、每条一行、只有规定的几种写法，AGENTS.md 整份不许再长回去 —— `checks/docs-index-drift.sh`
   （主文件只串起来；名单和数字、逐行认写法、链接对着磁盘、每个代号的那句话、自测和场景分在 `checks/docs-index-drift/` 下，都不单独跑）：
   - **白名单**（2026-11-13 起）：两份索引里只许出现规定的几种写法，别的一律红、并说出是哪一行；每条报错开头带一个「[代号]」。
