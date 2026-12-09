@@ -52,6 +52,8 @@ struct AIClipEditPlan {
         }
         var summary = AITimelineSummary.clip(clip, next: nil, context, frameRate: fresh.frameRate).objectValue ?? [:]
         summary["track"] = .string(AITrackName.name(of: location.track))
+        // The clip's markers, as the markers parameter takes them (get_timeline lists them with every other marker).
+        if let markers = AIMarkerSummary.clip(clip) { summary["markers"] = markers }
         if !clip.isAudioOnly, change.framing != nil {
             summary["picture"] = AITimelineSummary.picture(clip, canvas: context.renderSize, always: true)
         }

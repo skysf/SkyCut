@@ -406,6 +406,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 
 ### 方案（docs/plans/）
 
+- [Markers for the AI: get_timeline lists every marker](docs/plans/2026-12-09-markers-for-ai.md) — 2026-12-09 user decisions: one kind of marker for people and the AI, read-only first, notes followed only when the user asks.
 - [MCP 按需说明：名片常驻、说明书按需读](docs/plans/2026-11-09-mcp-guide.md) — 2026-11-09 用户审定：`skycut_guide`、名片 ≤ 450 等新上限、七个 PR；6.4 的 Codex 口径 11-11 有更正；真客户端验收每次开跑前问用户。
 - [SkyCut 声音方案](docs/plans/2026-11-09-voice-features.md) — 2026-11-10 批准：服务器自动选模型、声音的名字、声音库 / 变声的工具和界面、两种权限模式怎么问、九个 PR。
 - [Windows 版 SkyCut：讨论记录（暂缓）](docs/plans/2026-11-07-windows-version.md) — 2026-11-07 用户定「日后再讨论」：已定的、没定的和 Codex 的技术草稿。

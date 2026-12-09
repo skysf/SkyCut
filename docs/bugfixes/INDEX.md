@@ -120,6 +120,7 @@
 - [2026-11-07 生成图片的扩展名和实际字节不符](2026-11-07-generated-image-extension-from-bytes.md) — 下载后按实际字节定扩展名、不重编码；交付失败不重新生成。
 - [2026-10-30 生成固定首个模型且缺少多参考](2026-10-30-generation-models-and-reference-inputs.md) — 模型默认值和参考限制可查询；当时的「退款明确后替换一次」10-31 已移除，现在拒绝和未知结果都只查原单。
 - [2026-10-30 添加 Key 后旧 AI 会话仍缺生成工具](2026-10-30-generation-tools-missing-after-key-added.md) — 工具始终列全，Key、授权和积分在执行时核对。
+- [2026-12-09 get_timeline skipped ruler markers and markers on texts, shapes and filters](2026-12-09-get-timeline-skipped-ruler-and-item-markers.md) — A reader with its own list of what carries markers fell behind when the model grew; walk the model's owners and switch over every kind in the check.
 - [2026-09-23 CI 说清单缺文件，其实不缺](2026-09-23-grep-q-sigpipe-false-red.md) — pipefail 下管道末端不用 `grep -q`（上游吃 SIGPIPE）。
 - [2026-11-10 说明书的 fields 漏写可选值、类型和条数](2026-11-10-guide-fields-drop-schema-facts.md) — 参数定义里的事实一样不漏，守卫按路径核对每一行。
 - [2026-11-10 说明书要等授权问完才回答](2026-11-10-guide-waits-for-license.md) — `skycut_guide` 在等授权之前就放行。

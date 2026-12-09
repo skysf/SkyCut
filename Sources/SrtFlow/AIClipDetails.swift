@@ -265,15 +265,8 @@ struct AIClipDetails {
         }
         if clip.voiceBandDB != 0 { object["voice_band_db"] = .number(clip.voiceBandDB) }
         if let role = clip.soundRole { object["sound_role"] = .string(role.rawValue) }
-        let visible = clip.visibleMarkers
-        if !visible.isEmpty {
-            object["markers"] = .array(visible.map { marker in
-                var entry: [String: JSONValue] = ["time": AIFormat.seconds(clip.timelineTime(atSource: marker.sourceTime))]
-                if !marker.text.isEmpty { entry["note"] = .string(marker.text) }
-                if marker.color != .red { entry["color"] = .string(marker.color.rawValue) }
-                return .object(entry)
-            })
-        }
+        // Markers are not here: get_timeline lists every marker in one top-level list and edit_clip's reply adds this clip's
+        // (AIMarkerSummary, 2026-12-09).
         return object
     }
 }

@@ -104,6 +104,8 @@ private func checkMarkerDetails() {
     checkThrows("a marker outside the clip is refused") { _ = try edited(clip, ["markers": [["time": 30]]]) }
     guard let withMarker = marked else { return }
     checkEqual((try? edited(withMarker, ["markers": []]))?.markers.count, 0, "[] removes every marker")
-    let summary = AIClipDetails.summary(withMarker)
-    checkEqual(summary["markers"]?.arrayValue?.first?["time"]?.doubleValue, 12, "get_timeline shows markers in timeline seconds")
+    checkEqual(AIMarkerSummary.clip(withMarker)?.arrayValue?.first?["time"]?.doubleValue, 12,
+               "edit_clip's reply shows markers in timeline seconds")
+    check(AIClipDetails.summary(withMarker)["markers"] == nil,
+          "the clip's details leave markers to AIMarkerSummary (get_timeline lists them once; MarkerSummaryChecks)")
 }

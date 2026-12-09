@@ -19,7 +19,8 @@ enum AITimelineTools {
             playhead: project.clock.time,
             selection: selection,
             renderSize: VideoEditCompositionBuilder.renderSize(for: state),
-            project: project.documentURL?.lastPathComponent
+            project: project.documentURL?.lastPathComponent,
+            selectedMarker: project.selectedMarkerRef
         )
         var summary = AITimelineSummary.make(state, context)
         let credits = AIAudioLibraryTools.projectCredits(state)
