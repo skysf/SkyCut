@@ -106,6 +106,41 @@ the scripts swiftbuild's layout (option B).
 - **CI** (Xcode 26.6, Swift 6.3.3) runs all of `check-all.sh` with the flag on this fix's pull request; the run's
   numbers are recorded there.
 
+## Follow-up: the first review (2026-12-10)
+
+The first review of the fix (Codex) found two ways a run could still use old products, and a gap in the guard:
+
+1. **Two targets in one build call.** `scripts/check-upscale.sh` built `--target SrtFlowCore --target SrtFlowMCPKit` in
+   one call and then linked both targets' objects. SwiftPM keeps only the last `--target` and still exits 0: on a
+   scratch package only the second target was built. On the developer Mac the native folder still held SrtFlowCore
+   objects from before 2026-12-08, so the check could link a stale Core and pass after a Core change. The call predates
+   this fix; pinning native made those old objects reachable again. Now one build per target, each with its status
+   checked, as `scripts/check-mix-layers.sh` does.
+2. **Smokes copied products they hadn't built.** `scripts/gui-smoke/sky-studio/run.sh` and `smoke-env.sh assemble`
+   (`scripts/gui-smoke/client-measure/`) only asked for the bin path and copied what was there. After a plain
+   `swift build` (README; swiftbuild on Xcode 27) that is an older App, and `assemble` records the checkout's current
+   commit for it. Both now run `swiftpm build --arch arm64`, status checked, before taking products, and
+   `scripts/gui-smoke/in-process/run.sh` no longer has its `SKIP_BUILD=1` opt-out: a native build of the App with
+   nothing to do takes about 2 s.
+3. **A second `--build-system` passed the guard.** Appending `--build-system swiftbuild` to the workflow's build line
+   kept it green, and SwiftPM takes the last value.
+
+- **Sweep.** Each of the 64 scripts that call `swiftpm` was read, in order and with the package's dependencies, for
+  what it builds against what it then takes: the `<Target>.build/*.o` and `Objects.LinkFileList` it links, the modules
+  its compiled sources import through `-I Modules` (globs expanded), and the products it copies from the bin path.
+  Only these three cases turned up. No Python harness or other tool reads `.build`.
+- **Guard** (the scanner, now 45 red and 17 green cases):
+  - a SwiftPM call carries at most one `--target` and at most one `--product`;
+  - a script asks for the bin path only after a build earlier in the same script;
+  - a direct call carries exactly one `--build-system`, and it is `native`, in either form.
+
+  Each of these turned it red at its line, and it went green once restored: the double `--target` put back in
+  `check-upscale.sh`; each smoke without its build (and the in-process smoke with its build after the bin path); the
+  workflow line with a later `--build-system swiftbuild`, and with `--build-system=swiftbuild`.
+- `scripts/check-local.sh upscale`: all scan guards green, 140 upscale checks passed. The smoke launchers' checks against a
+  fake `swift` (`SmokeClientChecks.py`): 16 OK. The smokes' build lines, run alone (no app started), left every product
+  they copy in `.build/arm64-apple-macosx/debug`.
+
 ## Lessons
 
 1. **A toolchain upgrade can move the build without failing it.** The products still appear, just in another folder,
@@ -124,3 +159,7 @@ the scripts swiftbuild's layout (option B).
    Developer ID of the team is found ([signing](../architecture/code-signing-and-permissions.md)); this Mac has the
    pinned one, so `build-app.sh` signs with it and submits to Apple. Testing the release path there takes stubs in
    front of `security`, `codesign`, `xcrun notarytool` / `stapler` and `spctl`, as above.
+7. **One target per build call.** SwiftPM's `--target` and `--product` each take one value; a second one silently
+   replaces the first, and the build still succeeds. Build each target in its own call and check each status.
+8. **Take from the bin path only what this run built.** A script that links or copies products without building them
+   first gets whatever an earlier build left there, possibly from another commit or another build system.

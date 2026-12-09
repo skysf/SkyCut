@@ -13,9 +13,11 @@ A SwiftPM call, in shell code (scripts, the run: blocks of workflows, and string
 - a variable named for swift followed by a literal subcommand ("$SWIFT" build; such a variable followed by anything
   else is as often a Swift source file passed as an argument);
 - the separate tools swift-build, swift-run, swift-test and swift-package.
-Each carries --build-system native in its own command (not in a later one) and never another build system.
+Each carries exactly one --build-system, native, in its own command (not in a later one; SwiftPM takes the last).
 scripts/swiftpm.sh's `swiftpm` adds the flag itself: it never gets --build-system, and its file sources
-scripts/swiftpm.sh before the first call. Text in quotes is a message or a pattern (`echo "==> swift build …"`,
+scripts/swiftpm.sh before the first call. Fix round 1 (2026-12-10) added two rules: a call carries at most one --target
+and at most one --product (SwiftPM builds only the last), and a script asks for the bin path (--show-bin-path) only
+after a build earlier in the same script, so it never takes products an earlier run left there. Text in quotes is a message or a pattern (`echo "==> swift build …"`,
 `grep 'swift build'`) unless it runs inside $( … ) or backticks; comments don't count.
 Python, Swift and heredoc bodies go line by line: "swift build …" in a string, ["swift", "build", …] and the
 swift-build tools need --build-system native on the same line; a path ending in /swift needs it in the same file.
@@ -33,9 +35,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OWN = {Path(__file__).resolve(), Path(__file__).resolve().with_name("swiftpm-cases.py")}
 SUBCOMMANDS = {"build", "run", "test", "package"}
-FLAG = re.compile(r"""--build-system(?:=|[ \t]+|[ \t]*\\\n[ \t]*)(["']?)native\1(?![\w-])""")
-ANY_FLAG = re.compile(r"--build-system(?![\w-])")
-NAME = r"""(?:[^\s;|&()<>'"`]*/)?"""
+# Each --build-system and its value, in a shell command (--build-system X, --build-system=X, quoted, after a continuation).
+SYSTEM = re.compile(r"""--build-system(?![\w-])(?:=|(?:[ \t]|\\\n)+)?(["']?)([^\s"';|&)`]*)\1""")
+NAME =r"""(?:[^\s;|&()<>'"`]*/)?"""
 DRIVER = re.compile(r"""(["']?)""" + NAME + r"""swift\1(?=[ \t]|\\\n)""")
 VARIABLE = re.compile(r"""("?)\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?\1(?=[ \t]|\\\n)""")
 TOOL = re.compile(NAME + r"""swift-(?:build|run|test|package)(?=[\s;|&)`]|$)""")
@@ -49,6 +51,7 @@ RAW_LIST = re.compile(r"""(["'])(?:[^"'\s]*/)?swift\1\s*,\s*(["'])(?:build|run|t
 RAW_TOOL = re.compile(r"""(?<![\w.-])(?:[\w./~-]*/)?swift-(?:build|run|test|package)\b""")
 RAW_PATH = re.compile(r"""(["'])[^"'\s]*/swift\1""")
 RAW_FLAG = re.compile(r"""--build-system(?:=|["']?\s*,\s*["']|[ \t]+)native\b""")
+RAW_SYSTEM = re.compile(r"""--build-system(?![\w-])(?:=|["']?\s*,\s*["']|[ \t]+)?([\w-]*)""")
 
 
 class Scan:
@@ -150,10 +153,13 @@ def command_end(text, i):
 
 
 def call_at(text, i):
-    """(kind, segment) when a SwiftPM call starts at i, a word start in shell code; else None."""
-    for kind, pattern in (("helper", HELPER), ("tool", TOOL)):
-        if pattern.match(text, i):
-            return kind, text[i:command_end(text, i)]
+    """(kind, subcommand, segment) when a SwiftPM call starts at i, a word start in shell code; else None."""
+    m = HELPER.match(text, i)
+    if m:
+        return "helper", word_at(text, skip_blanks(text, m.end())).strip("'\""), text[i:command_end(text, i)]
+    m = TOOL.match(text, i)
+    if m:
+        return "tool", m.group(0).rsplit("-", 1)[1], text[i:command_end(text, i)]
     m, by_name = DRIVER.match(text, i), True
     if not m:
         m, by_name = VARIABLE.match(text, i), False
@@ -163,21 +169,32 @@ def call_at(text, i):
     # Only the driver by name counts with a quoted or variable subcommand: a variable named for swift is as often a
     # Swift source file passed as an argument ("${WINDOWS_SWIFT}" 'pattern').
     if after.strip("'\"") in SUBCOMMANDS or (by_name and after[:1] in ("$", '"', "'")):
-        return "swift", text[i:command_end(text, i)]
+        return "swift", after.strip("'\""), text[i:command_end(text, i)]
     return None
 
 
+def one_per_call(scan, path, line, text):
+    """SwiftPM keeps only the last --target (or --product) of one call: a second one silently builds less."""
+    for option in ("--target", "--product"):
+        if len(re.findall(option + r"(?![\w-])", text)) > 1:
+            scan.fail(path, line, f"more than one {option} in one SwiftPM call: SwiftPM builds only the last; one per call")
+
+
 def check_call(scan, path, line, kind, segment):
+    one_per_call(scan, path, line, segment)
+    values = [m.group(2) for m in SYSTEM.finditer(segment)]
     if kind == "helper":
         scan.helper_calls += 1
-        if ANY_FLAG.search(segment):
+        if values:
             scan.fail(path, line, "swiftpm adds --build-system native itself: drop the caller's --build-system (SwiftPM takes the last)")
-    elif FLAG.search(segment):
+    elif values == ["native"]:
         scan.pinned.append((path, line))
-    elif ANY_FLAG.search(segment):
-        scan.fail(path, line, "a SwiftPM call with another build system: only native (scripts/swiftpm.sh)")
-    else:
+    elif not values:
         scan.fail(path, line, "a SwiftPM call without --build-system native: use scripts/swiftpm.sh's swiftpm (or pass the flag)")
+    elif len(values) > 1:
+        scan.fail(path, line, "more than one --build-system in one SwiftPM call (SwiftPM takes the last): exactly one, native")
+    else:
+        scan.fail(path, line, "a SwiftPM call with another build system: only native (scripts/swiftpm.sh)")
 
 
 def scan_raw(scan, path, lines, first_line, comments, whole_text):
@@ -187,15 +204,20 @@ def scan_raw(scan, path, lines, first_line, comments, whole_text):
         if any(stripped.startswith(mark) for mark in comments):
             continue
         number = first_line + offset
-        if (RAW_CALL.search(line) or RAW_LIST.search(line) or RAW_TOOL.search(line)) and not RAW_FLAG.search(line):
-            scan.fail(path, number, "a SwiftPM call without --build-system native on its line (scripts/swiftpm.sh)")
+        if RAW_CALL.search(line) or RAW_LIST.search(line) or RAW_TOOL.search(line):
+            one_per_call(scan, path, number, line)
+            values = RAW_SYSTEM.findall(line)
+            if not values:
+                scan.fail(path, number, "a SwiftPM call without --build-system native on its line (scripts/swiftpm.sh)")
+            elif values != ["native"]:
+                scan.fail(path, number, "a SwiftPM call whose line has another or a second --build-system: exactly one, native")
         elif RAW_PATH.search(line) and not RAW_FLAG.search(whole_text):
             scan.fail(path, number, "the swift driver by path, and no --build-system native in this file (scripts/swiftpm.sh)")
 
 
 def scan_shell(scan, path, text, first_line=1):
     """One shell script (or a workflow's run: block starting at first_line)."""
-    i, stack, pending, word_start, helper_lines = 0, [], [], True, []
+    i, stack, pending, word_start, helper_lines, builds, queries = 0, [], [], True, [], [], []
     line_at = lambda pos: first_line + text.count("\n", 0, pos)
     while i < len(text):
         c, top = text[i], (stack[-1] if stack else None)
@@ -235,9 +257,12 @@ def scan_shell(scan, path, text, first_line=1):
                 continue
             found = call_at(text, i)
             if found:
-                check_call(scan, path, line_at(i), *found)
-                if found[0] == "helper":
+                kind, subcommand, segment = found
+                check_call(scan, path, line_at(i), kind, segment)
+                if kind == "helper":
                     helper_lines.append(line_at(i))
+                if subcommand == "build":
+                    (queries if "--show-bin-path" in segment else builds).append(i)
         if text.startswith("\\\n", i):
             i, word_start = i + 2, True
             continue
@@ -277,6 +302,11 @@ def scan_shell(scan, path, text, first_line=1):
                 stack.append("`")
         word_start = c in " \t\n;|&(){}!`"
         i += 1
+    # Whatever a script takes from the bin path, it built in this run, before asking: products an earlier build left
+    # there can be stale (fix round 1: the two GUI smokes copied the App without building it).
+    for at in queries:
+        if not any(build < at for build in builds):
+            scan.fail(path, line_at(at), "asks for the bin path before any build in this script: build what it takes first, in the same run")
     if helper_lines and Path(path).name != "swiftpm.sh":
         sourced = [first_line + n for n, line in enumerate(text.split("\n")) if SOURCE.match(line)]
         if not sourced or min(sourced) > min(helper_lines):

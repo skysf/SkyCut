@@ -68,6 +68,9 @@ trap stop EXIT
 test_app_exit_signals
 stop_session
 mkdir -p "$D/assets" "$D/work" "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"
+# Build what is copied below in this run: products an earlier build left in the bin path can be stale (on Xcode 27 a
+# plain `swift build` builds elsewhere; docs/bugfixes/2026-12-10-swiftpm-default-build-system.md, fix round 1).
+BUILD_OUT="$(swiftpm build --arch arm64 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
 BUILD="$(swiftpm build --arch arm64 --show-bin-path)"
 cp "$BUILD/SrtFlow" "$APP/Contents/MacOS/SrtFlowSkyStudioSmoke"
 RES="$BUILD/SrtFlow_SrtFlow.bundle"

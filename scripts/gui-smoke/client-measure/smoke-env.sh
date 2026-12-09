@@ -72,7 +72,11 @@ stop() {
 }
 
 assemble() {
-  local repo="$1" build res plist
+  local repo="$1" build res plist built
+  # Build the products copied below in this run, in that checkout: an earlier build can have left stale ones in the bin
+  # path (on Xcode 27 a plain `swift build` builds elsewhere), and app-commit.txt below names the checkout's HEAD for them
+  # (docs/bugfixes/2026-12-10-swiftpm-default-build-system.md, fix round 1).
+  built="$(cd "$repo" && swiftpm build --arch arm64 2>&1)" || { printf '%s\n' "$built"; exit 1; }
   build="$(cd "$repo" && swiftpm build --arch arm64 --show-bin-path)"
   rm -rf "$TEMPLATE"
   mkdir -p "$D/assets" "$TEMPLATE/Contents/MacOS" "$TEMPLATE/Contents/Resources" "$TEMPLATE/Contents/Helpers"

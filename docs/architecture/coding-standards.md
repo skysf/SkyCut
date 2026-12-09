@@ -131,6 +131,8 @@ fifth is pinned by `checks/native-local-checks.sh`:
 5. **SwiftPM only through `scripts/swiftpm.sh`** (2026-12-10): source it after the `cd` to the repository root, then
    `swiftpm build|run|test …`, the `--show-bin-path` query included; where nothing can source it (a workflow step), write
    `--build-system native` out. Xcode 27's SwiftPM builds with swiftbuild into another `.build` layout that the checks can't
-   use, and a build and its bin path must name the same folder. Why, and what to do when a toolchain drops `native`: the
+   use, and a build and its bin path must name the same folder. Build what you take from the bin path in the same run,
+   before asking for it, and one `--target` or `--product` per call (SwiftPM keeps only the last one of a call and still
+   succeeds). Why, and what to do when a toolchain drops `native`: the
    [build doc](../build/build-and-packaging.md) "SwiftPM's build system"; case:
    [Xcode 27.2's SwiftPM switched to swiftbuild](../bugfixes/2026-12-10-swiftpm-default-build-system.md).

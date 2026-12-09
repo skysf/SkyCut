@@ -457,7 +457,8 @@ scripts/gui-smoke/mcp-client/client.py <scratchpad>/calls.json <scratchpad>/out 
 日志必须保留真实退出码：`scripts/gui-smoke/run-logged.sh <日志> <命令> [参数…]`（a new log file: an existing one is refused）。不要用被测命令后面的 echo 当结果。共享客户端在 `scripts/gui-smoke/mcpclient.py`：EOF、坏 JSON、坏 id 类型（列表、对象、布尔）和 RPC 错误立即唤醒等待者并失败；超时表示结果未知，先核查任务和账，不重交付费请求。
 
 先 `swift build --build-system native --arch arm64`，再设置 `SRTFLOW_FFMPEG=<仓库>/vendor/ffmpeg`（worktree 里没有 `vendor/ffmpeg`；仓库在「下载」里，新签名的测试 App 去跑它可能弹 TCC 框，
-最好拷一份到测试目录、指过去）。
+最好拷一份到测试目录、指过去）。Since 2026-12-10 `scripts/gui-smoke/sky-studio/run.sh` builds the App itself (native) before it
+copies it, so a plain `swift build` beforehand can't hand it a stale App.
 
 **同一台机器上几个会话同时跑**（2026-11-10 起）：默认的身份 `com.srtflow.SrtFlow.skystudiosmoke` 和端口 18766 是共用的，只换 `SKYSTUDIO_SMOKE_DIR` 不够。
 Since 2026-12-03 a session holds its identity from `run.sh` to `run.sh stop` (`scripts/test-app-cleanup.sh`, rule 2): a second session with the same identity is
@@ -579,7 +580,8 @@ gets none of those calls, and that a second session of a held identity is refuse
 要和以前的某一次比，组装那一次的提交（基线 `7a9d8c9`、试点 `08fa1b3`），用**同一个母版**（`MEASURE_FIXTURE`）和同一份 `tasks.json`，输入才一样。
 
 1. **组装**：在要量的那个提交上 `swift build --build-system native --arch arm64`，然后
-   `MEASURE_DIR=<环境> smoke-env.sh assemble <仓库>`（拷出 App 和小程序、ffmpeg、假服务的最小仓库布局；之后仓库可以换提交）、
+   `MEASURE_DIR=<环境> smoke-env.sh assemble <仓库>`（拷出 App 和小程序、ffmpeg、假服务的最小仓库布局；之后仓库可以换提交; since
+   2026-12-10 `assemble` builds that checkout natively itself before copying, so the App it stages matches the commit it records）、
    `smoke-env.sh start`、`MEASURE_FIXTURE=<母版> make_fixture.sh <仓库>`（合成素材 + 经 MCP 建 `Review.skycut`; the master
    is a new folder the script claims, and its last step writes `.fixture-complete`: `run_claude.py` / `run_codex.py` take only
    a finished master, and put each task in a new folder under `MEASURE_RUNS/<label>`）。`MEASURE_DIR` is a new folder or one

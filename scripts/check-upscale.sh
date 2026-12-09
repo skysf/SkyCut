@@ -22,8 +22,10 @@ cd "$(dirname "$0")/.."
 ARCH_FLAG="--arch arm64"
 TRIPLE="arm64-apple-macosx15.0"
 
-echo "==> swift build ${ARCH_FLAG} --target SrtFlowCore --target SrtFlowMCPKit"
-BUILD_OUT="$(swiftpm build ${ARCH_FLAG} --target SrtFlowCore --target SrtFlowMCPKit 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+echo "==> swift build ${ARCH_FLAG} --target SrtFlowCore / SrtFlowMCPKit"
+# One target per build: SwiftPM keeps only the last --target of a call, and the check links both (B116 fix round 1).
+BUILD_OUT="$(swiftpm build ${ARCH_FLAG} --target SrtFlowCore 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+BUILD_OUT="$(swiftpm build ${ARCH_FLAG} --target SrtFlowMCPKit 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
 BUILD_DIR="$(swiftpm build ${ARCH_FLAG} --show-bin-path)"
 
 OUT="$(mktemp -d)/upscalecheck"

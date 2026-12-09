@@ -932,6 +932,17 @@
   script's call without the helper, the workflow's "Build app" line without the flag, a temporary Python spawn, the
   helper without the flag, a script that no longer sources it, and the helper given `--build-system swiftbuild`. On
   `origin/main` before the fix the scanner reported exactly the 133 script calls and the workflow line, nothing else.
+  Since the first review (2026-12-10, [case](../bugfixes/2026-12-10-swiftpm-default-build-system.md) follow-up), three
+  more rules apply (the first two to Python, Swift and heredoc lines too):
+  - a direct call carries exactly one `--build-system` and it is `native` (`--build-system X` and `--build-system=X`
+    alike), since SwiftPM takes the last;
+  - a call carries at most one `--target` and one `--product`, since SwiftPM builds only the last;
+  - a shell script asks for the bin path (`--show-bin-path`) only after a build earlier in the same script.
+
+  Reverse validation: each case below went red at its line, and green once restored. Two `--target`s back in
+  `scripts/check-upscale.sh`; the Sky Studio smoke and `smoke-env.sh assemble` without their builds; the in-process
+  smoke with its build after the bin path; the workflow's build line with a later `--build-system swiftbuild`, and with
+  `--build-system=swiftbuild`.
 - AGENTS.md 和 Bug 案例索引（`docs/bugfixes/INDEX.md`）必须是全的、每条一行、只有规定的几种写法，AGENTS.md 整份不许再长回去 —— `checks/docs-index-drift.sh`
   （主文件只串起来；名单和数字、逐行认写法、链接对着磁盘、每个代号的那句话、自测和场景分在 `checks/docs-index-drift/` 下，都不单独跑）：
   - **白名单**（2026-11-13 起）：两份索引里只许出现规定的几种写法，别的一律红、并说出是哪一行；每条报错开头带一个「[代号]」。

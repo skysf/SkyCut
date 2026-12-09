@@ -82,7 +82,9 @@ teach the scripts swiftbuild's layout. The case: [Xcode 27.2's SwiftPM switched 
   bare `swift build` on Xcode 27 builds a second tree under `.build/out/` and leaves the products in
   `.build/arm64-apple-macosx/debug` as they were: a smoke or check that then reads the native folder tests the code of
   the last native build (the Rosetta trap above, in a new form). By hand: `swift build --build-system native --arch
-  arm64`; `scripts/check-local.sh core` for SrtFlowCoreChecks.
+  arm64`; `scripts/check-local.sh core` for SrtFlowCoreChecks. So a script builds what it takes from the bin path in
+  the same run, before asking for it (the smoke launchers too, since the first review), and builds one `--target` or
+  `--product` per call: SwiftPM keeps only the last one of a call and still succeeds.
 - **No environment variable picks the build system** (`SWIFTPM_BUILD_SYSTEM`, `SWIFT_BUILD_SYSTEM` and
   `SWIFTPM_DEFAULT_BUILD_SYSTEM` changed nothing, 2026-12-09). Before this fix a `swift` wrapper first in PATH was the
   workaround. Don't keep one: it would hide from local runs a call that misses the flag.

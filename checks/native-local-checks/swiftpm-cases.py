@@ -44,7 +44,18 @@ RED = [
     ("the helper never sourced", SH, "swiftpm build --arch arm64\n", [1]),
     ("the helper before its source line", SH, "swiftpm build\n" + SOURCED, [1]),
     ("a Python heredoc", SH, "python3 - <<'PY'\nimport subprocess\nsubprocess.run([\"swift\", \"build\"])\nPY\n", [3]),
+    ("two targets in one call", SH, SOURCED + "swiftpm build --arch arm64 --target SrtFlowCore --target SrtFlowMCPKit\n", [2]),
+    ("two products in one call", SH, "swift build --build-system native --product SrtFlow --product skycut-mcp\n", [1]),
+    ("a second --build-system later", SH, "swift build --build-system native --arch arm64 --build-system swiftbuild\n", [1]),
+    ("native twice, and = with another system", SH, "swift build --build-system native --build-system=native\n"
+     "swift build --build-system=xcode\n", [1, 2]),
+    ("a bin path before any build", SH, SOURCED + 'BUILD="$(swiftpm build --arch arm64 --show-bin-path)"\ncp "$BUILD/SrtFlow" a\n', [2]),
+    ("a bin path before the build", SH, SOURCED + 'B="$(swiftpm build --arch arm64 --show-bin-path)"\nswiftpm build --arch arm64\n', [2]),
     ("a workflow line", WF, "jobs:\n  a:\n    steps:\n      - name: Build\n        run: swift build --arch arm64\n", [5]),
+    ("a workflow line with a second system", WF, "steps:\n  - run: swift build --build-system native --arch arm64 "
+     "--build-system swiftbuild\n", [2]),
+    ("a Python list with two systems or two targets", PY, 'run(["swift", "build", "--build-system", "native", '
+     '"--build-system", "swiftbuild"])\nrun(["swift", "build", "--build-system", "native", "--target", "A", "--target", "B"])\n', [1, 2]),
     ("a workflow block", WF, "steps:\n  - run: |\n      echo hi\n      swift build --arch arm64\n", [4]),
     ("Python argument lists", PY, 'subprocess.run(["swift", "build", "--arch", "arm64"])\n'
      'subprocess.run(["/usr/bin/swift", "run", "X"])\n', [1, 2]),
@@ -56,8 +67,11 @@ RED = [
 GREEN = [
     ("the helper", SH, SOURCED + "swiftpm build --arch arm64\n"
      'BUILD_DIR="$(swiftpm build --arch arm64 --show-bin-path)"\nrun_check "core" swiftpm run --arch arm64 SrtFlowCoreChecks\n'),
-    ("the helper by its path from $0", SH, '. "$(dirname "$0")/../../swiftpm.sh"\n'
-     'build="$(cd "$repo" && swiftpm build --arch arm64 --show-bin-path)"\n'),
+    ("the helper by its path from $0, a build before the bin path", SH, '. "$(dirname "$0")/../../swiftpm.sh"\n'
+     'assemble() {\n  built="$(cd "$repo" && swiftpm build --arch arm64 2>&1)" || exit 1\n'
+     '  build="$(cd "$repo" && swiftpm build --arch arm64 --show-bin-path)"\n}\n'),
+    ("one target per call, then the bin path", SH, SOURCED + "swiftpm build --arch arm64 --target SrtFlowCore\n"
+     "swiftpm build --arch arm64 --target SrtFlowMCPKit\n" 'B="$(swiftpm build --arch arm64 --show-bin-path)"\n'),
     ("the flag written out", SH, "swift build --build-system native --arch arm64\nswift build --build-system=native\n"
      "swift build \\\n  --build-system native\n"),
     ("progress and failure messages", SH, 'echo "==> swift build -c release (arm64, -O)"\n'
@@ -88,7 +102,7 @@ def run(scan_type, scan_file, helper_text):
     for name, path, text, want in cases:
         scan = scan_type()
         scan_file(scan, path, text)
-        got = sorted(line for _, line, _ in scan.findings)
+        got = sorted({line for _, line, _ in scan.findings})  # two rules on one line count once
         if got != sorted(want):
             wrong.append(f"✗ self-test「{name}」: reported lines {got}, expected {sorted(want)}")
     for line in wrong:
