@@ -11,9 +11,10 @@ public enum MCPTimelineTools {
             return MCPToolDefinition(
                 .getTimeline, title: "Read the timeline",
                 description: """
-                Read-only. Every track, clip, text, shape and subtitle with ids, timing and settings, plus the user's markers, canvas, \
-                frame rate, linkage and magnet. edit_limits gives the native ranges and whether out-of-range values fail or clamp. Read it before editing \
-                for fresh ids; music_credits lists library music to credit.
+                Read-only. Every track, clip, text, shape and subtitle with ids, timing and settings, plus the user's markers (their \
+                notes: act on one only when the user asks), canvas, frame rate, linkage and magnet. edit_limits gives the native ranges and \
+                whether out-of-range values fail or clamp. Read it before editing for fresh ids; music_credits lists library music to \
+                credit. Before working from markers: skycut_guide topic=get_timeline.
                 """,
                 readOnly: true
             )
@@ -268,7 +269,7 @@ public enum MCPTimelineTools {
             Change one clip: trim (source_in/source_out, source seconds), speed, volume/fades, crop, reframe for 9:16 (fit=fill), \
             region={x,y,width,height}, position/scale, entrance/exit, file swap. Batch: edit_clips; new: add_clips; ids: get_timeline. Trim: \
             the timeline start stays, the end moves. One undo step; bad values change nothing and return allowed ones. Before framing, \
-            region or sound: skycut_guide topic=edit_clip.
+            region, sound or markers: skycut_guide topic=edit_clip.
             """,
             input: MCPSchema.object([
                 "clip_id": MCPSchema.string("Clip id from get_timeline."),
@@ -328,7 +329,8 @@ public enum MCPTimelineTools {
                     "time": MCPSchema.number("Timeline seconds (≥ 0), inside the clip.", minimum: 0),
                     "note": MCPSchema.string("Note shown on the marker."),
                     "color": MCPSchema.string("Colour.", oneOf: MCPVocabulary.markerColors)
-                ], required: ["time"]), "This clip's markers (replaces all of them; [] removes them all)."),
+                ], required: ["time"]),
+                "Replaces all the clip's markers, trimmed-out ones too; [] removes all. Only if asked; resend the user's to keep them."),
                 "ripple": MCPSchema.boolean("On V1: move the later V1 clips by the same amount the clip's end moves."),
                 "alone": MCPSchema.boolean("Leave linked clips (the J/L cut sound or picture) unchanged."),
                 "keyframes": MCPSchema.string("keep_frames (default), stretch to the new window, or clear.", oneOf: MCPVocabulary.keyframePolicies)

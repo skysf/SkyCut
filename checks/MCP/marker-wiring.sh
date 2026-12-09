@@ -12,17 +12,18 @@ marker_fail() {
   echo "✗ $1" >&2
   MARKER_FAILED=1
 }
-if [ "$(grep -c 'selectedMarker: project.selectedMarkerRef' Sources/SrtFlow/AITimelineTools.swift || true)" -ne 1 ]; then
+if [ "$(grep -Fc 'selectedMarker: project.selectedMarkerRef' Sources/SrtFlow/AITimelineTools.swift || true)" -ne 1 ]; then
   marker_fail "Sources/SrtFlow/AITimelineTools.swift: get_timeline no longer passes the selected marker (selected goes missing)"
 fi
-if [ "$(grep -c 'AIMarkerSummary.list(state, ids: context.ids, selected: context.selectedMarker)' \
+if [ "$(grep -Fc 'AIMarkerSummary.list(state, ids: context.ids, selected: context.selectedMarker)' \
         Sources/SrtFlow/AITimelineSummary.swift || true)" -ne 1 ]; then
   marker_fail "Sources/SrtFlow/AITimelineSummary.swift: get_timeline must list markers through AIMarkerSummary.list"
 fi
-if [ "$(grep -c 'AIMarkerSummary.clip(clip)' Sources/SrtFlow/AIClipEditPlan.swift || true)" -ne 1 ]; then
+if [ "$(grep -Fc 'AIMarkerSummary.clip(clip)' Sources/SrtFlow/AIClipEditPlan.swift || true)" -ne 1 ]; then
   marker_fail "Sources/SrtFlow/AIClipEditPlan.swift: edit_clip's reply no longer shows the clip's markers from AIMarkerSummary"
 fi
-STRAY_MARKERS="$(grep -l '\["markers"\] = ' Sources/SrtFlow/AI*.swift \
+# Any AI file, subfolders too, writing a markers key as a subscript or a dictionary literal.
+STRAY_MARKERS="$(find Sources/SrtFlow -name 'AI*.swift' -exec grep -El '\["markers"\][[:space:]]*=|"markers"[[:space:]]*:' {} + \
   | grep -v -e '^Sources/SrtFlow/AITimelineSummary.swift$' -e '^Sources/SrtFlow/AIClipEditPlan.swift$' || true)"
 if [ -n "${STRAY_MARKERS}" ]; then
   marker_fail "these AI files write a markers key on their own (build it in AIMarkerSummary): ${STRAY_MARKERS}"

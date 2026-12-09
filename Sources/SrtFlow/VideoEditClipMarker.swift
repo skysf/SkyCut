@@ -192,11 +192,18 @@ extension TimelineState {
         }
     }
 
-    /// Every owner that can carry markers right now: the ruler, then each clip, text, shape and filter. Whoever lists every
-    /// marker (get_timeline's markers through AIMarkerSummary) walks this, so a new kind of host is added here once.
-    var markerOwners: [MarkerOwner] {
-        [.ruler] + allClips.map { .clip($0.id) } + textOverlays.map { .text($0.id) }
-            + shapes.map { .shape($0.id) } + filters.map { .filter($0.id) }
+    /// Every owner that carries markers right now, with its host, in a fixed order: the ruler, then each clip (V1, the upper
+    /// video tracks, the audio tracks), text, shape and filter. One pass, no lookups by id, owners without markers skipped
+    /// (get_timeline calls this on every read). Whoever lists every marker (get_timeline's markers through
+    /// AIMarkerSummary) walks this, so a new kind of host is added here once.
+    var markerHosts: [(owner: MarkerOwner, host: any MarkerHost)] {
+        var hosts: [(owner: MarkerOwner, host: any MarkerHost)] = []
+        if !rulerMarkers.isEmpty { hosts.append((.ruler, RulerMarkerHost(markers: rulerMarkers))) }
+        for clip in allClips where !clip.markers.isEmpty { hosts.append((.clip(clip.id), clip)) }
+        for text in textOverlays where !text.markers.isEmpty { hosts.append((.text(text.id), text)) }
+        for shape in shapes where !shape.markers.isEmpty { hosts.append((.shape(shape.id), shape)) }
+        for filter in filters where !filter.markers.isEmpty { hosts.append((.filter(filter.id), filter)) }
+        return hosts
     }
 
     /// 改这个归属的标记表。归属不在了就什么都不做。

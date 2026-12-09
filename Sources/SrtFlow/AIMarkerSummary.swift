@@ -8,7 +8,7 @@ import SrtFlowMCPKit
 // on (the ruler, or the item's short id) and whether it is the one the user selected. Also one clip's markers in the shape
 // edit_clip's markers parameter takes, for edit_clip's reply. Pure values, reached by scripts/check-mcp.sh.
 // What it doesn't do: write markers (edit_clip's markers parameter is AIClipDetails), decide which markers are in a host's
-// window (MarkerHost.visibleMarkers), list the hosts (TimelineState.markerOwners), shorten ids (AIShortIDs).
+// window (MarkerHost.visibleMarkers), list the hosts (TimelineState.markerHosts), shorten ids (AIShortIDs).
 // Rules: docs/architecture/clip-markers.md section 13; the user's decisions: docs/plans/2026-12-09-markers-for-ai.md.
 
 enum AIMarkerSummary {
@@ -16,10 +16,9 @@ enum AIMarkerSummary {
     /// (ruler, clips, texts, shapes, filters). Empty when the timeline has none.
     static func list(_ state: TimelineState, ids: AIShortIDs, selected: MarkerRef?) -> [JSONValue] {
         var found: [(time: Double, entry: [String: JSONValue])] = []
-        for owner in state.markerOwners {
-            guard let host = state.markerHost(owner) else { continue }
+        for (owner, host) in state.markerHosts {
             for marker in host.visibleMarkers {
-                let time = host.timelineTime(of: marker)
+                let time = second(of: marker, on: host)
                 var entry = fields(marker, at: time)
                 entry["on"] = .string(name(of: owner, ids: ids))
                 if selected == MarkerRef(owner: owner, markerID: marker.id) { entry["selected"] = true }
@@ -36,7 +35,13 @@ enum AIMarkerSummary {
     static func clip(_ clip: EditClip) -> JSONValue? {
         let markers = clip.visibleMarkers
         guard !markers.isEmpty else { return nil }
-        return .array(markers.map { .object(fields($0, at: clip.timelineTime(of: $0))) })
+        return .array(markers.map { .object(fields($0, at: second(of: $0, on: clip))) })
+    }
+
+    /// Where the marker is drawn, in timeline seconds. One kept inside the half-millisecond edge tolerance before 0 is
+    /// reported at 0, since every tool refuses a negative time.
+    private static func second(of marker: ClipMarker, on host: some MarkerHost) -> Double {
+        max(0, host.timelineTime(of: marker))
     }
 
     /// `ruler`, or the short id of the item the marker sits on (the id every other tool takes).

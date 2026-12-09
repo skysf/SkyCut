@@ -39,9 +39,10 @@
   changes. A ruler marker's time is its absolute second.
 - Clip entries no longer carry `markers`: one list, no duplicates. edit_clip's reply still shows the edited clip's markers
   in the shape its `markers` parameter takes.
-- get_timeline's tool card and the guide map name markers. The guide's get_timeline topic gains a `markers` section
-  (decision 4). edit_clip's `animation_markers` section says where a clip's current markers are and to keep the user's own
-  when replacing them.
+- get_timeline's tool card names the user's markers and carries decision 4 in short (act on one only when the user asks),
+  pointing to the guide before working from them: most AIs read cards, not guide topics. The guide map names markers. The
+  guide's get_timeline topic gains a `markers` section (decision 4 in full). edit_clip's `markers` parameter says "only if
+  asked" and to resend the user's own, and its `animation_markers` section says where a clip's current markers are.
 
 ## 4. Not in this step
 
@@ -52,7 +53,8 @@
 
 ## 5. Steps (one PR)
 
-1. Model: `TimelineState.markerOwners`, every owner that can carry markers right now, next to `markerHost(_:)`.
+1. Model: `TimelineState.markerHosts`, every owner carrying markers right now with its host, in one pass, next to
+   `markerHost(_:)`.
 2. `AIMarkerSummary` (new file): the list for get_timeline, and one clip's markers for edit_clip's reply.
 3. Wiring: `AITimelineSummary` writes the list; `AITimelineTools` passes the selected marker; `AIClipDetails` stops writing
    `markers`; `AIClipEditPlan` puts the clip's markers in edit_clip's reply.

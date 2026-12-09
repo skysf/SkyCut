@@ -81,8 +81,9 @@ enum MCPGuideEditClipTopic {
             Entrance, exit, markers and hiding. entrance and exit are none, fade, rise, pop, zoom or wipe; entrance_duration and \
             exit_duration are seconds (default 0.6 when one is chosen); animation_intensity (0 to 1, default 0.6) is how far rise, pop and \
             zoom move. A V1 transition replaces the entrance or exit on its edge. markers replaces all of the clip's markers with \
-            {time (timeline seconds inside the clip), color, note}; [] removes them. Its current markers are in get_timeline's \
-            markers (on is the clip's id): keep the user's own in the list, or they and their notes are gone. hidden keeps the \
+            {time (timeline seconds inside the clip), color, note}; [] removes them. Change them only when the user asks. Its \
+            current markers are in get_timeline's markers (on is the clip's id): keep the user's own in the list, or they and \
+            their notes are gone. Markers trimmed out of the clip's window are not listed and are replaced too. hidden keeps the \
             clip but leaves it out of the preview and the export.
             """),
             MCPGuideSection(name: "file_swap", about: "swapping the clip's media file", text: """

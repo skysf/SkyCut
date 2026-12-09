@@ -11,10 +11,11 @@ func runMarkerSummaryChecks() {
     checkEveryKindOfHostIsListed()
     checkMarkerFields()
     checkHiddenAndOutOfRange()
+    checkTracksTiesAndEdges()
     checkEditClipReply()
 }
 
-/// The kinds of things a marker can sit on. `kind(of:)` and `owner(_:in:)` switch with no default, so a new `MarkerOwner`
+/// The kinds of things a marker can sit on. `kind(of:)` and `onName(_:_:)` switch with no default, so a new `MarkerOwner`
 /// case does not compile here until it has a kind, an item in `everyKind()` and a place in get_timeline's list.
 private enum HostKind: CaseIterable {
     case ruler, clip, text, shape, filter
@@ -87,7 +88,7 @@ private func summary(_ state: TimelineState, selected: MarkerRef? = nil) -> JSON
 
 private func checkEveryKindOfHostIsListed() {
     let (state, refs) = everyKind()
-    checkEqual(Set(state.markerOwners.map(kind(of:))), Set(HostKind.allCases), "markerOwners walks every kind of marker host")
+    checkEqual(Set(state.markerHosts.map { kind(of: $0.owner) }), Set(HostKind.allCases), "markerHosts walks every kind of marker host")
     let ids = AIShortIDs(state: state)
     let listed = summary(state)["markers"]?.arrayValue ?? []
     checkEqual(listed.count, HostKind.allCases.count, "get_timeline lists one marker per kind of host")
@@ -140,6 +141,38 @@ private func checkHiddenAndOutOfRange() {
           "markers trimmed out of their item's window are hidden in the timeline, and left out")
     check(notes.contains("after the end"), "a ruler marker after the end of the timeline is listed (the ruler shows it)")
     checkEqual(listed.last?["time"]?.doubleValue, 100, "and it comes last")
+}
+
+/// Clips on upper video and audio tracks are listed, markers at the same second keep the owners' order, split halves that
+/// share a marker id are told apart by `selected`, `on` resolves to the item, and nothing is reported before 0.
+private func checkTracksTiesAndEdges() {
+    let sharedID = UUID()  // a split copies the whole marker table, ids included, to both halves
+    var upper = videoClip(5, 4)
+    upper.markers = [ClipMarker(id: sharedID, sourceTime: 0, text: "on V2")]
+    var sound = audioClip(5, 4)
+    sound.markers = [ClipMarker(id: sharedID, sourceTime: 0, text: "on A1")]
+    var state = TimelineState()
+    state.rulerMarkers = [ClipMarker(sourceTime: 5, text: "on the ruler")]
+    state.overlayTracks = [EditLane(clips: [upper])]
+    state.audioTracks = [EditLane(clips: [sound])]
+    let ids = AIShortIDs(state: state)
+    let listed = summary(state, selected: MarkerRef(owner: .clip(sound.id), markerID: sharedID))["markers"]?.arrayValue ?? []
+    checkEqual(listed.compactMap { $0["note"]?.stringValue }, ["on the ruler", "on V2", "on A1"],
+               "clips on V2 and A1 are listed, and markers at one second keep the order ruler, then clips by track")
+    checkEqual(listed.filter { $0["selected"] == true }.compactMap { $0["on"]?.stringValue }, [ids.short(sound.id)],
+               "selected needs the owner and the marker id: two halves sharing an id are told apart")
+    let secondOn = listed.count > 1 ? listed[1]["on"]?.stringValue ?? "" : ""
+    checkEqual((try? ids.resolve(secondOn)), upper.id, "on resolves to the item through the ids every tool takes")
+
+    // The edge tolerance keeps a marker 0.4 ms before a clip's window; at speed 0.1 that frame plays 4 ms before 0.
+    var slow = videoClip(0, 10, sourceStart: 1)
+    slow.speed = 0.1
+    slow.markers = [ClipMarker(sourceTime: 0.9996, text: "at the start")]
+    var edge = TimelineState()
+    edge.mainClips = [slow]
+    let atStart = summary(edge)["markers"]?.arrayValue?.first
+    checkEqual(atStart?["time"]?.doubleValue, 0, "a marker kept inside the edge tolerance before 0 is reported at 0, never negative")
+    checkEqual(AIMarkerSummary.clip(slow)?.arrayValue?.first?["time"]?.doubleValue, 0, "edit_clip's reply clamps it the same way")
 }
 
 private func checkEditClipReply() {
