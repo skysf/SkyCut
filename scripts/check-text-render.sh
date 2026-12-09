@@ -23,6 +23,7 @@
 # 需要 ffmpeg：素材是现造的纯色视频（假文件过不了真实解码，抽不出帧）。
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 
 # Rosetta 终端下必须显式指定 arm64，否则会去编 x86_64（见 docs/build/）。
 ARCH_FLAG="--arch arm64"
@@ -30,8 +31,8 @@ TRIPLE="arm64-apple-macosx15.0"
 
 echo "==> swift build ${ARCH_FLAG} --target SrtFlowCore"
 # SwiftPM 的编译诊断走 stdout：静默成功可以，失败必须倾倒完整输出。
-BUILD_OUT="$(swift build ${ARCH_FLAG} --target SrtFlowCore 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
-BUILD_DIR="$(swift build ${ARCH_FLAG} --show-bin-path)"
+BUILD_OUT="$(swiftpm build ${ARCH_FLAG} --target SrtFlowCore 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+BUILD_DIR="$(swiftpm build ${ARCH_FLAG} --show-bin-path)"
 
 OUT="$(mktemp -d)/textrender"
 trap 'rm -rf "$(dirname "$OUT")"' EXIT

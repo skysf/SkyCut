@@ -19,6 +19,7 @@ set -euo pipefail
 # 下面要回头读本文件里声明的分组；先记下绝对路径（cd 之后相对的 $0 可能就不对了）。
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 
 SHARD=""
 SHARD_TOTAL=""
@@ -109,7 +110,7 @@ run_check() {
 
 # ---- Shard 1: the graphical shard (CI: Build app, playback start benchmark, these checks, preview perf ratchet) ----
 shard 1
-run_check "build（完整 App 编得过）" swift build --arch arm64
+run_check "build（完整 App 编得过）" swiftpm build --arch arm64
 run_check "e2e-gui (editor folder, Versions and motion controls)" scripts/check-e2e-gui.sh
 run_check "look-jobs (slow looks become jobs: the router's lines, queued / running / cancel, two sessions' parallel 12-frame looks)" scripts/check-look-jobs.sh
 run_check "export-profile（实际阶段计时、审阅预设、排队/取消与 PNG 仅解码一次）" scripts/check-export-profile.sh
@@ -229,7 +230,7 @@ run_check "engine-probe (bounded discovery, output and native child lifecycle)" 
 run_check "move-to-applications (the launch rule, the move against scratch folders, the disk image and its eject)" scripts/check-move-to-applications.sh
 run_check "app-update (the feed, who updates, the state machine; a loopback feed and DMG, real images, the install at quit and swaps killed at random against scratch folders)" scripts/check-app-update.sh
 run_check "sound-labels (macOS's sound classifier for listen describe=true: one window per 3 s, every label's own score)" scripts/check-sound-labels.sh
-run_check "SrtFlowCoreChecks（核心库）" swift run --arch arm64 SrtFlowCoreChecks
+run_check "SrtFlowCoreChecks（核心库）" swiftpm run --arch arm64 SrtFlowCoreChecks
 run_check "mcp-smoke-client（冒烟客户端断线、协议错误、超时和日志退出码）" python3 checks/MCP/SmokeClientChecks.py
 run_check "merge-slot (merges only what a green run tested, one test at a time, a batch whole or not at all; re-runs only GitHub's own failures; against an in-memory GitHub)" python3 checks/MergeSlot/MergeSlotChecks.py
 run_check "localization-coverage（界面文案两表配齐）" scripts/check-localization-coverage.sh

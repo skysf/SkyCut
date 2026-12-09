@@ -4,6 +4,7 @@
 set -euo pipefail
 . "$(dirname "$0")/native-arch.sh"
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 
 work="$(mktemp -d)"
 pid=""
@@ -29,8 +30,8 @@ if [ ! -x "${ffmpeg}" ]; then
   exit 1
 fi
 
-swift build --arch arm64 --product SrtFlow
-app="$(swift build --arch arm64 --show-bin-path)/SrtFlow"
+swiftpm build --arch arm64 --product SrtFlow
+app="$(swiftpm build --arch arm64 --show-bin-path)/SrtFlow"
 if [ ! -x "${app}" ]; then
   echo "Cannot find the debug editor at ${app}" >&2
   exit 1

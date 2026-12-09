@@ -3,9 +3,10 @@
 # 复用完整 App 的目标文件，避免另编一份业务流程；独立 bundle 隔离设置和积分账。
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 . scripts/test-app-cleanup.sh
-BUILD_OUT="$(swift build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
-BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
+BUILD_OUT="$(swiftpm build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+BUILD_DIR="$(swiftpm build --arch arm64 --show-bin-path)"
 ROOT="$(mktemp -d)"
 # 每次运行一个自己的 bundle id，也就各用一份 UserDefaults：本机几个会话同时跑这一项时，别人开头 / 结尾那一下
 # removePersistentDomain 不会抹掉这边还在读的账和记录（2026-11-11 撞上过：重启那一组要从盘上读回来）。

@@ -11,6 +11,12 @@
 #   三、check-guards / check-local 起检查用 /bin/bash，不用 PATH 上的 bash（同 check-all 的 run_check，也和 CI 同一个 3.2）；
 #   四、这台机器装了 Rosetta 就真跑一遍：x86_64 起的探针 source 它之后报原生；没 source 的对照组报翻译。
 #       没装 Rosetta（arch -x86_64 起不来）就照实说这一节没跑。
+# 5. SwiftPM builds with the native build system everywhere (2026-12-10, docs/build/build-and-packaging.md "SwiftPM's
+#    build system"): Xcode 27.2's SwiftPM defaults to swiftbuild, whose other .build layout the checks can't compile or
+#    link against. scripts/swiftpm.sh adds --build-system native; checks/native-local-checks/swiftpm-calls.py finds every
+#    SwiftPM call in scripts/, checks/ and .github/workflows/ (shell, workflow run: blocks, Python, Swift, heredocs) that
+#    neither goes through it nor carries the flag, after its own red and green cases (swiftpm-cases.py);
+#    swiftpm-probe.sh runs the helper against a fake swift under /bin/bash 3.2.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 FAILED=0
@@ -68,7 +74,24 @@ else
   RAN="；这台没装 Rosetta，第四节（真跑一遍）没跑"
 fi
 
+# ---- 5. SwiftPM: the native build system only ----
+if [ "$({ grep -cxF '  swift "${command}" --build-system native "$@"' scripts/swiftpm.sh || true; })" != "1" ]; then
+  fail "scripts/swiftpm.sh no longer runs swift \"\${command}\" --build-system native \"\$@\": every script's SwiftPM call goes through it"
+fi
+SWIFTPM=""
+for part in "python3 -B checks/native-local-checks/swiftpm-calls.py --self-test" \
+  "python3 -B checks/native-local-checks/swiftpm-calls.py" "/bin/bash checks/native-local-checks/swiftpm-probe.sh"; do
+  # shellcheck disable=SC2086
+  if output="$(${part} 2>&1)"; then
+    SWIFTPM="${SWIFTPM:+${SWIFTPM}; }${output##*✓ }"
+  else
+    printf '%s\n' "${output}" | { grep -F '✗' || true; } >&2
+    fail "${part} found the problems above: a SwiftPM call must use scripts/swiftpm.sh (or carry --build-system native)"
+  fi
+done
+
 if [ "${FAILED}" -ne 0 ]; then
   exit 1
 fi
 echo "✓ native-local-checks：三个入口都在 cd 之前换成原生 arm64、起检查用 /bin/bash${RAN}"
+echo "✓ native-local-checks: SwiftPM pinned to the native build system (${SWIFTPM})"

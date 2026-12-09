@@ -29,6 +29,7 @@ if [ -n "${VERSION:-}" ] && ! [[ "${VERSION}" =~ ${VERSION_SHAPE} ]]; then
   exit 2
 fi
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 
 # Which commit the names come from, and whether the exported sources differ from it (a dirty file may not match the build).
 COMMIT="$(git rev-parse HEAD)"
@@ -41,8 +42,8 @@ if [ -n "${CHANGED}" ]; then
 fi
 
 # SwiftPM prints compile errors on stdout: quiet on success, the whole output on failure.
-BUILD_OUT="$(swift build --arch arm64 --target SrtFlowMCPKit 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
-BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
+BUILD_OUT="$(swiftpm build --arch arm64 --target SrtFlowMCPKit 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+BUILD_DIR="$(swiftpm build --arch arm64 --show-bin-path)"
 
 WORK="$(mktemp -d)"
 PARTIAL="${OUT_FILE}.partial.$$"

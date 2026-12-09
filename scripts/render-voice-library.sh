@@ -9,9 +9,10 @@ OUT_DIR="${1:?用法：scripts/render-voice-library.sh <新的输出目录>}"
 test_claim_folder "${OUT_DIR}" || exit 2 # a new folder this run claims (rule 1): it never writes into one that was there
 OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 . scripts/test-app-cleanup.sh
-BUILD_OUT="$(swift build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
-BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
+BUILD_OUT="$(swiftpm build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+BUILD_DIR="$(swiftpm build --arch arm64 --show-bin-path)"
 BUNDLE_ID="$(test_app_run_id com.srtflow.SrtFlow.voicelibraryrender)"
 ROOT="$(mktemp -d)"
 APP="${ROOT}/VoiceLibraryRender.app"

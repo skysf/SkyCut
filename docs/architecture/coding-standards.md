@@ -108,7 +108,8 @@
 The traps this repository's shell scripts fell into, each with its guard, are collected in
 [build version and shell traps](../bugfixes/2026-08-06-build-version-and-shell-traps.md) (traps 1–9). Read it before
 changing a shell script (AGENTS.md「验证纪律」). These rules hold for every script. `checks/shell-syntax.sh` pins the first
-two everywhere; the other two are review items (`scripts/check-app-update.sh` pins them for the update feed writer):
+two everywhere; the next two are review items (`scripts/check-app-update.sh` pins them for the update feed writer); the
+fifth is pinned by `checks/native-local-checks.sh`:
 
 1. **Every shell script parses under `/bin/bash -n`**: macOS's bash 3.2, the shell `scripts/check-all.sh` and CI run
    scripts with. That includes the scripts no check runs: release tools, smokes, asset pipelines. The guard takes every
@@ -127,3 +128,11 @@ two everywhere; the other two are review items (`scripts/check-app-update.sh` pi
    (the same case, follow-up; `scripts/update-feed/mount.sh`, run by `scripts/check-app-update.sh`).
 4. **A script that `cd`s before it uses its arguments makes them absolute first** (from `$PWD`), so relative paths mean the
    caller's folder.
+5. **SwiftPM only through `scripts/swiftpm.sh`** (2026-12-10): source it after the `cd` to the repository root, then
+   `swiftpm build|run|test …`, the `--show-bin-path` query included; where nothing can source it (a workflow step), write
+   `--build-system native` out. Xcode 27's SwiftPM builds with swiftbuild into another `.build` layout that the checks can't
+   use, and a build and its bin path must name the same folder. Build what you take from the bin path in the same run,
+   before asking for it, and one `--target` or `--product` per call (SwiftPM keeps only the last one of a call and still
+   succeeds). Why, and what to do when a toolchain drops `native`: the
+   [build doc](../build/build-and-packaging.md) "SwiftPM's build system"; case:
+   [Xcode 27.2's SwiftPM switched to swiftbuild](../bugfixes/2026-12-10-swiftpm-default-build-system.md).

@@ -82,7 +82,7 @@
 
 ## 四、回归验证清单
 
-1. `swift build --arch arm64`（Rosetta 终端的架构坑见 `docs/build/build-and-packaging.md`），
+1. `swift build --build-system native --arch arm64`（Rosetta 终端的架构坑见 `docs/build/build-and-packaging.md`），
    并用 `strings 二进制 | grep <新增字符串>` 确认测试包真含新代码。
 2. `scripts/check-timeline-zoom.sh`（锚点的算术）、`checks/timeline-drag-wiring.sh` 的缩放一节（接线：
    不许 hitTest 找滚动视图、唯一缩放入口、工具栏三处钉播放头、⌥ / ⌘↓⌘↑ 纵向、行高写入口不进撤销栈）。

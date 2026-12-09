@@ -8,9 +8,10 @@
 # Links the full App's object files (shard 1 of scripts/check-all.sh). No ffmpeg.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 . scripts/test-app-cleanup.sh
-BUILD_OUT="$(swift build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
-BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
+BUILD_OUT="$(swiftpm build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+BUILD_DIR="$(swiftpm build --arch arm64 --show-bin-path)"
 BUNDLE_ID="$(test_app_run_id com.srtflow.SrtFlow.projectsavescheck)"
 ROOT="$(mktemp -d)"
 APP="${ROOT}/ProjectSavesCheck.app"

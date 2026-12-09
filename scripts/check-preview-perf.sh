@@ -12,6 +12,7 @@
 #   PREVIEW_PERF_OUT=<目录> scripts/check-preview-perf.sh   # 结果、日志留在这里（CI 上传成附件）; a new folder this run claims
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 
 # Rosetta 终端下必须显式指定 arm64，否则会去编 x86_64（见 docs/build/）。
 ARCH_FLAG="--arch arm64"
@@ -49,8 +50,8 @@ fi
 
 echo "==> swift build ${ARCH_FLAG}（debug 就行：数的是做了几件活，和编译优化无关）"
 # SwiftPM 的编译诊断走 stdout：静默成功可以，失败必须倾倒完整输出。
-BUILD_OUT="$(swift build ${ARCH_FLAG} 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
-APP="$(swift build ${ARCH_FLAG} --show-bin-path)/SrtFlow"
+BUILD_OUT="$(swiftpm build ${ARCH_FLAG} 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+APP="$(swiftpm build ${ARCH_FLAG} --show-bin-path)/SrtFlow"
 if [ ! -x "${APP}" ]; then
   echo "✗ 没找到 App 可执行文件：${APP}" >&2
   exit 1

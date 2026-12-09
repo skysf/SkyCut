@@ -14,6 +14,7 @@
 # 用法：scripts/check-ci-build-cache.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 ROOT="$(pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
@@ -41,13 +42,15 @@ git -C "${SRC}" -c user.name=check -c user.email=check@example.invalid -c commit
 # 编一遍，打印这一遍重编了几样（Compiling / Emitting module 的行数）。编不过就把输出倒出来、整条检查红。
 compiled() {
   local out
-  if ! out="$(cd "${PKG}" && swift build --arch arm64 2>&1)"; then
+  if ! out="$(cd "${PKG}" && swiftpm build --arch arm64 2>&1)"; then
     printf '%s\n' "${out}" >&2
     echo "✗ 小包编不过（上面是 swift build 的输出）" >&2
     exit 1
   fi
   { grep -cE 'Compiling|Emitting module' <<<"${out}" || true; }
 }
+# The native layout: compiled() builds through scripts/swiftpm.sh, which pins the native build system. Swift 6.4's
+# deprecation warning for it (stderr, in ${out}) contains neither word counted above.
 run_probe() {
   "${PKG}/.build/arm64-apple-macosx/debug/Probe" | head -n 1
 }

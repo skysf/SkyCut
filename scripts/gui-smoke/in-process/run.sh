@@ -10,9 +10,11 @@
 #   工程**会被自动保存改写** —— 传一份拷贝，别传用户的原件 (it takes only a project in a folder copy-project.sh made).
 #   结果：<脚本名>.run.XXXXXX/<脚本名>.out.json, in a new folder next to the steps file for each run (the log and the screenshots a
 #   snapshot asks for land there too): a run never overwrites or deletes an earlier one's files.
-#   SKIP_BUILD=1：跳过 swift build（刚编过时省半分钟）。
+#   It always builds first (about 2 s when nothing changed): products copied from the bin path without a build in this run
+#   can be stale. SKIP_BUILD=1 skipped it until 2026-12-10 (docs/bugfixes/2026-12-10-swiftpm-default-build-system.md).
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
+. scripts/swiftpm.sh
 . scripts/test-app-cleanup.sh
 REPO="$(pwd)"
 
@@ -42,11 +44,9 @@ trap 'test_identity_release "${DEV_ID}" "${RUN_NAME}"' EXIT
 test_app_exit_signals
 
 # ---- 1. 编译（Rosetta 终端下必须显式 arm64，见 docs/build/build-and-packaging.md）----
-if [ -z "${SKIP_BUILD:-}" ]; then
-  echo "==> swift build --arch arm64"
-  BUILD_OUT="$(swift build --arch arm64 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
-fi
-BIN_DIR="$(swift build --arch arm64 --show-bin-path)"
+echo "==> swift build --arch arm64"
+BUILD_OUT="$(swiftpm build --arch arm64 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+BIN_DIR="$(swiftpm build --arch arm64 --show-bin-path)"
 
 # ---- 2. 组装 SrtFlowDev.app：改名、换 bundle id，避开常开着的正式版 ----
 APP_ROOT="$(mktemp -d)"

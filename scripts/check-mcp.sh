@@ -94,6 +94,7 @@
 # target 共用源文件，所以挑纯值文件单独编成自检二进制。长期约束见 docs/architecture/ai-control-mcp.md。
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 
 # Rosetta 终端下必须显式指定 arm64，否则会去编 x86_64（见 docs/build/）。
 ARCH_FLAG="--arch arm64"
@@ -258,11 +259,11 @@ fi
 
 echo "==> swift build ${ARCH_FLAG}（小程序 + SrtFlowCore）"
 # SwiftPM 的编译诊断走 stdout：静默成功可以，失败必须倾倒完整输出。
-BUILD_OUT="$(swift build ${ARCH_FLAG} --product skycut-mcp 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
-BUILD_OUT="$(swift build ${ARCH_FLAG} --target SrtFlowCore 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
-BUILD_OUT="$(swift build ${ARCH_FLAG} --target SrtFlowKokoro 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
-BUILD_OUT="$(swift build ${ARCH_FLAG} --target SrtFlowWebMotionKit 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
-BUILD_DIR="$(swift build ${ARCH_FLAG} --show-bin-path)"
+BUILD_OUT="$(swiftpm build ${ARCH_FLAG} --product skycut-mcp 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+BUILD_OUT="$(swiftpm build ${ARCH_FLAG} --target SrtFlowCore 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+BUILD_OUT="$(swiftpm build ${ARCH_FLAG} --target SrtFlowKokoro 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+BUILD_OUT="$(swiftpm build ${ARCH_FLAG} --target SrtFlowWebMotionKit 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+BUILD_DIR="$(swiftpm build ${ARCH_FLAG} --show-bin-path)"
 
 OUT="$(mktemp -d)/mcpcheck"
 trap 'rm -rf "$(dirname "$OUT")"' EXIT

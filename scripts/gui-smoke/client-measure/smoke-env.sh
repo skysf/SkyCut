@@ -15,6 +15,7 @@
 # touching nothing, and its stop leaves the identity's data, keychain item and preferences alone.
 set -euo pipefail
 . "$(dirname "$0")/../../test-app-cleanup.sh"
+. "$(dirname "$0")/../../swiftpm.sh"
 D="${MEASURE_DIR:?set MEASURE_DIR}"
 BUNDLE="${MEASURE_BUNDLE-com.srtflow.SrtFlow.measure.skystudiosmoke}"
 if ! test_smoke_identity_ok "$BUNDLE"; then
@@ -71,8 +72,12 @@ stop() {
 }
 
 assemble() {
-  local repo="$1" build res plist
-  build="$(cd "$repo" && swift build --arch arm64 --show-bin-path)"
+  local repo="$1" build res plist built
+  # Build the products copied below in this run, in that checkout: an earlier build can have left stale ones in the bin
+  # path (on Xcode 27 a plain `swift build` builds elsewhere), and app-commit.txt below names the checkout's HEAD for them
+  # (docs/bugfixes/2026-12-10-swiftpm-default-build-system.md, fix round 1).
+  built="$(cd "$repo" && swiftpm build --arch arm64 2>&1)" || { printf '%s\n' "$built"; exit 1; }
+  build="$(cd "$repo" && swiftpm build --arch arm64 --show-bin-path)"
   rm -rf "$TEMPLATE"
   mkdir -p "$D/assets" "$TEMPLATE/Contents/MacOS" "$TEMPLATE/Contents/Resources" "$TEMPLATE/Contents/Helpers"
   cp "$build/SrtFlow" "$TEMPLATE/Contents/MacOS/$NAME"
@@ -87,7 +92,7 @@ assemble() {
   cp "$build/skycut-mcp" "$TEMPLATE/Contents/Helpers/skycut-mcp"
   # The web-motion renderer next to it, where the App looks for it: without it set_motion cannot render in the test App.
   if [ ! -x "$build/skycut-web-motion" ]; then
-    echo "No $build/skycut-web-motion: build it first (swift build --arch arm64 --product skycut-web-motion)." >&2
+    echo "No $build/skycut-web-motion: build it first with the native build system (swift build --build-system native --arch arm64 --product skycut-web-motion: scripts/swiftpm.sh)." >&2
     exit 1
   fi
   cp "$build/skycut-web-motion" "$TEMPLATE/Contents/Helpers/skycut-web-motion"

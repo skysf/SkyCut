@@ -15,8 +15,9 @@
 #    target named *Checks in Package.swift and each checks/*/*Checks.py is named by a run_check line. Why: rebalancing
 #    moves lines between shards (2026-11-20, docs/build/build-and-packaging.md "CI"), and rule 1 only covered checks/*.sh.
 #
-# 4. Checks that need the full App sit in APP_SHARDS. "Full App" means the plain `swift build` line (no --target /
-#    --product) and scripts that link SrtFlow.product/Objects.LinkFileList or build --product SrtFlow. Every shard
+# 4. Checks that need the full App sit in APP_SHARDS. "Full App" means the plain `swiftpm build` line (no --target /
+#    --product; scripts/swiftpm.sh, or `swift build` pinned to the native build system) and scripts that link
+#    SrtFlow.product/Objects.LinkFileList or build --product SrtFlow. Every shard
 #    restores the same full-App build cache (checks/ci-build-cache-key.sh), so any shard could run them; shards 1-3
 #    build the App anyway, while in shard 4 or 5 a single one adds an App build of one to four minutes.
 #    (Until 2026-11-20 they all had to sit in shard 1, which grew to 27-28 minutes while the others took 8-11.)
@@ -143,7 +144,7 @@ for entry in ${TARGETS} checks/*/*Checks.py; do
   [ -n "${entry}" ] || continue
   case "${entry}" in *'*'*) continue ;; esac
   if [ "$(in_check_all "${entry}")" != "yes" ]; then
-    fail "${entry} runs nowhere on CI: add a run_check line for it to ${CHECK_ALL} (swift run --arch arm64 <target> / python3 <file>)"
+    fail "${entry} runs nowhere on CI: add a run_check line for it to ${CHECK_ALL} (swiftpm run --arch arm64 <target> / python3 <file>)"
   fi
 done
 if [ "${SCRIPTS}" -eq 0 ] || [ -z "${TARGETS}" ]; then
@@ -156,7 +157,7 @@ needs_full_app() {
   local command="$1" word uses
   # shellcheck disable=SC2086
   set -- ${command}
-  if [ "${1:-}" = "swift" ] && [ "${2:-}" = "build" ]; then
+  if { [ "${1:-}" = "swiftpm" ] || [ "${1:-}" = "swift" ]; } && [ "${2:-}" = "build" ]; then
     case " ${command} " in
       *" --target "* | *" --product "*) ;;
       *) echo 1; return ;;
@@ -167,10 +168,10 @@ needs_full_app() {
       *.sh | *.py) ;;
       *) continue ;;
     esac
-    # 只看不是注释的行（这条守卫自己的注释里就写着这两个词）；--product 要和 swift build 在同一行才算。
+    # 只看不是注释的行（这条守卫自己的注释里就写着这两个词）；--product 要和 swiftpm build / swift build 在同一行才算。
     if [ -f "${word}" ]; then
       uses="$(grep -vE '^[[:space:]]*#' "${word}" \
-        | grep -cE 'Objects\.LinkFileList|swift build[^#]*--product SrtFlow([^A-Za-z0-9_-]|$)' || true)"
+        | grep -cE 'Objects\.LinkFileList|swift(pm)? build[^#]*--product SrtFlow([^A-Za-z0-9_-]|$)' || true)"
       if [ "${uses:-0}" -gt 0 ]; then
         echo 1
         return
@@ -194,7 +195,7 @@ while IFS="$(printf '\037')" read -r shard command; do
   esac
 done <<<"${ROWS}"
 if [ "${FULL_APP}" -eq 0 ]; then
-  fail "no check in ${CHECK_ALL} was recognized as needing the full App (at least the plain swift build line should be): if the layout changed, change this guard (an empty scan passes everything)"
+  fail "no check in ${CHECK_ALL} was recognized as needing the full App (at least the plain swiftpm build line should be): if the layout changed, change this guard (an empty scan passes everything)"
 fi
 
 # ---- 5. The graphical steps run after the dedicated App build, in its shard ----
@@ -211,7 +212,7 @@ while IFS="$(printf '\037')" read -r index cond run; do
   esac
 done <<<"${STEPS}"
 if [ "${BUILDS}" -ne 1 ] || [ -z "${BUILD_SHARD}" ]; then
-  fail "${WORKFLOW}'s shard job needs exactly one dedicated full App build step (run: swift build --arch arm64, no --target / --product) limited to one shard with matrix.shard == N (found ${BUILDS}, shard「${BUILD_SHARD}」)"
+  fail "${WORKFLOW}'s shard job needs exactly one dedicated full App build step (run: swift build --build-system native --arch arm64, no --target / --product) limited to one shard with matrix.shard == N (found ${BUILDS}, shard「${BUILD_SHARD}」)"
 fi
 for gui in scripts/check-playback-start.sh scripts/check-preview-perf.sh; do
   matches="$(awk -F '\037' -v path="${gui}" 'index($3, path) && $3 !~ /--self-test/ { print $1 "\037" $2 }' <<<"${STEPS}")"

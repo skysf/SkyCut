@@ -144,9 +144,12 @@ jobs:
       # Shard 1 builds the complete App in its own step: compile errors show in full here, and with main's cache only the
       # changed files compile. Shards 2 and 3 build it inside their first full-App check from the same cache; shards 4
       # and 5 build only what their checks need.
+      # The native build system, like every script's scripts/swiftpm.sh: Xcode 27's SwiftPM defaults to swiftbuild, whose
+      # other .build layout the checks can't use (docs/build/build-and-packaging.md "SwiftPM's build system").
+      # checks/native-local-checks.sh pins it.
       - name: Build app (errors visible here)
         if: steps.changes.outputs.docs_only != 'true' && matrix.shard == 1
-        run: swift build --arch arm64
+        run: swift build --build-system native --arch arm64
 
       # Right after the build, not at the end of the job: main runs are often cancelled by the next merge, and every
       # shard of the next pull request restores this one cache. Only shard 1 saves, so the cache is always a complete

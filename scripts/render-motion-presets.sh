@@ -21,16 +21,17 @@ esac
 test_claim_folder "${OUT_DIR}" || exit 2 # a new folder this run claims (rule 1): it never writes into one that was there
 OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 cd "$(dirname "$0")/.."
+. scripts/swiftpm.sh
 . scripts/test-app-cleanup.sh
 FFMPEG="${SRTFLOW_FFMPEG:-$(pwd)/vendor/ffmpeg}"
 if [ "${WEB_ONLY}" -eq 0 ] && [ "${OFFICIAL_ONLY}" -eq 0 ]; then
   [ -x "${FFMPEG}" ] || { echo "找不到 ffmpeg：${FFMPEG}（设 SRTFLOW_FFMPEG）" >&2; exit 1; }
 fi
-BUILD_OUT="$(swift build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+BUILD_OUT="$(swiftpm build --arch arm64 --product SrtFlow 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
 if [ "${WEB_ONLY}" -eq 1 ]; then
-  BUILD_OUT="$(swift build --arch arm64 --product skycut-web-motion 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
+  BUILD_OUT="$(swiftpm build --arch arm64 --product skycut-web-motion 2>&1)" || { printf '%s\n' "${BUILD_OUT}"; exit 1; }
 fi
-BUILD_DIR="$(swift build --arch arm64 --show-bin-path)"
+BUILD_DIR="$(swiftpm build --arch arm64 --show-bin-path)"
 BUNDLE_ID="$(test_app_run_id com.srtflow.SrtFlow.motionpresetrender)"
 ROOT="$(mktemp -d)"
 APP="${ROOT}/MotionPresetRender.app"
