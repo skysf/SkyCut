@@ -192,6 +192,13 @@ extension TimelineState {
         }
     }
 
+    /// Every owner that can carry markers right now: the ruler, then each clip, text, shape and filter. Whoever lists every
+    /// marker (get_timeline's markers through AIMarkerSummary) walks this, so a new kind of host is added here once.
+    var markerOwners: [MarkerOwner] {
+        [.ruler] + allClips.map { .clip($0.id) } + textOverlays.map { .text($0.id) }
+            + shapes.map { .shape($0.id) } + filters.map { .filter($0.id) }
+    }
+
     /// 改这个归属的标记表。归属不在了就什么都不做。
     mutating func updateMarkers(of owner: MarkerOwner, _ change: (inout [ClipMarker]) -> Void) {
         switch owner {

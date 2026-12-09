@@ -523,6 +523,9 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
    声音场景走 `setSoundSceneKind / setSoundSceneValue`（检查器同一份），旋钮名按场景分（喇叭类 distortion / tone，
    空间类 room_size / distance），给错了报错；标记给整份列表，走 `EditClip.addMarker`（半帧容差，同按 M）。
    动画、场景、标记颜色的词表在小程序里抄一份，`check-mcp.sh` 和 App 的类型对账。`get_timeline` 带上这些设置（默认的不写）。
+   Markers are the exception since 2026-12-09: get_timeline lists a clip's markers in its one top-level `markers` list with
+   the ruler's and every other item's (`on` is the clip's id), not in the clip's entry; edit_clip's reply still shows the
+   edited clip's. The AI only reads markers, apart from this parameter ([markers](clip-markers.md) section 13).
 
 18. **轨道（set_track）**：推子走 `TimelineState.setTrackVolume`（夹紧只在那一处，轨道头的推子也是它），总推子照
    `setMasterVolume` 夹紧；藏整条轨给的是绝对值（界面上是按眼睛切换）。只认现有的轨，不开新轨。只动推子的改动由

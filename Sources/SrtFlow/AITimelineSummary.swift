@@ -5,7 +5,7 @@ import SrtFlowMCPKit
 
 // MARK: - get_timeline 的内容：把时间线写给 AI 看
 //
-// 管什么：一份 TimelineState → 一段 JSON（轨道、片段、文字、滤镜、字幕概况、画面）。
+// 管什么：一份 TimelineState → 一段 JSON（轨道、片段、文字、滤镜、字幕概况、画面）。The markers list is AIMarkerSummary's.
 // 纯值，自检够得着（scripts/check-mcp.sh）。
 // 不管什么：画面尺寸从哪来（调用方传，预览合成算好的那一份）、id 怎么缩短（AIShortIDs）。
 //
@@ -23,6 +23,8 @@ enum AITimelineSummary {
         /// 开着的工程文件名（没存过是 nil）。几个 AI 会话连着同一个 App 时，谁刚换了工程一眼能看出来
         /// （2026-09-29 婚礼工程 BUG-05：打开 B、看到的却是 C）。
         var project: String? = nil
+        /// The marker the user selected (it gets selected: true in markers).
+        var selectedMarker: MarkerRef? = nil
     }
 
     static func make(_ state: TimelineState, _ context: Context) -> JSONValue {
@@ -53,6 +55,9 @@ enum AITimelineSummary {
         result["motion_library"] = AIMotionSummary.library(state)
         if abs(state.masterVolume - 1) > 0.0001 { result["master_volume_db"] = AITrackSettings.decibels(state.masterVolume) }
         if !state.shapes.isEmpty { result["shapes"] = .array(state.shapes.map { AIShapeChange.summary($0, ids: context.ids) }) }
+        // Every marker the user can see, ruler and items alike, in time order (docs/architecture/clip-markers.md section 13).
+        let markers = AIMarkerSummary.list(state, ids: context.ids, selected: context.selectedMarker)
+        if !markers.isEmpty { result["markers"] = .array(markers) }
         if !context.selection.isEmpty {
             result["selected"] = .array(context.selection.map { .string(context.ids.short($0)) })
         }

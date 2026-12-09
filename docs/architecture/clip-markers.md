@@ -11,6 +11,7 @@
 `Sources/SrtFlow/VideoEditMarkerTargets.swift`，画法与交互在
 `Sources/SrtFlow/VideoEditTimelineMarkers.swift`，生产入口在
 `Sources/SrtFlow/VideoEditProject+Markers.swift`（改选择的三个门面在 `VideoEditProject.swift`）。
+What the AI reads (get_timeline's markers) is `Sources/SrtFlow/AIMarkerSummary.swift`, section 13.
 
 ## 一、标记锚在宿主自己的时间轴上，不锚时间线
 
@@ -246,3 +247,29 @@ M / 书签的落点规则只有 `MarkerTargets.atPlayhead` 一份（纯值，`ch
     ⌫ 删掉、⌘Z 回来；双击弹面板换色即时生效。
 16. An untitled project left with only a flag on the ruler and its note (media deleted): ⌘Q and File ▸ New Project ask
     Save… / Discard / Cancel; Cancel keeps the flag and its note ([project file](video-edit-project-file.md) §7).
+
+## 十三、The AI reads every marker (get_timeline, 2026-12-09)
+
+User, 2026-12-09: one kind of marker, read by people and the AI alike, and read-only for the AI at first
+([plan](../plans/2026-12-09-markers-for-ai.md) section 2). Before that day get_timeline listed only media clips' markers,
+inside each clip's entry: the ruler, texts, shapes and filters got markers three days after the AI could read clips' and
+were never added to what it reads ([case](../bugfixes/2026-12-09-get-timeline-skipped-ruler-and-item-markers.md)).
+
+1. **One list, built in one place.** get_timeline's top-level `markers` is `AIMarkerSummary.list`: every marker the user
+   can see, earliest first, each with `time` (timeline seconds), `note` (when it has words), `color` (when not red), `on`
+   (`ruler`, or the short id of the item it sits on) and `selected` (the marker in `EditSelection.markerRef`). It walks
+   `TimelineState.markerOwners` and reads each owner through `markerHost(_:)`, so a new kind of host is added to
+   `markerOwners` once and the AI sees it. Clip entries carry no markers of their own. edit_clip's reply adds the edited
+   clip's (`AIMarkerSummary.clip`), in the shape its `markers` parameter takes.
+2. **What the user sees, nothing more.** Only `visibleMarkers`: a marker trimmed out of its item's window is hidden, not
+   deleted (section 1), and the AI does not get it either. Ruler markers past the end are listed, as the ruler shows them.
+   Times go through `MarkerHost.timelineTime(of:)`, the conversion the timeline draws with.
+3. **Read-only.** No tool adds, changes or removes a ruler, text, shape or filter marker by itself (moving or deleting an
+   item takes its markers along, as in the UI); edit_clip's `markers` still replaces one media clip's
+   ([AI interface](ai-control-mcp.md) section 4, item 17). get_timeline's guide (`markers` section) tells the AI that
+   markers are the user's notes: context by default, followed only when the user asks it to work from them or points at
+   one; a note that is not an edit is named, and the user's markers stay in place.
+4. **Guards.** `checks/MCP/MarkerSummaryChecks.swift` (scripts/check-mcp.sh) covers every kind of host through a switch over
+   `MarkerOwner` with no default, so a new case does not compile there until it is covered; it also checks the order, the
+   time with speed, hidden markers, defaults left out, the selected marker and edit_clip's reply.
+   `checks/MCP/marker-wiring.sh` pins the selected marker's wiring and that no other AI file writes a markers key.

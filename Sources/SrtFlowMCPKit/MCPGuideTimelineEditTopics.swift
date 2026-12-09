@@ -24,6 +24,17 @@ enum MCPGuideTimelineEditTopics {
             fills_except (edit_clip section=placement). editing_style is the editing style the film was cut with (recipes; a Sky \
             Studio style keeps its version, newer_version when Sky Studio has a newer one).
             """),
+            // The user's decisions of 2026-12-09 (docs/plans/2026-12-09-markers-for-ai.md section 2; clip-markers.md section 13).
+            MCPGuideSection(name: "markers", about: "the user's markers: where they are, their notes, when to act on them", text: """
+            Markers. markers lists every marker the user can see, on the ruler and on clips, texts, shapes and filters, \
+            earliest first: time (seconds on the timeline), note, color (left out when red), on (ruler, or the id of the item \
+            it sits on) and selected on the one the user selected. A marker on an item moves with it (on a clip it stays on \
+            its frame) and a ruler marker stays at its second, so read the times again after edits. Markers are the user's own \
+            notes: read them as context, and edit from them only when the user asks you to work from the markers or points at \
+            one. Then do what each note asks at its time, and name any note you skipped because it is not an edit (a reminder, \
+            a question). You cannot add, change or remove a marker by itself, except a clip's with edit_clip markers, and you \
+            leave the user's markers in place unless asked, so tell the user which markers you handled.
+            """),
             MCPGuideSection(name: "limits", about: "edit_limits: native ranges and whether values fail or clamp", text: """
             Limits. edit_limits gives the native ranges SkyCut enforces and whether an out-of-range value is rejected or \
             clamped (for example crop, speed, scale, volume_db, image_source_duration and keyframe_scale). Use them instead of \

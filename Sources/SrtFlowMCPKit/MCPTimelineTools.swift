@@ -11,8 +11,8 @@ public enum MCPTimelineTools {
             return MCPToolDefinition(
                 .getTimeline, title: "Read the timeline",
                 description: """
-                Read-only. Every track, clip, text, shape and subtitle with ids, timing and settings, plus canvas, frame rate, linkage \
-                and magnet. edit_limits gives the native ranges and whether out-of-range values fail or clamp. Read it before editing \
+                Read-only. Every track, clip, text, shape and subtitle with ids, timing and settings, plus the user's markers, canvas, \
+                frame rate, linkage and magnet. edit_limits gives the native ranges and whether out-of-range values fail or clamp. Read it before editing \
                 for fresh ids; music_credits lists library music to credit.
                 """,
                 readOnly: true
