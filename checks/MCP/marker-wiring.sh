@@ -22,8 +22,8 @@ fi
 if [ "$(grep -Fc 'AIMarkerSummary.clip(clip)' Sources/SrtFlow/AIClipEditPlan.swift || true)" -ne 1 ]; then
   marker_fail "Sources/SrtFlow/AIClipEditPlan.swift: edit_clip's reply no longer shows the clip's markers from AIMarkerSummary"
 fi
-# Any AI file, subfolders too, writing a markers key as a subscript or a dictionary literal.
-STRAY_MARKERS="$(find Sources/SrtFlow -name 'AI*.swift' -exec grep -El '\["markers"\][[:space:]]*=|"markers"[[:space:]]*:' {} + \
+# Any AI file, subfolders too, writing a markers key as a subscript or a dictionary literal (a read with == is fine).
+STRAY_MARKERS="$(find Sources/SrtFlow -name 'AI*.swift' -exec grep -El '\["markers"\][[:space:]]*=([^=]|$)|"markers"[[:space:]]*:' {} + \
   | grep -v -e '^Sources/SrtFlow/AITimelineSummary.swift$' -e '^Sources/SrtFlow/AIClipEditPlan.swift$' || true)"
 if [ -n "${STRAY_MARKERS}" ]; then
   marker_fail "these AI files write a markers key on their own (build it in AIMarkerSummary): ${STRAY_MARKERS}"

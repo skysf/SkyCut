@@ -13,6 +13,7 @@ func runMarkerSummaryChecks() {
     checkHiddenAndOutOfRange()
     checkTracksTiesAndEdges()
     checkEditClipReply()
+    checkMarkerTexts()
 }
 
 /// The kinds of things a marker can sit on. `kind(of:)` and `onName(_:_:)` switch with no default, so a new `MarkerOwner`
@@ -113,7 +114,7 @@ private func checkMarkerFields() {
     checkEqual(onClip?["note"]?.stringValue, "beautiful shot", "the note")
     checkEqual(onClip?["color"]?.stringValue, "green", "the colour")
     let onRuler = listed.first { $0["on"]?.stringValue == "ruler" }
-    check(onRuler?["note"] == nil && onRuler?["color"] == nil, "an empty note and red, the default, are left out")
+    check(onRuler != nil && onRuler?["note"] == nil && onRuler?["color"] == nil, "an empty note and red, the default, are left out")
     checkEqual(listed.filter { $0["selected"] == true }.compactMap { $0["on"]?.stringValue },
                [refs[.text].map { onName($0.owner, ids) } ?? "?"], "only the marker the user selected says selected")
     let firstClip = result["tracks"]?.arrayValue?.first?["clips"]?.arrayValue?.first
@@ -191,4 +192,19 @@ private func checkEditClipReply() {
     var bare = state
     bare.mainClips[0].markers = []
     check(plan.summary(old: nil, in: bare, context: context)["markers"] == nil, "a clip without markers has none in the reply")
+}
+
+/// The texts an AI reads before it acts on markers (most sessions read cards and parameters, not guide topics): decision 4
+/// of docs/plans/2026-12-09-markers-for-ai.md must survive a later trim of the catalog.
+private func checkMarkerTexts() {
+    let timelineCard = MCPToolName.getTimeline.definition.description
+    for phrase in ["the user's markers", "act on one only when the user asks", "Before working from markers: skycut_guide topic=get_timeline."] {
+        check(timelineCard.contains(phrase), "get_timeline's card keeps \"\(phrase)\"")
+    }
+    check(MCPToolName.editClip.definition.description.contains("or markers: skycut_guide topic=edit_clip"),
+          "edit_clip's card sends the AI to the guide before markers")
+    let markersParameter = MCPToolName.editClip.definition.inputSchema["properties"]?["markers"]?["description"]?.stringValue ?? ""
+    for phrase in ["trimmed-out ones too", "Only if asked", "resend the user's"] {
+        check(markersParameter.contains(phrase), "edit_clip's markers parameter keeps \"\(phrase)\"")
+    }
 }
