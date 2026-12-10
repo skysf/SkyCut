@@ -51,7 +51,8 @@ struct AIToolArguments {
         guard let value = raw[key], !value.isNull else { return nil }
         switch value {
         case .string(let text): return text
-        case .number(let number): return number.rounded() == number ? String(Int(number)) : String(number)
+        // Int(exactly:): a whole number beyond Int (1e20) stays "1e+20" instead of trapping; every other value reads as before.
+        case .number(let number): return Int(exactly: number).map(String.init) ?? String(number)
         default: throw AIToolError("\(key) must be a string.")
         }
     }

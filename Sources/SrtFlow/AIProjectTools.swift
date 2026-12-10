@@ -44,6 +44,7 @@ enum AIProjectTools {
             "stopped_by_user": .bool(session.round(for: project).phase == .stopped),
             "view": .string(session.viewMode(for: project).rawValue)
         ]
+        result.merge(AIProjectFocus.statusJSON(context: AICallContext.current)) { current, _ in current }  // editing_target, frontmost
         // SrtFlow 自己的声音（本机的 Kokoro）下没下（方案第 50 条：让 AI 知道有这回事）。
         switch KokoroVoicePack.shared.state {
         case .installed: result["skycut_voices"] = "downloaded"
@@ -261,6 +262,7 @@ enum AIProjectTools {
     static func setView(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
         guard let raw = try args.choice("mode", from: ["visible", "background"]),
               let mode = AISession.ViewMode(rawValue: raw) else { throw AIToolError("mode is required: visible or background.") }
+        if try args.bool("focus") == true { return try await AIProjectFocus.setView(args, mode: mode, project: project) }
         let session = AICallContext.current?.session ?? AIProjectSessions.anonymous
         let projects: [VideoEditProject]
         if try args.string("project") != nil {

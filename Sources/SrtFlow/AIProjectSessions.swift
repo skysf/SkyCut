@@ -36,8 +36,10 @@ final class AIProjectSessions {
     }
 
     /// 一个碰工程的调用落在哪个工程上；不能落就是回给 AI 的那句话。收下 / 接手的当场记成这个会话的。
+    /// `claims` false (set_view focus=true only shows a project): the same refusals, but nothing is taken over, so where this
+    /// session's calls without `project` go stays.
     func target(
-        explicitID: String?, remembered: MCPBridge.ProjectStamp?, session: String, client: String
+        explicitID: String?, remembered: MCPBridge.ProjectStamp?, session: String, client: String, claims: Bool = true
     ) -> Result<VideoEditProject, AIToolError> {
         let decision = AIProjectTargeting.decide(
             explicitID: explicitID, remembered: remembered, session: session,
@@ -50,7 +52,7 @@ final class AIProjectSessions {
             guard let project = OpenProjects.shared.project(shortID: id) else {
                 return .failure(AIToolError("Not done: project \(id) is not open in SkyCut. Nothing was changed."))
             }
-            if case .adopt = decision { own(project, session: session, client: client) }
+            if case .adopt = decision, claims { own(project, session: session, client: client) }
             return .success(project)
         }
     }
