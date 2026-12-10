@@ -399,8 +399,8 @@ final class SkyStudioVoiceoverRun {
                 "Tell the user what voice.note says about estimated_split_line_indices before they listen."].compactMap { $0 }.joined(separator: " "))
         }
         if recovery?.value.unclearSeamLines != nil {
-            extra["next_step"] = .string([extra["next_step"]?.stringValue,
-                "Tell the user what voice.note says about unclear_seam_line_indices before they listen."].compactMap { $0 }.joined(separator: " "))
+            extra["next_step"] = .string([extra["next_step"]?.stringValue, SkyStudioVoiceCheckpoint.unclearSeamStep]
+                .compactMap { $0 }.joined(separator: " "))
         }
         if let recovery {
             recovery.value.applied = result.payload

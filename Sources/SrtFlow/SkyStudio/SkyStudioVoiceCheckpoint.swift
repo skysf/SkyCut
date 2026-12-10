@@ -145,14 +145,19 @@ struct SkyStudioVoiceCheckpoint: Codable, Sendable {
     }
 
     /// Lines read in one request with no pause where they meet (`SkyStudioVoiceSplit.Slice.startsWithoutPause`): both lines of
-    /// each such seam, so the AI tells the user to listen there. nil when every seam had a pause.
+    /// each such seam, so the AI tells the user to listen there. Two pieces of one long line are joined back sample for sample, so
+    /// a seam between them is no seam. nil when every seam had a pause.
     var unclearSeamLines: [Int]? {
         let lines = Set(batches.compactMap(\.analysis).flatMap { analysis in
-            analysis.slices.indices.dropFirst().filter { analysis.slices[$0].startsWithoutPause == true }
-                .flatMap { [analysis.slices[$0 - 1].part.line, analysis.slices[$0].part.line] }
+            analysis.slices.indices.dropFirst().filter {
+                analysis.slices[$0].startsWithoutPause == true && analysis.slices[$0 - 1].part.line != analysis.slices[$0].part.line
+            }.flatMap { [analysis.slices[$0 - 1].part.line, analysis.slices[$0].part.line] }
         }).sorted()
         return lines.isEmpty ? nil : lines
     }
+
+    /// The AI's next step once the lines are in: listening where lines met with no pause stays asked for on every later resume.
+    static let unclearSeamStep = "Lines in unclear_seam_line_indices run into each other with no pause: tell the user to listen where they meet."
 
     /// 在 POST 之前先写 submitted，崩溃 / 断网也不会把可能付过费的批次当成未生成。
     mutating func willSubmit(_ index: Int) {
@@ -231,6 +236,7 @@ struct SkyStudioVoiceCheckpoint: Codable, Sendable {
         }
         result["next_step"] = .string(applied != nil
             ? "Already inserted. Do not add these lines again; repeating resume will not insert audio or subtitles."
+                + (unclearSeamLines != nil ? " " + Self.unclearSeamStep : "")
             : "Call add_voiceover with resume=recovery_file. Default recovery only processes existing audio / original jobs and never pays to generate; "
                 + "the one thing it can pay for is a fallback fee still open, in full access with the standing voice consent. "
                 + "When local recovery succeeds, set generate_missing=true to generate only not_generated batches. Unknown outcomes only query original jobs; never resubmit them. Wait with get_job.")

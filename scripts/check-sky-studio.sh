@@ -194,6 +194,7 @@ xcrun swiftc \
   Sources/SrtFlow/SpeechWordEstimate.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioVoiceBudget.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioVoiceSplit.swift \
+  Sources/SrtFlow/SkyStudio/SkyStudioVoiceSeam.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioVoiceSplitEstimate.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioVoiceCheckpoint.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioVoiceStopSummary.swift \
