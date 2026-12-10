@@ -90,7 +90,7 @@ enum MCPGuideProjectTopics {
             Dock icon), still_hidden, still_minimized, other_space (another Space, or full screen), other_window_has_keyboard \
             (another SkyCut window or a panel, which the message names, holds the keyboard), no_window. Pass the message on; \
             never retry in a loop. It only shows the project: calls without project still go where they went (get_status \
-            editing_target). A project that is not yours is refused before anything moves.
+            editing_target). A project owned by another AI session is refused before anything moves.
             """)
         ],
         examples: [

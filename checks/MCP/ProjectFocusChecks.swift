@@ -48,8 +48,9 @@ private func runFocusOutcomeChecks() {
     }
     let recording = reason { $0.recording = true }
     checkEqual(recording.reason, .screenRecording, "a screen recording wins over everything")
-    check(recording.message?.contains("recording") == true && recording.message?.contains("nothing forward") == true,
-          "the recording sentence says nothing was brought forward: \(recording.message ?? "")")
+    check(recording.message?.contains("recording") == true
+            && recording.message?.contains("stopped bringing the project forward when it saw it") == true,
+          "the recording sentence says SkyCut stopped when it saw it, not that nothing moved: \(recording.message ?? "")")
     checkEqual(reason { $0.target = nil; $0.keyIsTarget = false }.reason, .noWindow, "no window for the project: no_window")
     checkEqual(reason { $0.skycutHidden = true; $0.skycutActive = false }.reason, .stillHidden, "SkyCut still hidden: still_hidden")
 
@@ -133,6 +134,22 @@ private func runFocusRequestChecks() {
     check(ProjectFocusRequest.isFocus(.setView, args(["mode": "visible", "project": "p2", "focus": true])), "a focus request shows only")
     check(!ProjectFocusRequest.isFocus(.setView, args(["mode": "visible", "project": "p2"])), "set_view without focus claims as before")
     check(!ProjectFocusRequest.isFocus(.getTimeline, args(["focus": true])), "only set_view can be a focus request")
+    // Whole numbers beyond Int (Codex CXFOCUS1R2 other finding 1): the string reader every tool uses traps no more, and every
+    // value that read before reads the same; set_view's pre-check reaches it before the ownership refusal.
+    let readings: [(Double, String)] = [(1e20, "1e+20"), (-1e20, "-1e+20"), (9_223_372_036_854_775_808, "9.223372036854776e+18"),
+                                        (42, "42"), (-7, "-7"), (1.5, "1.5"), (-0.0, "0"), (9_007_199_254_740_992, "9007199254740992")]
+    for (number, text) in readings {
+        checkEqual(try? args(["mode": .number(number)]).string("mode"), text, "the string reader on \(number)")
+    }
+    let huge = ProjectFocusRequest.problem(args(["mode": .number(1e20), "project": "p2", "focus": true])) ?? ""
+    check(huge.contains("mode must be one of"), "set_view mode: 1e20 is refused cleanly, not read as a whole number: \(huge)")
+    // The main window's presence (Codex CXFOCUS1R2 finding 4): a minimized one is there; only a really gone one is reopened.
+    checkEqual(MainWindowPresence.of(listed: false, visible: false, miniaturized: false), .gone, "no main window listed: gone")
+    checkEqual(MainWindowPresence.of(listed: true, visible: true, miniaturized: false), .open, "listed and visible: open")
+    checkEqual(MainWindowPresence.of(listed: true, visible: false, miniaturized: true), .minimized,
+               "minimized (not visible, so it cannot become main): there, brought back from the Dock, never reopened")
+    checkEqual(MainWindowPresence.of(listed: true, visible: false, miniaturized: false), .gone,
+               "listed but neither visible nor minimized: closed (AppKit keeps a closed window's object listed)")
     // The wait stops at focus, at a recording, when macOS evidently declined, or when the settle time is over.
     let declinedNow = ProjectFocusOutcome(reason: .anotherAppInFront)
     check(ProjectFocusOutcome.stopsWaiting(ProjectFocusOutcome(reason: nil), active: true, waited: .zero), "focused stops the wait")

@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import shlex
 import subprocess
 import sys
@@ -196,7 +197,7 @@ class FocusJudgeChecks(unittest.TestCase):
         theirs = ("com.example.ax", "Accessibility")
         run3 = self.judge(self.declined, False, "Accessibility", theirs, focus.parse_open_log(self.run3))
         self.assertTrue(any("did not reach Launch Services" in problem for problem in run3), run3)
-        for handoffs in ([(f"-b {self.bundle}", 97)], [("-b com.srtflow.SrtFlow", 0)], [("garbled", None)]):
+        for handoffs in ([(f"-b {self.bundle}", 97)], [("-b com.srtflow.SrtFlow", 0)], [("garbled", "unmatched")]):
             problems = self.judge(self.declined, False, "Accessibility", theirs, handoffs)
             self.assertTrue(any("did not reach Launch Services" in problem for problem in problems), (handoffs, problems))
         never = self.judge(self.declined, False, "Accessibility", theirs)
@@ -205,10 +206,21 @@ class FocusJudgeChecks(unittest.TestCase):
         self.assertTrue(any("2 times" in problem for problem in twice), twice)
 
     def test_the_wrapper_log(self):
-        self.assertEqual(focus.parse_open_log(self.run3), [(f"-b {self.bundle}", 1)])
-        self.assertEqual(focus.parse_open_log("-b a.b -> 0\n\n-b a.b -> 97\nnoise\n"),
-                         [("-b a.b", 0), ("-b a.b", 97), ("noise", None)])
+        self.assertEqual(focus.parse_open_log("started -b a.b\n-b a.b -> 0\n"), [("-b a.b", 0)])
+        self.assertEqual(focus.parse_open_log("started -b a.b\n"), [("-b a.b", None)])
+        self.assertEqual(focus.parse_open_log("started -b a.b\n\nnoise\n-b a.b -> 97\n"), [("-b a.b", 97), ("noise", "unmatched")])
+        self.assertEqual(focus.parse_open_log(self.run3), [(f"-b {self.bundle} -> 1", "unmatched")])
         self.assertEqual(focus.parse_open_log(""), [])
+
+    def test_a_hand_off_that_never_finished_is_red_whatever_the_focus(self):
+        """Codex CXFOCUS1R2 finding 5: an open that hung past the helper's bound leaves a start and no result."""
+        hung = focus.parse_open_log(f"started -b {self.bundle}\n")
+        for focused, active, app, front in ((self.granted, True, "SkyCutE2E", (self.bundle, "SkyCutE2E")),
+                                            (self.declined, False, "Accessibility", ("com.example.ax", "Accessibility"))):
+            problems = self.judge(focused, active, app, front, hung)
+            self.assertTrue(any("never finished" in problem for problem in problems), (focused["focused"], problems))
+        finished = focus.parse_open_log(f"started -b {self.bundle}\n-b {self.bundle} -> 0\n")
+        self.assertEqual(self.judge(self.granted, True, "SkyCutE2E", (self.bundle, "SkyCutE2E"), finished), [])
 
     def test_lsappinfo_values(self):
         self.assertEqual(focus.parse_lsappinfo('"LSDisplayName"="Accessibility"'), "Accessibility")
@@ -216,22 +228,45 @@ class FocusJudgeChecks(unittest.TestCase):
         self.assertIsNone(focus.parse_lsappinfo('"CFBundleIdentifier"=[ NULL ]'))
         self.assertIsNone(focus.parse_lsappinfo(""))
 
-    def test_the_switch_reaches_the_suite_only_on_ci(self):
-        with tempfile.TemporaryDirectory() as root:
-            for environment, expected in (({"SRTFLOW_E2E_TAKE_FOCUS": "1"}, None),
-                                          ({"SRTFLOW_E2E_TAKE_FOCUS": "1", "CI": "true"}, None),
-                                          ({"SRTFLOW_E2E_TAKE_FOCUS": "1", "CI": "true", "GITHUB_ACTIONS": "true"}, "1")):
-                home = Path(root) / str(len(environment))
-                home.mkdir()
-                with patch.dict(launch.os.environ, environment, clear=True):
-                    self.assertEqual(launch.isolated_environment(home, "/bin/true").get("SRTFLOW_E2E_TAKE_FOCUS"), expected)
+    # Codex CXFOCUS1R2 finding 1: local (act) and self-hosted Actions runners set CI and GITHUB_ACTIONS too.
+    runners = (("a plain shell with the switch inherited", {"SRTFLOW_E2E_TAKE_FOCUS": "1"}, False),
+               ("CI flags without RUNNER_ENVIRONMENT (act)", {"CI": "true", "GITHUB_ACTIONS": "true", "SRTFLOW_E2E_TAKE_FOCUS": "1"}, False),
+               ("a self-hosted runner", {"CI": "true", "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "self-hosted",
+                                         "SRTFLOW_E2E_TAKE_FOCUS": "1"}, False),
+               ("a GitHub-hosted runner", {"CI": "true", "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted"}, True))
+
+    def test_check_e2e_turns_the_switch_on_only_on_a_github_hosted_runner(self):
         script = (Path(__file__).resolve().parents[2] / "scripts/check-e2e.sh").read_text()
-        self.assertIn("else\n  # Never inherited from a shell", script)
-        self.assertIn("  unset SRTFLOW_E2E_TAKE_FOCUS\nfi", script)
+        gate = re.search(r'^if \[ "\$\{CI:-\}" = true \].*?^fi$', script, re.S | re.M)
+        self.assertIsNotNone(gate, "the focus gate in check-e2e.sh")
+        for name, environment, allowed in self.runners:
+            result = subprocess.run(["/bin/bash", "-c", gate.group(0) + '\nprintf %s "${SRTFLOW_E2E_TAKE_FOCUS-unset}"'],
+                                    env=environment, capture_output=True, text=True, check=True)
+            self.assertEqual(result.stdout, "1" if allowed else "unset", name)
+
+    def test_the_launcher_passes_it_on_only_on_a_github_hosted_runner(self):
+        with tempfile.TemporaryDirectory() as root:
+            for index, (name, environment, allowed) in enumerate(self.runners):
+                home = Path(root) / str(index)
+                home.mkdir()
+                # Whatever the shell left: the launcher decides again.
+                with patch.dict(launch.os.environ, dict(environment, SRTFLOW_E2E_TAKE_FOCUS="1"), clear=True):
+                    env = launch.isolated_environment(home, "/bin/true")
+                self.assertEqual(env.get("SRTFLOW_E2E_TAKE_FOCUS"), "1" if allowed else None, name)
+                self.assertEqual(env.get("RUNNER_ENVIRONMENT"), "github-hosted" if allowed else None, name)
+
+    def test_the_driver_runs_the_step_only_with_both(self):
+        for environment, enabled in (({"SRTFLOW_E2E_TAKE_FOCUS": "1"}, False),
+                                     ({"SRTFLOW_E2E_TAKE_FOCUS": "1", "RUNNER_ENVIRONMENT": "self-hosted"}, False),
+                                     ({"RUNNER_ENVIRONMENT": "github-hosted"}, False),
+                                     ({"SRTFLOW_E2E_TAKE_FOCUS": "1", "RUNNER_ENVIRONMENT": "github-hosted"}, True)):
+            with patch.dict(focus.os.environ, environment, clear=True):
+                self.assertEqual(focus.focus_enabled(), enabled, environment)
 
     def test_the_wrapper_opens_only_the_running_staged_app(self):
         """Run only along paths that open nothing: an id Launch Services does not list as running, another app's id."""
-        with tempfile.TemporaryDirectory() as root, patch.dict(focus.os.environ, {"SRTFLOW_E2E_TAKE_FOCUS": "1"}):
+        on = {"SRTFLOW_E2E_TAKE_FOCUS": "1", "RUNNER_ENVIRONMENT": "github-hosted"}
+        with tempfile.TemporaryDirectory() as root, patch.dict(focus.os.environ, on):
             bundle = Path(root) / "SkyCutE2E.app"
             (bundle / "Contents").mkdir(parents=True)
             staged = f"com.srtflow.e2e{os.getpid()}9.harness{time.monotonic_ns()}"

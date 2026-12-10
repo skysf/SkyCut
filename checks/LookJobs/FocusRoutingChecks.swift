@@ -8,7 +8,10 @@ import SrtFlowMCPKit
 // stand-in: nothing moves on the Mac this runs on) must leave ownership and the session's default where they were: nobody
 // owns the user's project, the next get_timeline {} still reads the session's own project, and no answer stamps the shown
 // project for the helper. Another session's project is refused. A screen recording that starts after the first check stops
-// focus before anything moves (finding 2, the `recording` seam). Real router, projects, sessions; background projects only.
+// focus before anything moves (finding 2, the `recording` seam). Codex CXFOCUS1R2: a whole number beyond Int as `mode` is
+// refused cleanly, never a trap (other finding 1); a recording seen while waiting for a closed main window, or when that
+// wait ends, stops focus (finding 3; the open action a stand-in that never opens one). Real router, projects, sessions;
+// background projects only, and this process has no windows.
 @MainActor func runFocusRoutingChecks(_ root: URL) async throws {
     let session = "focus-routing-\(UUID())"
     let mine = try LookProject(folder: root.appendingPathComponent("focus-mine"), name: "Mine", session: session, sources: [], count: 0)
@@ -62,6 +65,14 @@ import SrtFlowMCPKit
     let held = await call(.setView, ["mode": "visible", "project": .string(theirs.project.shortID), "focus": true])
     require(failed(held) && shown == [users.project.shortID], "another session's project is refused before anything moves")
     require(sessions.owner(of: theirs.project)?.session == theirs.session, "and stays that session's")
+    for huge: JSONValue in [["mode": .number(1e20), "project": .string(theirs.project.shortID)], ["mode": .number(-1e20)],
+                            ["mode": .number(1e20), "project": .string(users.project.shortID), "focus": true]] {
+        let answer = await call(.setView, huge)
+        require(failed(answer) && answer.project == nil, "set_view \(huge.encodedString()) is refused cleanly, never a trap")
+    }
+    require(sessions.owner(of: theirs.project)?.session == theirs.session && shown == [users.project.shortID],
+            "a whole number beyond Int as mode moved and claimed nothing")
+    await unchanged("after mode: 1e20")
 
     // A recording that starts after the first check: stopped before anything moves (no window attached, nothing activated).
     var asked = 0
@@ -70,8 +81,35 @@ import SrtFlowMCPKit
     require(OpenProjects.shared.isHeadless(users.project), "and no window was attached for the project")
     let early = try await AIProjectFocus.focus(users.project, recording: { true })
     require(early.reason == .screenRecording && OpenProjects.shared.isHeadless(users.project), "a recording from the start: nothing moves")
+
+    // The main window's project with its main window gone: reopened through a stand-in that never opens one.
+    let primary = OpenProjects.shared.primary
+    let section = MainWindowState.shared.section, view = AISession.shared.viewMode(for: primary)
+    let reopen = AIProjectFocus.reopenMainWindow, wait = AIProjectFocus.reopenWait
+    var reopened = 0
+    AIProjectFocus.reopenMainWindow = { reopened += 1 }
+    defer {
+        AIProjectFocus.reopenMainWindow = reopen
+        AIProjectFocus.reopenWait = wait
+        MainWindowState.shared.section = section
+        AISession.shared.setViewMode(view, for: primary)
+    }
+    var calls = 0
+    let started = ContinuousClock.now
+    let midWait = try await AIProjectFocus.focus(primary, recording: { calls += 1; return calls > 2 })
+    let took = ContinuousClock.now - started
+    require(reopened == 1, "the gone main window was asked to reopen once (\(reopened))")
+    require(midWait.reason == .screenRecording && took < .seconds(1),
+            "a recording seen while waiting for the main window stops focus at once: \(midWait.reason?.rawValue ?? "focused") after \(took)")
+    AIProjectFocus.reopenWait = .zero
+    calls = 0
+    let atEnd = try await AIProjectFocus.focus(primary, recording: { calls += 1; return calls > 2 })
+    require(atEnd.reason == .screenRecording, "a recording seen when the wait ends: screen_recording, not \(atEnd.reason?.rawValue ?? "focused")")
+    let never = try await AIProjectFocus.focus(primary, recording: { false })
+    require(never.reason == .noWindow, "the main window never came back: no_window (\(never.reason?.rawValue ?? "focused"))")
     print("focus routing: refused focus requests claim nothing; a focus that went ahead claimed nothing and stamped nothing; "
-          + "the next get_timeline {} kept the session's project; another session's project refused; a late recording stopped focus")
+          + "the next get_timeline {} kept the session's project; another session's project refused; mode 1e20 refused without "
+          + "a trap; a late recording stopped focus, also while and when the main window's reopen wait ended")
 }
 
 private func failed(_ answer: AIToolRouter.Answer) -> Bool { answer.result["isError"]?.boolValue == true }

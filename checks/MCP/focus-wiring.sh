@@ -70,7 +70,7 @@ if start is None or end is None or end <= start:
     sys.exit(0)
 body = [(i + 1, line) for i, line in enumerate(lines[start:end], start) if line and not line.startswith("//")]
 stop = "if let stop = stopped() { return stop }"
-moves = ("NSApp.unhideWithoutActivation()", "open(id: WindowID.main)", "AIViewPlacement.place(", "NSApp.activate()",
+moves = ("NSApp.unhideWithoutActivation()", "reopenMainWindow()", "AIViewPlacement.place(", "NSApp.activate()",
          "window.deminiaturize(nil)")
 problems, last = [], None
 for number, line in body:
@@ -84,8 +84,14 @@ deminiaturize = [n for n, line in body if "window.deminiaturize(nil)" in line]
 key = [n for n, line in body if line == "window.makeKeyAndOrderFront(nil)"]
 if len(deminiaturize) != 1 or len(key) != 1 or key[0] != deminiaturize[0] + 1:
     problems.append("the project window is made key right after it is brought back from the Dock, once")
-if sum(1 for _, line in body if line == stop) < 5:
-    problems.append("fewer than five recording checks in focus()")
+if sum(1 for _, line in body if line == stop) < 7:
+    problems.append("fewer than seven recording checks in focus()")
+# The reopen wait asks about a recording each round and once more at its end (CXFOCUS1R2 finding 3).
+wait = ["while ProjectFront.mainWindow() == nil, ContinuousClock.now < deadline {", stop,
+        "try await Task.sleep(for: .milliseconds(50))", "}", stop, "guard ProjectFront.mainWindow() != nil else { return answer(project) }"]
+texts = [line for _, line in body]
+if not any(texts[i:i + len(wait)] == wait for i in range(len(texts))):
+    problems.append("the reopen wait checks for a recording each round and at its end")
 print("\n".join(problems))
 PYTHON
 }
@@ -98,8 +104,9 @@ if [ "$(focus_count 'let recordingNow = recording \?\? \{ ScreenRecordingCoordin
 fi
 if [ -n "$(focus_code 'AIEditorPresenter\.mainWindow\(|OpenProjects\.shared\.focus\(' "${FOCUS}")" ] \
    || [ -n "$(focus_code 'AIEditorPresenter\.mainWindow\(' "${FRONT}")" ] \
-   || [ "$(focus_count 'AIEditorPresenter\.isMainWindow\(' "${FRONT}")" -lt 2 ]; then
-  focus_fail "${FOCUS} / ${FRONT}: the main window only by its own identity, never mainWindow()'s fallback (CXFOCUS1 finding 3)"
+   || [ "$(focus_count 'AIEditorPresenter\.isMainWindow\(' "${FRONT}")" -lt 2 ] \
+   || [ -n "$(focus_code 'canBecomeMain' "${FRONT}")" ] || [ "$(focus_count 'MainWindowPresence\.of\(' "${FRONT}")" -ne 1 ]; then
+  focus_fail "${FOCUS} / ${FRONT}: the main window only by its own identity, never mainWindow()'s fallback (CXFOCUS1 finding 3), and a minimized one counts as there (MainWindowPresence, not canBecomeMain: CXFOCUS1R2 finding 4)"
 fi
 if [ "$(focus_count 'try await Task\.sleep\(' "${FOCUS}")" -lt 1 ] || [ -n "$(focus_code 'Thread\.sleep|usleep\(|DispatchSemaphore|\.wait\(timeout' "${FOCUS}")" ]; then
   focus_fail "${FOCUS}: the check waits with Task.sleep, never blocking the main thread"

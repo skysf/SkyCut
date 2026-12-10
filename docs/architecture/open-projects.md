@@ -142,13 +142,17 @@ is still refused before anything moves.
 **What it does** (`AIProjectFocus.focus`):
 
 1. The project's view becomes visible. A screen recording, asked about again right before every move (unhide, reopening
-   the main window, placing, activating, un-minimizing and making key) and on every round of the wait: nothing more is
-   brought forward, and the answer says `screen_recording` (finding 2).
+   the main window, placing, activating, un-minimizing and making key), on every round of the main window's reopen wait and
+   when it ends, and on every round of the final wait: nothing more is brought forward from then on, and the answer says
+   `screen_recording` (findings 2 and CXFOCUS1R2 3).
 2. SkyCut is unhidden without activation. The main window's project needs the main window itself, found by its own identity
    (`AIEditorPresenter.isMainWindow`), never `mainWindow()`'s fallback, which with the main window closed is another project's
-   window: closed, it is reopened (up to 3 s), else the answer is `no_window` (finding 3). `AIViewPlacement.place(.visible)`
-   gives a background project a window, switches the main window to the editor, brings a minimized window back and orders
-   it front.
+   window (finding 3). A minimized main window counts as there: AppKit's `canBecomeMain` needs a visible window and a
+   minimized one is not visible, so presence is decided by `MainWindowPresence` (listed and visible or minimized; a closed
+   window AppKit still lists is neither: measured with a window never put on screen), and it is brought back from the Dock
+   in step 3 (CXFOCUS1R2 finding 4). Only a main window that is really gone is reopened (up to 3 s), else the answer is
+   `no_window`. `AIViewPlacement.place(.visible)` gives a background project a window, switches the main window to the
+   editor and orders it front.
 3. `NSApp.activate()` asks macOS for the front, then the project's own window is made key.
 4. The check (`ProjectFront` reads AppKit, `ProjectFocusOutcome.decide` judges, pure): every 50 ms with `Task.sleep`, so
    the main thread keeps running, until SkyCut is active and the project's own window itself is the key window, shows that
@@ -188,9 +192,10 @@ is still refused before anything moves.
   suite's App must live under /tmp, and Launch Services never finds an app under /tmp by bundle id (measured on macOS 26:
   `lsregister -f`, then `LSCopyApplicationURLsForBundleIdentifier` -10814; the same bundle under /Users/Shared is found), so
   `open -b` exited 1 while the step passed. Since fix round 1 the step logs what `open` answered, opens the staged App by its
-  path (only while Launch Services lists it as running), and is red when the hand-off does not reach Launch Services. The
-  helper there is not the front app's tool, so whatever the runner grants neither shows nor rules out the real case: the
-  manual items do.
+  path (only while Launch Services lists it as running), and is red when the hand-off does not reach Launch Services. Then
+  (run 48640869743, both attempts) the runner granted it: SkyCut's own `NSApp.activate()` was declined, the helper's
+  hand-off exited 0, and the second answer was `focused` with SkyCut active and the project's window key. The helper there
+  is not the front app's tool, so this supports the design without proving the real case: the manual items do.
 - A running AI session keeps the helper it started with until its client restarts: one from before this release does not
   hand off, so from Terminal its focus usually answers `another_app_in_front` and the user clicks SkyCut (accepted for the
   release, 2026-12-11).
@@ -203,19 +208,23 @@ window while SkyCut is active, otherwise its front-most visible project window o
 when hidden. The main window counts as `primary`'s only while it shows the editor.
 
 Checks: `scripts/check-mcp.sh` → `ProjectFocusChecks` (every reason and its order, sheets and borrowed windows, the stop
-rule, set_view's arguments, the answer and `get_status` shapes, the helper's decision and the real helper against a fake App
+rule, set_view's arguments and the string reader on whole numbers beyond Int, the main window's presence, the answer and `get_status` shapes, the helper's decision and the real helper against a fake App
 and a fake `open`: one hand-off, one more call, never for anything else) and `checks/MCP/focus-wiring.sh` (who may activate,
 the router judging before it resolves and claiming nothing for focus, a recording check before every move, the main window
 by identity, the helper's `open -b`); `scripts/check-look-jobs.sh` → `FocusRoutingChecks` (the real router: refused and
-accepted focus requests leave ownership and the next `get_timeline {}` where they were; a late recording stops focus);
-`scripts/check-e2e.sh` → `scripts/gui-smoke/e2e/project_focus.py`: the real App through the real helper, only on CI's
-graphical shard (it takes the front and the keyboard; elsewhere the switch is cleared and the suite says it skipped the
-step). The helper's hand-off goes through a wrapper (`SRTFLOW_MCP_OPEN`) that opens only the staged App, by its path, while
-Launch Services lists it as running, and logs what the helper asked and what `open` answered. The runner decides whether
-macOS grants the front, so the step requires SkyCut's answer to match Launch Services' own view of the app in front
-(`lsappinfo`), one hand-off that `open` carried out whenever SkyCut stayed behind, the project's own window and an unmoved
-editing target (`judge`, tested on canned answers, CI run 3's failed hand-off among them, in `checks/E2E/Harness.py`), and
-prints the outcome and the hand-off. The hand-off from a real AI app is manual (section 八).
+accepted focus requests leave ownership and the next `get_timeline {}` where they were; `mode: 1e20` is refused, never a
+trap; a late recording stops focus, also while the main window's reopen wait runs and when it ends);
+`scripts/check-e2e.sh` → `scripts/gui-smoke/e2e/project_focus.py`: the real App through the real helper, only on a
+GitHub-hosted runner (it takes the front and the keyboard): `check-e2e.sh`, the launcher and the driver each require
+`RUNNER_ENVIRONMENT=github-hosted` besides `CI` and `GITHUB_ACTIONS`, which local (`act`) and self-hosted Actions runners set
+too (CXFOCUS1R2 finding 1); elsewhere the switch is cleared and the suite says it skipped the step. The helper's hand-off
+goes through a wrapper (`SRTFLOW_MCP_OPEN`) that opens only the staged App, by its path, while Launch Services lists it as
+running, and logs each attempt before `open` and what `open` answered after. The runner decides whether macOS grants the
+front, so the step requires SkyCut's answer to match Launch Services' own view of the app in front (`lsappinfo`), one
+hand-off that `open` carried out whenever SkyCut stayed behind, every hand-off finished (one that hung past the helper's
+bound is red whatever the final focus), the project's own window and an unmoved editing target (`judge`, tested on canned
+answers, CI run 3's failed hand-off among them, in `checks/E2E/Harness.py`, which also runs each layer's gate), and prints
+the outcome and the hand-off. The hand-off from a real AI app is manual (section 八).
 
 ## 六、谁找哪一个
 
@@ -294,3 +303,6 @@ p2 里拨吸附，p1 跟着变；关掉 p2 的窗口之后开着的只剩 p1。
 - [ ] Main window closed, p2's window open: "switch to p1" reopens the main window and focuses it (or answers `no_window`),
       never reporting p2's window as p1. With p2's Export sheet open: "switch to p2" answers `other_window_has_keyboard`
       and names the panel.
+- [ ] Main window minimized: "switch to p1" brings it back from the Dock and focuses it (never reopens it, never
+      `no_window`). Main window closed: "switch to p1" reopens it on the editor and focuses it. Main window on another
+      Space: "switch to p1" goes to that Space, or the answer says `other_space`.

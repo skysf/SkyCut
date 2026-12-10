@@ -32,9 +32,13 @@ enum ProjectFront {
         )
     }
 
-    /// The main window, by its own identity only (nil while it is closed).
+    /// The main window, by its own identity only, open or minimized (not `canBecomeMain`: that needs a visible window, and a
+    /// minimized one is not visible); nil once it is really gone (MainWindowPresence).
     static func mainWindow() -> NSWindow? {
-        NSApp.windows.first { $0.canBecomeMain && $0.contentView != nil && AIEditorPresenter.isMainWindow($0) }
+        NSApp.windows.first { window in
+            AIEditorPresenter.isMainWindow(window) && window.contentView != nil
+                && MainWindowPresence.of(listed: true, visible: window.isVisible, miniaturized: window.isMiniaturized) != .gone
+        }
     }
 
     /// A project's window: the main window for the main window's project, otherwise its own project window.

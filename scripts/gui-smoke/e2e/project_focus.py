@@ -1,15 +1,17 @@
 """set_view focus=true in the real App through the real helper (docs/architecture/open-projects.md "Focus").
 
-It takes the front and the keyboard, so it runs only where scripts/check-e2e.sh sets SRTFLOW_E2E_TAKE_FOCUS=1 and the
-launcher passes it on: CI's graphical runner, where nobody uses the Mac. There the helper's Launch Services hand-off runs
+It takes the front and the keyboard, so it runs only on a GitHub-hosted runner, where nobody uses the Mac:
+scripts/check-e2e.sh, the launcher (launch.focus_allowed) and `focus_enabled` here each check it. There the helper's Launch
+Services hand-off runs
 through a wrapper (`SRTFLOW_MCP_OPEN`). Launch Services never finds an app under /tmp by bundle id (measured 2026-12-11:
 `lsregister -f`, then -10814; `open -b` failed so in CI runs 2 and 3), and the suite's App must live under /tmp, so the
 wrapper opens the staged App by its path when the helper asks for the staged App's id, only while Launch Services lists
 that App as running (never a second instance), refuses anything else, and logs what the helper asked and what `open`
-answered. Whether macOS grants the front depends on the runner (its macOS 26 kept an app named Accessibility in front and
+answered: a "started" line before `open`, the result after it. Whether macOS grants the front depends on the runner (its macOS 26 kept an app named Accessibility in front and
 declined SkyCut's own request), so the step does not require a grant: `judge` requires SkyCut's answer to match Launch
 Services' own view of the app in front (`lsappinfo`, independent of SkyCut), the hand-off to have reached Launch Services
-when the helper had to hand off, the project's own window and the session's editing target. `judge` and the parses are
+when the helper had to hand off, every hand-off to have finished (one that never wrote its result, e.g. an `open` that hung
+past the helper's 5 s bound, is red whatever the final focus), the project's own window and the session's editing target. `judge` and the parses are
 pure: checks/E2E/Harness.py feeds them canned answers.
 """
 
@@ -22,7 +24,8 @@ import subprocess
 
 
 def focus_enabled():
-    return os.environ.get("SRTFLOW_E2E_TAKE_FOCUS") == "1"
+    """The launcher sets both only on a GitHub-hosted runner (launch.focus_allowed); either missing: the step is skipped."""
+    return os.environ.get("SRTFLOW_E2E_TAKE_FOCUS") == "1" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
 
 
 def open_log(root):
@@ -42,8 +45,9 @@ def helper_environment(bundle):
     wrapper.write_text(f"""#!/bin/sh
 # The helper's Launch Services hand-off in the e2e focus step (scripts/gui-smoke/e2e/project_focus.py). Launch Services never
 # finds an app under /tmp by bundle id, so the staged App's id is opened by its path, only while Launch Services lists it as
-# running (never a second instance); anything else is refused. Logs what the helper asked and what open answered.
+# running (never a second instance); anything else is refused. Logs each attempt before open and what open answered after.
 log={shlex.quote(str(log))}
+printf 'started %s\\n' "$*" >>"$log"
 if [ "$#" -eq 2 ] && [ "$1" = -b ] && [ "$2" = {shlex.quote(bundle_identifier(bundle))} ]; then
   case "$(/usr/bin/lsappinfo find "bundleid=$2")" in
     ASN:*) /usr/bin/open {shlex.quote(str(bundle))} 2>>"$log.err"; status=$? ;;
@@ -61,12 +65,21 @@ exit "$status"
 
 
 def parse_open_log(text):
-    """The wrapper's lines: (what the helper asked, open's exit status; None for a line that does not parse)."""
-    entries = []
+    """The wrapper's attempts in order: (what the helper asked, open's exit status). The status is None while an attempt has
+    no result line (it never finished) and "unmatched" for a line that belongs to no attempt."""
+    attempts = []
     for line in filter(str.strip, text.splitlines()):
+        if line.startswith("started "):
+            attempts.append([line[len("started "):], None])
+            continue
         match = re.fullmatch(r"(.*) -> (-?[0-9]+)", line)
-        entries.append((match.group(1), int(match.group(2))) if match else (line, None))
-    return entries
+        pending = next((attempt for attempt in reversed(attempts) if match and attempt[0] == match.group(1)
+                        and attempt[1] is None), None)
+        if pending is None:
+            attempts.append([line, "unmatched"])
+        else:
+            pending[1] = int(match.group(2))
+    return [tuple(attempt) for attempt in attempts]
 
 
 def parse_lsappinfo(output):
@@ -95,7 +108,9 @@ def judge(focused, status, front, bundle_id, project, handoffs):
     # The helper hands off once when SkyCut answers another_app_in_front; a hand-off that never reached Launch Services
     # (open failed, refused, not the staged App) means the step did not test it: red, never a pass.
     for asked, code in handoffs:
-        if asked != f"-b {bundle_id}" or code != 0:
+        if code is None:
+            problems.append(f"the helper's hand-off never finished: {asked} has no result (open hung past the helper's bound?)")
+        elif asked != f"-b {bundle_id}" or code != 0:
             problems.append(f"the helper's hand-off did not reach Launch Services: {asked} -> {code}")
     if len(handoffs) > 1:
         problems.append(f"the helper handed off {len(handoffs)} times, at most once per call")

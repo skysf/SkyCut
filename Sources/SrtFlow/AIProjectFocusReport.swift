@@ -110,7 +110,8 @@ struct ProjectFocusOutcome: Equatable {
         guard let reason else { return nil }
         switch reason {
         case .screenRecording:
-            return "A screen recording is running, so SkyCut brought nothing forward (it would be recorded); try again after it stops."
+            return "A screen recording is running, so SkyCut stopped bringing the project forward when it saw it (more would be "
+                + "recorded); try again after it stops."
         case .noWindow:
             return "SkyCut has no window on screen for this project."
         case .stillHidden:
@@ -142,6 +143,21 @@ struct ProjectFocusOutcome: Equatable {
         if let message { object["message"] = .string(message) }
         if let frontmostApp { object["frontmost_app"] = .string(frontmostApp) }
         return object
+    }
+}
+
+/// Whether the main window still exists, for set_view focus=true (Codex CXFOCUS1R2 finding 4). AppKit's `canBecomeMain` is
+/// true only for a visible window, and a minimized window is not visible (it is in the Dock), so it cannot tell a minimized
+/// main window from a closed one; `isMiniaturized` can. A window object AppKit still lists that is neither visible nor
+/// minimized has been closed (measured: a closed window whose object is kept stays in `NSApp.windows`). Only `gone` takes
+/// the reopen path; a minimized one is brought back from the Dock.
+enum MainWindowPresence: Equatable {
+    case open, minimized, gone
+
+    static func of(listed: Bool, visible: Bool, miniaturized: Bool) -> MainWindowPresence {
+        guard listed else { return .gone }
+        if miniaturized { return .minimized }
+        return visible ? .open : .gone
     }
 }
 

@@ -28,8 +28,10 @@ enum AIProjectFocus {
     /// a window on the Mac it runs on).
     static var perform: @MainActor (VideoEditProject) async throws -> ProjectFocusOutcome = { project in try await focus(project) }
 
-    /// How long to wait for a closed main window to come back before answering no_window.
-    static let reopenWait: Duration = .seconds(3)
+    /// How long to wait for a closed main window to come back before answering no_window (the routing check shortens it).
+    static var reopenWait: Duration = .seconds(3)
+    /// Reopens the closed main window (the routing check puts a stand-in here that never opens one).
+    static var reopenMainWindow: @MainActor () -> Void = { AIEditorPresenter.openMainWindow?(id: WindowID.main) }
 
     /// set_view mode=visible project=<id> focus=true. The router has checked the arguments (before resolving the project)
     /// and that the project is not another session's.
@@ -54,13 +56,18 @@ enum AIProjectFocus {
         if let stop = stopped() { return stop }
         if NSApp.isHidden { NSApp.unhideWithoutActivation() }
         if let stop = stopped() { return stop }
-        // The main window's project needs the main window itself: reopened when closed (on the editor, as prepareEditor
-        // reopens it), never another project's window.
+        // The main window's project needs the main window itself, never another project's window: reopened only when it is
+        // really gone (on the editor, as prepareEditor reopens it); a minimized one counts as there and is brought back below.
+        // A recording seen while waiting for it stops focus, in the wait and at its end.
         if project === OpenProjects.shared.primary, ProjectFront.mainWindow() == nil {
             if MainWindowState.shared.section != .videoEdit { MainWindowState.shared.section = .videoEdit }
-            if let open = AIEditorPresenter.openMainWindow { open(id: WindowID.main) }
+            reopenMainWindow()
             let deadline = ContinuousClock.now + reopenWait
-            while ProjectFront.mainWindow() == nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
+            while ProjectFront.mainWindow() == nil, ContinuousClock.now < deadline {
+                if let stop = stopped() { return stop }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            if let stop = stopped() { return stop }
             guard ProjectFront.mainWindow() != nil else { return answer(project) }
         }
         if let stop = stopped() { return stop }
