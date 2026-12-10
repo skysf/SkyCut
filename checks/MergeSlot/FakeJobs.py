@@ -126,7 +126,8 @@ class Jobs:
                 steps.append((s, "completed", website))
             elif s == "All shards passed":
                 steps.append((s, "completed", "failure" if website == "success" else "skipped"))
-            elif s in ("Name the verified tree", "Leave the verified-tree marker"):
+            elif s in ("Name the verified tree", "Leave the verified-tree marker", "Name the verified code",
+                       "Leave the verified-code marker"):
                 steps.append((s, "completed", "skipped"))
             else:
                 steps.append((s, "completed", "success"))

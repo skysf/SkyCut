@@ -323,7 +323,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 - `checks/check-script-source-lists.sh` — 自检脚本的 swiftc 文件清单不漏同伴文件。
 - `checks/ci-build-cache-key.sh` — one full-App `.build` cache for all shards, keyed by checkout, toolchain and commit, saved on main right after the App build.
 - `checks/ci-docs-only.sh` — 「只改了文档」快速通道只在真的只改了文档时走。
-- `checks/ci-verified-tree.sh` — 合并后 main 上那一轮只在树已被 PR 那轮绿的 CI 原样验过时才不跑检查。 Docs-only main merges run full checks; pins concurrency and the re-run exemption.
+- `checks/ci-verified-tree.sh` — 合并后 main 上那一轮只在树已被 PR 那轮绿的 CI 原样验过时才不跑检查。 Docs-only: its code passed a full run; pins concurrency and the re-run exemption.
 - `checks/client-config-backup.sh` — 连接 AI 客户端时的配置备份和原文件同样的权限。
 - `checks/cloud-task-projects.sh` — 生成任务带工程归属，卡片和 MCP 共用分组。
 - `checks/copy-project-guard.sh` — 冒烟拷工程不整夹拷「下载」这类大文件夹。
