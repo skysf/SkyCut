@@ -8,6 +8,9 @@
 > 第一步（5a，#261）只读授权；第二步（5b，#263）照授权拦：MCP 的门、导出水印、导出面板那一行、告诉 AI。**5b 合进去时先关着**：
 > Sky Studio 的接口上线、用户在后台给自己开了正式版之前谁都问不到授权，一打开连用户自己的 AI 剪辑也挡住。**2026-10-28 打开**
 > （`SkyCutGates.enforcedByDefault = true`）：接口上线、用户的账号开了正式版、测试版 0.18.49 对着真服务器把第六节走完之后。
+> **2026-12-11: AI editing works on every plan** ([plan](../plans/2026-10-27-paid-plans-and-sky-studio-key.md) items 39–45): there is no
+> AI gate any more. What the licence still decides is the export watermark and Sky Studio's editing styles and craft cards; the
+> rows "AI editing on every plan" and "Settling the licence" below say how, and which AI calls wait for the licence.
 
 ## 一、规矩
 
@@ -21,7 +24,7 @@
 | 机器号 | 每个请求带 `X-SkyCut-Machine` = SHA-256(硬件 UUID + 盐) 的 64 位小写十六进制（`SkyStudioMachine`）：原始的硬件 UUID 不出本机、不发电脑名。Sky Studio 按它「每台 Mac 只给一次体验」。**盐和算法永远不改**（改了每台 Mac 都成了新机器，又能体验一次）；自检钉着一组算好的值 |
 | 地址 | `https://skystudioai.com/api/skycut/v1`，**只有 `SkyStudioAPI` 碰它**。自检 / 冒烟用 `SRTFLOW_SKYSTUDIO_API_BASE` 指到本机的假服务器，**只认回环地址**（Key 不会因此发到别处） |
 | 请求里的版本 | `X-SkyCut-Version` 只发数字三段 `major.minor.patch`：`SkyStudioAPI.request` 对完整匹配的版本去掉 `-local…` / 预发布 / `+build…` 后缀。**只改传输，不改 `CFBundleShortVersionString`、界面的完整版本或构建来源**；无法完整识别的字符串原样交服务器严格校验，不截取、不伪装成有效版本。缺失 Bundle 键时既有的 `0.0.0` 兜底不变。所有 API 共用这一处，不为 `/models` 特判；旧版本仍由服务器执行最低版本限制。见 [本地构建版本头案例](../bugfixes/2026-11-03-local-version-header.md) |
-| 此刻的授权 | 纯函数 `SkyCutLicense.evaluate`：plan、`features`（`mcp` / `watermark`）、`valid_until` 全照服务器的，SkyCut 不写死天数。**没有 Key、没问到过、过了 `valid_until` 都按免费版**（MCP 关、导出带水印）——这是「没有授权」本身的定义 |
+| 此刻的授权 | 纯函数 `SkyCutLicense.evaluate`：plan、`features`（`mcp` / `watermark`）、`valid_until` 全照服务器的，SkyCut 不写死天数。**没有 Key、没问到过、过了 `valid_until` 都按免费版** (exports carry the watermark, no Sky Studio styles; since 2026-12-11 the licence never decides AI editing and `features.mcp` is not read) ——这是「没有授权」本身的定义 |
 | 断网 | 上一次的回答存在 UserDefaults（`SrtFlow.skystudio.me.v1`），照它用到 `valid_until`（服务器定：现在是 72 小时和体验 / 正式到期取早的）。服务器的钟换成本机的：`拿到回答时的本机时间 + (valid_until − server_time)`，本机的钟和服务器差多少都不影响；本机的钟比拿到回答时还早 5 分钟以上（往回拨了）就不作数。**换算只给要和本机的「现在」比的时间**（`valid_until`、体验的起止）：「拿到回答 − server_time」里还有请求在路上的几秒，只拿来显示的「正式版到哪天」照服务器给的那一刻，不换算；「体验还剩几天」不满一天算一天，但不超过体验本身的天数（`trial_ends_at − trial_started_at`）。2026-10-28 真服务器上回答晚到 4–5 秒，刚开始的体验显示成 8 天、开通到 12-31 显示成 1 月 1 日（[案例](../bugfixes/2026-10-28-trial-and-pro-dates-shown-a-day-late.md)） |
 | 什么时候问 | 纯规则 `SkyStudioRefresh`：启动时、回到 SkyCut 时，按 `SkyCutLicense.evaluate` 算出的此刻授权，**不是正式版时距上次问到至少 1 分钟就问，正式版照旧 30 分钟**；账号层只传触发场景和存的回答，不另判套餐。每小时看一眼，距上次问到至少 6 小时才问；没问到过 / 过期了马上问；没问成至少隔 5 分钟再试，优先于以上规则。设置里「再查一次」随时问 |
 | Key 作废了 | 后台问到 `invalid_key`：清掉存的回答（这把 Key 的授权不再作数，不等到 `valid_until`），设置里说 Sky Studio 不认、请粘一把新的 |
@@ -32,14 +35,14 @@
 | Pro 快到期 | 有效回答且当前 Mac 为 Pro、没有台数拒绝：只有 **auto_renews 明确为 false**、`0 < stored.local(paid_until) − now ≤ 7 × 86,400 秒` 才提醒「Pro 还有 N 天到期，不会自动续费」，不足一天算一天。七天整提醒，七天多一毫秒不提醒，刚好到期 / 已过期不提醒；**不按 paid_until 自行降级**。缺失 / null 的 auto_renews 不猜成 false。`pro_source == manual` 始终改为「续约请联系 support@skystudioai.com」，即使 upgrade_url 有值也不用；其余来源（含未知 / 缺失）用经校验的 upgrade_url，没有就给邮箱。设置和导出共用 `SkyCutProNotice` / `SkyStudioProNoticeRow`，邮箱可选中、可复制 |
 | 续费扣款失败的宽限 | 同一份有效 Pro 回答里 `grace_until` 非空时优先于快到期提醒，说明「续费扣款没成功，Pro 保留到某天，请更新付款方式」；不依赖 auto_renews 是否为 true，paid_until 已过去也不撤销服务器给的 Pro。入口只写「更新付款方式」，使用经校验的 upgrade_url（购买页负责只显示原订阅的付款方式更新），没有就给可选中 / 可复制的邮箱，**不建议重新购买订阅**。客户端不创造宽限、不把 grace_until 写进 paid_until、不延长 valid_until。台数满了不叠加两种提醒；无 Key / 缓存过期 / 钟回拨后提醒随授权说明一起丢弃 |
 | 提醒里的时间 | 「还有几天」先用现有 `stored.local` 把 paid_until 换成本机钟，再与本机 now 比；只显示日历日期的 paid_until / grace_until 保留服务器时刻，让现有日期格式按本机时区 / 界面语言显示，**不能把请求在路上的几秒挪过午夜**（同「断网」一行）。七天是提醒窗口，不是授权或宽限规则 |
-| AI 的续约状态 | `get_status.skycut_plan.pro_notice` 可选对象：`state=expiring` 带 days_left，或 `state=payment_grace` 带 until（沿用 pro_until 的 ISO 日期）；两者都带英文 message / next_step，和界面同一份提醒及入口。普通 Pro 没有其他 next_step 时也将提醒动作放进外层 next_step。台数拒绝保留管理 Mac 的下一步；未知续费状态 / 老回答没有此对象。`ai_tools`、`export_watermark`、AI 放行规则完全不变 |
+| AI 的续约状态 | `get_status.skycut_plan.pro_notice` 可选对象：`state=expiring` 带 days_left，或 `state=payment_grace` 带 until（沿用 pro_until 的 ISO 日期）；两者都带英文 message / next_step，和界面同一份提醒及入口。普通 Pro 没有其他 next_step 时也将提醒动作放进外层 next_step。台数拒绝保留管理 Mac 的下一步；未知续费状态 / 老回答没有此对象。`export_watermark` is unchanged by it (`ai_tools` is gone since 2026-12-11) |
 | 服务器的网址 | 只认 https（本机的假服务器给的 http://127.0.0.1 也认），读不成就当没有（`SkyStudioLinks.webURL`） |
 | 读回答 | 读得宽：认不出的字段不管、少了可选的不算错、日期带不带毫秒都认（Foundation 自带的 `.iso8601` 不认毫秒，JS 的 `toISOString()` 带毫秒）；少了必须的（`features`、`valid_until`）就不算回答 |
 | 自助购买说明字段 | `account_plan`、`pro_source`（subscription / one_time / manual / null）、`upgrade_url`、`manage_machines_url`、`plan_reason`、`plan_message`、`auto_renews`、`grace_until`、`machines` 全部可选，Mac 信息里的 limit / used / window_days / current_allowed 也可缺。随现有 `SkyStudioStoredAnswer` 一起缓存；未知套餐 / 来源 / 原因原样保留。**不能用 account_plan、paid_until、grace_until 或台数说明自行开启功能**，仍只听 plan / features / valid_until；grace_until 保留服务器时刻，比较时沿用 `stored.local` 换算，不另造钟差规则 |
 | 报错的话 | 服务器的 `message`（英文、写给人看）原样显示；没连上、回的不像话这两种是 SkyCut 自己的话，经 `L10n` 按界面语言 |
-| **照授权拦默认打开** | `SkyCutGates.enforcedByDefault = true`（2026-10-28 起，`checks/SkyStudio/GateChecks.swift` 钉着）。合进来时先关着：接口上线、用户给自己开了正式版之前谁都问不到授权，开早了用户自己的 AI 剪辑也被挡住。测试开关 `skystudio.testGates` 只能打开、**不能用它关掉**（不然一条 `defaults write` 就绕过去了），默认开着之后它不起作用，留着给哪天又得先关上时用 |
-| AI 的门 | 此刻的授权不让用 MCP：AI 的工具一个都不做。门在 `AIToolRouter.handle` **核对参数名之后、建调用排队之前**（`SkyStudioAccount.aiRefusal`），不在小程序里（谁都能自己写一个小程序连 App）；工具清单照常列（AI 知道有这些工具，才能告诉用户去开通）。**`get_status` 照常回**，报 `skycut_plan`（套餐、从哪来、AI 能不能用、带不带水印、体验还剩几天、正式版到哪天、出了什么事、请用户做什么）。说明书 `skycut_guide` 也照常回（2026-11-10：只读、免费、不碰工程、不含凭据，没开通时 AI 也能说清 SkyCut 能做什么；`SkyCutGates.alwaysAnswered`，[MCP 说明书](mcp-guide.md)），而且**连授权都不等**：门在等授权问完（读钥匙串、问 `/me`）之前就放行它（`answeredBeforeLicenseCheck`，[案例](../bugfixes/2026-11-10-guide-waits-for-license.md)）；`get_status` 照旧等。被挡住的回「Not done」+ 为什么 + 请用户做什么（粘 Key、打开服务器给的购买地址 / 联系邮箱、点「允许…」、点「再查一次」、更新 SkyCut），话和规矩都在纯值的 `SkyCutGates`（英文；界面语言写的细节不带给 AI） |
-| 还没问完时 | 此刻的授权不作数（没问到过、过期了）又有 Key：先问一次 `/me` 再判（正在问就等它；没问成过不到 5 分钟的不再问；最多等一次请求的超时 20 秒，`SkyStudioAccount.settledLicense`）。刚启动、离线几天之后的第一个调用不会因为还没问完就被挡 |
+| **照授权拦默认打开** | Since 2026-12-11 this is only the **watermark** rule (there is no AI gate). `SkyCutGates.enforcedByDefault = true`（2026-10-28 起，`checks/SkyStudio/GateChecks.swift` 钉着）。合进来时先关着：接口上线、用户给自己开了正式版之前谁都问不到授权，开早了用户自己的 AI 剪辑也被挡住。测试开关 `skystudio.testGates` 只能打开、**不能用它关掉**（不然一条 `defaults write` 就绕过去了），默认开着之后它不起作用，留着给哪天又得先关上时用 |
+| AI editing on every plan (2026-12-11) | **No AI tool is ever refused for the plan, the key or the licence**: no key, not checked, expired, the Mac limit, the free plan, a trial, Pro all run every MCP tool (plan items 39–45). There is no gate in `AIToolRouter` or in the helper, and SkyCut does not read `/me`'s `features.mcp` (decoding still accepts it; older builds read it, and Sky Studio turns it on for the free plan). `get_status` reports `skycut_plan`: plan, source, `export_watermark`, the trial days an account may still hold, Pro until, a problem, a renewal. `next_step` only when the user has something to fix (keychain permission, a refused key, an old SkyCut, no answer from Sky Studio in force, the Mac limit) or a Pro renewal; on a plain free plan or a trial, how to get Pro is in `pro`, to mention only when the user asks (as a `next_step` the AI would pitch Pro at every session start). Sky Studio's editing styles and craft cards still need `features.recipes` (SkyCut Pro) and say so; Sky Studio-only work (generation, upscales, Sky Studio's voices, the voice library, change voice) asks for the key when used. The sentences are in the pure `SkyCutGates` (English; details written in the interface's language never reach the AI) |
+| Settling the licence | Until 2026-12-11 the router waited for the licence before every call. Now **each AI path whose answer depends on the licence or the key settles it itself**, and only those: `SkyStudioAccount.settledForAI` (the keychain looked at once and, with a key but no answer in force, `/me` asked first: waiting for one already asked, not asking again within 5 minutes of a failure, at most one request's 20 s; `settledLicense`). The class: get_status, get_settings / set_settings (before anything is read or written), export_video's watermark (the first export after launch must not carry it only because `/me` had not answered; a sound-only export does not wait), recipes, craft_cards, generate_media, upscale_clip, add_voiceover with a Sky Studio voice, manage_characters. Nothing else waits for the keychain or `/me` (skycut_guide never does: [case](../bugfixes/2026-11-10-guide-waits-for-license.md)); the other Sky Studio tools read the key themselves, silently (`SkyStudioJobKey`). Only a started account settles (`start()` takes the launch's first keychain look and asks `/me`; the AI bridge cannot hand over a call before it, both start in `SrtFlowApp.startServices`), so a check that calls a tool directly never reads the keychain or asks Sky Studio this way. The export panel decides from the licence of that moment, as before (Settings and the panel subscribe to the account). `checks/sky-studio-wiring/ai-for-everyone.sh` pins the class and the order |
 | 导出水印 | 带不带听服务器的 `watermark`：`SkyStudioAccount.exportsWithWatermark`，导出器、导出面板那一行、`export_video` 都问它（[导出水印](export-watermark.md)）。要带却读不出 logo 就不导 |
 | 导出面板那一行 | 会带水印时底栏说明水印：台数满了给「管理 Mac」，否则给可用的「购买 SkyCut Pro」链接；各自的目标地址不可用就给邮箱 +「复制邮箱」。和设置共用 `SkyStudioContactRow`，英文 / 简体中文 / 西班牙语都走本地化。Pro 的续约提醒另用共享 `SkyStudioProNoticeRow`，没有水印时仍显示；只出声音时隐藏水印说明，续约提醒仍显示。**不拦导出**（方案第 19 条）。只订阅 `SkyStudioAccount` |
 | 告诉 AI 带了水印 | `export_video` 开始时（会带）和做完的 `get_job`（带了）都写 `watermark`：带了什么、怎么去掉（`SkyCutGates.watermarkNote(license:)`）。**每次都传那一刻的 `SkyStudioAccount.shared.license`**：台数满了管理 Mac，其余有购买地址给地址、没有给邮箱，不能再固定传 `.free(.noKey)`。AI 用 `look` 看成片会看到它，要能跟用户说清楚 |
@@ -113,8 +116,8 @@ into an address (`SkyStudioContentRules`).
 | `SkyStudio/SkyCutLicense.swift` | 此刻的授权（纯）、什么时候再问（`SkyStudioRefresh`，纯） |
 | `SkyStudio/SkyCutProNotice.swift` | 非自动续费七天提醒 / 扣款失败宽限、商务邮箱和台数优先级（纯）；只作说明，不改授权 |
 | `SkyStudio/SkyStudioProblem.swift` | 问不成 / 存不了 Key 时为什么（纯；设置最后一行、AI 被挡时的话都照它说） |
-| `SkyStudio/SkyCutGates.swift` | 照授权拦的规矩（纯）：生不生效、AI 让不让、带不带水印、跟 AI 说的话、`get_status` 的 `skycut_plan` |
-| `SkyStudio/SkyStudioAccount.swift` | 存 / 删 Key、问 `/me`、存回答、启动 / 回到 SkyCut / 每小时看一眼；照授权拦的入口（`aiRefusal`、`exportsWithWatermark`、还没问完时先问 `settledLicense`）。`@MainActor` 的小对象，只有设置那一节和导出面板那一行订阅 |
+| `SkyStudio/SkyCutGates.swift` | What the licence decides (pure): the watermark rule and whether it is on, the sentences for the AI (an export's watermark note, Sky Studio's style and craft-card refusals, `get_status`' `skycut_plan`); no AI gate (2026-12-11) |
+| `SkyStudio/SkyStudioAccount.swift` | 存 / 删 Key、问 `/me`、存回答、启动 / 回到 SkyCut / 每小时看一眼；what the licence decides is asked here (`exportsWithWatermark`, `styleRefusal`, `cardRefusal`) and the AI paths that depend on it settle it here (`settledForAI` → `settledLicense`)。`@MainActor` 的小对象，只有设置那一节和导出面板那一行订阅 |
 | `SkyStudio/SkyStudioSettingsSection.swift` | 设置里的「Sky Studio」一节 |
 | `SkyStudio/SkyStudioProHints.swift` | 开通正式版怎么说：设置和导出共用 `SkyStudioContactRow`（服务器购买地址 / 邮箱回退），`ExportWatermarkNotice` 挂水印说明和续约提醒 |
 | `SkyStudio/SkyStudioProNoticeRow.swift` | 设置和导出共用的到期 / 宽限本地化呈现、续约 / 更新付款方式链接及可复制邮箱 |
@@ -128,7 +131,7 @@ into an address (`SkyStudioContentRules`).
 
 ## 三、还没做的
 
-- **发第一个带照授权拦的正式版之前**：正式版和测试版的 Key 各存各的（钥匙串按 bundle id 分开），用户要先在正式版的设置里粘一次 Key，
+- *(Moot since 2026-12-11: AI editing needs no key.)* **发第一个带照授权拦的正式版之前**：正式版和测试版的 Key 各存各的（钥匙串按 bundle id 分开），用户要先在正式版的设置里粘一次 Key，
   不然装上之后用户自己的 AI 剪辑也被挡住（正式版 0.18.47 还没有「Sky Studio」这一节，要先装一个有这一节的版本再粘）。
 - 第 6 / 7 刀已完成：生成、upscale、旁白、克隆全部走 Sky Studio，旧 fal Key / 设置 / 请求 / 模型表已删。定稿里和 SkyCut 现在做法不一样的地方记在收费方案「Sky Studio 定稿之后」一节。
 
@@ -147,13 +150,18 @@ into an address (`SkyStudioContentRules`).
   续约提醒在 `ProNoticeChecks.swift`：one_time / manual / grace fixture 缓存往返，七天整及两侧一毫秒、一天边界、刚好到期 / 已过期、跨时区钟差 / 回答延迟、商务 / 已取消订阅 / 未知来源、无地址 / 不安全地址、宽限优先 / 台数优先、丢弃失效说明、英文 AI 状态；遍历 plan 和 features 的组合证明说明字段不参与功能判断。反向验证证据见[续约提醒案例](../bugfixes/2026-11-06-pro-renewal-and-payment-grace-notices.md)。
   假 URLSession 上看 `/me` 的地址、方法、四个头，401 / 426 / 429 留着 code 和附加字段，502 的网页 / 2xx 读不成 / 断网各是哪一种，环境变量只能指到本机；
   授权：没有 Key / 没问到过 / 过期都按免费版、钟差换算、往回拨不作数、开关只听服务器的；什么时候再问（`RefreshChecks`）：免费 / 体验前台 1 分钟、正式版 30 分钟的边界，后台仍是 6 小时，没问到过 / 过期马上问，5 分钟失败退避不会被前台规则绕过；
-  照授权拦（`GateChecks`）：默认打开、测试开关关不掉它；每个工具在没 Key / 免费 / 体验 / 正式 / 没给 mcp 的正式下让不让、`get_status` 和 `skycut_guide` 永远让；水印听服务器的；
-  被挡住时的话（每种原因、请用户做什么、界面语言写的细节不带给 AI）；`skycut_plan`；带了水印时那一句。反向验证（2026-10-28）：规则不看授权，红 97 条。
+  What the licence decides (`GateChecks`, rewritten 2026-12-11): the watermark rule on by default, its testing switch unable to turn it
+  off; the watermark per licence; `skycut_plan` under every licence × every problem never says an AI tool is refused and has no
+  `ai_tools`, keeps how to get Pro out of `next_step` on a plain free plan or a trial, and gives `next_step` for what the user must fix;
+  the export's watermark note per licence; Sky Studio's styles and craft cards need SkyCut Pro, never "a trial". (Before 2026-12-11 it
+  checked every tool's gate under every licence; reverse check 2026-10-28: a rule that ignored the licence turned 97 red.)
 - `checks/sky-studio-wiring.sh`（扫描守卫）：地址和 URLSession 只在 `SkyStudioAPI`、环境变量只认回环地址；硬件 UUID 只在 `SkyStudioMachine` 读、`X-SkyCut-Machine` 只在 `SkyStudioAPI` 写；
   原生读写只在专用执行器，静默档关闭 / 恢复进程交互；`SkyStudioAccount.allowKeychain()` 只由设置 / 全 App notice 的按钮调用，后台和启动只静默；设置窗口挂着这一节、启动时 `start()`；
   设置和导出提示必须传当前授权，管理按钮打开 manageMachinesURL、购买按钮打开共用的 proActivationURL，AI 下一步也按当前授权选管理 / 购买 / 邮箱；export_video 开始与完成的水印说明必须传此刻授权；
   设置和导出必须挂同一份 Pro 提醒，续约 / 更新付款方式按钮只读提醒选好的 actionURL；邮箱保留选中和复制；导出始终挂提示组件，仅在组件内按只出音频隐藏水印；get_status 接上 pro_notice。
-  照授权拦：门在核对参数名之后、建调用排队之前；让不让、带不带水印只在 `SkyStudioAccount` 里调 `SkyCutGates`；导出面板挂着那一行；`export_video` 开始和做完都说水印；`get_status` 报 `skycut_plan`。
+  What the licence decides: whether to watermark is asked only in `SkyStudioAccount`; the export panel shows its line; `export_video` says the watermark when it starts and when it is done; `get_status` reports `skycut_plan`.
+  AI editing on every plan (`checks/sky-studio-wiring/ai-for-everyone.sh`, 2026-12-11): no gate in the router (it names nothing about the plan, the key or the licence), the gate's symbols and the licence's `mcp` flag gone from every source, the helper reads no plan; exactly the class above settles the licence, each before its first read of it; the licence is read only where it decides something; no sentence says AI editing needs a plan or names the SkyCut trial.
+  With real App objects (`checks/ExportProfile/PlanChecks.swift` in `scripts/check-export-profile.sh`): every tool gets past `AIToolRouter.handle` to `execute` under every licence (no key, Pro, a trial, free, the Mac limit, expired, a refused key), and the first `export_video` after launch, with Sky Studio holding its Pro answer, asks, waits and exports without the watermark (a fake Sky Studio on a loopback address, a fake key in the in-memory cache: no keychain, no network).
   反向验证（2026-10-27）：别处写 `X-SkyCut-Machine`、把后台的取法改成会弹框的 —— 各自红；（2026-10-28）拆掉路由的门、门挪到排队之后、面板不挂那一行、get_status 不报 —— 各自红；恢复后转绿。
 - `checks/export-watermark-wiring.sh`：导出器拿 `exportsWithWatermark` 问 `WatermarkPolicy`、读不出 logo 时报错不导、每一处问 `WatermarkPolicy` 都传授权；`scripts/check-export-watermark.sh` 的纯值验加不加。
 - `checks/product-name.sh`：钥匙串的服务名 `.skystudio`、UserDefaults 的键 `SrtFlow.skystudio.me.v1`。
@@ -204,13 +212,13 @@ PR C（2026-11-06）在独立 `com.srtflow.SrtFlow.prc.skystudiosmoke` 真 App /
 - [ ] 本机假服务给 `me-machine-limit-purchase-v1`：英语 / 简体中文 / 西班牙语的设置和导出面板均写账号已在 2 台 Mac 上使用、这台免费；只有「管理 Mac」，没有「购买 SkyCut Pro」。将 limit 改成 5、used 保留 2，文案改为 5 台；缺 limit 时不编造台数。默认窗口下长文案完整，无省略号。
 - [ ] 台数满了时实点「管理 Mac」：只打开回答里的 manage_machines_url（验收用本机页面），不带 Key；管理地址缺失 / null / 空串 / 不安全时显示客服邮箱且「复制邮箱」有效，即使 upgrade_url 可用也不出现购买链接。
 - [ ] 未知 plan_reason 给一条服务器 plan_message：设置 / 导出按原文显示；已是 Pro 的设置也保留该说明。已知 machine_limit_reached 不直接显示服务器英文，而用各语言本地化。
-- [ ] 台数满了时真实 MCP 调用 get_status 和一个编辑工具：next_step / 拒绝说明账号台数、当前 Mac 免费和管理地址 / 邮箱，不叫买 Pro。体验导出开始和 get_job 完成时的 watermark 按当时授权给购买地址；用台数 fixture / 无地址 fixture 验纯值与接线，不把拒绝的 export_video 当作真的导出。
+- [ ] 台数满了时真实 MCP 调用 get_status 和一个编辑工具：next_step 说明账号台数、当前 Mac 免费和管理地址 / 邮箱，不叫买 Pro (since 2026-12-11 the edit itself runs)。体验导出开始和 get_job 完成时的 watermark 按当时授权给购买地址；用台数 fixture / 无地址 fixture 验纯值与接线，不把拒绝的 export_video 当作真的导出。
 - [ ] `me-pro-expiring-v1` / `me-pro-manual-expiring-v1`：英语 / 简体中文 / 西班牙语 × 设置 / 导出，默认窗口下完整显示「还有 3 天到期，不会自动续费」。one_time / 已取消订阅有续约入口；manual 即使有 upgrade_url 也只有「续约请联系」邮箱，可选中且「复制邮箱」有效。地址缺失 / 不安全时普通续约也回退邮箱。
 - [ ] 将 paid_until 调到服务器 now + 七天整、七天多一毫秒、一天内、恰好 now、已经过去：依次是 7 天 / 不提醒 / 1 天 / 不提醒 / 不提醒；auto_renews 改为 true / null 或删除该字段时不提示。功能仍只跟 plan / features / valid_until，不跟提醒倒计时。
 - [ ] `me-grace-v1`：三语言的设置 / 导出说明扣款失败、保留到服务器给的那天、请更新付款方式；按钮为「更新付款方式」，无「购买」/「续约」按钮。地址为空时可选中 / 复制邮箱。无水印和只出音频也看得到提醒，只出音频不出现水印说明。
 - [ ] 把 grace_until 放到本机时区的 23:59:59、回答延迟五秒：日期不跳到下一天；改系统 / App 语言后日期仍按现有日期格式显示。正常补扣的下一份回答清空 grace_until 后宽限提示消失。
 - [ ] 台数 fixture 同时带近七天 paid_until 和 grace_until：设置 / 导出只显示管理 Mac / 邮箱，不叠续约提醒。失效缓存 / 删 Key 后旧提醒消失；全无新字段的旧服务器呈现照旧。
-- [ ] 真实测试 MCP 的 get_status：到期 / 宽限的 skycut_plan.pro_notice 和 next_step 始终英文、入口和界面一致；manual 无购买 URL，宽限只建议更新原订阅付款方式。随后 seek 仍按 features.mcp 放行，不因这两种提醒被挡。
+- [ ] 真实测试 MCP 的 get_status：到期 / 宽限的 skycut_plan.pro_notice 和 next_step 始终英文、入口和界面一致；manual 无购买 URL，宽限只建议更新原订阅付款方式。随后 seek 照常 (every plan runs every tool since 2026-12-11)。
 - [ ] 新构建、旧分区授权、已存 Key：启动和后台 `/me` 不弹系统框；出现一次非模态提示。英语 / 简体中文 / 西班牙语下默认窗口完整显示，主窗口和其他工程窗口均可见，与录屏结果不重叠。此项由用户在新版 App 中验证。
 - [ ] 关闭提示后反复切回 App、等后台刷新、重开同一构建：不自动再提示，设置 → Sky Studio 仍有“允许…”。升级到另一个构建又能提示一次；后台无窗口时不提前消费提示机会。
 - [ ] 用户点“允许…”：设置 / notice 说明 Mac 登录密码和“始终允许”；只点“允许”下次启动仍会问。等待或取消系统框时 UI 可操作，AI 付费工具不等待系统框、不提交收费任务，立即给出相同恢复步骤。
@@ -218,7 +226,7 @@ PR C（2026-11-06）在独立 `com.srtflow.SrtFlow.prc.skystudiosmoke` 真 App /
 - [ ] 真实 Security 调用若在无 UI 下仍迟迟不返回：首个静默调用最多等约 3 秒，其余调用快回；之后原生读取成功时可复用缓存。不得宣称看门狗或调用者超时已经硬中断系统调用。
 - [ ] 删 Key：钥匙串里那一条没了，「套餐」那几行回到粘 Key 的那一行。
 - [ ] Sky Studio's editing styles (SS5-E, the isolated smoke app and a test account; ops flips its overrides with the user's OK):
-      `mcp` on, `recipes` off → recipes lists the published style with `available: false` and reading it is refused with what to do;
+      `recipes` off → recipes lists the published style with `available: false` and reading it is refused with what to do;
       `recipes` on → the style reads, its checksum matches and Settings shows "Sky Studio · <version>"; the forwarder stopped → this
       Mac's copy, labelled with its date; `recipes` off again and Check Again → the copy is no longer served and the texts under
       the smoke app's own `~/Library/Application Support/<its bundle id>/SrtFlow/SkyStudioContent/` (`styles/`, `cards/`) are gone.
@@ -226,10 +234,10 @@ PR C（2026-11-06）在独立 `com.srtflow.SrtFlow.prc.skystudiosmoke` 真 App /
       with its `groups`; `group=<key>` → that catalogue; `id=<number>` → the card and `related`; read again → `cached` + `fetched_at`;
       the forwarder stopped → this Mac's copy; `recipes` off → refused with what to do. Before the first card release: "Sky Studio has
       not published any craft cards yet", and recipes' read answer says nothing about craft_cards.
-- [ ] 照授权拦打开（测试开关，或打开它的 PR 之后）、没有 Key：让 AI 剪一下，回「Not done」说去哪建 Key、粘到哪；`get_status` 照常回、带 `skycut_plan`；`skycut_guide` 照常回。
+- [ ] No key (2026-12-11): the AI edits and exports; the video carries the watermark and export_video / get_job say so; `get_status` reports `skycut_plan` with `pro` and no `next_step`; `skycut_guide` answers at once.
 - [ ] 粘体验账号的 Key：AI 照常剪；导出面板底栏有「会带水印」那一行、「复制邮箱」粘出来对；导出的成片带水印，AI 的 `get_job` 里有 `watermark`。
 - [ ] 后台给账号开正式版、点「再查一次」：导出不带水印，面板那一行没了。
-- [ ] 存的回答过期（或刚粘上 Key 还没问到）时 AI 的第一个调用：等问完再判（20 秒内回），不是一上来就挡。
+- [ ] 存的回答过期（或刚粘上 Key 还没问到）时: an edit runs at once; the first export_video (and get_status) waits for the answer (within 20 s) and decides the watermark from it.
 
 
 工具提供方标记由 `SkyStudioAccount` 在启动和 `hasKey` 变化时同步；文件位置、bundle id 与 Keychain service 保持原样。`MCPProvider` 只剩 skystudio，旧标记里的 fal 会被忽略，skystudio 保留。清理不删除用户历史 fal 钥匙串项 / UserDefaults；只是停止读取和显示。

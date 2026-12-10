@@ -9,6 +9,9 @@
 > **2026-11-06 已上线**：Sky Studio PR #238（main `42c39f34`）已发布至 6 个正式域名，购买页为 `https://skystudioai.com/app/skycut/pro`；
 > SkyCut 官网 PR #325（main `81b6ca8`）的价格与购买入口也已发布。用户已拍板发版，**SkyCut 0.18.59 已于 2026-11-06 发布**，同日又发布 0.18.60（DMG 安装引导背景）和 0.18.61（录屏修复）；本机正式版与测试版已于 11-06 更新到 0.18.61。上线与验收记录见下文。
 > **第 34 条的积分包调整与第 37、38 条已于 2026-11-06 上线**：积分包恢复单按钮入口、购买页按语言定价、未付结账可直接切换方案，见 Sky Studio PR #239。
+> **2026-12-11: AI editing works on every plan, and there is no SkyCut trial** (items 39–45, "AI editing for everyone" below). They
+> supersede item 4's "MCP is the paid core", item 5's `mcp` switch, items 6 and 20 (the trial), item 18's sentence for an AI that was
+> refused, and item 26's "AI editing turns off".
 
 ## 背景
 
@@ -26,9 +29,9 @@
 | 1 | 卖什么 | **软件授权和 Sky Studio 的积分都卖**（用户定） | 积分在服务器上，改代码也拿不走；授权是对软件本身的付费 |
 | 2 | B 端怎么收 | **学电商 ERP**：席位（一把 key 一个）+ 积分 + 开通服务（配好品牌的剪辑风格、字幕样式，教怎么让 AI 剪）+ 年付。前两三个客户单独报价、后台手动开通，自助购买以后再做（用户：可以学 ERP） | B 端比的是剪辑师的工资和出片速度，还要合同、发票、培训，不该按 C 端几百块一年的订阅收。**不按导出次数收**：SkyCut 在本机跑，数导出要每次上报、也容易造假 |
 | 3 | 仓库公开还是私有 | **现在公开；以后转私有，什么时候转用户定** | 公开仓库的 CI 免费：2026-09-26 到 10-18 跑了 500 次、约 1 万分钟 macOS，私有要 600–700 美元。仓库公开时 App 里的任何限制都只拦得住老实人（自己编一份就能去掉）；转私有只保护之后的代码，已经发出去的 AGPL 版本收不回 |
-| 4 | 体验版限什么 | **不限分辨率；没付费的导出带水印；MCP 是付费的核心，体验期能用**（用户定） | 只限 480p 拦不住（用户：现在 AI upscale 能直接从 480p 拉到 1080p 以上），用户的客户也不在乎 4K。体验版要让人看清成片好坏、试到 AI 剪片，又不能直接拿去交付 |
-| 5 | 规则写在哪 | **服务器下发一组开关**（`mcp`：能不能用 MCP；`watermark`：导出加不加水印），SkyCut 只照着做，不写死天数和规则（用户：选再灵活的那种） | 给某个客户「能用 MCP 但还带水印」这种组合、改主意，都不用发新版。附赠积分先不做：Sky Studio 新账号本来就送 30 积分 |
-| 6 | 体验多久 | **默认 7 天**，从这个账号第一次用 SkyCut 查授权算起；后台能改默认，**改默认不影响已经开始体验的人**；能单独给某个账号改（用户定） | 开始时把天数记下来，改默认就不会把别人正在跑的体验缩短 |
+| 4 | 体验版限什么 | **不限分辨率；没付费的导出带水印；MCP 是付费的核心，体验期能用**（用户定）. *2026-12-11: MCP is free on every plan (item 39); the watermark stays the free plan's mark* | 只限 480p 拦不住（用户：现在 AI upscale 能直接从 480p 拉到 1080p 以上），用户的客户也不在乎 4K。体验版要让人看清成片好坏、试到 AI 剪片，又不能直接拿去交付 |
+| 5 | 规则写在哪 | **服务器下发一组开关**（`mcp`：能不能用 MCP；`watermark`：导出加不加水印），SkyCut 只照着做，不写死天数和规则（用户：选再灵活的那种）. *2026-12-11: SkyCut no longer reads `mcp` (item 39); `watermark` and `recipes` are still the server's* | 给某个客户「能用 MCP 但还带水印」这种组合、改主意，都不用发新版。附赠积分先不做：Sky Studio 新账号本来就送 30 积分 |
+| 6 | 体验多久 | **默认 7 天**，从这个账号第一次用 SkyCut 查授权算起；后台能改默认，**改默认不影响已经开始体验的人**；能单独给某个账号改（用户定）. *2026-12-11: no trial (item 44)* | 开始时把天数记下来，改默认就不会把别人正在跑的体验缩短 |
 | 7 | 怎么认人 | **不在 App 里做登录**：用户在 Sky Studio 建一把 `sk-` key，粘进 SkyCut 设置；**一把 key 同时管授权和积分**。以后做浏览器里点「同意」的一键连接（用户：key 像 fal 那样比较省力） | SkyCut 为 fal Key 做的那一套（钥匙串、设置里一行、清单按提供方列不列、花钱的闸、进度）几乎照用；登录界面、token 刷新、Google 回调全省了 |
 | 8 | 接口放哪 | **放在 Sky Studio 网站那个仓库**（`api/skycut/v1/`：`me`、`models`、`uploads`、`jobs`、取消），复用网站现有的生成、扣积分、失败退款；**不在网关里再接一遍各家模型**。Sky Studio 那边用户另开窗口做，这边只给指令 | 同一家模型两份接入、两份价格、两份退款迟早对不上；网关走另一本账，SkyCut 花的积分不会出现在 Sky Studio 的积分明细里 |
 | 9 | 自带 fal Key 那条路 | **不留**：Sky Studio 那边接好之后从 SkyCut 删掉。upscale、克隆声音（Zonos2）在 Sky Studio 加；**upscale 只用两个模型**（用户 10-27 定，先前记的「Seedance pro」就是字节这一档）：Topaz `topaz/upscale/video/generative`（Starlight Precise 2.6、放大 1–4 倍、出 H.264）和字节 `fal-ai/bytedance-upscaler/upscale/video`（pro 档、aigc 预设、high 保真度、帧率和原片一样），就是 SkyCut 现在模型表里的 `topaz-generative`、`bytedance-pro` | 它直接跟自己的积分生意抢客人，又是第二套要维护的代码（`Sources/SrtFlow/Fal/` 18 个文件、模型表、价格、接口定义快照） |
@@ -40,9 +43,9 @@
 | 15 | 团队 | **第一版只做个人账号**（用户：目前一个人用） | 团队席位、团队钱包以后再做；Sky Studio 已经有团队和团队积分 |
 | 16 | upscale 一次最长多少 | **和 Sky Studio 网页一样：30 秒**（服务器收 30.5 秒以内的），**两头的余料算在里面**：超了先少留余料，选中的那段本身就超过 30 秒，告诉用户一次最多 30 秒、先切开。上限由服务器在 `/models` 里报，SkyCut 不写死（我提、用户 10-27：可以） | 规则只留一份，以后要放宽只改服务器、SkyCut 不用发版。网页定 30 秒，是因为字节 pro 每秒视频要约一分钟（30 秒 4K 近两小时）。现在走 fal 时 Topaz 能送 300 秒、字节不限 |
 | 17 | upscale 帧率上限 | **30 fps**（29.97 算在内），60 fps 的源直接说不支持（我提、用户 10-27：可以） | 要 upscale 的多半是 AI 生成的低清片段（24 / 30 fps）；fal 处理 60 fps 要两倍的钱和时间；和 Sky Studio 网页同一条规矩。现在走 fal 时帧率不限 |
-| 18 | 先做 B 端还是 C 端 | **先做 B 端**：客户在网站上建 key、粘进 SkyCut，用户在后台手动开通正式版。**C 端先只放「联系开通」**：设置里、导出面板、AI 没开通时的提示都写同一个邮箱 support@skystudioai.com（写上账号邮箱），**不开网页**（用户 10-27 先定开网页、当天改成软件里写邮箱）；浏览器里一键连接、网站上付款以后再做（用户 10-27 定）。**2026-11-05 定了网站上自助购买**，见下文「自助购买 Pro」；做好之前照旧写邮箱 | 前几个客户都是单独谈、手动开；付款页要先定 C 端卖什么、多少钱。写邮箱不用等 Sky Studio 做页面、不会 404，AI 没开通时也能把邮箱原样转告用户；以后做付款页再让 `/me` 给网址 |
+| 18 | 先做 B 端还是 C 端 | **先做 B 端**：客户在网站上建 key、粘进 SkyCut，用户在后台手动开通正式版。**C 端先只放「联系开通」**：设置里、导出面板、AI 没开通时的提示（*the AI is never refused since 2026-12-11, item 39*）都写同一个邮箱 support@skystudioai.com（写上账号邮箱），**不开网页**（用户 10-27 先定开网页、当天改成软件里写邮箱）；浏览器里一键连接、网站上付款以后再做（用户 10-27 定）。**2026-11-05 定了网站上自助购买**，见下文「自助购买 Pro」；做好之前照旧写邮箱 | 前几个客户都是单独谈、手动开；付款页要先定 C 端卖什么、多少钱。写邮箱不用等 Sky Studio 做页面、不会 404，AI 没开通时也能把邮箱原样转告用户；以后做付款页再让 `/me` 给网址 |
 | 19 | 导出面板的「去除水印」 | 要加水印时导出面板显示一行「导出的视频会带 Sky Studio 水印」和开通写哪个邮箱，**不拦着导出**；付的是开通正式版，不按次去水印（用户提、我补细节，10-27） | 先带水印导出看看效果也行；按次去水印要每次上报（第 2 条） |
-| 20 | 体验按什么记 | **每台 Mac 一次、每个账号一次**（Sky Studio 那边和用户 10-27 定）：SkyCut 发硬件 UUID 的哈希（`X-SkyCut-Machine`，原始编号不出本机）；这台 Mac 用过了 `/me` 回 `free` + `trial_unavailable: machine_used`，SkyCut 要说清楚；开始了的体验换 Mac 照样有效 | 不然换个账号就能一直体验 |
+| 20 | 体验按什么记 | *2026-12-11: no trial (item 44).* **每台 Mac 一次、每个账号一次**（Sky Studio 那边和用户 10-27 定）：SkyCut 发硬件 UUID 的哈希（`X-SkyCut-Machine`，原始编号不出本机）；这台 Mac 用过了 `/me` 回 `free` + `trial_unavailable: machine_used`，SkyCut 要说清楚；开始了的体验换 Mac 照样有效 | 不然换个账号就能一直体验 |
 
 ## 两边怎么分
 
@@ -71,7 +74,7 @@ upscale 那一份复用 Sky Studio 网站 10-27 上线的视频 upscale（Sky St
    （服务器定：现在是 72 小时和体验 / 正式到期取早的，不是原来写的 7 天），过了就当免费版。
 2. **`watermark` 开关**（5b 已做，2026-10-28 打开）：每条导出管线最后叠一层水印，只有一处共用的叠加（剪辑导出、AI 的 `export_video` 都经过它）；预览、AI 用 `look` 看时间线、
    生成和 upscale 的成品都不加；导出的结果里告诉 AI 带了水印、为什么。压缩、烧录字幕这两个只处理用户自己文件的工具不加。
-3. **`mcp` 开关**（5b 已做，2026-10-28 打开）：挡在 App 收到工具调用的地方，**不放在 `skycut-mcp` 小程序里**（谁都能自己写一个小程序去连 App）。工具清单照常列出来，调用时回
+3. **`mcp` 开关**（5b 已做，2026-10-28 打开；*removed 2026-12-11, item 39: no AI gate*）：挡在 App 收到工具调用的地方，**不放在 `skycut-mcp` 小程序里**（谁都能自己写一个小程序去连 App）。工具清单照常列出来，调用时回
    「这台 SkyCut 还没开通 AI 剪辑」和下一步怎么做；`get_status` 报现在是免费 / 体验还剩几天 / 正式。
 4. **生成改走 Sky Studio**：`generate_media`、`upscale_clip`、配旁白的克隆换成调 `api/skycut/v1`；钱从美元换成积分：**每日上限默认 1,000 积分**
    （Sky Studio 一个积分标价 1 美分，等于现在 fal 那一档默认的 10 美元），超了照旧要确认码；模型和价格从 `/models` 来，不写死。
@@ -159,7 +162,7 @@ upscale 那一份复用 Sky Studio 网站 10-27 上线的视频 upscale（Sky St
 | 23 | 送不送积分 | **月付不送；年付每付一年送 1,000**（订阅每扣一次年费、一次性每买一年）；体验期不另送，沿用 Sky Studio 新账号送的积分（我提，用户：按你说的简化） | 讨论稿里「月付首次送 200」只值约 1.8 美元，拉不动多少人开通，还要定「退订再订算不算首次」「换账号算不算」、退款时怎么扣回。规矩越少越不出错 |
 | 24 | Pro 记在哪 | **记在 Sky Studio 账号上**（`skycut_entitlements.paid_until`，和现在后台手动开通是同一个字段），**Key 只用来认出是哪个账号**：先买还是先建 Key、建几把、删了重建，查出来都是 Pro。购买要先登录 Sky Studio，按登录的账号 id 认（Sky Studio 现有的 `createCheckout` 已经把登录用户写进 `metadata.user_id`），**不按邮箱认** | SkyCut 认人的办法不用改；付款页上填的邮箱可能和账号的不一样，按邮箱会对不上 |
 | 25 | 「1 人使用」怎么拦 | **一个 Pro 账号同时最多 2 台 Mac**：服务器按 `X-SkyCut-Machine` 数这个账号用过的电脑，**和 Key 无关**（一把 Key 装两台 = 2 台；两把 Key 各装一台 = 2 台；同一台换 Key、重装系统还是 1 台）。30 天没来查过授权的那台不再算；Sky Studio 网站上列出用过的 Mac 和最后使用时间、能自己移除；第 3 台来查时回免费版并说明原因，已经在用的两台不受影响。**写进购买条款，上线第一天就执行**（我提，用户：按你说的做） | 防一份 Pro 给十个人用（「拼车」、卖共享 Key）。积分在同一个账号上，共享 Key 等于让别人花你的积分，挡得住散户、挡不住工作室老板给员工用。2 台是照顾一个人有台式机加笔记本。仓库公开，改代码的人挡不住，这条挡的是最常见的随手共享。先不限、以后再加，就成了对老用户改规则 |
-| 26 | 取消和到期 | 取消自动续费后**用到已付的那天**。到期**回免费版**：导出带水印、AI 剪辑关掉，工程照常打开、照常手动剪，积分照常用。宣传里不写「授权期内更新」（我提，用户没反对） | 更新本来谁都能下，收费的是功能；写「授权期内更新」会让人以为不续费能停在旧版本上接着用 Pro |
+| 26 | 取消和到期 | 取消自动续费后**用到已付的那天**。到期**回免费版**：导出带水印、AI 剪辑关掉（*2026-12-11: AI editing stays on, item 39*），工程照常打开、照常手动剪，积分照常用。宣传里不写「授权期内更新」（我提，用户没反对） | 更新本来谁都能下，收费的是功能；写「授权期内更新」会让人以为不续费能停在旧版本上接着用 Pro |
 | 27 | 手动开通的 B 端 | **保留**：后台照旧手动设 `paid_until`，多人的客户在后台单独给账号改台数。国内企业要增值税发票、对公转账，只能走这条 | Dodo 是海外的代收方（Merchant of Record），开不了国内发票 |
 | 28 | 退不退款 | **都不退**：月付、年付、一次性的一年都不退，只能取消自动续费、用到已付的那天。条款写「已付的费用不退，法律另有规定的除外」（用户定） | 和 Claude、ChatGPT 的订阅一样，也省掉了「退款时扣回赠分」这条规矩。Dodo 仍可能因为纠纷或拒付把钱退回去，首版只记账和人工复核、不自动收回 Pro 和赠分，见第 35 条 |
 | 29 | 含不含税 | **不含税**，和现有的 7 个积分包一样（Dodo 里 `tax_inclusive: false`）：标价 $19 / ¥129，欧盟等地结账时按所在地另加税；购买页写明「价格不含税」。微信那款（一次性的一年，¥999）如果加税后超过微信 **¥1,000 上限，只有这一款改成含税、总额正好 ¥999**；测试环境实测中国大陆税为 0，所以目前照旧不含税（用户 11-06 定） | 到手的钱不随买家所在地变；和现有产品一个口径。微信只有这一款需要保住 ¥1,000 内的可支付总额，不能因此把订阅或积分包也改成含税 |
@@ -225,12 +228,52 @@ OpusClip Pro 约 $14.5 / $29，Runway Standard $12 / $15，Screen Studio $9 / $2
 - 有自动续费在跑时不让再买一次性的一年（不然两边都扣钱）；一次性的一年从原来的到期日往后接着加。
 - 体验期同样最多 2 台 Mac；后台能给单个账号改台数（B 端多席位）。
 
+## AI editing for everyone, no trial (2026-12-11)
+
+> Discussed with the user on 2026-12-10 / 11 over several rounds (quotes verbatim). A friend downloaded SkyCut, tried AI editing and
+> found nearly every tool refused until a Sky Studio key started the 7-day trial. The user: 「我觉得应该下载了，就能使用 … 我希望用户体验好了，
+> 他们自然会去购买。」「体验结束后 AI 照样能用，只是导出一直带水印，靠水印促成购买。」 Offered (A) no trial at all or (B) a 7-day
+> watermark-free trial: 「1: 甲」, no trial. Items 39–45 are all in force; they supersede the rules marked above.
+
+| # | Question | Decided | Why |
+| --- | --- | --- | --- |
+| 39 | Who may use AI editing | **Everyone, on every plan, with or without a Sky Studio key, forever.** No plan, missing key, unanswered or expired licence check, offline Mac or Mac limit ever refuses an AI (MCP) tool: SkyCut has no AI gate and no longer reads the server's `features.mcp`. Supersedes item 4's "MCP is the paid core", item 5's `mcp` switch, item 18's sentence for a refused AI and item 26's "AI editing turns off" | An account must never get less AI with a key than without one; the user wants people to try it at once and buy because it is good |
+| 40 | Free and Pro | **Free = AI editing + exports with the watermark.** SkyCut Pro (prices unchanged, items 21–23) = exports without the watermark + Sky Studio's editing styles and craft cards (`features.recipes`, unchanged) + 2 Macs per account (item 25) + the yearly plan's credits (item 23) | The watermark is what leads to buying (「靠水印促成购买」) |
+| 41 | The AI's own review exports | `export_video preset=quick_review` keeps the watermark too | Its resolution can be raised: a review export without the watermark would be a way around Pro |
+| 42 | Anonymous use | SkyCut without a key **never contacts the server about the plan**: no anonymous switch, nothing new is sent anywhere | No account needed means no account asked for, not even behind the user's back |
+| 43 | Sky Studio-only work | generate_media, upscales, cloned voices / the voice library / change_voice, Sky Studio's voices, editing styles and craft cards ask for the account only when used, with their existing "no key" answers, worded for these rules | They spend credits or read Sky Studio's content: the account is theirs, not the editor's |
+| 44 | The trial | **No SkyCut trial.** Supersedes items 6 and 20. Sky Studio's default trial length goes to 0 only after the SkyCut release that makes AI free; Settings still shows a trial an account holds (granted by hand in Sky Studio's admin console); the "this Mac already had a SkyCut trial" line is gone | A trial only gated AI editing, which is now free |
+| 45 | Connecting | One-click "Connect Sky Studio" is **step 2, a later task**; the manual key field stays as it is | One thing at a time |
+
+What SkyCut does (2026-12-11, one PR; the rules in [Sky Studio account](../architecture/sky-studio-account.md) "AI editing on every plan"):
+
+- The router asks nothing about the plan (`SkyStudioAccount.aiRefusal`, `SkyCutGates.aiAllows` and the licence's `mcp` flag are gone;
+  decoding `/me` still accepts `features.mcp`). The paths whose answer depends on the licence or the key settle it themselves
+  (`SkyStudioAccount.settledForAI`, what the router used to do before every call): get_status, get_settings / set_settings, export_video's
+  watermark (the first export after launch must not carry it only because `/me` had not answered), recipes, craft_cards,
+  generate_media, upscale_clip, add_voiceover with a Sky Studio voice, manage_characters; nothing else waits for the keychain or
+  `/me` (skycut_guide above all).
+- Words: Settings' Sky Studio section, the Pro lines in Settings and the export panel (the no-key case: Pro starts with connecting a
+  Sky Studio account), the styles' tooltip, every AI-facing sentence (get_status' `skycut_plan` without `ai_tools`; how to get Pro
+  there only for when the user asks, never a `next_step` on a plain free plan; the guide's plan paragraph; styles and craft cards
+  need SkyCut Pro, never "a trial").
+
+Rollout:
+
+1. This SkyCut PR, released as a new SkyCut version.
+2. Ops turns on `features.mcp` for the free plan in Sky Studio's production settings now, so older SkyCut builds with a key already
+   get AI editing.
+3. Sky Studio's default trial days go to 0 only after the new SkyCut is released.
+4. Later, another task: Sky Studio's code defaults, the purchase page's copy, the trial when its default is 0.
+5. The website copy (FREEWEB1) goes live together with the SkyCut release that makes AI free.
+6. Step 2: one-click connect (item 45).
+
 ## 我定的细节（用户没反对；要改再改）
 
 - 席位按账号用的 Mac 台数算（第 25 条，2026-11-05 取代原来的「一把 key 算一个席位」）；建 key 时起个名字（比如「剪辑部 1 号机」），SkyCut 不上报电脑名（电脑名里常带人的真名）。
 - 服务器能告诉老版本 SkyCut「请更新」（`upgrade_required`），以后改接口不怕老版本突然坏掉。
 - 水印的位置序列每次导出按一个种子定：同一次导出里能复现，不同的导出不一样。
-- 没开通 MCP 时工具清单照常列（AI 知道有这些工具，才能告诉用户去开通）。
+- 没开通 MCP 时工具清单照常列（AI 知道有这些工具，才能告诉用户去开通）。*Moot since 2026-12-11: every plan runs every tool (item 39).*
 
 ## 还没定、以后再说
 

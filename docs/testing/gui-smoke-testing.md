@@ -448,8 +448,9 @@ scripts/gui-smoke/mcp-client/client.py <scratchpad>/calls.json <scratchpad>/out 
    写一份和默认值一眼就分得出的（黄字、CRF 26；JSON 用 `SrtFlowCore` 的编码器现生成，别手写），测试版停在剪辑页启动，
    不打开那两页，让 AI `look` 看字幕颜色、`compress_videos` 看结果里的 `settings`。**测完 `defaults delete` 删掉写进去的键**
    （先 `defaults read` 记下原来有没有）—— 那是用户的测试版设置。
-8. **测试版要存着一把能用 AI 的 Sky Studio Key**（体验或正式版；2026-10-28 起照授权拦默认打开，没有 Key 时除了 `get_status` 都回「Not done」）。
-   先 `get_status` 看 `skycut_plan` 的 `ai_tools`。Key 由用户在测试版的设置里粘；别的会话代建的 Key 只经 600 权限的文件交过来，
+8. **AI editing needs no key since 2026-12-11** (every plan runs every tool). A Sky Studio Key is needed only for Sky Studio's work
+   (generation, upscales, Sky Studio voices, styles and craft cards) and for an export without the watermark (Pro): 先 `get_status`
+   看 `skycut_plan`（`plan`、`source`、`export_watermark`）。Key 由用户在测试版的设置里粘；别的会话代建的 Key 只经 600 权限的文件交过来，
    用辅助功能填进设置里那一栏（App 自己存的钥匙串项自己读，不弹框），明文不进命令和输出（2026-10-28 真服务器回归就是这么做的）。
 
 ## 四之八、云端媒体的端到端冒烟（真 App + 真小程序 + 本机假 Sky Studio）
@@ -507,7 +508,8 @@ take only such a folder (`smoke_session.py`). A session's commands run one at a 
    两个文件在源文件旁边（撞名加编号）、`undo` 一步回去、账按实收、不认识的声音收费之前拒。假服务把传上去的那段源音频原样当成人声和背景回来
    （`voice_fixtures.py` 的 `finish_convert`），所以不验声音像不像；右键菜单、面板、任务浮层那一行、提示条走[声音库](../architecture/voice-library.md)第十节的人工回归。
 7a. Slow looks (2026-11-17, [case](../bugfixes/2026-11-17-look-hangs-and-dropped-calls.md)): `python3 scripts/gui-smoke/sky-studio/look_jobs.py`
-   drives the router's real path, which CI cannot reach (the license gate): two AI sessions each send two 12-frame looks at once and every
+   drives the router's real path through the real helper (CI drives the router in-process; `checks/ExportProfile/PlanChecks.swift`
+   sends every tool through it under every licence): two AI sessions each send two 12-frame looks at once and every
    look answers within 30 s with its picture or a job_id whose get_job brings it; an edit sent right behind a look answers first; two looks
    sent behind a long `edit_clips` (`fit=fill` on 30 clips of mixed shapes) answer as queued jobs (`queue_position` 1 and 2, `waiting_for`
    names edit_clips) when the edit takes longer than 25 s, `cancel_job` cancels the second, get_job brings the first's picture.
