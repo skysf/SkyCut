@@ -41,10 +41,10 @@ Two layers.
   Pauses are quiet runs of 0.1 s or more (10 ms windows under `AIVoiceWords.silenceRMS`, the gate the split already used),
   measured whole, and only one the earlier line's last word sounds before (where that word was heard) counts, so a comma pause
   folded into the start of that word never does and two cuts never share one. The search runs from the start
-  of the earlier line's last word to the end of the later line's first word. A pause spanning the gap between those two words'
-  times wins (exact times, such as a model's character times, put the pause there); otherwise the one that ends nearest the later
-  line's first word (within 50 ms counts as at it), the earliest of equals (the recognizer puts that word across the pause before
-  it). With no pause, the cut goes in the quietest full 10 ms window (with fewer than three to look at, where the two words' times
+  of the earlier line's last word to the end of the later line's first word, and takes the pause that ends nearest the later line's
+  first word, the earliest of equals (the recognizer puts that word across the pause before it). Only with a model's exact times
+  (Eleven's characters, `timing` provider) does a pause spanning the gap between the two words' times win first, and one ending
+  within 50 ms of the later word count as at it: this Mac's times run early and that gap sits on the wrong pause (CXVO3, CXVO4). With no pause, the cut goes in the quietest full 10 ms window (with fewer than three to look at, where the two words' times
   meet) and the slice says so (`Slice.startsWithoutPause`).
   How it got there, by review round: the first version took the longest quiet run. CXVO1 (gpt-6.2-astra): a comma pause folded
   into the earlier line's last word ("Ready, set, go.") can be longer than the pause between the lines, and after a one-word line
@@ -54,7 +54,11 @@ Two layers.
   CXVO3 (gpt-6.2-sol): with this Mac's word times early, the comma pause before "go" met the gap between "go" and "Next" (or
   ended within 50 ms of "Next"), so the spanning rule or the tolerance took it again: the same mistake as CXVO1's, so the
   user was asked (their rule for a problem back after two fix rounds) and chose the rule above, "the earlier line's last word
-  sounds before the pause", which also replaces round 2's weaker "some sound since the previous pause".
+  sounds before the pause", which also replaces round 2's weaker "some sound since the previous pause". CXVO4 (gpt-6.2-sol): the
+  tail of the word before ("set" heard ending 40 ms early) or a breath still gave the comma pause a sound before it, and the
+  exact-time rules picked it; as both CXVO3 and CXVO4 suggested, those rules now apply only to a model's own times. From CXVO4
+  too: a line's boundary words for the search have letters or digits (not a lone "!"), and voice.note is assembled the same on
+  every way a finished voiceover is found again.
   Why not `AISpeechCutPoints` itself: it takes the pause nearest the gap between the two words' times, which with the recognizer is
   an early guess.
 - From the same reviews: a very short batch tries one sample per line before refusing (paid audio never gets stuck); word times
@@ -132,6 +136,11 @@ Two layers.
   both flagged, plus one flagged cut in a pause where the voice read "…every cell and" straight into "that sugar…" and
   breathed before "and" (the old rule put that cut before "and" without a flag). Reverse validation: without the rule
   both CXVO3 cases, the one-word first line and an all-silent batch go wrong.
+  After CXVO4 (exact-time rules only for a model's times): cases for "set"'s tail and a breath before the comma pause, a lone "!"
+  after the line's last word, a later resume of an already-inserted receipt; a wiring rule that the render passes exact times only
+  for `timing` provider. Reverse validation: transcribed times treated as exact cut at 1.0 / 1.085 s (in the comma pause); the "!"
+  as the line's last word cut at 1.58 s; the render passing exact times trips the wiring rule; voice.note not assembled on the
+  receipt's return fails the recovery check. The 100 real cuts: 2 in speech, both flagged, 98 in pauses; the frog's cuts unchanged.
 - The repaired frog timeline, rendered before and after from the clip files: the 0.2 s of the replaced line's "spring?" at 18.67 s is
   gone; "damaged", "stops", "survived", "away" and "leaves" play through to their natural end with no silence inside; mid-sentence the
   two renders correlate at 0.99 or more (every sentence where it was) and differ by +0.1 dB; all 45 + 45 subtitles unchanged.

@@ -628,9 +628,10 @@ Manual regression before a release:
   gap between two lines' word times sits before the real pause, often inside the last word (79% of the cuts on the user's Mac until then).
   The pause (a quiet run of 0.1 s in 10 ms windows under `AIVoiceWords.silenceRMS`, measured whole, and only one the earlier line's
   last word sounds before, where that word was heard: never a comma pause folded into it, never the rest of the previous pause) is searched from the start of the earlier line's last word to the end
-  of the later line's first word; one spanning the gap between those two words' times wins, otherwise the one ending nearest the
-  later line's first word, the earliest of equals (`SkyStudioVoiceSeam`): never the longest, since a comma pause folded into either
-  boundary word can be longer (CXVO1, CXVO2). Where two lines meet with no such pause, the cut goes in the quietest full 10 ms window
+  of the later line's first word, and the one ending nearest the later line's first word wins, the earliest of equals
+  (`SkyStudioVoiceSeam`): never the longest, since a comma pause folded into either boundary word can be longer. Only with the
+  model's exact times (`timing` provider) does a pause spanning the gap between the two words' times win first, with 50 ms of
+  tolerance at the later word: this Mac's times run early, and that gap sits on a comma pause (CXVO1–CXVO4). Where two lines meet with no such pause, the cut goes in the quietest full 10 ms window
   there (with fewer than three, where the words' times meet) and both lines are reported (`unclear_seam_line_indices` in get_job and the result, a sentence in
   `voice.note`, `next_step`) so the user listens there; the two lines are never merged into one clip (user, 2026-12-10: the less
   error-prone of the two, one clip per line is what subtitles, recovery and landing rely on). Each slice keeps its line's words by text
