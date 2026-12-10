@@ -85,7 +85,8 @@ private let pilotNature: [MCPToolName: [String]] = [
     // （get_status 的 screen recording 和 cloud_tasks、get_timeline 的 edit_limits、list_characters 的 compact summaries / 1 KiB、
     // recipes 的 which one you follow、delete_items 的 Linkage on:、convert_subtitles 的 or in folder）。
     .getStatus: ["Read-only", "screen recording", "and cloud_tasks grouped by project:"],
-    .setView: ["Ask the user once per conversation"],
+    // focus=true takes the front: only at the user's request, never to check the AI's own work (2026-12-11).
+    .setView: ["Ask the user once per conversation", "only when the user asks", "never to check your work"],
     .openProject: ["project=<id>"],
     .newProject: ["A taken name gets a number"],
     .closeProject: ["saved first"],

@@ -150,6 +150,11 @@ func catalogKnownNames() -> Set<String> {
     names.insert("audio_music_missing")
     // get_status's app_update (2026-11-27, MCP-85, AppUpdateStatusReport): the field and the states its updates section names.
     names.formUnion(["app_update", "up_to_date", "just_updated", "check_failed", "not_checked"])
+    // set_view focus=true's answer and reasons, get_status's editing_target / frontmost (2026-12-11, AIProjectFocusReport;
+    // ProjectFocusChecks pins every ProjectFocusReason here: scripts/export-tool-vocabulary.sh compiles this file without it).
+    names.formUnion(["frontmost_project_id", "window_title", "frontmost_app", "editing_target", "skycut_active", "skycut_hidden",
+                     "screen_recording", "no_window", "still_hidden", "another_app_in_front", "still_minimized",
+                     "other_window_has_keyboard", "other_space"])
     // The guide's own topic and section names (2026-12-02, MCP-41 fix round 1): shared rule 13 and add_voiceover's overview send the
     // AI to skycut_guide topic=add_voiceover section=paid_confirmation, a real value it passes to skycut_guide.
     names.formUnion(MCPGuideTopics.all.flatMap { topic in [topic.name] + topic.sections.map(\.name) })
