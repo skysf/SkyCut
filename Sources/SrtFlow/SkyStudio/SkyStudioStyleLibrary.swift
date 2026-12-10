@@ -15,7 +15,7 @@ import SrtFlowMCPKit
 //   a card page is read at the version the list names now (cards are not pinned to a film), and the cards' own words (nothing
 //   published yet, no such group or card) are in SkyStudioCardWords;
 // - who may read: only while the licence includes `recipes` (SkyCutLicense.recipes). A licence's valid_until never passes the
-//   trial's end, so the copies stop being served when the trial ends, offline too;
+//   end of Pro (or of a trial an account still holds), so the copies stop being served then, offline too;
 // - deleting (licenceChanged, from SkyStudioAccount): every text when a fresh /me leaves `recipes` out or the key is invalid,
 //   everything when the key is removed. A fetch that was under way when that happened is not written back.
 // The key is read silently, like the background /me: never a keychain prompt. Settings subscribes to `listing`.
@@ -83,7 +83,7 @@ final class SkyStudioStyleLibrary: ObservableObject {
         var message: String {
             switch self {
             case .notEntitled:
-                return "Sky Studio's editing styles need SkyCut Pro or the SkyCut trial."
+                return "Sky Studio's editing styles need SkyCut Pro."
             case .notListed(let id):
                 return "Sky Studio does not list a style called \(id) now; give version to read an older one, or pick another style."
             case .notFound(let id, let version):
@@ -341,7 +341,7 @@ final class SkyStudioStyleLibrary: ObservableObject {
                 + "Sky Studio's \(what). " + action + still
         default:
             return "Not done: Sky Studio says this account's plan does not include its \(what) on this Mac (\(error.message)) "
-                + "SkyCut Pro and the SkyCut trial include them; ask the user to click Check Again in SkyCut Settings → Sky Studio." + still
+                + "SkyCut Pro includes them; ask the user to click Check Again in SkyCut Settings → Sky Studio." + still
         }
     }
 

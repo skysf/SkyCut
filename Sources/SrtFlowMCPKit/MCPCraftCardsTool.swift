@@ -14,7 +14,7 @@ enum MCPCraftCardsTool {
         MCPToolDefinition(
             .craftCards, title: "Read craft cards",
             description: """
-            Read-only. Sky Studio's film-craft cards (SkyCut Pro or trial): no arguments = the entry page (which cards fit what \
+            Read-only. Sky Studio's film-craft cards (SkyCut Pro): no arguments = the entry page (which cards fit what \
             the user wants); group = one group's catalogue; id = one card, whose In SkyCut part names the calls to make. The \
             user's words and the editing style win.
             """,

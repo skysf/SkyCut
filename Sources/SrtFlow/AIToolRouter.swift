@@ -3,8 +3,10 @@ import SrtFlowMCPKit
 
 // MARK: - 一次工具调用怎么走
 //
-// 管什么：从通道上收到的调用 → 核对参数名（MCPArgumentCheck）→ 照授权拦（SkyStudioAccount.aiRefusal）→ 查停止、记这一轮 → 排队 → 定下落在哪个工程
+// 管什么：从通道上收到的调用 → 核对参数名（MCPArgumentCheck）→ 查停止、记这一轮 → 排队 → 定下落在哪个工程
 // （几个工程、几个会话时）→ 摆出剪辑页 → 交给对应的工具 → 结果。
+// No plan, key or licence is asked here: every plan runs every tool (2026-12-11; the AI gate that stood after the argument check
+// is gone). A tool whose answer depends on the licence or the key settles it itself (SkyStudioAccount.settledForAI).
 // switch 对 `MCPToolName` 是穷举的：清单里加了工具、这里没接，编译不过。
 // 不管什么：收发（AIBridgeServer）、工具本身（AI*Tools）、落在哪 / 归谁的规矩（AIProjectTargeting / AIProjectSessions）。
 //
@@ -64,14 +66,10 @@ final class AIToolRouter {
         if let problem = MCPArgumentCheck.problem(tool: tool, arguments: request.arguments) {
             return Answer(result: MCPBridge.textResult(problem, isError: true))
         }
-        // 照授权拦（收费方案第 5 刀第二步，规矩在 SkyCutGates）：没开通的，AI 的工具一个都不做、不排队；get_status 和说明书 skycut_guide 照常回，AI 靠它们跟用户说清楚。
-        if let refusal = await SkyStudioAccount.shared.aiRefusal(for: tool) {
-            return Answer(result: MCPBridge.textResult(refusal, isError: true))
-        }
         return await routeValidated(request, tool: tool, begin: begin)
     }
 
-    /// Authorized routing after the protocol, argument and license gates. Isolated checks exercise the real queue / target path here.
+    /// Routing after the protocol and argument checks (there is no plan check). Isolated checks exercise the real queue / target path here.
     func routeValidated(_ request: MCPBridge.Request, tool: MCPToolName, begin: @escaping @Sendable () -> Bool) async -> Answer {
         let call = Call(
             tool: tool, arguments: AIToolArguments(request.arguments), policy: Policy(tool), request: request,
@@ -265,7 +263,7 @@ final class AIToolRouter {
             if let recovery = try await SkyStudioVoiceRecovery.resumeIfAsked(args, project: project) { return recovery }
             // 只是下载 SrtFlow 自己的声音：回任务号，不改工程。
             if let download = try await AIVoiceoverTool.startDownloadIfAsked(args) { return download }
-            var input = try AIVoiceoverInput.read(args, project)
+            var input = try await AIVoiceoverInput.read(args, project)
             // Sky Studio 的声音：整段报价、预留之后回任务号；报价之前用不了就当场换本机的声音，走下面那条路。
             if input.ask != nil {
                 switch try await SkyStudioVoiceoverStart.start(input, project: project) {

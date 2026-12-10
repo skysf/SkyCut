@@ -6,10 +6,12 @@ import SrtFlowMCPKit
 //
 // 管什么：设置里存 / 删 Key（存的时候马上问一次，Sky Studio 不认就不留）；拿 Key 问 /me —— 启动时、回到 SkyCut 时、
 // 每小时看一眼，按 SkyStudioRefresh 的规矩到时候了才真去问；回答存进 UserDefaults，断网时照它用到 valid_until；
-// 此刻作数的授权（`license`，规则在 SkyCutLicense）；照授权拦的那几处从这里问（AI 的调用、导出带不带水印，规矩在 SkyCutGates）；
+// 此刻作数的授权（`license`，规则在 SkyCutLicense）；what the licence decides is asked here (the export watermark, Sky Studio's
+// styles and craft cards; the rules in SkyCutGates; no AI tool is ever refused for it, 2026-12-11), and an AI call whose answer
+// depends on the licence or the key settles it here first (`settledForAI`)；
 // 每次存下回答，同时能开几个任务（两个池）交给 SkyStudioJobSlots 照它排。
 // 订阅它的只有设置那一节和导出面板上「会带水印」那一行（一个小对象，不读工程）。
-// 不管什么：HTTP（SkyStudioAPI）、钥匙串（SkyStudioKey / KeychainSecret）、拦在哪（AIToolRouter、VideoEditExporter）。
+// 不管什么：HTTP（SkyStudioAPI）、钥匙串（SkyStudioKey / KeychainSecret）、where the watermark goes (VideoEditExporter).
 //
 // **后台问的时候从不弹钥匙串的授权框**（用户没在看，弹出来的框没人懂）：读不到就记下「要授权」，设置里点一下才弹。
 
@@ -30,7 +32,7 @@ final class SkyStudioAccount: ObservableObject {
     }
     @Published private(set) var stored: SkyStudioStoredAnswer?
     @Published private(set) var checking = false
-    /// 设置那一节下面要说的一件事（AI 被挡住时回给它的话也照它说）。
+    /// 设置那一节下面要说的一件事 (the AI's plan status and Sky Studio content refusals say it too).
     @Published private(set) var problem: SkyStudioProblem?
     @Published private(set) var keychainNoticeVisible = false
     @Published private(set) var authorizingKeychain = false
@@ -54,19 +56,20 @@ final class SkyStudioAccount: ObservableObject {
     /// 此刻作数的授权。
     var license: SkyCutLicense { SkyCutLicense.evaluate(stored, hasKey: hasKey, now: Date()) }
 
-    // MARK: 照授权拦（收费方案第 5 刀第二步，规矩在 SkyCutGates）
+    // MARK: What the licence decides (the rules in SkyCutGates)
 
     /// 导出要不要因为授权带水印：导出器和导出面板那一行都问它（测试开关另算，在 WatermarkPolicy）。
     var exportsWithWatermark: Bool { SkyCutGates.watermark(license: license, enforced: SkyCutGates.enforced()) }
 
-    /// AI 的这个调用让不让做；不让做回给 AI 的话（AIToolRouter 在排队之前问）。照授权拦关着时什么都不问、都让做。
-    func aiRefusal(for tool: MCPToolName) async -> String? {
-        guard SkyCutGates.enforced() else { return nil }
-        // 说明书不看授权：不等授权问完、不读钥匙串、不发请求（docs/bugfixes/2026-11-10-guide-waits-for-license.md）。
-        if SkyCutGates.answeredBeforeLicenseCheck.contains(tool) { return nil }
-        let settled = await settledLicense(waitingUpTo: SkyStudioAPI.requestTimeout)
-        if SkyCutGates.aiAllows(tool, license: settled, enforced: true) { return nil }
-        return SkyCutGates.aiRefusal(license: settled, problem: problem, now: Date())
+    /// For an AI call whose answer depends on the licence or the key: the keychain looked at once and, with a key but no answer in
+    /// force, /me asked first (`settledLicense`, at most one request's timeout). Until 2026-12-11 the router did this before every
+    /// call (the AI gate, removed: AI editing works on every plan); now only the calls that need it do, so a keychain prompt or a
+    /// slow /me never holds up anything else (docs/bugfixes/2026-11-10-guide-waits-for-license.md). The class is pinned by
+    /// checks/sky-studio-wiring/ai-for-everyone.sh: get_status, get_settings / set_settings, export_video's watermark, recipes,
+    /// craft_cards, generate_media, upscale_clip, add_voiceover with a Sky Studio voice, manage_characters.
+    @discardableResult
+    func settledForAI() async -> SkyCutLicense {
+        await settledLicense(waitingUpTo: SkyStudioAPI.requestTimeout)
     }
 
     /// Reading one of Sky Studio's editing styles (recipes): nil while the licence includes `features.recipes`, else what the AI
@@ -82,9 +85,14 @@ final class SkyStudioAccount: ObservableObject {
         return license.recipes ? nil : SkyCutGates.cardRefusal(license: license, problem: problem)
     }
 
-    /// 此刻的授权不作数（没问到过、过期了）又有 Key 时，先问一次再算：刚启动、离线好几天之后的第一个调用，不该因为还没问完就被挡。
+    /// 此刻的授权不作数（没问到过、过期了）又有 Key 时，先问一次再算: the first export after launch, or after days offline, must
+    /// not carry the watermark only because Sky Studio had not answered yet.
     /// 正在问就等它；该问了就问（没问成过不到 5 分钟的不再问，照 SkyStudioRefresh）。最多等 `limit` 秒，到了按那时的算。
     func settledLicense(waitingUpTo limit: TimeInterval) async -> SkyCutLicense {
+        // Only a started account settles: the launch (start) takes the first look at the keychain and asks /me. In the App the
+        // AI bridge cannot hand over a call before start() (both in SrtFlowApp.startServices, on the main actor); a check that
+        // calls a tool directly without launching the account never reads the keychain or asks Sky Studio this way.
+        guard started else { return license }
         if !keychainChecked { await prepareKeychain() }
         if problem == .needsKeychainPermission { return license }
         guard hasKey, license.basis != .server else { return license }

@@ -36,7 +36,7 @@ struct AIVoiceoverInput {
     var speechLanguage: String { AITextLanguage.speechLanguage(language, texts: lines.map(\.text)) }
 
     @MainActor
-    static func read(_ args: AIToolArguments, _ project: VideoEditProject) throws -> AIVoiceoverInput {
+    static func read(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIVoiceoverInput {
         guard let values = try args.array("lines"), !values.isEmpty, values.count <= 50 else {
             throw AIToolError("lines is required: give 1–50 voiceover lines.")
         }
@@ -51,6 +51,9 @@ struct AIVoiceoverInput {
         let model = try args.string("model").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .flatMap { $0.isEmpty || $0.lowercased() == SkyStudioVoiceRequests.autoModel ? nil : $0 }
         let ask = SkyStudioVoicePick.ask(requested)
+        // Whether a Sky Studio voice is used depends on the key: settled first when it may be (the router no longer waits for
+        // every call, SkyStudioAccount.settledForAI); a Kokoro voice by name never waits for the keychain or Sky Studio.
+        if ask != nil { await SkyStudioAccount.shared.settledForAI() }
         let hasKey = SkyStudioAccount.shared.hasKey
         var cloud: SkyStudioVoiceAsk?
         var choice: AIVoiceChoice

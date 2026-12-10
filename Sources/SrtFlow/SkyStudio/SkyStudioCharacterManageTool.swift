@@ -11,6 +11,8 @@ enum SkyStudioCharacterManageTool {
 
     private static func perform(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
         let action = try SkyStudioCharacterPlan.action(args)
+        // Character work is the verified account's (/me): settled first, as the router no longer waits for every call.
+        await SkyStudioAccount.shared.settledForAI()
         if let resume = try args.string("resume") {
             let keys = Set(args.raw.objectValue?.filter { !$0.value.isNull }.map(\.key) ?? [])
             guard keys.isSubset(of: ["action", "resume", "project"]), let receipt = try await SkyStudioCharacterJobs.read(resume),

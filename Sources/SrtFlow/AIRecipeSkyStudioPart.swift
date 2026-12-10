@@ -68,7 +68,7 @@ struct AIRecipeSkyStudioPart: Sendable {
 
     /// Why the AI cannot read this style now; nil = it can.
     func unavailable(_ style: Style) -> String? {
-        guard entitled else { return "needs SkyCut Pro or the SkyCut trial" }
+        guard entitled else { return "needs SkyCut Pro" }
         if case .live = origin { return nil }
         return style.onThisMac ? nil : "Sky Studio cannot be reached and this Mac has no copy"
     }

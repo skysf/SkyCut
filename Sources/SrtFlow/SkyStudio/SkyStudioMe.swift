@@ -17,8 +17,9 @@ struct SkyStudioMe: Codable, Equatable, Sendable {
         var balance: Double
     }
 
+    /// Sky Studio still sends `mcp` for SkyCut builds before 2026-12-11; this SkyCut reads nothing from it (every plan runs every
+    /// AI tool), so it is not decoded: an answer with or without it reads the same.
     struct Features: Codable, Equatable, Sendable {
-        var mcp: Bool
         var watermark: Bool
         /// Sky Studio's editing styles (and later craft cards) for SkyCut (2026-11-19, SS5 plan 2 "Entitlement"): free false,
         /// trial and pro true, overridable per account. Missing (an older server) = false.

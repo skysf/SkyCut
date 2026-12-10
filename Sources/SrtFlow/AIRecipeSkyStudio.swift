@@ -22,6 +22,9 @@ enum SkyStudioStyles {
 @MainActor
 enum AIRecipeSkyStudio {
     static func recipes(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
+        // Which Sky Studio styles can be read depends on the key and the licence: settled first (the router no longer waits for
+        // every call, SkyStudioAccount.settledForAI).
+        await SkyStudioAccount.shared.settledForAI()
         let library = SkyStudioStyles.shared
         let listing = await library.refreshedListing()
         var sky = part(listing, entitled: SkyStudioAccount.shared.license.recipes)

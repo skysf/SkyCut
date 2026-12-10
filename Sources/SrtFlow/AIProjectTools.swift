@@ -15,6 +15,8 @@ import SrtFlowMCPKit
 @MainActor
 enum AIProjectTools {
     static func status(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
+        // The plan and the key first, so the rest is read after any wait: the router no longer waits (SkyStudioAccount.settledForAI).
+        await SkyStudioAccount.shared.settledForAI()
         let workspace = AIWorkspace.shared
         let session = AISession.shared
         let cloudTasks = CloudTaskStatusSnapshot.read()
@@ -64,7 +66,7 @@ enum AIProjectTools {
         if try args.bool("film_contract") == true { result["film_contract"] = MCPFilmSchema.contract }
         // 录屏：状态、授权、上次没收完的；screen=true 再列能录的屏幕 / 窗口 / 麦克风（record_screen 用）。
         result["screen_recording"] = AIScreenSources.statusJSON(listSources: try args.bool("screen") ?? false)
-        // SkyCut 的授权（照授权拦生效时才报）：没开通时 get_status 照常回（另外只有说明书 skycut_guide），AI 靠它跟用户说清楚（SkyCutGates）。
+        // What this Mac's plan includes (the export watermark, Sky Studio's styles; never AI editing, which every plan has): SkyCutGates.
         if SkyCutGates.enforced() {
             let account = SkyStudioAccount.shared
             result["skycut_plan"] = SkyCutGates.statusJSON(license: account.license, problem: account.problem, now: Date())

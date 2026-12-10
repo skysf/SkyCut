@@ -10,10 +10,16 @@ import SrtFlowMCPKit
 enum AISettingsTools {
     static func read(_ args: AIToolArguments) async throws -> AIToolResult {
         let section = try args.choice("section", from: ["all"] + SettingsCategory.allCases.map(\.rawValue)) ?? "all"
+        // The sky_studio section reports the key and the plan: settled first, as the router did before every call until
+        // 2026-12-11 (SkyStudioAccount.settledForAI); the other sections never wait for the keychain or Sky Studio.
+        if section == "all" || section == SettingsCategory.skyStudio.rawValue { await SkyStudioAccount.shared.settledForAI() }
         return .ok(await snapshot(section: section))
     }
 
     static func update(_ args: AIToolArguments) async throws -> AIToolResult {
+        // Its answer holds every section, the plan too: the licence is settled before anything is read or written (where the
+        // router used to settle it), never between a change and the snapshot that reports it.
+        await SkyStudioAccount.shared.settledForAI()
         // 在第一处写入之前读完、验完：不出现语言已改、后面的额度却报错的半次更新。
         let language = try args.choice("language", from: AppLanguage.allCases.map(\.rawValue)).flatMap(AppLanguage.init(rawValue:))
         let theme = try args.choice("theme", from: AppTheme.allCases.map(\.rawValue)).flatMap(AppTheme.init(rawValue:))

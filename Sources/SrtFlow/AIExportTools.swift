@@ -41,6 +41,10 @@ enum AIExportTools {
         let chosen = try await AIExportDestination.output(
             args, project: project, fileExtension: audioOnly ? "m4a" : "mp4", probe: destination, deadline: deadline
         )
+        // The watermark is decided from a settled licence (the exporter asks when it starts, the note below says so): the first
+        // export after launch must not carry it only because Sky Studio had not answered yet. The router no longer waits for
+        // every call (SkyStudioAccount.settledForAI); a sound-only export has no watermark and does not wait.
+        if !audioOnly { await SkyStudioAccount.shared.settledForAI() }
         options.applyBurnChoice(to: &state)
         if audioOnly {
             state.subtitle = nil
@@ -121,7 +125,8 @@ enum AIExportTools {
         ]
         if let position { result["queue_position"] = .number(Double(position)) }
         if let video { result["video"] = video }
-        // 会带水印（没开通 / 体验期）：先说一声，用户要的是没水印的成片时 AI 能先停下来说清楚（做完 get_job 里还会说一遍）。
+        // It will carry the watermark (the free plan, a trial): said now, so the AI can stop and explain when the user wants a
+        // video without it (get_job says it again when it is done).
         if !audioOnly, WatermarkPolicy.required(byLicence: SkyStudioAccount.shared.exportsWithWatermark) {
             result["watermark"] = .string(SkyCutGates.watermarkNote(license: SkyStudioAccount.shared.license))
         }
