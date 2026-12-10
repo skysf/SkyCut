@@ -15,14 +15,14 @@ func runLicenseChecks() {
     // 1. 没有授权 = 免费版那一组。
     let noKey = SkyCutLicense.evaluate(stored, hasKey: false, now: receivedAt)
     checkEqual(noKey, SkyCutLicense.free(.noKey), "no key: free, whatever was stored")
-    check(!noKey.mcp && noKey.watermark && noKey.plan == .free, "free means no MCP and a watermark")
+    check(noKey.watermark && !noKey.recipes && noKey.plan == .free, "free means a watermark and no Sky Studio styles")
     checkEqual(SkyCutLicense.evaluate(nil, hasKey: true, now: receivedAt), .free(.notChecked), "a key never checked: free")
 
     // 2. 服务器的回答：照它的 plan 和开关；时间都换成本机的。
     let trial = SkyCutLicense.evaluate(stored, hasKey: true, now: receivedAt.addingTimeInterval(3600))
     checkEqual(trial.basis, .server, "a fresh answer counts")
     checkEqual(trial.plan, .trial, "trial")
-    check(trial.mcp && trial.watermark, "trial: MCP on, watermark on (the server said so)")
+    check(trial.watermark, "trial: watermark on (the server said so)")
     checkEqual(trial.trialEndsAt, receivedAt.addingTimeInterval(7 * 86_400), "trial end in local time")
     checkEqual(trial.validUntil, receivedAt.addingTimeInterval(3 * 86_400), "valid_until in local time")
     checkEqual(trial.trialDaysLeft(now: receivedAt.addingTimeInterval(3600)), 7, "6 days 23 hours left shows as 7")
@@ -34,7 +34,7 @@ func runLicenseChecks() {
     checkEqual(lastSecond.basis, .server, "one second before valid_until")
     let expired = SkyCutLicense.evaluate(stored, hasKey: true, now: receivedAt.addingTimeInterval(3 * 86_400))
     checkEqual(expired.basis, .expired, "at valid_until")
-    check(!expired.mcp && expired.watermark, "expired: free switches")
+    check(expired.watermark && !expired.recipes, "expired: free switches")
     checkEqual(expired.validUntil, receivedAt.addingTimeInterval(3 * 86_400), "expired still says until when it counted")
 
     // 4. 钟往回拨了：5 分钟以内照用，再往前就不作数。
@@ -44,22 +44,22 @@ func runLicenseChecks() {
     // 5. 正式版、认不出的 plan、没给体验的原因：开关只听服务器的。
     var pro = me
     pro.skycut.plan = "pro"
-    pro.skycut.features = SkyStudioMe.Features(mcp: true, watermark: false)
+    pro.skycut.features = SkyStudioMe.Features(watermark: false)
     pro.skycut.paidUntil = moment(365 * 86_400)
     let proLicense = SkyCutLicense.evaluate(SkyStudioStoredAnswer(me: pro, receivedAt: receivedAt), hasKey: true, now: receivedAt)
-    check(proLicense.plan == .pro && proLicense.mcp && !proLicense.watermark, "pro: MCP on, no watermark")
+    check(proLicense.plan == .pro && !proLicense.watermark, "pro: no watermark")
     checkEqual(proLicense.paidUntil, pro.skycut.paidUntil, "paid_until stays the server's moment: it is only shown as a date")
     checkEqual(proLicense.trialDaysLeft(now: receivedAt), nil, "pro has no trial days")
 
     var team = me
     team.skycut.plan = "team"
-    team.skycut.features = SkyStudioMe.Features(mcp: false, watermark: false)
+    team.skycut.features = SkyStudioMe.Features(watermark: false)
     let teamLicense = SkyCutLicense.evaluate(SkyStudioStoredAnswer(me: team, receivedAt: receivedAt), hasKey: true, now: receivedAt)
-    check(teamLicense.plan == nil && !teamLicense.mcp && !teamLicense.watermark, "an unknown plan: the server's switches still apply")
+    check(teamLicense.plan == nil && !teamLicense.watermark, "an unknown plan: the server's switches still apply")
 
     var used = me
     used.skycut.plan = "free"
-    used.skycut.features = SkyStudioMe.Features(mcp: false, watermark: true)
+    used.skycut.features = SkyStudioMe.Features(watermark: true)
     used.skycut.trialUnavailable = "machine_used"
     let usedLicense = SkyCutLicense.evaluate(SkyStudioStoredAnswer(me: used, receivedAt: receivedAt), hasKey: true, now: receivedAt)
     checkEqual(usedLicense.trialUnavailable, "machine_used", "why there is no trial")
@@ -100,7 +100,7 @@ private func runRequestTimeChecks(_ me: SkyStudioMe) {
     var pro = me
     pro.serverTime = moment()
     pro.skycut.plan = "pro"
-    pro.skycut.features = SkyStudioMe.Features(mcp: true, watermark: false)
+    pro.skycut.features = SkyStudioMe.Features(watermark: false)
     pro.skycut.paidUntil = endOfDay
     let late = SkyCutLicense.evaluate(SkyStudioStoredAnswer(me: pro, receivedAt: moment(5.072)), hasKey: true, now: moment(5.072))
     checkEqual(late.paidUntil, endOfDay, "paid_until is not moved by the 5 s the request took")

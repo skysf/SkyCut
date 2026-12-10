@@ -28,7 +28,7 @@ final class StyleEnvironment: @unchecked Sendable {
     }
 
     static func licence(_ recipes: Bool) -> SkyCutLicense {
-        var licence = SkyCutLicense(plan: .pro, mcp: true, watermark: false, basis: .server, validUntil: moment(30 * 86_400))
+        var licence = SkyCutLicense(plan: .pro, watermark: false, basis: .server, validUntil: moment(30 * 86_400))
         licence.recipes = recipes
         return licence
     }

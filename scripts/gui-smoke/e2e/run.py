@@ -149,7 +149,8 @@ class Session:
         while (remaining := deadline - time.monotonic()) > 0:
             data, _ = self.response("get_status", {}, timeout=remaining)
             plan = data["skycut_plan"]
-            if plan["source"] == "sky_studio" and plan["ai_tools"] and not plan["export_watermark"]:
+            # AI editing needs no plan (2026-12-11): get_status settles the licence itself, so this is the fixture's Pro.
+            if plan["source"] == "sky_studio" and plan["plan"] == "pro" and not plan["export_watermark"]:
                 return
             time.sleep(0.1)
         raise TimeoutError(f"Isolated SkyCut did not read the fixture license: {plan}")

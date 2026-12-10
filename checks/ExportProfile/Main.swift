@@ -86,6 +86,10 @@ import SrtFlowMCPKit
             project.newProject(); project.documentURL = root.appendingPathComponent("profile.skycut")
             project.restoreTimeline(state); project.effectiveUndoManager!.removeAllActions()
             let remembered = VideoEditExporter.shared.settings
+            // AI editing on every plan (2026-12-11): every tool gets past the router under every licence, and the first export after
+            // launch decides its watermark from a settled licence. First, while the account is as fresh as after a launch.
+            print("PLAN: every tool on every plan, the first export's watermark"); fflush(stdout)
+            await PlanChecks.run(root: root, project: project, require: require)
             // 可靠占住现成队列，避免两秒小片在下一次字体 await 期间已经导完，排队断言变成竞速。
             let holding = AIJobs.shared.start(.export, progress: { nil }, cancel: {})
             AIWorkQueue.shared.submit(.export, jobID: holding.id) {}

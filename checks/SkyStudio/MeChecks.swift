@@ -13,7 +13,15 @@ func runMeChecks() {
     checkEqual(me.account.email, "someone@example.com", "email")
     checkEqual(me.credits.balance, 30, "balance")
     checkEqual(me.skycut.plan, "trial", "plan")
-    checkEqual(me.skycut.features, SkyStudioMe.Features(mcp: true, watermark: true), "features")
+    checkEqual(me.skycut.features, SkyStudioMe.Features(watermark: true), "features")
+    // `mcp` is still sent for older SkyCut builds and read by none of this one (AI editing works on every plan, 2026-12-11):
+    // an answer with it, with it false, or without it reads the same.
+    for features in [#""features": {"mcp": false, "watermark": true}"#, #""features": {"watermark": true}"#] {
+        let variant = sampleMe.replacingOccurrences(of: #""features": {"mcp": true, "watermark": true}"#, with: features)
+        checkEqual((try? decoder.decode(SkyStudioMe.self, from: Data(variant.utf8)))?.skycut.features, me.skycut.features,
+                   "features read the same with \(features)")
+        check(variant != sampleMe, "the sample's features were replaced (\(features))")
+    }
     checkEqual(me.skycut.trialStartedAt, moment(), "trial_started_at")
     checkEqual(me.skycut.trialEndsAt, moment(7 * 86_400), "trial_ends_at")
     checkEqual(me.skycut.validUntil, moment(3 * 86_400), "valid_until")

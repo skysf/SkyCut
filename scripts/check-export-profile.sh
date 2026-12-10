@@ -13,6 +13,8 @@
 # was pressed for, unedited (docs/bugfixes/2026-11-28-subtitle-replace-writes-another-subtitle.md).
 # A normal Quit stops every ffmpeg and removes only the jobs' own unfinished files, and the launch sweep ends only orphaned
 # SkyCut ffmpeg, on processes the check starts itself (docs/bugfixes/2026-12-05-ffmpeg-outlives-skycut.md).
+# AI editing on every plan (2026-12-11, checks/ExportProfile/PlanChecks.swift): every tool gets past the router under every licence,
+# and the first export_video after launch decides its watermark from a settled licence (a fake Sky Studio on a loopback address).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/swiftpm.sh
@@ -50,6 +52,7 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/M
   checks/ExportProfile/EncodeOffMainChecks.swift checks/ExportProfile/EncodeInputsOffMainChecks.swift \
   checks/Shared/SubtitleEditsBench.swift checks/ExportProfile/SubtitleEditsChecks.swift \
   checks/ExportProfile/SubtitleExportChecks.swift \
+  checks/ExportProfile/PlanChecks.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/ExportProfileCheck"
 FFMPEG="${SRTFLOW_FFMPEG:-${PWD}/vendor/ffmpeg}"
 "${FFMPEG}" -hide_banner -loglevel error -nostdin -f lavfi -i color=c=blue:s=320x180:r=30 \

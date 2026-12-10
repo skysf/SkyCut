@@ -31,7 +31,7 @@ def run():
             return data
 
         status = call("get_status")
-        assert status["skycut_plan"]["ai_tools"], "Start the isolated Sky Studio smoke App first"
+        assert status["skycut_plan"]["source"] == "sky_studio", "Start the isolated Sky Studio smoke App first"
         before_projects = [p["id"] for p in status["projects"]]
         catalog = mcp.request("tools/list")["result"]["tools"]
         tools = {tool["name"]: tool for tool in catalog}

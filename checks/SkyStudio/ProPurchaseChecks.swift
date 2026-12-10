@@ -2,6 +2,8 @@ import Foundation
 
 // 自助购买合同 v1：新字段向后兼容、缓存不丢字段、购买地址进入此刻授权和 AI 的下一步。
 // JSON 来自冻结合同的字段与第三台 Mac 样例，含 pro_source 补充；不连真服务器，不改变授权规则。
+// Since 2026-12-11 (AI editing on every plan) the AI meets the purchase advice in get_status' skycut_plan (`pro`, or `next_step` for
+// the Mac limit), an export's watermark note and Sky Studio's style / craft-card refusals; no AI tool is refused for the plan.
 
 func runProPurchaseChecks() {
     for name in ["me-pro-v1", "me-free-purchase-v1", "me-machine-limit-v1", "me-machine-limit-purchase-v1", "me-grace-v1", "me-purchase-unavailable-v1"] {
@@ -14,7 +16,7 @@ func runProPurchaseChecks() {
             checkEqual(try SkyStudioJSON.decoder().decode(SkyStudioStoredAnswer.self, from: saved), stored, "\(name): all fields survive the answer cache")
             let license = SkyCutLicense.evaluate(stored, hasKey: true, now: stored.receivedAt)
             checkEqual(license.plan?.rawValue, me.skycut.plan, "\(name): current Mac plan comes from plan")
-            checkEqual(license.mcp, me.skycut.features.mcp, "\(name): MCP only follows features")
+            checkEqual(license.recipes, me.skycut.features.recipes ?? false, "\(name): Sky Studio's styles only follow features")
             checkEqual(license.watermark, me.skycut.features.watermark, "\(name): watermark only follows features")
             checkEqual(me.skycut.machines?.limit, 2, "\(name): machines.limit")
             checkEqual(me.skycut.machines?.windowDays, 30, "\(name): machines.window_days")
@@ -29,14 +31,14 @@ func runProPurchaseChecks() {
                 checkEqual(me.skycut.autoRenews, false, "false is not nil")
                 checkEqual(me.skycut.machines?.currentAllowed, false, "current Mac is not allowed")
                 checkEqual(me.skycut.machines?.used, 2, "machines.used")
-                check(license.plan == .free && !license.mcp && license.watermark, "account_plan and paid_until cannot upgrade this Mac")
+                check(license.plan == .free && license.watermark, "account_plan and paid_until cannot upgrade this Mac")
                 checkEqual(license.upgradeURL == nil, name == "me-machine-limit-v1", "both absent and enabled purchase configurations are covered")
                 runMachineLimitChecks(me)
             } else if name == "me-grace-v1" {
                 checkEqual(me.skycut.autoRenews, true, "a verified renewal is true")
                 checkEqual(me.skycut.graceUntil, SkyStudioJSON.parseDate("2026-11-12T00:00:00.250Z"), "grace_until accepts milliseconds")
                 checkEqual(me.skycut.graceUntil.map(stored.local), SkyStudioJSON.parseDate("2026-11-11T21:00:00.250Z"), "grace uses the existing server-to-local clock mapping")
-                check(license.plan == .pro && license.mcp && !license.watermark, "a past paid_until cannot override the server's valid Pro")
+                check(license.plan == .pro && !license.watermark, "a past paid_until cannot override the server's valid Pro")
             } else if name == "me-purchase-unavailable-v1" {
                 check(me.skycut.autoRenews == nil && me.skycut.graceUntil == nil, "unknown renewal and absent grace remain nil")
                 check(license.proActivationURL == nil, "no purchase URL: keep the email fallback")
@@ -98,22 +100,27 @@ private func runPurchaseDestinationChecks(_ fixture: SkyStudioMe) {
         me.skycut.planReason = nil
         me.skycut.planMessage = nil
         me.skycut.upgradeUrl = purchase
-        // 体验也可由服务器关闭 MCP；功能只听它说的，不按 plan 猜。
-        me.skycut.features = .init(mcp: false, watermark: true)
+        // The server's switches decide, never the plan's name.
+        me.skycut.features = .init(watermark: true)
         let stored = SkyStudioStoredAnswer(me: me, receivedAt: me.serverTime.addingTimeInterval(-3 * 3600))
         let license = SkyCutLicense.evaluate(stored, hasKey: true, now: stored.receivedAt)
         checkEqual(license.proActivationURL?.absoluteString, purchase, "\(plan): the same purchase destination for Settings/export/AI")
-        let refusal = SkyCutGates.aiRefusal(license: license, problem: nil, now: stored.receivedAt)
-        check(refusal.contains(purchase) && !refusal.contains(email), "\(plan): AI refusal gives the purchase URL instead of email")
-        let next = SkyCutGates.statusJSON(license: license, problem: nil, now: stored.receivedAt).objectValue?["next_step"]?.stringValue
-        check(next?.contains(purchase) == true, "\(plan): get_status uses the same purchase advice")
+        let status = SkyCutGates.statusJSON(license: license, problem: nil, now: stored.receivedAt).objectValue ?? [:]
+        let offer = status["pro"]?.stringValue ?? ""
+        check(offer.contains(purchase) && !offer.contains(email) && status["next_step"] == nil,
+              "\(plan): get_status gives the purchase URL instead of email, for when the user asks (no next_step): \(status)")
+        if plan == "free" {
+            let refusal = SkyCutGates.styleRefusal(license: license, problem: nil)
+            check(refusal.contains(purchase) && !refusal.contains(email), "\(plan): a Sky Studio style refusal gives the purchase URL")
+        }
         let note = SkyCutGates.watermarkNote(license: license)
         check(note.contains(purchase) && !note.contains(email), "\(plan): the watermark note uses this license's purchase link")
         for badURL in [nil, "", "   ", "javascript:alert(1)", "file:///tmp/pro", "http://skystudioai.com/app/skycut/pro"] as [String?] {
             me.skycut.upgradeUrl = badURL
             let fallback = SkyCutLicense.evaluate(.init(me: me, receivedAt: stored.receivedAt), hasKey: true, now: stored.receivedAt)
             check(fallback.proActivationURL == nil, "\(plan): absent/unsafe purchase URL gives no link")
-            check(SkyCutGates.aiRefusal(license: fallback, problem: nil, now: stored.receivedAt).contains(email), "\(plan): absent/unsafe purchase URL keeps the email")
+            let fallbackPro = SkyCutGates.statusJSON(license: fallback, problem: nil, now: stored.receivedAt).objectValue?["pro"]?.stringValue
+            check(fallbackPro?.contains(email) == true, "\(plan): absent/unsafe purchase URL keeps the email")
             check(SkyCutGates.watermarkNote(license: fallback).contains(email), "\(plan): watermark note falls back to email")
         }
         check(SkyCutLicense.evaluate(stored, hasKey: false, now: stored.receivedAt).upgradeURL == nil, "no key: no cached purchase link")
@@ -148,7 +155,7 @@ private func runMachineLimitChecks(_ fixture: SkyStudioMe) {
             check(license.proActivationURL == nil, "a limited Mac must never be offered a purchase URL")
             check(license.unrecognizedPlanMessage == nil, "known reasons use the client's localized text")
             let next = SkyCutGates.statusJSON(license: license, problem: nil, now: received).objectValue?["next_step"]?.stringValue ?? ""
-            let messages = [SkyCutGates.aiRefusal(license: license, problem: nil, now: received), next, SkyCutGates.watermarkNote(license: license)]
+            let messages = [SkyCutGates.styleRefusal(license: license, problem: nil), next, SkyCutGates.watermarkNote(license: license)]
             for message in messages {
                 check(message.contains("This Mac is using the free plan."), "every AI hint distinguishes the current Mac from the account")
                 if let limit {
@@ -171,9 +178,9 @@ private func runMachineLimitChecks(_ fixture: SkyStudioMe) {
     unknown.skycut.planMessage = "A future server explanation."
     let future = evaluate(unknown)
     checkEqual(future.unrecognizedPlanMessage, unknown.skycut.planMessage, "unknown reasons display the server's message verbatim")
-    check(SkyCutGates.aiRefusal(license: future, problem: nil, now: received).contains(unknown.skycut.planMessage!), "AI receives an unknown server explanation")
+    check(SkyCutGates.styleRefusal(license: future, problem: nil).contains(unknown.skycut.planMessage!), "AI receives an unknown server explanation")
     unknown.skycut.plan = "pro"
-    unknown.skycut.features = .init(mcp: true, watermark: false)
+    unknown.skycut.features = .init(watermark: false)
     let pro = SkyCutGates.statusJSON(license: evaluate(unknown), problem: nil, now: received).objectValue ?? [:]
     check(pro["next_step"] == nil, "an unknown reason does not create an activation request for valid Pro")
     checkEqual(pro["plan_message"]?.stringValue,
@@ -195,7 +202,7 @@ private func runMachineLimitChecks(_ fixture: SkyStudioMe) {
     }
     // 说明字段不能反过来改变功能，哪怕服务器将来返回了不同组合。
     var override = fixture
-    override.skycut.features = .init(mcp: true, watermark: false)
+    override.skycut.features = .init(watermark: false, recipes: true)
     let license = evaluate(override)
-    check(license.mcp && !license.watermark, "machine explanations cannot override the server's feature flags")
+    check(!license.watermark && license.recipes, "machine explanations cannot override the server's feature flags")
 }
