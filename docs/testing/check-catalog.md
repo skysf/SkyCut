@@ -24,23 +24,27 @@
   workflows and prints the locations of a candidate JSON and unified diff in a fresh `/tmp/skycut-golden.*` directory.
   Review the diff with the same ffmpeg as CI before manually promoting a candidate to the committed baseline.
   The last step, project focus (`scripts/gui-smoke/e2e/project_focus.py`), takes the front and the keyboard, so it runs
-  only where `scripts/check-e2e.sh` sets `SRTFLOW_E2E_TAKE_FOCUS=1` and the launcher passes it on: CI's runner (`CI` and
-  `GITHUB_ACTIONS` true). Elsewhere the suite prints that it skipped it; on CI a missing `MCP project focus:` line is red.
+  only on a GitHub-hosted runner: `scripts/check-e2e.sh` sets `SRTFLOW_E2E_TAKE_FOCUS=1`, the launcher passes it on and
+  the driver runs the step only with `CI`, `GITHUB_ACTIONS` and `RUNNER_ENVIRONMENT=github-hosted` (local `act` and
+  self-hosted runners set the first two too: Codex CXFOCUS1R2 finding 1). Elsewhere the suite prints that it skipped it;
+  there a missing `MCP project focus:` line is red.
   In the real App, through the real helper and router: `set_view` with focus=true and mode=background, and without
   project, are refused; then the reference project (a background project) is focused. The helper's hand-off goes through a
   wrapper (`SRTFLOW_MCP_OPEN`): Launch Services never finds an app under /tmp by bundle id (measured 2026-12-11; `open -b`
   failed so in CI runs 2 and 3 while the step passed), so the wrapper opens the staged App by its path, only while
   `lsappinfo` lists it as running (never a second instance), refuses anything else, and logs what the helper asked and
-  what `open` answered. The runner decides whether macOS grants the front (its macOS 26 kept an app named Accessibility in
+  what `open` answered (a `started` line before `open`, the result after). The runner decides whether macOS grants the front (its macOS 26 kept an app named Accessibility in
   front and declined SkyCut's own request on 2026-12-11), so the step checks SkyCut's answer against Launch Services
   (`lsappinfo front`, independent of SkyCut): `focused` only with the staged App in front and the project as
   `frontmost_project_id`, else `another_app_in_front` naming the same app Launch Services names and exactly one hand-off
   that `open` carried out (exit 0, the staged App's id); get_status's `frontmost` agrees, the project has its own window
   and is the `editing_target` (`judge`). The line says whether macOS granted or declined and shows the hand-off.
   `checks/E2E/Harness.py` (local, nothing launched or opened) feeds `judge` and the parses canned answers (CI run 3's
-  failed hand-off is red), runs the wrapper only along paths that open nothing (an id not running: 97; another app: 98),
-  and checks that the switch reaches the suite only on CI (`launch.py`; `check-e2e.sh` clears it elsewhere, Codex
-  CXFOCUS1 finding 8).
+  failed hand-off is red, and so is a hand-off that started and never wrote its result, whatever the final focus: Codex
+  CXFOCUS1R2 finding 5), runs the wrapper only along paths that open nothing (an id not running: 97; another app: 98),
+  and runs each layer's gate on four runners (a shell with the switch inherited, CI flags without `RUNNER_ENVIRONMENT`,
+  `self-hosted`, `github-hosted`; only the last turns it on): `check-e2e.sh`'s own gate block in `/bin/bash`,
+  `launch.isolated_environment`, `project_focus.focus_enabled` (Codex CXFOCUS1 finding 8, CXFOCUS1R2 finding 1).
 
 - `scripts/check-e2e-gui.sh` hosts production views in AppKit windows and injects events into those specific windows.
   It checks a folder returned by the fixture panel and a typed path after the fixture reports failure, a version restored and undone,
@@ -446,7 +450,9 @@
   focus with mode=background or without project are refused; `isFocus`), when the wait stops (focused, a recording, still
   not active after 0.75 s, 2 s), the review's cases (Codex CXFOCUS1: another project's window in the target's place is not
   focus; a sheet or panel holding the keyboard is not focus and is named; another Space wins over the keyboard and over
-  not visible), get_status's `frontmost` (active, behind another app, hidden,
+  not visible; CXFOCUS1R2: the main window's presence, minimized counting as there and a closed window AppKit still lists
+  as gone; the string reader on whole numbers beyond Int, `1e20` reading "1e+20" instead of trapping while every other
+  value reads as before, so `mode: 1e20` is refused cleanly), get_status's `frontmost` (active, behind another app, hidden,
   no key window) and `editing_target` (used, taken over, refused, closed meanwhile), the helper's decision
   (`MCPFocusHandoff.wants`: only set_view with focus=true answered `another_app_in_front`, a note before it, not an error)
   and which `open` it may run (a test App behind `SRTFLOW_MCP_SOCKET` never gets `/usr/bin/open`), then the real helper
@@ -1123,7 +1129,12 @@
   (mode=background, a focus that is not a yes / no, an unknown mode) and one that goes ahead (its window part a stand-in,
   `AIProjectFocus.perform`, so nothing moves on the Mac) leave the user's project unowned, the session's default where it
   was and the next `get_timeline {}` on the session's own project, and stamp nothing; another session's project is refused;
-  a recording that starts after the first check (the `recording` seam) stops focus with no window attached.
+  a recording that starts after the first check (the `recording` seam) stops focus with no window attached. Codex
+  CXFOCUS1R2: set_view with `mode: 1e20` or `-1e20` (another session's project, none, a focus) is refused, never a trap;
+  the main window's project with its main window gone and an open action that never opens one (`reopenMainWindow`
+  stand-in): a recording seen during the reopen wait stops focus at once (well within 1 s of the 3 s wait), one seen when
+  the wait ends (`reopenWait` zero) answers `screen_recording`, not `no_window`; with no recording the answer is
+  `no_window`.
 - Sound under look's sheet (2026-11-18, MCP-66; [AI interface](../architecture/ai-control-mcp.md) section 4 item 12): `scripts/check-mcp.sh`
   → `checks/MCP/LookSoundChecks.swift`, pure: the window for frame times (room, clamps), the frames a window covers, pixel columns (mean
   level, highest peak, at least the frame under the middle), the summary (`loudest_at`, `peak_db`, each start once in time order, at most
