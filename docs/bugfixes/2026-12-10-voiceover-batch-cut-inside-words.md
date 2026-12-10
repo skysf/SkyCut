@@ -37,20 +37,28 @@ Two layers.
 
 ## Fix
 
-- `SkyStudioVoiceSeam` (new, pure): the transcription only says which words belong to which line (by text, `SkyStudioVoiceSplit`)
-  and where to look. The cut is searched from the start of the earlier line's last word to the end of the later line's first word,
-  past the pause the previous cut used, and goes in the middle of the quiet run of 0.1 s or more (10 ms windows under
-  `AIVoiceWords.silenceRMS`, the gate it already used) that ends nearest the later line's first word, the earliest of equals: the
-  pause between two lines ends where the later one starts, and the recognizer puts that word's time across it. With no such run,
-  the cut goes in the quietest 10 ms there and the slice says so (`Slice.startsWithoutPause`).
-  The first version took the longest quiet run; Codex's first round (CXVO1) showed two ways that fails: a comma pause folded into
-  the earlier line's last word ("Ready, set, go.") can be longer than the pause between the lines, and after a one-word line the
-  next cut could reuse what was left of the pause before it, leaving that line silent. Why not `AISpeechCutPoints` itself: it
-  takes the pause nearest the gap between the two words' times, which here is the recognizer's early guess.
-- From the same review: a very short batch shrinks each line's minimum piece instead of throwing (paid audio never gets stuck);
-  word times that overlap in order are searched instead of refused; a word belongs to the line its letters are in (one heard as
-  "\nGo", one sharing its times with a lone "!"); a seam between two pieces of one long line is not reported; the listening step
-  stays in get_job after the lines are in.
+- `SkyStudioVoiceSeam` (new, pure): the words only say which line is which (by text, `SkyStudioVoiceSplit`) and where to look.
+  Pauses are quiet runs of 0.1 s or more (10 ms windows under `AIVoiceWords.silenceRMS`, the gate the split already used),
+  measured whole and only after some sound since the previous pause, so two cuts never share one. The search runs from the start
+  of the earlier line's last word to the end of the later line's first word. A pause spanning the gap between those two words'
+  times wins (exact times, such as a model's character times, put the pause there); otherwise the one that ends nearest the later
+  line's first word (within 50 ms counts as at it), the earliest of equals (the recognizer puts that word across the pause before
+  it). With no pause, the cut goes in the quietest full 10 ms window (with fewer than three to look at, where the two words' times
+  meet) and the slice says so (`Slice.startsWithoutPause`).
+  How it got there, by review round: the first version took the longest quiet run. CXVO1 (gpt-6.2-astra): a comma pause folded
+  into the earlier line's last word ("Ready, set, go.") can be longer than the pause between the lines, and after a one-word line
+  the next cut could reuse what was left of the pause before it. CXVO2 (gpt-6.2-sol): with a model's exact times, the comma pause
+  folded into the later line's first word ("等，先别动。") ended "at" that word while the real pause ended 6 ms before it; and a
+  pause cut short by the search window was taken for ending there, so a one-word line could still be left silent.
+  Why not `AISpeechCutPoints` itself: it takes the pause nearest the gap between the two words' times, which with the recognizer is
+  an early guess.
+- From the same reviews: a very short batch tries one sample per line before refusing (paid audio never gets stuck); word times
+  that overlap in order are searched instead of refused; a word belongs to the line its letters are in (one heard as "\nGo"), and of
+  the words heard at exactly one word's times the one that spells it is taken (not a lone "!" or a stray "zzz"); every range into
+  the script is kept inside it, and `SubtitleCueWords.realigned` hands words back unchanged only for identical UTF-16, not for
+  canonically equal text ("Cafe\u{301}" == "Café" read past the script and crashed, CXVO2); a seam between two pieces of one long
+  line is not reported; the listening step and the voice.note sentence stay in get_job after the lines are in, also when the
+  insertion is found by its clip ids.
 - Each slice keeps its line's words by text (`Slice.words`), and `SkyStudioVoiceRender` takes them through
   `SkyStudioVoiceSplit.words(of:in:)`: with the cut in the pause, the later line's first word starts before the cut and would
   otherwise have landed in the earlier line's subtitles too. Recovery records written before (no list) keep the old rule.
@@ -81,6 +89,17 @@ Two layers.
   "\nGo", a lone "!" sharing its times with "Go", a seam inside one long line, the listening step after insertion. Reverse
   validation: nine sabotages at once, one per fix, turned exactly those nine checks red (the comma case cut at 1.08 s and the
   one-word case at 1.205 / 1.376 s, the numbers Codex predicted); restored, all 9,296 checks pass.
+  After CXVO2, one case for each of its findings (exact times with the comma folded into "等，", "Wow." heard inside the pause
+  before it, "Cafe\u{301}", words 4 ms apart in 90 ms, a stray "zzz" at "Go"'s times, a short last window), a core check that
+  canonically equal text maps into the new one (`SubtitleWordChecks`), and in `scripts/check-voice-recovery.sh` an insertion found
+  by its clip ids that keeps voice.note and next_step.
+  Three more cases pin what the others could hide: a breath between the pause and "等" (only the spanning rule saves it), "。"
+  timed across the pause (only the 50 ms tolerance), a one-word first line heard from the batch's start (only "after some sound").
+  Reverse validation: each fix undone on its own turned its own check red (the cut at 1.53 s inside "等", 1.135–1.43 s for the
+  silent "Wow." line, 0.175 s in the leading silence, 1.952 s in a short last window, 0.016 s inside a tiny batch's word, the
+  stray word's index); the canonically equal text with the script's ranges unclamped crashed the check binary with the
+  NSRangeException Codex predicted; voice.note assembled after the early return failed the recovery check. Restored: 9,316
+  Sky Studio checks and 5,171 core checks pass.
 - `checks/sky-studio-wiring.sh` section 22 (`checks/sky-studio-wiring/voice-split.sh`): `SkyStudioVoiceRender` takes a line's
   words through `SkyStudioVoiceSplit.words(of:in:)`, never by time. Reverse validation: the old filter in the render turns both
   of its rules red.
@@ -102,6 +121,8 @@ Two layers.
 - The rule after CXVO1, replayed on all 100 real cuts (the 84 and the 16): 74 inside speech as 0.18.81 placed them, 2 with the new
   rule, both flagged at −64 dBFS. 5 cuts moved against the first version, each within the same pause between the two lines (split
   by a breath at −50 dBFS or a 10–20 ms blip; the speech after it is at −11 to −14 dBFS). None of the frog's cuts moved.
+  After CXVO2 the same 100 cuts: the same 2 flagged and nothing else in speech; one Chinese cut moved to the other half of its
+  pause; again none of the frog's.
 - The repaired frog timeline, rendered before and after from the clip files: the 0.2 s of the replaced line's "spring?" at 18.67 s is
   gone; "damaged", "stops", "survived", "away" and "leaves" play through to their natural end with no silence inside; mid-sentence the
   two renders correlate at 0.99 or more (every sentence where it was) and differ by +0.1 dB; all 45 + 45 subtitles unchanged.

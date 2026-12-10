@@ -626,11 +626,12 @@ Manual regression before a release:
   **Where a cut goes comes from the audio, never from the word times** (2026-12-10, [case](../bugfixes/2026-12-10-voiceover-batch-cut-inside-words.md)):
   the recognizer folds the pause before a sentence into that sentence's first word and ends the sentence before it 0.1–0.5 s early, so the
   gap between two lines' word times sits before the real pause, often inside the last word (79% of the cuts on the user's Mac until then).
-  The pause is searched from the start of the earlier line's last word to the end of the later line's first word, past the pause the
-  previous cut used (two cuts never share one pause), and the cut goes in the middle of the quiet run of 0.1 s (10 ms windows under
-  `AIVoiceWords.silenceRMS`) that ends nearest the later line's first word, the earliest of equals (`SkyStudioVoiceSeam`): never the
-  longest, since a comma pause folded into the earlier line's last word can be longer (CXVO1). Where two lines meet with no quiet run
-  of 0.1 s, the cut goes in the quietest 10 ms there and both lines are reported (`unclear_seam_line_indices` in get_job and the result, a sentence in
+  The pause (a quiet run of 0.1 s in 10 ms windows under `AIVoiceWords.silenceRMS`, measured whole, only after some sound since the
+  pause the previous cut used, so two cuts never share one) is searched from the start of the earlier line's last word to the end
+  of the later line's first word; one spanning the gap between those two words' times wins, otherwise the one ending nearest the
+  later line's first word, the earliest of equals (`SkyStudioVoiceSeam`): never the longest, since a comma pause folded into either
+  boundary word can be longer (CXVO1, CXVO2). Where two lines meet with no such pause, the cut goes in the quietest full 10 ms window
+  there (with fewer than three, where the words' times meet) and both lines are reported (`unclear_seam_line_indices` in get_job and the result, a sentence in
   `voice.note`, `next_step`) so the user listens there; the two lines are never merged into one clip (user, 2026-12-10: the less
   error-prone of the two, one clip per line is what subtitles, recovery and landing rely on). Each slice keeps its line's words by text
   (`Slice.words`, by its letters): the later line's first word starts before the cut and must not land in the earlier line's subtitles.
