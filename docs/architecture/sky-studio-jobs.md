@@ -626,8 +626,8 @@ Manual regression before a release:
   **Where a cut goes comes from the audio, never from the word times** (2026-12-10, [case](../bugfixes/2026-12-10-voiceover-batch-cut-inside-words.md)):
   the recognizer folds the pause before a sentence into that sentence's first word and ends the sentence before it 0.1–0.5 s early, so the
   gap between two lines' word times sits before the real pause, often inside the last word (79% of the cuts on the user's Mac until then).
-  The pause (a quiet run of 0.1 s in 10 ms windows under `AIVoiceWords.silenceRMS`, measured whole, only after some sound since the
-  pause the previous cut used, so two cuts never share one) is searched from the start of the earlier line's last word to the end
+  The pause (a quiet run of 0.1 s in 10 ms windows under `AIVoiceWords.silenceRMS`, measured whole, and only one the earlier line's
+  last word sounds before, where that word was heard: never a comma pause folded into it, never the rest of the previous pause) is searched from the start of the earlier line's last word to the end
   of the later line's first word; one spanning the gap between those two words' times wins, otherwise the one ending nearest the
   later line's first word, the earliest of equals (`SkyStudioVoiceSeam`): never the longest, since a comma pause folded into either
   boundary word can be longer (CXVO1, CXVO2). Where two lines meet with no such pause, the cut goes in the quietest full 10 ms window
