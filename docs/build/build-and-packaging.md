@@ -1533,6 +1533,63 @@ Publish:
 
 No git tag and no GitHub release for 0.18.81, as before. Sky Studio's `min_version`, the Beta and the website are unchanged.
 
+2026-12-10, publish **0.18.82**: lines Sky Studio reads in one request are cut where the audio pauses. The user's OK, given
+before the fix was merged: 「合并发」; the Chinese notes: 「可以没有问题」. Release and verification facts by Claude.
+
+Build:
+- Source: main `95dcd401b978f0a8aa796b0eefdfcaaccbf65ab2` (#598); its main run 48543832177 was green (`check-all`, the
+  verified-tree short run of #598's green PR run 48539487942).
+  - #598: add_voiceover cuts a Sky Studio read where the audio pauses (`SkyStudioVoiceSeam`), no longer between the
+    recognizer's word times; a seam with no pause is cut at its quietest spot and named for the user to listen
+    (`unclear_seam_line_indices`, voice.note, next_step); lines read by Sky Studio land back to back (this Mac's voices
+    keep 0.3 s); add_voiceover's `lines[].start` description and the guide's voice topics changed
+    ([case](../bugfixes/2026-12-10-voiceover-batch-cut-inside-words.md)).
+  - Since 0.18.81 main also gained #596 (CI) and #597 (docs); neither reaches the App. The tool count is unchanged.
+- Toolchain: Xcode 27.2 (27B52), Swift 6.4.2, SDK 27.2, as for 0.18.81.
+- In a fresh worktree detached at that commit, so the main checkout stayed free for other windows (`vendor/ffmpeg` cloned from
+  the main checkout: the same ffmpeg 8.1 binary, SHA-256 `9a08d61f…`):
+  `VERSION=0.18.82 nice -n 10 arch -arm64 /bin/bash scripts/build-app.sh` (Release compile 226 s), built once. Its log has
+  «✓ no pointer outlives its call: 8 diagnostics files of the current release build read (control passed)».
+
+Product:
+- `SkyCut-0.18.82-arm64.dmg`, 42,648,970 bytes; SHA-256
+  `fc6a657b5b87fa7c2d397921645a4055803aa5b771b3917d15647f93f1bff4eb`; the App's CDHash `5146ed4a…`.
+- Notarization: the App `8042aca3-253a-4313-8372-4b1cb9861d20`, the DMG `458824c4-7a99-425b-bafb-1026c30481ca`; both
+  Accepted and stapled.
+- Libraries (`otool -l`): the main binary links 60 libraries, 13 of them weak, the same set as the installed 0.18.81;
+  `minos` 15.0, `sdk` 27.2. `skycut-mcp` (12, 5 weak) and `skycut-web-motion` (31, 14 weak) as in 0.18.81.
+
+Checks: as for 0.18.71, all passed (`skycut` / `0.18.82`, 64 tools). The Release build's core checks passed all 5,171
+assertions.
+- #598: the packaged App and `skycut-mcp` hold `unclear_seam_line_indices` and the new voice.note sentence;
+  add_voiceover's `lines[].start` reads "Timeline seconds, 0 or more; default right after the previous line (local voices:
+  0.3 s after; the first: playhead)."
+
+The macOS 15 smoke: run 48545644199 (`workflow_dispatch` on main `95dcd401`, found by its title with the version and the
+whole SHA-256), green after about 5 minutes in the queue for a runner. The runner was macOS 15.8.2 (24H232), the App's
+minimum 15.0.
+- The DMG and the App: stapled tickets valid, Gatekeeper «Notarized Developer ID», `codesign --verify --deep --strict` valid.
+- Libraries: 60 (13 weak), 0 not loadable on 15.8.2.
+- ffmpeg and `skycut-web-motion` start. The App was alive after 45 s with one on-screen window of its own.
+- `skycut-mcp` answered `skycut` / `0.18.82` with 64 tools. No crash, hang or spin report.
+
+Publish:
+- Public object: `skycut/SkyCut-0.18.82-fc6a657b5b87-arm64.dmg`, uploaded from the release session (200 in 13.0 s), read
+  back in full with `--url`; the feed was written only after the smoke passed.
+- The feed has three notes per language: two new (lines no longer cut inside a word, the voice's own pause kept; lines
+  that run together named for the user to listen) and 0.18.81's marker note, carried over word for word. 0.18.80's three
+  camera-angle notes are no longer carried (at most five lines).
+- Personal site [skystudio PR #38](https://github.com/skysf/skystudio/pull/38) (merge `124826c`), merged from the release
+  session. Pages run 48552252404. Live: both entries (302 to this DMG) and `--feed` passed, the live feed byte for byte the
+  written one, `cache-control: no-cache`.
+- Tool vocabulary: `skycut-0.18.82.json` from `95dcd401`: 64 tools, 69 guide topics, 922 known names, not dirty; put next to
+  the earlier ones in the content root's `vocab/` folder. Against 0.18.81:
+  - the result field `unclear_seam_line_indices` added;
+  - add_voiceover's `lines[].start` description changed;
+  - no parameter added or removed.
+
+No git tag and no GitHub release for 0.18.82, as before. Sky Studio's `min_version`, the Beta and the website are unchanged.
+
 ## CI（.github/workflows/checks.yml）
 
 CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runner 上并行跑。
