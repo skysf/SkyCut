@@ -47,8 +47,11 @@ codesign --force --deep --sign - "${app}"
 
 # The project focus step (set_view focus=true, scripts/gui-smoke/e2e/project_focus.py) takes the front and the keyboard:
 # only on CI's runner, where nobody uses the Mac. Elsewhere the suite skips it and says so; on CI a missing report is red.
+# There the helper's Launch Services hand-off (open -b) is on, and open -b finds the staged App by its bundle id only once
+# it is registered: registered here, unregistered and deleted by the exit trap (remove_test_app).
 if [ "${CI:-}" = true ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
   export SRTFLOW_E2E_TAKE_FOCUS=1
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "${app}"
 fi
 python3 -I -B scripts/gui-smoke/e2e/launch.py mcp "${app}" "${FFMPEG}" "$@" | tee "${root}/suite.log"
 if [ "${SRTFLOW_E2E_TAKE_FOCUS:-}" = 1 ]; then

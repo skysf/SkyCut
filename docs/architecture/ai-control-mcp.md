@@ -1717,8 +1717,8 @@ Since 2026-11-17: short durations render, every file is placeable, `audible_dura
 get_status's shapes, when focus may be asked, the helper's decision, and the real helper against a fake App and a fake
 `open`: one hand-off and one more call, never for another answer or tool) and `checks/MCP/focus-wiring.sh` (only
 AIProjectFocus and the translation download dialog activate; request, then recording, then the window; Task.sleep; the
-wiring; `open -b` from `openTool`); `scripts/check-e2e.sh` → `scripts/gui-smoke/e2e/project_focus.py`, the real App,
-windows and activation through the real helper, on CI's graphical shard only.
+wiring; `open -b` from `openTool`); `scripts/check-e2e.sh` → `scripts/gui-smoke/e2e/project_focus.py`, the real App
+through the real helper with its real hand-off, CI's graphical shard only: the answer checked against Launch Services.
 
 **App 卡住的时候（第三节）**：`scripts/check-mcp.sh` 的 `HangChecks`（什么时候放弃、各种情况怎么说；App 那份记录；真起小程序接卡死的假 App：
 第一次探就说清楚、让 App 放弃、下一个调用不发；接忙的假 App：说还在做、不是卡死），扫描（`checks/MCP/router-wiring.sh`，由 check-mcp.sh source 进来：

@@ -26,10 +26,14 @@
   The last step, project focus (`scripts/gui-smoke/e2e/project_focus.py`), takes the front and the keyboard, so it runs
   only where `scripts/check-e2e.sh` sets `SRTFLOW_E2E_TAKE_FOCUS=1`: CI's runner (`CI` and `GITHUB_ACTIONS` true).
   Elsewhere the suite prints that it skipped it; on CI a missing `MCP project focus:` line is red. In the real App,
-  through the real helper and router: `set_view` with focus=true and mode=background, and without project, are refused;
-  then the reference project (a background project) gets a window and SkyCut's own check answers `focused` true with
-  that project as `frontmost_project_id`; get_status's `frontmost` (SkyCut active, that project) and `editing_target`
-  agree. The helper's Launch Services hand-off is off for the staged App (a manual item).
+  through the real helper and router, with the helper's real hand-off on (`SRTFLOW_MCP_OPEN=/usr/bin/open`, the staged
+  bundle registered for the run and unregistered by the exit trap): `set_view` with focus=true and mode=background, and
+  without project, are refused; then the reference project (a background project) is focused. The runner decides
+  whether macOS grants the front (its macOS 26 kept an app named Accessibility in front and declined SkyCut's own request
+  on 2026-12-11), so the step checks SkyCut's answer against Launch Services (`lsappinfo front`, independent of SkyCut):
+  `focused` only with the staged App in front and the project as `frontmost_project_id`, else `another_app_in_front`
+  naming the same app Launch Services names; get_status's `frontmost` agrees, the project has its own window and is
+  the `editing_target`. The line says whether macOS granted or declined.
 
 - `scripts/check-e2e-gui.sh` hosts production views in AppKit windows and injects events into those specific windows.
   It checks a folder returned by the fixture panel and a typed path after the fixture reports failure, a version restored and undone,

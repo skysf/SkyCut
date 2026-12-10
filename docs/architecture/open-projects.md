@@ -154,8 +154,9 @@ another session's before anything moves):
 - An app's own `NSApp.activate()` is a request the system grants or declines "after considering the user's intent and
   larger system context"; only the active app can hand the front over, by yielding (`yieldActivation(to:)`) before the
   target activates, and `NSWorkspace` does that by itself when it opens an app (Apple, "Passing control from one app to
-  another with cooperative activation"). A request from SkyCut while the user types in their AI app is usually declined;
-  on an empty CI runner it is granted. `NSApp.activate(ignoringOtherApps:)` is not used: AppKit marks it to be deprecated
+  another with cooperative activation"). A request from SkyCut while the user types in their AI app is usually declined,
+  and not only then: CI's macOS 26 runner, which keeps an app named Accessibility in front, declined it too (2026-12-11,
+  PR #601's first run, where the answer said `another_app_in_front` and named Accessibility). `NSApp.activate(ignoringOtherApps:)` is not used: AppKit marks it to be deprecated
   ("Use NSApp.activate instead"), its `NSRunningApplication` twin's option "will have no effect" since macOS 14, and a
   report on macOS 27.0.1 has it no longer activating even after a click.
 - The MCP helper is a command-line tool the AI app started (Terminal or iTerm for Claude Code and the Codex CLI, the
@@ -181,9 +182,11 @@ when hidden. The main window counts as `primary`'s only while it shows the edito
 Checks: `scripts/check-mcp.sh` → `ProjectFocusChecks` (every reason, the answer and `get_status` shapes, the helper's
 decision and the real helper against a fake App and a fake `open`: one hand-off, one more call, never for anything else)
 and `checks/MCP/focus-wiring.sh` (who may activate, the order inside `AIProjectFocus`, the wiring, the helper's `open -b`);
-`scripts/check-e2e.sh` → `scripts/gui-smoke/e2e/project_focus.py`: the real App through the real helper, only on CI's
-graphical shard (it takes the front and the keyboard; elsewhere the suite skips it and says so). The hand-off from a real AI
-app is manual (section 八).
+`scripts/check-e2e.sh` → `scripts/gui-smoke/e2e/project_focus.py`: the real App through the real helper, with the helper's
+real hand-off on for the staged App, only on CI's graphical shard (it takes the front and the keyboard; elsewhere the
+suite skips it and says so). The runner decides whether macOS grants the front, so the step requires that SkyCut's answer
+matches Launch Services' own view of the app in front (`lsappinfo`) and that the project got its window, and prints the
+outcome. The hand-off from a real AI app is manual (section 八).
 
 ## 六、谁找哪一个
 
