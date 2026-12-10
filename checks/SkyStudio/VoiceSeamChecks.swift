@@ -89,9 +89,19 @@ private func pauseAtWordEndChecks() {
 private func commaPauseChecks() {
     let samples = audio(3, speech: [0.2...0.8, 1.35...1.65, 1.9...2.8])
     let words = heard([("Ready,", 0.2, 0.5), (" set,", 0.5, 0.8), (" go.", 0.8, 1.8), (" Next", 1.8, 2.2), (" step.", 2.2, 2.8)])
-    guard let cut = slices(["Ready, set, go.", "Next step."], words, samples) else { return }
-    check(cut[0].end > 1.65 && cut[0].end < 1.9,
-          "the pause between the lines wins over a longer comma pause inside the earlier line, so \"go\" stays there (got \(cut[0].end))")
+    if let cut = slices(["Ready, set, go.", "Next step."], words, samples) {
+        check(cut[0].end > 1.65 && cut[0].end < 1.9,
+              "the pause between the lines wins over a longer comma pause inside the earlier line, so \"go\" stays there (got \(cut[0].end))")
+    }
+    // CXVO3: this Mac heard "go" early (0.84–1.14 s, sounding 1.19–1.43) and "Next" from 1.20; the comma pause before "go" then
+    // meets the gap between their times, and with "go" heard to 1.20 it ends right where "Next" starts. Neither is the line's pause.
+    let early = audio(3, speech: [0.2...0.45, 0.55...0.8, 1.19...1.43, 1.68...1.9, 1.95...2.4])
+    for goEnd in [1.14, 1.2] {
+        let drift = heard([("Ready,", 0.2, 0.5), (" set,", 0.5, 0.84), (" go.", 0.84, goEnd), (" Next", 1.2, 1.92), (" step.", 1.92, 2.4)])
+        if let cut = slices(["Ready, set, go.", "Next step."], drift, early) {
+            check(cut[0].end > 1.43 && cut[0].end < 1.68, "\"go\" heard early to \(goEnd) s: the cut is between the lines, not in the comma pause (got \(cut[0].end))")
+        }
+    }
 }
 
 /// A one-word line with a long pause before it and a short one after: the second cut must not reuse the first pause.

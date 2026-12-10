@@ -9,7 +9,8 @@ import Foundation
 // fold the pause after a comma into it ("等，" runs on to the end of the comma's pause).
 // - Pauses are quiet runs of `minimumPause` or more (10 ms windows under `AIVoiceWords.silenceRMS`), measured whole, also past the
 //   search window, from `from` (past the pause the previous cut used) to `to` (leaving the lines still to come their piece). A pause
-//   only counts after some sound since `from`: two cuts never share one pause, so no line is left with silence only.
+//   only counts when the earlier line's last word sounds before it, where that word was heard: a comma pause the recognizer folded
+//   into the start of that word has none (CXVO3), nor has what is left of the previous pause, so no line is left with silence only.
 // - The search runs from the start of the earlier line's last word to the end of the later line's first word. A pause that spans
 //   the gap between those two words' times wins (exact times put the pause there); otherwise the pause that ends nearest the later
 //   line's first word, the earliest of equals (the recognizer's times put that word across the pause before it). Never simply the
@@ -44,10 +45,13 @@ struct SkyStudioVoiceSeam: Equatable {
         let seconds = { (sample: Int) in Double(sample) / sampleRate }
         let gap = min(lastWord.end, firstWord.start)...max(lastWord.end, firstWord.start)
         let scanned = windows(from: from, to: to, samples: samples, sampleRate: sampleRate)
-        let firstSound = scanned.first { $0.rms >= AIVoiceWords.silenceRMS }?.range.lowerBound ?? Int.max
+        // The pause between two lines comes after the earlier line's last word, so that word sounds before it, where it was heard:
+        // a comma pause folded into the start of that word (the recognizer's habit, "Ready, set, go.") has none, and neither has
+        // what is left of the previous pause (CXVO1, CXVO3).
+        let loud = scanned.filter { $0.rms >= AIVoiceWords.silenceRMS }.map(\.range)
         let pauses = quietRuns(scanned).filter { run in
-            seconds(run.count) >= minimumPause && run.lowerBound > firstSound
-                && seconds(run.upperBound) > lower && seconds(run.lowerBound) < upper
+            seconds(run.count) >= minimumPause && seconds(run.upperBound) > lower && seconds(run.lowerBound) < upper
+                && loud.contains { seconds($0.upperBound) > lower && $0.upperBound <= run.lowerBound }
         }
         let spanning = pauses.filter { seconds($0.lowerBound) <= gap.upperBound && seconds($0.upperBound) >= gap.lowerBound }
         let distance = { (run: Range<Int>) -> Double in
