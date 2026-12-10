@@ -21,7 +21,7 @@ HOME_PROFILE = '(version 1) (allow default) (deny file-write* (subpath (param "R
 def isolated_environment(root, ffmpeg):
     for name in ("home", "tmp"):
         (root / name).mkdir(mode=0o700)
-    return {
+    env = {
         "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
         "LANG": "en_US.UTF-8",
         "HOME": str(root / "home"),
@@ -33,6 +33,10 @@ def isolated_environment(root, ffmpeg):
         "SRTFLOW_SMOKE_MUTE": "1",
         "SRTFLOW_VERSIONS_ROOT": str(root / "versions"),
     }
+    # The MCP suite's project focus step takes the front and the keyboard: only where scripts/check-e2e.sh allows it.
+    if os.environ.get("SRTFLOW_E2E_TAKE_FOCUS") == "1":
+        env["SRTFLOW_E2E_TAKE_FOCUS"] = "1"
+    return env
 
 
 def sandbox_command(real_home, command):

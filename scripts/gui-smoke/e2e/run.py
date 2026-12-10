@@ -13,6 +13,7 @@ import time
 
 from fixture_license import KEY, license_server
 from mix_export import make_media, verify_mix_export
+from project_focus import check_focus, focus_enabled
 from reference_edits import add_picture, add_titles, check_delivery_marks, check_freeze_and_ripple, check_save_and_versions, edit_sound
 from reference_media import make_reference_media
 from reference_output import check_reference_output
@@ -175,6 +176,11 @@ def main(bundle, ffmpeg, update_goldens):
             verify_mix_export(session, work, ffmpeg)
             session.edit("close_project")
             run_reference(session, reference, ffmpeg, update_goldens)
+            # Last: it takes the front and the keyboard (project_focus.py says where it may run).
+            if focus_enabled():
+                check_focus(session)
+            else:
+                print("MCP project focus skipped: it takes the front and the keyboard (CI only)", flush=True)
         except BaseException:
             session.diagnose()
             raise

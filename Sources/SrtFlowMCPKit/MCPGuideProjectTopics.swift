@@ -27,6 +27,14 @@ enum MCPGuideProjectTopics {
             that your client reloaded the tools. skycut_plan says what the user's plan includes. app_update is SkyCut's own \
             update state (section updates).
             """),
+            // editing_target / frontmost (2026-12-11, AIProjectFocus.statusJSON; open-projects.md "Focus").
+            MCPGuideSection(name: "front", about: "editing_target and frontmost: where your calls go, what the user looks at", text: """
+            Where you edit, what the user sees. editing_target is the project a call without project goes to for you (null, \
+            with the refusal such a call would get, when it would be refused). frontmost is what the user is looking at: app \
+            (the app in front), skycut_active, and SkyCut's front project window (project, window_title; behind that app when \
+            skycut_active is false). They can differ: you may edit p2 while the user looks at p1. To bring a project to the \
+            front at the user's request: set_view focus=true.
+            """),
             // app_update (MCP-85, AppUpdateStatusReport; ai-control-mcp.md section 4 item 69): the user's quiet rule, no nagging.
             MCPGuideSection(name: "updates", about: "app_update: SkyCut's own update state, and when to mention it", text: """
             Updates. app_update says whether a newer SkyCut is downloading, ready (it installs when SkyCut quits), available \
@@ -69,11 +77,25 @@ enum MCPGuideProjectTopics {
             MCPGuideSection(name: "scope", about: "one project or all of yours, how long it lasts, asking the user", text: """
             Scope. With project only that project changes mode; without it, your open projects and the ones you open next. The \
             mode lasts until SkyCut quits. Ask the user once per conversation which they want, unless they already said.
+            """),
+            // focus (2026-12-11, user: the one deliberate exception to "never take the front"; open-projects.md "Focus",
+            // ai-control-mcp.md section 4 item 70; the reasons are ProjectFocusReason).
+            MCPGuideSection(name: "focus", about: "focus=true: one project's window to the front with the keyboard, and the check", text: """
+            Focus. Only when the user asks to switch to or look at a project: mode=visible, project=<id>, focus=true. SkyCut \
+            gives a background project a window, brings back a hidden or minimized one, asks macOS to put SkyCut in front with \
+            the keyboard in that window, then checks. Never use it to check your own work (look, get_timeline). The result has \
+            focused, frontmost_project_id (the project of SkyCut's key window; null while another app is in front) and \
+            window_title. With focused false, reason and message say why: screen_recording (nothing moves while SkyCut records \
+            the screen), another_app_in_front (macOS kept frontmost_app in front: ask the user to click SkyCut's window or its \
+            Dock icon), still_hidden, still_minimized, other_space (another Space, or full screen), other_window_has_keyboard \
+            (another SkyCut window, often a dialog, kept the keyboard), no_window. Pass the message on; never retry in a loop. \
+            A project that is not yours is refused before anything moves. get_status frontmost shows what the user looks at.
             """)
         ],
         examples: [
             ["mode": "background"],
-            ["mode": "visible", "project": "p2"]
+            ["mode": "visible", "project": "p2"],
+            ["mode": "visible", "project": "p2", "focus": true]
         ],
         related: ["open_project", "get_status"]
     )

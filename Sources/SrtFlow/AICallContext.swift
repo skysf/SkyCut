@@ -1,4 +1,5 @@
 import Foundation
+import SrtFlowMCPKit
 
 // MARK: - 这一次 AI 调用是谁、剪哪个工程（task-local）
 //
@@ -21,6 +22,9 @@ struct AICallContext: Sendable {
     var project: String?
     /// 这一次起的任务在哪个工程上按停止时跟着停（方案 E 节）：碰工程的就是 `project`，不碰工程的是这个会话最后打开的那个（还没开过就是主窗口那个）。
     var stopsWith: String?
+    /// The project the helper remembers for this session (`Request.project`): get_status's editing_target decides a call
+    /// without `project` with it, as the router does (a stamp from before a restart is refused). Who, not a copy of state.
+    var remembered: MCPBridge.ProjectStamp?
 
     @TaskLocal static var current: AICallContext?
 }

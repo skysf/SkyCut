@@ -156,7 +156,8 @@ final class AIToolRouter {
         }
         // 不碰工程的（看文件、开文件夹……）照旧要一个工程给工具读写默认值：这个会话最后打开的那个，没有就是主窗口那个。
         let project = target ?? sessions.projects(of: call.session).last ?? OpenProjects.shared.primary
-        let context = AICallContext(session: call.session, client: call.client, project: target?.shortID, stopsWith: project.shortID)
+        let context = AICallContext(session: call.session, client: call.client, project: target?.shortID, stopsWith: project.shortID,
+                                    remembered: call.request.project)
         let outcome = await AICallContext.$current.withValue(context) { await run(call, project, onProject: target != nil) }
         // A read verifies Doubao Work only through the helper's parent (request.host), never the client's own name.
         if let verified = AIConnectClient.verifiedClient(tool: call.tool, failed: outcome.failed, host: call.request.host) {

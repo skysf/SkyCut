@@ -45,4 +45,12 @@ cp packaging/Info.plist "${app}/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable SrtFlow" "${app}/Contents/Info.plist"
 codesign --force --deep --sign - "${app}"
 
-python3 -I -B scripts/gui-smoke/e2e/launch.py mcp "${app}" "${FFMPEG}" "$@"
+# The project focus step (set_view focus=true, scripts/gui-smoke/e2e/project_focus.py) takes the front and the keyboard:
+# only on CI's runner, where nobody uses the Mac. Elsewhere the suite skips it and says so; on CI a missing report is red.
+if [ "${CI:-}" = true ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
+  export SRTFLOW_E2E_TAKE_FOCUS=1
+fi
+python3 -I -B scripts/gui-smoke/e2e/launch.py mcp "${app}" "${FFMPEG}" "$@" | tee "${root}/suite.log"
+if [ "${SRTFLOW_E2E_TAKE_FOCUS:-}" = 1 ]; then
+  grep -q '^MCP project focus: ' "${root}/suite.log" || { echo "The project focus step did not report" >&2; exit 1; }
+fi
