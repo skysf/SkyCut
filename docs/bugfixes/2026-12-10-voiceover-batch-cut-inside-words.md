@@ -37,18 +37,26 @@ Two layers.
 
 ## Fix
 
-- `SkyStudioVoiceSplit`: the transcription only says which words belong to which line (by text). The cut is searched from the start
-  of the earlier line's last word to the end of the later line's first word, wherever the recognizer folded the pause, and goes in
-  the middle of the longest quiet run there (10 ms windows under `AIVoiceWords.silenceRMS`, the gate it already used). With no quiet
-  run of 0.1 s it goes at the quietest spot there, and the slice says so (`Slice.startsWithoutPause`).
-  Why not `AISpeechCutPoints` itself: it takes the pause nearest the asked time, right for cut_speech, where the AI's time means
-  something; here the "asked" time is the recognizer's, biased early, so the longest pause between the two words is the one to take.
-  Replayed offline on the 84 cuts, cut_speech's rule left 2 cuts outside a pause, this one 1.
+- `SkyStudioVoiceSeam` (new, pure): the transcription only says which words belong to which line (by text, `SkyStudioVoiceSplit`)
+  and where to look. The cut is searched from the start of the earlier line's last word to the end of the later line's first word,
+  past the pause the previous cut used, and goes in the middle of the quiet run of 0.1 s or more (10 ms windows under
+  `AIVoiceWords.silenceRMS`, the gate it already used) that ends nearest the later line's first word, the earliest of equals: the
+  pause between two lines ends where the later one starts, and the recognizer puts that word's time across it. With no such run,
+  the cut goes in the quietest 10 ms there and the slice says so (`Slice.startsWithoutPause`).
+  The first version took the longest quiet run; Codex's first round (CXVO1) showed two ways that fails: a comma pause folded into
+  the earlier line's last word ("Ready, set, go.") can be longer than the pause between the lines, and after a one-word line the
+  next cut could reuse what was left of the pause before it, leaving that line silent. Why not `AISpeechCutPoints` itself: it
+  takes the pause nearest the gap between the two words' times, which here is the recognizer's early guess.
+- From the same review: a very short batch shrinks each line's minimum piece instead of throwing (paid audio never gets stuck);
+  word times that overlap in order are searched instead of refused; a word belongs to the line its letters are in (one heard as
+  "\nGo", one sharing its times with a lone "!"); a seam between two pieces of one long line is not reported; the listening step
+  stays in get_job after the lines are in.
 - Each slice keeps its line's words by text (`Slice.words`), and `SkyStudioVoiceRender` takes them through
   `SkyStudioVoiceSplit.words(of:in:)`: with the cut in the pause, the later line's first word starts before the cut and would
   otherwise have landed in the earlier line's subtitles too. Recovery records written before (no list) keep the old rule.
 - A seam without a pause: `unclear_seam_line_indices` in get_job and the result, a sentence in `voice.note` and a `next_step`
-  telling the AI to have the user listen there (`SkyStudioVoiceCheckpoint.unclearSeamLines`, `SkyStudioVoiceoverRun.unclearSeamNote`).
+  telling the AI to have the user listen there (`SkyStudioVoiceCheckpoint.unclearSeamLines` / `unclearSeamStep`,
+  `SkyStudioVoiceoverRun.unclearSeamNote`).
   The user chose this over merging the two lines into one clip: one clip per line is what subtitles, recovery and landing rely on.
 - `AIVoiceoverPlacement.cloudGap` (0): lines read by Sky Studio land back to back. Inside a batch the voice's own pause is in the
   audio (the cut is in its middle); around each request the audio starts and ends with silence (measured 0.1–0.3 s and 0.2–0.4 s).
@@ -67,7 +75,15 @@ Two layers.
   stop's closure inside the word does not win; no pause: the cut goes in the short dip, or at the quietest window, and is flagged; a
   one-word line between two others; the later line's first word stays with its line, not with the earlier one; slices saved before
   still decode and find their words by time. Reverse validation on this machine: the old window turned 6 checks red (the cut at
-  1.35 s, inside "damaged", as on the user's Mac); words by time turned the leak check red; restored, all 9,275 checks pass.
+  1.35 s, inside "damaged", as on the user's Mac); words by time turned the leak check red.
+  After CXVO1, cases for each of its findings: a comma pause longer than the pause between the lines, a one-word line with a short
+  pause after it, a 90 ms batch, overlapping word times, no pause with a run just under the gate and a quieter spot elsewhere,
+  "\nGo", a lone "!" sharing its times with "Go", a seam inside one long line, the listening step after insertion. Reverse
+  validation: nine sabotages at once, one per fix, turned exactly those nine checks red (the comma case cut at 1.08 s and the
+  one-word case at 1.205 / 1.376 s, the numbers Codex predicted); restored, all 9,296 checks pass.
+- `checks/sky-studio-wiring.sh` section 22 (`checks/sky-studio-wiring/voice-split.sh`): `SkyStudioVoiceRender` takes a line's
+  words through `SkyStudioVoiceSplit.words(of:in:)`, never by time. Reverse validation: the old filter in the render turns both
+  of its rules red.
 - `scripts/check-mcp.sh` (`VoiceChecks`): lines read by Sky Studio go back to back, this Mac's lines 0.3 s apart. Reverse
   validation: `cloudGap` back at 0.3 s turns it red (starts 1, 3.3, 5, 8.3 instead of 1, 3, 5, 8).
 - `scripts/check-voice-recovery.sh` (`TimingChecks`, real App objects, fake Sky Studio): a three-line batch lands as three clips back
@@ -83,6 +99,9 @@ Two layers.
   other), then the new split replayed on their recovery records: 16 cuts, 8 inside speech as 0.18.81 placed them, 1 with the new
   split, and that one is flagged (a 60 ms gap at −62 dBFS where the voice ran two lines together; 0.18.81 had cut it at −11 dBFS).
   The Chinese cuts were in pauses before and stay there.
+- The rule after CXVO1, replayed on all 100 real cuts (the 84 and the 16): 74 inside speech as 0.18.81 placed them, 2 with the new
+  rule, both flagged at −64 dBFS. 5 cuts moved against the first version, each within the same pause between the two lines (split
+  by a breath at −50 dBFS or a 10–20 ms blip; the speech after it is at −11 to −14 dBFS). None of the frog's cuts moved.
 - The repaired frog timeline, rendered before and after from the clip files: the 0.2 s of the replaced line's "spring?" at 18.67 s is
   gone; "damaged", "stops", "survived", "away" and "leaves" play through to their natural end with no silence inside; mid-sentence the
   two renders correlate at 0.99 or more (every sentence where it was) and differ by +0.1 dB; all 45 + 45 subtitles unchanged.
@@ -97,3 +116,6 @@ Two layers.
   word times the recognizer's habits.
 - A constant written for one source (0.3 s between lines read one by one) quietly applied to a new source whose audio already held
   the gap. When a pipeline gains a new source, read the old constants it passes through.
+- The longest pause is not the pause between two lines: a comma pause the recognizer folded into the last word can be longer.
+  Pick a pause by what it is next to (the later line's first word) and never let two cuts share one pause; check each
+  rule against the recognizer's habits in both directions (folded before a word, folded after it).

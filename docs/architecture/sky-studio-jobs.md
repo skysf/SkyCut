@@ -626,12 +626,15 @@ Manual regression before a release:
   **Where a cut goes comes from the audio, never from the word times** (2026-12-10, [case](../bugfixes/2026-12-10-voiceover-batch-cut-inside-words.md)):
   the recognizer folds the pause before a sentence into that sentence's first word and ends the sentence before it 0.1–0.5 s early, so the
   gap between two lines' word times sits before the real pause, often inside the last word (79% of the cuts on the user's Mac until then).
-  The pause is searched from the start of the earlier line's last word to the end of the later line's first word, and the cut goes in the
-  middle of its longest quiet run (10 ms windows under `AIVoiceWords.silenceRMS`). Where two lines meet with no quiet run of 0.1 s, the cut
-  goes at the quietest spot there and both lines are reported (`unclear_seam_line_indices` in get_job and the result, a sentence in
+  The pause is searched from the start of the earlier line's last word to the end of the later line's first word, past the pause the
+  previous cut used (two cuts never share one pause), and the cut goes in the middle of the quiet run of 0.1 s (10 ms windows under
+  `AIVoiceWords.silenceRMS`) that ends nearest the later line's first word, the earliest of equals (`SkyStudioVoiceSeam`): never the
+  longest, since a comma pause folded into the earlier line's last word can be longer (CXVO1). Where two lines meet with no quiet run
+  of 0.1 s, the cut goes in the quietest 10 ms there and both lines are reported (`unclear_seam_line_indices` in get_job and the result, a sentence in
   `voice.note`, `next_step`) so the user listens there; the two lines are never merged into one clip (user, 2026-12-10: the less
   error-prone of the two, one clip per line is what subtitles, recovery and landing rely on). Each slice keeps its line's words by text
-  (`Slice.words`): the later line's first word starts before the cut and must not land in the earlier line's subtitles.
+  (`Slice.words`, by its letters): the later line's first word starts before the cut and must not land in the earlier line's subtitles.
+  A very short batch shrinks each line's minimum piece and word times that overlap in order are searched: paid audio never gets stuck.
   切句在几批都拿到本机之后按原来的顺序做（一句可能跨两批）；前面那批这一次没让补（missing）就停在那里，后面的留到补齐了再切。
   **付过钱的声音不许在本机卡死**（2026-11-10 审查后定的三条，各有案例）：
   - 对字不计较繁简（`foldsChineseScript`，切句和 `SpeechWordAlignment` 同一个口径）；问这台 Mac 转写用哪种语言时带字形
