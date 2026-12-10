@@ -24,16 +24,20 @@
   workflows and prints the locations of a candidate JSON and unified diff in a fresh `/tmp/skycut-golden.*` directory.
   Review the diff with the same ffmpeg as CI before manually promoting a candidate to the committed baseline.
   The last step, project focus (`scripts/gui-smoke/e2e/project_focus.py`), takes the front and the keyboard, so it runs
-  only where `scripts/check-e2e.sh` sets `SRTFLOW_E2E_TAKE_FOCUS=1`: CI's runner (`CI` and `GITHUB_ACTIONS` true).
+  only where `scripts/check-e2e.sh` sets `SRTFLOW_E2E_TAKE_FOCUS=1` and the launcher passes it on: CI's runner (`CI` and
+  `GITHUB_ACTIONS` true).
   Elsewhere the suite prints that it skipped it; on CI a missing `MCP project focus:` line is red. In the real App,
-  through the real helper and router, with the helper's real hand-off on (`SRTFLOW_MCP_OPEN=/usr/bin/open`, the staged
+  through the real helper and router, with the helper's real hand-off on (`SRTFLOW_MCP_OPEN`, a wrapper around `/usr/bin/open`, the staged
   bundle registered for the run and unregistered by the exit trap): `set_view` with focus=true and mode=background, and
   without project, are refused; then the reference project (a background project) is focused. The runner decides
   whether macOS grants the front (its macOS 26 kept an app named Accessibility in front and declined SkyCut's own request
   on 2026-12-11), so the step checks SkyCut's answer against Launch Services (`lsappinfo front`, independent of SkyCut):
   `focused` only with the staged App in front and the project as `frontmost_project_id`, else `another_app_in_front`
   naming the same app Launch Services names; get_status's `frontmost` agrees, the project has its own window and is
-  the `editing_target`. The line says whether macOS granted or declined.
+  the `editing_target` (`judge`). The line says whether macOS granted or declined and what the helper's `open` answered
+  (a wrapper logs its exit status). `checks/E2E/Harness.py` (local, nothing launched) feeds `judge` and the `lsappinfo`
+  parse canned answers and checks that the switch reaches the suite only on CI (`launch.py`; `check-e2e.sh` clears it
+  elsewhere, Codex CXFOCUS1 finding 8).
 
 - `scripts/check-e2e-gui.sh` hosts production views in AppKit windows and injects events into those specific windows.
   It checks a folder returned by the fixture panel and a typed path after the fixture reports failure, a version restored and undone,
@@ -435,7 +439,11 @@
 - set_view `focus` and get_status's front (2026-12-11; rule: [open projects](../architecture/open-projects.md) "Focus"):
   `scripts/check-mcp.sh` → `ProjectFocusChecks`: the answer for each thing SkyCut can see after asking for the front (focused,
   and every reason in its order with its plain sentence, `frontmost_project_id` null while another app is in front), when
-  `focus=true` may be asked (mode=visible and a named project), get_status's `frontmost` (active, behind another app, hidden,
+  set_view's arguments are judged before the router resolves the project (an unknown mode, a focus that is not a yes / no,
+  focus with mode=background or without project are refused; `isFocus`), when the wait stops (focused, a recording, still
+  not active after 0.75 s, 2 s), the review's cases (Codex CXFOCUS1: another project's window in the target's place is not
+  focus; a sheet or panel holding the keyboard is not focus and is named; another Space wins over the keyboard and over
+  not visible), get_status's `frontmost` (active, behind another app, hidden,
   no key window) and `editing_target` (used, taken over, refused, closed meanwhile), the helper's decision
   (`MCPFocusHandoff.wants`: only set_view with focus=true answered `another_app_in_front`, a note before it, not an error)
   and which `open` it may run (a test App behind `SRTFLOW_MCP_SOCKET` never gets `/usr/bin/open`), then the real helper
@@ -443,9 +451,11 @@
   call once more, the second answer returned; declined twice → still one hand-off, two calls; a recording, a focused answer,
   set_view without focus and another tool → no hand-off; the card, the parameter and the guide's `focus` / `front` sections.
   `checks/MCP/focus-wiring.sh` (sourced, so in `--scans-only`): only `AIProjectFocus` and `AITranslationReadiness` among the
-  AI files ask for the front (never `activate(ignoringOtherApps:)`), `ProjectFront` only reads, the request check before the
-  move, the recording guard before the first move or activation, `Task.sleep` and no blocking wait, set_view / get_status /
-  router wiring, the helper's single hand-off with `open -b` from `openTool`. The real App, windows and activation:
+  AI files ask for the front (never `activate(ignoringOtherApps:)`), `ProjectFront` only reads, the router judges set_view
+  before `switch sessions.target(` and resolves a focus request with `claims: !showsOnly` and no stamp, a recording check
+  right before every move in `focus()` and in the wait, the main window only by `AIEditorPresenter.isMainWindow`, `Task.sleep`
+  and no blocking wait, set_view / get_status wiring, the helper's single hand-off with `open -b` from `openTool`. Through
+  the real router: `scripts/check-look-jobs.sh` → `FocusRoutingChecks` (entry below). The real App, windows and activation:
   `scripts/check-e2e.sh`, CI only (entry at the top).
 - 声音怎么过一刀（`set_transition` 的 `sound`）：`scripts/check-mcp.sh` 的 `CutSoundChecks` / `CutSoundLevelChecks` —— 七种过法的时间、渐变、轨道、增益逐项断言，场景含余料不够（整个不做、报最多几帧）、两边是同一素材、切点在转场上、另一头有转场、磁吸开着、联动开着、上层轨、几刀一起、参数核对、词表对账、默认帧数、结果的样子；提交包在 step 里（`checks/MCP/router-wiring.sh`）; the 2026-11-16 decisions in `CutSoundDecisionChecks` (equal-power crossfades within 0.5 dB of flat, the bed raised before any side is lowered, gain brings the louder side down)。规矩见 [声音怎么过一刀](../architecture/cut-sound.md)。
 - 动效预设（set_text 的 `motion_preset`；在 `scripts/check-mcp.sh` 的 `MotionPresetChecks` 和它编译之前的扫描）：三套各自的几块、时间和动画，框按墨迹框住、竖屏按短边、换一套字不变、`hit_at` 整套挪、标题动了别的跟着走、粘贴自成一组、存盘往返；界面上改字的两个入口都经 `MotionPresetGroups.update`、粘贴换新组号（扫描）。规矩见 [动效预设](../architecture/motion-presets.md)。
@@ -1105,6 +1115,12 @@
   stamp, queued status / holder / position, late target / Stop binding, distinct on-screen clips and get_job pictures,
   cancel_job / Stop, explicit-project / file controls, and real close_project queued behind an edit. The gate / transport
   remain manual; `checks/MCP/router-wiring.sh` requires the timer before every queue-selection await and authorization first.
+- set_view focus through the real router (2026-12-11, Codex CXFOCUS1 finding 1): `scripts/check-look-jobs.sh` →
+  `FocusRoutingChecks`. A session owns one background project, the user's project is nobody's: refused focus requests
+  (mode=background, a focus that is not a yes / no, an unknown mode) and one that goes ahead (its window part a stand-in,
+  `AIProjectFocus.perform`, so nothing moves on the Mac) leave the user's project unowned, the session's default where it
+  was and the next `get_timeline {}` on the session's own project, and stamp nothing; another session's project is refused;
+  a recording that starts after the first check (the `recording` seam) stops focus with no window attached.
 - Sound under look's sheet (2026-11-18, MCP-66; [AI interface](../architecture/ai-control-mcp.md) section 4 item 12): `scripts/check-mcp.sh`
   → `checks/MCP/LookSoundChecks.swift`, pure: the window for frame times (room, clamps), the frames a window covers, pixel columns (mean
   level, highest peak, at least the frame under the middle), the summary (`loudest_at`, `peak_db`, each start once in time order, at most
