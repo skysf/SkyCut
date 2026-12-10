@@ -12,27 +12,36 @@
 #       The cache save is limited to shard 1 alone, which keeps that promise.
 #   三、记号只在 PR 的那一轮、汇总 job 的最后（全部分组和官网检查都过了之后）才留，名字带着这一轮检出的树，
 #       留不下不许让 check-all 变红；token 有 actions: read。
-#   4. Main docs-only merges run all checks, even with a matching PR marker: their PR only ran scan guards and cannot
-#      cover code from a cancelled ancestor. Docs-only PRs still take the fast path.
+#   4. Docs-only main merges (since 2026-12-10, ci-verified-tree/docs-merges.sh): short only when their own run
+#      scanned the exact tree AND a green run in which every shard ran its checks tested the same code (the code
+#      marker), in real histories: the 2026-11-17 gap, the common case, chains, docs scanned on another tree, a
+#      hand-merged workflows pull request or a batch whose main run was cancelled or red, code merges as before; and
+#      each fact the code marker's run is checked for. Docs-only PRs still take the fast path.
 #   5. The concurrency block: a new merge cancels the older main runs (the newest main tree contains them all), PR runs
 #      stay keyed by PR number, and a re-run keeps a per-commit group.
 #   6. The merge slot (2026-11-20): its dispatch on main is a main run; a marker may come from its test run on
 #      merge-slot/pr-<N> only when that run's head commit has exactly HEAD's parents; a dispatch elsewhere is not a
 #      main run. The summary job leaves markers for pull requests and for the slot's test runs. A batch's test run
 #      (2026-11-26: its commit's parents are main and several heads) never counts, so main runs in full after a batch.
+#   7. The code marker's writer, scripts/ci-verified-code.sh (ci-verified-tree/code-marker.sh): a code id only when
+#      GitHub's records of the attempt's jobs show every shard ran its checks; and the summary job leaves
+#      verified-code-<id> after the gate, kept 7 days, never able to turn check-all red.
 #
-# 用法：checks/ci-verified-tree.sh [workflow 路径 [判断脚本路径]]   # 两个路径只给反向验证用
+# 用法：checks/ci-verified-tree.sh [workflow 路径 [判断脚本路径 [writer path]]]   # 路径只给反向验证用
+# (a decision script given here finds scripts/ci-docs-only.sh in its own folder, as on CI)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 WORKFLOW="${1:-.github/workflows/checks.yml}"
 SCRIPT="${2:-${ROOT}/scripts/ci-verified-tree.sh}"
+WRITER="${3:-${ROOT}/scripts/ci-verified-code.sh}"
+CLASSIFIER="${ROOT}/scripts/ci-docs-only.sh"
 FAILED=0
 fail() {
   echo "✗ $*" >&2
   FAILED=1
 }
-for need in "${WORKFLOW}" "${SCRIPT}"; do
+for need in "${WORKFLOW}" "${SCRIPT}" "${WRITER}" "${CLASSIFIER}"; do
   if [ ! -f "${need}" ]; then
     echo "✗ 找不到 ${need}" >&2
     exit 1
@@ -67,6 +76,10 @@ PR_HEAD="$(git -C "${REPO}" rev-parse 'HEAD^2')"
 
 # 假的 gh：`gh api <地址> --jq <表达式>`。artifact 列表读 $FAKE_DIR/artifacts.json；某一轮的记录读
 # $FAKE_DIR/run-<id>.<第几次问>.json，没有就读 run-<id>.json（用来演「第二次问才 completed」）。
+# Since 2026-12-10 the artifacts of one name come from $FAKE_DIR/artifacts-<name>.json first (the histories of
+# ci-verified-tree/docs-merges.sh leave markers by name, as checks.yml does); without it a verified-tree name falls back
+# to artifacts.json and any other name has none. A run attempt's jobs come from jobs-<run>-<attempt>.json.
+# FAKE_FAIL fails every call, FAKE_FAIL_MATCH the calls whose address contains it.
 cat >"${BIN}/gh" <<'FAKE'
 #!/bin/bash
 [ "$1" = "api" ] || exit 2
@@ -77,11 +90,24 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -z "${FAKE_FAIL:-}" ] || exit 1
+if [ -n "${FAKE_FAIL_MATCH:-}" ] && [ "${endpoint#*"${FAKE_FAIL_MATCH}"}" != "${endpoint}" ]; then exit 1; fi
 case "${endpoint}" in
-  */actions/artifacts\?name=verified-tree-*)
+  */actions/artifacts\?name=*)
     asked="${endpoint#*name=}"
-    echo "${asked%%&*}" >>"${FAKE_DIR}/asked-names"
-    file="${FAKE_DIR}/artifacts.json"
+    asked="${asked%%&*}"
+    echo "${asked}" >>"${FAKE_DIR}/asked-names"
+    file="${FAKE_DIR}/artifacts-${asked}.json"
+    if [ ! -f "${file}" ] && [ "${asked#verified-tree-}" != "${asked}" ]; then file="${FAKE_DIR}/artifacts.json"; fi
+    if [ ! -f "${file}" ]; then
+      file="${FAKE_DIR}/no-artifacts.json"
+      echo '{"artifacts":[]}' >"${file}"
+    fi
+    ;;
+  */actions/runs/*/attempts/*/jobs*)
+    echo "${endpoint}" >>"${FAKE_DIR}/asked-jobs"
+    rest="${endpoint#*/actions/runs/}"
+    attempt="${rest#*/attempts/}"
+    file="${FAKE_DIR}/jobs-${rest%%/*}-${attempt%%/*}.json"
     ;;
   */commits/*)
     file="${FAKE_DIR}/commit-${endpoint##*/}.json"
@@ -123,8 +149,10 @@ expect() { # 用例名 应该打印什么 [环境变量…]
   local name="$1" want="$2" got
   shift 2
   CASES=$((CASES + 1))
+  # The script always exits 0; one that doesn't is reported here instead of stopping this guard (set -e).
   got="$(cd "${REPO}" && env PATH="${BIN}:/usr/bin:/bin" FAKE_DIR="${FAKE_DIR}" GITHUB_EVENT_NAME=push \
-    GITHUB_REPOSITORY=o/r GITHUB_STEP_SUMMARY= VERIFIED_TREE_WAIT_SECONDS=2 VERIFIED_TREE_POLL_SECONDS=1 "$@" /bin/bash "${SCRIPT}" 2>"${FAKE_DIR}/stderr")"
+    GITHUB_REPOSITORY=o/r GITHUB_STEP_SUMMARY= VERIFIED_TREE_WAIT_SECONDS=2 VERIFIED_TREE_POLL_SECONDS=1 "$@" /bin/bash "${SCRIPT}" 2>"${FAKE_DIR}/stderr")" \
+    || got="${got} (exit $?)"
   if [ "${got}" != "${want}" ]; then
     fail "scripts/ci-verified-tree.sh：「${name}」打印了 ${got}，应该是 ${want}（$(tr '\n' ' ' <"${FAKE_DIR}/stderr")）"
   fi
@@ -186,7 +214,8 @@ if [ "${CASES}" -lt 30 ]; then
 fi
 
 # A code merge followed by a docs-only merge, whose PR was behind the code merge.
-# Both gates must say false on push: either true would leave the ancestor's code unchecked.
+# Both gates must say false on push here: the code the merge inherits (concurrent-code) passed no full run, so either
+# true would leave it unchecked. The scan-only path is never main's; the docs-merge rule is in ci-verified-tree/.
 git_in branch code-merge
 git_in checkout -q -b docs-topic
 mkdir -p "${REPO}/docs"
@@ -200,24 +229,28 @@ git_in commit -q -m concurrent-code
 git_in merge -q --no-ff -m merge-docs docs-topic
 TREE="$(git -C "${REPO}" rev-parse 'HEAD^{tree}')"
 PR_HEAD="$(git -C "${REPO}" rev-parse 'HEAD^2')"
-CLASSIFIER="${ROOT}/scripts/ci-docs-only.sh"
 for event in push pull_request workflow_dispatch; do
   want=false
   ref=refs/heads/main  # workflow_dispatch here is the merge slot's run on main: a main run like a push
   if [ "${event}" = "pull_request" ]; then want=true; ref=refs/pull/1/merge; fi
   got="$(cd "${REPO}" && GITHUB_EVENT_NAME="${event}" GITHUB_REF="${ref}" /bin/bash "${CLASSIFIER}")"
   if [ "${got}" != "${want}" ]; then
-    fail "docs-only merge on ${event}: ci-docs-only printed ${got}, expected ${want} (main must run all checks)"
+    fail "docs-only merge on ${event}: ci-docs-only printed ${got}, expected ${want} (main never takes the scan-only path)"
   fi
 done
-fresh; expect "docs-only main merge with a matching scan-only PR marker" false
+fresh; expect "docs-only main merge with a matching scan-only PR marker and no code marker" false
 fresh; echo '{"artifacts":[]}' >"${FAKE_DIR}/artifacts.json"; expect "docs-only main merge without a PR marker" false
 fresh; expect "docs-only main merge when GitHub is unavailable" false FAKE_FAIL=1
-fresh; expect "docs-only main merge dispatched by the slot" false GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/main
+fresh; expect "docs-only main merge dispatched by the slot, no code marker" false GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/main
 git_in checkout -q code-merge
 TREE="$(git -C "${REPO}" rev-parse 'HEAD^{tree}')"
 PR_HEAD="$(git -C "${REPO}" rev-parse 'HEAD^2')"
 fresh; expect "code merge still reuses its fully checked PR tree" true
+
+# 4.: the docs-only merge rule in real histories. A section of this guard, not run on its own (it uses this file's fake
+# gh, expect and fail); 7. (the code marker's writer and steps) follows section 三.
+# shellcheck source=/dev/null
+. "${ROOT}/checks/ci-verified-tree/docs-merges.sh"
 
 # ---- 二、workflow 的接线 ----
 # 分组 job 的每一步一行：「序号␟id␟if␟run␟uses」（␟ 是 \037；不用 TAB，空栏会被并掉）。
@@ -307,7 +340,8 @@ fi
 if [ "${CHECK_STEPS}" -lt 4 ] || [ "${CACHE_STEPS}" -lt 5 ] || [ "${BUILD_STEPS}" -ne 1 ]; then
   fail "${WORKFLOW} 里认出跑检查的 ${CHECK_STEPS} 步（应该 ≥ 4：快速通道、check-all、性能 ratchet、上传）、备缓存的 ${CACHE_STEPS} 步（应该 ≥ 5：修改时间、取、存、ffmpeg 两步）、编 App ${BUILD_STEPS} 步（应该 1）：少了就是这条守卫没跟上写法"
 fi
-TOKEN_ENV="$({ grep -cF 'GH_TOKEN: ${{ github.token }}' "${WORKFLOW}" || true; })"
+SHARD_JOB="$(awk '/^  shard:/ { inside = 1; next } /^  [a-z-]+:/ { inside = 0 } inside { print }' "${WORKFLOW}")"
+TOKEN_ENV="$({ grep -cF 'GH_TOKEN: ${{ github.token }}' <<<"${SHARD_JOB}" || true; })"
 if [ "${TOKEN_ENV}" != "1" ]; then
   fail "${WORKFLOW} 里判断那一步没有 GH_TOKEN: \${{ github.token }}（应该正好一处，现在 ${TOKEN_ENV} 处）：gh 没有 token，永远查不到"
 fi
@@ -326,20 +360,33 @@ if [ -z "${GATE_LINE}" ] || [ -z "${NAME_LINE}" ] || [ -z "${TREE_LINE}" ]; then
 elif [ "${TREE_LINE}" -lt "${GATE_LINE}" ] || [ "${NAME_LINE}" -lt "${TREE_LINE}" ]; then
   fail "记号要留在汇总 job 的最后：先是分组全过那一行（第 ${GATE_LINE} 行），再算树（第 ${TREE_LINE} 行），再上传（第 ${NAME_LINE} 行）。排在前面 = 红的那一轮也留记号"
 fi
-MARKER_STEPS="$(awk -v job=check-all "${STEP_PROG}" "${WORKFLOW}" | awk -F '\037' '$2 == "tree" || $5 ~ /actions\/upload-artifact/ { print $3 }')"
+CODE_IF="steps.code.outputs.code != ''"
+SUMMARY_STEPS="$(awk -v job=check-all "${STEP_PROG}" "${WORKFLOW}")"
+# The tree marker's two steps: id tree, and the upload that isn't the code marker's.
+MARKER_STEPS="$(awk -F '\037' -v code_if="${CODE_IF}" '$2 == "tree" || ($5 ~ /actions\/upload-artifact/ && $3 != code_if) { print $3 }' <<<"${SUMMARY_STEPS}")"
 MARKER_COUNT="$({ grep -c . <<<"${MARKER_STEPS}" || true; })"
 MARKER_IF="github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/merge-slot/pr-')"
 MARKER_PR_ONLY="$({ grep -cxF "${MARKER_IF}" <<<"${MARKER_STEPS}" || true; })"
 if [ "${MARKER_COUNT}" != "2" ] || [ "${MARKER_PR_ONLY}" != "2" ]; then
   fail "留记号的两步（id: tree 和上传）的 if 都应该正好是 ${MARKER_IF}（main 上那一轮不留：它自己可能就是没跑检查的那种; the slot's test runs leave one like a pull request）"
 fi
-for want in 'retention-days: 1' 'overwrite: true'; do
+for want in 'retention-days: 1' 'retention-days: 7'; do
   if [ "$({ grep -cF "${want}" <<<"${SUMMARY}" || true; })" != "1" ]; then
-    fail "${WORKFLOW} 的汇总 job 里上传记号那一步要有「${want}」（只留一天；重跑时同名的要能盖掉）"
+    fail "${WORKFLOW} 的汇总 job 里上传记号那一步要有「${want}」（tree marker 只留一天; the code marker 7 days, as long as scripts/ci-verified-tree.sh trusts it）"
   fi
 done
-if [ "$({ grep -cF 'continue-on-error: true' <<<"${SUMMARY}" || true; })" != "2" ]; then
-  fail "留记号的两步都要 continue-on-error: true：留不下记号只是 main 上多跑一轮，不许让必需的 check-all 变红"
+if [ "$({ grep -cF 'overwrite: true' <<<"${SUMMARY}" || true; })" != "2" ]; then
+  fail "${WORKFLOW} 的汇总 job 里两个上传记号的步骤都要有「overwrite: true」（重跑时同名的要能盖掉）"
+fi
+if [ "$({ grep -cF 'continue-on-error: true' <<<"${SUMMARY}" || true; })" != "4" ]; then
+  fail "留记号的四步都要 continue-on-error: true：留不下记号只是 main 上多跑一轮，不许让必需的 check-all 变红"
+fi
+
+# 7.: the code marker's writer and its two steps in check-all, a section of this guard like 4.
+# shellcheck source=/dev/null
+. "${ROOT}/checks/ci-verified-tree/code-marker.sh"
+if [ "${CASES}" -lt 97 ]; then
+  fail "the decision and the writer ran ${CASES} cases (97 or more expected): fewer means a section of this guard stopped early"
 fi
 
 # ---- 5. Concurrency: a new merge supersedes the older main runs ----
@@ -371,4 +418,4 @@ fi
 if [ "${FAILED}" -ne 0 ]; then
   exit 1
 fi
-echo "✓ ci-verified-tree：main 上只有树和 PR 那轮绿的 CI 测的一模一样才不跑检查（${CASES} 个用例），跑检查的步骤都看判断的结论，记号只在 PR 全绿之后留; a new merge cancels older main runs, re-runs keep their own group"
+echo "✓ ci-verified-tree：main 上只有树和 PR 那轮绿的 CI 测的一模一样才不跑检查（${CASES} 个用例），跑检查的步骤都看判断的结论，记号只在 PR 全绿之后留; a docs-only merge also needs a green run in which every shard checked its code (the code marker); a new merge cancels older main runs, re-runs keep their own group"

@@ -99,13 +99,50 @@ fi
 # checks out GitHub's test merge (first parent main), so it classifies like a pull request.
 classify_as() { (cd "${REPO}" && GITHUB_EVENT_NAME="$1" GITHUB_REF="$2" /bin/bash "${CLASSIFIER}"); }
 if [ "$(classify_as workflow_dispatch refs/heads/main)" != "false" ]; then
-  fail "the merge slot's dispatch on main is a main run: a docs-only merge there must run every check (false)"
+  fail "the merge slot's dispatch on main is a main run: a docs-only merge there never takes the scan-only path (false; only scripts/ci-verified-tree.sh can make it short)"
 fi
 if [ "$(classify_as push refs/heads/main)" != "false" ]; then
-  fail "a push to main after a docs-only merge is a main run: it must run every check (false)"
+  fail "a push to main after a docs-only merge is a main run: it never takes the scan-only path (false; only scripts/ci-verified-tree.sh can make it short)"
 fi
 if [ "$(classify_as workflow_dispatch refs/heads/merge-slot/pr-3)" != "true" ]; then
   fail "a merge slot test run of a docs-only pull request should take the docs-only path like its pull_request run (true)"
+fi
+
+# 5. --code-id (2026-12-10), the id of a commit's code for the code marker: one whitelist with the classification, so
+# a commit that changes one path keeps its parent's code id exactly when the classifier calls that change docs-only,
+# whatever run asks (main's push included: the main-run answer above must not swallow it).
+code_id() { (cd "${REPO}" && GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main /bin/bash "${CLASSIFIER}" --code-id "$1"); }
+for path in docs/a.md AGENTS.md README.md SrtFlow-Requirements.md docs/reports/x.json Sources/b.swift AGENTS.md.orig \
+  xdocs/a.md scripts/check-all.sh .github/workflows/checks.yml Package.swift docs/中.md; do
+  mkdir -p "$(dirname "${REPO}/${path}")"
+  echo "${path}" >>"${REPO}/${path}"
+  git_in add -A
+  git_in commit -q -m "touch ${path}"
+  docs="$(classify_repo)"
+  kept=false
+  if [ "$(code_id HEAD)" = "$(code_id HEAD^1)" ]; then kept=true; fi
+  if [ -z "$(code_id HEAD)" ] || [ "${kept}" != "${docs}" ]; then
+    fail "scripts/ci-docs-only.sh --code-id: a change to ${path} (docs-only: ${docs}) keeps the code id exactly when docs-only (kept: ${kept}, id: $(code_id HEAD))"
+  fi
+done
+echo 'let d = 4' >"${REPO}/Sources/d.swift"
+git_in add -A
+git_in commit -q -m code-d
+chmod +x "${REPO}/Sources/d.swift"
+git_in commit -q -am mode-d
+if [ "$(code_id HEAD)" = "$(code_id HEAD^1)" ]; then
+  fail "scripts/ci-docs-only.sh --code-id: a file mode change in code (chmod +x) must change the code id"
+fi
+git_in mv Sources/d.swift docs/d.swift
+git_in commit -q -m move-d
+if [ "$(code_id HEAD)" = "$(code_id HEAD^1)" ]; then
+  fail "scripts/ci-docs-only.sh --code-id: moving Sources/d.swift into docs/ must change the code id (the code is gone)"
+fi
+if [ "$(code_id HEAD)" != "$(cd "${REPO}" && GITHUB_EVENT_NAME=pull_request GITHUB_REF=refs/pull/1/merge /bin/bash "${CLASSIFIER}" --code-id)" ]; then
+  fail "scripts/ci-docs-only.sh --code-id: the id must not depend on the run that asks (main's push and a pull request differ)"
+fi
+if out="$(code_id 0000000000000000000000000000000000000000)" || [ -n "${out}" ]; then
+  fail "scripts/ci-docs-only.sh --code-id of a commit that doesn't exist must print nothing and exit 1 (printed「${out}」)"
 fi
 
 # ---- 二、workflow 的接线 ----

@@ -430,9 +430,11 @@ The release records below that moved old bundles to the Trash or kept a backup p
 （树已经在 PR 那一轮原样验过，见「CI」一节「合并之后 main 上那一轮」），每组的摘要里写着是哪一轮 PR 的 CI 验的这棵树；
 不另要求发版前再完整跑一轮。
 Since 2026-11-17 a new merge cancels the older main runs (「CI」), so an older commit's run is usually cancelled: release
-the newest, or re-run that commit's run (a re-run cancels nothing) and wait for green. Docs-only main merges now run
-the full checks too, so their own green `check-all` is sufficient. For commits using the earlier scan-only main
-workflow, a docs-only release commit also needs its newest code ancestor's green main run; re-run it if cancelled.
+the newest, or re-run that commit's run (a re-run cancels nothing) and wait for green. A docs-only main merge's own green
+`check-all` is sufficient too: its run either ran the full checks or, since 2026-12-10, was short because its exact tree
+was scanned and a green full run checked the same code (its summary names both runs). For commits using the earlier
+scan-only main workflow, a docs-only release commit also needs its newest code ancestor's green main run; re-run it if
+cancelled.
 
 流程：从已通过 CI 的干净 main 显式指定 `VERSION` 打包（since 2026-11-26 signed with the Developer ID and notarized: verify
 the team and Gatekeeper's «Notarized Developer ID» per the acceptance checklist）；核对包内版本、
@@ -1460,13 +1462,15 @@ CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runne
   - Why that's safe: the newest main tree contains every earlier merge. Its run either checks it, or skips the checks
     because its pull request's green run checked exactly that tree (「合并之后 main 上那一轮」 below); the cancelled
     merges get checked as part of it.
-  - Docs-only main merges always run the full checks, even if their tree matches a green PR marker: that PR only
-    ran scans and cannot verify inherited code. Both `ci-docs-only.sh` and `ci-verified-tree.sh` return false for
-    these pushes. This deliberately spends a full main run on docs merges instead of tracking ancestor runs and
-    their cancellations through the API. Docs-only PRs keep the scan-only fast path; code merges keep exact-tree
-    reuse. The earlier rule could cancel the only run checking a code merge's actual tree and replace it with scans:
-    replaying 141 main runs from 2026-11-04 to 11-17 found two cases (#359 and #395, followed by docs-only merges).
-    Regression and reverse-verification evidence: [docs-only cancellation gap](../bugfixes/2026-11-17-docs-only-main-cancels-unverified-code.md).
+  - A docs-only main merge skips the checks only with two proofs (since 2026-12-10; from 2026-11-17 until then it
+    always ran them in full): its own run scanned exactly its tree, and a green run in which every shard ran its
+    checks tested the same code («Docs-only main merges» under 「合并之后 main 上那一轮」 below). A scan-only PR
+    marker alone cannot verify the code a merge inherits: the rule before 2026-11-17 could cancel the only run
+    checking a code merge's actual tree and replace it with scans. Replaying 141 main runs from 2026-11-04 to 11-17
+    found two cases (#359 and #395, followed by docs-only merges):
+    [docs-only cancellation gap](../bugfixes/2026-11-17-docs-only-main-cancels-unverified-code.md).
+    `ci-docs-only.sh` still returns false for every main run; docs-only PRs keep the scan-only fast path; code merges
+    keep exact-tree reuse.
   - A re-run (`run_attempt` > 1) keeps a per-commit group. In the shared group, re-running an older main run cancels the
     newest one: tried on a throwaway branch on 2026-11-17 (ubuntu only), the re-run cancelled the newer run ("Canceling
     since a higher priority waiting request for … exists"); with the per-commit group both finished. So re-running a
@@ -1479,9 +1483,10 @@ CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runne
   compilation and self-checks are skipped; shard 1 runs `scripts/check-guards.sh` (including docs-index-drift), the
   others finish, and `check-all` still reports the result. Since 2026-11-17 main pushes always return false here,
   including docs-only merges, to cover cancelled ancestors; since 2026-11-20 so does the merge slot's dispatch on
-  main. The slot's test runs on `merge-slot/pr-<N>` check out GitHub's test merge (first parent main) and classify
-  like a pull request. Standard-input mode (`-`) only classifies the supplied paths, regardless of event, so
-  `ci-verified-tree.sh` can reuse the same whitelist.
+  main. A docs-only merge's main run is short only through `ci-verified-tree.sh`, which then also needs its code
+  verified (below). The slot's test runs on `merge-slot/pr-<N>` check out GitHub's test merge (first parent main) and
+  classify like a pull request. Standard-input mode (`-`) only classifies the supplied paths, regardless of event, so
+  `ci-verified-tree.sh` can reuse the same whitelist; `--code-id [commit]` names a commit's code with it (below).
   - **白名单是严格的**：`docs/` 下的文件，根目录的 `AGENTS.md`、`README.md`、`SrtFlow-Requirements.md`。查过
     （2026-11-04），自检里读这几样内容的只有扫描守卫 docs-index-drift，编译、跑二进制的一样都不读。白名单外的任何一个
     文件、一个文件都没改、git 算不出来、路径被 git 加了引号，都按「不是」照常全跑；改名按「删旧的 + 加新的」算
@@ -1497,17 +1502,44 @@ CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runne
     docs-only merge went red ([case](../bugfixes/2026-11-20-ci-docs-only-check-red-on-main.md)).
 - **合并之后 main 上那一轮：树已经验过就不再跑检查**（2026-11-13 起，用户定；量了什么、几种做法比下来怎样见
   [合并后 main 上那一轮的实测](../reports/2026-11-13-main-ci-verified-tree.md)）。
-  - Since 2026-11-17 this reuse applies only to code merges. A docs-only merge always runs the full checks; a green
-    scan-only PR marker does not prove that code inherited from a cancelled main run was tested.
+  - **Docs-only main merges** (since 2026-12-10, the user's 「只改文档的合并 这个能否优化下」; from 2026-11-17 until then
+    they always ran in full, because a green scan-only PR marker does not prove that code inherited from a cancelled
+    main run was tested). `ci-verified-tree.sh` prints true for one only with two proofs:
+    1. Its exact tree was scanned green: the `verified-tree-<tree>` marker under the rules below, from the pull
+       request's own run or the slot's test run. A docs-only fast lane counts: it runs every scan guard on the tree.
+    2. Its code was checked in full: a marker `verified-code-<code id>`. The code id hashes the tree's listing without
+       the docs whitelist (`scripts/ci-docs-only.sh --code-id`, the classifier's one whitelist), so two trees share it
+       exactly when they differ in docs alone. The summary job leaves it after a green run (`scripts/ci-verified-code.sh`)
+       only when GitHub's job records of that attempt show every shard's 「Run checks」 step succeeded: pull requests,
+       the slot's test of one pull request, full main runs. Never a docs-only fast lane, a short main run or a batch's
+       test run. Kept and trusted for 7 days (a tree marker: 1 day), with the tree marker's other checks: this
+       repository's `checks.yml`, the last attempt completed and green, not a fork.
+    - Proof by content, not history: any such run tested exactly this code, so nothing walks ancestors or reads main's
+      runs. A red or cancelled run leaves no marker. So a code merge whose tree landed untested, such as a workflows
+      PR merged by hand after main moved or a batch (its test run proves no code), counts only once main's own full
+      run of it passed; until then the docs-only merges after it run in full, as before.
+    - The summary line names both runs: `docs-only merge: tree <T> was scanned by run <R1> (…), and its code <K> was
+      verified by run <R2> (…): checks skipped`. Without the second proof: `… but its code <K> has no full run: <reason>
+      -> run everything`.
+    - Replayed on 2026-12-10 against GitHub's records of the 14 docs-only merges from 11-20 to 12-05: all 14 would have
+      been short. Each one's nearest code merge had its exact tree checked by a green full run 0.4–10.2 hours before.
+      Their full main runs took 1,053 billed job minutes; short runs would have taken about 98. Five of those 14 full
+      runs were red on checks that had just passed on the same code (flaky checks, cancelled shards).
+    - `checks/ci-verified-tree.sh` pins it in real histories: the 2026-11-17 gap, the common case, chains, docs scanned
+      on another tree, a hand-merged workflows PR or a batch whose main run was cancelled or red, and code merges
+      unchanged. It also checks each fact of the code marker's run and the writer's verdict on job records. Removing the
+      code proof turns the 2026-11-17 case red.
   - Since 2026-11-20 the merge slot (below) dispatches this run on main, and `ci-verified-tree.sh` treats that
     dispatch like a push. A marker also counts when the slot's test run left it: a `workflow_dispatch` on
     `merge-slot/pr-<N>` whose head commit has exactly the merge's two parents, so the same tree by construction.
-    `checks/ci-verified-tree.sh` pins both (36 cases).
+    `checks/ci-verified-tree.sh` pins both (36 cases then; 97 since 2026-12-10, with the docs-only merges and the
+    code marker's writer).
   - 为什么：改代码的 PR 合进来，main 上要再跑一轮完整的，占满 5 台约 7.5 分钟。合出来的树和这个 PR 最后一次绿的那一轮测的树
     （GitHub 替它合的 `refs/pull/N/merge`）一模一样时，这一轮没有新东西可验：2026-08-16 到 11-13 能查到的 358 次合并里 308 次是这样，
     几件事并行的 11-04 到 11-13 是 104 次里 77 次。树不一样（ruleset 没开「合并前必须跟上 main」，PR 可以没跟上就合）照旧完整跑。
   - 记号：PR 那一轮全绿，汇总 job `check-all` 最后上传一个叫 `verified-tree-<这一轮检出的树>` 的 artifact（只留 1 天；两步都
-    `continue-on-error`：留不下只是 main 上多跑一轮，不许让必需的检查变红）。main 上的那一轮不留。
+    `continue-on-error`：留不下只是 main 上多跑一轮，不许让必需的检查变红）。main 上的那一轮不留。The code marker of the
+    docs-only rule above comes after it, in two more such steps, and full main runs leave that one too.
   - 判断：每组在「只改了文档？」之后跑 `scripts/ci-verified-tree.sh`。它拿合并提交的树去找同名的 artifact，但认的是 GitHub 对上传它的
     那一轮的记录：本仓库 `.github/workflows/checks.yml`、`pull_request`、completed + success（重跑过的看最后一次）、头提交 = 合并提交的
     第二个父提交、不是 fork、建出来不到 24 小时（用户定）；合并提交要正好两个父提交（`gh pr merge --merge`，squash / rebase 合的不认）。
@@ -1517,7 +1549,8 @@ CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runne
   - 写法：每一步都写成 `steps.verified.outputs.verified != 'true'`（和快速通道同一个写法：判断出岔子就照常全跑）；备缓存的几步是
     「没验过，或者第 1 组」；编 App 那一步不看它。顶层 `permissions` 给 `contents: read`、`actions: read`（读 artifact 和运行记录要它）。
     `checks/ci-verified-tree.sh` 钉着：判断本身的用例（临时仓库里真的合并提交 + 假的 `gh`，每个用例只改一个事实）、
-    workflow 每一步的条件、记号只在 PR 的那一轮最后留。
+    workflow 每一步的条件、记号只在 PR 的那一轮最后留; the code marker's steps after the gate (the writer without an
+    `if`, with a token; the upload only with a code id, kept 7 days).
   - 丢掉的是同一棵树的第二遍。到 11-13，main 上红过的 24 轮里 0 次是「PR 没跟上 main、合出来才坏」：12 次是检查自己不稳定（其中
     11 次是同一棵树的第二遍，以后要等下一个 PR 撞上），12 次是没分到 runner。PR 绿了之后到合并之间 runner 的镜像换了，也要等下一个 PR 才测到，
     所以记号只认 24 小时（历史上从那一轮建出来到合并最长 8.8 小时）。
@@ -1529,7 +1562,10 @@ CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runne
       一直是 0 是查记号坏了：没漏验，只是没省。
     - **对账**（漏验只会出在这里）：挑短轮，摘要里写着 `verified by run R`；`gh run view R --log | grep -m1 'HEAD is now at'` 读出
       `Merge <头> into <当时的 main>`，`git merge-tree --write-tree <当时的 main> <头>` 的第一行要等于 `git rev-parse <main 的提交>^{tree}`。
-      有一次不等，马上关掉开关。
+      有一次不等，马上关掉开关。A short docs-only merge names two runs: check its scan run R1 the same way, then the code
+      run R2: the `verified-code-…` artifact's file holds R2's commit, and `scripts/ci-docs-only.sh --code-id` of that
+      commit must equal the id for the main commit; `gh api 'repos/{owner}/{repo}/actions/runs/R2/jobs?filter=latest'`
+      must show every shard's 「Run checks」 step succeeded.
     - PR 第 1 组「Build app」的中位数（11-04 到 11-13 是 40 秒）不该涨：涨了是第 1 组的缓存没存上。
     - PR 第 2–5 组「Run checks」的中位数（同期 307 秒）涨 30 秒以内：短轮不刷新这几组的缓存（用户定），涨得多再给短轮加一步刷新。
       Moot since 2026-11-20: every shard restores the one cache that shard 1 saves in short runs too.
@@ -1766,7 +1802,8 @@ label order, or not at all ("Batches" below).
   - **Main's run after a batch runs in full.** `scripts/ci-verified-tree.sh` takes a slot run's marker only when its
     commit has exactly the merge's two parents, and a batch commit has more (`checks/ci-verified-tree.sh` pins that).
     Teaching it the batch's chain would make that run short; until then a batch costs its test plus one full run on
-    main.
+    main. A batch's test run leaves no code marker either (since 2026-12-10, 「CI」), so a docs-only merge after a batch
+    is short only once that full run on main has passed.
   - **Its state is all on GitHub**: the branch, its commit, the runs on it, the members and their merge commits. So
     the workflow's next job carries on mid-run, mid-merge, mid-fallback, or with a batch built but never dispatched. A
     member counts as merged by the batch only when its merge commit has the chain's parents and tree; the last one gets
