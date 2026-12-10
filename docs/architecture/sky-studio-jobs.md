@@ -621,8 +621,17 @@ Manual regression before a release:
   SkyCut 不抄 —— 取这一句里出现了的每种文字（汉字 `zh`、假名 `ja`、谚文 `ko`、别的 = 表里其余的键）的上限里最小的，一批的上限是它装着的几句里最小的
   （[案例](../bugfixes/2026-11-10-voiceover-review-followups.md)）。
   长句拆片记原句索引，不按每句收一次钱。参考录音不再随读稿上传：`clone_from` 2026-11-10 去掉了，参考进声音库（[声音库](voice-library.md)，声音 PR 6）。
-- **本机切句**：一批几句、模型又不报字的时间时，用这台 Mac 的转写和 `SubtitleCueWords` 字符对齐找句界，每句必须覆盖足够原文；只在识别到的词之间找安静切口，
+- **本机切句**：一批几句、模型又不报字的时间时，用这台 Mac 的转写和 `SubtitleCueWords` 字符对齐认出每句是哪几个词，每句必须覆盖足够原文；
   不按字数猜时间。切不准保留完整批次文件并报错，禁止再次收费生成来掩盖失败。eleven-v4 读的批按它报的字符时间切（同一个 `SkyStudioVoiceSplit`），不转写。
+  **Where a cut goes comes from the audio, never from the word times** (2026-12-10, [case](../bugfixes/2026-12-10-voiceover-batch-cut-inside-words.md)):
+  the recognizer folds the pause before a sentence into that sentence's first word and ends the sentence before it 0.1–0.5 s early, so the
+  gap between two lines' word times sits before the real pause, often inside the last word (79% of the cuts on the user's Mac until then).
+  The pause is searched from the start of the earlier line's last word to the end of the later line's first word, and the cut goes in the
+  middle of its longest quiet run (10 ms windows under `AIVoiceWords.silenceRMS`). Where two lines meet with no quiet run of 0.1 s, the cut
+  goes at the quietest spot there and both lines are reported (`unclear_seam_line_indices` in get_job and the result, a sentence in
+  `voice.note`, `next_step`) so the user listens there; the two lines are never merged into one clip (user, 2026-12-10: the less
+  error-prone of the two, one clip per line is what subtitles, recovery and landing rely on). Each slice keeps its line's words by text
+  (`Slice.words`): the later line's first word starts before the cut and must not land in the earlier line's subtitles.
   切句在几批都拿到本机之后按原来的顺序做（一句可能跨两批）；前面那批这一次没让补（missing）就停在那里，后面的留到补齐了再切。
   **付过钱的声音不许在本机卡死**（2026-11-10 审查后定的三条，各有案例）：
   - 对字不计较繁简（`foldsChineseScript`，切句和 `SpeechWordAlignment` 同一个口径）；问这台 Mac 转写用哪种语言时带字形
@@ -652,7 +661,9 @@ Manual regression before a release:
     开口和收尾按响度找，中日韩一个字 / 数字一份、字母 0.3 份、句末停 2 份、逗号类停 1 份）。
   - 一句对不上（或长句跨批时有一片没拿到词）：这一句按字数估、整段不失败；一批几句切不开仍是上面「本机切句」的规矩。恢复时照记录里定的（`plan.reading`）：
     当时转写不了的不再去试。
-- **落地**：各句都经 `AIAudioFileWriter.writeVoiceover` 写到配音目录；最后核对原工程和 generation，一次 `AIUndoGrouping.step` 同时入轨 / 字幕、记本轮改动、未保存工程落盘。工程已换 / 关闭只留文件，不改别的工程。`get_job` 报批次、阶段、服务器任务号、文件和已收积分，**运行中和没做成之后也带 `voice`**（名字、`note`：任务里重新报过价、整段换了读的模型时 AI 看得到为什么；点名的模型读的是预设的替身时 `note` 说实际是谁读的）；状态行与生成共用 `SkyStudioMediaStatus`。
+- **落地**：各句都经 `AIAudioFileWriter.writeVoiceover` 写到配音目录；Lines without a given start go back to back (`AIVoiceoverPlacement.cloudGap`,
+  user 2026-12-10): the audio already holds the pauses, inside a batch the voice's own and around each request the silence it starts and ends
+  with (measured 0.1–0.3 s and 0.2–0.4 s); the 0.3 s gap is for this Mac's voices only. 最后核对原工程和 generation，一次 `AIUndoGrouping.step` 同时入轨 / 字幕、记本轮改动、未保存工程落盘。工程已换 / 关闭只留文件，不改别的工程。`get_job` 报批次、阶段、服务器任务号、文件和已收积分，**运行中和没做成之后也带 `voice`**（名字、`note`：任务里重新报过价、整段换了读的模型时 AI 看得到为什么；点名的模型读的是预设的替身时 `note` 说实际是谁读的）；状态行与生成共用 `SkyStudioMediaStatus`。
 
 **2026-11-01：后续本地失败不否定已成功的生成。**
 
@@ -716,6 +727,9 @@ Manual regression before a release:
   `speechLanguage`、估句界挑哪个安静窗、每批按自己的文字定上限）。假协议别再「整齐」：按模型回不一样的格式、转写写出来的字和稿子不一样是常态。
 - 免费端到端：`scripts/gui-smoke/sky-studio/run.sh`，再用 `SRTFLOW_FFMPEG=<ffmpeg> python3 scripts/gui-smoke/sky-studio/voice.py`。独立 `.skystudiosmoke` App、回环假服务和假 Key，真实 MCP / 本机合成 / 转写 / 文件 / 入轨 / 字幕 / 撤销。`run.sh stop` 只清理这个测试身份；不使用生产 Key。假 Key 钩子同时要求测试 bundle 和回环地址，Beta / 正式包不认。
 - [ ] 真实 Key：普通旁白跨多个 chunk、字幕尾端不超音频；两句克隆只付一批并切成两段，听接缝无截字；一步撤销音频字幕一起消失。
+- [ ] Real key (2026-12-10): a narration of 8 lines or more read in two batches: every cut lands in a pause (measure the level at each
+  cut), no line starts with the end of the line before, the clips sit back to back and play like the uncut read; a script that runs
+  two lines together reports `unclear_seam_line_indices`.
 - [ ] 有窗口 / 后台工程：状态行显示积分、阶段与停止；取消 queued 只退一次，409 已开始继续查到结局；切 / 关工程不落到另一工程。
 - [ ] 声音 PR 4（真 Key，先请用户批准预算）：多批旁白几批同时跑，状态行写「几批好了 / 共几批 · 几批在跑 · 几批等空位」（英 / 中 / 西三种界面不截字）；
   跑着时起一个 upscale 两边互不挡；停的时候排着队的退钱、只退一次；服务器中途换了备用的那段整段听一遍，`line_models` 和听到的对得上。

@@ -1,0 +1,99 @@
+# 2026-12-10 Lines read in one Sky Studio request were cut apart inside a word
+
+## Symptom
+
+The user's frog narration (HeyGen Voice Turbo, the user's cloned voice, 8 lines read in 2 requests; Codex drove SkyCut) broke at
+four places the user marked on the ruler:
+
+- "…they can get dama—" 0.3 s of silence "-ged", a pause, "Here's the surprising part." The same at "stops" and "survived".
+- After an on-camera clip that had replaced line 1, the "To find out…" clip began with 0.2 s of the replaced line's "spring?" in the
+  narration voice, right after the on-camera "spring?".
+- Two more the user had not marked: the last narration line ended in "lea—" ("leaves"; the rest went to the line replaced by the
+  on-camera farewell), and the first line in the decay of "away".
+
+It happened to every narration Sky Studio read in batches and this Mac transcribed (`subtitle_timing` aligned), whatever the voice
+model. The recovery records on the user's Mac held 9 such narrations (HeyGen Voice Turbo, MiniMax Speech 2.8 HD) with 84 cuts:
+66 (79%) were inside speech, the real pause starting 0.05–0.4 s after the cut. Within a batch's first 12 s 6 of 23 cuts were bad,
+after that 60 of 61: short narrations rarely showed it, long ones nearly always did.
+
+## Root cause
+
+Two layers.
+
+1. **The cut was placed by the recognizer's word times.** `SkyStudioVoiceSplit` looked for silence only between the end of the
+   earlier line's last word and the start of the later line's first word, and with none there it cut in the middle of that gap.
+   SpeechTranscriber gives word times back to back in 60 ms steps, folds the pause before a sentence into that sentence's first word
+   (known since [2026-09-26](2026-09-26-pause-stretches-next-word.md)) and ends the sentence before it 0.1–0.5 s early, more so later
+   in a long file. So the gap was 0–0.12 s wide, before the real pause, usually inside the last word. At the frog's "damaged. | Here's"
+   seam the recognizer said "damaged." 31.02–31.32 and "Here's" 31.38–32.28; the word sounded until 31.73, the pause ran 31.74–32.15,
+   and the cut fell at 31.35, −20 dBFS. The rest of the word became the head of the next line's file. The raw audio from Sky Studio
+   was fine: clean 0.2–0.6 s pauses between sentences.
+   cut_speech had learned the same lesson on 2026-10-14 ([case](2026-10-14-cut-speech-trusts-word-times.md)). The batch split,
+   written on 2026-10-29 and used for ordinary narration since 2026-11-10, did not take it, and its checks could not catch it: their
+   samples were all zero (so every spot was "quiet") and their word times left a gap between lines.
+2. **0.3 s between lines.** `AIVoiceoverPlacement.gap` (2026-09-28, for macOS and Kokoro lines read one by one) also applied to lines
+   cut from one Sky Studio read, whose pauses are already in the audio: a good cut made every pause 0.3 s longer than the read, a bad
+   one put 0.3 s of silence inside the word.
+
+## Fix
+
+- `SkyStudioVoiceSplit`: the transcription only says which words belong to which line (by text). The cut is searched from the start
+  of the earlier line's last word to the end of the later line's first word, wherever the recognizer folded the pause, and goes in
+  the middle of the longest quiet run there (10 ms windows under `AIVoiceWords.silenceRMS`, the gate it already used). With no quiet
+  run of 0.1 s it goes at the quietest spot there, and the slice says so (`Slice.startsWithoutPause`).
+  Why not `AISpeechCutPoints` itself: it takes the pause nearest the asked time, right for cut_speech, where the AI's time means
+  something; here the "asked" time is the recognizer's, biased early, so the longest pause between the two words is the one to take.
+  Replayed offline on the 84 cuts, cut_speech's rule left 2 cuts outside a pause, this one 1.
+- Each slice keeps its line's words by text (`Slice.words`), and `SkyStudioVoiceRender` takes them through
+  `SkyStudioVoiceSplit.words(of:in:)`: with the cut in the pause, the later line's first word starts before the cut and would
+  otherwise have landed in the earlier line's subtitles too. Recovery records written before (no list) keep the old rule.
+- A seam without a pause: `unclear_seam_line_indices` in get_job and the result, a sentence in `voice.note` and a `next_step`
+  telling the AI to have the user listen there (`SkyStudioVoiceCheckpoint.unclearSeamLines`, `SkyStudioVoiceoverRun.unclearSeamNote`).
+  The user chose this over merging the two lines into one clip: one clip per line is what subtitles, recovery and landing rely on.
+- `AIVoiceoverPlacement.cloudGap` (0): lines read by Sky Studio land back to back. Inside a batch the voice's own pause is in the
+  audio (the cut is in its middle); around each request the audio starts and ends with silence (measured 0.1–0.3 s and 0.2–0.4 s).
+  Lines read on this Mac keep 0.3 s. `AIVoiceoverTool.starts(for:playhead:engine:)` picks the gap by engine; the add_voiceover guide
+  and its `start` parameter say so.
+- The frog project, repaired in place (user's choice) without a new paid read: the fixed split ran on its recovery batches and wrote
+  six new line files next to the old ones (`… - seams fixed.m4a`, through `AIAudioFileWriter.writeVoiceover` as SkyCut does); then three
+  `edit_clips` rounds through MCP: each clip's head trimmed in place (start and source_in moved together), the file swapped, the tail
+  extended to the new cut. Every sentence starts where it did, so the picture, both subtitle tracks and the effects stayed; the 0.3 s
+  gaps already there now sit inside pauses. SkyCut saved version v8 before the round.
+
+## Verification
+
+- `scripts/check-sky-studio.sh`, `VoiceSeamChecks` (new): word times shaped like the recognizer's and audio built from the levels at
+  the frog's "damaged | Here's" seam. The cut lands in the pause, also when the pause is folded into the earlier line's last word; a
+  stop's closure inside the word does not win; no pause: the cut goes in the short dip, or at the quietest window, and is flagged; a
+  one-word line between two others; the later line's first word stays with its line, not with the earlier one; slices saved before
+  still decode and find their words by time. Reverse validation on this machine: the old window turned 6 checks red (the cut at
+  1.35 s, inside "damaged", as on the user's Mac); words by time turned the leak check red; restored, all 9,275 checks pass.
+- `scripts/check-mcp.sh` (`VoiceChecks`): lines read by Sky Studio go back to back, this Mac's lines 0.3 s apart. Reverse
+  validation: `cloudGap` back at 0.3 s turns it red (starts 1, 3.3, 5, 8.3 instead of 1, 3, 5, 8).
+- `scripts/check-voice-recovery.sh` (`TimingChecks`, real App objects, fake Sky Studio): a three-line batch lands as three clips back
+  to back; the fixture's tone has no pause anywhere, so both seams are cut at their quietest spot and reported
+  (`unclear_seam_line_indices` [0, 1, 2], `next_step`, `voice.note`). Reverse validation: `cloudGap` at 0.3 s turns the first red
+  (clips 0.3 s apart), the summary without the field turns the second red (null).
+- Real data, read-only: the new `SkyStudioVoiceSplit` compiled into a replay tool and run on every batch in the recovery records on
+  the user's Mac (the raw audio and this Mac's word times that the old split used): 84 cuts, 66 inside speech before, 1 after, and
+  that one is flagged (a 60 ms gap at −60 dBFS the voice left between two sentences). The frog's cuts move from 11.91 / 17.82 /
+  31.35 and 14.05 / 27.78 / 40.65 s to 12.285 / 18.265 / 31.945 and 14.70 / 28.37 / 41.225 s, all in pauses.
+- Real paid run (user-approved, 13.3 credits, the user's cloned voices): four new narrations read by SkyCut 0.18.81 (HeyGen Voice
+  Turbo English, 8 lines in 2 batches; MiniMax Speech 2.8 HD English; HeyGen Chinese; HeyGen English lines written to run into each
+  other), then the new split replayed on their recovery records: 16 cuts, 8 inside speech as 0.18.81 placed them, 1 with the new
+  split, and that one is flagged (a 60 ms gap at −62 dBFS where the voice ran two lines together; 0.18.81 had cut it at −11 dBFS).
+  The Chinese cuts were in pauses before and stay there.
+- The repaired frog timeline, rendered before and after from the clip files: the 0.2 s of the replaced line's "spring?" at 18.67 s is
+  gone; "damaged", "stops", "survived", "away" and "leaves" play through to their natural end with no silence inside; mid-sentence the
+  two renders correlate at 0.99 or more (every sentence where it was) and differ by +0.1 dB; all 45 + 45 subtitles unchanged.
+
+## Lessons
+
+- A recognizer's word times are for knowing which words are where and for timing subtitles roughly, never for placing an audio cut:
+  take the place from the audio, between the words the text says are on each side. Pinned in
+  [Sky Studio jobs](../architecture/sky-studio-jobs.md) section 5 ("本机切句") and, for cut_speech, in
+  [AI interface (MCP)](../architecture/ai-control-mcp.md) item 27.
+- A check whose samples are all silence cannot fail on where a cut lands: give synthetic audio sound where the words are, and the
+  word times the recognizer's habits.
+- A constant written for one source (0.3 s between lines read one by one) quietly applied to a new source whose audio already held
+  the gap. When a pipeline gains a new source, read the old constants it passes through.
