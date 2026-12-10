@@ -69,8 +69,9 @@ final class SkyStudioVoiceRender {
             let first = min(pcm.samples.count, max(0, Int((slice.start * pcm.sampleRate).rounded())))
             let end = min(pcm.samples.count, max(first, Int((slice.end * pcm.sampleRate).rounded())))
             let offset = try await join(Array(pcm.samples[first..<end]), sampleRate: pcm.sampleRate, to: line)
-            words[line, default: []] += analysis.words.filter { $0.end > slice.start && $0.start < slice.end }.map {
-                SpeechWordTime(text: $0.text, start: max(0, $0.start - slice.start) + offset, end: min(slice.end, $0.end) - slice.start + offset)
+            words[line, default: []] += SkyStudioVoiceSplit.words(of: slice, in: analysis.words).map {
+                let start = max(0, $0.start - slice.start)
+                return SpeechWordTime(text: $0.text, start: start + offset, end: max(start, min(slice.end, $0.end) - slice.start) + offset)
             }
             sources[line, default: []].append(analysis.timing)
             remaining[line, default: 0] -= 1

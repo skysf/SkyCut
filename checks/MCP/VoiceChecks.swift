@@ -99,6 +99,8 @@ private func wordChecks() {
 private func placementChecks() {
     checkEqual(AIVoiceoverPlacement.starts(given: [nil, nil, 5, nil], durations: [2, 1, 3, 1], playhead: 1),
                [1, 3.3, 5, 8.3], "lines without a start follow the previous one with a short gap; the first is at the playhead")
+    checkEqual(AIVoiceoverPlacement.starts(given: [nil, nil, 5, nil], durations: [2, 1, 3, 1], playhead: 1, gap: AIVoiceoverPlacement.cloudGap),
+               [1, 3, 5, 8], "lines read by Sky Studio go back to back: their audio holds the pauses (2026-12-10)")
     checkEqual(AIVoiceoverPlacement.fileStem("在地球的最南端，冰山沉默地漂在海上。"), "在地球的最南端 冰山沉默地漂在海上",
                "voiceover file names drop punctuation")
     checkEqual(AIVoiceoverPlacement.fileStem("Hello,  world! Don't"), "Hello world Don't", "and squeeze the spaces, keeping apostrophes")

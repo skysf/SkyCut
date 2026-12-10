@@ -35,6 +35,14 @@ private func packingChecks(_ root: URL) async throws {
     let cues = fixture.project.state.subtitleCues(of: .original)
     require(clips.count == 3 && clips.allSatisfy { clip in cues.contains { $0.start >= clip.timelineStart - 0.01 && $0.start < clip.timelineEnd } },
             "the batch is split back into three clips, each with its subtitles (got \(clips.count) clips, \(cues.count) subtitles)")
+    // 2026-12-10 (docs/bugfixes/2026-12-10-voiceover-batch-cut-inside-words.md): Sky Studio's lines go back to back, their pauses
+    // are in the audio; the fixture's tone has no pause anywhere, so both seams are cut at their quietest spot and reported.
+    let order = clips.sorted { $0.timelineStart < $1.timelineStart }
+    require(zip(order, order.dropFirst()).allSatisfy { abs($0.timelineEnd - $1.timelineStart) < 1e-6 },
+            "lines read by Sky Studio land back to back (got \(order.map { "\($0.timelineStart)–\($0.timelineEnd)" }))")
+    require(done["unclear_seam_line_indices"] == [0, 1, 2] && done["next_step"]?.stringValue?.contains("unclear_seam_line_indices") == true
+            && done["voice"]?["note"]?.stringValue?.contains("listen to where those lines meet") == true,
+            "seams with no pause are listed and the AI is told to have the user listen (got \(done["unclear_seam_line_indices"] ?? .null))")
 
     let heard = try VoiceRecoveryFixture(folder: root.appendingPathComponent("script-words"), cap: 800)
     heard.failSplitOnce = false

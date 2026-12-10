@@ -362,6 +362,9 @@ final class SkyStudioVoiceoverRun {
             let transcribes = recovery.value.plan.reading?.transcribes ?? true
             input.choice.note = [input.choice.note, Self.estimatedSplitNote(lines, transcribes: transcribes)].compactMap { $0 }.joined(separator: " ")
         }
+        if recovery.value.unclearSeamLines != nil {
+            input.choice.note = [input.choice.note, Self.unclearSeamNote].compactMap { $0 }.joined(separator: " ")
+        }
         var plan = try await AIVoiceoverTool.plan(input, project, outputs: outputs, playhead: recovery.value.input.playhead)
         if !recovery.value.landingIDs.isEmpty {
             guard recovery.value.landingIDs.count == plan.spoken.count else { throw AIToolError("The saved voiceover insertion does not match its lines.") }
@@ -394,6 +397,10 @@ final class SkyStudioVoiceoverRun {
         if recovery?.value.estimatedSplitLines != nil {
             extra["next_step"] = .string([extra["next_step"]?.stringValue,
                 "Tell the user what voice.note says about estimated_split_line_indices before they listen."].compactMap { $0 }.joined(separator: " "))
+        }
+        if recovery?.value.unclearSeamLines != nil {
+            extra["next_step"] = .string([extra["next_step"]?.stringValue,
+                "Tell the user what voice.note says about unclear_seam_line_indices before they listen."].compactMap { $0 }.joined(separator: " "))
         }
         if let recovery {
             recovery.value.applied = result.payload
@@ -457,6 +464,10 @@ final class SkyStudioVoiceoverRun {
             + "so it cut between them at the pauses nearest to where the character counts put them. "
             + "A cut may be slightly off: tell the user to listen to where those lines start and end."
     }
+
+    /// Lines read in one request with no pause where they meet (`unclear_seam_line_indices`): cut at the quietest spot between them.
+    static let unclearSeamNote = "Some lines read in one request run into each other with no pause (unclear_seam_line_indices, "
+        + "zero-based), so SkyCut cut between them at the quietest spot it found. Tell the user to listen to where those lines meet."
 
     private static func isCancellation(_ error: Error) -> Bool {
         if let wrapped = error as? SkyStudioVoiceProcessingError { return isCancellation(wrapped.underlying) }

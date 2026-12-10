@@ -144,6 +144,16 @@ struct SkyStudioVoiceCheckpoint: Codable, Sendable {
         return lines.isEmpty ? nil : lines
     }
 
+    /// Lines read in one request with no pause where they meet (`SkyStudioVoiceSplit.Slice.startsWithoutPause`): both lines of
+    /// each such seam, so the AI tells the user to listen there. nil when every seam had a pause.
+    var unclearSeamLines: [Int]? {
+        let lines = Set(batches.compactMap(\.analysis).flatMap { analysis in
+            analysis.slices.indices.dropFirst().filter { analysis.slices[$0].startsWithoutPause == true }
+                .flatMap { [analysis.slices[$0 - 1].part.line, analysis.slices[$0].part.line] }
+        }).sorted()
+        return lines.isEmpty ? nil : lines
+    }
+
     /// 在 POST 之前先写 submitted，崩溃 / 断网也不会把可能付过费的批次当成未生成。
     mutating func willSubmit(_ index: Int) {
         batches[index].submitted = true
@@ -213,6 +223,7 @@ struct SkyStudioVoiceCheckpoint: Codable, Sendable {
         // 入轨之前报定下的字幕时间（入轨的结果里换成每句实际的，可能是 mixed）。
         if input.subtitles, let timing = plan.reading?.timing { result["subtitle_timing"] = .string(timing.rawValue) }
         if let estimatedSplitLines { result["estimated_split_line_indices"] = list(estimatedSplitLines) }
+        if let unclearSeamLines { result["unclear_seam_line_indices"] = list(unclearSeamLines) }
         if let lineModels {
             result["line_models"] = .array(lineModels.map {
                 ["line_index": .number(Double($0.line)), "model": .string($0.model), "fallback_used": .bool($0.fallbackUsed)]

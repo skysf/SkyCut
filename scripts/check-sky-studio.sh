@@ -30,6 +30,8 @@
 #      声音 PR 4：按池领槽（SkyStudioJobSlots：声音池 8 / 共用池 3、读不到声音池都进共用池、先来先得、等的时候被停就离队、
 #      对着假 Sky Studio 数同时开着的单、429 看 pool 拿着槽等、同一个 key 再交）；一段旁白几批各在哪一步（SkyStudioVoiceBatchBoard）。
 #      2026-11-10 审查（VoiceSplitChecks）：切句对字不计较繁简、转写语言按字形、没有词可对时按字数估句界、每批按自己的文字定上限。
+#      2026-12-10 (VoiceSeamChecks): a batch is cut in the pause between two lines, found in the audio, also where the recognizer
+#      folds that pause into a word; a line keeps its words by text; a seam without a pause is cut at its quietest spot and flagged.
 #      声音 PR 8：声音库界面里的纯值（VoiceLibraryUIChecks：选择器列什么、「新建」为什么还灰着、服务器的错误是哪一种）。
 #  11. Sky Studio's editing styles (2026-11-19, SS5 plan 5.1, 5.4; StyleContentChecks / StyleLibraryChecks): the manifest and a
 #      style read with their checksums, the two routes on the fake server (paths, headers, If-None-Match / 304, errors kept),
@@ -270,6 +272,7 @@ xcrun swiftc \
   checks/SkyStudio/VoiceChecks.swift \
   checks/SkyStudio/VoiceTimingChecks.swift \
   checks/SkyStudio/VoiceSplitChecks.swift \
+  checks/SkyStudio/VoiceSeamChecks.swift \
   checks/SkyStudio/VoiceLibraryToolChecks.swift \
   checks/SkyStudio/VoiceStandingNoticeChecks.swift \
   checks/SkyStudio/VoiceLibraryUIChecks.swift \
