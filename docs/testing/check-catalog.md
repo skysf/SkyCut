@@ -25,19 +25,22 @@
   Review the diff with the same ffmpeg as CI before manually promoting a candidate to the committed baseline.
   The last step, project focus (`scripts/gui-smoke/e2e/project_focus.py`), takes the front and the keyboard, so it runs
   only where `scripts/check-e2e.sh` sets `SRTFLOW_E2E_TAKE_FOCUS=1` and the launcher passes it on: CI's runner (`CI` and
-  `GITHUB_ACTIONS` true).
-  Elsewhere the suite prints that it skipped it; on CI a missing `MCP project focus:` line is red. In the real App,
-  through the real helper and router, with the helper's real hand-off on (`SRTFLOW_MCP_OPEN`, a wrapper around `/usr/bin/open`, the staged
-  bundle registered for the run and unregistered by the exit trap): `set_view` with focus=true and mode=background, and
-  without project, are refused; then the reference project (a background project) is focused. The runner decides
-  whether macOS grants the front (its macOS 26 kept an app named Accessibility in front and declined SkyCut's own request
-  on 2026-12-11), so the step checks SkyCut's answer against Launch Services (`lsappinfo front`, independent of SkyCut):
-  `focused` only with the staged App in front and the project as `frontmost_project_id`, else `another_app_in_front`
-  naming the same app Launch Services names; get_status's `frontmost` agrees, the project has its own window and is
-  the `editing_target` (`judge`). The line says whether macOS granted or declined and what the helper's `open` answered
-  (a wrapper logs its exit status). `checks/E2E/Harness.py` (local, nothing launched) feeds `judge` and the `lsappinfo`
-  parse canned answers and checks that the switch reaches the suite only on CI (`launch.py`; `check-e2e.sh` clears it
-  elsewhere, Codex CXFOCUS1 finding 8).
+  `GITHUB_ACTIONS` true). Elsewhere the suite prints that it skipped it; on CI a missing `MCP project focus:` line is red.
+  In the real App, through the real helper and router: `set_view` with focus=true and mode=background, and without
+  project, are refused; then the reference project (a background project) is focused. The helper's hand-off goes through a
+  wrapper (`SRTFLOW_MCP_OPEN`): Launch Services never finds an app under /tmp by bundle id (measured 2026-12-11; `open -b`
+  failed so in CI runs 2 and 3 while the step passed), so the wrapper opens the staged App by its path, only while
+  `lsappinfo` lists it as running (never a second instance), refuses anything else, and logs what the helper asked and
+  what `open` answered. The runner decides whether macOS grants the front (its macOS 26 kept an app named Accessibility in
+  front and declined SkyCut's own request on 2026-12-11), so the step checks SkyCut's answer against Launch Services
+  (`lsappinfo front`, independent of SkyCut): `focused` only with the staged App in front and the project as
+  `frontmost_project_id`, else `another_app_in_front` naming the same app Launch Services names and exactly one hand-off
+  that `open` carried out (exit 0, the staged App's id); get_status's `frontmost` agrees, the project has its own window
+  and is the `editing_target` (`judge`). The line says whether macOS granted or declined and shows the hand-off.
+  `checks/E2E/Harness.py` (local, nothing launched or opened) feeds `judge` and the parses canned answers (CI run 3's
+  failed hand-off is red), runs the wrapper only along paths that open nothing (an id not running: 97; another app: 98),
+  and checks that the switch reaches the suite only on CI (`launch.py`; `check-e2e.sh` clears it elsewhere, Codex
+  CXFOCUS1 finding 8).
 
 - `scripts/check-e2e-gui.sh` hosts production views in AppKit windows and injects events into those specific windows.
   It checks a folder returned by the fixture panel and a typed path after the fixture reports failure, a version restored and undone,
