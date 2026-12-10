@@ -167,7 +167,7 @@ def main(bundle, ffmpeg, update_goldens):
     marker = socket.with_name("mcp-providers.json")
     with license_server() as base, app_process(bundle, base, socket):
         environment = dict(os.environ, SRTFLOW_MCP_SOCKET=str(socket), SRTFLOW_MCP_NO_LAUNCH="1",
-                           SRTFLOW_MCP_PROVIDERS=str(marker), SRTFLOW_MCP_APP=str(bundle), **helper_environment())
+                           SRTFLOW_MCP_PROVIDERS=str(marker), SRTFLOW_MCP_APP=str(bundle), **helper_environment(bundle.parent))
         client = MCP(str(bundle / "Contents/Helpers/skycut-mcp"), environment)
         session = Session(client)
         try:
@@ -178,7 +178,8 @@ def main(bundle, ffmpeg, update_goldens):
             run_reference(session, reference, ffmpeg, update_goldens)
             # Last: it takes the front and the keyboard (project_focus.py says where it may run).
             if focus_enabled():
-                check_focus(session, plistlib.loads((bundle / "Contents/Info.plist").read_bytes())["CFBundleIdentifier"])
+                bundle_id = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())["CFBundleIdentifier"]
+                check_focus(session, bundle_id, bundle.parent)
             else:
                 print("MCP project focus skipped: it takes the front and the keyboard (CI only)", flush=True)
         except BaseException:

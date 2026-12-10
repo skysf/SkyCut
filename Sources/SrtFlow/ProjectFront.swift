@@ -4,34 +4,51 @@ import Foundation
 // MARK: - What is in front right now: SkyCut active or not, its key window, which project a window shows
 //
 // What: reads AppKit into ProjectFocusFacts for set_view focus=true's check and get_status's frontmost; which project a
-// window shows (a project's own window, or the main window while it shows the editor). Reads only: it never moves a
-// window or activates anything.
+// window shows (a project's own window, or the main window while it shows the editor); a project's window by its own
+// identity. Reads only: it never moves a window or activates anything.
 // Not: what is reported (AIProjectFocusReport, pure); bringing a window forward (AIProjectFocus).
+//
+// The main window is only ever the window that is it (`AIEditorPresenter.isMainWindow`), never AIEditorPresenter.mainWindow()'s
+// fallback: with the main window closed that fallback is another project's window, which must never count as the main
+// window's project (Codex CXFOCUS1 finding 3).
 
 @MainActor
 enum ProjectFront {
     /// `target`: the project set_view focus=true brings forward (nil for get_status).
     static func facts(target: VideoEditProject?) -> ProjectFocusFacts {
-        let targetWindow = target.flatMap { OpenProjects.shared.window(of: $0) }
-        let key = NSApp.keyWindow.map(owner)
+        let targetWindow = target.flatMap(window(of:))
+        let actualKey = NSApp.keyWindow
+        let key = actualKey.map(owner)
         return ProjectFocusFacts(
             skycutActive: NSApp.isActive,
             skycutHidden: NSApp.isHidden,
             frontmostApp: NSWorkspace.shared.frontmostApplication?.localizedName,
             key: key.map(describe),
-            keyIsTarget: key != nil && key === targetWindow,
+            keyPanel: actualKey.flatMap { $0 === key ? nil : $0.title },
+            keyIsTarget: actualKey != nil && actualKey === targetWindow,
+            targetProject: target?.shortID,
             target: targetWindow.map(describe),
             front: frontProjectWindow().map(describe)
         )
     }
 
+    /// The main window, by its own identity only (nil while it is closed).
+    static func mainWindow() -> NSWindow? {
+        NSApp.windows.first { $0.canBecomeMain && $0.contentView != nil && AIEditorPresenter.isMainWindow($0) }
+    }
+
+    /// A project's window: the main window for the main window's project, otherwise its own project window.
+    static func window(of project: VideoEditProject) -> NSWindow? {
+        let registry = OpenProjects.shared
+        return project === registry.primary ? mainWindow() : registry.window(of: project)
+    }
+
     /// The project a window shows: a project's own window, or the main window while it shows the editor (its other pages
-    /// show no project). Project windows are matched first: with the main window closed, AIEditorPresenter.mainWindow()
-    /// falls back to another window.
+    /// show no project).
     static func project(showing window: NSWindow) -> VideoEditProject? {
         let registry = OpenProjects.shared
         if let own = registry.others.first(where: { registry.window(of: $0) === window }) { return own }
-        guard window === AIEditorPresenter.mainWindow(), MainWindowState.shared.section == .videoEdit else { return nil }
+        guard AIEditorPresenter.isMainWindow(window), MainWindowState.shared.section == .videoEdit else { return nil }
         return registry.primary
     }
 

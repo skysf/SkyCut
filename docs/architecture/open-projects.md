@@ -131,23 +131,36 @@ forward once, without the keyboard, and never during a screen recording). The on
 look at a project, never to check its own work. No other tool activates SkyCut; the only other place in the AI interface
 that does is the macOS translation download dialog the user must click (`AITranslationReadiness`).
 
-**What it does** (`AIProjectFocus.focus`; the router has already checked that the project is this session's, and refuses
-another session's before anything moves):
+**It never moves where the AI edits** (Codex CXFOCUS1 finding 1, fix round 1). The router judges set_view's arguments
+(`mode`, `focus` as a yes / no, and for focus=true `mode=visible` plus `project`) before it resolves the project, because
+resolving can claim an unowned project and make it the session's default: a refused request would then leave the next call
+without `project` editing, and autosaving, another project (`ProjectFocusRequest`). A focus request that goes ahead resolves
+its project without claiming it (`AIProjectSessions.target(claims: false)`) and its answer carries no project stamp for the
+helper, so neither the App's nor the helper's default moves: showing a project is not editing it. Another session's project
+is still refused before anything moves.
 
-1. The project's view becomes visible. A screen recording running: nothing is brought forward, activated or attached,
-   not even behind (`reason: screen_recording`).
-2. SkyCut is unhidden without activation; `AIViewPlacement.place(.visible)` gives a background project a window, reopens
-   the main window or switches it to the editor, brings a minimized window back and orders it front.
-3. `NSApp.activate()` asks macOS for the front, then `OpenProjects.focus` makes the window key.
-4. The check (`ProjectFront` reads AppKit, `ProjectFocusOutcome.decide` judges, pure): every 50 ms with `Task.sleep`,
-   so the main thread keeps running, until SkyCut is active with the project's window key (a sheet or child window counts
-   as its window), not minimized, on the active Space; it stops when SkyCut is still not active after 0.75 s (macOS
-   declined) or after 2 s.
-5. The answer: `focused`, `frontmost_project_id` (the project of SkyCut's key window, null while another app is in
-   front), `window_title`; when not focused also `reason` and one plain English `message`, and `frontmost_app` while
-   another app is in front. Reasons, in the order they are judged: `screen_recording`, `no_window`, `still_hidden`,
-   `another_app_in_front`, `still_minimized`, `other_window_has_keyboard` (another SkyCut window, often a dialog),
-   `other_space` (another Space, or full screen there). `focus=true` needs `mode=visible` and `project`.
+**What it does** (`AIProjectFocus.focus`):
+
+1. The project's view becomes visible. A screen recording, asked about again right before every move (unhide, reopening
+   the main window, placing, activating, un-minimizing and making key) and on every round of the wait: nothing more is
+   brought forward, and the answer says `screen_recording` (finding 2).
+2. SkyCut is unhidden without activation. The main window's project needs the main window itself, found by its own identity
+   (`AIEditorPresenter.isMainWindow`), never `mainWindow()`'s fallback, which with the main window closed is another project's
+   window: closed, it is reopened (up to 3 s), else the answer is `no_window` (finding 3). `AIViewPlacement.place(.visible)`
+   gives a background project a window, switches the main window to the editor, brings a minimized window back and orders
+   it front.
+3. `NSApp.activate()` asks macOS for the front, then the project's own window is made key.
+4. The check (`ProjectFront` reads AppKit, `ProjectFocusOutcome.decide` judges, pure): every 50 ms with `Task.sleep`, so
+   the main thread keeps running, until SkyCut is active and the project's own window itself is the key window, shows that
+   project, is not minimized and is on the active Space; a sheet or panel of it holding the keyboard is not focus
+   (finding 5). It stops at a recording, when SkyCut is still not active after 0.75 s (macOS declined) or after 2 s
+   (`stopsWaiting`).
+5. The answer: `focused`, `frontmost_project_id` (the project of the window the keyboard belongs to, null while another
+   app is in front), `window_title`; when not focused also `reason` and one plain English `message`, and `frontmost_app`
+   while another app is in front. Reasons, in the order they are judged: `screen_recording`, `no_window` (none found), `still_hidden`,
+   `another_app_in_front`, `still_minimized`, `other_space` (another Space, or full screen there: it explains the failure
+   before any keyboard, finding 7), `no_window` (not on screen), `other_window_has_keyboard` (another SkyCut window, or a
+   sheet or panel of the project, which the message names).
 
 **Activation since macOS 14 is cooperative**, which decides the design:
 
@@ -171,6 +184,12 @@ another session's before anything moves):
   (`MCPFocusHandoff.openTool`). An older helper does not hand off; the answer then still tells the truth.
 - If the user has switched to another app meanwhile, that app is not the one that asked, and macOS keeps it in front:
   `another_app_in_front` names it, and the AI asks the user to click SkyCut.
+- CI's runner (2026-12-11, PR #601's second run): with its "Accessibility" app in front, the helper's real `open -b` from the
+  runner's own process tree did not get the front either, and Launch Services agreed with SkyCut's answer. There the helper
+  is not the front app's tool, so this neither shows nor rules out the real case: the manual items do.
+- A running AI session keeps the helper it started with until its client restarts: one from before this release does not
+  hand off, so from Terminal its focus usually answers `another_app_in_front` and the user clicks SkyCut (accepted for the
+  release, 2026-12-11).
 
 **get_status** reports beside `project` (this call's own project) `editing_target`, the project a call without
 `project` goes to for this session, decided exactly as the router decides it (`AIProjectTargeting.decide` with the
@@ -179,14 +198,18 @@ helper's remembered stamp, so a stamp from before a restart reads as the refusal
 window while SkyCut is active, otherwise its front-most visible project window on the active Space. `skycut_hidden` only
 when hidden. The main window counts as `primary`'s only while it shows the editor.
 
-Checks: `scripts/check-mcp.sh` → `ProjectFocusChecks` (every reason, the answer and `get_status` shapes, the helper's
-decision and the real helper against a fake App and a fake `open`: one hand-off, one more call, never for anything else)
-and `checks/MCP/focus-wiring.sh` (who may activate, the order inside `AIProjectFocus`, the wiring, the helper's `open -b`);
+Checks: `scripts/check-mcp.sh` → `ProjectFocusChecks` (every reason and its order, sheets and borrowed windows, the stop
+rule, set_view's arguments, the answer and `get_status` shapes, the helper's decision and the real helper against a fake App
+and a fake `open`: one hand-off, one more call, never for anything else) and `checks/MCP/focus-wiring.sh` (who may activate,
+the router judging before it resolves and claiming nothing for focus, a recording check before every move, the main window
+by identity, the helper's `open -b`); `scripts/check-look-jobs.sh` → `FocusRoutingChecks` (the real router: refused and
+accepted focus requests leave ownership and the next `get_timeline {}` where they were; a late recording stops focus);
 `scripts/check-e2e.sh` → `scripts/gui-smoke/e2e/project_focus.py`: the real App through the real helper, with the helper's
 real hand-off on for the staged App, only on CI's graphical shard (it takes the front and the keyboard; elsewhere the
-suite skips it and says so). The runner decides whether macOS grants the front, so the step requires that SkyCut's answer
-matches Launch Services' own view of the app in front (`lsappinfo`) and that the project got its window, and prints the
-outcome. The hand-off from a real AI app is manual (section 八).
+switch is cleared and the suite says it skipped the step). The runner decides whether macOS grants the front, so the step
+requires SkyCut's answer to match Launch Services' own view of the app in front (`lsappinfo`), the project's own window and
+an unmoved editing target (`judge`, tested on canned answers in `checks/E2E/Harness.py`), and prints the outcome and what
+`open` answered. The hand-off from a real AI app is manual (section 八).
 
 ## 六、谁找哪一个
 
@@ -261,4 +284,7 @@ p2 里拨吸附，p1 跟着变；关掉 p2 的窗口之后开着的只剩 p1。
       app (Safari) after asking and before the AI calls: Safari stays in front and `another_app_in_front` names it; p2
       in full screen on its own Space: macOS switches there, or the answer says `other_space`.
 - [ ] `get_status`'s `frontmost` in each case above matches the screen (app, project, window title); `editing_target`
-      is the project a call without `project` would change.
+      is the project a call without `project` would change, and stays the AI's own project after it focused another one.
+- [ ] Main window closed, p2's window open: "switch to p1" reopens the main window and focuses it (or answers `no_window`),
+      never reporting p2's window as p1. With p2's Export sheet open: "switch to p2" answers `other_window_has_keyboard`
+      and names the panel.

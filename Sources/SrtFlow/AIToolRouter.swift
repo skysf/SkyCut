@@ -129,12 +129,19 @@ final class AIToolRouter {
             return Answer(result: MCPBridge.textResult("Not done: the AI helper stopped waiting for this call.", isError: true))
         }
         let sessions = AIProjectSessions.shared
+        // set_view's arguments before the project is resolved, which can claim it: a refused call claims nothing, and a focus
+        // request only shows a project, never claims it (ProjectFocusRequest; docs/architecture/open-projects.md "Focus").
+        if call.tool == .setView, let problem = ProjectFocusRequest.problem(call.arguments) {
+            return Answer(result: AIToolError(problem).result(guide: call.tool))
+        }
+        let showsOnly = ProjectFocusRequest.isFocus(call.tool, call.arguments)
         // 碰工程的：落在哪个工程上、能不能落（别的会话的不许碰、App 重启过、关掉了……一样都不做，也不摆窗口、不开一轮）。
         // 排到它这一刻才定（docs/architecture/ai-control-mcp.md 第四节第 46 条）。
         var target: VideoEditProject?
         if AIProjectBinding.usesProject(call.tool, call.arguments) {
             switch sessions.target(
-                explicitID: call.explicitProject, remembered: call.request.project, session: call.session, client: call.client
+                explicitID: call.explicitProject, remembered: call.request.project, session: call.session, client: call.client,
+                claims: !showsOnly
             ) {
             case .failure(let refusal): return Answer(result: MCPBridge.textResult(refusal.message, isError: true))
             case .success(let project): target = project
@@ -164,7 +171,8 @@ final class AIToolRouter {
             AIClientSetup.shared.verifiedRead(verified)
         }
         // 开 / 建 / 关回它开 / 建 / 关的那个（工具结果里带着），别的碰工程的回它落在的那个；出错的不回（小程序记的不变）。
-        let stamp = outcome.failed ? nil : outcome.stamp ?? target.map(sessions.stamp)
+        // A focus request returns none either: the helper must not take the shown project as its own.
+        let stamp = outcome.failed || showsOnly ? nil : outcome.stamp ?? target.map(sessions.stamp)
         return Answer(result: outcome.json, project: stamp)
     }
 

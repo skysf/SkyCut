@@ -5,14 +5,16 @@ import SrtFlowMCPKit
 // MARK: - set_view focus=true: one project's window to the front with the keyboard, then check that it really is
 //
 // What: the one deliberate exception to "the AI never takes the front" (user, 2026-12-11: only when the user asks to switch
-// to or look at a project). Gives a background project a window (as set_view visible does), unhides SkyCut, brings back a
-// minimized window, asks macOS for the front (NSApp.activate(): a request since macOS 14, which the system may decline),
-// makes the window key, then checks within a bounded wait that never blocks the main thread (Task.sleep) that SkyCut is
-// the active app and its key window is the project's. During a screen recording nothing moves (it would be recorded).
-// Also get_status's editing_target and frontmost.
-// Not: what is reported (AIProjectFocusReport, pure); reading AppKit (ProjectFront); the helper's Launch Services hand-off
-// when macOS keeps the user's app in front (MCPFocusHandoff, skycut-mcp's ActivationHandoff); attaching windows
-// (OpenProjects); the main window (AIEditorPresenter).
+// to or look at a project). Gives a background project a window (as set_view visible does), unhides SkyCut, reopens a closed
+// main window for its project, brings back a minimized window, asks macOS for the front (NSApp.activate(): a request since
+// macOS 14, which the system may decline), makes the project's own window key, then checks within a bounded wait that
+// never blocks the main thread (Task.sleep) that SkyCut is the active app and its key window is that window. A screen
+// recording stops it before any move and during the wait (it would be recorded). Also get_status's editing_target and
+// frontmost.
+// Not: what is reported (AIProjectFocusReport, pure); reading AppKit (ProjectFront); validating the request before the
+// router resolves the project, which it then resolves without claiming it (ProjectFocusRequest, AIToolRouter); the helper's
+// Launch Services hand-off when macOS keeps the user's app in front (MCPFocusHandoff, skycut-mcp's ActivationHandoff);
+// attaching windows (OpenProjects); the main window's editor (AIEditorPresenter).
 // Rules: docs/architecture/open-projects.md, "Focus"; docs/architecture/ai-control-mcp.md section 4 item 70.
 
 @MainActor
@@ -22,50 +24,71 @@ enum AIProjectFocus {
         case ask, skip
     }
 
-    /// How long to wait for macOS to make SkyCut active: a granted request lands within tens of milliseconds, so past this
-    /// it was declined (the helper then hands off and calls again).
-    static let activationWait: Duration = .milliseconds(750)
-    /// How long to wait, once SkyCut is active, for the window to settle: un-minimizing, a switch of Space.
-    static let settleWait: Duration = .seconds(2)
+    /// What set_view focus=true runs: `focus` (the routing check puts a stand-in here, so routing is checked without moving
+    /// a window on the Mac it runs on).
+    static var perform: @MainActor (VideoEditProject) async throws -> ProjectFocusOutcome = { project in try await focus(project) }
 
-    /// set_view mode=visible project=<id> focus=true. The router has checked that the project is this session's.
+    /// How long to wait for a closed main window to come back before answering no_window.
+    static let reopenWait: Duration = .seconds(3)
+
+    /// set_view mode=visible project=<id> focus=true. The router has checked the arguments (before resolving the project)
+    /// and that the project is not another session's.
     static func setView(_ args: AIToolArguments, mode: AISession.ViewMode, project: VideoEditProject) async throws -> AIToolResult {
         if let problem = ProjectFocusRequest.problem(mode: mode.rawValue, project: try args.string("project")) {
             throw AIToolError(problem)
         }
-        var payload = try await focus(project).json
+        var payload = try await perform(project).json
         payload["view"] = .string(mode.rawValue)
         return .ok(.object(payload))
     }
 
     /// Brings the project's window to the front with the keyboard and reports what really is in front. `recording`: the
-    /// GUI check's stand-in; otherwise the screen recording coordinator says.
+    /// checks' stand-in; otherwise the screen recording coordinator says, asked again before every move and in the wait.
     static func focus(
-        _ project: VideoEditProject, recording: Bool? = nil, activation: Activation = .ask
+        _ project: VideoEditProject, recording: (@MainActor () -> Bool)? = nil, activation: Activation = .ask
     ) async throws -> ProjectFocusOutcome {
+        let recordingNow = recording ?? { ScreenRecordingCoordinator.shared.isBusy }
         AISession.shared.setViewMode(.visible, for: project)
-        // A screen recording: nothing is brought forward or activated, not even behind (it would be recorded).
-        guard !(recording ?? ScreenRecordingCoordinator.shared.isBusy) else {
-            var facts = ProjectFront.facts(target: project)
-            facts.recording = true
-            return .decide(facts)
-        }
+        // Before every move: a recording that has started (even since the last step) stops it, nothing more comes forward.
+        func stopped() -> ProjectFocusOutcome? { recordingNow() ? answer(project, recording: true) : nil }
+        if let stop = stopped() { return stop }
         if NSApp.isHidden { NSApp.unhideWithoutActivation() }
+        if let stop = stopped() { return stop }
+        // The main window's project needs the main window itself: reopened when closed, never another project's window.
+        if project === OpenProjects.shared.primary, ProjectFront.mainWindow() == nil {
+            if let open = AIEditorPresenter.openMainWindow { open(id: WindowID.main) }
+            let deadline = ContinuousClock.now + reopenWait
+            while ProjectFront.mainWindow() == nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
+            guard ProjectFront.mainWindow() != nil else { return answer(project) }
+        }
+        if let stop = stopped() { return stop }
         try await AIViewPlacement.place(project, .visible)
+        guard let window = ProjectFront.window(of: project) else { return answer(project) }
+        if let stop = stopped() { return stop }
         if activation == .ask { NSApp.activate() }
-        OpenProjects.shared.focus(project)
-        return try await verify(project)
+        if let stop = stopped() { return stop }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        return try await verify(project, recording: recordingNow)
     }
 
-    /// Reads what is in front every 50 ms until the project is focused, macOS evidently declined (still not active after
-    /// `activationWait`) or `settleWait` is over.
-    private static func verify(_ project: VideoEditProject) async throws -> ProjectFocusOutcome {
+    /// What is in front now, judged for this project.
+    private static func answer(_ project: VideoEditProject, recording: Bool = false) -> ProjectFocusOutcome {
+        var facts = ProjectFront.facts(target: project)
+        facts.recording = recording
+        return .decide(facts)
+    }
+
+    /// Reads what is in front every 50 ms, a recording included, until ProjectFocusOutcome.stopsWaiting says.
+    private static func verify(_ project: VideoEditProject, recording: @MainActor () -> Bool) async throws -> ProjectFocusOutcome {
         let started = ContinuousClock.now
         while true {
-            let facts = ProjectFront.facts(target: project)
+            var facts = ProjectFront.facts(target: project)
+            facts.recording = recording()
             let outcome = ProjectFocusOutcome.decide(facts)
-            let waited = ContinuousClock.now - started
-            if outcome.focused || waited >= settleWait || (!facts.skycutActive && waited >= activationWait) { return outcome }
+            if ProjectFocusOutcome.stopsWaiting(outcome, active: facts.skycutActive, waited: ContinuousClock.now - started) {
+                return outcome
+            }
             try await Task.sleep(for: .milliseconds(50))
         }
     }

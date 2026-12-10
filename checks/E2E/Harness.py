@@ -1,4 +1,5 @@
-"""Exercise E2E job deadlines, live suite output, the home boundary, and candidate updates without launching the App."""
+"""Exercise E2E job deadlines, live suite output, the home boundary, candidate updates and the focus step's judgement
+without launching the App."""
 
 import contextlib
 import io
@@ -14,6 +15,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/gui-smoke/e2e"))
 import launch
+import project_focus as focus
 import reference_edits as edits
 import reference_output as output
 import run
@@ -138,6 +140,76 @@ class HarnessChecks(unittest.TestCase):
             profile.touch()
             with self.assertRaisesRegex(RuntimeError, "real home.*e2egui123"):
                 launch.assert_no_home_artifacts(home, "com.srtflow.e2egui123")
+
+
+class FocusJudgeChecks(unittest.TestCase):
+    """The CI-only focus step's judgement against canned answers (Codex CXFOCUS1, Master's call: no extra CI run)."""
+
+    bundle = "com.srtflow.e2e1.skystudiosmoke"
+
+    def status(self, active, app, project="p4", shown="own window", target="p4"):
+        return {"frontmost": {"app": app, "skycut_active": active, "project": project, "window_title": "Existing 2"},
+                "projects": [{"id": "p1", "shown_in": "main window", "view": "visible"},
+                             {"id": "p4", "shown_in": shown, "view": "visible"}],
+                "editing_target": {"project": target}}
+
+    granted = {"focused": True, "frontmost_project_id": "p4", "window_title": "Existing 2", "view": "visible"}
+    declined = {"focused": False, "reason": "another_app_in_front", "frontmost_app": "Accessibility",
+                "frontmost_project_id": None, "window_title": None}
+
+    def test_answers_that_match_launch_services_pass(self):
+        self.assertEqual(focus.judge(self.granted, self.status(True, "SkyCutE2E"), (self.bundle, "SkyCutE2E"), self.bundle, "p4"), [])
+        self.assertEqual(focus.judge(self.declined, self.status(False, "Accessibility"), ("com.example.ax", "Accessibility"),
+                                     self.bundle, "p4"), [])
+
+    def test_a_focus_launch_services_does_not_see_is_caught(self):
+        problems = focus.judge(self.granted, self.status(True, "SkyCutE2E"), ("com.example.ax", "Accessibility"), self.bundle, "p4")
+        self.assertTrue(any("Launch Services has Accessibility" in problem for problem in problems), problems)
+
+    def test_a_refusal_while_skycut_is_in_front_is_caught(self):
+        problems = focus.judge(self.declined, self.status(False, "Accessibility"), (self.bundle, "SkyCutE2E"), self.bundle, "p4")
+        self.assertTrue(any("Launch Services has SkyCut" in problem for problem in problems), problems)
+
+    def test_a_wrong_app_name_or_project_is_caught(self):
+        self.assertTrue(focus.judge(self.declined, self.status(False, "Accessibility"), ("com.example.x", "Finder"), self.bundle, "p4"))
+        wrong = dict(self.granted, frontmost_project_id="p1")
+        self.assertTrue(focus.judge(wrong, self.status(True, "SkyCutE2E"), (self.bundle, "SkyCutE2E"), self.bundle, "p4"))
+
+    def test_a_missing_window_or_a_moved_editing_target_is_caught(self):
+        front = (self.bundle, "SkyCutE2E")
+        no_window = focus.judge(self.granted, self.status(True, "SkyCutE2E", shown="background (no window)"), front, self.bundle, "p4")
+        self.assertTrue(any("own window" in problem for problem in no_window), no_window)
+        moved = focus.judge(self.granted, self.status(True, "SkyCutE2E", target="p1"), front, self.bundle, "p4")
+        self.assertTrue(any("editing target moved" in problem for problem in moved), moved)
+
+    def test_lsappinfo_values(self):
+        self.assertEqual(focus.parse_lsappinfo('"LSDisplayName"="Accessibility"'), "Accessibility")
+        self.assertEqual(focus.parse_lsappinfo('"CFBundleIdentifier"="com.apple.Terminal"'), "com.apple.Terminal")
+        self.assertIsNone(focus.parse_lsappinfo('"CFBundleIdentifier"=[ NULL ]'))
+        self.assertIsNone(focus.parse_lsappinfo(""))
+
+    def test_the_switch_reaches_the_suite_only_on_ci(self):
+        with tempfile.TemporaryDirectory() as root:
+            for environment, expected in (({"SRTFLOW_E2E_TAKE_FOCUS": "1"}, None),
+                                          ({"SRTFLOW_E2E_TAKE_FOCUS": "1", "CI": "true"}, None),
+                                          ({"SRTFLOW_E2E_TAKE_FOCUS": "1", "CI": "true", "GITHUB_ACTIONS": "true"}, "1")):
+                home = Path(root) / str(len(environment))
+                home.mkdir()
+                with patch.dict(launch.os.environ, environment, clear=True):
+                    self.assertEqual(launch.isolated_environment(home, "/bin/true").get("SRTFLOW_E2E_TAKE_FOCUS"), expected)
+        script = (Path(__file__).resolve().parents[2] / "scripts/check-e2e.sh").read_text()
+        self.assertIn("else\n  # Never inherited from a shell", script)
+        self.assertIn("  unset SRTFLOW_E2E_TAKE_FOCUS\nfi", script)
+
+    def test_the_wrapper_logs_what_open_answered(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(focus.os.environ, {"SRTFLOW_E2E_TAKE_FOCUS": "1"}):
+            wrapper = Path(focus.helper_environment(root)["SRTFLOW_MCP_OPEN"])
+            text = wrapper.read_text()
+            self.assertTrue(text.startswith("#!/bin/sh\n/usr/bin/open") or "\n/usr/bin/open \"$@\"" in text, text)
+            self.assertIn("-> %s", text)
+            self.assertTrue(wrapper.stat().st_mode & 0o111)
+        with patch.dict(focus.os.environ, {}, clear=True):
+            self.assertEqual(focus.helper_environment("/nonexistent"), {})
 
 
 if __name__ == "__main__":

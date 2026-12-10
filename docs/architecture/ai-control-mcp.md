@@ -1518,11 +1518,14 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
     also for unsaved and background projects). `mode=visible project=<id> focus=true` is the one AI call that takes the front and the
     keyboard, the exception to item 4's "never activates" and to the plan's board 3; the card and the guide say to use it
     only when the user asks to switch to or look at a project, never to check the AI's own work (look, get_timeline).
-    It needs `mode=visible` and `project` (so the router has checked that the project is this session's: another
-    session's is refused before anything moves). The answer is checked, not assumed: `focused`, `frontmost_project_id`,
+    It needs `mode=visible` and `project`; the router judges set_view's arguments before it resolves the project and
+    resolves a focus request without claiming it or stamping the answer, so a refused or a granted focus never moves where
+    calls without `project` go (Codex CXFOCUS1 finding 1); another session's project is refused before anything moves.
+    A screen recording is asked about before every move and in the wait. The answer is checked, not assumed: `focused`, `frontmost_project_id`,
     `window_title`, else a stable `reason` with one plain `message` (`screen_recording`: nothing moves while recording;
     `another_app_in_front` with `frontmost_app`; `still_hidden`, `still_minimized`, `other_space`,
-    `other_window_has_keyboard`, `no_window`). Since macOS 14 SkyCut's own request for the front is usually declined while
+    `other_window_has_keyboard` naming a sheet or panel that holds the keyboard, `no_window`; focused only when the
+    project's own window itself is key, the main window found by its own identity). Since macOS 14 SkyCut's own request for the front is usually declined while
     the user types in the AI app, so on `another_app_in_front` the helper, which macOS counts as that app's own tool, hands
     the front over with `open -b` and sends the same call once more (`MCPFocusHandoff`, `ActivationHandoff`). get_status
     adds `editing_target` (where a call without `project` goes, decided as the router decides it) and `frontmost` (the

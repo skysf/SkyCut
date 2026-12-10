@@ -52,6 +52,9 @@ codesign --force --deep --sign - "${app}"
 if [ "${CI:-}" = true ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
   export SRTFLOW_E2E_TAKE_FOCUS=1
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "${app}"
+else
+  # Never inherited from a shell: off CI's runner nothing may take the front (Codex CXFOCUS1 finding 8).
+  unset SRTFLOW_E2E_TAKE_FOCUS
 fi
 python3 -I -B scripts/gui-smoke/e2e/launch.py mcp "${app}" "${FFMPEG}" "$@" | tee "${root}/suite.log"
 if [ "${SRTFLOW_E2E_TAKE_FOCUS:-}" = 1 ]; then

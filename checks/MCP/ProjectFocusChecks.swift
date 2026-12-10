@@ -4,7 +4,10 @@ import SrtFlowMCPKit
 // set_view focus=true and get_status's front (2026-12-11, docs/architecture/open-projects.md "Focus"):
 // - what is reported for each thing SkyCut can see after asking for the front (ProjectFocusOutcome.decide): focused, and
 //   every reason with its plain sentence;
-// - when focus may be asked at all (ProjectFocusRequest), get_status's frontmost and editing_target (ProjectFrontReport);
+// - when focus may be asked at all, judged before the router resolves the project (ProjectFocusRequest), when the wait
+//   stops (stopsWaiting), get_status's frontmost and editing_target (ProjectFrontReport);
+// - Codex CXFOCUS1 (fix round 1): another project's window in the target's place is never focus (3); a sheet or panel holding
+//   the keyboard is not focus and is named (5); another Space wins over the keyboard (7); a recording stops the wait (2);
 // - the helper's half: which answers ask for the hand-off (MCPFocusHandoff.wants), which `open` runs it (openTool), and the
 //   real helper against a fake App and a fake `open`: one hand-off and one more call, never a loop, nothing for anything else;
 // - the card, the parameter and the guide's focus section.
@@ -25,7 +28,8 @@ private func window(_ project: String?, _ title: String = "Trip") -> ProjectFocu
 
 /// SkyCut active with p2's window key: the focused case every other case changes one thing of.
 private func focusedFacts() -> ProjectFocusFacts {
-    ProjectFocusFacts(skycutActive: true, frontmostApp: "SkyCut", key: window("p2"), keyIsTarget: true, target: window("p2"))
+    ProjectFocusFacts(skycutActive: true, frontmostApp: "SkyCut", key: window("p2"), keyIsTarget: true, targetProject: "p2",
+                      target: window("p2"))
 }
 
 private func runFocusOutcomeChecks() {
@@ -72,6 +76,23 @@ private func runFocusOutcomeChecks() {
     checkEqual(settings.frontmostProjectID, nil, "a window that shows no project reports no project")
     let space = reason { $0.target?.onActiveSpace = false }
     checkEqual(space.reason, .otherSpace, "the key window is on another Space: other_space")
+    // Finding 7: another Space explains it even while another window of SkyCut holds the keyboard, or the window reads hidden.
+    checkEqual(reason { $0.target?.onActiveSpace = false; $0.keyIsTarget = false; $0.key = window("p1", "Main") }.reason, .otherSpace,
+               "the window on another Space, another window key: other_space, not other_window_has_keyboard")
+    checkEqual(reason { $0.target?.onActiveSpace = false; $0.target?.visible = false }.reason, .otherSpace,
+               "the window on another Space and not visible here: other_space, not no_window")
+    // Finding 3: with the main window closed, another project's window found in the target's place is never focus.
+    let borrowed = reason { $0.targetProject = "p1"; $0.key = window("p2", "Other") }
+    checkEqual(borrowed.reason, .otherWindowHasKeyboard, "p2's window key while p1 was asked: not focused (other_window_has_keyboard)")
+    checkEqual(borrowed.frontmostProjectID, "p2", "the answer names the project really in front")
+    checkEqual(reason { $0.targetProject = nil }.reason, .otherWindowHasKeyboard, "no requested project: never focused")
+    // Finding 5: a sheet or panel of the project holding the keyboard is not focus, and is named.
+    let sheet = reason { $0.keyIsTarget = false; $0.keyPanel = "Export" }
+    checkEqual(sheet.reason, .otherWindowHasKeyboard, "an Export sheet of the project holds the keyboard: other_window_has_keyboard")
+    checkEqual(sheet.frontmostProjectID, "p2", "the project in front is still the one asked for")
+    check(sheet.message?.contains("\"Export\" panel") == true, "the sentence names the panel: \(sheet.message ?? "")")
+    let untitled = reason { $0.keyIsTarget = false; $0.keyPanel = "" }
+    check(untitled.message?.contains("an open panel") == true, "an untitled panel is still called a panel: \(untitled.message ?? "")")
     check(space.message?.contains("full screen") == false, "a window on another desktop is not called full screen")
     let fullScreen = reason { $0.target?.onActiveSpace = false; $0.target?.fullScreen = true }
     check(fullScreen.message?.contains("full screen") == true, "a window in its own full-screen Space says so")
@@ -93,6 +114,37 @@ private func runFocusOutcomeChecks() {
 }
 
 private func runFocusRequestChecks() {
+    // The router judges these before it resolves the project, so a refused call claims nothing (finding 1).
+    let valid: [JSONValue] = [["mode": "visible", "project": "p2", "focus": true], ["mode": "visible", "project": "p2", "focus": "true"],
+                              ["mode": "background"], ["mode": "visible", "focus": false], ["mode": "Visible", "project": "p2"]]
+    for arguments in valid {
+        checkEqual(ProjectFocusRequest.problem(args(arguments.objectValue ?? [:])), nil, "set_view may go ahead: \(arguments.encodedString())")
+    }
+    let refused: [(JSONValue, String)] = [
+        (["mode": "background", "project": "p1", "focus": true], "mode=visible"), (["mode": "visible", "focus": true], "needs project"),
+        (["mode": "visible", "project": "p1", "focus": "maybe"], "focus must be true or false"),
+        (["mode": "sideways", "project": "p1", "focus": true], "mode must be one of"), (["project": "p1", "focus": true], "mode is required"),
+        (["mode": "visible", "project": ["p1"], "focus": true], "project must be a string")
+    ]
+    for (arguments, words) in refused {
+        let problem = ProjectFocusRequest.problem(args(arguments.objectValue ?? [:])) ?? ""
+        check(problem.contains(words), "set_view \(arguments.encodedString()) is refused before the project is resolved: \(problem)")
+    }
+    check(ProjectFocusRequest.isFocus(.setView, args(["mode": "visible", "project": "p2", "focus": true])), "a focus request shows only")
+    check(!ProjectFocusRequest.isFocus(.setView, args(["mode": "visible", "project": "p2"])), "set_view without focus claims as before")
+    check(!ProjectFocusRequest.isFocus(.getTimeline, args(["focus": true])), "only set_view can be a focus request")
+    // The wait stops at focus, at a recording, when macOS evidently declined, or when the settle time is over.
+    let declinedNow = ProjectFocusOutcome(reason: .anotherAppInFront)
+    check(ProjectFocusOutcome.stopsWaiting(ProjectFocusOutcome(reason: nil), active: true, waited: .zero), "focused stops the wait")
+    check(ProjectFocusOutcome.stopsWaiting(ProjectFocusOutcome(reason: .screenRecording), active: true, waited: .zero),
+          "a recording that started meanwhile stops the wait at once (finding 2)")
+    check(!ProjectFocusOutcome.stopsWaiting(declinedNow, active: false, waited: .milliseconds(300)), "not active yet: still waiting")
+    check(ProjectFocusOutcome.stopsWaiting(declinedNow, active: false, waited: ProjectFocusOutcome.activationWait),
+          "still not active after the activation wait: macOS declined")
+    check(!ProjectFocusOutcome.stopsWaiting(ProjectFocusOutcome(reason: .stillMinimized), active: true, waited: .seconds(1)),
+          "active but still coming back from the Dock: still waiting")
+    check(ProjectFocusOutcome.stopsWaiting(ProjectFocusOutcome(reason: .stillMinimized), active: true, waited: ProjectFocusOutcome.settleWait),
+          "the settle time is over")
     checkEqual(ProjectFocusRequest.problem(mode: "visible", project: "p2"), nil, "mode=visible with a project may focus")
     check(ProjectFocusRequest.problem(mode: "background", project: "p2")?.contains("mode=visible") == true,
           "focus with mode=background is refused before anything moves")

@@ -33,8 +33,10 @@ def isolated_environment(root, ffmpeg):
         "SRTFLOW_SMOKE_MUTE": "1",
         "SRTFLOW_VERSIONS_ROOT": str(root / "versions"),
     }
-    # The MCP suite's project focus step takes the front and the keyboard: only where scripts/check-e2e.sh allows it.
-    if os.environ.get("SRTFLOW_E2E_TAKE_FOCUS") == "1":
+    # The MCP suite's project focus step takes the front and the keyboard: only on CI's runner, where scripts/check-e2e.sh sets
+    # it; a value inherited anywhere else is dropped (Codex CXFOCUS1 finding 8).
+    on_ci = os.environ.get("CI") == "true" and os.environ.get("GITHUB_ACTIONS") == "true"
+    if on_ci and os.environ.get("SRTFLOW_E2E_TAKE_FOCUS") == "1":
         env["SRTFLOW_E2E_TAKE_FOCUS"] = "1"
     return env
 

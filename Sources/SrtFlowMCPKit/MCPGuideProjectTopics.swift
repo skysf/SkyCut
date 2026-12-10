@@ -88,8 +88,9 @@ enum MCPGuideProjectTopics {
             window_title. With focused false, reason and message say why: screen_recording (nothing moves while SkyCut records \
             the screen), another_app_in_front (macOS kept frontmost_app in front: ask the user to click SkyCut's window or its \
             Dock icon), still_hidden, still_minimized, other_space (another Space, or full screen), other_window_has_keyboard \
-            (another SkyCut window, often a dialog, kept the keyboard), no_window. Pass the message on; never retry in a loop. \
-            A project that is not yours is refused before anything moves. get_status frontmost shows what the user looks at.
+            (another SkyCut window or a panel, which the message names, holds the keyboard), no_window. Pass the message on; \
+            never retry in a loop. It only shows the project: calls without project still go where they went (get_status \
+            editing_target). A project that is not yours is refused before anything moves.
             """)
         ],
         examples: [
