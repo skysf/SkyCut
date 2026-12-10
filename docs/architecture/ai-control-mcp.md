@@ -822,7 +822,7 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
      published name turns red: keep the old name working, or publish content without it first and refresh the snapshot.
    - **Styles published on Sky Studio** (2026-11-19, SS-5 / MCP-61 / MCP-63; the first is `film-trailer`): nothing is bundled in the
      App. ① `recipes` lists the presets (fixed order), then Sky Studio's (in Sky Studio's order, `source: sky_studio` with `version`),
-     then the user's. One the AI cannot read now has `available: false` and `why` (needs SkyCut Pro or the trial; or Sky Studio cannot
+     then the user's. One the AI cannot read now has `available: false` and `why` (needs SkyCut Pro, no trial since 2026-12-11; or Sky Studio cannot
      be reached and this Mac has no copy); the listing's `sky_studio` line says where that part came from (checked just now / this
      Mac's copy from a date / unreachable). ② Reading one needs `features.recipes` (Pro and the trial). A refusal reads like the MCP
      gate's and says the presets and the user's own still work (`SkyCutGates.styleRefusal`, asked through

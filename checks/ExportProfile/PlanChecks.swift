@@ -9,9 +9,9 @@ import SrtFlowMCPKit
 //   the account's Mac limit, a check that ran out, a key Sky Studio refused (not checked). AIToolRouter.handle with a helper that
 //   has stopped waiting (`begin` false) answers "the AI helper stopped waiting", which only `execute` says, after the argument
 //   check and where the AI gate used to refuse;
-// - the first export_video after launch decides its watermark from a settled licence: with a key and Sky Studio holding its /me
-//   answer (Pro), export_video asks, waits and exports without the watermark, saying nothing about one. Until 2026-12-11 the
-//   router's gate did that wait; now export_video does (SkyStudioAccount.settledForAI).
+// - the first export_video after launch decides its watermark from a settled licence: the account launched with a key, Sky Studio
+//   holding its /me answer (Pro), export_video exports nothing until the answer, then without the watermark, saying nothing about
+//   one. Until 2026-12-11 the router's gate did that wait; now export_video does (SkyStudioAccount.settledForAI).
 // The account asks a fake Sky Studio on a loopback address (PlanSkyStudio, a URLProtocol) with a fake key in SkyCut's in-memory
 // key cache: the keychain is never read and nothing leaves the Mac. Runs first in this binary; the account is launched (start)
 // right before the first export, as the App does, and left on a free answer valid for a day with the fake still answering (the
