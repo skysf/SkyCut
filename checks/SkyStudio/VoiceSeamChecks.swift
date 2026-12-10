@@ -45,11 +45,12 @@ private func heard(_ words: [(String, Double, Double)]) -> [TimedWord] {
     words.map { TimedWord(text: $0.0, start: $0.1, end: $0.2) }
 }
 
-/// The batch's slices; nil (after a failed check) when it throws or gives another count than `lines`.
-private func slices(_ lines: [String], _ words: [TimedWord], _ samples: [Float]) -> [SkyStudioVoiceSplit.Slice]? {
+/// The batch's slices; nil (after a failed check) when it throws or gives another count than `lines`. `exact`: the words are a
+/// model's own times (Eleven), not this Mac's transcription.
+private func slices(_ lines: [String], _ words: [TimedWord], _ samples: [Float], exact: Bool = false) -> [SkyStudioVoiceSplit.Slice]? {
     do {
         let batch = try SkyStudioVoiceBatch.make(lines: lines, limit: 800, pack: true)[0]
-        let cut = try SkyStudioVoiceSplit.slices(batch, words: words, samples: samples, sampleRate: 1000)
+        let cut = try SkyStudioVoiceSplit.slices(batch, words: words, samples: samples, sampleRate: 1000, exactTimes: exact)
         checkEqual(cut.count, lines.count, "\(lines) splits into one slice per line")
         return cut.count == lines.count ? cut : nil
     } catch {
@@ -100,6 +101,16 @@ private func commaPauseChecks() {
         let drift = heard([("Ready,", 0.2, 0.5), (" set,", 0.5, 0.84), (" go.", 0.84, goEnd), (" Next", 1.2, 1.92), (" step.", 1.92, 2.4)])
         if let cut = slices(["Ready, set, go.", "Next step."], drift, early) {
             check(cut[0].end > 1.43 && cut[0].end < 1.68, "\"go\" heard early to \(goEnd) s: the cut is between the lines, not in the comma pause (got \(cut[0].end))")
+        }
+    }
+    // CXVO4: "set" heard ending at 0.76 while it sounds to 0.80, so its tail is inside "go"'s time; or a 30 ms breath in the comma
+    // pause. Either gives that pause a sound before it; with this Mac's times the one ending nearest "Next" still wins.
+    let tail = heard([("Ready,", 0.2, 0.5), (" set,", 0.5, 0.76), (" go.", 0.76, 1.14), (" Next", 1.2, 1.92), (" step.", 1.92, 2.4)])
+    let breathing = audio(3, speech: [0.2...0.45, 0.55...0.8, 1.19...1.43, 1.68...1.9, 1.95...2.4], levels: [0.95...0.979: 0.01])
+    let original = heard([("Ready,", 0.2, 0.5), (" set,", 0.5, 0.84), (" go.", 0.84, 1.14), (" Next", 1.2, 1.92), (" step.", 1.92, 2.4)])
+    for (name, words, samples) in [("a tail of \"set\"", tail, early), ("a breath", original, breathing)] {
+        if let cut = slices(["Ready, set, go.", "Next step."], words, samples) {
+            check(cut[0].end > 1.43 && cut[0].end < 1.68, "\(name) before the comma pause: the cut is still between the lines (got \(cut[0].end))")
         }
     }
 }
@@ -208,17 +219,17 @@ private func secondRoundChecks() {
     // A model's exact character times: "走。" | "等，先别动。", the comma's pause folded into "等，" and longer than the pause between.
     let exact = audio(3, speech: [0.3...0.94, 1.119...1.33, 1.73...2.5])
     let zh = heard([("走。", 0.3, 0.94), ("等，", 1.119, 1.73), ("先", 1.73, 1.95), ("别", 1.95, 2.15), ("动。", 2.15, 2.5)])
-    if let cut = slices(["走。", "等，先别动。"], zh, exact) {
+    if let cut = slices(["走。", "等，先别动。"], zh, exact, exact: true) {
         check(cut[0].end > 0.94 && cut[0].end < 1.119, "the pause spanning the gap between exact word times wins over the comma's (got \(cut[0].end))")
     }
     // The same with a breath before "等": the pause ends 69 ms before the word, yet it spans the gap between the exact times.
     let breath = audio(3, speech: [0.3...0.94, 1.119...1.33, 1.73...2.5], levels: [1.05...1.118: 0.01])
-    if let cut = slices(["走。", "等，先别动。"], zh, breath) {
+    if let cut = slices(["走。", "等，先别动。"], zh, breath, exact: true) {
         check(cut[0].end > 0.94 && cut[0].end < 1.05, "a pause spanning the words' gap wins even with a breath after it (got \(cut[0].end))")
     }
     // "。" timed across the pause, so both words meet where "等" starts: the pause ends a window before it, which counts as at it.
     let period = heard([("走。", 0.3, 1.119), ("等，", 1.119, 1.73), ("先", 1.73, 1.95), ("别", 1.95, 2.15), ("动。", 2.15, 2.5)])
-    if let cut = slices(["走。", "等，先别动。"], period, exact) {
+    if let cut = slices(["走。", "等，先别动。"], period, exact, exact: true) {
         check(cut[0].end > 0.94 && cut[0].end < 1.119, "a pause ending within 50 ms of the later line's first word ends at it (got \(cut[0].end))")
     }
     // A one-word first line heard from the batch's start: the silence before any sound is never the pause between the lines.
@@ -245,6 +256,11 @@ private func secondRoundChecks() {
     if let cut = slices(["A", "B"], heard([("A", 0.001, 0.009), (" B", 0.013, 0.021)]), tiny) {
         check(cut[0].end >= 0.009 && cut[0].end <= 0.013, "a batch with words 4 ms apart still splits between them (got \(cut[0].end))")
         checkEqual(cut[1].startsWithoutPause, true, "and says the seam was not measured")
+    }
+    // A lone "!" heard after "Ready" (the words spell the script exactly): the line's last word for the search is "Ready" (CXVO4).
+    let bang = heard([("Ready", 0.2, 0.8), ("!", 0.82, 1.1), ("\nGo,", 1.1, 1.7), (" now", 1.7, 1.9), (" we", 1.9, 2.1), (" go.", 2.1, 2.6)])
+    if let cut = slices(["Ready!", "Go, now we go."], bang, audio(3, speech: [0.2...0.8, 1.2...1.45, 1.7...2.6])) {
+        check(cut[0].end > 0.8 && cut[0].end < 1.2, "a lone \"!\" is not the line's last word: the cut is before \"Go,\" (got \(cut[0].end))")
     }
     // A stray "zzz" heard at exactly "Go"'s times: the word that spells "Go" is the one kept.
     let stray = heard([("Ready", 0.1, 0.9), ("zzz", 0.9, 1.4), (" Go", 0.9, 1.4), (" to", 1.4, 1.6), (" the", 1.6, 1.8), (" station.", 1.8, 2.8)])

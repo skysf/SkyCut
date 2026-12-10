@@ -11,10 +11,13 @@ import Foundation
 //   search window, from `from` (past the pause the previous cut used) to `to` (leaving the lines still to come their piece). A pause
 //   only counts when the earlier line's last word sounds before it, where that word was heard: a comma pause the recognizer folded
 //   into the start of that word has none (CXVO3), nor has what is left of the previous pause, so no line is left with silence only.
-// - The search runs from the start of the earlier line's last word to the end of the later line's first word. A pause that spans
-//   the gap between those two words' times wins (exact times put the pause there); otherwise the pause that ends nearest the later
-//   line's first word, the earliest of equals (the recognizer's times put that word across the pause before it). Never simply the
-//   longest: a comma pause folded into a boundary word can be longer than the pause between the lines (CXVO1, CXVO2).
+// - The search runs from the start of the earlier line's last word to the end of the later line's first word. The pause taken is
+//   the one that ends nearest the later line's first word, the earliest of equals: the pause between two lines ends where the later
+//   one starts. Never simply the longest: a comma pause folded into a boundary word can be longer (CXVO1). With a model's exact
+//   times (`exactTimes`) a pause spanning the gap between the two words' times wins first and a pause ending within
+//   `endTolerance` of the later word counts as at it (the pause is where the times say; a comma's time can run on past the
+//   later line's first word, CXVO2). Not with this Mac's transcription: its times run early, so the gap often sits on the comma
+//   pause before the earlier line's last word (CXVO3, CXVO4).
 // - No pause: the cut goes in the quietest full 10 ms window there (nearest the gap between the words' times among equals), or,
 //   with fewer than three windows to look at, in the middle of that gap; the seam says it had no pause, so the user is told to listen.
 // Not: which words belong to which line (SkyStudioVoiceSplit), the estimate path's quiet window (SkyStudioVoiceSplit.quietBoundary).
@@ -30,8 +33,8 @@ struct SkyStudioVoiceSeam: Equatable {
     /// The shortest quiet run that counts as the pause between two lines (seconds): longer than a stop's closure, shorter than a
     /// sentence pause; the same 0.1 s as cut_speech's `AISpeechCutPoints.minPause`.
     static let minimumPause = 0.1
-    /// How far a pause may end from the later line's first word and still count as ending at it (seconds): the 10 ms windows put a
-    /// pause's end up to a window early.
+    /// With exact times, how far a pause may end from the later line's first word and still count as ending at it (seconds): the
+    /// 10 ms windows put a pause's end up to a window early.
     static let endTolerance = 0.05
 
     /// - Parameters:
@@ -39,7 +42,7 @@ struct SkyStudioVoiceSeam: Equatable {
     ///   - from / to: the earliest and the latest the cut may be.
     /// - Returns: nil when nothing is left to search (the caller tries a smaller piece, then refuses the batch).
     static func find(lastWord: (start: Double, end: Double), firstWord: (start: Double, end: Double), from: Double, to: Double,
-                     samples: [Float], sampleRate: Double) -> SkyStudioVoiceSeam? {
+                     exactTimes: Bool = false, samples: [Float], sampleRate: Double) -> SkyStudioVoiceSeam? {
         let lower = max(lastWord.start, from), upper = min(firstWord.end, to)
         guard upper > lower else { return nil }
         let seconds = { (sample: Int) in Double(sample) / sampleRate }
@@ -53,11 +56,11 @@ struct SkyStudioVoiceSeam: Equatable {
             seconds(run.count) >= minimumPause && seconds(run.upperBound) > lower && seconds(run.lowerBound) < upper
                 && loud.contains { seconds($0.upperBound) > lower && $0.upperBound <= run.lowerBound }
         }
-        let spanning = pauses.filter { seconds($0.lowerBound) <= gap.upperBound && seconds($0.upperBound) >= gap.lowerBound }
+        let spanning = exactTimes ? pauses.filter { seconds($0.lowerBound) <= gap.upperBound && seconds($0.upperBound) >= gap.lowerBound } : []
         let distance = { (run: Range<Int>) -> Double in
             let end = seconds(run.upperBound)
             let off = max(0, firstWord.start - end, end - firstWord.end)
-            return off <= endTolerance ? 0 : off
+            return exactTimes && off <= endTolerance ? 0 : off
         }
         if let pause = (spanning.isEmpty ? pauses : spanning).min(by: { (distance($0), $0.lowerBound) < (distance($1), $1.lowerBound) }) {
             return SkyStudioVoiceSeam(cut: seconds(pause.lowerBound + pause.count / 2), pauseEnd: seconds(pause.upperBound))

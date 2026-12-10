@@ -123,12 +123,14 @@ final class SkyStudioVoiceRender {
             }
         }
         let capturedWords = timed
+        let exact = timing == .provider
         let cut: (slices: [SkyStudioVoiceSplit.Slice], estimated: Bool)
         do {
             cut = try await MediaReadQueue.run(on: MediaReadQueue.voice) {
                 Result { () throws -> (slices: [SkyStudioVoiceSplit.Slice], estimated: Bool) in
                     do {
-                        return (try SkyStudioVoiceSplit.slices(speech, words: capturedWords, samples: pcm.samples, sampleRate: pcm.sampleRate), false)
+                        return (try SkyStudioVoiceSplit.slices(speech, words: capturedWords, samples: pcm.samples, sampleRate: pcm.sampleRate,
+                                                               exactTimes: exact), false)
                     } catch {
                         guard estimatesSplit else { throw error }
                         return (try SkyStudioVoiceSplitEstimate.slices(speech, samples: pcm.samples, sampleRate: pcm.sampleRate), true)

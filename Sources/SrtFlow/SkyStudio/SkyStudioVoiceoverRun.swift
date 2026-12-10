@@ -109,6 +109,7 @@ final class SkyStudioVoiceoverRun {
             }
             guard let recovery else { throw AIToolError("The voiceover recovery record could not be created.") }
             if let applied = recovery.value.applied {
+                noteFromRecord(recovery)
                 recovery.value.issue = nil
                 extra = applied.objectValue ?? [:]
                 return finish(.done, "This voiceover was already inserted; no audio or subtitles were added again.")
@@ -344,10 +345,10 @@ final class SkyStudioVoiceoverRun {
         return cloud
     }
 
-    private func land(outputs: [AISpeechSynthesis.Output]) async throws {
-        guard let project, projectUnchanged, let recovery else { throw AIToolError("The voice files were made, but the original project is no longer open; use recovery_file after reopening it.") }
-        // 声音说明以恢复记录为准（报价时写下的：认声音、服务器的 warnings、语速）；中途换了备用的再加一句（SkyCut 声音方案 8.4）。
-        // Before the already-inserted return below, so get_job's voice.note says the same whichever way the lines are found in (CXVO2).
+    /// 声音说明以恢复记录为准（报价时写下的：认声音、服务器的 warnings、语速）；中途换了备用的再加一句（SkyCut 声音方案 8.4）。
+    /// Every way a finished voiceover is found again (landed now, found by its clip ids, a later resume of either) says the same in
+    /// get_job's voice.note (CXVO2, CXVO4).
+    private func noteFromRecord(_ recovery: SkyStudioVoiceRecovery) {
         input.choice.note = recovery.value.input.note
         if recovery.value.lineModels != nil {
             input.choice.note = [input.choice.note, Self.mixedModelsNote].compactMap { $0 }.joined(separator: " ")
@@ -359,6 +360,11 @@ final class SkyStudioVoiceoverRun {
         if recovery.value.unclearSeamLines != nil {
             input.choice.note = [input.choice.note, Self.unclearSeamNote].compactMap { $0 }.joined(separator: " ")
         }
+    }
+
+    private func land(outputs: [AISpeechSynthesis.Output]) async throws {
+        guard let project, projectUnchanged, let recovery else { throw AIToolError("The voice files were made, but the original project is no longer open; use recovery_file after reopening it.") }
+        noteFromRecord(recovery)
         let existing = recovery.value.landingIDs.filter { project.state.clip(with: $0) != nil }
         if !existing.isEmpty {
             guard existing.count == recovery.value.landingIDs.count else { throw AIToolError("Some clips from this voiceover are already present. No audio or subtitles were duplicated; keep the existing insertion and inspect the timeline.") }

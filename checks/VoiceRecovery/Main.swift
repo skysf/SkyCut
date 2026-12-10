@@ -189,8 +189,10 @@ import SrtFlowMCPKit
                 "an insertion found by its clip ids keeps voice.note and next_step about seams without a pause (got \(receiptRecovered["voice"] ?? .null))")
         fixture.project.effectiveUndoManager!.undo()
         require(fixture.project.state.audioTracks.flatMap(\.clips).isEmpty && fixture.project.state.subtitleCues(of: .original).isEmpty, "one undo removes the complete recovered voiceover and subtitles")
-        _ = try await fixture.resume(file)
+        let afterReceipt = try await fixture.resume(file)
         require(fixture.project.state.audioTracks.flatMap(\.clips).isEmpty, "retry after user undo must respect the saved insertion receipt")
+        require(afterReceipt["voice"]?["note"]?.stringValue?.contains("listen to where those lines meet") == true,
+                "a later resume of a receipt saying only already_inserted keeps voice.note about seams without a pause (CXVO4)")
         fixture.project.effectiveUndoManager!.redo()
         require(fixture.project.state == state, "one redo restores the complete recovered narration")
 

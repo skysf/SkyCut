@@ -31,8 +31,9 @@ enum SkyStudioVoiceSplit {
         }
     }
 
+    /// - Parameter exactTimes: the words come with the voice model's own times (Eleven's characters), not this Mac's transcription.
     static func slices(
-        _ batch: SkyStudioVoiceBatch, words: [TimedWord], samples: [Float], sampleRate: Double
+        _ batch: SkyStudioVoiceBatch, words: [TimedWord], samples: [Float], sampleRate: Double, exactTimes: Bool = false
     ) throws -> [Slice] {
         guard sampleRate > 0, !samples.isEmpty, !batch.parts.isEmpty else { throw Problem() }
         let duration = Double(samples.count) / sampleRate
@@ -54,7 +55,8 @@ enum SkyStudioVoiceSplit {
                 // A batch too short for the usual piece gets one sample per line instead (CXVO2): never stuck while its words split.
                 let seam = [piece, 1 / sampleRate].lazy.compactMap { piece in
                     SkyStudioVoiceSeam.find(lastWord: earlier.last, firstWord: later.first, from: max(start + piece, searchFrom),
-                                            to: duration - piece * Double(lines.count - index - 1), samples: samples, sampleRate: sampleRate)
+                                            to: duration - piece * Double(lines.count - index - 1), exactTimes: exactTimes,
+                                            samples: samples, sampleRate: sampleRate)
                 }.first
                 guard let seam else { throw Problem() }
                 end = seam.cut
@@ -143,7 +145,9 @@ enum SkyStudioVoiceSplit {
                 (recognized as NSString).substring(with: NSRange(location: timed[$0].location, length: timed[$0].length))
             }.joined()
             let covered = SubtitleCueWords.matchingCharacterCount(ownRecognized, to: part.text, foldsChineseScript: true)
-            guard let first = own.first, let last = own.last,
+            // A line's first and last word for the search are ones with letters or digits: a lone "!" timed after "Ready" is not (CXVO4).
+            let said = own.filter { spoken(text(of: aligned[$0], in: prompt)) }
+            guard let first = said.first ?? own.first, let last = said.last ?? own.last,
                   Double(covered) >= Double(part.text.filter { $0.isLetter || $0.isNumber }.count) * 0.65 else {
                 throw Problem()
             }
