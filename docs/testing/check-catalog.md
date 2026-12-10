@@ -688,6 +688,11 @@
   Since 2026-11-20 it also runs its cases again with `GITHUB_REF=refs/heads/main` (a push, the slot's dispatch), so a
   case that inherits the run's GitHub variables fails on every run, not only on main
   ([case](../bugfixes/2026-11-20-ci-docs-only-check-red-on-main.md); red with the old `classify_repo`).
+  Since 2026-12-10 it also pins `--code-id` (the code marker's id) to the same whitelist: a commit changing one path keeps
+  its parent's code id exactly when the classifier calls that change docs-only (docs, the root files, `AGENTS.md.orig`,
+  `xdocs/`, scripts, workflows, `Package.swift`, a quoted non-ASCII doc), a mode change or a move into `docs/` changes
+  it, main's run gets an id rather than the main-run `false`, and a missing commit prints nothing. Red with the filter
+  removed, with a whitelist of its own, or with the mode after the main-run answer.
 - 合并之后 main 上那一轮「树已经验过就不再跑检查」（`scripts/ci-verified-tree.sh` 判：认的不是 `verified-tree-<树>` 这个 artifact，是上传它的那一轮的记录）
   只在真的验过时走：判断本身的用例（临时仓库里真的合并提交 + 假的 `gh`，每个用例只改一个事实：不是 push、开关关了、不是合并提交、没有 / 过期的记号、
   接口出错、别的头提交、fork、别的 workflow、不是 pull_request、没跑完、红了 / 取消了、别的仓库、超过 24 小时）、跑检查的每一步都写成 `verified != 'true'`、
@@ -696,7 +701,23 @@
   The same guard pins the workflow's `concurrency` block word for word: PR runs keyed by PR number, pushes to main by `github.ref`
   (a new merge cancels the older main runs), a re-run (`run_attempt` > 1) by its commit, `cancel-in-progress: true`, no job-level block.
   It also constructs a docs-only merge after concurrent code lands: both push gates must return false, even with a
-  matching scan-only PR marker. Docs-only PRs keep the fast path; code merges keep full-PR exact-tree reuse.
+  matching scan-only PR marker, when no green full run tested the code it inherits. Docs-only PRs keep the fast path;
+  code merges keep full-PR exact-tree reuse.
+  Since 2026-12-10 (docs-only merges short with a code marker; `checks/ci-verified-tree/docs-merges.sh`): real histories
+  whose runs leave the markers checks.yml leaves. Full for the 2026-11-17 gap (a code merge on a moved main, its main
+  run cancelled), a chain on such a code merge whose docs merge's full main run was cancelled or red, docs scanned on
+  another tree (main moved by code or by another docs merge), a workflows PR merged by hand on a moved main or a batch
+  (landed whole or stopped after its first member) whose main run was cancelled or red, and a code merge with a code
+  marker but no exact-tree marker; short for the common case, a chain, a slot test on the current main, and once a full
+  main run passed. The code marker's run one fact at a time: red, cancelled, running, another workflow, repository or
+  head repository, a fork, another head, expired, older than 7 days (30 hours counts), a batch's test, a dispatch off
+  the slot, a push off main, the listing or the run unreadable. The writer (`checks/ci-verified-tree/code-marker.sh`,
+  `scripts/ci-verified-code.sh`) on job records: an id only when every shard's 「Run checks」 succeeded in the attempt
+  (a re-run's copied jobs included), none for a fast lane, a short main run, one shard alone, a missing, doubled,
+  out-of-range or failed shard, another shard's step, no step, a batch, a dispatch elsewhere or an unreadable record;
+  and the summary job's two code-marker steps after the gate. Reverse verification: removing the code proof turns the
+  2026-11-17 case red, as does the script from before that fix; main's script from before 12-10 turns the short cases
+  red; each of 17 other mutations of the decision, the writer and the workflow turned it red.
   Since 2026-11-20 (the merge slot): the slot's dispatch on main counts as a main run in both gates (never docs-only);
   a slot test run's marker counts only when its head commit has exactly the merge's parents, and not from a dispatch
   on another branch, a red run, a commit that can't be read, another head or another main; the summary job leaves
