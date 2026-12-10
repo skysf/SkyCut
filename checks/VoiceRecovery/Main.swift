@@ -13,6 +13,10 @@ import SrtFlowMCPKit
         guard domain.hasPrefix("com.srtflow.SrtFlow.voicerecoverycheck.") else { fatalError("Voice recovery checks require the isolated test bundle") }
         UserDefaults.standard.removePersistentDomain(forName: domain)
         _ = NSApplication.shared
+        // The account exists from the start, as in the App (startServices): its init adopts the job slots of its stored answer,
+        // which must not happen in the middle of the checks that widen the slots (LibraryRestartChecks). Until 2026-12-11 the
+        // router's licence gate created it on the first call; with no gate the first touch came much later (set_settings).
+        _ = SkyStudioAccount.shared
         let root = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SRTFLOW_VOICE_RECOVERY_CHECK_DIR"]!)
         do {
             await runKeepAwakeChecks()
