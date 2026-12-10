@@ -1285,3 +1285,18 @@
     second round, FBU2's F1, F3–F6, F8 fixes and its F10 table's green rows, each undone, turned a case or the guard red.
     Off-screen images: `scripts/render-app-updates.sh <folder>` (graphical session, **not in `check-all.sh`**). The live feed
     at release: `python3 scripts/check-release-download.py <dmg> --feed`. Rules: [App updates](../architecture/app-updates.md).
+
+- `scripts/check-temporary-pointers.sh` (2026-12-10, B118): no pointer outlives the call it was made for. It fails when any
+  serialized diagnostics file (`.dia`) of a SwiftPM build holds the compiler's `TemporaryPointers` group: per source file in
+  a debug build (those `<Target>.build/output-file-map.json` names, so a deleted file's old one doesn't count), per module in
+  a release build. Each file's `.dia` is rewritten only when it compiles, so the verdict covers every product target after
+  an incremental build too. Without an argument it builds the package (debug) and probes `.build`'s debug folder; with one
+  it probes that bin folder. The control runs first, every time: a two-file fixture package in a fresh folder, built with
+  the same toolchain and configuration, must come out with exactly `Dangling.swift` flagged twice (the `&x` paragraph
+  settings) and `Kept.swift` (the `withUnsafeBytes` fix) clean, else exit 2, as for a folder with no `.dia` at all. In
+  `check-all.sh` shard 1 right after the full App build (Swift 6.3.3 on CI); `scripts/build-app.sh` runs it on the
+  release build before packaging (pinned by `checks/release-signing.sh`). About 10 s. Reverse verification: the old
+  `VideoEditTextLayout.swift` turned it red (debug and release), a copy of the probe whose scan matched nothing stopped at
+  the control, `UnsafeRawPointer(&x)` and an array passed as `UnsafePointer` in a scratch package were flagged. Why not a
+  compiler flag: [the case](../bugfixes/2026-12-10-text-layout-dangling-paragraph-pointers.md). Rules:
+  [text overlays](../architecture/text-overlays.md).
