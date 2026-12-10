@@ -1,0 +1,72 @@
+# Launches a release DMG on the oldest macOS SkyCut supports (macos-15, arm64) before its update feed goes live:
+# scripts/release-smoke/run.sh checks the download, notarization, signatures and version, launches the App from a scratch
+# folder, talks to its MCP helper and fails on any crash, hang or spin report. Release steps and how to read the result:
+# docs/build/build-and-packaging.md, "Smoke on the oldest supported macOS".
+#
+# - workflow_dispatch (ops, every release): after the R2 upload, before the feed changes, with the uploaded DMG's URL,
+#   SHA-256 and version. The script accepts only https://downloads.skylu.ai/skycut/… and 64 hex digits.
+# - pull_request, only when this file or the script changes: smokes what the live feed names, so a change to the smoke
+#   is proven on macOS 15 before it merges.
+# No secrets; the inputs reach the script through env, never pasted into the shell.
+name: release-smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      dmg_url:
+        description: "The uploaded DMG: https://downloads.skylu.ai/skycut/SkyCut-<version>-<hash>-arm64.dmg"
+        required: true
+        type: string
+      sha256:
+        description: "Its SHA-256 (64 hex digits)"
+        required: true
+        type: string
+      version:
+        description: "The version of the App inside it, e.g. 0.18.81"
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - .github/workflows/release-smoke.yml
+      - scripts/release-smoke/**
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request cancels the older run; release dispatches queue and are never cancelled.
+concurrency:
+  group: release-smoke-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  smoke:
+    name: SkyCut on macOS 15
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Smoke the DMG (on a pull request, the one the live feed names)
+        env:
+          DMG_URL: ${{ inputs.dmg_url }}
+          DMG_SHA256: ${{ inputs.sha256 }}
+          DMG_VERSION: ${{ inputs.version }}
+          SMOKE_OUT: ${{ runner.temp }}/release-smoke
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = workflow_dispatch ]; then
+            /bin/bash scripts/release-smoke/run.sh --url "${DMG_URL}" --sha256 "${DMG_SHA256}" --version "${DMG_VERSION}"
+          else
+            /bin/bash scripts/release-smoke/run.sh --feed
+          fi
+
+      # Diagnostics only: the screenshot and any crash, hang or spin reports.
+      - name: Upload the screenshot and reports
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-smoke
+          path: ${{ runner.temp }}/release-smoke
+          if-no-files-found: ignore
