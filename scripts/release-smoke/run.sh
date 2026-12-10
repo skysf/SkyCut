@@ -5,6 +5,12 @@
 # helpers. .github/workflows/release-smoke.yml runs it on a GitHub-hosted macos-15 runner; the release steps
 # (docs/build/build-and-packaging.md, "Smoke on the oldest supported macOS") say when.
 #
+# - It fetches like the update client (Sources/SrtFlow/AppUpdate/AppUpdateHTTP.swift): no redirect followed, HTTP 200 only.
+# - Nothing of the package runs unless its tickets, signatures and Gatekeeper's verdicts all pass: a failed check stops
+#   the run before the DMG is mounted (the DMG's) or before the first dlopen, helper or launch (the App's).
+# - Once code of the bundle has run, every exit collects SkyCut's and its helpers' crash, hang and spin reports after one
+#   bounded wait for late ones: any report fails the run and goes into the artifact.
+#
 # Usage:
 #   scripts/release-smoke/run.sh --url https://downloads.skylu.ai/skycut/<file>.dmg --sha256 <64 hex> --version <x.y.z>
 #   scripts/release-smoke/run.sh --feed       # the DMG https://skylu.ai/updates/skycut.json names (pull requests)
@@ -15,6 +21,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 HERE=scripts/release-smoke
 FEED_URL=https://skylu.ai/updates/skycut.json
+REPORT_WAIT=30 # seconds the exit waits for late crash reports (ReportCrash writes one a few seconds after a crash)
 URL="" SHA="" VERSION="" FEED=0 LAUNCH=1
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -35,11 +42,13 @@ WORK="$(mktemp -d)"
 OUT="${SMOKE_OUT:-${WORK}/out}"
 MOUNT="${WORK}/mount"
 APP="${WORK}/app/SkyCut.app"
+MARKER="${WORK}/started" # made right before the bundle's code first runs; reports newer than it count
 mkdir -p "${OUT}/reports" "${MOUNT}" "${WORK}/app"
 MOUNTED=0
 PID=""
 SYSTEM="$(sw_vers -productVersion)"
 REGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+REPORT_DIRS="${HOME}/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports"
 # The job summary ($GITHUB_STEP_SUMMARY on the runner): every note and every ✗, written at exit, whatever ended the run.
 SUMMARY=""
 note() {
@@ -58,10 +67,49 @@ die() {
   fail "$@"
   exit 1
 }
+reports() { # SkyCut's and its helpers' reports since the marker, one path per line, each copied to $OUT/reports
+  local dir report
+  for dir in ${REPORT_DIRS}; do
+    [ -d "${dir}" ] || continue
+    find "${dir}" -maxdepth 2 -type f -newer "${MARKER}" \
+      \( -name 'SkyCut*' -o -name 'skycut-mcp*' -o -name 'skycut-web-motion*' -o -name 'ffmpeg*' \) \
+      \( -name '*.ips' -o -name '*.crash' -o -name '*.hang' -o -name '*.spin' \) 2>/dev/null > "${WORK}/reports.txt" || true
+    while IFS= read -r report; do
+      [ -n "${report}" ] || continue
+      cp "${report}" "${OUT}/reports/" 2>/dev/null || true
+      echo "${report}"
+    done < "${WORK}/reports.txt"
+  done
+}
+# One bounded poll: up to REPORT_WAIT s, done early once reports are there and the list held still for a round.
+poll_reports() {
+  local waited=0 found="" previous=""
+  while :; do
+    found="$(reports)"
+    if [ -n "${found}" ] && [ "${found}" = "${previous}" ]; then break; fi
+    [ "${waited}" -lt "${REPORT_WAIT}" ] || break
+    previous="${found}"
+    sleep 3
+    waited=$((waited + 3))
+  done
+  printf '%s\n' "${found}"
+}
 cleanup() {
-  local status=$?
+  local status=$? found
   if [ -n "${PID}" ] && kill -0 "${PID}" 2>/dev/null; then kill -KILL "${PID}" 2>/dev/null || true; fi
+  PID=""
   if [ "${MOUNTED}" = 1 ]; then hdiutil detach "${MOUNT}" -force -quiet && MOUNTED=0 || true; fi
+  if [ -f "${MARKER}" ]; then
+    echo "==> crash, hang and spin reports since the bundle's code first ran (up to ${REPORT_WAIT} s for late ones)"
+    found="$(poll_reports)"
+    if [ -n "${found}" ]; then
+      fail "crash, hang or spin reports (in the artifact):
+${found}"
+    else
+      note "no crash, hang or spin report from SkyCut, skycut-mcp, skycut-web-motion or ffmpeg"
+    fi
+  fi
+  if [ "${FAILED}" != 0 ] && [ "${status}" = 0 ]; then status=1; fi
   if [ -d "${APP}" ]; then "${REGISTER}" -u "${APP}" >/dev/null 2>&1 || true; fi
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     {
@@ -69,6 +117,14 @@ cleanup() {
       echo
       printf '%s' "${SUMMARY}"
     } >> "${GITHUB_STEP_SUMMARY}" || true
+  fi
+  echo "  results: ${OUT}"
+  if [ "${status}" != 0 ]; then
+    echo "✗ release smoke: SkyCut ${VERSION:-?} on macOS ${SYSTEM} failed (above)" >&2
+  elif [ "${LAUNCH}" = 1 ]; then
+    echo "✓ release smoke: SkyCut ${VERSION} launched and answered on macOS ${SYSTEM}"
+  else
+    echo "✓ release smoke (no launch): SkyCut ${VERSION}'s download, signatures, version and helpers check out on macOS ${SYSTEM}"
   fi
   if [ "${MOUNTED}" = 1 ]; then # never rm under a volume that is still attached
     echo "✗ the DMG is still attached at ${MOUNT}; ${WORK} is left as it is" >&2
@@ -80,12 +136,21 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# fetch <url> <file> <what>: one GET like the update client's: its User-Agent, no cache, no redirect followed, only a 200.
+fetch() {
+  local url="$1" file="$2" what="$3" code
+  code="$(curl --silent --show-error --retry 3 --max-time 900 --user-agent SkyCut --header 'Cache-Control: no-cache' \
+    --output "${file}" --write-out '%{http_code}' "${url}")" || die "could not fetch ${what}: ${url}"
+  [ "${code}" = 200 ] \
+    || die "${what} answered HTTP ${code}, not 200: ${url} (the update client follows no redirect and takes only a 200)"
+}
+
 # ---- What to smoke ----
 FEED_SIZE="" FEED_MINIMUM=""
 if [ "${FEED}" = 1 ]; then
   echo "==> the live feed: ${FEED_URL}"
-  curl --fail --silent --show-error --location --retry 3 --max-time 60 -o "${WORK}/feed.json" "${FEED_URL}" \
-    || die "could not read the feed ${FEED_URL}"
+  fetch "${FEED_URL}" "${WORK}/feed.json" "the feed"
+  [ "$(stat -f %z "${WORK}/feed.json")" -le 65536 ] || die "the feed is over 64 KB, which the update client refuses"
   FIELDS="$(python3 -I "${HERE}/probe.py" feed "${WORK}/feed.json")" || die "the feed is not what SkyCut reads"
   { read -r VERSION; read -r URL; read -r SHA; read -r FEED_SIZE; read -r FEED_MINIMUM; } <<<"${FIELDS}"
 fi
@@ -98,16 +163,16 @@ version_rule='^[0-9]+(\.[0-9]+){1,3}$'
 [[ "${VERSION}" =~ ${version_rule} ]] || die "the version must look like 0.18.81, not「${VERSION}」"
 note "DMG ${URL} (SHA-256 ${SHA}), version ${VERSION}"
 
-# ---- Before the launch ----
+# ---- Before the launch: nothing of the package runs until all of this passes ----
 echo "==> download and SHA-256"
 DMG="${WORK}/SkyCut.dmg"
 # Run it only after the upload: the CDN caches a 404 for hours (docs/bugfixes/2026-11-05-release-download-cached-404.md).
-curl --fail --silent --show-error --location --retry 3 --max-time 900 -o "${DMG}" "${URL}" || die "could not download ${URL}"
+fetch "${URL}" "${DMG}" "the DMG"
 GOT="$(shasum -a 256 "${DMG}" | awk '{ print $1 }')"
 [ "${GOT}" = "${SHA}" ] || die "the download's SHA-256 is ${GOT}, not ${SHA}"
 SIZE="$(stat -f %z "${DMG}")"
 if [ -n "${FEED_SIZE}" ] && [ "${SIZE}" != "${FEED_SIZE}" ]; then die "the download has ${SIZE} bytes, the feed says ${FEED_SIZE}"; fi
-note "downloaded ${SIZE} bytes, SHA-256 matches"
+note "downloaded ${SIZE} bytes (HTTP 200, no redirect), SHA-256 matches"
 
 echo "==> Gatekeeper on this runner"
 STATUS="$(spctl --status 2>&1 || true)"
@@ -116,19 +181,19 @@ if [ "${STATUS}" != "assessments enabled" ] && [ "${LAUNCH}" = 1 ]; then
   STATUS="$(spctl --status 2>&1 || true)"
 fi
 [ "${STATUS}" = "assessments enabled" ] || die "Gatekeeper is not assessing here (spctl --status:「${STATUS}」): no verdict to trust"
-assessed() { # $1 = label; the rest = the spctl command. Needs Gatekeeper's «Notarized Developer ID».
+assessed() { # $1 = label; the rest = the spctl command. Gatekeeper's «Notarized Developer ID» or the run stops here.
   local label="$1" verdict
   shift
-  verdict="$("$@" 2>&1)" || { printf '%s\n' "${verdict}" >&2; fail "${label}: Gatekeeper rejects it"; return 0; }
+  verdict="$("$@" 2>&1)" || { printf '%s\n' "${verdict}" | sed 's/^/    /' >&2; die "${label}: Gatekeeper rejects it, so nothing of it runs"; }
   printf '%s\n' "${verdict}" | sed 's/^/    /'
   case "${verdict}" in
     *"source=Notarized Developer ID"*) note "${label}: Gatekeeper accepts it, Notarized Developer ID" ;;
-    *) fail "${label}: Gatekeeper's verdict names no «Notarized Developer ID»" ;;
+    *) die "${label}: Gatekeeper's verdict names no «Notarized Developer ID», so nothing of it runs" ;;
   esac
 }
 
 echo "==> the DMG: stapled ticket, Gatekeeper"
-xcrun stapler validate "${DMG}" || fail "the DMG has no valid stapled ticket"
+xcrun stapler validate "${DMG}" || die "the DMG has no valid stapled ticket: stopped before mounting it"
 assessed "the DMG" spctl --assess --type open --context context:primary-signature -vv "${DMG}"
 
 echo "==> the App, copied out of the read-only DMG"
@@ -138,8 +203,9 @@ MOUNTED=1
 ditto "${MOUNT}/SkyCut.app" "${APP}" || die "could not copy SkyCut.app out of the DMG"
 hdiutil detach "${MOUNT}" -quiet || die "could not detach the DMG"
 MOUNTED=0
-codesign --verify --deep --strict --verbose=2 "${APP}" 2>&1 | sed 's/^/    /' || fail "codesign --verify --deep --strict fails"
-xcrun stapler validate "${APP}" || fail "the App has no valid stapled ticket"
+codesign --verify --deep --strict --verbose=2 "${APP}" 2>&1 | sed 's/^/    /' \
+  || die "codesign --verify --deep --strict fails: stopped before anything of the App runs"
+xcrun stapler validate "${APP}" || die "the App has no valid stapled ticket: stopped before anything of it runs"
 assessed "the App" spctl --assess --type execute -vv "${APP}"
 PLIST="${APP}/Contents/Info.plist"
 APP_VERSION="$(plutil -extract CFBundleShortVersionString raw -o - "${PLIST}")"
@@ -160,27 +226,10 @@ if [ "${MINIMUM%%.*}" != "${SYSTEM%%.*}" ]; then
   fi
 fi
 
+# ---- From here on code of the bundle runs (dlopen, helpers, launch): reports after this mark count at every exit ----
+touch "${MARKER}"
 echo "==> the main binary's libraries on macOS ${SYSTEM} (information: the launch is the test)"
 python3 -I "${HERE}/probe.py" dylibs "${APP}/Contents/MacOS/SkyCut" || echo "  (could not list the libraries)"
-
-# From here on code of the bundle runs: crash, hang and spin reports written after this marker count.
-REPORT_DIRS="${HOME}/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports"
-MARKER="${WORK}/started"
-touch "${MARKER}"
-reports() { # SkyCut's and its helpers' reports since the marker, one path per line, each copied to $OUT/reports
-  local dir report
-  for dir in ${REPORT_DIRS}; do
-    [ -d "${dir}" ] || continue
-    find "${dir}" -maxdepth 2 -type f -newer "${MARKER}" \
-      \( -name 'SkyCut*' -o -name 'skycut-mcp*' -o -name 'skycut-web-motion*' -o -name 'ffmpeg*' \) \
-      \( -name '*.ips' -o -name '*.crash' -o -name '*.hang' -o -name '*.spin' \) 2>/dev/null > "${WORK}/found" || true
-    while IFS= read -r report; do
-      [ -n "${report}" ] || continue
-      cp "${report}" "${OUT}/reports/" 2>/dev/null || true
-      echo "${report}"
-    done < "${WORK}/found"
-  done
-}
 # Seconds-bounded run of a bundle executable: perl's alarm ends it (macOS has no timeout command).
 bounded() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 
@@ -244,9 +293,6 @@ fi
 if [ "${LAUNCH}" = 1 ]; then
   echo "==> screenshot (best effort), then TERM"
   screencapture -x -t png "${OUT}/screen.png" 2>/dev/null || echo "  (no screenshot)"
-  EARLY="$(reports)"
-  [ -z "${EARLY}" ] || fail "crash, hang or spin reports while running:
-${EARLY}"
   kill -TERM "${PID}" 2>/dev/null || true
   for _ in $(seq 1 20); do
     kill -0 "${PID}" 2>/dev/null || break
@@ -259,20 +305,6 @@ ${EARLY}"
     note "exited after TERM"
   fi
   PID=""
-  sleep 10 # ReportCrash writes a report a few seconds after the process ends
-  LATE="$(reports)"
-  [ -z "${LATE}" ] || fail "crash, hang or spin reports after TERM (uploaded with the run):
-${LATE}"
-  [ -n "${EARLY}${LATE}" ] || note "no crash, hang or spin report from SkyCut, skycut-mcp, skycut-web-motion or ffmpeg"
 fi
-
-echo "  results: ${OUT}"
-if [ "${FAILED}" -ne 0 ]; then
-  echo "✗ release smoke: SkyCut ${VERSION} on macOS ${SYSTEM} failed (above)" >&2
-  exit 1
-fi
-if [ "${LAUNCH}" = 1 ]; then
-  echo "✓ release smoke: SkyCut ${VERSION} launched and answered on macOS ${SYSTEM}"
-else
-  echo "✓ release smoke (no launch): SkyCut ${VERSION}'s download, signatures, version and helpers check out on macOS ${SYSTEM}"
-fi
+# The exit collects the reports (cleanup) and gives the verdict.
+exit 0

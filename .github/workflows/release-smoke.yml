@@ -8,7 +8,10 @@
 # - pull_request, only when this file or the script changes: smokes what the live feed names, so a change to the smoke
 #   is proven on macOS 15 before it merges.
 # No secrets; the inputs reach the script through env, never pasted into the shell.
+# The run's title names what it smokes, so the release steps watch exactly the run they dispatched: «release-smoke
+# <version> sha256 <SHA-256>» (all 64 digits, since expressions can't cut a string; the first 12 are in the DMG's name).
 name: release-smoke
+run-name: "${{ github.event_name == 'workflow_dispatch' && format('release-smoke {0} sha256 {1}', inputs.version, inputs.sha256) || format('release-smoke pull request {0} (the DMG the live feed names)', github.event.pull_request.number) }}"
 
 on:
   workflow_dispatch:
