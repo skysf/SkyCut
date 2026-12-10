@@ -53,6 +53,10 @@ BUILD_DIR="$(swiftpm build -c release --arch arm64 --show-bin-path)"
 # Debug-only test hooks never ship: a release binary that still names one is refused here (SRTFLOW_TEST_UPLOAD_DROPS lives in
 # Sources/SrtFlow/CloudMedia/CloudUploadFault.swift inside #if DEBUG; docs/architecture/sky-studio-jobs.md).
 scripts/debug-hook-probe.sh "$BUILD_DIR/$PRODUCT"
+# Nor does a pointer that outlives the call it was made for, undefined behaviour the optimizer may turn into garbage (the
+# paragraph style of every text overlay until 2026-12-10): the release build stops here when its compile reported one
+# (docs/architecture/text-overlays.md, "Pointers handed to CoreText outlive the create call").
+scripts/check-temporary-pointers.sh "$BUILD_DIR"
 
 APP="$DIST/$APP_NAME.app"
 DMG="$DIST/$APP_NAME-$VERSION-arm64.dmg"

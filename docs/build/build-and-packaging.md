@@ -112,7 +112,9 @@ teach the scripts swiftbuild's layout. The case: [Xcode 27.2's SwiftPM switched 
 ## 打包流程（scripts/build-app.sh）
 
 The notary profile is checked first (`scripts/signing/notarize.sh --check`: one notarytool cannot use stops the build
-before the compile) → Release 构建 → 手写 Info.plist 组装 `dist/SkyCut.app`（SwiftPM 的可执行产品 `SrtFlow` 拷成 `Contents/MacOS/SkyCut`，产品名与代码名见 [产品名与代码名](../architecture/product-name.md)） → 拷入 SwiftPM 资源包、
+before the compile) → Release 构建 → the release build's checks: no debug-only test hook in the binary
+(`scripts/debug-hook-probe.sh`) and no pointer that outlives its call in the compile's diagnostics
+(`scripts/check-temporary-pointers.sh`, since 2026-12-10, [text overlays](../architecture/text-overlays.md)) → 手写 Info.plist 组装 `dist/SkyCut.app`（SwiftPM 的可执行产品 `SrtFlow` 拷成 `Contents/MacOS/SkyCut`，产品名与代码名见 [产品名与代码名](../architecture/product-name.md)） → 拷入 SwiftPM 资源包、
 vendor/ffmpeg 和 AI 客户端启动的 MCP 小程序 `skycut-mcp`（都在 `Contents/Helpers/`，
 见 [AI 接口（MCP）](../architecture/ai-control-mcp.md)）, and the web-motion renderer `skycut-web-motion` (also in
 `Contents/Helpers/`, [web-motion renderer](../architecture/web-motion-renderer.md)) → 生成图标 → 签名（只经 `scripts/signing/sign-app.sh`：
@@ -403,6 +405,7 @@ The release records below that moved old bundles to the Trash or kept a backup p
 ## 产物验收清单
 
 - `lipo -archs dist/SkyCut.app/Contents/MacOS/SkyCut` → `arm64`
+- The build log says «✓ no pointer outlives its call: … of the release build read» (`scripts/check-temporary-pointers.sh`)
 - `dist/SkyCut.app/Contents/Helpers/skycut-mcp` 在、能跑：往它的 stdin 喂一行 `initialize`，
   stdout 回一行带 `"serverInfo":{"name":"skycut"` 的 JSON
 - `dist/SkyCut.app/Contents/Helpers/skycut-web-motion` is there, arm64 and signed like the app; fed `{}` on stdin it prints
@@ -463,16 +466,65 @@ CDN 缓存属于外部状态，每次发布都要执行这条真实网络检查�
 
 1. Notes: 3–5 short lines per language in a JSON file, `{"zh-Hans": [...], "en": [...], "es": [...]}`; the user approves
    the Chinese, the AI writes English and Spanish.
-2. After the DMG is uploaded and read back in full (above):
-   `scripts/write-update-feed.sh <verified.dmg> <its immutable URL on downloads.skylu.ai> notes.json skycut.json`. It reads
+2. After the DMG is uploaded and read back in full (above), smoke it on macOS 15 (below, since 2026-12-10). It must be
+   green before step 4: a red or missing smoke means the feed doesn't change.
+3. `scripts/write-update-feed.sh <verified.dmg> <its immutable URL on downloads.skylu.ai> notes.json skycut.json`. It reads
    the version, build and minimum macOS from the DMG's app, wants Gatekeeper's «Notarized Developer ID» for both, and
    writes only a feed SkyCut's own parser reads back field for field. Never the `/download/skycut` redirect.
-3. The personal-site PR that moves the two `/download/skycut` redirects also adds `skycut.json` at `/updates/skycut.json`,
+4. The personal-site PR that moves the two `/download/skycut` redirects also adds `skycut.json` at `/updates/skycut.json`,
    with a no-cache `_headers` rule for `/updates/*`: the feed and the download entry go live together. The site's deploy
    workflow publishes `updates/` and its `scripts/check-site.mjs` checks that the feed names the redirect's DMG (since
    skystudio PR #25), so a later release only changes the two redirects and `updates/skycut.json`.
-4. Once Cloudflare Pages has deployed it: `python3 scripts/check-release-download.py <verified.dmg> --feed` (the live feed,
+5. Once Cloudflare Pages has deployed it: `python3 scripts/check-release-download.py <verified.dmg> --feed` (the live feed,
    read as SkyCut reads it, names this DMG, which downloads whole with its size and SHA-256).
+
+**Smoke on the oldest supported macOS** (since 2026-12-10, `.github/workflows/release-smoke.yml` +
+`scripts/release-smoke/run.sh`). SkyCut's `LSMinimumSystemVersion` and the feed's `minimum_macos` are 15.0, but releases are
+built on this Mac with its newest Xcode (27.2 since 0.18.81, so SDK 27.2) and nobody here has a macOS 15 Mac. A
+GitHub-hosted `macos-15` runner (arm64, free for this public repository) takes the uploaded DMG instead. SDK 27.2 added a
+weak `/usr/lib/swift/libswiftCompression.dylib` to the main binary (its `Vision` interface imports `Compression`; nothing in
+`Sources/` does): weak, so the App starts without it, but only a launch proves the whole binary loads.
+
+- What it checks, failing on any miss: the feed and the DMG fetched like the update client (no redirect followed, HTTP 200
+  only, the feed at most 64 KB); the download's SHA-256 (and the feed's size); the DMG's stapled ticket and Gatekeeper's
+  «Notarized Developer ID»; the App copied out with `ditto` to a scratch folder (no move-to-Applications question) passing
+  `codesign --verify --deep --strict`, its stapled ticket and Gatekeeper; the version equal to the input; SkyCut,
+  `skycut-mcp`, `skycut-web-motion` and ffmpeg arm64; the runner's macOS major equal to the App's `LSMinimumSystemVersion`
+  major (a newer runner would prove nothing about the oldest macOS, an older one can't run it); ffmpeg and
+  `skycut-web-motion` (`{}` → one line, exit 2) start; the App launched with `open -g` still alive after 45 s with an
+  on-screen window of its own; `skycut-mcp`'s `initialize` (`skycut`, the version) and `tools/list` (more than 0 tools).
+- Nothing of the package runs until it is verified: a failed ticket or Gatekeeper check on the DMG stops the run before it
+  is mounted, and one on the App (or a failed `codesign`) before the first library load, helper or launch.
+- Crash reports: once code of the bundle has run, every way the run ends (a pass, a failed check, a launch that never
+  got a pid) waits up to 30 s for late reports and fails on any crash, hang or spin report of SkyCut or its helpers; they
+  go into the artifact.
+- Information only: the main binary's strong and weak libraries and whether each loads on that macOS; a screenshot.
+- Run it once the DMG is on R2 (ops; the workflow takes only `https://downloads.skylu.ai/skycut/…` and 64 hex digits).
+  Watch the run you dispatched, by its id: never the newest run of the list, which can be this workflow's run for an
+  older DMG (a pull request's, or another dispatch). Its title names the version and the whole SHA-256 (the first 12
+  digits are the ones in the DMG's name):
+
+  ```
+  START="$(date -u -v-1M +%Y-%m-%dT%H:%M:%SZ)"   # a minute early, in case this Mac's clock runs ahead of GitHub's
+  gh workflow run release-smoke.yml --ref main -f dmg_url=https://downloads.skylu.ai/skycut/SkyCut-<version>-<hash>-arm64.dmg -f sha256=<SHA-256> -f version=<version>
+  RUN="$(gh run list --workflow release-smoke.yml --event workflow_dispatch --json databaseId,createdAt,displayTitle --jq "[.[] | select(.createdAt >= \"${START}\" and .displayTitle == \"release-smoke <version> sha256 <SHA-256>\")][0].databaseId")"
+  echo "${RUN}"   # empty or null: the run isn't listed yet, wait a few seconds and run the list again (never another id)
+  gh run watch "${RUN}" --exit-status
+  gh run view "${RUN}" --log | grep -E "\(SHA-256 <SHA-256>\), version <version>|✓ release smoke: SkyCut <version> launched"
+  ```
+
+- Reading it: exit 0 of `gh run watch` (the job «SkyCut on macOS 15» green) and both lines from the last command (the
+  DMG with this SHA-256 and version, and «✓ release smoke: SkyCut <version> launched…») are the go for the feed (steps 3
+  and 4). The job's summary lists the runner's macOS, the minimum, both Gatekeeper verdicts, the window count and the
+  MCP tool count; the log has the library table. Red: the first ✗ line names the check; the artifact `release-smoke`
+  holds the screenshot and any crash reports.
+- It shares the five free macOS runners with CI: while a checks run holds all five, the smoke stays queued (PR #595's
+  waited 11.5 min for a shard to finish). A job cancelled with no steps never got a runner (GitHub's capacity):
+  `gh run rerun "${RUN}"`.
+- A pull request that changes the workflow or `scripts/release-smoke/` runs it on the DMG the live feed names, so the
+  smoke itself is proven on macOS 15 before it merges. `scripts/release-smoke/run.sh --feed --no-launch` (or with `--url`
+  / `--sha256` / `--version`) checks everything before the launch on any Mac; without `--no-launch` it refuses to run
+  outside a GitHub-hosted runner, because the release App would use that Mac's SkyCut data, preferences and keychain.
 
 Pulling a bad release: publish a valid feed again, the one of the previous (older) version. Only that pulls it: never
 remove the feed or break it, because a check that can't reach or read the feed lets a copy already staged install at the

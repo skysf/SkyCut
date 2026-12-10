@@ -1314,3 +1314,30 @@
     second round, FBU2's F1, F3–F6, F8 fixes and its F10 table's green rows, each undone, turned a case or the guard red.
     Off-screen images: `scripts/render-app-updates.sh <folder>` (graphical session, **not in `check-all.sh`**). The live feed
     at release: `python3 scripts/check-release-download.py <dmg> --feed`. Rules: [App updates](../architecture/app-updates.md).
+
+- `scripts/check-temporary-pointers.sh` (2026-12-10, B118): no pointer outlives the call it was made for. It fails (exit 1)
+  when a serialized diagnostics file (`.dia`) of the current SwiftPM build holds the compiler's `TemporaryPointers` group.
+  Only the current build counts (fix round 1): the Swift targets and sources come from `swift package describe`, so a removed
+  target's or file's old `.dia` in `.build` is never read. Debug: the `.dia` of every current source and every generated
+  one (resource accessors) that `<Target>.build/output-file-map.json` names; release (whole-module): `<Target>.dia` of every
+  current target. A current one missing → no verdict, exit 2 (rebuild those files). Each `.dia` is rewritten only when its
+  file compiles, so the verdict covers every product target after an incremental build too. Without an argument it builds
+  the package (debug) and probes `.build`'s debug folder; with one it probes that bin folder.
+  - The control runs first, every time: a two-file fixture package, built with the same toolchain and configuration in a
+    clean SwiftPM environment (every `SWIFTPM_*` variable cleared: `SWIFTPM_BUILD_DIR` would send it into the build under
+    test, and beats even `--scratch-path`), must come out with exactly `Dangling.swift` flagged twice (the `&x` paragraph
+    settings) and `Kept.swift` (the `withUnsafeBytes` fix) clean, and with the flagged `.dia` removed, exit 2.
+  - The cases (no argument: CI and check-local): a fixture with targets `Probe` (`Probe.swift` dangling, named like the
+    module, so its debug `.dia` is `Probe.build/Probe.dia`; `Kept.swift`) and `Gone` (dangling). Flagged, then `Gone` and
+    `Probe.swift` removed and rebuilt: the old `Gone.dia` and `Probe.dia` stay in `.build` and must not count (green); then
+    `Kept.dia` removed: exit 2.
+  - In `check-all.sh` shard 1 right after the full App build (Swift 6.3.3 on CI); `scripts/build-app.sh` runs it on the
+    release build before packaging (pinned by `checks/release-signing.sh`). About 18 s without an argument, 4 s on a
+    release folder.
+  - Reverse verification: the old `VideoEditTextLayout.swift` turned it red (debug and release); the old file kept with its
+    `.dia` removed: exit 2 (the first version passed it); a copy whose scan matched nothing stopped at the control; reading
+    the module-named `.dia` in debug, or every folder and deleted files, failed the cases; not counting missing files failed
+    the control; `UnsafeRawPointer(&x)` and an array passed as `UnsafePointer` in a scratch package were flagged; with
+    `SWIFTPM_BUILD_DIR` set to the build under test it stays green and no fixture product lands there. Why not a compiler
+    flag: [the case](../bugfixes/2026-12-10-text-layout-dangling-paragraph-pointers.md). Rules:
+    [text overlays](../architecture/text-overlays.md).

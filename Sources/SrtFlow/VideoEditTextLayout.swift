@@ -316,27 +316,14 @@ enum TextTypesetter {
         digitMetrics: (pitch: Double, advances: [CGGlyph: Double])?,
         widths: [Int: Double]
     ) -> (CFAttributedString, collapsed: [Int: Double]) {
-        var alignment: CTTextAlignment = {
+        let alignment: CTTextAlignment = {
             switch style.alignment {
             case .leading: return .left
             case .center: return .center
             case .trailing: return .right
             }
         }()
-        var lineHeightMultiple = CGFloat(max(0.1, style.lineSpacing))
-        let settings = [
-            CTParagraphStyleSetting(
-                spec: .alignment,
-                valueSize: MemoryLayout<CTTextAlignment>.size,
-                value: &alignment
-            ),
-            CTParagraphStyleSetting(
-                spec: .lineHeightMultiple,
-                valueSize: MemoryLayout<CGFloat>.size,
-                value: &lineHeightMultiple
-            ),
-        ]
-        let paragraph = CTParagraphStyleCreate(settings, settings.count)
+        let paragraph = paragraphStyle(alignment: alignment, lineHeightMultiple: CGFloat(max(0.1, style.lineSpacing)))
 
         var attributes: [CFString: Any] = [
             kCTFontAttributeName: font,
@@ -357,6 +344,26 @@ enum TextTypesetter {
         }
         let collapsed = widths.isEmpty ? [:] : applyWidths(widths, to: result, font: font)
         return (result as CFAttributedString, collapsed)
+    }
+
+    /// CoreText reads each setting's `value` inside `CTParagraphStyleCreate`, so both pointers must stay valid across that
+    /// call. A `&x` argument would be valid only during the `CTParagraphStyleSetting` init it is passed to (undefined
+    /// behaviour that an optimized build may turn into garbage alignment or line spacing). The rule and its check:
+    /// docs/architecture/text-overlays.md, "Pointers handed to CoreText outlive the create call".
+    private static func paragraphStyle(alignment: CTTextAlignment, lineHeightMultiple: CGFloat) -> CTParagraphStyle {
+        withUnsafeBytes(of: alignment) { alignmentBytes in
+            withUnsafeBytes(of: lineHeightMultiple) { lineHeightBytes in
+                let settings = [
+                    CTParagraphStyleSetting(
+                        spec: .alignment, valueSize: alignmentBytes.count, value: alignmentBytes.baseAddress!
+                    ),
+                    CTParagraphStyleSetting(
+                        spec: .lineHeightMultiple, valueSize: lineHeightBytes.count, value: lineHeightBytes.baseAddress!
+                    ),
+                ]
+                return CTParagraphStyleCreate(settings, settings.count)
+            }
+        }
     }
 
     /// 按比例收掉几个字符的步进：老虎机里正滚向空白（或从空白滚出来）的那一位、跟着它的

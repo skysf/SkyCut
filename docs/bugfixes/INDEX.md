@@ -316,6 +316,7 @@
 - [2026-12-03 Test apps used the user's saved styles, Sky Studio copies, versions and caches](2026-12-03-test-apps-used-the-users-data.md) — Resolve every data folder in one place with an allowlist of the real apps; any other identity, or none, gets its own: no bundle id is not the release.
 - [2026-10-14 带入场动画的字在成片里闪没一帧](2026-10-14-text-blinks-at-animation-seam.md) — 序列末尾多渲两帧、各段左闭右开；自检场景要像用户的工程（不对齐的输入）。
 - [2026-09-29 主字体里没有的字画成乱码](2026-09-29-text-fallback-glyphs-drawn-with-main-font.md) — 排版给了谁的字形号就用谁画；自检要拿故意缺字的字体。
+- [2026-12-10 Text layout handed CoreText two dangling pointers](2026-12-10-text-layout-dangling-paragraph-pointers.md) — A pointer from `&x` lives for one call; a warning no flag can make an error is checked in the build's `.dia` files.
 - [2026-09-24 预览里拖文字，一按下去变成旋转](2026-09-24-text-rotate-handle-hit-area-at-center.md) — `.contentShape` 写在 `.offset` 之前；样本要不对称才测得出写反的翻转。
 - [2026-09-29 字幕带把幻灯片底部的标签也框进去](2026-09-29-text-scan-band-swallows-slide-labels.md) — 统计量要挑能把两种东西分开的特征；用真素材的逐帧数据定规则。
 - [2026-09-29 text_scan 的裁切量被幻灯片标题拉大](2026-09-29-text-scan-crop-hint-stretched-by-slide-title.md) — 字幕的上一行要每句都换才认；会破坏内容的补救办法要在提示里说出来。
