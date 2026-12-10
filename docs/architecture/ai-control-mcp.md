@@ -872,8 +872,9 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
    存了 Sky Studio 的 Key 时先走 Sky Studio 的声音、花积分，见第 40 条 —— 当时写的「fal 以后从同一个工具再分出去」，2026-10-29 起是它）**：
    下面讲的是本机这两档和几档共用的部分（落点、撤销、字幕、写文件）。
    - 一次给几句旁白，一句一个文件（`<起点>/SrtFlow/配音`，文件名取这句的开头、撞名加编号），放上音频轨：落点走 add_clips 那一套
-     （`AITimelineEdits.place`，撞上往上抬一轨），这一批都放进第一句新开的那条轨；没给 start 的接在上一句后面留 0.3 秒，第一句没给就在播放头
-     （`AIVoiceoverPlacement`）。两步：`plan` 合成（await），`apply` 同步提交、包 `AIUndoGrouping.step`，放素材和加字幕在同一次 perform 里。
+     （`AITimelineEdits.place`，撞上往上抬一轨），这一批都放进第一句新开的那条轨；没给 start 的接在上一句后面（this Mac's voices leave 0.3 s;
+     lines read by Sky Studio go back to back, their audio holds the pauses: 2026-12-10,
+     [case](../bugfixes/2026-12-10-voiceover-batch-cut-inside-words.md)），第一句没给就在播放头（`AIVoiceoverPlacement`）。两步：`plan` 合成（await），`apply` 同步提交、包 `AIUndoGrouping.step`，放素材和加字幕在同一次 perform 里。
    - **挑声音**（`AIVoiceChoice`，纯值）：配方卡写的是角色（`zh_female_lively` 这类六个，小程序的词表里抄一份），运行时在这台 Mac 装的声音里挑：
      同语言同性别里高级 > 增强 > 默认，同质量里大陆普通话 / 美式英语在前；两个女声角色有两个女声就各用一个；没有这个性别就退到另一个并说一声；
      只有默认质量时结果里带「去系统设置哪儿下载」，总说明要求 AI 转告。Eloquence 那一族、老的 speech.synthesis.voice 那一族、新奇声音、

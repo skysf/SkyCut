@@ -40,7 +40,7 @@ enum MCPMediaTools {
                 input: MCPSchema.object([
                     "lines": MCPSchema.array(of: MCPSchema.object([
                         "text": MCPSchema.string("What to say, up to 1000 characters."),
-                        "start": MCPSchema.number("Timeline seconds, 0 or more; default 0.3 s after the previous line (the first: playhead).",
+                        "start": MCPSchema.number("Timeline seconds, 0 or more; default right after the previous line (local voices: 0.3 s after; the first: playhead).",
                                                   minimum: 0)
                     ], required: ["text"]), "The narration in order, 1 to 50 lines (not with resume or download_voices).",
                         minItems: 1, maxItems: 50),

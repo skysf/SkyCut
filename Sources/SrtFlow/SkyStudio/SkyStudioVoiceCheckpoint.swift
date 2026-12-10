@@ -144,6 +144,21 @@ struct SkyStudioVoiceCheckpoint: Codable, Sendable {
         return lines.isEmpty ? nil : lines
     }
 
+    /// Lines read in one request with no pause where they meet (`SkyStudioVoiceSplit.Slice.startsWithoutPause`): both lines of
+    /// each such seam, so the AI tells the user to listen there. Two pieces of one long line are joined back sample for sample, so
+    /// a seam between them is no seam. nil when every seam had a pause.
+    var unclearSeamLines: [Int]? {
+        let lines = Set(batches.compactMap(\.analysis).flatMap { analysis in
+            analysis.slices.indices.dropFirst().filter {
+                analysis.slices[$0].startsWithoutPause == true && analysis.slices[$0 - 1].part.line != analysis.slices[$0].part.line
+            }.flatMap { [analysis.slices[$0 - 1].part.line, analysis.slices[$0].part.line] }
+        }).sorted()
+        return lines.isEmpty ? nil : lines
+    }
+
+    /// The AI's next step once the lines are in: listening where lines met with no pause stays asked for on every later resume.
+    static let unclearSeamStep = "Lines in unclear_seam_line_indices run into each other with no pause: tell the user to listen where they meet."
+
     /// 在 POST 之前先写 submitted，崩溃 / 断网也不会把可能付过费的批次当成未生成。
     mutating func willSubmit(_ index: Int) {
         batches[index].submitted = true
@@ -213,6 +228,7 @@ struct SkyStudioVoiceCheckpoint: Codable, Sendable {
         // 入轨之前报定下的字幕时间（入轨的结果里换成每句实际的，可能是 mixed）。
         if input.subtitles, let timing = plan.reading?.timing { result["subtitle_timing"] = .string(timing.rawValue) }
         if let estimatedSplitLines { result["estimated_split_line_indices"] = list(estimatedSplitLines) }
+        if let unclearSeamLines { result["unclear_seam_line_indices"] = list(unclearSeamLines) }
         if let lineModels {
             result["line_models"] = .array(lineModels.map {
                 ["line_index": .number(Double($0.line)), "model": .string($0.model), "fallback_used": .bool($0.fallbackUsed)]
@@ -220,6 +236,7 @@ struct SkyStudioVoiceCheckpoint: Codable, Sendable {
         }
         result["next_step"] = .string(applied != nil
             ? "Already inserted. Do not add these lines again; repeating resume will not insert audio or subtitles."
+                + (unclearSeamLines != nil ? " " + Self.unclearSeamStep : "")
             : "Call add_voiceover with resume=recovery_file. Default recovery only processes existing audio / original jobs and never pays to generate; "
                 + "the one thing it can pay for is a fallback fee still open, in full access with the standing voice consent. "
                 + "When local recovery succeeds, set generate_missing=true to generate only not_generated batches. Unknown outcomes only query original jobs; never resubmit them. Wait with get_job.")

@@ -95,7 +95,8 @@ enum AIVoiceoverTool {
         guard project.isCurrentGeneration(input.generation) else {
             throw AIToolError("The project changed while the voiceover was being made. No lines were added.")
         }
-        return Plan(spoken: spoken, starts: starts(for: spoken, playhead: playhead ?? project.clock.time), target: input.target, choice: input.choice,
+        return Plan(spoken: spoken, starts: starts(for: spoken, playhead: playhead ?? project.clock.time, engine: input.choice.engine),
+                    target: input.target, choice: input.choice,
                     language: input.language, subtitles: input.subtitles, maxLines: input.maxLines, generation: input.generation)
     }
 
@@ -134,9 +135,13 @@ enum AIVoiceoverTool {
 
     // MARK: 参数与结果
 
-    static func starts(for spoken: [Spoken], playhead: Double) -> [Double] {
-        AIVoiceoverPlacement.starts(given: spoken.map(\.line.start), durations: spoken.map(\.clip.timelineDuration),
-                                    playhead: playhead)
+    /// Lines without a start follow the previous one: back to back when Sky Studio read them (the pauses are in the audio),
+    /// 0.3 s apart when this Mac did (`AIVoiceoverPlacement`).
+    static func starts(for spoken: [Spoken], playhead: Double, engine: AIVoiceChoice.Engine) -> [Double] {
+        var cloud = false
+        if case .skyStudio = engine { cloud = true }
+        return AIVoiceoverPlacement.starts(given: spoken.map(\.line.start), durations: spoken.map(\.clip.timelineDuration),
+                                           playhead: playhead, gap: cloud ? AIVoiceoverPlacement.cloudGap : AIVoiceoverPlacement.gap)
     }
 
     private static func result(_ plan: Plan, subtitles: AIVoiceoverSubtitles.Outcome, project: VideoEditProject) -> AIToolResult {

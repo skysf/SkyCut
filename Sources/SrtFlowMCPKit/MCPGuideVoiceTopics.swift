@@ -33,7 +33,8 @@ enum MCPGuideVoiceTopics {
     static let overview = MCPGuideSection(name: MCPGuideSection.overview, text: """
     Narrate lines with a voice, put them on one audio track and optionally add subtitles timed to the voice. The whole \
     call is one undo step. Each line becomes one audio file in a SkyCut voiceover folder; the lines go on one track \
-    (track, or a new audio track), each at its start or 0.3 s after the previous line, the first at the playhead.
+    (track, or a new audio track), each at its start or right after the previous line, the first at the playhead. Sky \
+    Studio's audio holds the pauses between lines; local voices leave 0.3 s between them.
 
     Two kinds of voices:
     - Sky Studio voices (cloud; the user's Sky Studio key): presets such as gemini:Charon, the default, and the user's own \
@@ -155,7 +156,9 @@ enum MCPGuideVoiceTopics {
     Sky Studio reads the script in batches of about a minute: whole lines go together and a batch only breaks between \
     lines (a line longer than a batch breaks at sentence ends first). SkyCut splits a batch back into lines by \
     transcribing it or by the model's word timing; when this Mac cannot transcribe the language and the model reports \
-    no word timing, every line is its own batch. batches in the result says how many. Batches are read several at once \
+    no word timing, every line is its own batch. batches in the result says how many. It cuts in the pause between two \
+    lines, found in the audio; where two lines run into each other with no pause, it cuts at the quietest spot and lists \
+    them in unclear_seam_line_indices: tell the user to listen where they meet. Batches are read several at once \
     (as many as the account's voice job slots; the rest wait for a free one); while it runs, get_job reports \
     batches_done, batches_running and batches_waiting. If one batch fails, batches not yet sent are not sent, and those \
     already sent are kept. A cloud job keeps what it paid for in recovery_file: every batch's audio, which line is in \
