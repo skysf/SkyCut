@@ -67,18 +67,22 @@ import SrtFlowMCPKit
     /// export_video right away waits for it and decides the watermark from it.
     private static func firstExportAfterLaunch(root: URL, project: VideoEditProject, require: (Bool, String) -> Void) async {
         let exporter = VideoEditExporter.shared
+        // The font catalogue loaded first (a cold scan takes seconds, and export_video waits for it), so an export that does not
+        // wait for the licence reaches its watermark decision at once (reverse check).
+        FontCatalogStore.shared.loadIfNeeded()
+        require(await until(seconds: 90) { !FontCatalogStore.shared.isLoading }, "the font catalogue loads")
         PlanSkyStudio.answer = .me(plan: "pro", watermark: false)
         PlanSkyStudio.hold(true)
         SkyStudioAccount.shared.start()
+        let asked = await until(seconds: 15) { PlanSkyStudio.meAsked > 0 }
+        require(asked, "the launch asks Sky Studio for the plan (/me asked \(PlanSkyStudio.meAsked))")
         let path = root.appendingPathComponent("plan-first-export.mp4")
         let call = Task { @MainActor () -> JSONValue? in
             try? await AIExportTools.export(AIToolArguments(["path": .string(path.path), "preset": "quick_review", "encoder": "software"]),
                                             project).payload
         }
-        let asked = await until(seconds: 15) { PlanSkyStudio.meAsked > 0 }
-        require(asked && !exporter.isExporting, "export_video asks Sky Studio for the plan before it exports (/me asked \(PlanSkyStudio.meAsked))")
-        try? await Task.sleep(for: .milliseconds(400))
-        require(!exporter.isExporting, "while Sky Studio has not answered, nothing is exported")
+        let early = await until(seconds: 3) { exporter.isExporting }
+        require(!early, "while Sky Studio has not answered, export_video waits: nothing is exported (\(exporter.watermarked ? "watermarked" : "clean"))")
         PlanSkyStudio.hold(false)
         guard let result = await call.value else { return require(false, "the first export_video starts") }
         require(result["watermark"] == nil && !exporter.watermarked && SkyStudioAccount.shared.license.plan == .pro,
