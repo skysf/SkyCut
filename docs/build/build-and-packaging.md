@@ -483,28 +483,42 @@ GitHub-hosted `macos-15` runner (arm64, free for this public repository) takes t
 weak `/usr/lib/swift/libswiftCompression.dylib` to the main binary (its `Vision` interface imports `Compression`; nothing in
 `Sources/` does): weak, so the App starts without it, but only a launch proves the whole binary loads.
 
-- What it checks, failing on any miss: the download's SHA-256 (and the feed's size); the DMG's stapled ticket and
-  Gatekeeper's «Notarized Developer ID»; the App copied out with `ditto` to a scratch folder (no move-to-Applications
-  question) passing `codesign --verify --deep --strict`, its stapled ticket and Gatekeeper; the version equal to the
-  input; SkyCut, `skycut-mcp`, `skycut-web-motion` and ffmpeg arm64; the runner's macOS major equal to the App's
-  `LSMinimumSystemVersion` major (a newer runner would prove nothing about the oldest macOS, an older one can't run it);
-  ffmpeg and `skycut-web-motion` (`{}` → one line, exit 2) start; the App launched with `open -g` still alive after 45 s
-  with an on-screen window of its own; `skycut-mcp`'s `initialize` (`skycut`, the version) and `tools/list` (more than 0
-  tools); no crash, hang or spin report of SkyCut or its helpers, while running or after a TERM.
+- What it checks, failing on any miss: the feed and the DMG fetched like the update client (no redirect followed, HTTP 200
+  only, the feed at most 64 KB); the download's SHA-256 (and the feed's size); the DMG's stapled ticket and Gatekeeper's
+  «Notarized Developer ID»; the App copied out with `ditto` to a scratch folder (no move-to-Applications question) passing
+  `codesign --verify --deep --strict`, its stapled ticket and Gatekeeper; the version equal to the input; SkyCut,
+  `skycut-mcp`, `skycut-web-motion` and ffmpeg arm64; the runner's macOS major equal to the App's `LSMinimumSystemVersion`
+  major (a newer runner would prove nothing about the oldest macOS, an older one can't run it); ffmpeg and
+  `skycut-web-motion` (`{}` → one line, exit 2) start; the App launched with `open -g` still alive after 45 s with an
+  on-screen window of its own; `skycut-mcp`'s `initialize` (`skycut`, the version) and `tools/list` (more than 0 tools).
+- Nothing of the package runs until it is verified: a failed ticket or Gatekeeper check on the DMG stops the run before it
+  is mounted, and one on the App (or a failed `codesign`) before the first library load, helper or launch.
+- Crash reports: once code of the bundle has run, every way the run ends (a pass, a failed check, a launch that never
+  got a pid) waits up to 30 s for late reports and fails on any crash, hang or spin report of SkyCut or its helpers; they
+  go into the artifact.
 - Information only: the main binary's strong and weak libraries and whether each loads on that macOS; a screenshot.
-- Run it once the DMG is on R2 (ops; the workflow takes only `https://downloads.skylu.ai/skycut/…` and 64 hex digits):
+- Run it once the DMG is on R2 (ops; the workflow takes only `https://downloads.skylu.ai/skycut/…` and 64 hex digits).
+  Watch the run you dispatched, by its id: never the newest run of the list, which can be this workflow's run for an
+  older DMG (a pull request's, or another dispatch). Its title names the version and the whole SHA-256 (the first 12
+  digits are the ones in the DMG's name):
 
   ```
-  gh workflow run release-smoke.yml --ref main -f dmg_url=https://downloads.skylu.ai/skycut/SkyCut-<version>-<hash>-arm64.dmg -f sha256=<the verified DMG's SHA-256> -f version=<version>
-  gh run list --workflow release-smoke.yml --limit 1
-  gh run watch <run id> --exit-status
+  START="$(date -u -v-1M +%Y-%m-%dT%H:%M:%SZ)"   # a minute early, in case this Mac's clock runs ahead of GitHub's
+  gh workflow run release-smoke.yml --ref main -f dmg_url=https://downloads.skylu.ai/skycut/SkyCut-<version>-<hash>-arm64.dmg -f sha256=<SHA-256> -f version=<version>
+  RUN="$(gh run list --workflow release-smoke.yml --event workflow_dispatch --json databaseId,createdAt,displayTitle --jq "[.[] | select(.createdAt >= \"${START}\" and .displayTitle == \"release-smoke <version> sha256 <SHA-256>\")][0].databaseId")"
+  echo "${RUN}"   # empty or null: the run isn't listed yet, wait a few seconds and run the list again (never another id)
+  gh run watch "${RUN}" --exit-status
+  gh run view "${RUN}" --log | grep -E "\(SHA-256 <SHA-256>\), version <version>|✓ release smoke: SkyCut <version> launched"
   ```
 
-- Reading it: exit 0 of `gh run watch` (the job «SkyCut on macOS 15» green) is the go for the feed (steps 3 and 4). The
-  job's summary lists
-  the runner's macOS, the minimum, both Gatekeeper verdicts, the window count and the MCP tool count; the log has the
-  library table. Red: the first ✗ line names the check; the artifact `release-smoke` holds the screenshot and any crash
-  reports. A job cancelled with no steps never got a runner (GitHub's capacity): `gh run rerun <run id>`.
+- Reading it: exit 0 of `gh run watch` (the job «SkyCut on macOS 15» green) and both lines from the last command (the
+  DMG with this SHA-256 and version, and «✓ release smoke: SkyCut <version> launched…») are the go for the feed (steps 3
+  and 4). The job's summary lists the runner's macOS, the minimum, both Gatekeeper verdicts, the window count and the
+  MCP tool count; the log has the library table. Red: the first ✗ line names the check; the artifact `release-smoke`
+  holds the screenshot and any crash reports.
+- It shares the five free macOS runners with CI: while a checks run holds all five, the smoke stays queued (PR #595's
+  waited 11.5 min for a shard to finish). A job cancelled with no steps never got a runner (GitHub's capacity):
+  `gh run rerun "${RUN}"`.
 - A pull request that changes the workflow or `scripts/release-smoke/` runs it on the DMG the live feed names, so the
   smoke itself is proven on macOS 15 before it merges. `scripts/release-smoke/run.sh --feed --no-launch` (or with `--url`
   / `--sha256` / `--version`) checks everything before the launch on any Mac; without `--no-launch` it refuses to run

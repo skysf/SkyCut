@@ -109,9 +109,11 @@ any C struct, array or stored pointer that keeps a pointer beyond one call
 
 The compiler reports each such pointer under its `TemporaryPointers` group, but only as a warning that no flag can turn
 into an error (Swift 6.4.2: `-Werror TemporaryPointers` and `-warnings-as-errors` don't reach it). So
-`scripts/check-temporary-pointers.sh` treats it as one: it fails when any of a build's serialized diagnostics (`.dia`) holds
-the group, after a control that must flag a fixture with this exact bug. `scripts/check-all.sh` runs it after the full App
-build (every product target, debug), and `scripts/build-app.sh` on the release build before packaging.
+`scripts/check-temporary-pointers.sh` treats it as one: it fails when a serialized diagnostics file (`.dia`) of the current
+build holds the group (the package's targets and sources, so the old files a removed target or file leaves in `.build` don't
+count), refuses to judge when a current one is missing, and runs a control that must flag a fixture with this exact bug.
+`scripts/check-all.sh` runs it after the full App build (every product target, debug), and `scripts/build-app.sh` on the
+release build before packaging.
 
 ## 坐标系（最容易写错的地方）
 

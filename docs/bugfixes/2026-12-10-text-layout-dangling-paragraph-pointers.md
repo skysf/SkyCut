@@ -49,6 +49,10 @@ Why nothing caught it before:
   `UnsafeRawPointer(&x)`, an array into `UnsafePointer`). Before that it builds a two-file fixture package with the same
   toolchain and configuration, the bug's pattern next to the fix's: unless exactly the bug's file is flagged, it stops
   with exit 2 rather than pass everything.
+  - Only the current build counts (fix round 1): `.build` keeps the `.dia` of removed targets and files, and a missing
+    `.dia` isn't rebuilt by an incremental build. So the targets and sources come from `swift package describe`, a removed
+    target's or file's old `.dia` is never read, and a current file or module without one means no verdict (exit 2). The
+    fixture builds with every `SWIFTPM_*` variable cleared: `SWIFTPM_BUILD_DIR` would send it into the build under test.
   - `scripts/check-all.sh` runs it in shard 1 right after the full App build (CI: Swift 6.3.3, debug).
   - `scripts/build-app.sh` runs it on the release build before anything is packaged (this Mac: Swift 6.4.2, `-O`), next
     to `scripts/debug-hook-probe.sh`; `checks/release-signing.sh` pins that line in build-app.sh's order.
@@ -65,6 +69,11 @@ Why nothing caught it before:
   exits 2, and a scratch package with `UnsafeRawPointer(&n)` and `UnsafePointer<Int>(array)` is flagged (2×, the clean
   file not). Removing the probe's line from `build-app.sh` turns `checks/release-signing.sh` red; removing it from
   `check-all.sh` turns `checks/check-all-shards.sh` red.
+- Fix round 1 (Codex found the first version passed the old file with its `.dia` removed, and failed on old `.dia`
+  files of removed code): the old file kept with its `.dia` removed now exits 2; the built-in cases (a removed target and
+  a removed module-named file → green, a current file without its `.dia` → exit 2) each failed against a mutation that
+  brings the old reading back, and a scan that stops counting missing files fails the control. With `SWIFTPM_BUILD_DIR`
+  set to the build under test the probe stays green in both configurations and no fixture product lands there.
 - Same pixels: a scratch harness rendered 60 overlays through `TextRenderer.render` (3 alignments × line spacing 0.6, 1,
   1.25, 2.5, 3 × four texts: one word, two lines, a wrapped title, Chinese with a line break) at 1920×1080 and printed each
   bitmap's origin, size, inked pixels, line origins and SHA-256 of its RGBA bytes. Built with the old and the new file,
@@ -82,3 +91,5 @@ Why nothing caught it before:
    array of settings, a stored `Unsafe…Pointer`), put `withUnsafeBytes(of:)` / `withUnsafePointer(to:)` around every use.
 3. A new Xcode can surface old undefined behaviour: before the first release built with it, build every product and
    compare the warning groups with the previous toolchain's.
+4. A check that reads build products reads only the current build (what the package says now, not what the folder
+   holds) and refuses to judge when one it needs is missing: a build folder keeps old files and doesn't restore lost ones.
