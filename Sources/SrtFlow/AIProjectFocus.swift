@@ -54,8 +54,10 @@ enum AIProjectFocus {
         if let stop = stopped() { return stop }
         if NSApp.isHidden { NSApp.unhideWithoutActivation() }
         if let stop = stopped() { return stop }
-        // The main window's project needs the main window itself: reopened when closed, never another project's window.
+        // The main window's project needs the main window itself: reopened when closed (on the editor, as prepareEditor
+        // reopens it), never another project's window.
         if project === OpenProjects.shared.primary, ProjectFront.mainWindow() == nil {
+            if MainWindowState.shared.section != .videoEdit { MainWindowState.shared.section = .videoEdit }
             if let open = AIEditorPresenter.openMainWindow { open(id: WindowID.main) }
             let deadline = ContinuousClock.now + reopenWait
             while ProjectFront.mainWindow() == nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }

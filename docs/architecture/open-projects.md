@@ -184,9 +184,13 @@ is still refused before anything moves.
   (`MCPFocusHandoff.openTool`). An older helper does not hand off; the answer then still tells the truth.
 - If the user has switched to another app meanwhile, that app is not the one that asked, and macOS keeps it in front:
   `another_app_in_front` names it, and the AI asks the user to click SkyCut.
-- CI's runner (2026-12-11, PR #601's second run): with its "Accessibility" app in front, the helper's real `open -b` from the
-  runner's own process tree did not get the front either, and Launch Services agreed with SkyCut's answer. There the helper
-  is not the front app's tool, so this neither shows nor rules out the real case: the manual items do.
+- CI's runner (2026-12-11): in PR #601's second and third runs the helper's hand-off never reached Launch Services. The
+  suite's App must live under /tmp, and Launch Services never finds an app under /tmp by bundle id (measured on macOS 26:
+  `lsregister -f`, then `LSCopyApplicationURLsForBundleIdentifier` -10814; the same bundle under /Users/Shared is found), so
+  `open -b` exited 1 while the step passed. Since fix round 1 the step logs what `open` answered, opens the staged App by its
+  path (only while Launch Services lists it as running), and is red when the hand-off does not reach Launch Services. The
+  helper there is not the front app's tool, so whatever the runner grants neither shows nor rules out the real case: the
+  manual items do.
 - A running AI session keeps the helper it started with until its client restarts: one from before this release does not
   hand off, so from Terminal its focus usually answers `another_app_in_front` and the user clicks SkyCut (accepted for the
   release, 2026-12-11).
@@ -204,12 +208,14 @@ and a fake `open`: one hand-off, one more call, never for anything else) and `ch
 the router judging before it resolves and claiming nothing for focus, a recording check before every move, the main window
 by identity, the helper's `open -b`); `scripts/check-look-jobs.sh` → `FocusRoutingChecks` (the real router: refused and
 accepted focus requests leave ownership and the next `get_timeline {}` where they were; a late recording stops focus);
-`scripts/check-e2e.sh` → `scripts/gui-smoke/e2e/project_focus.py`: the real App through the real helper, with the helper's
-real hand-off on for the staged App, only on CI's graphical shard (it takes the front and the keyboard; elsewhere the
-switch is cleared and the suite says it skipped the step). The runner decides whether macOS grants the front, so the step
-requires SkyCut's answer to match Launch Services' own view of the app in front (`lsappinfo`), the project's own window and
-an unmoved editing target (`judge`, tested on canned answers in `checks/E2E/Harness.py`), and prints the outcome and what
-`open` answered. The hand-off from a real AI app is manual (section 八).
+`scripts/check-e2e.sh` → `scripts/gui-smoke/e2e/project_focus.py`: the real App through the real helper, only on CI's
+graphical shard (it takes the front and the keyboard; elsewhere the switch is cleared and the suite says it skipped the
+step). The helper's hand-off goes through a wrapper (`SRTFLOW_MCP_OPEN`) that opens only the staged App, by its path, while
+Launch Services lists it as running, and logs what the helper asked and what `open` answered. The runner decides whether
+macOS grants the front, so the step requires SkyCut's answer to match Launch Services' own view of the app in front
+(`lsappinfo`), one hand-off that `open` carried out whenever SkyCut stayed behind, the project's own window and an unmoved
+editing target (`judge`, tested on canned answers, CI run 3's failed hand-off among them, in `checks/E2E/Harness.py`), and
+prints the outcome and the hand-off. The hand-off from a real AI app is manual (section 八).
 
 ## 六、谁找哪一个
 

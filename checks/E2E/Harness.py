@@ -4,7 +4,10 @@ without launching the App."""
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
+import plistlib
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -145,7 +148,10 @@ class HarnessChecks(unittest.TestCase):
 class FocusJudgeChecks(unittest.TestCase):
     """The CI-only focus step's judgement against canned answers (Codex CXFOCUS1, Master's call: no extra CI run)."""
 
-    bundle = "com.srtflow.e2e1.skystudiosmoke"
+    bundle = "com.srtflow.e2e19564.skystudiosmoke"
+    handed_off = [(f"-b {bundle}", 0)]
+    # CI run 48626068203 (2026-12-11): Launch Services never found the staged App under /tmp by its id.
+    run3 = "-b com.srtflow.e2e19564.skystudiosmoke -> 1\n"
 
     def status(self, active, app, project="p4", shown="own window", target="p4"):
         return {"frontmost": {"app": app, "skycut_active": active, "project": project, "window_title": "Existing 2"},
@@ -157,30 +163,52 @@ class FocusJudgeChecks(unittest.TestCase):
     declined = {"focused": False, "reason": "another_app_in_front", "frontmost_app": "Accessibility",
                 "frontmost_project_id": None, "window_title": None}
 
+    def judge(self, focused, active, app, front, handoffs=(), **status):
+        return focus.judge(focused, self.status(active, app, **status), front, self.bundle, "p4", list(handoffs))
+
     def test_answers_that_match_launch_services_pass(self):
-        self.assertEqual(focus.judge(self.granted, self.status(True, "SkyCutE2E"), (self.bundle, "SkyCutE2E"), self.bundle, "p4"), [])
-        self.assertEqual(focus.judge(self.declined, self.status(False, "Accessibility"), ("com.example.ax", "Accessibility"),
-                                     self.bundle, "p4"), [])
+        ours, theirs = (self.bundle, "SkyCutE2E"), ("com.example.ax", "Accessibility")
+        self.assertEqual(self.judge(self.granted, True, "SkyCutE2E", ours), [])
+        self.assertEqual(self.judge(self.granted, True, "SkyCutE2E", ours, self.handed_off), [])
+        self.assertEqual(self.judge(self.declined, False, "Accessibility", theirs, self.handed_off), [])
 
     def test_a_focus_launch_services_does_not_see_is_caught(self):
-        problems = focus.judge(self.granted, self.status(True, "SkyCutE2E"), ("com.example.ax", "Accessibility"), self.bundle, "p4")
+        problems = self.judge(self.granted, True, "SkyCutE2E", ("com.example.ax", "Accessibility"))
         self.assertTrue(any("Launch Services has Accessibility" in problem for problem in problems), problems)
 
     def test_a_refusal_while_skycut_is_in_front_is_caught(self):
-        problems = focus.judge(self.declined, self.status(False, "Accessibility"), (self.bundle, "SkyCutE2E"), self.bundle, "p4")
+        problems = self.judge(self.declined, False, "Accessibility", (self.bundle, "SkyCutE2E"), self.handed_off)
         self.assertTrue(any("Launch Services has SkyCut" in problem for problem in problems), problems)
 
     def test_a_wrong_app_name_or_project_is_caught(self):
-        self.assertTrue(focus.judge(self.declined, self.status(False, "Accessibility"), ("com.example.x", "Finder"), self.bundle, "p4"))
+        self.assertTrue(self.judge(self.declined, False, "Accessibility", ("com.example.x", "Finder"), self.handed_off))
         wrong = dict(self.granted, frontmost_project_id="p1")
-        self.assertTrue(focus.judge(wrong, self.status(True, "SkyCutE2E"), (self.bundle, "SkyCutE2E"), self.bundle, "p4"))
+        self.assertTrue(self.judge(wrong, True, "SkyCutE2E", (self.bundle, "SkyCutE2E")))
 
     def test_a_missing_window_or_a_moved_editing_target_is_caught(self):
         front = (self.bundle, "SkyCutE2E")
-        no_window = focus.judge(self.granted, self.status(True, "SkyCutE2E", shown="background (no window)"), front, self.bundle, "p4")
+        no_window = self.judge(self.granted, True, "SkyCutE2E", front, shown="background (no window)")
         self.assertTrue(any("own window" in problem for problem in no_window), no_window)
-        moved = focus.judge(self.granted, self.status(True, "SkyCutE2E", target="p1"), front, self.bundle, "p4")
+        moved = self.judge(self.granted, True, "SkyCutE2E", front, target="p1")
         self.assertTrue(any("editing target moved" in problem for problem in moved), moved)
+
+    def test_a_hand_off_that_never_reached_launch_services_is_red(self):
+        theirs = ("com.example.ax", "Accessibility")
+        run3 = self.judge(self.declined, False, "Accessibility", theirs, focus.parse_open_log(self.run3))
+        self.assertTrue(any("did not reach Launch Services" in problem for problem in run3), run3)
+        for handoffs in ([(f"-b {self.bundle}", 97)], [("-b com.srtflow.SrtFlow", 0)], [("garbled", None)]):
+            problems = self.judge(self.declined, False, "Accessibility", theirs, handoffs)
+            self.assertTrue(any("did not reach Launch Services" in problem for problem in problems), (handoffs, problems))
+        never = self.judge(self.declined, False, "Accessibility", theirs)
+        self.assertTrue(any("never handed off" in problem for problem in never), never)
+        twice = self.judge(self.declined, False, "Accessibility", theirs, self.handed_off * 2)
+        self.assertTrue(any("2 times" in problem for problem in twice), twice)
+
+    def test_the_wrapper_log(self):
+        self.assertEqual(focus.parse_open_log(self.run3), [(f"-b {self.bundle}", 1)])
+        self.assertEqual(focus.parse_open_log("-b a.b -> 0\n\n-b a.b -> 97\nnoise\n"),
+                         [("-b a.b", 0), ("-b a.b", 97), ("noise", None)])
+        self.assertEqual(focus.parse_open_log(""), [])
 
     def test_lsappinfo_values(self):
         self.assertEqual(focus.parse_lsappinfo('"LSDisplayName"="Accessibility"'), "Accessibility")
@@ -201,16 +229,25 @@ class FocusJudgeChecks(unittest.TestCase):
         self.assertIn("else\n  # Never inherited from a shell", script)
         self.assertIn("  unset SRTFLOW_E2E_TAKE_FOCUS\nfi", script)
 
-    def test_the_wrapper_logs_what_open_answered(self):
+    def test_the_wrapper_opens_only_the_running_staged_app(self):
+        """Run only along paths that open nothing: an id Launch Services does not list as running, another app's id."""
         with tempfile.TemporaryDirectory() as root, patch.dict(focus.os.environ, {"SRTFLOW_E2E_TAKE_FOCUS": "1"}):
-            wrapper = Path(focus.helper_environment(root)["SRTFLOW_MCP_OPEN"])
+            bundle = Path(root) / "SkyCutE2E.app"
+            (bundle / "Contents").mkdir(parents=True)
+            staged = f"com.srtflow.e2e{os.getpid()}9.harness{time.monotonic_ns()}"
+            (bundle / "Contents/Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": staged}))
+            wrapper = Path(focus.helper_environment(bundle)["SRTFLOW_MCP_OPEN"])
             text = wrapper.read_text()
-            self.assertTrue(text.startswith("#!/bin/sh\n/usr/bin/open") or "\n/usr/bin/open \"$@\"" in text, text)
-            self.assertIn("-> %s", text)
+            guard, opens = text.index('/usr/bin/lsappinfo find "bundleid=$2"'), text.index(f"/usr/bin/open {shlex.quote(str(bundle))}")
+            self.assertLess(guard, opens, "open runs only after Launch Services lists the staged App as running")
+            self.assertEqual(text.count("/usr/bin/open"), 1, "the wrapper never opens anything but the staged App")
             self.assertTrue(wrapper.stat().st_mode & 0o111)
+            for arguments, code in ((["-b", staged], 97), (["-b", "com.example.other"], 98), (["-a", "Finder"], 98)):
+                self.assertEqual(subprocess.run([str(wrapper), *arguments], capture_output=True).returncode, code)
+            self.assertEqual(focus.parse_open_log(focus.open_log(root).read_text()),
+                             [(f"-b {staged}", 97), ("-b com.example.other", 98), ("-a Finder", 98)])
         with patch.dict(focus.os.environ, {}, clear=True):
-            self.assertEqual(focus.helper_environment("/nonexistent"), {})
-
+            self.assertEqual(focus.helper_environment("/nonexistent/SkyCutE2E.app"), {})
 
 if __name__ == "__main__":
     unittest.main()
