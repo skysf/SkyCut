@@ -250,9 +250,12 @@ jobs:
           tree="$(git rev-parse 'HEAD^{tree}')"
           printf '%s\n' "${tree}" > "${RUNNER_TEMP}/verified-tree.txt"
           echo "tree=${tree}" >> "$GITHUB_OUTPUT"
+      # The uploads and the code marker's API step give up after a minute (since 2026-12-10): check-all takes about 15 s
+      # and has 5 minutes, so a slow artifact service or API costs at most a marker, never the required check.
       - name: Leave the verified-tree marker
         if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/merge-slot/pr-')
         continue-on-error: true
+        timeout-minutes: 1
         uses: actions/upload-artifact@v4
         with:
           name: verified-tree-${{ steps.tree.outputs.tree }}
@@ -265,20 +268,23 @@ jobs:
       # GitHub's job records of this attempt show that every shard ran its checks: pull requests, the slot's test of one
       # pull request and full main runs; never a docs-only fast lane, a verified main run or a batch's test run. A
       # docs-only merge's main run takes it, for 7 days, as proof that the code it inherits passed every check
-      # (scripts/ci-verified-tree.sh). The file holds the code id, commit and tree, for audits. Both steps
-      # continue-on-error: a missing marker only costs a full main run. checks/ci-verified-tree.sh pins them.
+      # (scripts/ci-verified-tree.sh). The file holds the code id, commit, tree, run and attempt, for audits: the
+      # reconciliation reads that attempt's jobs. Both steps continue-on-error, a minute each (above): a missing marker
+      # only costs a full main run. checks/ci-verified-tree.sh pins them.
       - name: Name the verified code
         id: code
         continue-on-error: true
+        timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           code="$(scripts/ci-verified-code.sh)"
-          printf 'code %s\ncommit %s\ntree %s\n' "${code}" "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" > "${RUNNER_TEMP}/verified-code.txt"
+          printf 'code %s\ncommit %s\ntree %s\nrun %s attempt %s\n' "${code}" "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" "${GITHUB_RUN_ID}" "${GITHUB_RUN_ATTEMPT}" > "${RUNNER_TEMP}/verified-code.txt"
           echo "code=${code}" >> "$GITHUB_OUTPUT"
       - name: Leave the verified-code marker
         if: steps.code.outputs.code != ''
         continue-on-error: true
+        timeout-minutes: 1
         uses: actions/upload-artifact@v4
         with:
           name: verified-code-${{ steps.code.outputs.code }}

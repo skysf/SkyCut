@@ -15,8 +15,9 @@
 #   4. Docs-only main merges (since 2026-12-10, ci-verified-tree/docs-merges.sh): short only when their own run
 #      scanned the exact tree AND a green run in which every shard ran its checks tested the same code (the code
 #      marker), in real histories: the 2026-11-17 gap, the common case, chains, docs scanned on another tree, a
-#      hand-merged workflows pull request or a batch whose main run was cancelled or red, code merges as before; and
-#      each fact the code marker's run is checked for. Docs-only PRs still take the fast path.
+#      hand-merged workflows pull request or a batch whose main run was cancelled or red, code merges as before, a path
+#      git quotes under either core.quotePath; and each fact the code marker's run is checked for (a slot branch
+#      counts with digits alone after merge-slot/pr-). Docs-only PRs still take the fast path.
 #   5. The concurrency block: a new merge cancels the older main runs (the newest main tree contains them all), PR runs
 #      stay keyed by PR number, and a re-run keeps a per-commit group.
 #   6. The merge slot (2026-11-20): its dispatch on main is a main run; a marker may come from its test run on
@@ -25,7 +26,8 @@
 #      (2026-11-26: its commit's parents are main and several heads) never counts, so main runs in full after a batch.
 #   7. The code marker's writer, scripts/ci-verified-code.sh (ci-verified-tree/code-marker.sh): a code id only when
 #      GitHub's records of the attempt's jobs show every shard ran its checks; and the summary job leaves
-#      verified-code-<id> after the gate, kept 7 days, never able to turn check-all red.
+#      verified-code-<id> after the gate, kept 7 days, naming its run and attempt, never able to turn check-all red
+#      (both uploads and the API step: continue-on-error, a minute each).
 #
 # 用法：checks/ci-verified-tree.sh [workflow 路径 [判断脚本路径 [writer path]]]   # 路径只给反向验证用
 # (a decision script given here finds scripts/ci-docs-only.sh in its own folder, as on CI)
@@ -385,8 +387,8 @@ fi
 # 7.: the code marker's writer and its two steps in check-all, a section of this guard like 4.
 # shellcheck source=/dev/null
 . "${ROOT}/checks/ci-verified-tree/code-marker.sh"
-if [ "${CASES}" -lt 97 ]; then
-  fail "the decision and the writer ran ${CASES} cases (97 or more expected): fewer means a section of this guard stopped early"
+if [ "${CASES}" -lt 103 ]; then
+  fail "the decision and the writer ran ${CASES} cases (103 or more expected): fewer means a section of this guard stopped early"
 fi
 
 # ---- 5. Concurrency: a new merge supersedes the older main runs ----

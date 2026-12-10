@@ -51,6 +51,10 @@ writer "a full main run the slot dispatched" code GITHUB_EVENT_NAME=workflow_dis
 fresh_jobs; shards success | write_jobs 1
 writer "the slot's test of one pull request" code GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/merge-slot/pr-7
 fresh_jobs; shards success | write_jobs 1
+writer "a dispatch on merge-slot/pr-7-draft (more after the number)" none GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/merge-slot/pr-7-draft
+fresh_jobs; shards success | write_jobs 1
+writer "a dispatch on merge-slot/pr- (no number)" none GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/merge-slot/pr-
+fresh_jobs; shards success | write_jobs 1
 writer "a batch's test run" none GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/merge-slot/pr-batch
 fresh_jobs; shards success | write_jobs 1
 writer "a dispatch on another branch" none GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/topic
@@ -112,3 +116,28 @@ fi
 if [ "$({ grep -cF 'GH_TOKEN: ${{ github.token }}' <<<"${SUMMARY}" || true; })" != "1" ]; then
   fail "the writer's step in check-all needs GH_TOKEN: \${{ github.token }} (exactly once): without it gh reads no jobs and no run ever leaves a code marker"
 fi
+# The marker file names the run and attempt that produced it: a reconciliation reads that attempt's jobs, since a later
+# attempt of the same run can be a short one.
+if [ "$({ grep -cF '"${GITHUB_RUN_ID}" "${GITHUB_RUN_ATTEMPT}" > "${RUNNER_TEMP}/verified-code.txt"' <<<"${SUMMARY}" || true; })" != "1" ]; then
+  fail "the code marker's file must end with the producing run and attempt (\"\${GITHUB_RUN_ID}\" \"\${GITHUB_RUN_ATTEMPT}\" > \"\${RUNNER_TEMP}/verified-code.txt\"): a reconciliation reads that attempt's jobs"
+fi
+
+# The optional steps after the gate, both markers' (2026-12-10): the API step and the two uploads give up after a
+# minute and continue on error, so a slow API or artifact service never uses up check-all's 5 minutes. One line per
+# step of check-all: name␟timeout-minutes␟continue-on-error.
+read -r -d '' LIMITS_PROG <<'AWK' || true
+/^  check-all:/ { injob = 1; next }
+/^  [a-z-]+:/ { injob = 0 }
+injob && /^      - / { if (name != "") print name "\037" limit "\037" coe; name = ""; limit = ""; coe = "" }
+injob && /^(      - |        )name:/ { line = $0; sub(/^(      - |        )name:[[:space:]]*/, "", line); name = line }
+injob && /^        timeout-minutes:/ { limit = $2 }
+injob && /^        continue-on-error:/ { coe = $2 }
+END { if (name != "") print name "\037" limit "\037" coe }
+AWK
+STEP_LIMITS="$(awk "${LIMITS_PROG}" "${WORKFLOW}")"
+for step in "Leave the verified-tree marker" "Name the verified code" "Leave the verified-code marker"; do
+  found="$(awk -F '\037' -v step="${step}" '$1 == step { print $2 "/" $3 }' <<<"${STEP_LIMITS}")"
+  if [ "${found}" != "1/true" ]; then
+    fail "check-all's step「${step}」needs timeout-minutes: 1 and continue-on-error: true (found「${found:-no such step}」): a slow artifact service or API must cost at most a marker, never the required check's 5 minutes"
+  fi
+done

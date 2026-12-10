@@ -70,8 +70,8 @@ BASE="$(git rev-parse --verify -q 'HEAD^1')" || no "cannot read HEAD's first par
 if git rev-parse --verify -q 'HEAD^3' >/dev/null; then no "HEAD has more than two parents"; fi
 
 # A docs-only merge needs a second proof below: its own run only scanned, and the code it inherits may come from an
-# earlier merge whose main run was cancelled.
-CHANGED="$(git diff --no-renames --name-only HEAD^1 HEAD 2>/dev/null)" || no "cannot read the merge's changed paths"
+# earlier merge whose main run was cancelled. Paths as scripts/ci-docs-only.sh reads them: core.quotePath=true pinned.
+CHANGED="$(git -c core.quotePath=true diff --no-renames --name-only HEAD^1 HEAD 2>/dev/null)" || no "cannot read the merge's changed paths"
 [ -n "${CHANGED}" ] || no "merge has no changed paths"
 DOCS_ONLY="$(printf '%s\n' "${CHANGED}" | /bin/bash "$(dirname "$0")/ci-docs-only.sh" -)" || no "cannot classify the merge's changed paths"
 case "${DOCS_ONLY}" in true | false) ;; *) no "cannot classify the merge's changed paths (${DOCS_ONLY:-no answer})" ;; esac
@@ -85,7 +85,7 @@ run_facts() {
 # find_marker <artifact name> <tree|code> <max age in hours>: true when a run that left the artifact passes every check
 # for that kind of marker, with FOUND describing it; otherwise false with REASON saying why the last candidate failed.
 #   tree: this pull request's own run (head = HEAD^2), or the slot's test run of exactly HEAD's two parents;
-#   code: any pull_request run, the slot's test of one pull request (merge-slot/pr-<number>), or a main run.
+#   code: any pull_request run, the slot's test of one pull request (merge-slot/pr-<digits only>), or a main run.
 find_marker() {
   local name="$1" kind="$2" max_age="$3" artifacts run_id run_head repo_id head_repo_id waited parents
   local path event status conclusion head_sha repo head_repo age head_branch
@@ -119,7 +119,12 @@ find_marker() {
         parents="$(gh api "repos/${REPO}/commits/${head_sha}" --jq '[.parents[].sha] | join(" ")' 2>/dev/null)" \
           || { REASON="reading commit ${head_sha} of run ${run_id} failed"; continue; }
         if [ "${parents}" != "${BASE} ${PR_HEAD}" ]; then REASON="slot run ${run_id} tested ${head_sha} on ${parents:-nothing}, not ${BASE} + ${PR_HEAD}"; continue; fi ;;
-      code:pull_request:* | code:push:main | code:workflow_dispatch:main | code:workflow_dispatch:merge-slot/pr-[0-9]*) ;;
+      code:pull_request:* | code:push:main | code:workflow_dispatch:main) ;;
+      code:workflow_dispatch:merge-slot/pr-*)
+        # The slot's test of one pull request: the whole suffix is its number (a batch's pr-batch never counts).
+        case "${head_branch#merge-slot/pr-}" in
+          '' | *[!0-9]*) REASON="run ${run_id} ran on ${head_branch}, not the slot's test of one pull request: no code marker counts from it"; continue ;;
+        esac ;;
       *) REASON="run ${run_id} was triggered by ${event} on ${head_branch}: no ${kind} marker counts from it"; continue ;;
     esac
     if [ "${repo}" != "${REPO}" ] || [ "${head_repo}" != "${REPO}" ]; then REASON="run ${run_id} belongs to ${repo} / ${head_repo}"; continue; fi

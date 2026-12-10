@@ -692,7 +692,10 @@
   its parent's code id exactly when the classifier calls that change docs-only (docs, the root files, `AGENTS.md.orig`,
   `xdocs/`, scripts, workflows, `Package.swift`, a quoted non-ASCII doc), a mode change or a move into `docs/` changes
   it, main's run gets an id rather than the main-run `false`, and a missing commit prints nothing. Red with the filter
-  removed, with a whitelist of its own, or with the mode after the main-run answer.
+  removed, with a whitelist of its own, or with the mode after the main-run answer. Every case also runs with
+  `core.quotePath=false` and `=true` (set through git's environment for that run only), and every git call that lists
+  paths in `scripts/ci-docs-only.sh` and `scripts/ci-verified-tree.sh` must pin `-c core.quotePath=true`: red with the
+  classifier's `git diff` unpinned, even when written to dodge that scan.
 - 合并之后 main 上那一轮「树已经验过就不再跑检查」（`scripts/ci-verified-tree.sh` 判：认的不是 `verified-tree-<树>` 这个 artifact，是上传它的那一轮的记录）
   只在真的验过时走：判断本身的用例（临时仓库里真的合并提交 + 假的 `gh`，每个用例只改一个事实：不是 push、开关关了、不是合并提交、没有 / 过期的记号、
   接口出错、别的头提交、fork、别的 workflow、不是 pull_request、没跑完、红了 / 取消了、别的仓库、超过 24 小时）、跑检查的每一步都写成 `verified != 'true'`、
@@ -708,16 +711,21 @@
   run cancelled), a chain on such a code merge whose docs merge's full main run was cancelled or red, docs scanned on
   another tree (main moved by code or by another docs merge), a workflows PR merged by hand on a moved main or a batch
   (landed whole or stopped after its first member) whose main run was cancelled or red, and a code merge with a code
-  marker but no exact-tree marker; short for the common case, a chain, a slot test on the current main, and once a full
-  main run passed. The code marker's run one fact at a time: red, cancelled, running, another workflow, repository or
-  head repository, a fork, another head, expired, older than 7 days (30 hours counts), a batch's test, a dispatch off
-  the slot, a push off main, the listing or the run unreadable. The writer (`checks/ci-verified-tree/code-marker.sh`,
+  marker but no exact-tree marker; short for the common case, a chain, a slot test on the current main, once a full
+  main run passed, and for a merge adding `docs/中.md` (a quoted path, so code: its exact tree is enough) under
+  `core.quotePath=false` and `=true`. The code marker's run one fact at a time: red, cancelled, running, another
+  workflow, repository or head repository, a fork, another head, expired, older than 7 days (30 hours counts), a
+  batch's test, `merge-slot/pr-7-draft` or `merge-slot/pr-` (digits alone after the prefix), a dispatch off the slot, a
+  push off main, the listing or the run unreadable. The writer (`checks/ci-verified-tree/code-marker.sh`,
   `scripts/ci-verified-code.sh`) on job records: an id only when every shard's 「Run checks」 succeeded in the attempt
   (a re-run's copied jobs included), none for a fast lane, a short main run, one shard alone, a missing, doubled,
-  out-of-range or failed shard, another shard's step, no step, a batch, a dispatch elsewhere or an unreadable record;
-  and the summary job's two code-marker steps after the gate. Reverse verification: removing the code proof turns the
-  2026-11-17 case red, as does the script from before that fix; main's script from before 12-10 turns the short cases
-  red; each of 17 other mutations of the decision, the writer and the workflow turned it red.
+  out-of-range or failed shard, another shard's step, no step, a batch, `pr-7-draft` or `pr-`, a dispatch elsewhere or
+  an unreadable record; and the summary job's code-marker steps after the gate, the file naming the producing run and
+  attempt, the API step and both uploads limited to a minute with continue-on-error. Reverse verification: removing
+  the code proof turns the 2026-11-17 case red, as does the script from before that fix; main's script from before
+  12-10 turns the short cases red; each of 17 other mutations of the decision, the writer and the workflow turned it
+  red, and in fix round 1 (2026-12-10) so did unpinning its `git diff`, a prefix-only slot match in either script,
+  each missing or longer step limit, and a file without the attempt.
   Since 2026-11-20 (the merge slot): the slot's dispatch on main counts as a main run in both gates (never docs-only);
   a slot test run's marker counts only when its head commit has exactly the merge's parents, and not from a dispatch
   on another branch, a red run, a commit that can't be read, another head or another main; the summary job leaves

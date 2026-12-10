@@ -180,6 +180,10 @@ common_case; code_run '"success"' workflow_dispatch main
 decide "a code marker from a full main run the slot dispatched" true "${D}"
 common_case; code_run '"success"' workflow_dispatch merge-slot/pr-7
 decide "a code marker from the slot's test of one pull request" true "${D}"
+common_case; code_run '"success"' workflow_dispatch merge-slot/pr-7-draft
+decide "a code marker from a dispatch on merge-slot/pr-7-draft (more after the number)" false "${D}"
+common_case; code_run '"success"' workflow_dispatch merge-slot/pr-
+decide "a code marker from a dispatch on merge-slot/pr- (no number)" false "${D}"
 common_case; code_run '"success"' workflow_dispatch merge-slot/pr-batch
 decide "a code marker from a batch's test run" false "${D}"
 common_case; code_run '"success"' workflow_dispatch topic-7
@@ -313,3 +317,16 @@ if asked_for "verified-code-$(code_of "${C}")"; then
 fi
 rm "${FAKE_DIR}/artifacts-verified-tree-$(tree_of "${C}").json"
 decide "a code merge with a code marker for its code but no exact-tree marker" false "${C}"
+
+# ---- 7. Paths git quotes, under either core.quotePath (2026-12-10) ----
+# A merge that adds docs/中.md changes a path git quotes, which counts as code, so its exact tree alone is enough. Its
+# run left only the tree marker here (say the code marker's upload failed): read as docs-only, it would run in full.
+# The scripts pin core.quotePath=true; the person's own setting is played for one run only, never in a git config file.
+new_history
+branch_off quoted "${B0}" docs/中.md '# 中'
+Q="$(merged "${B0}" quoted)"
+pr_run 71 "${Q}" quoted scan
+for quote in false true; do
+  decide "a merge adding docs/中.md counts as code with core.quotePath=${quote}" true "${Q}" \
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0="${quote}"
+done

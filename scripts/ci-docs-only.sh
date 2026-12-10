@@ -12,6 +12,8 @@
 # 查过（2026-11-04）：自检里读这几样内容的只有扫描守卫 docs-index-drift，编译、跑二进制的检查一样都不读。
 # 白名单外的任何一个文件（代码、脚本、检查、CI、资源、Package.swift……）、一个文件都没改、git 算不出来、
 # 路径被 git 加了引号（非 ASCII 文件名）都按「不是」：宁可多跑一轮，不许漏跑。
+# Every git call that lists paths here (and in scripts/ci-verified-tree.sh) pins core.quotePath=true (2026-12-10): a
+# person's core.quotePath=false would show docs/中.md unquoted, so the answer and the code id below would disagree.
 # 改名按「删掉旧的 + 加上新的」算（--no-renames）：把 Sources/ 下的文件挪进 docs/，旧路径照样算改了代码。
 #
 # 用法（在仓库根目录跑）：
@@ -50,7 +52,7 @@ fi
 
 if [ "${1:-}" = "-" ]; then
   CHANGED="$(cat)"
-elif ! CHANGED="$(git diff --no-renames --name-only HEAD^1 HEAD 2>/dev/null)"; then
+elif ! CHANGED="$(git -c core.quotePath=true diff --no-renames --name-only HEAD^1 HEAD 2>/dev/null)"; then
   echo false
   exit 0
 fi

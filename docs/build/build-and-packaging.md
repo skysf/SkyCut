@@ -1514,10 +1514,16 @@ CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runne
        the slot's test of one pull request, full main runs. Never a docs-only fast lane, a short main run or a batch's
        test run. Kept and trusted for 7 days (a tree marker: 1 day), with the tree marker's other checks: this
        repository's `checks.yml`, the last attempt completed and green, not a fork.
-    - Proof by content, not history: any such run tested exactly this code, so nothing walks ancestors or reads main's
-      runs. A red or cancelled run leaves no marker. So a code merge whose tree landed untested, such as a workflows
-      PR merged by hand after main moved or a batch (its test run proves no code), counts only once main's own full
-      run of it passed; until then the docs-only merges after it run in full, as before.
+    - Proof by content, not history: any qualifying full run that tested exactly this code proves it, so nothing walks
+      ancestors or reads main's runs. A red or cancelled run leaves no marker. So a code merge whose tree landed
+      untested, such as a workflows PR merged by hand after main moved or a batch (its test run proves no code), counts
+      only once a qualifying full run of that code passed: main's own full run of it, or the full main run of a
+      docs-only merge after it. Until then the docs-only merges after it run in full, as before.
+    - The summary job's API step and both marker uploads give up after a minute and continue on error: `check-all`
+      takes about 15 s and has 5 minutes, so a slow API or artifact service costs at most a marker. A slot test counts
+      only on `merge-slot/pr-<digits>`, nothing after the number. Every git call that lists paths for the
+      classification or the code id pins `core.quotePath=true`, so a person's own setting can't make them disagree on a
+      non-ASCII doc (`checks/ci-docs-only.sh` runs its cases under both settings).
     - The summary line names both runs: `docs-only merge: tree <T> was scanned by run <R1> (…), and its code <K> was
       verified by run <R2> (…): checks skipped`. Without the second proof: `… but its code <K> has no full run: <reason>
       -> run everything`.
@@ -1532,7 +1538,7 @@ CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runne
   - Since 2026-11-20 the merge slot (below) dispatches this run on main, and `ci-verified-tree.sh` treats that
     dispatch like a push. A marker also counts when the slot's test run left it: a `workflow_dispatch` on
     `merge-slot/pr-<N>` whose head commit has exactly the merge's two parents, so the same tree by construction.
-    `checks/ci-verified-tree.sh` pins both (36 cases then; 97 since 2026-12-10, with the docs-only merges and the
+    `checks/ci-verified-tree.sh` pins both (36 cases then; 103 since 2026-12-10, with the docs-only merges and the
     code marker's writer).
   - 为什么：改代码的 PR 合进来，main 上要再跑一轮完整的，占满 5 台约 7.5 分钟。合出来的树和这个 PR 最后一次绿的那一轮测的树
     （GitHub 替它合的 `refs/pull/N/merge`）一模一样时，这一轮没有新东西可验：2026-08-16 到 11-13 能查到的 358 次合并里 308 次是这样，
@@ -1562,10 +1568,14 @@ CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runne
       一直是 0 是查记号坏了：没漏验，只是没省。
     - **对账**（漏验只会出在这里）：挑短轮，摘要里写着 `verified by run R`；`gh run view R --log | grep -m1 'HEAD is now at'` 读出
       `Merge <头> into <当时的 main>`，`git merge-tree --write-tree <当时的 main> <头>` 的第一行要等于 `git rev-parse <main 的提交>^{tree}`。
-      有一次不等，马上关掉开关。A short docs-only merge names two runs: check its scan run R1 the same way, then the code
-      run R2: the `verified-code-…` artifact's file holds R2's commit, and `scripts/ci-docs-only.sh --code-id` of that
-      commit must equal the id for the main commit; `gh api 'repos/{owner}/{repo}/actions/runs/R2/jobs?filter=latest'`
-      must show every shard's 「Run checks」 step succeeded.
+      有一次不等，马上关掉开关。When R is the slot's test run (`workflow_dispatch` on `merge-slot/pr-<N>`), its logs have
+      no such line: read its commit, `gh api 'repos/{owner}/{repo}/commits/<R's head sha>'`; its tree must equal the
+      main commit's tree, and its parents, in order, the main commit's two parents.
+      A short docs-only merge names two runs. Check its scan run R1 the same way. For the code run R2, the
+      `verified-code-…` artifact's file holds the code id, R2's commit and tree, and the run and attempt that left it:
+      `scripts/ci-docs-only.sh --code-id` of that commit must equal the main commit's, and
+      `gh api 'repos/{owner}/{repo}/actions/runs/R2/attempts/<attempt>/jobs'` must show every shard's 「Run checks」 step
+      succeeded. Read that attempt, not the latest: a later attempt of the same run can be a short one.
     - PR 第 1 组「Build app」的中位数（11-04 到 11-13 是 40 秒）不该涨：涨了是第 1 组的缓存没存上。
     - PR 第 2–5 组「Run checks」的中位数（同期 307 秒）涨 30 秒以内：短轮不刷新这几组的缓存（用户定），涨得多再给短轮加一步刷新。
       Moot since 2026-11-20: every shard restores the one cache that shard 1 saves in short runs too.
@@ -1803,7 +1813,8 @@ label order, or not at all ("Batches" below).
     commit has exactly the merge's two parents, and a batch commit has more (`checks/ci-verified-tree.sh` pins that).
     Teaching it the batch's chain would make that run short; until then a batch costs its test plus one full run on
     main. A batch's test run leaves no code marker either (since 2026-12-10, 「CI」), so a docs-only merge after a batch
-    is short only once that full run on main has passed.
+    is short only once a qualifying full run of that code has passed: main's full run after the batch, or the full
+    main run of a docs-only merge after it.
   - **Its state is all on GitHub**: the branch, its commit, the runs on it, the members and their merge commits. So
     the workflow's next job carries on mid-run, mid-merge, mid-fallback, or with a batch built but never dispatched. A
     member counts as merged by the batch only when its merge commit has the chain's parents and tree; the last one gets

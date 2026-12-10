@@ -11,7 +11,11 @@
 #   三、汇总 job check-all 照旧 needs 全部分组、带 !cancelled()。
 #   4. The cases don't depend on the run that executes this check: it runs them again as main's runs see them (a push and
 #      the merge slot's dispatch, both on refs/heads/main). Main's run after a docs-only merge went red on 2026-11-19 when a
-#      case inherited GITHUB_REF=refs/heads/main (docs/bugfixes/2026-11-20-ci-docs-only-check-red-on-main.md).
+#      case inherited GITHUB_REF=refs/heads/main (docs/bugfixes/2026-11-20-ci-docs-only-check-red-on-main.md). Since
+#      2026-12-10 it runs them again with core.quotePath=false and =true too (set for that run only).
+#   5. --code-id keeps a commit's code id exactly for docs-only changes (2026-12-10).
+#   6. Every git call that lists paths in scripts/ci-docs-only.sh and scripts/ci-verified-tree.sh pins
+#      core.quotePath=true (2026-12-10).
 #
 # 用法：checks/ci-docs-only.sh [workflow 路径]   # 路径只给反向验证用，默认 .github/workflows/checks.yml
 set -euo pipefail
@@ -55,6 +59,15 @@ RENAMES="$({ grep -c -- '--no-renames' "${CLASSIFIER}" || true; })"
 if [ "${RENAMES}" = "0" ]; then
   fail "scripts/ci-docs-only.sh 的 git diff 不带 --no-renames：把 Sources/ 下的文件挪进 docs/ 会被当成只改了文档"
 fi
+# 6. Every git call that lists paths for the classification or the code id pins core.quotePath=true (2026-12-10): with
+# a person's core.quotePath=false, docs/中.md shows unquoted, and the answer and the code id would disagree. Section 4
+# also runs every case under both settings.
+for script in "${CLASSIFIER}" "${ROOT}/scripts/ci-verified-tree.sh"; do
+  UNPINNED="$({ grep -nE '(^|[^-[:alnum:]])git (diff|ls-tree|ls-files|log|show|status)( |$)' "${script}" | grep -vE '^[0-9]+:[[:space:]]*#' || true; })"
+  if [ -n "${UNPINNED}" ]; then
+    fail "${script#"${ROOT}"/} runs git on paths without -c core.quotePath=true: $(tr '\n' ' ' <<<"${UNPINNED}")"
+  fi
+done
 
 # 在临时仓库里真提交一遍，走不带参数的那条路（git diff HEAD^1 HEAD）。
 REPO="$(mktemp -d)"
@@ -232,11 +245,18 @@ if [ "$({ grep -cF 'if: ${{ !cancelled() }}' <<<"${SUMMARY}" || true; })" != "1"
   fail "${WORKFLOW} 的汇总 job check-all 不带 if: \${{ !cancelled() }}：分组红了它会被跳过，被跳过的必需检查算通过"
 fi
 
-# ---- 4. the cases set their own GitHub variables ----
-if [ -z "${CI_DOCS_ONLY_AS_MAIN:-}" ]; then
+# ---- 4. the cases set their own GitHub variables, and hold under either core.quotePath ----
+# The second loop (2026-12-10) sets the person's core.quotePath for one run only, through git's environment, never in a
+# git config file: the classification and the code id must agree under both (rule 6 above).
+if [ -z "${CI_DOCS_ONLY_RERUN:-}" ]; then
   for event in push workflow_dispatch; do
-    if ! out="$(CI_DOCS_ONLY_AS_MAIN=1 GITHUB_EVENT_NAME="${event}" GITHUB_REF=refs/heads/main /bin/bash "${SELF}" "$@" 2>&1)"; then
+    if ! out="$(CI_DOCS_ONLY_RERUN=1 GITHUB_EVENT_NAME="${event}" GITHUB_REF=refs/heads/main /bin/bash "${SELF}" "$@" 2>&1)"; then
       fail "run as main's ${event} run (GITHUB_REF=refs/heads/main), the cases fail: a case inherits the run's GITHUB_* variables instead of setting its own: $(printf '%s\n' "${out}" | grep -m2 '✗' | tr '\n' ' ')"
+    fi
+  done
+  for quote in false true; do
+    if ! out="$(CI_DOCS_ONLY_RERUN=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotePath GIT_CONFIG_VALUE_0="${quote}" /bin/bash "${SELF}" "$@" 2>&1)"; then
+      fail "with core.quotePath=${quote}, the cases fail: every git call that lists paths for the classification or the code id must pin -c core.quotePath=true: $(printf '%s\n' "${out}" | grep -m2 '✗' | tr '\n' ' ')"
     fi
   done
 fi

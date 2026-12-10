@@ -27,7 +27,11 @@ none() {
 case "${GITHUB_EVENT_NAME:-}:${GITHUB_REF:-}" in
   pull_request:* | push:refs/heads/main | workflow_dispatch:refs/heads/main) ;;
   workflow_dispatch:refs/heads/merge-slot/pr-batch) none "a batch's test run (main's run after a batch runs in full)" ;;
-  workflow_dispatch:refs/heads/merge-slot/pr-[0-9]*) ;;
+  workflow_dispatch:refs/heads/merge-slot/pr-*)
+    # The slot's test of one pull request: the whole suffix is its number.
+    case "${GITHUB_REF#refs/heads/merge-slot/pr-}" in
+      '' | *[!0-9]*) none "a dispatch on ${GITHUB_REF} is not the slot's test of one pull request" ;;
+    esac ;;
   *) none "event ${GITHUB_EVENT_NAME:-unset} on ${GITHUB_REF:-unset} is not a run that tests what lands" ;;
 esac
 REPO="${GITHUB_REPOSITORY:-}"
