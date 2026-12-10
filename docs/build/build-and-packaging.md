@@ -1467,6 +1467,72 @@ Publish:
 
 No git tag and no GitHub release for 0.18.80, as before. Sky Studio's `min_version`, the Beta and the website are unchanged.
 
+2026-12-10, publish **0.18.81**: the AI reads every marker, and the first release built with Xcode 27.2. The user's OK, given for
+once B118 was merged: 「先修 B118，然后发版」; the notes are the coordinator's. Release and verification facts by Claude.
+
+Build:
+- Source: main `af78765eab026397f0abdf4b1a3a83c2c13c246a` (#593, #594, #595); its main run 48481329542 was green (`check-all`,
+  the verified-tree short run of #595's green PR run 48477553433).
+  - #593 (MARK1): get_timeline returns one top-level `markers` list: every marker the user can see, on the ruler and on
+    clips, texts, shapes and filters, earliest first (`time`, `note`, `color`, `on`, `selected`). Per-clip markers are no
+    longer inside each clip's entry; edit_clip's reply still lists the edited clip's markers. get_timeline's and
+    edit_clip's cards, edit_clip's `markers` parameter and the guide changed
+    ([case](../bugfixes/2026-12-09-get-timeline-skipped-ruler-and-item-markers.md),
+    [plan](../plans/2026-12-09-markers-for-ai.md)).
+  - #594 (B116): every SwiftPM call goes through `scripts/swiftpm.sh` with the native build system; the App doesn't change
+    ([case](../bugfixes/2026-12-10-swiftpm-default-build-system.md)).
+  - #595 (B118): the text layout's paragraph-style pointers outlive the CoreText call (no behaviour change);
+    `scripts/check-temporary-pointers.sh` refuses a build whose diagnostics hold a temporary-pointer warning, in check-all
+    and in `build-app.sh`; the release smoke on macOS 15 (above)
+    ([case](../bugfixes/2026-12-10-text-layout-dangling-paragraph-pointers.md)).
+  - The tool count is unchanged.
+- Toolchain: Xcode 27.2 (27B52), Swift 6.4.2, SDK 27.2, the first release built with them (0.18.80: SDK 26.5).
+- In a fresh worktree detached at that commit, so the main checkout stayed free for other windows (`vendor/ffmpeg` cloned from
+  the main checkout: the same ffmpeg 8.1 binary, SHA-256 `9a08d61f…`):
+  `VERSION=0.18.81 nice -n 10 arch -arm64 /bin/bash scripts/build-app.sh` (Release compile 354 s, cold), built once. Its log
+  has «✓ no pointer outlives its call: 8 diagnostics files of the current release build read (control passed)» and no
+  temporary-pointer warning.
+
+Product:
+- `SkyCut-0.18.81-arm64.dmg`, 42,618,278 bytes; SHA-256
+  `5487fdefdc44c9aa3da89c59b3c538952c60280c77a26d8f99afeeec6ec01487`; the App's CDHash `57621b3a…`.
+- Notarization: the App `24eebcde-1d23-444d-a808-404c0fbad562`, the DMG `0e0dca5e-b659-40e0-9f3b-3849b8e7a8c2`; both
+  Accepted and stapled.
+- Libraries (`otool -l`): the main binary links 60 libraries, 13 of them weak: 0.18.79's set plus a weak
+  `/usr/lib/swift/libswiftCompression.dylib`, nothing else; `minos` 15.0, `sdk` 27.2. `skycut-mcp` (12, 5 weak) and
+  `skycut-web-motion` (31, 14 weak) link the same sets as in 0.18.79.
+
+Checks: as for 0.18.71, all passed (`skycut` / `0.18.81`, 64 tools). The App's bundle id `com.srtflow.SrtFlow` is one of
+`AppDataFolder.releaseIdentities`. The Release build's core checks passed all 5,169 assertions. The user's own SkyCut was
+running and wrote its preferences meanwhile; nothing in the build or the checks writes them.
+- #593: in the packaged `skycut-mcp`, get_timeline's card names the user's markers and says to act on a note only when the
+  user asks; edit_clip's `markers` parameter reads "Replaces all the clip's markers, trimmed-out ones too; [] removes all.
+  Only if asked; resend the user's to keep them."
+
+The macOS 15 smoke, the first release it gated: run 48483816345 (`workflow_dispatch` on main `af78765e`, found by its title
+with the version and the whole SHA-256), green after about 8 minutes in the queue for a runner. The runner was macOS 15.8.3
+(24H241), the App's minimum 15.0.
+- The DMG and the App: stapled tickets valid, Gatekeeper «Notarized Developer ID», `codesign --verify --deep --strict` valid.
+- Libraries: 60 (13 weak), 0 not loadable on 15.8.3; `libswiftCompression` loads there.
+- ffmpeg and `skycut-web-motion` start. The App was alive after 45 s with one on-screen window of its own.
+- `skycut-mcp` answered `skycut` / `0.18.81` with 64 tools. No crash, hang or spin report.
+
+Publish:
+- Public object: `skycut/SkyCut-0.18.81-5487fdefdc44-arm64.dmg`, uploaded from the release session (200 in 16.1 s), read back
+  in full with `--url`; the feed was written only after the smoke passed.
+- The feed has four notes per language: one new (the AI sees every marker; a note is context it acts on only when asked) and
+  0.18.80's three camera-angle notes, carried over word for word.
+- Personal site [skystudio PR #37](https://github.com/skysf/skystudio/pull/37) (merge `e1ec8bb`), merged from the release
+  session. Pages run 48485481300. Live: both entries and `--feed` passed, the live feed byte for byte the written one,
+  `cache-control: no-cache`; all 12 buttons use the stable entry, which lands on this DMG.
+- Tool vocabulary: `skycut-0.18.81.json` from `af78765e`: 64 tools, 69 guide topics, 921 known names, not dirty. Against
+  0.18.80:
+  - edit_clip's `markers` description changed, and edit_clips' per-clip one with it (one schema);
+  - get_timeline's guide topic gained a `markers` section;
+  - no parameter added or removed.
+
+No git tag and no GitHub release for 0.18.81, as before. Sky Studio's `min_version`, the Beta and the website are unchanged.
+
 ## CI（.github/workflows/checks.yml）
 
 CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runner 上并行跑。
