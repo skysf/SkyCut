@@ -144,6 +144,12 @@ Two layers.
 - The repaired frog timeline, rendered before and after from the clip files: the 0.2 s of the replaced line's "spring?" at 18.67 s is
   gone; "damaged", "stops", "survived", "away" and "leaves" play through to their natural end with no silence inside; mid-sentence the
   two renders correlate at 0.99 or more (every sentence where it was) and differ by +0.1 dB; all 45 + 45 subtitles unchanged.
+- Real smoke of the released 0.18.82 (installed by its own update, 2026-12-10, 3 credits, in the background): HeyGen Voice Turbo
+  read 8 English lines with the user's cloned voice in 2 batches (38.35 s and 22.58 s) and 5 Chinese lines in one (28.42 s).
+  All 10 cuts lie in real pauses (−54 to −65 dBFS), none flagged; the clips land back to back (60.931 s on the timeline = the
+  two batches' length); the replayed source gives the same 10 cuts. On the same audio the 0.18.81 rule (the longest quiet run
+  between the two words' times) would have cut 4 inside a word ("skin", "bodies", "honey", 「扇」). The subtitles keep the
+  script's text; their onsets still come from the recognizer (B122).
 
 ## Lessons
 
