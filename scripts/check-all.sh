@@ -111,6 +111,7 @@ run_check() {
 # ---- Shard 1: the graphical shard (CI: Build app, playback start benchmark, these checks, preview perf ratchet) ----
 shard 1
 run_check "build（完整 App 编得过）" swiftpm build --arch arm64
+run_check "temporary-pointers (the build's diagnostics: no pointer outlives the call it was made for)" scripts/check-temporary-pointers.sh
 run_check "e2e-gui (editor folder, Versions and motion controls)" scripts/check-e2e-gui.sh
 run_check "look-jobs (slow looks become jobs: the router's lines, queued / running / cancel, two sessions' parallel 12-frame looks)" scripts/check-look-jobs.sh
 run_check "export-profile（实际阶段计时、审阅预设、排队/取消与 PNG 仅解码一次）" scripts/check-export-profile.sh

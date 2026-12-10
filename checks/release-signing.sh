@@ -12,6 +12,7 @@
 #   1. the build scripts never sign or notarize themselves: scripts/signing/ in order (the identity and notary profile
 #      checked before the compile; the app signed, notarized; the DMG built, signed, notarized; the Beta signed,
 #      notarized); a failed run deletes what it wrote in dist/; nothing in scripts/ sets the SKYCUT_ALLOW_ADHOC opt-out;
+#      the release build's diagnostics go through scripts/check-temporary-pointers.sh before anything is packaged;
 #   2. sign-app.sh: one signing command with the hardened runtime, inside out; entitlements only on the app; the Developer
 #      ID branch timestamps, ad-hoc only in the other branch; every check after signing ends the run when it fails;
 #      sign-dmg.sh keeps signing_mode's refusal, timestamps and checks the DMG;
@@ -90,7 +91,8 @@ for script in scripts/build-app.sh scripts/build-beta-app.sh scripts/build-dmg.s
   fi
 done
 in_order scripts/build-app.sh 'scripts/signing/notarize.sh --check' 'echo "==> swift build -c release (arm64, -O)"' \
-  "trap 'discard_unfinished \$?' EXIT" 'WROTE_APP=1' 'scripts/signing/sign-app.sh "$APP"' 'scripts/signing/notarize.sh "$APP"' \
+  'scripts/check-temporary-pointers.sh "$BUILD_DIR"' "trap 'discard_unfinished \$?' EXIT" 'WROTE_APP=1' \
+  'scripts/signing/sign-app.sh "$APP"' 'scripts/signing/notarize.sh "$APP"' \
   'WROTE_DMG=1' '/bin/bash scripts/build-dmg.sh "$APP" "$DMG"' 'scripts/signing/sign-dmg.sh "$DMG"' \
   'scripts/signing/notarize.sh "$DMG"'
 in_order scripts/build-beta-app.sh 'scripts/signing/notarize.sh --check' "trap 'discard_unfinished \$?' EXIT" 'WROTE_BETA=1' \

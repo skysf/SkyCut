@@ -96,6 +96,25 @@ keeps every clip's shape」).
 彩色字形（Apple Color Emoji，`traitColorGlyphs`）没有轮廓：描边那一道跳过它、渐变填充的裁剪那一道直接实画它。数字元件的
 等宽格子、包围盒照旧按主字体算（`layout.font` = `fonts.main`）。回归：`checks/TextRender/FontFallback.swift`。
 
+## Pointers handed to CoreText outlive the create call (2026-12-10)
+
+The paragraph style (alignment, line spacing) is a list of `CTParagraphStyleSetting`, each holding a pointer to its value,
+and CoreText reads those values inside `CTParagraphStyleCreate`. So every pointer must stay valid until that call returns:
+`TextTypesetter.paragraphStyle(alignment:lineHeightMultiple:)` builds the settings and creates the style inside
+`withUnsafeBytes(of:)` closures. Never write `CTParagraphStyleSetting(… value: &x)`: an `&x` turned into a pointer lives
+only for the call it is passed to, here the setting's initializer, and reading it later is undefined behaviour that worked
+until it doesn't (an optimized build may lay out every overlay with garbage alignment or line spacing). The same holds for
+any C struct, array or stored pointer that keeps a pointer beyond one call
+([case](../bugfixes/2026-12-10-text-layout-dangling-paragraph-pointers.md)).
+
+The compiler reports each such pointer under its `TemporaryPointers` group, but only as a warning that no flag can turn
+into an error (Swift 6.4.2: `-Werror TemporaryPointers` and `-warnings-as-errors` don't reach it). So
+`scripts/check-temporary-pointers.sh` treats it as one: it fails when a serialized diagnostics file (`.dia`) of the current
+build holds the group (the package's targets and sources, so the old files a removed target or file leaves in `.build` don't
+count), refuses to judge when a current one is missing, and runs a control that must flag a fixture with this exact bug.
+`scripts/check-all.sh` runs it after the full App build (every product target, debug), and `scripts/build-app.sh` on the
+release build before packaging.
+
 ## 坐标系（最容易写错的地方）
 
 排版和渲染全程 **y 轴向上**（Core Graphics 原生），不像 `ShapePNGRenderer`
@@ -503,6 +522,7 @@ N 倍，但标题就几十个字，而且**只在动画进行中**才走这条�
 | 底板贴着字：真渲出来的底板横向 = 字宽 + 两边内边距，跟着对齐走，几行按最宽那一行，折行处的空格不算；可点范围和画出来的同一块 | `scripts/check-text-render.sh` 第 18b 组（`checks/TextRender/Plate.swift`） |
 | Moving text and shapes: every exported frame is the frame for its own time (none repeated, late or missing) at 24 / 30 / 60 fps, starts on and off the grid, over cuts and crossfades | `scripts/check-text-render.sh` group 20 (`checks/TextRender/MovingFrames.swift`) |
 | 把手（以及全部源码）的 `.contentShape` 不写在 `.offset` / `.rotationEffect` / `.scaleEffect` 之后 | `checks/hit-shape-before-offset.sh` |
+| No pointer outlives the call it was made for (the paragraph style's settings above, and every `TemporaryPointers` diagnostic of every product target, debug and release) | `scripts/check-temporary-pointers.sh` (check-all after the App build; build-app.sh on the release build) |
 | v11 / v12 / v13 / v14 登记、样式与动画与数字与对焦往返（含"关掉的投影不许自己长回来"）、没有文字不写键、没设动画不写键、五类选择的互斥 | `scripts/check-project-file.sh` |
 | 四类成员共用同一个拖动位移 | `scripts/check-timeline-snap.sh` |
 | 两张文案表配齐（`labelledSlider` / `decorationRow` 已纳入扫描） | `scripts/check-localization-coverage.sh` |
