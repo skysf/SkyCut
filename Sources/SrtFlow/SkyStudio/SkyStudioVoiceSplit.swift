@@ -50,11 +50,13 @@ enum SkyStudioVoiceSplit {
             if index + 1 < lines.count {
                 let earlier = lines[index], later = lines[index + 1]
                 // Words out of order across the boundary: the transcription is not these lines. Overlapping is fine: the audio decides.
-                guard later.first.start >= earlier.last.start, later.first.end >= earlier.last.end,
-                      let seam = SkyStudioVoiceSeam.find(lastWord: earlier.last, firstWord: later.first,
-                                                         from: max(start + piece, searchFrom),
-                                                         to: duration - piece * Double(lines.count - index - 1),
-                                                         samples: samples, sampleRate: sampleRate) else { throw Problem() }
+                guard later.first.start >= earlier.last.start, later.first.end >= earlier.last.end else { throw Problem() }
+                // A batch too short for the usual piece gets one sample per line instead (CXVO2): never stuck while its words split.
+                let seam = [piece, 1 / sampleRate].lazy.compactMap { piece in
+                    SkyStudioVoiceSeam.find(lastWord: earlier.last, firstWord: later.first, from: max(start + piece, searchFrom),
+                                            to: duration - piece * Double(lines.count - index - 1), samples: samples, sampleRate: sampleRate)
+                }.first
+                guard let seam else { throw Problem() }
                 end = seam.cut
                 searchFrom = seam.pauseEnd ?? seam.cut
                 nextWithoutPause = seam.withoutPause ? true : nil
@@ -105,17 +107,28 @@ enum SkyStudioVoiceSplit {
         let prompt = batch.prompt as NSString
         guard let aligned = SubtitleCueWords.realigned(timed, from: recognized, to: batch.prompt, foldsChineseScript: true) else { throw Problem() }
         let spoken = { (text: String) in text.contains { $0.isLetter || $0.isNumber } }
-        // `realigned` keeps the words' order and times and drops a word with nothing to match (a lone "!"): walk forward to find
-        // each one's source, skipping words with nothing to say, so one that shares its times with a "!" is not taken for it.
+        // `realigned` keeps the words' order and times and drops a word with nothing to match: walk forward to find each one's
+        // source. Of the words heard at exactly its times, the one that spells it best: a lone "!" or a stray "zzz" heard at the
+        // same moment never takes its place (CXVO1, CXVO2).
         var origin: [Int?] = []
         var cursor = 0
         for word in aligned {
-            guard spoken(prompt.substring(with: NSRange(location: word.location, length: word.length))) else { origin.append(nil); continue }
-            while cursor < timed.count, !spoken(words[source[cursor]].text) || timed[cursor].start != word.start || timed[cursor].end != word.end {
-                cursor += 1
+            let wanted = text(of: word, in: prompt)
+            guard spoken(wanted) else { origin.append(nil); continue }
+            let same = { (index: Int) in timed[index].start == word.start && timed[index].end == word.end }
+            var candidates: [Int] = []
+            var probe = cursor
+            while probe < timed.count, candidates.isEmpty || same(probe) {
+                if same(probe) { candidates.append(probe) }
+                probe += 1
             }
-            origin.append(cursor < timed.count ? cursor : nil)
-            cursor += 1
+            let score = { (index: Int) -> Int in
+                let heard = words[source[index]].text
+                return spoken(heard) ? SubtitleCueWords.matchingCharacterCount(heard, to: wanted, foldsChineseScript: true) : -1
+            }
+            guard let best = candidates.max(by: { score($0) < score($1) }) else { origin.append(nil); continue }
+            origin.append(best)
+            cursor = best + 1
         }
         var offset = 0
         var result: [LineWords] = []
@@ -141,9 +154,20 @@ enum SkyStudioVoiceSplit {
         return result
     }
 
+    /// A matched word's place in the script, kept inside it: ranges handed back for another text must never reach past this one.
+    private static func range(of word: SubtitleCueWord, in prompt: NSString) -> NSRange {
+        let lower = min(max(0, word.location), prompt.length)
+        return NSRange(location: lower, length: min(prompt.length, lower + max(0, word.length)) - lower)
+    }
+
+    private static func text(of word: SubtitleCueWord, in prompt: NSString) -> String {
+        prompt.substring(with: range(of: word, in: prompt))
+    }
+
     /// A matched word's place in the script without the spaces and newlines at its ends.
     private static func trimmed(_ word: SubtitleCueWord, in prompt: NSString) -> NSRange {
-        var lower = word.location, upper = min(prompt.length, word.location + word.length)
+        let whole = range(of: word, in: prompt)
+        var lower = whole.location, upper = whole.location + whole.length
         let blank = { (unit: unichar) in Unicode.Scalar(unit).map(CharacterSet.whitespacesAndNewlines.contains) ?? false }
         while lower < upper, blank(prompt.character(at: lower)) { lower += 1 }
         while upper > lower, blank(prompt.character(at: upper - 1)) { upper -= 1 }

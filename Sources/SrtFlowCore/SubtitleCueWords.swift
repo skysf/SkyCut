@@ -122,7 +122,9 @@ public enum SubtitleCueWords {
         _ words: [SubtitleCueWord]?, from oldText: String, to newText: String, foldsChineseScript: Bool = false
     ) -> [SubtitleCueWord]? {
         guard let words, !words.isEmpty else { return nil }
-        guard oldText != newText else { return words }
+        // Same UTF-16 units, not just equal Strings: "Cafe\u{301}" == "Café" in Swift, but the words' ranges count units of the old
+        // text, and handed back unchanged they reach past the new one (a crash in the voiceover split, CXVO2 on PR #598).
+        guard !oldText.utf16.elementsEqual(newText.utf16) else { return words }
         let old = Array(oldText)
         let new = Array(newText)
         let oldOffsets = utf16Offsets(old)

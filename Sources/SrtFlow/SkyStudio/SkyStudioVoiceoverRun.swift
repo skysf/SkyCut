@@ -346,14 +346,8 @@ final class SkyStudioVoiceoverRun {
 
     private func land(outputs: [AISpeechSynthesis.Output]) async throws {
         guard let project, projectUnchanged, let recovery else { throw AIToolError("The voice files were made, but the original project is no longer open; use recovery_file after reopening it.") }
-        let existing = recovery.value.landingIDs.filter { project.state.clip(with: $0) != nil }
-        if !existing.isEmpty {
-            guard existing.count == recovery.value.landingIDs.count else { throw AIToolError("Some clips from this voiceover are already present. No audio or subtitles were duplicated; keep the existing insertion and inspect the timeline.") }
-            recovery.value.applied = ["already_inserted": true]
-            try await recovery.save()
-            return finish(.done, "The saved insertion is already on the timeline; nothing was added again.")
-        }
         // 声音说明以恢复记录为准（报价时写下的：认声音、服务器的 warnings、语速）；中途换了备用的再加一句（SkyCut 声音方案 8.4）。
+        // Before the already-inserted return below, so get_job's voice.note says the same whichever way the lines are found in (CXVO2).
         input.choice.note = recovery.value.input.note
         if recovery.value.lineModels != nil {
             input.choice.note = [input.choice.note, Self.mixedModelsNote].compactMap { $0 }.joined(separator: " ")
@@ -364,6 +358,13 @@ final class SkyStudioVoiceoverRun {
         }
         if recovery.value.unclearSeamLines != nil {
             input.choice.note = [input.choice.note, Self.unclearSeamNote].compactMap { $0 }.joined(separator: " ")
+        }
+        let existing = recovery.value.landingIDs.filter { project.state.clip(with: $0) != nil }
+        if !existing.isEmpty {
+            guard existing.count == recovery.value.landingIDs.count else { throw AIToolError("Some clips from this voiceover are already present. No audio or subtitles were duplicated; keep the existing insertion and inspect the timeline.") }
+            recovery.value.applied = ["already_inserted": true]
+            try await recovery.save()
+            return finish(.done, "The saved insertion is already on the timeline; nothing was added again.")
         }
         var plan = try await AIVoiceoverTool.plan(input, project, outputs: outputs, playhead: recovery.value.input.playhead)
         if !recovery.value.landingIDs.isEmpty {

@@ -8,6 +8,7 @@ func runSubtitleWordChecks() {
     checkWordAlignment()
     checkActiveWord()
     checkWordsFollowEdits()
+    checkCanonicallyEqualTexts()
     checkHighlightedSlicing()
     checkHighlightASS()
     checkFontOverrideASS()
@@ -82,6 +83,20 @@ private func checkActiveWord() {
     var tagged = cue
     tagged.text = "{\\i1}one{\\i0} two three"
     checkEqual(highlighted(tagged, at: 10.3), nil, "高亮：字里带 ASS 标签（位置对不上）不亮")
+}
+
+/// Equal as Swift Strings but not in UTF-16 ("Cafe\u{301}" == "Café"): the words are mapped onto the new text, never handed
+/// back with ranges counted in the old one (they reached past the script and crashed the voiceover split, CXVO2 on PR #598).
+private func checkCanonicallyEqualTexts() {
+    let old = "Cafe\u{301}.\nVa.", new = "Café.\nVa."
+    let words = [SubtitleCueWord(location: 0, length: 6, start: 0, end: 0.5), SubtitleCueWord(location: 6, length: 4, start: 0.6, end: 1)]
+    let mapped = SubtitleCueWords.realigned(words, from: old, to: new) ?? []
+    let units = new.utf16.count
+    check(mapped.count == 2 && mapped.allSatisfy { $0.location >= 0 && $0.location + $0.length <= units },
+          "canonically equal texts: every word range lies inside the new text (got \(mapped))")
+    let inside = mapped.allSatisfy { $0.location >= 0 && $0.location + $0.length <= units }
+    checkEqual(inside ? mapped.last.map { (new as NSString).substring(with: NSRange(location: $0.location, length: $0.length)) } : nil, "Va",
+               "canonically equal texts: the second line's word is found at its place in the new text")
 }
 
 /// 改时间 / 改字 / 拆 / 合并：词留在该在的那一刻、该在的那几个字上。

@@ -14,7 +14,9 @@ import SrtFlowMCPKit
 //   with a lone "!" (CXVO1);
 // - no pause: the cut goes in the quietest 10 ms (not the longest quiet run under 0.1 s) and the seam is flagged;
 // - a 90 ms batch and word times that overlap still split (paid audio never gets stuck); old slices still decode and use time;
-// - the report: only seams between two lines, and the listening step stays in get_job after the lines are in.
+// - the report: only seams between two lines, and the listening step stays in get_job after the lines are in;
+// - CXVO2: exact times with a comma pause folded into the later line's first word, a one-word line whose times end inside the
+//   pause before it, canonically equal text, another tiny batch, a stray word sharing a word's times, a short last window.
 
 func runVoiceSeamChecks() {
     foldedPauseChecks()
@@ -24,6 +26,7 @@ func runVoiceSeamChecks() {
     noPauseChecks()
     shortAndOverlappingChecks()
     wordOwnerChecks()
+    secondRoundChecks()
     savedSliceChecks()
     reportChecks()
 }
@@ -188,4 +191,60 @@ private func reportChecks() {
                                                                   .init(part: part(1), start: 2, end: 3)], timing: .aligned)
         check(checkpoint.unclearSeamLines == nil, "two pieces of one line are joined back sample for sample: no seam to report")
     } catch { check(false, "seam report checks: \(error)") }
+}
+
+/// The cases of the second review round (CXVO2).
+private func secondRoundChecks() {
+    // A model's exact character times: "走。" | "等，先别动。", the comma's pause folded into "等，" and longer than the pause between.
+    let exact = audio(3, speech: [0.3...0.94, 1.119...1.33, 1.73...2.5])
+    let zh = heard([("走。", 0.3, 0.94), ("等，", 1.119, 1.73), ("先", 1.73, 1.95), ("别", 1.95, 2.15), ("动。", 2.15, 2.5)])
+    if let cut = slices(["走。", "等，先别动。"], zh, exact) {
+        check(cut[0].end > 0.94 && cut[0].end < 1.119, "the pause spanning the gap between exact word times wins over the comma's (got \(cut[0].end))")
+    }
+    // The same with a breath before "等": the pause ends 69 ms before the word, yet it spans the gap between the exact times.
+    let breath = audio(3, speech: [0.3...0.94, 1.119...1.33, 1.73...2.5], levels: [1.05...1.118: 0.01])
+    if let cut = slices(["走。", "等，先别动。"], zh, breath) {
+        check(cut[0].end > 0.94 && cut[0].end < 1.05, "a pause spanning the words' gap wins even with a breath after it (got \(cut[0].end))")
+    }
+    // "。" timed across the pause, so both words meet where "等" starts: the pause ends a window before it, which counts as at it.
+    let period = heard([("走。", 0.3, 1.119), ("等，", 1.119, 1.73), ("先", 1.73, 1.95), ("别", 1.95, 2.15), ("动。", 2.15, 2.5)])
+    if let cut = slices(["走。", "等，先别动。"], period, exact) {
+        check(cut[0].end > 0.94 && cut[0].end < 1.119, "a pause ending within 50 ms of the later line's first word ends at it (got \(cut[0].end))")
+    }
+    // A one-word first line heard from the batch's start: the silence before any sound is never the pause between the lines.
+    let lead = audio(2, speech: [0.3...0.6, 1.0...1.9])
+    if let cut = slices(["Hi.", "Next one."], heard([("Hi.", 0, 0.3), (" Next", 0.25, 1.05), (" one.", 1.05, 1.9)]), lead) {
+        check(cut[0].end > 0.6 && cut[0].end < 1.0, "the silence before the first sound is not a pause between two lines (got \(cut[0].end))")
+    }
+    // "Wow." heard 0.92–1.36, inside the pause before it (0.9–1.5); "Last" heard early: the middle slice keeps its sound.
+    let wow = audio(3, speech: [0.1...0.9, 1.5...1.78, 1.92...2.8])
+    let early = heard([("First", 0, 0.5), (" line.", 0.5, 0.86), (" Wow.", 0.92, 1.36), (" Last", 1.48, 1.85), (" line.", 1.85, 2.8)])
+    if let cut = slices(["First line.", "Wow.", "Last line."], early, wow) {
+        let loud = wow[Int(cut[1].start * 1000)..<Int(cut[1].end * 1000)].contains { abs($0) > 0.05 }
+        check(loud && cut[1].end > 1.78 && cut[1].end < 1.92,
+              "a pause cut short by the search window is measured whole: the one-word line keeps its sound (got \(cut[1].start)–\(cut[1].end))")
+    }
+    // The script says "Café" (one é), the words "Cafe\u{301}" (e and an accent): equal Strings, different UTF-16. No crash.
+    let cafe = audio(1.6, speech: [0.1...0.6, 0.95...1.4])
+    if let cut = slices(["Café.", "Va."], heard([("Cafe\u{301}.", 0.1, 0.6), ("\nVa.", 0.9, 1.4)]), cafe) {
+        checkEqual(cut[1].words, [1], "canonically equal text: each word still finds its line")
+        check(cut[0].end > 0.6 && cut[0].end < 0.95, "and the cut is in the pause (got \(cut[0].end))")
+    }
+    // 90 ms, words at 1–9 ms and 13–21 ms: too little audio to measure, so the cut goes where the words' times meet.
+    let tiny = audio(0.09, speech: [0.001...0.009, 0.013...0.021])
+    if let cut = slices(["A", "B"], heard([("A", 0.001, 0.009), (" B", 0.013, 0.021)]), tiny) {
+        check(cut[0].end >= 0.009 && cut[0].end <= 0.013, "a batch with words 4 ms apart still splits between them (got \(cut[0].end))")
+        checkEqual(cut[1].startsWithoutPause, true, "and says the seam was not measured")
+    }
+    // A stray "zzz" heard at exactly "Go"'s times: the word that spells "Go" is the one kept.
+    let stray = heard([("Ready", 0.1, 0.9), ("zzz", 0.9, 1.4), (" Go", 0.9, 1.4), (" to", 1.4, 1.6), (" the", 1.6, 1.8), (" station.", 1.8, 2.8)])
+    if let cut = slices(["Ready.", "Go to the station."], stray, audio(3, speech: [0.1...0.9, 1.2...2.8])) {
+        checkEqual(cut[1].words, [2, 3, 4, 5], "a stray word sharing a word's times never takes its place")
+    }
+    // No pause, a 30 ms dip, and 5 ms of silence in the last, short window before the end of the batch: the dip wins.
+    let tail = audio(2.005, speech: [0.2...1.949], levels: [1.5...1.529: 0.002])
+    let ends = heard([("One", 0.2, 0.6), (" two", 0.6, 1.0), (" three", 1.0, 1.48), (" four", 1.48, 2.0), (" five", 2.0, 2.005)])
+    if let cut = slices(["One two three", "four five"], ends, tail) {
+        check(cut[0].end >= 1.5 && cut[0].end < 1.53, "without a pause, a short last window never wins over the full ones (got \(cut[0].end))")
+    }
 }

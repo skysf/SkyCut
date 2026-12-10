@@ -183,6 +183,10 @@ import SrtFlowMCPKit
         let receiptRecovered = try await fixture.resume(file)
         require(receiptRecovered["status"] == "done" && fixture.project.state == state && VoiceRecoveryHTTP.posts == 4,
                 "prepared insertion receipt must survive a missing final receipt without duplicating clips or subtitles")
+        // The fixture's tone has no pause: found in by its clip ids, the voiceover still asks for listening where lines met (CXVO2).
+        require(receiptRecovered["voice"]?["note"]?.stringValue?.contains("listen to where those lines meet") == true
+                && receiptRecovered["next_step"]?.stringValue?.contains("unclear_seam_line_indices") == true,
+                "an insertion found by its clip ids keeps voice.note and next_step about seams without a pause (got \(receiptRecovered["voice"] ?? .null))")
         fixture.project.effectiveUndoManager!.undo()
         require(fixture.project.state.audioTracks.flatMap(\.clips).isEmpty && fixture.project.state.subtitleCues(of: .original).isEmpty, "one undo removes the complete recovered voiceover and subtitles")
         _ = try await fixture.resume(file)
