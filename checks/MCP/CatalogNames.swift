@@ -60,6 +60,8 @@ func catalogKnownNames() -> Set<String> {
     names.formUnion(["batches_done", "batches_running", "batches_waiting", "line_models", "fallback_needs_one_time"])
     // 句界是按字数估的那几句 estimated_split_line_indices（SkyStudioVoiceCheckpoint.detail，2026-11-10：没有词可对、这台 Mac 又转写不了）。
     names.insert("estimated_split_line_indices")
+    // Lines read in one request that run into each other with no pause (SkyStudioVoiceCheckpoint.detail, 2026-12-10).
+    names.insert("unclear_seam_line_indices")
     names.formUnion(AIVoiceRole.all.map(\.kokoroVoice))
     // 全部权限下的长期授权（声音 PR 7）：旁白中途那一笔直接建时 get_job 的 enroll_job_id（SkyStudioVoiceFallbackFee）、
     // set_settings 结果里的 voice_standing_consent（AISettingsTools）。

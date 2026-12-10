@@ -368,6 +368,7 @@
 - [2026-11-10 参考录音的有声门限借了配音响度的常量](2026-11-10-voice-reference-floor-borrowed-from-voice-level.md) — 和服务器的合同常量单独写死，不借别处的。
 - [2026-11-10 浮点素材里的坏采样让 App 崩掉](2026-11-10-voice-reference-nan-sample-crash.md) — 转整数前先排除 NaN / ±Inf、在浮点上夹范围。
 - [2026-10-29 旁白只读第一块词时间、字幕越过音频尾端](2026-10-29-voice-word-chunks-and-tail.md) — 完整性和时间边界按整份回答和实际文件验，不只测首块样例。
+- [2026-12-10 Lines read in one Sky Studio request were cut apart inside a word](2026-12-10-voiceover-batch-cut-inside-words.md) — Place an audio cut by the audio, never by a recognizer's word times: look for the pause between the words the text puts on each side.
 - [2026-11-10 add_voiceover 会问、却不收 confirm_token](2026-11-10-voiceover-confirm-token-refused.md) — 名片写着 needs_confirmation 的工具都要收 `confirm_token`。
 - [2026-11-01 旁白云端已生成、本地失败后只能人工找回](2026-11-01-voiceover-local-failure-recovery.md) — 每批原音频、映射和进度落盘；默认只恢复已有结果，稳定身份防重复入轨。
 - [2026-11-10 声音 PR 3–5 审查的几处小问题](2026-11-10-voiceover-review-followups.md) — 换了模型 / 声音要在 `get_job` 里说；批次上限按每句自己的文字。
