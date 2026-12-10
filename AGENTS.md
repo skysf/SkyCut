@@ -295,6 +295,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 - `scripts/check-sound-labels.sh` — Native sound classification (`listen describe=`): 3-second windows and each label's own score.
 - `scripts/check-still-clip-encode.sh` — 静帧真实编码：图只解一次缩一次、透明的图、老缓存改写成一帧。
 - `scripts/check-subtitle-burn-size.sh` — 预览上的字幕和烧出来的一样：大小、折行、位置、行距、阴影、字体清单。
+- `scripts/check-temporary-pointers.sh` — No pointer outlives its call: the build's `TemporaryPointers` diagnostics (release builds too).
 - `scripts/check-text-render.sh` — 画面文字：渲染图与成片逐点重合、动画、回退字体、接缝。
 - `scripts/check-timeline-clipboard.sh` — 复制 / 剪切 / 粘贴、分割不丢字段。
 - `scripts/check-timeline-snap.sh` — 吸附、框选命中、点击落点、联动。
@@ -308,7 +309,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 - `scripts/check-waveform.sh` — 波形数据逐采样对账、很多文件同时读不死锁。
 - `scripts/check-web-motion.sh` — web-motion renderer: the page clock, nothing leaves a page, alpha, hostile pages, memory kills and backstops, identical renders.
 - `python3 checks/MCP/SmokeClientChecks.py` — 冒烟客户端的断线、协议错误、超时和退出码。
-- `python3 checks/MergeSlot/MergeSlotChecks.py` — the merge slot against an in-memory GitHub: only what a green run tested merges, one test at a time, oldest label first; batches of up to four, a red one retested one PR at a time; GitHub's own failures re-run (`rerun-infra.yml`); the workflows' wiring.
+- `python3 checks/MergeSlot/MergeSlotChecks.py` — the merge slot's tests, batches and merges and `rerun-infra.yml`'s re-runs, against an in-memory GitHub; the workflows' wiring.
 
 ### 扫描守卫（`checks/*.sh`，都在 `check-all.sh` 里；秒级、不编译）
 
