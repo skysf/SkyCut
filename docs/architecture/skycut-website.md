@@ -567,7 +567,7 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
   Sky Studio watermark; Pro removes it and adds Sky Studio's editing styles and craft cards. A Sky Studio account (a key,
   connected in Settings → Sky Studio) is needed to use Pro in SkyCut on a Mac, for every Sky Studio service (characters,
   the voice library; images, video, upscales, Sky Studio voices and Change Voice use credits; a voice from your own
-  recording uses none) and to buy Pro; basic AI editing needs none. Never state a number of welcome credits, and never
+  recording uses none) and to buy Pro; AI editing needs none. Never state a number of welcome credits, and never
   promise a price screen or a refund the App doesn't give (the Change Voice panel shows the price before you confirm; the
   AI gets a voiceover's quote when it starts the job; a failed job is settled by Sky Studio's final bill). The download
   box of every guide says so (`guide-copy.js`). `tests/free-ai.test.mjs` checks, per language, the visible text and the

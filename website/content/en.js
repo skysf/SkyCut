@@ -84,7 +84,7 @@ export default {
   docsSteps: [
     ['Install SkyCut', 'Download the Mac release, open the disk image and move SkyCut to Applications. You need an Apple silicon Mac and macOS 15 or later.'],
     ['Bring in your footage', 'Create a project and import your clips. Arrange video, sound and subtitles on the timeline.'],
-    ['Connect your AI', 'Open Settings → Connect AI and choose Claude Desktop, Claude Code or Codex. Basic AI editing needs no Sky Studio account or key. To use Pro on this Mac or any Sky Studio service, connect your account in Settings → Sky Studio. Making images and video, upscales, Sky Studio voices and Change Voice use credits.'],
+    ['Connect your AI', 'Open Settings → Connect AI and choose Claude Desktop, Claude Code or Codex. AI editing is free and needs no Sky Studio account or key. To use Pro on this Mac or any Sky Studio service, connect your account in Settings → Sky Studio. Making images and video, upscales, Sky Studio voices and Change Voice use credits.'],
     ['Review and export', 'Play it back, refine the details and export. The export panel tells you if a watermark applies. Cloud generation is billed separately in Sky Studio credits.']
   ],
   docsCompatibility: 'Staying up to date',

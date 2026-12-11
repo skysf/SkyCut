@@ -17,7 +17,7 @@ export default {
       {list:[
         '一台 Apple 晶片（M1 以上）的 Mac，系統為 macOS 15 以上。需要語音轉文字的功能（例如剪掉停頓、產生字幕）需要 macOS 26。',
         'SkyCut，免費下載。App 介面目前有英文、簡體中文和西班牙文，沒有繁體中文；本文的按鈕名稱照簡體中文介面寫。',
-        '不需要 Sky Studio 帳號。AI 剪輯在所有方案都能用，免費版也可以。免費版輸出帶浮水印，SkyCut Pro 會去掉浮水印。',
+        '不需要 Sky Studio 帳號。AI 剪輯免費用；免費版輸出帶浮水印，SkyCut Pro 會去掉浮水印。',
         'Claude Code，已安裝並用你自己的 Claude 方案登入。SkyCut 不包含 AI 訂閱。',
       ]},
       {note:'Claude 桌面版和 Codex 在同一個地方連接，用法相同。瀏覽器裡一般的 ChatGPT 對話無法連接，因為 SkyCut 的 MCP 伺服器是在你自己的 Mac 上執行。'},

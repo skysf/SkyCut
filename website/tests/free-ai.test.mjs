@@ -47,10 +47,10 @@ const refuse=(text,language,where)=>{for(const pattern of oldRule[language])asse
 // The new rule as each site language says it: the pricing badge, the FAQ answer on AI editing, docs step 3 and the
 // home description (search results and every page's SoftwareApplication node).
 const siteContract={
-  en:{badge:'AI editing is free No account needed',faq:'It works on every plan and needs no account',docs:'Basic AI editing needs no Sky Studio account or key',description:'AI editing is free.'},
-  zh:{badge:'AI 剪辑免费用 不需要账号',faq:'免费版也能用 不需要账号',docs:'基本的 AI 剪辑免费用，不需要 Sky Studio 账号',description:'包含 AI 剪辑'},
-  de:{badge:'KI-Schnitt kostenlos Kein Konto nötig',faq:'Das geht in jedem Tarif und ohne Konto',docs:'Für den einfachen KI-Schnitt brauchst du weder ein Sky Studio-Konto noch einen Key',description:'KI-Schnitt kostenlos.'},
-  es:{badge:'Edición con IA gratis Sin necesidad de cuenta',faq:'Funciona en todos los planes y sin cuenta',docs:'La edición con IA básica no necesita cuenta ni Key de Sky Studio',description:'La edición con IA es gratis.'},
+  en:{badge:'AI editing is free No account needed',faq:'It works on every plan and needs no account',docs:'AI editing is free and needs no Sky Studio account or key',description:'AI editing is free.'},
+  zh:{badge:'AI 剪辑免费用 不需要账号',faq:'免费版也能用 不需要账号',docs:'AI 剪辑免费用，不需要 Sky Studio 账号',description:'包含 AI 剪辑'},
+  de:{badge:'KI-Schnitt kostenlos Kein Konto nötig',faq:'Das geht in jedem Tarif und ohne Konto',docs:'Für den KI-Schnitt brauchst du weder ein Sky Studio-Konto noch einen Key',description:'KI-Schnitt kostenlos.'},
+  es:{badge:'Edición con IA gratis Sin necesidad de cuenta',faq:'Funciona en todos los planes y sin cuenta',docs:'La edición con IA no necesita cuenta ni Key de Sky Studio',description:'La edición con IA es gratis.'},
 };
 // The guide download box in each guide language.
 const guideContract={
