@@ -59,6 +59,8 @@
 .faq summary::-webkit-details-marker {display:none;}
 .faq details[open] summary .icon {transform:rotate(180deg);}
 .faq details p {font-size:14px;color:var(--muted);padding-bottom:24px;line-height:1.7;}
+/* The Chinese answers have no punctuation, only spaces between phrases: break at those spaces, never inside a word */
+.faq details p:lang(zh) {word-break:keep-all;}
 .signup-section {background:var(--green);color:var(--paper);}
 .signup-layout {display:grid;grid-template-columns:1fr 1fr;gap:90px;}
 .signup-layout h2 {font-size:clamp(36px,4vw,60px);}
