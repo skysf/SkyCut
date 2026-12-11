@@ -141,7 +141,8 @@ enum ConnectRenderStates {
         try await until { connect.phase == .needsPermission(.promote) }
         try await shot("09b-needs-permission-promote", out, suffix)
         connect.allowSavingKey()
-        try await until { connect.phase == .idle && fakes.candidate == nil }
+        try await until { connect.phase == .idle && connect.resolver.pending == nil }
+        fakes.candidate = nil   // the real promote deletes it in the same keychain job; this port does not reach the item
     }
 
     /// A delete the keychain refused: the key leaves daily use at once (the account forgets it, so the not-connected rows), the line
