@@ -219,8 +219,8 @@ others="$(code_files_with 'SkyCutGates\.enforced\(' | grep -v "^${ACCOUNT}\$" | 
   && [ "$(count 'if let watermark { detail["watermark"] = .string(watermark) }' "${EXPORT_TOOLS}")" -eq 1 ] \
   && [ "$(count 'SkyStudioAccount.shared.license' "${EXPORT_TOOLS}")" -eq 0 ] \
   || fail "${EXPORT_TOOLS}：export_video 的水印在开始导时定、记在这个任务上（开始、进行中、做完都照它说；排队的说开始时才定），不许做完时按后来的授权重算"
-[ "$(count 'result["skycut_plan"] = SkyCutGates.statusJSON(' "${STATUS_TOOLS}")" -eq 1 ] \
-  || fail "${STATUS_TOOLS}：get_status 要报 skycut_plan (what the plan includes; every plan runs every tool)"
+[ "$(count 'result["skycut_plan"] = SkyStudioAccount.shared.planJSONForAI()' "${STATUS_TOOLS}")" -eq 1 ] \
+  || fail "${STATUS_TOOLS}：get_status 要报 skycut_plan (what the plan includes; every plan runs every tool; checking: true while the account is being checked)"
 
 # 6. 交任务、取消任务只经 SkyStudioJobRun。
 RUN="Sources/SrtFlow/SkyStudio/SkyStudioJobRun.swift"
