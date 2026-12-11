@@ -77,23 +77,45 @@ private func durableExits() async {
 
 @MainActor
 private func promotedLeftover() async {
-    // Promoted, but the keychain would not delete the candidate item; then an offline Disconnect; then a restart.
-    let script = ConnectScript(revoke: .failure(.timedOut))
-    let (runner, fakes, account) = await makeConnectRunner(script)
-    account.promoteLeavesCandidate = true
-    fakes.candidate.answerDeletes([false])
-    runner.connect()
-    let promoted = await connectEventually { account.committedKey == connectKey && runner.phase == .idle }
-    check(promoted && fakes.candidate.stored != nil, "promoted, and the candidate item stayed (its delete refused)")
-    runner.disconnect()
-    _ = await connectEventually { !runner.disconnecting }
-    script.setConfirms([.http(200, #"{"confirmed": true, "repeat": true}"#)])
-    let restarted = SkyStudioConnect(account: account, services: fakes.services())
-    let confirmsBefore = script.count("connect/confirm"), promotesBefore = account.promoted.count
-    await restarted.resolveAfterLaunch()
-    let gone = await connectEventually { fakes.candidate.stored == nil }
-    check(gone && script.count("connect/confirm") == confirmsBefore && account.promoted.count == promotesBefore,
-          "after a restart the promoted attempt's leftover is deleted, never confirmed or promoted again: \(script.log)")
+    // Promoted, but the keychain would not delete the candidate item; a key pasted since; then a restart: the leftover is the
+    // attempt promoted already (recorded as done), so it goes without a confirm and never overwrites the pasted key.
+    do {
+        let script = ConnectScript()
+        let (runner, fakes, account) = await makeConnectRunner(script)
+        account.promoteLeavesCandidate = true
+        fakes.candidate.answerDeletes([false])
+        runner.connect()
+        let promoted = await connectEventually { account.committedKey == connectKey && runner.phase == .idle }
+        check(promoted && fakes.candidate.stored != nil, "promoted, and the candidate item stayed (its delete refused)")
+        account.paste("sk-" + String(repeating: "N", count: 43))
+        script.setConfirms([.http(200, #"{"confirmed": true, "repeat": true}"#)])
+        let restarted = SkyStudioConnect(account: account, services: fakes.services())
+        let confirmsBefore = script.count("connect/confirm"), promotesBefore = account.promoted.count
+        await restarted.resolveAfterLaunch()
+        let gone = await connectEventually { fakes.candidate.stored == nil }
+        check(gone && script.count("connect/confirm") == confirmsBefore && account.promoted.count == promotesBefore
+                  && account.committedKey == "sk-" + String(repeating: "N", count: 43),
+              "a promoted attempt's leftover is deleted after a restart, never confirmed or promoted over the key pasted since: \(script.log)")
+    }
+    // The same leftover, then an offline Disconnect (its cancel unanswered), then a restart: still never promoted again.
+    do {
+        let script = ConnectScript(cancels: [.failure(.timedOut)], revoke: .failure(.timedOut))
+        let (runner, fakes, account) = await makeConnectRunner(script)
+        account.promoteLeavesCandidate = true
+        fakes.candidate.answerDeletes([false])
+        runner.connect()
+        _ = await connectEventually { account.committedKey == connectKey && runner.phase == .idle }
+        runner.disconnect()
+        _ = await connectEventually { !runner.disconnecting }
+        script.setConfirms([.http(200, #"{"confirmed": true, "repeat": true}"#)])
+        script.setCancels([.http(200, #"{"cancelled": false, "status": "confirmed"}"#)])
+        let restarted = SkyStudioConnect(account: account, services: fakes.services())
+        let confirmsBefore = script.count("connect/confirm"), promotesBefore = account.promoted.count
+        await restarted.resolveAfterLaunch()
+        let gone = await connectEventually { fakes.candidate.stored == nil }
+        check(gone && script.count("connect/confirm") == confirmsBefore && account.promoted.count == promotesBefore,
+              "promoted, then an offline Disconnect, then a restart: the leftover goes, never confirmed or promoted again: \(script.log)")
+    }
 }
 
 @MainActor
@@ -152,6 +174,17 @@ private func unconfirmedRevokeIsSaid() async {
     let later = SkyStudioConnect(account: ConnectFakeAccount(script: script, candidate: fakes.candidate), services: fakes.services())
     later.settingsOpened()
     checkEqual(later.note, .revokeNotConfirmed, "Settings says it again in a new runner (after a restart)")
+    // A paste supersedes a pending candidate that turns out committed; its revoke gets no answer: said and remembered too.
+    let pasting = ConnectScript(confirms: [.failure(.timedOut)], cancels: [.http(200, #"{"cancelled": false, "status": "confirmed"}"#)],
+                                revoke: .failure(.timedOut))
+    let (other, otherFakes, _) = await makeConnectRunner(pasting)
+    otherFakes.candidate.stored = connectCandidate(.confirm)
+    await other.resolveAfterLaunch()
+    _ = await connectEventually { pasting.count("connect/confirm") >= 1 }
+    other.pasteWillReplaceKey()
+    let revoked = await connectEventually { pasting.log.contains("key/revoke  Bearer \(connectKey)") && otherFakes.candidate.stored == nil }
+    check(revoked && other.note == .revokeNotConfirmed && otherFakes.exits.revokeUnconfirmed(),
+          "a paste over a committed candidate whose revoke is unconfirmed: said and remembered")
 }
 
 @MainActor

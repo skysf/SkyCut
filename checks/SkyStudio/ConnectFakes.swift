@@ -261,6 +261,12 @@ final class ConnectFakeAccount: SkyStudioConnectAccount {
         generation += 1
     }
 
+    /// A paste in Settings (outside the runner): the daily key replaced, a new generation.
+    func paste(_ key: String) {
+        committedKey = key
+        generation += 1
+    }
+
     /// Every delete asked: the generation it was bound to and the key's mark.
     private(set) var removals: [(expected: Int, mark: String?)] = []
 
