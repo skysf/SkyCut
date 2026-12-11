@@ -240,6 +240,8 @@ private func connectActivityAndBusy() async {
     do {
         let (runner, fakes, account) = await makeConnectRunner(ConnectScript())
         fakes.candidate.answerWrites([.needsPermission])
+        fakes.holdingLong = true   // the confirm window does not run out while Allow… is looked at
+        defer { fakes.holdingLong = false }
         runner.connect()
         let asking = await connectEventually { runner.phase == .needsPermission(.saveCandidate) }
         check(asking && account.activities.last == .needsPermission, "Allow… pending: AI calls get the keychain reason, not checking")
