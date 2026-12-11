@@ -180,7 +180,7 @@ Cloud models need a Sky Studio account and use Sky Studio credits. The AI calls 
 
 1. Install SkyCut: Download the Mac release, open the disk image and move SkyCut to Applications. You need an Apple silicon Mac and macOS 15 or later.
 2. Bring in your footage: Create a project and import your clips. Arrange video, sound and subtitles on the timeline.
-3. Connect your AI: Open Settings → Connect AI and choose Claude Desktop, Claude Code or Codex. AI editing is free and needs no Sky Studio account or key. To use Pro on this Mac or any Sky Studio service, connect your account in Settings → Sky Studio. Making images and video, upscales, Sky Studio voices and Change Voice use credits.
+3. Connect your AI: Open Settings → Connect AI and choose Claude Desktop, Claude Code or Codex. AI editing is free and needs no Sky Studio account or key. To use Pro on this Mac or any Sky Studio service, click Connect Sky Studio in Settings → Sky Studio, then enter the code in your browser and click Allow. Making images and video, upscales, Sky Studio voices and Change Voice use credits.
 4. Review and export: Play it back, refine the details and export. The export panel tells you if a watermark applies. Cloud generation is billed separately in Sky Studio credits.
 
 Supported AI clients: Claude Desktop, Claude Code and Codex have built-in setup. Other clients need local stdio MCP support. A regular ChatGPT web chat cannot connect directly to the local SkyCut MCP server.

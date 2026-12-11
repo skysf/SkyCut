@@ -44,13 +44,14 @@ const oldRule={
 };
 const refuse=(text,language,where)=>{for(const pattern of oldRule[language])assert.doesNotMatch(text,pattern,`${where} still states the old rule`);};
 
-// The new rule as each site language says it: the pricing badge, the FAQ answer on AI editing, docs step 3 and the
-// home description (search results and every page's SoftwareApplication node).
+// The new rule as each site language says it: the pricing badge, the FAQ answer on AI editing, docs step 3 (free AI
+// editing, then how to connect Sky Studio in one click) and the home description (search results and every page's
+// SoftwareApplication node).
 const siteContract={
-  en:{badge:'AI editing is free No account needed',faq:'It works on every plan and needs no account',docs:'AI editing is free and needs no Sky Studio account or key',description:'AI editing is free.'},
-  zh:{badge:'AI 剪辑免费用 不需要账号',faq:'免费版也能用 不需要账号',docs:'AI 剪辑免费用，不需要 Sky Studio 账号',description:'包含 AI 剪辑'},
-  de:{badge:'KI-Schnitt kostenlos Kein Konto nötig',faq:'Das geht in jedem Tarif und ohne Konto',docs:'Für den KI-Schnitt brauchst du weder ein Sky Studio-Konto noch einen Key',description:'KI-Schnitt kostenlos.'},
-  es:{badge:'Edición con IA gratis Sin necesidad de cuenta',faq:'Funciona en todos los planes y sin cuenta',docs:'La edición con IA no necesita cuenta ni Key de Sky Studio',description:'La edición con IA es gratis.'},
+  en:{badge:'AI editing is free No account needed',faq:'It works on every plan and needs no account',docs:'AI editing is free and needs no Sky Studio account or key',connect:'click Connect Sky Studio in Settings → Sky Studio, then enter the code in your browser and click Allow',description:'AI editing is free.'},
+  zh:{badge:'AI 剪辑免费用 不需要账号',faq:'免费版也能用 不需要账号',docs:'AI 剪辑免费用，不需要 Sky Studio 账号',connect:'在「设置 → Sky Studio」点「连接 Sky Studio」，再在浏览器里输入码、点「允许」',description:'包含 AI 剪辑'},
+  de:{badge:'KI-Schnitt kostenlos Kein Konto nötig',faq:'Das geht in jedem Tarif und ohne Konto',docs:'Für den KI-Schnitt brauchst du weder ein Sky Studio-Konto noch einen Key',connect:'klicke unter Einstellungen → Sky Studio auf „Connect Sky Studio“, gib im Browser den Code ein und klicke auf „Allow“',description:'KI-Schnitt kostenlos.'},
+  es:{badge:'Edición con IA gratis Sin necesidad de cuenta',faq:'Funciona en todos los planes y sin cuenta',docs:'La edición con IA no necesita cuenta ni Key de Sky Studio',connect:'haz clic en Conectar Sky Studio en Ajustes → Sky Studio, escribe el código en el navegador y haz clic en Permitir',description:'La edición con IA es gratis.'},
 };
 // The guide download box in each guide language.
 const guideContract={
@@ -75,7 +76,8 @@ test('the homepage, docs and privacy pages carry the new rule in all four langua
     const faq=graphs(home).find(node=>node['@type']==='FAQPage');
     has(faq.mainEntity.map(item=>item.acceptedAnswer.text).join(' '),expected.faq,`/${language}/ FAQPage JSON-LD`);
     has(unescape(home.match(/<meta name="description" content="([^"]*)"/)[1]),expected.description,`/${language}/ meta description`);
-    has(visibleText(render(copy,'docs')),expected.docs,`/${language}/docs/ step 3`);
+    const docs=visibleText(render(copy,'docs'));
+    has(docs,expected.docs,`/${language}/docs/ step 3`);has(docs,expected.connect,`/${language}/docs/ step 3 connect`);
     assert.ok(copy.pricing.compare.groups.ai,`${language} comparison opens with AI editing on every plan`);
   }
 });
