@@ -160,7 +160,12 @@ enum AIExportTools {
 
     static func job(_ args: AIToolArguments) async throws -> AIToolResult {
         let id = try args.requiredString("job_id")
-        if AIJobs.shared.job(id) == nil { _ = try await SkyStudioCharacterJobs.restore(id, project: nil) }
+        if AIJobs.shared.job(id) == nil, id.hasPrefix("character-"), try await SkyStudioCharacterJobs.read(id) != nil {
+            // A Character receipt names its account: get_job (no line) prepares the account (the launch's look, /me; bounded)
+            // after reading it and before restore compares them, so a get_job right after a launch or a key change finds it.
+            await AIAccountStep.prepareAccount()
+            _ = try await SkyStudioCharacterJobs.restore(id, project: nil)
+        }
         let job = try find(args)
         await job.refresh?()
         if let wait = try args.double("wait_seconds"), wait > 0 {
@@ -206,4 +211,3 @@ final class WatermarkDecision {
 
     var detail: [String: JSONValue] { note.map { ["watermark": .string($0)] } ?? [:] }
 }
-
