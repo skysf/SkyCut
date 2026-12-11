@@ -110,6 +110,8 @@ import SrtFlowMCPKit
             if name.hasPrefix("not checked") {
                 require(PlanSkyStudio.meAsked == asked, "a refused key: within the 5-minute backoff nothing asks /me again")
             } else if name == "expired" {
+                // The ask runs in the background: it may reach Sky Studio just after the last call answered (a race under load).
+                _ = await PlanRouter.until(seconds: 5) { PlanSkyStudio.meAsked > asked }
                 require(PlanSkyStudio.meAsked == asked + 1, "an answer that ran out: the cloud calls asked /me again once, in the background")
                 PlanSkyStudio.hold(false)
             }
