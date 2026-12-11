@@ -7,6 +7,8 @@ import SrtFlowMCPKit
 //   account_checking, and within the 5-minute backoff nothing asks again; a sound-only export goes on;
 // - Sky Studio unreachable while an answer is in force: that licence is used offline (the reads answer, the plan is said);
 // - an answer that ran out: the next call that needs it starts an ask in the background and answers account_checking at once;
+// - Sky Studio answering with an answer already run out when it arrives (three calls in a row): the first starts the ask, the next
+//   two answer the failure's reason within the backoff, asking nothing more (PR #603 review round 4: never account_checking for ever);
 // - get_job checks the account only for a Character receipt: being checked, the receipt answers account_checking and nothing is
 //   restored, while another job id answers as before; ready, the receipt is restored (a create never sent: nothing is sent);
 // - a Stop and a replaced main-window project behave as on main: main's sentences, nothing asked of Sky Studio or changed, a
@@ -25,6 +27,7 @@ import SrtFlowMCPKit
         await refusedKey(root: root, pictures: pictures, voice: voice, require: require)
         await offline(require: require)
         await ranOut(require: require)
+        await expiredOnArrival(require: require)
         await characterReceipt(root: root, require: require)
         await PlanExport.settle(.me(plan: "pro", watermark: false))
         await stop(project: stopped, other: other, require: require)
@@ -77,6 +80,28 @@ import SrtFlowMCPKit
                 "an answer that ran out: the call starts one ask in the background and answers account_checking at once: \(voices.text.prefix(200))")
         PlanSkyStudio.hold(false)
         require(await PlanRouter.until(seconds: 5) { account.aiReadiness() == .ready }, "the ask lands: ready again")
+    }
+
+    /// The answer in force has run out and Sky Studio's next one has already run out when it arrives (valid_until before its own
+    /// time): three calls in a row, each after the ask before it landed. The first starts the one ask (account_checking); the next
+    /// two answer the failure's reason with no new request (the backoff), not account_checking again and again.
+    private static func expiredOnArrival(require: (Bool, String) -> Void) async {
+        let account = SkyStudioAccount.shared, session = "plan-expired-on-arrival"
+        await PlanExport.settle(.me(plan: "pro", watermark: false, validFor: 1))
+        try? await Task.sleep(for: .milliseconds(1_200))
+        PlanSkyStudio.answer = .me(plan: "pro", watermark: false, validFor: -60)
+        let asked = PlanSkyStudio.meAsked
+        var replies: [PlanRouter.Reply] = []
+        for _ in 0..<3 {
+            replies.append(await PlanRouter.call(.listVoices, ["include": "mine"], session: session))
+            _ = await PlanRouter.until(seconds: 5) { PlanSkyStudio.meAsked > asked && !account.checking }
+        }
+        let failures = replies.dropFirst().allSatisfy { $0.failed && $0.payload?["code"] == nil && $0.text.hasPrefix("Not done: ") }
+        require(replies[0].payload?["code"] == "account_checking" && failures && PlanSkyStudio.meAsked == asked + 1
+                    && account.problem == .unreachable(L10n("Sky Studio's answer had already run out when it arrived. Click Check Again in a few minutes.")),
+                "an answer already run out when it arrives is a failure with the backoff: one ask, then its reason, not account_checking "
+                    + "again (/me asked \(PlanSkyStudio.meAsked - asked) times): \(replies.map { $0.text.prefix(90) })")
+        await PlanExport.settle(.me(plan: "pro", watermark: false))
     }
 
     /// get_job finds a Character receipt (a create never sent): being checked, account_checking and nothing restored; another job

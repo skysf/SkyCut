@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SrtFlowMCPKit
 @testable import SrtFlow
@@ -11,6 +12,7 @@ import SrtFlowMCPKit
         await videoKept(at, require: require)
         await soundKept(at, require: require)
         await checkingAtTheStart(at, require: require)
+        await runsOutAtTheStart(at, require: require)
     }
 
     private static func holdQueue() -> AIJobs.Job {
@@ -99,6 +101,31 @@ import SrtFlowMCPKit
                     && (try? Data(contentsOf: base)) == bytes,
                 "\(at.preset): its name was freed: the next export to the same path gets it, and the user's file still keeps its "
                     + "bytes: \(again.text.prefix(200))")
+    }
+
+    /// The Pro answer runs out while the encode starts: the exporter's `owner` observer holds the start (after the job's licence
+    /// was taken, before the exporter asks WatermarkPolicy) until past `valid_until`. The job keeps the one licence result it took
+    /// when it started (PR #603 review round 4): Pro, no logo, no note; it never takes the watermark from a second, later look.
+    private static func runsOutAtTheStart(_ at: Place, require: (Bool, String) -> Void) async {
+        let name = "plan-queue-\(at.preset)-runs-out", exporter = VideoEditExporter.shared
+        await PlanExport.settle(.me(plan: "pro", watermark: false))
+        let holding = holdQueue()
+        let queued = await PlanRouter.call(.exportVideo, PlanExport.arguments(at.root, name, at.preset, at.pictures), session: PlanExport.session)
+        await PlanExport.settle(.me(plan: "pro", watermark: false, validFor: 3))
+        let runsOut = Date().addingTimeInterval(3.3)
+        let past = exporter.$owner.dropFirst().sink { _ in
+            let left = runsOut.timeIntervalSinceNow
+            if left > 0 { Thread.sleep(forTimeInterval: left) }
+        }
+        AIJobs.shared.finish(holding, .done)
+        let outcome = await PlanExport.outcome(await PlanRouter.finished(queued, session: PlanExport.session))
+        past.cancel()
+        let ranOut = SkyStudioAccount.shared.license.basis == .expired
+        await PlanExport.settle(.me(plan: "pro", watermark: false))
+        require(queued.payload?["status"] == "queued" && ranOut && outcome.status == "done" && outcome.hasVideo && outcome.watermark == nil
+                    && outcome.logo == 0,
+                "\(at.preset): the Pro answer ran out while the encode started: the job keeps the licence it took at its start (no logo, "
+                    + "no note): \(outcome)")
     }
 
     /// The encode queue free, the account checked just as the encode starts (the destination's look held while it changes): the

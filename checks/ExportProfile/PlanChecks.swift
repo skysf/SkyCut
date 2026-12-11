@@ -91,22 +91,29 @@ import SrtFlowMCPKit
             ("trial", .me(plan: "trial", watermark: true), { $0.basis == .server && $0.plan == .trial }),
             ("free", .me(plan: "free", watermark: true), { $0.basis == .server && $0.plan == .free && !$0.isMachineLimited }),
             ("machine-limited", .me(plan: "free", watermark: true, machineLimited: true), { $0.isMachineLimited }),
-            ("expired", .me(plan: "pro", watermark: false, validFor: -60), { $0.basis == .expired }),
+            ("expired", .me(plan: "pro", watermark: false, validFor: 1), { $0.basis == .expired }),
             ("not checked (key refused)", .refused, { $0.basis == .notChecked })
         ]
         for (name, answer, expected) in states {
             PlanSkyStudio.hold(false)
             PlanSkyStudio.answer = answer
             await account.refresh()
+            if name == "expired" {
+                // It ran out after it came; Sky Studio's next answer (held) is a fresh one: the calls find the ask on its way.
+                try? await Task.sleep(for: .milliseconds(1_200))
+                PlanSkyStudio.answer = .me(plan: "pro", watermark: false)
+                PlanSkyStudio.hold(true)
+            }
             require(expected(account.license) && account.hasKey, "\(name): the account holds that licence: \(account.license)")
             let asked = PlanSkyStudio.meAsked
             await everyToolGetsThrough(name, require: require)
             if name.hasPrefix("not checked") {
                 require(PlanSkyStudio.meAsked == asked, "a refused key: within the 5-minute backoff nothing asks /me again")
             } else if name == "expired" {
-                // The ask runs in the background: it may land after the last call answered (a race under load).
-                require(await PlanRouter.until(seconds: 5) { PlanSkyStudio.meAsked > asked },
-                        "an answer that ran out: the cloud calls asked /me again in the background")
+                // The ask runs in the background: it may reach Sky Studio just after the last call answered (a race under load).
+                _ = await PlanRouter.until(seconds: 5) { PlanSkyStudio.meAsked > asked }
+                require(PlanSkyStudio.meAsked == asked + 1, "an answer that ran out: the cloud calls asked /me again once, in the background")
+                PlanSkyStudio.hold(false)
             }
             await asksLanded()
         }

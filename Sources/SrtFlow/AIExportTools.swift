@@ -95,17 +95,19 @@ enum AIExportTools {
         let position = AIWorkQueue.shared.submit(.export, jobID: job.id) {
             work.started = true
             timing.begin("preparation")
-            // The encode starts now: a video takes its watermark from the licence of this moment (the readiness below, the
-            // exporter's WatermarkPolicy.mark and the job's note read it in this one synchronous step). An account still being
-            // checked: no file, the reserved name freed for the next export, the job failed with the retry details.
-            if !audioOnly, let unready = AIAccountStep.unready(nothingDone: "Nothing was exported") {
+            // The encode starts now: one licence result, taken once (PR #603 review round 4), decides the whole job: the readiness
+            // below, the exporter's WatermarkPolicy.mark and the job's note. An account still being checked: no file, the reserved
+            // name freed for the next export, the job failed with the retry details.
+            let licence = SkyStudioAccount.shared.licenceMoment()
+            if !audioOnly, let unready = AIAccountStep.unready(licence, nothingDone: "Nothing was exported") {
                 AIExportDestination.release(chosen)
                 timing.finish()
                 AIJobs.shared.finish(job, .failed, message: unready.message, detail: .object(live().merging(unready.details) { _, retry in retry }))
                 return
             }
-            exporter.export(for: project, state: state, to: chosen.target, subtitleStyle: style, subtitleFontURL: fontURL, settingsOverride: settings, timing: timing)
-            if exporter.isExporting { watermark.decide(exporter.watermarked) }
+            exporter.export(for: project, state: state, to: chosen.target, subtitleStyle: style, subtitleFontURL: fontURL, settingsOverride: settings,
+                            timing: timing, licensedWatermark: licence.watermark)
+            if exporter.isExporting { watermark.decide(exporter.watermarked, licence: licence) }
             guard exporter.isExporting else {
                 AIExportDestination.release(chosen)
                 timing.finish()
@@ -226,10 +228,9 @@ final class WatermarkDecision {
         + "at that moment; get_job says so once it has started."
     private(set) var note: String?
 
-    /// The exporter has just decided: the note, from the licence and the problem of this moment, or none without the watermark.
-    func decide(_ watermarked: Bool) {
-        let account = SkyStudioAccount.shared
-        note = watermarked ? SkyCutGates.watermarkNote(license: account.license, problem: account.problem) : nil
+    /// The exporter has just decided: the note, from the licence result the job took at its start, or none without the watermark.
+    func decide(_ watermarked: Bool, licence: SkyStudioAccount.LicenceMoment) {
+        note = watermarked ? SkyCutGates.watermarkNote(license: licence.license, problem: licence.problem) : nil
     }
 
     var detail: [String: JSONValue] { note.map { ["watermark": .string($0)] } ?? [:] }

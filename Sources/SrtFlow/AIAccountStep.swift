@@ -33,9 +33,12 @@ enum AIAccountStep {
         // Sky Studio's craft cards and voice library, the user's characters, the cloud name check of a saved style.
         case .craftCards, .listVoices, .manageVoices, .listCharacters, .getCharacter, .manageCharacters, .saveRecipe:
             return Need()
-        // Turning full access on or off records the voice standing consent with Sky Studio (decided before anything is written).
+        // Changing the permission mode records or revokes the voice standing consent with Sky Studio (decided before anything is
+        // written): checked only when the mode really changes; the current mode sent again, with local settings or not, is not.
         case .setSettings:
-            return args.has("ai_access_mode") ? Need() : nil
+            guard let mode = (try? args.string("ai_access_mode")).flatMap(AIAccessMode.init(rawValue:)), mode != AIAccessStore.shared.mode
+            else { return nil }
+            return Need()
         case .addVoiceover:
             // Installing this Mac's own voices (download_voices) and a Kokoro voice by name ask no one. Any other voice, or a
             // recovery, asks Sky Studio when there is a key (without one, a stand-in on this Mac); a library voice has no stand-in.
@@ -72,11 +75,16 @@ enum AIAccountStep {
     /// The answer while the account is not ready (nil when it is): `account_checking` with `retry_after`, or the failure's real
     /// reason. `nothingDone`: what the AI is told did not happen ("Nothing was exported").
     static func unready(nothingDone: String) -> AIToolError? {
-        switch SkyStudioAccount.shared.aiReadiness() {
+        unready(SkyStudioAccount.shared.licenceMoment(), nothingDone: nothingDone)
+    }
+
+    /// The same from a licence already taken (an export's encode start keeps one for its whole job: AIExportTools).
+    static func unready(_ licence: SkyStudioAccount.LicenceMoment, nothingDone: String) -> AIToolError? {
+        switch licence.readiness {
         case .ready: return nil
         case .checking: return checking(nothingDone: nothingDone)
         case .failed(let problem):
-            return AIToolError(SkyCutGates.accountFailure(license: SkyStudioAccount.shared.license, problem: problem) + " " + nothingDone + ".")
+            return AIToolError(SkyCutGates.accountFailure(license: licence.license, problem: problem) + " " + nothingDone + ".")
         }
     }
 

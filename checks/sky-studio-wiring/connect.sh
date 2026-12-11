@@ -112,7 +112,7 @@ python3 - "${ACCOUNT}" "${CONNECT_RUNNER}" <<'PY' || fail "aiReadiness: a Connec
 import sys
 from pathlib import Path
 account, runner = Path(sys.argv[1]).read_text(), Path(sys.argv[2]).read_text()
-readiness = account.split("    func aiReadiness() -> Readiness {", 1)[1].split("\n    }\n", 1)[0]
+readiness = account.split("    private func aiReadiness(_ license: SkyCutLicense) -> Readiness {", 1)[1].split("\n    }\n", 1)[0]
 at = [readiness.index(n) for n in ["if launching != nil || checking || asking != nil || authorizingKeychain { return .checking }",
                                     "switch runnerActivity {", "case .connecting: return .checking",
                                     "case .needsPermission: return .failed(.needsKeychainPermission)",

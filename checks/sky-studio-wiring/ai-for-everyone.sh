@@ -87,8 +87,9 @@ step = code("Sources/SrtFlow/AIAccountStep.swift")
 if re.search(r"\bawait\b|\basync\b", step):
     problems.append("AIAccountStep waits: the check is synchronous, from memory (no AI call waits for the account)")
 account = code("Sources/SrtFlow/SkyStudio/SkyStudioAccount.swift")
-readiness = body(account, "func aiReadiness() -> Readiness {")
-if "await" in readiness or "await" in body(account, "func planJSONForAI() -> JSONValue {"):
+readiness = body(account, "private func aiReadiness(_ license: SkyCutLicense) -> Readiness {")
+moment = body(account, "func licenceMoment() -> LicenceMoment {")
+if "await" in readiness or "await" in moment or "await" in body(account, "func planJSONForAI() -> JSONValue {"):
     problems.append("SkyStudioAccount.aiReadiness / planJSONForAI wait: they answer from memory, at once")
 order(readiness, ["guard started else { return .ready }",
                   "if launching != nil || checking || asking != nil || authorizingKeychain { return .checking }",
@@ -97,6 +98,18 @@ order(readiness, ["guard started else { return .ready }",
       "SkyStudioAccount.aiReadiness: only a started account is checked; anything in flight = checking; no key or an answer in "
       "force (offline too) = ready; a keychain the user must open = failed, never asked again; an answer that ran out is asked "
       "in the background (the backoff kept), never waited for")
+# One licence result (PR #603 review round 4): the licence evaluated once at one moment, the readiness and the watermark from it.
+order(moment, ["let at = Date()", "let license = SkyCutLicense.evaluate(stored, hasKey: hasKey, now: at)",
+               "let readiness = aiReadiness(license)", "watermark: SkyCutGates.watermark(license: license, enforced: SkyCutGates.enforced())"],
+      "SkyStudioAccount.licenceMoment: one evaluation at one moment gives the readiness and the watermark")
+if moment.count("Date()") != 1 or "func aiReadiness() -> Readiness { aiReadiness(license) }" not in account:
+    problems.append("SkyStudioAccount: the licence moment reads the clock once, and aiReadiness() is the same rule on the licence now")
+# An answer already run out when it arrives is a failure with the backoff (PR #603 review round 4), never stored as if valid.
+asking_body = body(account, "private func ask(with key: String) async {")
+order(asking_body, ["let answer = SkyStudioStoredAnswer(me: me, receivedAt: Date())",
+                    "guard SkyCutLicense.evaluate(answer, hasKey: true, now: answer.receivedAt).basis == .server else {",
+                    "lastFailure = Date()", "problem = .unreachable(", "return\n", "replaceStored(answer)"],
+      "SkyStudioAccount.ask: an answer already run out when it arrives counts as a failure (backoff, a reason), not as an answer")
 for path in sources:
     text = code(path)
     for name in ["prepareForAI", "waitWhile", "prepareAccount", "sinceArrival", "stopSequence", "noteStop", "AICallArrival",
@@ -125,8 +138,9 @@ for name in sorted(plain):
 for name in ["generateMedia", "upscaleClip", "changeVoice"]:
     if not needs.get(name, "").startswith("return Need(withoutKey: SkyStudioJobKey.Problem.noKey.message)"):
         problems.append(f"AIAccountStep.need: .{name} is paid and answers its own missing-key error at the check")
-if not needs.get("setSettings", "").startswith('return args.has("ai_access_mode") ? Need() : nil'):
-    problems.append("AIAccountStep.need: set_settings is checked only when it turns full access on or off (the voice consent)")
+if not needs.get("setSettings", "").startswith('guard let mode = (try? args.string("ai_access_mode")).flatMap(AIAccessMode.init(rawValue:)), '
+                                               'mode != AIAccessStore.shared.mode else { return nil } return Need()'):
+    problems.append("AIAccountStep.need: set_settings is checked only when the permission mode really changes (the voice consent)")
 voice = needs.get("addVoiceover", "")
 order(voice, ['if (try? args.bool("download_voices")) == true { return nil }', 'if args.has("resume") { return Need() }',
               "case nil: return nil", "case .library(let id)?: return Need(withoutKey: AIVoiceoverInput.libraryNeedsKey(id))"],
@@ -147,11 +161,15 @@ order(snapshot, ["let state = project.stateForExport(selectionOnly: false)", "!V
       "AIExportTools.snapshot: a sound-only export goes on whatever the account; only a video asks whether it is ready")
 export = body(tools, "static func export(")
 start = export[export.index("let position = AIWorkQueue.shared.submit(.export, jobID: job.id) {"):]
-order(start, ["work.started = true", 'if !audioOnly, let unready = AIAccountStep.unready(nothingDone: "Nothing was exported") {',
+order(start, ["work.started = true", "let licence = SkyStudioAccount.shared.licenceMoment()",
+              'if !audioOnly, let unready = AIAccountStep.unready(licence, nothingDone: "Nothing was exported") {',
               "AIExportDestination.release(chosen)", "AIJobs.shared.finish(job, .failed, message: unready.message", "return\n",
-              "exporter.export(for: project, state: state", "if exporter.isExporting { watermark.decide(exporter.watermarked) }"],
-      "AIExportTools.export: the encode start decides in one synchronous step (an account being checked: the name released, the "
-      "job failed with the retry details, no file); the exporter's watermark and the job's note follow at once")
+              "exporter.export(for: project, state: state", "licensedWatermark: licence.watermark)",
+              "if exporter.isExporting { watermark.decide(exporter.watermarked, licence: licence) }"],
+      "AIExportTools.export: the encode start takes one licence result and uses it for the whole job (an account being checked: "
+      "the name released, the job failed with the retry details, no file; else the exporter's watermark and the note from it)")
+if start.count("licenceMoment()") != 1 or "exportsWithWatermark" in tools:
+    problems.append("AIExportTools: one licence result per export job, never the licence read again (PR #603 review round 4)")
 if "var state = snapshot ?? project.stateForExport(selectionOnly: false)" not in export \
         or "case .exportVideo: return try await AIExportTools.export(args, project, state: exportState)" not in router:
     problems.append("export_video exports the snapshot its line took (AIToolRouter passes it; no guess at enqueue)")

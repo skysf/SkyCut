@@ -211,8 +211,8 @@ others="$(code_files_with 'SkyCutGates\.enforced\(' | grep -v "^${ACCOUNT}\$" | 
   || fail "${SHEET}：底栏要挂授权提醒，只出声音时只隐藏水印说明"
 # The watermark is decided when an export starts and kept for its job (WatermarkDecision, PR #603 review): the start answer, get_job
 # while it runs and the finished job all say what the file got, with the reason of that moment; a queued one says when it decides.
-[ "$(count 'if exporter.isExporting { watermark.decide(exporter.watermarked) }' "${EXPORT_TOOLS}")" -eq 1 ] \
-  && [ "$(count 'note = watermarked ? SkyCutGates.watermarkNote(license: account.license, problem: account.problem) : nil' "${EXPORT_TOOLS}")" -eq 1 ] \
+[ "$(count 'if exporter.isExporting { watermark.decide(exporter.watermarked, licence: licence) }' "${EXPORT_TOOLS}")" -eq 1 ] \
+  && [ "$(count 'note = watermarked ? SkyCutGates.watermarkNote(license: licence.license, problem: licence.problem) : nil' "${EXPORT_TOOLS}")" -eq 1 ] \
   && [ "$(count 'if let note = watermark.note {' "${EXPORT_TOOLS}")" -eq 1 ] \
   && [ "$(count 'result["watermark"] = .string(WatermarkDecision.decidedAtStart)' "${EXPORT_TOOLS}")" -eq 1 ] \
   && [ "$(count 'watermark: watermark.note)' "${EXPORT_TOOLS}")" -eq 1 ] \

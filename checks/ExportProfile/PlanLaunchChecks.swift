@@ -62,6 +62,7 @@ import SrtFlowMCPKit
         require(account.hasKey && account.aiReadiness() == .checking, "allow: while /me is out, the account is being checked")
         await PlanHeld.localAnswers("allow", project: project, session: session, require: require)
         await PlanHeld.cloudCallsAnswerChecking("allow", primary: primary, session: "plan-allow-cloud", require: require)
+        await PlanHeld.localSettings("allow", session: session, require: require)
         await PlanHeld.exports("allow", root: root, video: project, sound: sound, session: session, require: require)
         PlanSkyStudio.hold(false)
         await allowing.value

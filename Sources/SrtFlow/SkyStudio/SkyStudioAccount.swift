@@ -107,11 +107,32 @@ final class SkyStudioAccount: ObservableObject {
         case failed(SkyStudioProblem)
     }
 
+    /// One look at the account, for a call that decides from it now (PR #603 review round 4): the licence evaluated once at one
+    /// moment (`at`), the readiness from that very licence, the problem and the watermark that licence decides. An export takes
+    /// one when its encode starts and uses it for the whole job (the readiness, the exporter's WatermarkPolicy, the job's note).
+    struct LicenceMoment {
+        let at: Date
+        let license: SkyCutLicense
+        let problem: SkyStudioProblem?
+        let readiness: Readiness
+        let watermark: Bool
+    }
+
+    func licenceMoment() -> LicenceMoment {
+        let at = Date()
+        let license = SkyCutLicense.evaluate(stored, hasKey: hasKey, now: at)
+        let readiness = aiReadiness(license)
+        return LicenceMoment(at: at, license: license, problem: problem, readiness: readiness,
+                             watermark: SkyCutGates.watermark(license: license, enforced: SkyCutGates.enforced()))
+    }
+
     /// Readiness now, from memory and at once: never a keychain read, never a wait. A key whose answer ran out starts an ask in
     /// the background (refreshIfDue) and is `checking` until it lands. Only a started account is ever `checking`: the App starts it
     /// in the same main-actor step as the AI bridge (SrtFlowApp.startServices); a check that calls tools without starting it
     /// gets `ready` and the account as it is in memory.
-    func aiReadiness() -> Readiness {
+    func aiReadiness() -> Readiness { aiReadiness(license) }
+
+    private func aiReadiness(_ license: SkyCutLicense) -> Readiness {
         guard started else { return .ready }
         if launching != nil || checking || asking != nil || authorizingKeychain { return .checking }
         // One-click Connect: in progress = unsettled (the browser wait stays in the Settings runner); Allow… is the user's to click.
@@ -339,7 +360,16 @@ final class SkyStudioAccount: ObservableObject {
         do {
             let me = try await SkyStudioAPI().me(key: key)
             guard generation == keyGeneration else { return }   // an answer for a key no longer in force
-            replaceStored(SkyStudioStoredAnswer(me: me, receivedAt: Date()))
+            let answer = SkyStudioStoredAnswer(me: me, receivedAt: Date())
+            // An answer already run out when it arrives (its valid_until not after the server's own time) is no answer (PR #603
+            // review round 4): a failure, with the backoff and a reason, so AI calls hear what happened instead of being asked to
+            // call again in 2 seconds for ever. The answer in force, if any, stays.
+            guard SkyCutLicense.evaluate(answer, hasKey: true, now: answer.receivedAt).basis == .server else {
+                lastFailure = Date()
+                problem = .unreachable(L10n("Sky Studio's answer had already run out when it arrived. Click Check Again in a few minutes."))
+                return
+            }
+            replaceStored(answer)
             problem = nil
             lastFailure = nil
         } catch is CancellationError {
