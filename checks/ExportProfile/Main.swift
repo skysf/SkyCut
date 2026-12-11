@@ -92,6 +92,9 @@ import SrtFlowMCPKit
             // launch decides its watermark from a settled licence. First, while the account is as fresh as after a launch.
             print("PLAN: every tool on every plan, the first export's watermark"); fflush(stdout)
             await PlanChecks.run(root: root, project: project, require: require)
+            // One-click Connect on the real account (2026-12-11): the browser wait never holds it, the promote, generations.
+            print("CONNECT: the browser wait, the promote and generations on the real account"); fflush(stdout)
+            await ConnectAccountChecks.run(root: root, project: project, require: require)
             // 可靠占住现成队列，避免两秒小片在下一次字体 await 期间已经导完，排队断言变成竞速。
             let holding = AIJobs.shared.start(.export, progress: { nil }, cancel: {})
             AIWorkQueue.shared.submit(.export, jobID: holding.id) {}

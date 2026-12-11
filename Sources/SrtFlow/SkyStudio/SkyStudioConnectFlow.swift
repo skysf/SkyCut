@@ -4,20 +4,20 @@ import Security
 
 // MARK: - One-click «Connect Sky Studio»: the rules of one attempt (pure)
 //
-// What this owns (the contract: impl-briefs CONNECT0 Revision 1 §2, copied into Sky Studio's docs/agents/skycut-api.md
-// «Connect»; docs/architecture/sky-studio-account.md "Connect"):
-// - the verifier (32 random bytes, base64url, memory only) and its S256 challenge (RFC 7636);
+// What this owns (the contract: impl-briefs CONNECT0 Revision 2 §2, copied into Sky Studio's docs/agents/skycut-api.md «Connect»;
+// docs/architecture/sky-studio-account.md "One-click Connect"):
+// - the verifier (32 random bytes, base64url, memory and the candidate item only) and its S256 challenge (RFC 7636);
 // - the Mac's name as SkyCut sends it (the computer name, at most 40 characters, no control or bidi characters) and which app;
 // - the only address SkyCut opens for a request: `<Sky Studio>/app/skycut/connect#<request_id>`, built from the API's own origin;
-// - the code as SkyCut shows it (`482 913`);
-// - how long a wait goes on (the server's latest deadline + the 2-minute pickup grace, then one last poll) and how fast it polls;
-// - what each answer means: for the user (`SkyStudioConnectOutcome`, the line in Settings), for the key (confirm, revoke) and
-//   after Disconnect (`SkyStudioDisconnectNote`).
-// Not this file: HTTP (SkyStudioConnectAPI), the install credential (SkyStudioConnectInstall), the attempt (SkyStudioConnect),
-// the keychain (KeychainSecret), the words (SkyStudioConnectSection).
+// - the code as SkyCut shows it (`048 213`);
+// - how long a wait goes on (the server's latest deadline, or the first one + at most 2 minutes when no Allow extension was seen,
+//   then one last poll) and how fast it polls or retries (slow_down, retry_after, 2-4-8…60 s for confirm and cancel);
+// - what each answer means (the answer types themselves: SkyStudioConnectAnswers).
+// Not this file: HTTP (SkyStudioConnectAPI), the install proof (SkyStudioConnectInstall), the candidate item
+// (SkyStudioConnectCandidate), the attempt (SkyStudioConnect), the keychain (KeychainSecret), the words (SkyStudioConnectSection).
 
-/// One attempt's secret: the verifier stays in this SkyCut's memory (never stored, never logged); Sky Studio gets its challenge
-/// at start and the verifier itself only in poll / cancel bodies, which are never redirected.
+/// One attempt's secret: the verifier stays in this SkyCut (memory, then the candidate item); Sky Studio gets its challenge at start
+/// and the verifier itself only in poll / confirm / cancel bodies, which are never redirected.
 struct SkyStudioConnectSecret: Equatable, Sendable {
     let verifier: String
     var challenge: String { SkyStudioConnectFlow.challenge(for: verifier) }
@@ -27,126 +27,33 @@ struct SkyStudioConnectSecret: Equatable, Sendable {
     }
 }
 
-/// Why an attempt ended without a connection: the orange line over the not-connected layout. Connect Sky Studio… stays the way out.
-enum SkyStudioConnectOutcome: Equatable, Sendable {
-    /// The link's 10 minutes ran out before Allow (410 connect_expired, or the wait ran past the deadline).
-    case expired
-    /// Deny in the browser (403 connect_denied).
-    case denied
-    /// 5 wrong codes on the Allow page (403 connect_locked).
-    case locked
-    /// Sky Studio could not be reached (at start, or until the end of the wait).
-    case offline
-    /// The account reached its key limit between Allow and the pickup (409 too_many_keys, `limit`).
-    case tooManyKeys(Int)
-    /// Anything else that stopped it: a lost answer (409 connect_used), a cancelled or unknown request, an answer SkyCut does not
-    /// understand, a key Sky Studio revoked before it was confirmed.
-    case didNotFinish
-    /// The keychain refused to save the key or the install credential (its status).
-    case keychainRefused(Int32)
-    /// An older Sky Studio without Connect (start answered 401 invalid_key or 404): paste a key instead.
-    case unavailable
-    /// Too many starts from this Mac or network (429 too_many_attempts, `retry_after` in minutes, at least 1).
-    case tooManyTries(minutes: Int)
-    /// Sky Studio needs a newer SkyCut (426 upgrade_required): its message and the download page.
-    case updateRequired(String, URL?)
-}
-
-/// One poll's answer, as the attempt acts on it.
-enum SkyStudioConnectPoll: Equatable, Sendable {
-    /// Not answered yet: the server's interval and how long the request still lives (its current deadline).
-    case pending(interval: TimeInterval?, expiresIn: TimeInterval?)
-    /// Allowed: the key, minted for this answer only, to be stored and confirmed within `confirmWithin` seconds.
-    case approved(key: String, confirmWithin: TimeInterval)
-    /// Polled too fast (429 slow_down): wait longer.
-    case slowDown(interval: TimeInterval?)
-    /// The end. `cancel`: a key may have been delivered and lost (connect_used, an answer SkyCut could not read): cancel revokes it.
-    case ended(SkyStudioConnectOutcome, cancel: Bool)
-    /// No answer (the network, or Sky Studio's own error): keep trying quietly.
-    case unreachable
-}
-
-/// connect/confirm's answer for the delivered key.
-enum SkyStudioConnectConfirm: Equatable, Sendable {
-    /// Confirmed (idempotent; Sky Studio revoked this install's older Connect keys). Also a key Sky Studio says the web window
-    /// made (409 not_connect_key): it works, it just has no Connect record.
-    case confirmed
-    /// 401 invalid_key or 410 connect_expired: the key is revoked, it never works.
-    case dead
-    /// Another refusal: not confirmed, and asking again would not change it.
-    case refused
-    /// The network or Sky Studio's own error: asking again may work.
-    case unreachable
-}
-
-/// key/revoke's answer for the stored key.
-enum SkyStudioConnectRevoke: Equatable, Sendable {
-    case revoked
-    /// 401 invalid_key: revoked already (by the window, or an earlier try): done.
-    case alreadyRevoked
-    /// 409 not_connect_key: the web window made it; nothing changes there, SkyCut removes it here only.
-    case notConnectKey
-    /// No answer: the key stays active in Sky Studio until this Mac's next confirmed connect revokes it, or the window does.
-    case unreachable
-}
-
-/// What installing a Connect key came to (SkyStudioConnectAccount.installConnectedKey).
-enum SkyStudioConnectInstalled: Equatable, Sendable {
-    /// Stored with its origin, confirmed, adopted; /me asked.
-    case connected
-    /// The silent write was refused because the keychain would ask (or the user cancelled its dialog): Allow…
-    case needsPermission
-    case keychainRefused(Int32)
-    /// Stored, but the confirm did not succeed (its answer): removed again, nothing connected.
-    case notConfirmed(SkyStudioConnectConfirm)
-    /// The account stayed busy (a check, an Allow…) past the bound.
-    case busy
-}
-
-/// The line after Disconnect: what happened in Sky Studio and on this Mac, said apart.
-enum SkyStudioDisconnectNote: Equatable, Sendable {
-    /// A pasted key (or one the web window made): removed here, still works in Sky Studio.
-    case stillWorksInSkyStudio
-    /// A Connect key Sky Studio could not be asked to revoke: removed here, still active there until the next connect.
-    case stillActiveThere
-    /// The keychain refused the delete: still connected, try again (a revoke that already happened is not undone).
-    case removeRefused(Int32)
-
-    /// nil: nothing to say (a Connect key revoked in Sky Studio and removed here).
-    init?(origin: KeychainSecret.Origin, revoke: SkyStudioConnectRevoke?, removeRefused: Int32?) {
-        if let status = removeRefused {
-            self = .removeRefused(status)
-            return
-        }
-        switch (origin, revoke) {
-        case (.connect, .revoked?), (.connect, .alreadyRevoked?): return nil
-        case (.connect, .unreachable?), (.connect, nil): self = .stillActiveThere
-        case (.connect, .notConnectKey?), (.paste, _): self = .stillWorksInSkyStudio
-        }
-    }
-}
-
 /// How long a wait goes on and how fast it polls. The server's deadline is followed as it moves (Allow extends it by at least
-/// 2 minutes for the pickup); a Mac that cannot reach Sky Studio does not see that, so it keeps trying until the latest known
-/// deadline plus that grace, then polls once more and cancels.
+/// 2 minutes for the pickup). Without an extension seen — a Mac that cannot reach Sky Studio cannot see one — the wait goes on at
+/// most 2 minutes past the first deadline; then one last poll and a cancel.
 struct SkyStudioConnectWait: Equatable, Sendable {
     static let pickupGrace: TimeInterval = 120
     static let longestInterval: TimeInterval = 10
     /// Polls without an answer in a row before Settings says there is no connection (it keeps trying).
     static let offlineAfter = 3
 
+    private let firstDeadline: Date
     private(set) var deadline: Date
     private(set) var interval: TimeInterval
     private(set) var failuresInARow = 0
 
     init(started: Date, expiresIn: TimeInterval, interval: TimeInterval) {
-        deadline = started.addingTimeInterval(max(0, expiresIn))
+        firstDeadline = started.addingTimeInterval(max(0, expiresIn))
+        deadline = firstDeadline
         self.interval = Self.clamped(interval)
     }
 
     var offline: Bool { failuresInARow >= Self.offlineAfter }
+    /// An answer moved the deadline past the first one (Allow was clicked).
+    var extended: Bool { deadline > firstDeadline.addingTimeInterval(1) }
 
-    func givesUp(at now: Date) -> Bool { now > deadline.addingTimeInterval(Self.pickupGrace) }
+    func givesUp(at now: Date) -> Bool {
+        extended ? now > deadline : now > firstDeadline.addingTimeInterval(Self.pickupGrace)
+    }
 
     mutating func pending(interval: TimeInterval?, expiresIn: TimeInterval?, now: Date) {
         failuresInARow = 0
@@ -175,16 +82,23 @@ enum SkyStudioConnectFlow {
         static let used = "connect_used"
         static let expired = "connect_expired"
         static let cancelled = "connect_cancelled"
+        static let revoked = "connect_revoked"
+        static let unavailable = "connect_unavailable"
         static let tooManyKeys = "too_many_keys"
         static let slowDown = "slow_down"
+        static let rateLimited = "rate_limited"
+        static let retryLater = "retry_later"
         static let tooManyAttempts = "too_many_attempts"
         static let notConnectKey = "not_connect_key"
+        static let notFound = "not_found"
     }
 
     /// The Allow page's path on Sky Studio's site; the request id rides the fragment (never sent to a server).
     static let pagePath = "/app/skycut/connect"
     /// Sky Studio's key limit when a too_many_keys answer leaves out `limit`.
     static let defaultKeyLimit = 10
+    /// Confirm or cancel tries without a definite answer before Settings says "Not sure yet" (they go on).
+    static let notSureAfter = 3
 
     // MARK: Secrets
 
@@ -204,14 +118,14 @@ enum SkyStudioConnectFlow {
         return base64URL(Data(bytes))
     }
 
-    /// A base64url token of 22…128 characters (request ids, install credentials): nothing that could change an address.
+    /// A base64url token of 22…128 characters (request ids, proofs): nothing that could change an address.
     static func isToken(_ text: String, length: ClosedRange<Int> = 22...128) -> Bool {
         length.contains(text.count) && text.unicodeScalars.allSatisfy { scalar in
             scalar.isASCII && (CharacterSet.alphanumerics.contains(scalar) || scalar == "-" || scalar == "_")
         }
     }
 
-    /// The confirmed mark for a key (SHA-256, hex): never the key, never part of it.
+    /// A key's identity without the key (SHA-256, hex): the dead-key mark, never the key, never part of it.
     static func keyMark(_ key: String) -> String {
         SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
     }
@@ -251,7 +165,7 @@ enum SkyStudioConnectFlow {
         bundleIdentifier?.hasSuffix(".beta") == true ? "beta" : "release"
     }
 
-    /// A 6-digit code shown as `482 913`; other lengths in groups of three.
+    /// A 6-digit code (leading zeros kept) shown as `048 213`; other lengths in groups of three.
     static func displayCode(_ code: String) -> String {
         var groups: [String] = []
         var rest = Substring(code)
@@ -269,6 +183,12 @@ enum SkyStudioConnectFlow {
     /// Whole minutes for "The link works for N minutes." (at least 1).
     static func minutes(_ seconds: TimeInterval) -> Int {
         seconds.isFinite ? max(1, Int((seconds / 60).rounded(.up))) : 10
+    }
+
+    /// The pause before confirm or cancel is asked again: 2, 4, 8 … 60 s (`after`, Sky Studio's retry_after, when longer).
+    static func backoff(round: Int, after: TimeInterval? = nil) -> TimeInterval {
+        let doubling = min(60, 2 * pow(2, Double(max(0, min(round, 6)))))
+        return max(doubling, min(60, after ?? 0))
     }
 
     // MARK: The only address SkyCut opens
@@ -293,17 +213,18 @@ enum SkyStudioConnectFlow {
 
     // MARK: What an answer means
 
-    /// connect/start failed: an old Sky Studio (401 invalid_key before the bearer check moved, or 404) offers paste.
+    /// connect/start failed: no one-click connect on this Sky Studio (an older server's 401 invalid_key or 404, or 503
+    /// connect_unavailable) offers paste.
     static func startOutcome(_ error: Error) -> SkyStudioConnectOutcome {
         guard let failure = error as? SkyStudioFailure else { return .didNotFinish }
         switch failure {
         case .server(let refusal) where refusal.status == 401 && refusal.code == SkyStudioServerError.invalidKey: return .unavailable
-        case .server(let refusal) where refusal.status == 404: return .unavailable
+        case .server(let refusal) where refusal.status == 404 || refusal.code == Code.unavailable: return .unavailable
         case .badAnswer(404): return .unavailable
         case .server(let refusal) where refusal.code == SkyStudioServerError.upgradeRequired:
             return .updateRequired(refusal.message, refusal.downloadURL)
-        case .server(let refusal) where refusal.code == Code.tooManyAttempts:
-            return .tooManyTries(minutes: minutes(refusal.fields["retry_after"]?.doubleValue ?? 60))
+        case .server(let refusal) where refusal.code == Code.tooManyAttempts || refusal.code == Code.rateLimited:
+            return .tooManyTries(minutes: minutes(retryAfter(refusal) ?? 60))
         case .network: return .offline
         case .server, .badAnswer, .uploadFailed: return .didNotFinish
         }
@@ -319,26 +240,47 @@ enum SkyStudioConnectFlow {
             case Code.denied: return .ended(.denied, cancel: false)
             case Code.locked: return .ended(.locked, cancel: false)
             case Code.used: return .ended(.didNotFinish, cancel: true)
-            case Code.tooManyKeys:
-                return .ended(.tooManyKeys(refusal.fields["limit"]?.doubleValue.map { Int($0) } ?? defaultKeyLimit), cancel: false)
+            case Code.tooManyKeys: return .ended(.tooManyKeys(limit(refusal)), cancel: false)
             case Code.expired: return .ended(.expired, cancel: false)
-            case Code.cancelled, "not_found": return .ended(.didNotFinish, cancel: false)
+            case Code.cancelled, Code.notFound: return .ended(.didNotFinish, cancel: false)
             case Code.slowDown: return .slowDown(interval: refusal.fields["interval"]?.doubleValue)
-            case SkyStudioServerError.upgradeRequired: return .ended(.updateRequired(refusal.message, refusal.downloadURL), cancel: false)
+            case Code.rateLimited, Code.retryLater: return .wait(max(2, retryAfter(refusal) ?? 2))
+            case SkyStudioServerError.upgradeRequired: return .ended(.updateRequired(refusal.message, refusal.downloadURL), cancel: true)
             default: return refusal.status >= 500 ? .unreachable : .ended(.didNotFinish, cancel: true)
             }
         }
     }
 
-    /// connect/confirm failed (a 2xx is confirmed).
+    /// connect/confirm failed (a 2xx is confirmed, now or `repeat`).
     static func confirm(_ failure: SkyStudioFailure) -> SkyStudioConnectConfirm {
         switch failure {
-        case .network, .uploadFailed: return .unreachable
-        case .badAnswer(let status): return status == 0 || status >= 500 ? .unreachable : .refused
+        case .network, .uploadFailed: return .retry(after: nil)
+        case .badAnswer(let status): return status == 0 || status >= 500 ? .retry(after: nil) : .ended(.didNotFinish)
         case .server(let refusal):
-            if refusal.code == Code.notConnectKey { return .confirmed }
-            if refusal.code == SkyStudioServerError.invalidKey || refusal.code == Code.expired { return .dead }
-            return refusal.status >= 500 || refusal.status == 429 ? .unreachable : .refused
+            switch refusal.code {
+            case Code.revoked: return .revoked
+            case Code.expired: return .ended(.expired)
+            case Code.cancelled, Code.notFound: return .ended(.didNotFinish)
+            case Code.denied: return .ended(.denied)
+            case Code.locked: return .ended(.locked)
+            case Code.tooManyKeys: return .ended(.tooManyKeys(limit(refusal)))
+            case SkyStudioServerError.upgradeRequired: return .upgradeRequired(refusal.message, refusal.downloadURL)
+            case Code.retryLater, Code.rateLimited: return .retry(after: retryAfter(refusal))
+            default: return refusal.status >= 500 ? .retry(after: nil) : .ended(.didNotFinish)
+            }
+        }
+    }
+
+    /// connect/cancel failed (a 2xx is read by the API).
+    static func cancel(_ failure: SkyStudioFailure) -> SkyStudioConnectCancel {
+        switch failure {
+        case .network, .uploadFailed: return .unreachable(after: nil)
+        case .badAnswer(let status): return status == 0 || status >= 500 ? .unreachable(after: nil) : .ended
+        case .server(let refusal):
+            if refusal.code == Code.rateLimited || refusal.code == Code.retryLater || refusal.status >= 500 {
+                return .unreachable(after: retryAfter(refusal))
+            }
+            return .ended
         }
     }
 
@@ -349,5 +291,11 @@ enum SkyStudioConnectFlow {
             if refusal.code == SkyStudioServerError.invalidKey { return .alreadyRevoked }
         }
         return .unreachable
+    }
+
+    private static func retryAfter(_ refusal: SkyStudioServerError) -> TimeInterval? { refusal.fields["retry_after"]?.doubleValue }
+
+    private static func limit(_ refusal: SkyStudioServerError) -> Int {
+        refusal.fields["limit"]?.doubleValue.map { Int($0) } ?? defaultKeyLimit
     }
 }

@@ -1,125 +1,154 @@
 import Foundation
 import Security
 
-// One-click «Connect Sky Studio» (CONNECT0 Revision 1 §5, §7.2): Disconnect (a Connect key revoked in Sky Studio and removed
-// here, each result said apart; a pasted key only removed here; the keychain refusing the delete), the launch's confirm of a key
-// stored but never confirmed, and this install's credential (made once, reused; silent first). Fakes: ConnectFakes, and an
-// injected keychain reader / writer for the credential. No network, no keychain.
+// One-click «Connect Sky Studio» (CONNECT0 Revision 2 §5, §7.2): Disconnect for every origin and answer (a Connect key revoked in
+// Sky Studio first, `already`, 401, 409, a timeout or a 5xx said as "did not confirm", the keychain refusing the delete; a pasted or
+// legacy key never sent anywhere; a candidate first: its cancel, and key/revoke when it turns out committed), this install's proof
+// (made only when absent with an add, the winner read back, permission, a timeout that never rotates, a damaged or foreign record
+// replaced) and the keychain executor refusing a stale generation before any native call. No network, no keychain.
 
 @MainActor
 func runConnectDisconnectChecks() async {
-    let cases: [(String, KeychainSecret.Origin?, SkyStudioStub.Reply, Int32?, SkyStudioDisconnectNote?, Bool)] = [
-        ("Connect key, online", .connect, .http(200, #"{"revoked": true}"#), nil, nil, true),
-        ("Connect key, offline", .connect, .failure(.notConnectedToInternet), nil, .stillActiveThere, true),
-        ("Connect key, 5xx", .connect, connectRefusal(502, "bad_gateway"), nil, .stillActiveThere, true),
-        ("Connect key already revoked", .connect, connectRefusal(401, "invalid_key"), nil, nil, true),
-        ("a web key behind a Connect origin", .connect, connectRefusal(409, "not_connect_key"), nil, .stillWorksInSkyStudio, true),
-        ("a pasted key", .paste, .http(200, #"{"revoked": true}"#), nil, .stillWorksInSkyStudio, false),
-        ("an origin that cannot be read", nil, .http(200, #"{"revoked": true}"#), nil, .stillWorksInSkyStudio, false),
-        ("the keychain refuses the delete", .connect, .http(200, #"{"revoked": true}"#), -25244, .removeRefused(-25244), true)
+    let cases: [(String, KeychainSecret.StoredOrigin, SkyStudioStub.Reply, SkyStudioConnectRemove, SkyStudioDisconnectNote?, Bool)] = [
+        ("Connect key, revoked", .origin(.connect), .http(200, #"{"revoked": true}"#), .removed, nil, true),
+        ("Connect key, already", .origin(.connect), .http(200, #"{"revoked": true, "already": true}"#), .removed, nil, true),
+        ("Connect key, revoked before (401)", .origin(.connect), connectRefusal(401, "invalid_key"), .removed, nil, true),
+        ("a web key behind a Connect origin (409)", .origin(.connect), connectRefusal(409, "not_connect_key"), .removed, .stillWorksInSkyStudio, true),
+        ("Connect key, timeout", .origin(.connect), .failure(.timedOut), .removed, .revokeNotConfirmed, true),
+        ("Connect key, 5xx", .origin(.connect), connectRefusal(502, "bad_gateway"), .removed, .revokeNotConfirmed, true),
+        ("a pasted key", .origin(.paste), .http(200, #"{"revoked": true}"#), .removed, .stillWorksInSkyStudio, false),
+        ("a legacy key", .legacy, .http(200, #"{"revoked": true}"#), .removed, .stillWorksInSkyStudio, false),
+        ("an origin that cannot be read", .unreadable, .http(200, #"{"revoked": true}"#), .removed, .stillWorksInSkyStudio, false),
+        ("the keychain refuses the delete", .origin(.connect), .http(200, #"{"revoked": true}"#), .refused(-25244), .removeRefused(-25244), true)
     ]
-    for (name, origin, revoke, refused, note, revokes) in cases {
+    for (name, origin, revoke, removal, note, revokes) in cases {
         let script = ConnectScript(revoke: revoke)
-        SkyStudioStub.reset { script.reply($0) }
-        let fakes = ConnectFakes(), account = ConnectFakeAccount(script: script)
+        let (runner, fakes, account) = await makeConnectRunner(script)
         fakes.origin = origin
-        account.removeAnswer = refused
-        let runner = SkyStudioConnect(account: account, services: fakes.services())
+        account.removeAnswer = removal
         await runner.refreshOrigin()
         runner.disconnect()
         let done = await connectEventually { !runner.disconnecting && account.removed == 1 }
         check(done && runner.note == note, "Disconnect, \(name): \(String(describing: runner.note)), expected \(String(describing: note))")
         let asked = script.log.filter { $0.hasPrefix("key/revoke") }
-        checkEqual(asked.count, revokes ? 1 : 0, "Disconnect, \(name): \(revokes ? "revoked in Sky Studio first" : "no request at all (local only)")")
-        if revokes { checkEqual(asked.first, "key/revoke Bearer \(connectKey)", "Disconnect, \(name): the revoke is the key's own Bearer") }
-        checkEqual(runner.keyOrigin == nil, refused == nil, "Disconnect, \(name): the key's origin goes only when the key is gone")
-        fakes.scratch.remove()
+        checkEqual(asked, revokes ? ["key/revoke  Bearer \(connectDailyKey)"] : [],
+                   "Disconnect, \(name): \(revokes ? "the daily key's own Bearer, before the local delete" : "no request at all (local only)")")
+        if revokes, let revokedAt = script.log.firstIndex(of: "key/revoke  Bearer \(connectDailyKey)"), let removedAt = script.log.firstIndex(of: "daily key removed") {
+            check(revokedAt < removedAt, "Disconnect, \(name): revoked in Sky Studio first, then removed here")
+        }
+        checkEqual(runner.keyOrigin == .none, removal == .removed, "Disconnect, \(name): the origin goes only when the key is gone")
     }
-    await runConnectLaunchChecks()
+    // A candidate first: its intent turns to disconnect; a cancel that comes too late revokes that key; then the daily key.
+    let script = ConnectScript(confirms: [.failure(.notConnectedToInternet)], cancels: [.http(200, #"{"cancelled": false, "status": "confirmed"}"#)])
+    let (runner, fakes, account) = await makeConnectRunner(script)
+    fakes.candidate.stored = connectCandidate(.confirm)
+    await runner.resolveAfterLaunch()
+    _ = await connectEventually { runner.notSure }
+    runner.disconnect()
+    let done = await connectEventually { !runner.disconnecting && account.removed == 1 }
+    let candidateRevoked = script.log.firstIndex(of: "key/revoke  Bearer \(connectKey)")
+    let dailyRevoked = script.log.firstIndex(of: "key/revoke  Bearer \(connectDailyKey)")
+    check(done && candidateRevoked != nil && dailyRevoked != nil && candidateRevoked! < dailyRevoked!,
+          "Disconnect with a candidate: its cancel came too late, so that key is revoked first, then the daily key: \(script.log)")
+    check(fakes.candidate.stored == nil && account.promoted.isEmpty, "the candidate is gone and never promoted")
     await runConnectInstallChecks()
+    await runConnectStaleWriteChecks()
 }
 
-@MainActor
-private func runConnectLaunchChecks() async {
-    let cases: [(String, KeychainSecret.Origin?, Bool, SkyStudioStub.Reply, Bool, Bool, Int)] = [
-        // name, origin, already marked, confirm answer, marked after, removed, confirms asked
-        ("stored, never confirmed", .connect, false, .http(200, #"{"confirmed": true, "revoked": 1}"#), true, false, 1),
-        ("swept: 401", .connect, false, connectRefusal(401, "invalid_key"), false, true, 1),
-        ("too late: 410", .connect, false, connectRefusal(410, "connect_expired"), false, true, 1),
-        ("offline", .connect, false, .failure(.notConnectedToInternet), false, false, 1),
-        ("confirmed already", .connect, true, .http(200, "{}"), true, false, 0),
-        ("a pasted key", .paste, false, .http(200, "{}"), false, false, 0)
-    ]
-    for (name, origin, marked, answer, markedAfter, removed, asked) in cases {
-        let script = ConnectScript(confirms: [answer])
-        SkyStudioStub.reset { script.reply($0) }
-        let fakes = ConnectFakes(), account = ConnectFakeAccount(script: script)
-        fakes.origin = origin
-        if marked { fakes.scratch.defaults.set(SkyStudioConnectFlow.keyMark(connectKey), forKey: SkyStudioConnect.confirmedKey) }
-        let runner = SkyStudioConnect(account: account, services: fakes.services())
-        await runner.confirmAfterLaunch(key: connectKey)
-        checkEqual(script.log.filter { $0.hasPrefix("connect/confirm") }.count, asked, "launch, \(name): confirms asked")
-        checkEqual(fakes.scratch.defaults.string(forKey: SkyStudioConnect.confirmedKey) == SkyStudioConnectFlow.keyMark(connectKey), markedAfter,
-                   "launch, \(name): the confirmed mark")
-        checkEqual(account.removed, removed ? 1 : 0, "launch, \(name): a dead key is removed, nothing else is")
-        checkEqual(runner.outcome, removed ? .didNotFinish : nil, "launch, \(name): \"did not finish\" only for a dead key")
-        fakes.scratch.remove()
-    }
-}
-
-/// The install credential with an injected reader (the cache) and writer: made once (silently), reused, remade only when the
-/// stored text is not one; a write the keychain asks about is tried once more from the click; a refusal starts nothing.
+/// The install proof with an injected reader (the cache) and an injected store: made only when absent (an add, never an update),
+/// the winner read back, permission from the click, a timeout that never rotates, a damaged or foreign record replaced.
 @MainActor
 private func runConnectInstallChecks() async {
-    final class Store: @unchecked Sendable {
+    final class Keychain: @unchecked Sendable {
         let lock = NSLock()
         var value: KeychainSecret.ReadResult
-        var answers: [KeychainSecret.SaveResult]
-        var writes: [(String, KeychainSecret.Access)] = []
-        init(_ value: KeychainSecret.ReadResult, answers: [KeychainSecret.SaveResult] = []) { self.value = value; self.answers = answers }
-        func read(_ access: KeychainSecret.Access) -> KeychainSecret.ReadResult { lock.withLock { value } }
-        func write(_ text: String, _ access: KeychainSecret.Access) -> KeychainSecret.SaveResult {
+        var adds: [KeychainSecret.AddResult]
+        var calls: [String] = []
+        var silentAnswer: KeychainSecret.ReadResult?
+        /// What the item holds after an add answered duplicate (another writer's record).
+        var afterDuplicate: KeychainSecret.ReadResult?
+        init(_ value: KeychainSecret.ReadResult, adds: [KeychainSecret.AddResult] = []) { self.value = value; self.adds = adds }
+        func read(_ access: KeychainSecret.Access) -> KeychainSecret.ReadResult {
             lock.withLock {
-                writes.append((text, access))
-                let answer = answers.isEmpty ? .saved : answers.removeFirst()
-                if answer == .saved { value = .key(text) }
-                return answer
+                calls.append("read \(access == .silent ? "silent" : "interactive")")
+                if access == .silent, let silentAnswer { return silentAnswer }
+                return value
             }
         }
+        var store: SkyStudioConnectInstall.Store {
+            SkyStudioConnectInstall.Store(
+                add: { [self] text, access in
+                    lock.withLock {
+                        calls.append("add \(access == .silent ? "silent" : "interactive")")
+                        let answer = adds.isEmpty ? .added : adds.removeFirst()
+                        if answer == .added { value = .key(text) }
+                        if answer == .duplicate, let afterDuplicate { value = afterDuplicate }
+                        return answer
+                    }
+                },
+                replace: { [self] text, access in
+                    lock.withLock { calls.append("replace \(access == .silent ? "silent" : "interactive")"); value = .key(text); return .saved }
+                })
+        }
     }
-    func run(_ store: Store) async -> (SkyStudioConnectInstall.Answer, SkyStudioConnectInstall.Answer) {
-        let cache = KeychainSecretCache(timeout: .milliseconds(500)) { store.read($0) }
-        let first = await SkyStudioConnectInstall.proof(cache: cache) { store.write($0, $1) }
-        return (first, await SkyStudioConnectInstall.proof(cache: cache) { store.write($0, $1) })
+    let owner = SkyStudioConnectInstall.Owner(uid: 501, bundleID: "com.srtflow.SrtFlow")
+    func record(_ proof: String, uid: UInt32 = 501, bundle: String = "com.srtflow.SrtFlow") -> String {
+        SkyStudioConnectInstall.encoded(.init(proof: proof, uid: uid, bundleID: bundle, createdAt: moment()))!
     }
-    let missing = Store(.missing)
-    let (made, again) = await run(missing)
+    func run(_ keychain: Keychain) async -> SkyStudioConnectInstall.Answer {
+        let cache = KeychainSecretCache(timeout: .milliseconds(300)) { keychain.read($0) }
+        return await SkyStudioConnectInstall.proof(cache: cache, store: keychain.store, owner: owner, now: moment())
+    }
+    let absent = Keychain(.missing)
+    let made = await run(absent)
     if case .proof(let proof) = made {
-        check(SkyStudioConnectInstall.isWellFormed(proof), "a new credential is 32 random bytes, base64url (43 characters)")
-        checkEqual(missing.writes.map(\.0), [proof], "it is stored once")
-        checkEqual(missing.writes.map(\.1), [.silent], "silently")
-    } else { check(false, "no credential: one is made (\(made))") }
-    checkEqual(again, made, "the next attempt reuses it")
+        check(SkyStudioConnectInstall.isWellFormed(proof), "a new proof is 32 random bytes, base64url")
+        checkEqual(absent.calls, ["read silent", "add silent"], "absent: one silent read, then an add (never an update)")
+        if case .key(let text) = absent.value {
+            checkEqual(SkyStudioConnectInstall.proof(in: text, owner: owner), proof, "the record holds the proof, this user and this app")
+        }
+    } else { check(false, "absent: a proof is made (\(made))") }
+
+    let winner = "W" + String(repeating: "w", count: 42)
+    let raced = Keychain(.missing, adds: [.duplicate])
+    raced.afterDuplicate = .key(record(winner))
+    checkEqual(await run(raced), .proof(winner), "another writer first (errSecDuplicateItem): its proof is read back and used")
+    check(!raced.calls.contains { $0.hasPrefix("replace") }, "and never overwritten")
 
     let kept = "K" + String(repeating: "k", count: 42)
-    let stored = Store(.key(kept))
-    let (read, _) = await run(stored)
-    check(read == .proof(kept) && stored.writes.isEmpty, "a stored credential is used as it is, never rewritten")
+    let stored = Keychain(.key(record(kept)))
+    check(await run(stored) == .proof(kept) && !stored.calls.contains { $0.hasPrefix("add") || $0.hasPrefix("replace") },
+          "a stored proof of this user and app is used as it is")
+    for (name, text) in [("damaged", "{not json"), ("wrong length", record("short")), ("another macOS user", record(kept, uid: 502)),
+                         ("another app", record(kept, bundle: "com.srtflow.SrtFlow.beta"))] {
+        let foreign = Keychain(.key(text))
+        let answer = await run(foreign)
+        check(answer != .proof(kept) && foreign.calls.contains("replace silent"), "a \(name) record is replaced with a new proof")
+    }
+    let asks = Keychain(.key(record(kept)))
+    asks.silentAnswer = .needsPermission
+    check(await run(asks) == .proof(kept) && asks.calls.contains("read interactive"),
+          "a read the keychain asks about goes the click's path (interactive), and keeps the proof")
+    let slow = Keychain(.missing)
+    let slowAnswer: SkyStudioConnectInstall.Answer = await {
+        let cache = KeychainSecretCache(timeout: .milliseconds(50)) { _ in try? await Task.sleep(for: .milliseconds(400)); return .missing }
+        return await SkyStudioConnectInstall.proof(cache: cache, store: slow.store, owner: owner, now: moment())
+    }()
+    check(slowAnswer == .slow && slow.calls.isEmpty, "a read that times out says try again and never makes a new proof")
+    let refusing = Keychain(.missing, adds: [.failed(-25293)])
+    checkEqual(await run(refusing), .refused(-25293), "an add the keychain refuses starts nothing")
+}
 
-    let odd = Store(.key("not-a-credential"))
-    let (remade, _) = await run(odd)
-    check(remade != .proof("not-a-credential") && odd.writes.count == 1, "a stored text that is not one SkyCut made is replaced")
-
-    let asks = Store(.missing, answers: [.needsPermission, .saved])
-    let (allowed, _) = await run(asks)
-    check(allowed != .refused(errSecInteractionNotAllowed) && asks.writes.map(\.1) == [.silent, .interactive],
-          "a write the keychain asks about is tried once more, from the user's click: \(asks.writes.map(\.1))")
-
-    let refuses = Store(.missing, answers: [.failed(-25293)])
-    let (refused, _) = await run(refuses)
-    checkEqual(refused, .refused(-25293), "a write the keychain refuses starts nothing")
-
-    let unreadable = Store(.failed(-25300))
-    let (failed, _) = await run(unreadable)
-    check(failed == .refused(-25300) && unreadable.writes.isEmpty, "a credential the keychain will not read is never replaced")
+/// The keychain executor refuses a write or delete whose generation is stale before any native call (so this touches no keychain).
+@MainActor
+private func runConnectStaleWriteChecks() async {
+    let generation = KeychainGeneration()
+    let old = generation.current
+    generation.bump()
+    let never = KeychainSecret(service: "check.srtflow.never-written", account: "stale", keychainName: "never written")
+    checkEqual(await never.save("sk-x", origin: .connect, access: .silent, expecting: generation.expecting(old)), .stale,
+               "a write that expects an older generation is refused in the executor")
+    checkEqual(await never.remove(expecting: generation.expecting(old)), .stale, "a delete that expects an older generation is refused")
+    checkEqual(await never.promote("sk-x", removing: never, access: .silent, expecting: generation.expecting(old)), .stale,
+               "a promote that expects an older generation is refused")
 }

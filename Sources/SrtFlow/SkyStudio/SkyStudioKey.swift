@@ -18,6 +18,10 @@ enum SkyStudioKey {
     /// 后台与 AI 只走 `keyWithoutPrompt()`；只有用户点授权按钮或手动起付费任务才走交互档。
     static let cache = KeychainSecretCache(secret)
 
+    /// The account's key generation (CONNECT0 Revision 2 R3): SkyStudioAccount bumps it on promote, paste, delete and disconnect;
+    /// a write or delete of this item that expects an older value is refused in the keychain executor.
+    static let generation = KeychainGeneration()
+
     /// 启动和后台共用的生产入口；自检注入假读取器，不可能隐式转到交互档。
     static func keyWithoutPrompt(cache: KeychainSecretCache = SkyStudioKey.cache) async -> KeychainSecret.ReadResult {
         await cache.keyWithoutPrompt()

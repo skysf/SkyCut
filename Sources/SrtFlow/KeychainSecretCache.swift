@@ -6,7 +6,10 @@ import Foundation
 // 说过一次「慢」之后它还没回来又有人问 = `.needsPermission`（再等也没用，叫用户点 Allow…）。交互读在跑 = 照旧要授权。
 actor KeychainSecretCache {
     typealias Reader = @Sendable (KeychainSecret.Access) async -> KeychainSecret.ReadResult
+    typealias OriginReader = @Sendable () async -> KeychainSecret.StoredOrigin
     private var reader: Reader
+    /// The item's origin (attributes only); a check that injects a reader injects this too, so it never reads the keychain.
+    private var originReader: OriginReader
     private let timeout: Duration
     private var cached: String?
     private var generation = 0
@@ -17,25 +20,38 @@ actor KeychainSecretCache {
     private var deadline: Task<Void, Never>?
     private var interactiveRead: Task<KeychainSecret.ReadResult, Never>?
     private var interactiveGeneration = 0
+    /// A key Disconnect could not delete (the keychain refused): while set, every read answers missing, so it leaves daily use at
+    /// once; cleared when a new key is remembered or its delete succeeded (CONNECT0 Revision 2 §5).
+    private var refusing = false
 
     init(_ secret: KeychainSecret) {
         reader = { await secret.read($0) }
+        originReader = { await secret.storedOrigin() }
         timeout = .seconds(3)
     }
 
     /// 逻辑自检注入读取器，不读用户的钥匙串。
-    init(timeout: Duration, reader: @escaping Reader) {
+    init(timeout: Duration, reader: @escaping Reader, origin: @escaping OriginReader = { .origin(.paste) }) {
         self.reader = reader
+        self.originReader = origin
         self.timeout = timeout
     }
 
     /// Checks only (checks/ExportProfile/PlanChecks.swift): the shared cache reads through `reader` instead of the keychain, set
-    /// before its first read, so a check can hold the launch's read without touching the user's keychain.
-    func useReaderForChecks(_ reader: @escaping Reader) {
+    /// before its first read, so a check can hold the launch's read without touching the user's keychain. The origin then reads
+    /// `origin` (a paste unless the check says otherwise), never the keychain either.
+    func useReaderForChecks(_ reader: @escaping Reader, origin: @escaping OriginReader = { .origin(.paste) }) {
         self.reader = reader
+        self.originReader = origin
+    }
+
+    /// Where the stored key came from (attributes only: no secret, no dialog), through the same seam as the reads.
+    func storedOrigin() async -> KeychainSecret.StoredOrigin {
+        await originReader()
     }
 
     func keyWithoutPrompt() async -> KeychainSecret.ReadResult {
+        if refusing { return .missing }
         if let cached { return .key(cached) }
         if interactiveRead != nil { return .needsPermission }
         if let pending = silentRead { return pending == lateRead ? .needsPermission : .slow }
@@ -57,6 +73,7 @@ actor KeychainSecretCache {
 
     /// 只供用户点按钮后调用；等待交互读时 actor 仍能服务静默调用，不让 AI 排在系统框后面。
     func key(willAsk: @escaping @MainActor @Sendable () -> Void = {}) async -> KeychainSecret.ReadResult {
+        if refusing { return .missing }
         if let cached { return .key(cached) }
         if let interactiveRead {
             let observed = interactiveGeneration
@@ -88,8 +105,18 @@ actor KeychainSecretCache {
     /// 存换删后让迟到的旧读取作废，不允许它复活已删除的 Key 或覆盖新 Key。
     func remember(_ key: String?) {
         generation += 1
+        if key != nil { refusing = false }
         cached = key
         finish(key.map(KeychainSecret.ReadResult.key) ?? .missing)
+    }
+
+    /// Disconnect's dead key: `true` until its delete succeeds (or a new key is remembered); reads already on their way are void.
+    func refuseStoredKey(_ refuse: Bool) {
+        refusing = refuse
+        guard refuse else { return }
+        generation += 1
+        cached = nil
+        finish(.missing)
     }
 
     private func complete(_ id: UUID, generation observed: Int, result: KeychainSecret.ReadResult) {

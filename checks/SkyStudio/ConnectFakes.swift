@@ -1,17 +1,17 @@
 import Foundation
 
-// The runner checks' fakes (ConnectRunnerChecks): a scripted fake Sky Studio on SkyStudioStub, a fake account (the keychain write
-// and the confirm order it sees), and fake services (a clock that moves only when the runner pauses, no browser, no keychain, scratch
-// defaults for the confirmed mark). No network, no keychain, nothing of the user's.
+// The runner checks' fakes (ConnectRunnerChecks, ConnectCandidateChecks, ConnectInstallChecks): a scripted fake Sky Studio on
+// SkyStudioStub, a fake candidate item, a fake account (generations, promote, Disconnect's local half) and fake services (a clock that
+// moves only when the runner pauses, no browser, no keychain). Every request and every fake event goes into one ordered log, so
+// orders ("candidate stored, then confirmed, then promoted") can be checked. No network, no keychain, nothing of the user's.
 
-/// What the fake Sky Studio answers, by route; the last poll answer repeats. Every request is logged in one ordered list with the
-/// fake account's events, so the order "stored, then confirmed" can be checked.
 final class ConnectScript: @unchecked Sendable {
     private let lock = NSLock()
     private var startIDs: [String]
     private var startOverride: SkyStudioStub.Reply?
     private var pollReplies: [SkyStudioStub.Reply]
     private var confirmReplies: [SkyStudioStub.Reply]
+    private var cancelReplies: [SkyStudioStub.Reply]
     private var revokeReply: SkyStudioStub.Reply
     private var polled = 0
     private var events: [String] = []
@@ -19,41 +19,45 @@ final class ConnectScript: @unchecked Sendable {
     var onPoll: ((Int) -> Void)?
 
     init(ids: [String] = [connectRequestID], start: SkyStudioStub.Reply? = nil, polls: [SkyStudioStub.Reply] = [connectApproved()],
-         confirms: [SkyStudioStub.Reply] = [.http(200, #"{"confirmed": true, "revoked": 0}"#)],
+         confirms: [SkyStudioStub.Reply] = [connectConfirmed], cancels: [SkyStudioStub.Reply] = [.http(200, #"{"cancelled": true, "status": "cancelled"}"#)],
          revoke: SkyStudioStub.Reply = .http(200, #"{"revoked": true}"#)) {
         startIDs = ids
         startOverride = start
         pollReplies = polls
         confirmReplies = confirms
+        cancelReplies = cancels
         revokeReply = revoke
     }
 
     func setPolls(_ replies: [SkyStudioStub.Reply]) { lock.withLock { pollReplies = replies } }
+    func setConfirms(_ replies: [SkyStudioStub.Reply]) { lock.withLock { confirmReplies = replies } }
+    func setCancels(_ replies: [SkyStudioStub.Reply]) { lock.withLock { cancelReplies = replies } }
     func note(_ event: String) { lock.withLock { events.append(event) } }
     var log: [String] { lock.withLock { events } }
     var polls: Int { lock.withLock { polled } }
+    func count(_ prefix: String) -> Int { log.filter { $0.hasPrefix(prefix) }.count }
 
     func reply(_ seen: StubSeen) -> SkyStudioStub.Reply {
         let route = String(seen.url.split(separator: "/").suffix(2).joined(separator: "/"))
         let body = connectJSON(seen.body)
-        note("\(route) \(body["request_id"] as? String ?? seen.headers["Authorization"] ?? "")")
+        let who = seen.headers["Authorization"].map { " " + $0 } ?? ""
+        note("\(route) \(body["request_id"] as? String ?? "")\(who)")
+        func next(_ replies: inout [SkyStudioStub.Reply]) -> SkyStudioStub.Reply { replies.count > 1 ? replies.removeFirst() : replies[0] }
         switch route {
         case "connect/start":
             return lock.withLock {
                 if let startOverride { return startOverride }
-                let id = startIDs.count > 1 ? startIDs.removeFirst() : startIDs[0]
-                return connectStartReply(id)
+                return connectStartReply(startIDs.count > 1 ? startIDs.removeFirst() : startIDs[0])
             }
         case "connect/poll":
             let (number, reply) = lock.withLock { () -> (Int, SkyStudioStub.Reply) in
                 polled += 1
-                return (polled, pollReplies.count > 1 ? pollReplies.removeFirst() : pollReplies[0])
+                return (polled, next(&pollReplies))
             }
             onPoll?(number)
             return reply
-        case "connect/confirm":
-            return lock.withLock { confirmReplies.count > 1 ? confirmReplies.removeFirst() : confirmReplies[0] }
-        case "connect/cancel": return .http(200, #"{"cancelled": true}"#)
+        case "connect/confirm": return lock.withLock { next(&confirmReplies) }
+        case "connect/cancel": return lock.withLock { next(&cancelReplies) }
         case "key/revoke": return lock.withLock { revokeReply }
         default: return .http(404, #"{"error": {"code": "not_found", "message": "Not here."}}"#)
         }
@@ -62,11 +66,12 @@ final class ConnectScript: @unchecked Sendable {
 
 func connectStartReply(_ id: String, address: String? = nil) -> SkyStudioStub.Reply {
     let url = address ?? "http://127.0.0.1:9/app/skycut/connect#\(id)"
-    return .http(201, #"{"request_id": "\#(id)", "user_code": "482913", "verification_url": "\#(url)", "expires_in": 600, "interval": 2}"#)
+    return .http(201, #"{"request_id": "\#(id)", "user_code": "048213", "verification_url": "\#(url)", "expires_in": 600, "interval": 2}"#)
 }
 
 /// A pending answer that keeps the deadline 500 s away (so a long gated wait never runs out).
 let connectPending = SkyStudioStub.Reply.http(200, #"{"status": "pending", "interval": 2, "expires_in": 500}"#)
+let connectConfirmed = SkyStudioStub.Reply.http(200, #"{"confirmed": true, "revoked": 1}"#)
 
 func connectApproved(_ key: String = connectKey) -> SkyStudioStub.Reply {
     .http(200, #"{"status": "approved", "key": "\#(key)", "confirm_within": 600}"#)
@@ -76,21 +81,68 @@ func connectRefusal(_ status: Int, _ code: String, _ extra: String = "") -> SkyS
     .http(status, #"{"error": {"code": "\#(code)", "message": "Sky Studio says \#(code)."\#(extra)}}"#)
 }
 
+/// The candidate item, faked: what it holds, every write (and its access), scripted write answers, deletes.
+final class ConnectCandidateFake: @unchecked Sendable {
+    private let lock = NSLock()
+    private var held: SkyStudioConnectCandidate?
+    private var written: [(SkyStudioConnectCandidate, KeychainSecret.Access)] = []
+    private var answers: [KeychainSecret.SaveResult] = []
+    private var silentRead: SkyStudioConnectCandidateItem.Read?
+    private var deleted = 0
+    let script: ConnectScript
+
+    init(script: ConnectScript) { self.script = script }
+
+    var stored: SkyStudioConnectCandidate? {
+        get { lock.withLock { held } }
+        set { lock.withLock { held = newValue } }
+    }
+    var writes: [(SkyStudioConnectCandidate, KeychainSecret.Access)] { lock.withLock { written } }
+    var deletes: Int { lock.withLock { deleted } }
+    func answerWrites(_ results: [KeychainSecret.SaveResult]) { lock.withLock { answers = results } }
+    /// What a silent read answers instead of the item (`.needsPermission`: only Allow…'s interactive read gets it).
+    func answerSilentRead(_ read: SkyStudioConnectCandidateItem.Read?) { lock.withLock { silentRead = read } }
+
+    func store() -> SkyStudioConnectCandidateStore {
+        SkyStudioConnectCandidateStore(
+            read: { [self] interactive in
+                lock.withLock {
+                    if !interactive, let silentRead { return silentRead }
+                    return held.map { .candidate($0) } ?? .none
+                }
+            },
+            write: { [self] candidate, access in
+                script.note("candidate \(candidate.intent.rawValue) \(access == .silent ? "silent" : "interactive")")
+                return lock.withLock {
+                    written.append((candidate, access))
+                    let answer = answers.isEmpty ? .saved : answers.removeFirst()
+                    if answer == .saved { held = candidate }
+                    return answer
+                }
+            },
+            delete: { [self] in
+                script.note("candidate deleted")
+                return lock.withLock { deleted += 1; held = nil; return true }
+            }
+        )
+    }
+}
+
 /// The runner's services, faked: the clock moves only by the runner's pauses (long ones wait while `holdingLong`), the browser is
-/// a list of opened addresses, the keychain is two settable answers, the confirmed mark lives in scratch defaults.
+/// a list of opened addresses, the daily key's origin and read are settable.
 final class ConnectFakes: @unchecked Sendable {
     private let lock = NSLock()
     private var clock = moment()
     private var paused: [TimeInterval] = []
     private var holding = false
-    var origin: KeychainSecret.Origin? = .connect
-    var storedKey: KeychainSecret.ReadResult = .key(connectKey)
+    var origin: KeychainSecret.StoredOrigin = .origin(.connect)
+    var dailyKey: KeychainSecret.ReadResult = .key(connectDailyKey)
     var proof: SkyStudioConnectInstall.Answer = .proof("I" + String(repeating: "p", count: 42))
     var proofsAsked = 0
     var opened: [URL] = []
-    let scratch = ScratchDefaults("connect-check")
-    /// The scratch suite goes with its fakes (each check also removes it when it is done).
-    deinit { scratch.remove() }
+    let candidate: ConnectCandidateFake
+
+    init(script: ConnectScript) { candidate = ConnectCandidateFake(script: script) }
 
     var now: Date { lock.withLock { clock } }
     var pauses: [TimeInterval] { lock.withLock { paused } }
@@ -115,47 +167,63 @@ final class ConnectFakes: @unchecked Sendable {
             installProof: { [self] in proofsAsked += 1; return proof },
             deviceName: { "Lu's MacBook Pro" },
             app: "release",
+            machineHash: connectMachine,
             open: { [self] url in opened.append(url); return true },
             pause: { [self] seconds in await pause(seconds) },
             now: { [self] in now },
             keyOrigin: { [self] in origin },
-            readKey: { [self] in storedKey },
-            marks: scratch.defaults
+            readKey: { [self] in dailyKey },
+            candidate: candidate.store()
         )
     }
 }
 
-/// The account as the runner sees it: each install's write answers from `saves` (then `.saved`); the confirm runs only after a
-/// write that saved; a key that is not confirmed is dropped again.
+/// The daily key before Connect (the old connection) in these checks.
+let connectDailyKey = "sk-" + String(repeating: "D", count: 43)
+
+/// The account as the runner sees it: a generation; promote answers from `promotes` (else promoted while `expected` holds, stale
+/// otherwise) and, when promoted, holds the key and drops the candidate item as the real one-job promote does.
 @MainActor
 final class ConnectFakeAccount: SkyStudioConnectAccount {
     let script: ConnectScript
-    var saves: [KeychainSecret.SaveResult] = []
-    var removeAnswer: Int32?
-    private(set) var writes: [(key: String, access: KeychainSecret.Access)] = []
-    private(set) var connectedKey: String?
+    let candidate: ConnectCandidateFake
+    var generation = 0
+    var promotes: [SkyStudioConnectPromote] = []
+    var removeAnswer = SkyStudioConnectRemove.removed
+    private(set) var promoted: [(key: String, expected: Int, access: KeychainSecret.Access)] = []
+    private(set) var committedKey: String? = connectDailyKey
+    private(set) var ended = 0
     private(set) var removed = 0
 
-    init(script: ConnectScript) { self.script = script }
-
-    func installConnectedKey(_ key: String, access: KeychainSecret.Access,
-                             confirm: @escaping @MainActor () async -> SkyStudioConnectConfirm) async -> SkyStudioConnectInstalled {
-        writes.append((key, access))
-        script.note("store \(key)")
-        switch saves.isEmpty ? .saved : saves.removeFirst() {
-        case .needsPermission: return .needsPermission
-        case .failed(let status): return .keychainRefused(status)
-        case .saved: break
-        }
-        let answer = await confirm()
-        guard answer == .confirmed else { return .notConfirmed(answer) }
-        connectedKey = key
-        return .connected
+    init(script: ConnectScript, candidate: ConnectCandidateFake) {
+        self.script = script
+        self.candidate = candidate
     }
 
-    func removeStoredKey() async -> Int32? {
+    var keyGeneration: Int { generation }
+
+    func promote(_ key: String, expected: Int, access: KeychainSecret.Access) async -> SkyStudioConnectPromote {
+        promoted.append((key, expected, access))
+        script.note("promote \(key) \(access == .silent ? "silent" : "interactive")")
+        let answer = promotes.isEmpty ? (expected == generation ? .promoted : .stale) : promotes.removeFirst()
+        if answer == .promoted {
+            committedKey = key
+            candidate.stored = nil
+            generation += 1
+        }
+        return answer
+    }
+
+    func connectionEnded() async {
+        ended += 1
+        generation += 1
+    }
+
+    func removeStoredKey() async -> SkyStudioConnectRemove {
         removed += 1
-        if removeAnswer == nil { connectedKey = nil }
+        script.note("daily key removed")
+        committedKey = nil
+        generation += 1
         return removeAnswer
     }
 }
@@ -165,4 +233,21 @@ func connectEventually(_ seconds: Double = 5, _ predicate: () -> Bool) async -> 
     let end = Date().addingTimeInterval(seconds)
     while !predicate(), Date() < end { try? await Task.sleep(for: .milliseconds(3)) }
     return predicate()
+}
+
+/// A runner on the fakes; the stub answers from `script`. A previous check's runner, released, may still finish its round: a short
+/// settle first, so it never answers to this script.
+@MainActor
+func makeConnectRunner(_ script: ConnectScript) async -> (SkyStudioConnect, ConnectFakes, ConnectFakeAccount) {
+    try? await Task.sleep(for: .milliseconds(40))
+    SkyStudioStub.reset { script.reply($0) }
+    let fakes = ConnectFakes(script: script)
+    let account = ConnectFakeAccount(script: script, candidate: fakes.candidate)
+    return (SkyStudioConnect(account: account, services: fakes.services()), fakes, account)
+}
+
+/// A candidate as the item would hold it, for launch and leftover checks.
+func connectCandidate(_ intent: SkyStudioConnectCandidate.Intent, confirmBy: Date = moment(600)) -> SkyStudioConnectCandidate {
+    SkyStudioConnectCandidate(key: connectKey, requestID: connectRequestID, codeVerifier: connectVerifier, attempt: "left-from-before",
+                              machineHash: connectMachine, confirmBy: confirmBy, intent: intent)
 }

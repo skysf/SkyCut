@@ -3,10 +3,11 @@ import SrtFlowMCPKit
 
 // MARK: - Connect's routes on Sky Studio: connect/start, connect/poll, connect/confirm, connect/cancel, key/revoke
 //
-// What this owns (the contract: CONNECT0 Revision 1 §2.2–2.6): the five POSTs and their answers, over SkyStudioAPI.request (the
-// same headers: X-SkyCut-Version, X-SkyCut-Machine; start / poll / cancel without any Authorization, confirm / revoke with the key
-// they are about), **never redirected**: a 3xx comes back as the failure it is and is not followed, so the verifier and the key
-// never go to another address (SkyStudioConnectRedirects). Each waits at most 10 s.
+// What this owns (the contract: CONNECT0 Revision 2 §2.2–2.6): the five POSTs and their answers, over SkyStudioAPI.request (the
+// same headers: X-SkyCut-Version, X-SkyCut-Machine; start / poll / cancel without any Authorization, confirm with the candidate as
+// its Bearer and the request and verifier in its body, revoke with the committed key), **never redirected**: a 3xx comes back as
+// the failure it is and is not followed, so the verifier and the key never go to another address (SkyStudioConnectRedirects).
+// Each waits at most 10 s.
 // Not this file: what an answer means (SkyStudioConnectFlow), the attempt (SkyStudioConnect), the address and the headers
 // themselves (SkyStudioAPI).
 
@@ -69,28 +70,39 @@ extension SkyStudioAPI {
         }
     }
 
-    /// `POST connect/confirm` with the delivered key itself (no version gate): Sky Studio confirms it and revokes this install's
-    /// older Connect keys. Idempotent.
-    func connectConfirm(key: String) async -> SkyStudioConnectConfirm {
+    /// `POST connect/confirm`, Bearer = the candidate, the request and its verifier in the body (the version gate applies): Sky
+    /// Studio makes the candidate the account's active key and revokes this install's older Connect keys; a repeat answers the
+    /// committed result (`repeat`) and never replaces again.
+    func connectConfirm(key: String, requestID: String, verifier: String) async -> SkyStudioConnectConfirm {
         do {
-            _ = try await connectSend("connect/confirm", key: key, body: .object([:]))
+            _ = try await connectSend("connect/confirm", key: key, body: Self.requestBody(requestID, verifier))
             return .confirmed
         } catch let failure as SkyStudioFailure {
             return SkyStudioConnectFlow.confirm(failure)
         } catch {
-            return .unreachable
+            return .retry(after: nil)
         }
     }
 
-    /// `POST connect/cancel` (no key): the request ends; a key it delivered and nobody confirmed is revoked. True when it was
-    /// cancelled now; false when it had already ended or Sky Studio could not be reached (nothing for the user either way).
+    /// `POST connect/cancel` (no key, no version gate): ends the request and discards a candidate it delivered; too late once
+    /// confirmed (`status: "confirmed"`: SkyCut promotes, or for Disconnect revokes that key).
     @discardableResult
-    func connectCancel(requestID: String, verifier: String) async -> Bool {
-        guard let data = try? await connectSend("connect/cancel", key: nil, body: Self.requestBody(requestID, verifier)) else { return false }
-        return (try? JSONValue.decode(data))?["cancelled"]?.boolValue == true
+    func connectCancel(requestID: String, verifier: String) async -> SkyStudioConnectCancel {
+        let data: Data
+        do {
+            data = try await connectSend("connect/cancel", key: nil, body: Self.requestBody(requestID, verifier))
+        } catch let failure as SkyStudioFailure {
+            return SkyStudioConnectFlow.cancel(failure)
+        } catch {
+            return .unreachable(after: nil)
+        }
+        let answer = try? JSONValue.decode(data)
+        if answer?["cancelled"]?.boolValue == true { return .cancelled }
+        return answer?["status"]?.stringValue == "confirmed" ? .confirmed : .ended
     }
 
-    /// `POST key/revoke` with the key itself (no version gate): Sky Studio revokes that key only, and only if Connect made it.
+    /// `POST key/revoke` with the committed key itself (no version gate): Sky Studio revokes that key only, and only if Connect made
+    /// it (`already` when a race revoked it first: done either way).
     func revokeConnectKey(_ key: String) async -> SkyStudioConnectRevoke {
         do {
             _ = try await connectSend("key/revoke", key: key, body: .object([:]))

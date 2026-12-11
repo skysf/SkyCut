@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
-# One part of checks/sky-studio-wiring.sh: one-click «Connect Sky Studio» (2026-12-11, impl-briefs CONNECT0 Revision 1 §7.2).
+# One part of checks/sky-studio-wiring.sh: one-click «Connect Sky Studio» (2026-12-11, impl-briefs CONNECT0 Revision 2 §7.2).
 #
 # Not run alone: sky-studio-wiring.sh sources it (before its final gate) and shares fail / count / code_files_with.
-# The behaviour is checked by scripts/check-sky-studio.sh (ConnectChecks, ConnectRunnerChecks, ConnectInstallChecks); this part
-# pins the wiring:
+# The behaviour is checked by scripts/check-sky-studio.sh (Connect*Checks) and scripts/check-export-profile.sh
+# (ConnectAccountChecks); this part pins the wiring:
 #   - Connect's five routes are written only in SkyStudioConnectAPI, every one through SkyStudioAPI.request and the one sender
 #     whose task delegate refuses redirects (a 3xx is never followed: it would carry the verifier or the key elsewhere); start,
 #     poll and cancel send no key; that file makes no session of its own;
 #   - the browser opens only from the runner, at the address SkyStudioConnectFlow.verificationURL accepted (after the check), and
 #     only from the user's Connect / Open the Browser Again; NSWorkspace opens nothing else for Connect;
 #   - no AI tool, no MCP file and no background path names the runner: only the Settings rows start it;
-#   - the install credential's keychain item is named and read only in SkyStudioConnectInstall, its value sent only by the runner;
+#   - the install proof's keychain item is named and read only in SkyStudioConnectInstall (made with `add`, never an update), its
+#     value read only by the production services; the candidate item only in SkyStudioConnectCandidate (the promote that deletes
+#     it in SkyStudioKeyWrites, the account forgetting its cached copy): the candidate never goes into the daily key but by promote;
 #   - the key's origin (kSecAttrGeneric) is written and read only in KeychainSecret;
-#   - nothing on the Connect path calls the voice standing-grant migration (migrateIfNeeded: CONNECT0 F7);
-#   - the verifier is never stored: the only UserDefaults the runner writes is the confirmed mark, a SHA-256 of the key.
+#   - the account writes and deletes the daily key only through SkyStudioKey.writes (generation-checked); the runner never does;
+#   - the voice standing-grant migration only behind the legacy-origin check (CONNECT0 R6): never for Connect or a new paste;
+#   - nothing Connect keeps goes into UserDefaults (the verifier lives in memory and the candidate item only).
 # Long-term rules: docs/architecture/sky-studio-account.md "Connect".
 
 CONNECT_API="Sources/SrtFlow/SkyStudio/SkyStudioConnectAPI.swift"
@@ -43,8 +46,10 @@ done
   || fail "${CONNECT_API}: makes no session of its own (it uses SkyStudioAPI's session; URLSession only for the delegate's type)"
 
 # 2. The browser: the checked address only, from the user's clicks only.
-[ "$(count 'NSWorkspace.shared.open' "${CONNECT_RUNNER}")" -eq 1 ] && grep -qF 'open: { NSWorkspace.shared.open($0) },' "${CONNECT_RUNNER}" \
-  || fail "${CONNECT_RUNNER}: the browser opens through services.open (NSWorkspace once, in the production services)"
+CONNECT_SERVICES="Sources/SrtFlow/SkyStudio/SkyStudioConnectServices.swift"
+others="$(code_files_with 'NSWorkspace\.shared\.open' | grep -E 'SkyStudioConnect' | grep -v "^${CONNECT_SERVICES}\$" || true)"
+[ -z "${others}" ] && grep -qF 'open: { NSWorkspace.shared.open($0) },' "${CONNECT_SERVICES}" \
+  || fail "the browser opens only through services.open (NSWorkspace once, in the production services): ${others}"
 [ "$(count 'services.open(' "${CONNECT_RUNNER}")" -eq 2 ] || fail "${CONNECT_RUNNER}: services.open only in begin and openBrowserAgain"
 python3 - "${CONNECT_RUNNER}" <<'PY' || fail "${CONNECT_RUNNER}: the browser opens only after SkyStudioConnectFlow.verificationURL accepted the address"
 import sys
@@ -64,15 +69,33 @@ others="$(code_files_with 'SkyStudioConnect' | grep -E '/AI[A-Za-z]*\.swift$|Srt
 # 3. The install credential and the key's origin.
 others="$(code_files_with '"connect-install"|SkyStudioConnectInstall\.(secret|cache)' | grep -v "^${CONNECT_INSTALL}\$" || true)"
 [ -z "${others}" ] || fail "the install credential's keychain item is used outside SkyStudioConnectInstall: $(tr '\n' ' ' <<<"${others}")"
-others="$(code_files_with 'SkyStudioConnectInstall\.proof\(' | grep -v "^${CONNECT_RUNNER}\$" || true)"
-[ -z "${others}" ] || fail "the install credential is read outside the runner: $(tr '\n' ' ' <<<"${others}")"
+others="$(code_files_with 'SkyStudioConnectInstall\.proof\(' | grep -v "^${CONNECT_SERVICES}\$" || true)"
+[ -z "${others}" ] || fail "the install proof is read outside the production services: $(tr '\n' ' ' <<<"${others}")"
+grep -qF 'await secret.add($0, access: $1)' "${CONNECT_INSTALL}" && ! grep -qF 'replace: { await secret.add' "${CONNECT_INSTALL}" \
+  || fail "${CONNECT_INSTALL}: a new proof is made with add (never an update): the first writer wins"
+CANDIDATE="Sources/SrtFlow/SkyStudio/SkyStudioConnectCandidate.swift"
+WRITES="Sources/SrtFlow/SkyStudio/SkyStudioKeyWrites.swift"
+others="$(code_files_with '"connect-candidate"|SkyStudioConnectCandidateItem\.(secret|cache)' | grep -v "^${CANDIDATE}\$" \
+  | grep -v "^${WRITES}\$" | grep -v "^${ACCOUNT}\$" || true)"
+[ -z "${others}" ] || fail "the candidate item is used outside its file (and the promote): $(tr '\n' ' ' <<<"${others}")"
+others="$(code_files_with 'SkyStudioKey\.secret\.(save|delete|remove|promote)\(' | grep -v "^${WRITES}\$" || true)"
+[ -z "${others}" ] || fail "the daily key is written outside SkyStudioKey.writes (generation-checked): $(tr '\n' ' ' <<<"${others}")"
+! grep -qE 'SkyStudioKey\.(writes|secret)' "${CONNECT_RUNNER}" || fail "${CONNECT_RUNNER}: the runner never writes the daily key (the account promotes)"
 others="$(code_files_with 'kSecAttrGeneric' | grep -v "^${KEYCHAIN}\$" || true)"
 [ -z "${others}" ] || fail "the key's origin (kSecAttrGeneric) is touched outside KeychainSecret: $(tr '\n' ' ' <<<"${others}")"
 
-# 4. No voice standing-grant migration on the Connect path; the verifier never stored.
-for file in "${CONNECT_API}" "${CONNECT_FLOW}" "${CONNECT_RUNNER}" "${CONNECT_INSTALL}" "${CONNECT_ROWS}"; do
-  ! grep -qF 'migrateIfNeeded' "${file}" || fail "${file}: Connect never calls SkyStudioVoiceStanding.migrateIfNeeded (CONNECT0 F7)"
+# 4. The voice standing-grant migration only for a legacy key; nothing Connect keeps in UserDefaults.
+for file in "${CONNECT_API}" "${CONNECT_FLOW}" "${CONNECT_RUNNER}" "${CONNECT_INSTALL}" "${CONNECT_ROWS}" "${CANDIDATE}" "${CONNECT_SERVICES}"; do
+  ! grep -qF 'migrateIfNeeded' "${file}" || fail "${file}: Connect never calls SkyStudioVoiceStanding.migrateIfNeeded (CONNECT0 R6)"
+  stripped="$(sed 's,//.*,,' "${file}")"
+  ! grep -qE 'UserDefaults|defaults\.set\(' <<<"${stripped}" || fail "${file}: nothing Connect keeps goes into UserDefaults (the verifier and the key never)"
 done
-marks="$(grep -F 'marks.set(' "${CONNECT_RUNNER}" || true)"
-[ -n "${marks}" ] && ! grep -vqF 'SkyStudioConnectFlow.keyMark(' <<<"${marks}" \
-  || fail "${CONNECT_RUNNER}: the runner stores only the confirmed mark (a SHA-256 of the key), never the verifier or the key"
+python3 - "${ACCOUNT}" <<'PY' || fail "${ACCOUNT}: migrateIfNeeded runs only behind the legacy-origin check (CONNECT0 R6), once"
+import sys
+from pathlib import Path
+source = Path(sys.argv[1]).read_text()
+assert source.count("migrateIfNeeded(") == 1, "one call"
+gate = source.split("private func migrateIfLegacy(", 1)[1].split("\n    }\n", 1)[0]
+assert gate.index("SkyStudioKey.cache.storedOrigin() == .legacy") < gate.index("migrateIfNeeded(")
+assert "promote(" not in gate
+PY

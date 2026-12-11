@@ -2,11 +2,12 @@ import SwiftUI
 
 // MARK: - Settings → Sky Studio: the Connect rows
 //
-// What this owns (CONNECT0 Revision 1 §6.1–6.2; the user's mockups 01–07): the rows while not connected — the prominent
+// What this owns (CONNECT0 Revision 2 §6.1–6.2; the user's mockups 01–07 and 17): the rows while not connected — the prominent
 // Connect Sky Studio…, the line of the last attempt, "Paste a key instead" and the paste fallback under it — and while connecting:
-// the code to type in the browser with Open the Browser Again and Cancel, the quiet no-connection line, Finishing the connection…,
-// Allow… when the keychain asks before the key can be saved; the line after Disconnect. Also where the App's runner is made
-// (`SkyStudioConnect.shared`). Subscribes to SkyStudioConnect (the paste rows to SkyStudioAccount), never reads a project.
+// the code to type in the browser with Open the Browser Again and Cancel, the quiet no-connection line, Finishing the connection…
+// with Cancel, Allow… when the keychain asks before the key can be saved; the grey "Not sure yet" line while a candidate's answer is
+// unknown; the line after Disconnect. Also where the App's runner is made (`SkyStudioConnect.shared`). Subscribes to
+// SkyStudioConnect (the paste rows to SkyStudioAccount), never reads a project.
 // Not this file: the attempt (SkyStudioConnect), the intro and the connected rows (SkyStudioSettingsSection).
 
 extension SkyStudioConnect {
@@ -15,19 +16,8 @@ extension SkyStudioConnect {
 
     static let shared: SkyStudioConnect = {
         if let setup = sharedSetup { return SkyStudioConnect(account: setup.account, services: setup.services) }
-        return SkyStudioConnect(account: SkyStudioConnectInterimAccount(), services: .production())
+        return SkyStudioConnect(account: SkyStudioAccount.shared, services: .production())
     }()
-}
-
-/// INTERIM, never pushed: the account side waits for the plan's Revision 2 (a candidate keychain item promoted after the confirm).
-@MainActor
-private final class SkyStudioConnectInterimAccount: SkyStudioConnectAccount {
-    func installConnectedKey(_ key: String, access: KeychainSecret.Access,
-                             confirm: @escaping @MainActor () async -> SkyStudioConnectConfirm) async -> SkyStudioConnectInstalled { .busy }
-    func removeStoredKey() async -> Int32? {
-        await SkyStudioAccount.shared.removeKey()
-        return SkyStudioAccount.shared.hasKey ? -1 : nil
-    }
 }
 
 /// The caption under Connect: what happens when it is clicked.
@@ -57,6 +47,7 @@ struct SkyStudioConnectRows: View {
                     .accessibilityIdentifier("skystudio-connect")
                     .instantHelp("Open Sky Studio in your browser to connect this Mac")
             }
+            if connect.notSure { SkyStudioNotSureLine(connect: connect, reconnecting: false) }
             if let outcome = connect.outcome { SkyStudioConnectOutcomeLine(outcome: outcome) }
             if let note = connect.note { SkyStudioDisconnectNoteLine(note: note) }
             if connect.pasteOpen {
@@ -72,8 +63,14 @@ struct SkyStudioConnectRows: View {
         case .waiting(let waiting):
             SkyStudioConnectWaitingRows(connect: connect, waiting: waiting)
         case .finishing:
-            accountRow { busy("Finishing the connection…") }
-        case .needsPermission:
+            accountRow {
+                busy("Finishing the connection…")
+                Button("Cancel") { connect.cancel() }
+                    .controlSize(.small)
+                    .accessibilityIdentifier("skystudio-connect-cancel")
+                    .instantHelp("Stop waiting; nothing gets connected")
+            }
+        case .needsPermission(let permission):
             accountRow { busy("Finishing the connection…") }
             VStack(alignment: .leading, spacing: 4) {
                 Text("macOS needs your permission before SkyCut can save the key.")
@@ -82,8 +79,11 @@ struct SkyStudioConnectRows: View {
                     Button("Allow…") { connect.allowSavingKey() }
                         .accessibilityIdentifier("skystudio-connect-allow")
                         .instantHelp("Let macOS ask whether SkyCut may save the key")
-                    Button("Cancel") { connect.cancel() }
-                        .instantHelp("Stop waiting; nothing gets connected")
+                    // A confirmed key waiting to be saved has nothing left to cancel (§5): only Allow….
+                    if permission == .saveCandidate {
+                        Button("Cancel") { connect.cancel() }
+                            .instantHelp("Stop waiting; nothing gets connected")
+                    }
                 }
                 .controlSize(.small)
             }
@@ -203,10 +203,41 @@ struct SkyStudioPasteKeyRows: View {
 
     private func saveKey() {
         let text = keyText
+        SkyStudioConnect.shared.pasteWillReplaceKey()
         Task {
             await account.saveKey(text)
             if account.hasKey { keyText = "" }
         }
+    }
+}
+
+/// A candidate whose answer is unknown (CONNECT0 Revision 2 §6.1, mockup 17): grey, no Cancel; Connect Sky Studio… resolves it first.
+/// `reconnecting`: over the connected rows (the previous connection keeps working). A candidate the keychain would not let SkyCut
+/// read silently offers Allow….
+struct SkyStudioNotSureLine: View {
+    @ObservedObject var connect: SkyStudioConnect
+    let reconnecting: Bool
+
+    var body: some View {
+        let _ = PerfCounters.body(Self.self)
+        VStack(alignment: .leading, spacing: 4) {
+            if reconnecting {
+                Text("Not sure yet whether the connection finished. Your previous connection keeps working; SkyCut checks again when it can reach Sky Studio.")
+            } else {
+                Text("Not sure yet whether the connection finished. SkyCut checks again when it can reach Sky Studio.")
+            }
+            if connect.candidateNeedsPermission {
+                Text("macOS needs your permission before SkyCut can read the key.")
+                Button("Allow…") { connect.allowReadingCandidate() }
+                    .controlSize(.small)
+                    .accessibilityIdentifier("skystudio-connect-read-allow")
+                    .instantHelp("Let macOS ask whether SkyCut may read the key")
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("skystudio-connect-not-sure")
     }
 }
 
@@ -236,6 +267,8 @@ struct SkyStudioConnectOutcomeLine: View {
             case .updateRequired(let message, let download):
                 Text(verbatim: message)
                 if let download { Link("Download SkyCut", destination: download).controlSize(.small) }
+            case .connectionEnded:
+                Text("This connection ended: the key was revoked in Sky Studio. Click Connect Sky Studio to connect again.")
             }
         }
         .font(.caption)
@@ -257,9 +290,9 @@ struct SkyStudioDisconnectNoteLine: View {
             case .stillWorksInSkyStudio:
                 Text("The key was removed from this Mac. It still works in Sky Studio: revoke it there if you no longer use it.")
                     .foregroundStyle(.secondary)
-            case .stillActiveThere:
+            case .revokeNotConfirmed:
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("Sky Studio could not be reached, so the key is still active there. It is revoked after this Mac connects again, or revoke it in Sky Studio (your avatar → SkyCut).")
+                    Text("Sky Studio did not confirm that the key was revoked. It may still work: revoke it in Sky Studio (your avatar → SkyCut). It is also revoked after this Mac connects again.")
                     Spacer(minLength: 8)
                     Link("Open Sky Studio", destination: SkyStudioLinks.keysPage)
                         .controlSize(.small)
@@ -267,7 +300,7 @@ struct SkyStudioDisconnectNoteLine: View {
                 }
                 .foregroundStyle(.orange)
             case .removeRefused(let status):
-                Text("macOS did not let SkyCut remove the key (error \(String(status))). Try again.")
+                Text("macOS did not let SkyCut remove the key (error \(String(status))). SkyCut no longer uses it and will try again.")
                     .foregroundStyle(.orange)
             }
         }

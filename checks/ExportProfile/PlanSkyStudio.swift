@@ -47,6 +47,7 @@ final class PlanSkyStudio: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) private static var asked = 0
     nonisolated(unsafe) private static var current = Answer.refused
     nonisolated(unsafe) private static var otherPaths: [String] = []
+    nonisolated(unsafe) private static var grantHeld = false
 
     static var meAsked: Int { lock.withLock { asked } }
     /// Every request that was neither /me, /voices nor a character (a model list, a quote, a job…).
@@ -63,6 +64,8 @@ final class PlanSkyStudio: URLProtocol, @unchecked Sendable {
     }
 
     static func hold(_ value: Bool) { lock.withLock { held = value } }
+    /// Held (ConnectAccountChecks): a read of the voice standing grant waits until released, so its late answer can be checked.
+    static func holdGrant(_ value: Bool) { lock.withLock { grantHeld = value } }
 
     override class func canInit(with request: URLRequest) -> Bool {
         request.url?.host == "127.0.0.1" && (request.url?.path.hasPrefix("/plan-check/") ?? false)
@@ -80,6 +83,8 @@ final class PlanSkyStudio: URLProtocol, @unchecked Sendable {
         }
         guard path.hasSuffix("/me") else {
             Self.lock.withLock { Self.otherPaths.append(path) }
+            let deadline = Date().addingTimeInterval(20)
+            while path.hasSuffix("/consent-grant"), Self.lock.withLock({ Self.grantHeld }), Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
             return notHere()
         }
         Self.lock.withLock { Self.asked += 1 }

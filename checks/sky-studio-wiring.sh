@@ -108,8 +108,8 @@ others="$(code_files_with 'SecItem(Add|Update|Delete|CopyMatching)\(|SecKeychain
 [ -z "${others}" ] || fail "原生钥匙串读写只能在 KeychainSecret 的执行器入口：${others}"
 others="$(code_files_with '\.read\(\.interactive\)' || true)"
 [ -z "${others}" ] || fail "不许绕过缓存直接选择交互读，交互档只能由缓存的用户入口选择：${others}"
-[ "$(count 'await KeychainSecretExecutor.run' "${KEYCHAIN}")" -eq 5 ] \
-  && [ "$(count 'KeychainSecretExecutor.preconditionIsolated()' "${KEYCHAIN}")" -eq 3 ] \
+[ "$(count 'await KeychainSecretExecutor.run' "${KEYCHAIN}")" -eq 7 ] \
+  && [ "$(count 'KeychainSecretExecutor.preconditionIsolated()' "${KEYCHAIN}")" -eq 5 ] \
   && grep -qF 'queue.maxConcurrentOperationCount = 1' "${EXECUTOR}" \
   && grep -qF 'queue.addOperation { continuation.resume(returning: work()) }' "${EXECUTOR}" \
   || fail "钥匙串存在 / 读 / 写 / 删必须只在唯一串行执行器上运行"

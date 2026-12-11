@@ -171,7 +171,8 @@ private func runStatusChecks(_ licences: [String: SkyCutLicense], now: Date) {
     let none = SkyCutGates.statusJSON(license: licences["no key"]!, problem: nil, now: now).objectValue ?? [:]
     checkEqual(none["source"]?.stringValue, "no_key", "no key: source")
     check(none["next_step"] == nil, "no key: nothing the user must do (AI editing needs no account)")
-    check(none["pro"]?.stringValue?.contains("paste it") == true, "no key: Pro starts with a Sky Studio account and its key")
+    check(none["pro"]?.stringValue?.contains("click Connect Sky Studio in SkyCut Settings → Sky Studio") == true,
+          "no key: Pro starts with connecting a Sky Studio account (Connect, or a pasted key)")
     let free = SkyCutGates.statusJSON(license: licences["free"]!, problem: nil, now: now).objectValue ?? [:]
     checkEqual(free["plan"]?.stringValue, "free", "free: plan")
     check(free["next_step"] == nil && free["pro"]?.stringValue?.contains(email) == true, "free: how to get Pro is in pro, not next_step")

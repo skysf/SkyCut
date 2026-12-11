@@ -28,6 +28,8 @@ struct SkyStudioSettingsSection: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if account.hasKey, idle {
+                // A reconnect whose answer is unknown: the line goes over the connected rows (the previous connection keeps working).
+                if connect.notSure { SkyStudioNotSureLine(connect: connect, reconnecting: true) }
                 SkyStudioAccountRows(account: account, connect: connect, license: license)
             } else {
                 SkyStudioConnectRows(connect: connect)
@@ -36,7 +38,11 @@ struct SkyStudioSettingsSection: View {
                 SkyStudioProblemLine(problem: problem, license: license)
                 if account.hasKey, case .keyRejected = problem, connect.pasteOpen { SkyStudioPasteKeyRows() }
             }
-            // While a key stays (the keychain refused the delete) the note is under the account rows; else in the Connect rows.
+            // While a key stays (a reconnect that ended, a delete the keychain refused) its lines are under the account rows;
+            // without one they are in the Connect rows.
+            if idle, account.hasKey, let outcome = connect.outcome {
+                SkyStudioConnectOutcomeLine(outcome: outcome)
+            }
             if idle, account.hasKey, let note = connect.note {
                 SkyStudioDisconnectNoteLine(note: note)
             }
@@ -57,6 +63,8 @@ struct SkyStudioSettingsSection: View {
                 }
             }
         }
+        // A candidate whose answer is unknown is asked again whenever this pane shows (CONNECT0 Revision 2 §5).
+        .onAppear { connect.settingsOpened() }
     }
 }
 
@@ -78,7 +86,7 @@ private struct SkyStudioAccountRows: View {
                 Button("Disconnect Sky Studio") { connect.disconnect() }
                     .disabled(account.checking || account.authorizingKeychain || connect.disconnecting)
                     .accessibilityIdentifier("skystudio-disconnect")
-                    .instantHelp(connect.keyOrigin == .connect
+                    .instantHelp(connect.keyOrigin == .origin(.connect)
                         ? LocalizedStringKey("Revoke this Mac's key in Sky Studio and remove it from this Mac")
                         : LocalizedStringKey("Remove the key from this Mac; it still works in Sky Studio"))
             }

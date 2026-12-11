@@ -1,88 +1,40 @@
-import AppKit
 import Foundation
-import SystemConfiguration
 
 // MARK: - One-click «Connect Sky Studio»: the Settings runner
 //
-// What this owns (CONNECT0 Revision 1 §1, §5, §6.1; Codex findings F5, F13): one attempt at a time, numbered (`generation`), and
-// started only by the user's click in Settings → Sky Studio — no AI tool and no background path starts it. The attempt: the
-// verifier and this install's credential, connect/start, opening exactly that request's address in the default browser (the only
-// window that opens, because the user clicked), the code to type, polling (slow_down; a quiet "no connection" line after 3 polls
-// without an answer; the server's latest deadline + the pickup grace, then one last poll and cancel), then the key: stored with
-// its origin and confirmed as one account operation, adopted with its first /me (SkyStudioConnectAccount). Every step checks that
-// the attempt is still the current one, so a superseded attempt's late key is never stored, only cancelled (which revokes it).
-// Also Cancel, Open the Browser Again, Allow… (the keychain asks before the key can be saved: the key waits in memory, at most
-// until its confirm window ends), Disconnect (a Connect key revoked in Sky Studio first, then removed here; a pasted one only
-// removed here) and the launch's confirm of a key stored but never confirmed (SkyCut quit in between).
+// What this owns (CONNECT0 Revision 2 §1, §5, §6.1): one attempt at a time, numbered, started only by the user's click in Settings →
+// Sky Studio — no AI tool and no background path starts it: the verifier and this install's proof, connect/start, opening exactly
+// that request's address in the default browser (the only window that opens, because the user clicked), the code, polling. The key
+// the poll delivers is a candidate: it goes into its own keychain item (SkyStudioConnectCandidate), never the daily key, and is
+// confirmed with backoff (2, 4, 8 … 60 s) for as long as SkyCut runs; after 3 tries without an answer, or past its confirm window,
+// Settings says "Not sure yet" and the old connection keeps working. A definite answer resolves it: confirmed (now or `repeat`) →
+// promoted into the daily key by the account (SkyStudioConnectAccount.promote, generation-checked); any other end → the candidate
+// deleted and the matching line. A candidate left from before is resolved at launch, when Settings opens and before a new attempt.
+// Cancel and Disconnect turn the candidate's intent to cancel first. Every step checks the attempt is still the current one: a
+// superseded attempt's late key is never stored, only cancelled.
 // The whole browser wait lives here, never in the account's `checking`: an AI call never waits for the browser.
-// Not this file: HTTP (SkyStudioConnectAPI), the rules (SkyStudioConnectFlow), the install credential (SkyStudioConnectInstall),
-// the keychain item and /me (SkyStudioAccount), the rows (SkyStudioConnectSection, where the App's `shared` is made).
-
-/// What the runner needs from the account: SkyStudioAccount in the App, a fake in checks and renders.
-@MainActor
-protocol SkyStudioConnectAccount: AnyObject {
-    /// One account operation (an AI call that needs the account waits for it): the key and its origin in one keychain write
-    /// (`access`), then `confirm`; once confirmed the key is adopted under a new key generation and /me asked. A key that is not
-    /// confirmed does not stay. Waits for the account to be idle (bounded) instead of returning early.
-    func installConnectedKey(_ key: String, access: KeychainSecret.Access,
-                             confirm: @escaping @MainActor () async -> SkyStudioConnectConfirm) async -> SkyStudioConnectInstalled
-    /// Removes the stored key from this Mac (Disconnect, a dead key found at launch): nil when it is gone, else the keychain's status.
-    func removeStoredKey() async -> Int32?
-}
-
-/// Everything the runner reaches outside itself; checks and renders pass fakes (a fake Sky Studio, no keychain, no browser).
-struct SkyStudioConnectServices {
-    var api: SkyStudioAPI
-    var installProof: () async -> SkyStudioConnectInstall.Answer
-    var deviceName: () -> String
-    var app: String
-    var open: @MainActor (URL) -> Bool
-    var pause: (TimeInterval) async -> Void
-    var now: () -> Date
-    /// The stored key's origin (attributes only: no secret, no dialog).
-    var keyOrigin: () async -> KeychainSecret.Origin?
-    /// The stored key for Disconnect's revoke: the user clicked, so the keychain may ask.
-    var readKey: () async -> KeychainSecret.ReadResult
-    /// Where the confirmed mark lives (`SkyStudioConnect.confirmedKey`).
-    var marks: UserDefaults
-
-    @MainActor static func production() -> SkyStudioConnectServices {
-        SkyStudioConnectServices(
-            // No URL cache: a key or a verifier never lands in a disk cache (every answer is no-store anyway).
-            api: SkyStudioAPI(session: SkyStudioAPI.uncachedSession),
-            installProof: { await SkyStudioConnectInstall.proof() },
-            deviceName: { SkyStudioConnectFlow.deviceName(SCDynamicStoreCopyComputerName(nil, nil) as String?) },
-            app: SkyStudioConnectFlow.app(bundleIdentifier: Bundle.main.bundleIdentifier),
-            open: { NSWorkspace.shared.open($0) },
-            pause: { try? await Task.sleep(for: .seconds($0)) },
-            now: Date.init,
-            keyOrigin: { await SkyStudioKey.secret.storedOrigin() },
-            readKey: { await SkyStudioKey.cache.key() },
-            marks: .standard
-        )
-    }
-}
+// Not this file: what it reaches outside itself (SkyStudioConnectServices: the account port, the services, the candidate store),
+// HTTP (SkyStudioConnectAPI), the rules (SkyStudioConnectFlow, SkyStudioConnectAnswers), the install proof (SkyStudioConnectInstall),
+// the candidate item, the daily key and /me (SkyStudioAccount), the rows (SkyStudioConnectSection).
 
 @MainActor
 final class SkyStudioConnect: ObservableObject {
-    /// The confirmed key's mark (SHA-256 of the key, never the key): a stored Connect key without it is confirmed at launch.
-    /// Identity-class name with the SrtFlow prefix (docs/architecture/product-name.md).
-    static let confirmedKey = "SrtFlow.skystudio.connectConfirmed.v1"
-
     enum Phase: Equatable {
         case idle
-        /// connect/start on its way.
+        /// connect/start on its way (or a candidate left from before being resolved first).
         case starting
         /// The browser is open; the code to type there.
         case waiting(Waiting)
-        /// The key is being stored and confirmed (about a second).
+        /// The candidate is stored and being confirmed (Cancel turns it to cancel).
         case finishing
-        /// The keychain asks before the key can be saved: Allow… (the key waits in memory).
-        case needsPermission
+        /// The keychain asks before SkyCut can save the candidate or promote the key: Allow…
+        case needsPermission(Permission)
     }
 
+    enum Permission: Equatable { case saveCandidate, promote }
+
     struct Waiting: Equatable {
-        /// As shown: `482 913`.
+        /// As shown: `048 213`.
         var code: String
         var minutes: Int
         /// 3 polls in a row got no answer (it keeps trying).
@@ -90,36 +42,42 @@ final class SkyStudioConnect: ObservableObject {
     }
 
     @Published private(set) var phase: Phase = .idle
-    /// Why the last attempt ended without a connection (nil after a success, a Cancel or a new attempt).
+    /// Why the last attempt ended without a connection.
     @Published private(set) var outcome: SkyStudioConnectOutcome?
     /// The line after Disconnect.
     @Published private(set) var note: SkyStudioDisconnectNote?
-    /// The stored key's origin, for the Disconnect tooltip (`refreshOrigin`).
-    @Published private(set) var keyOrigin: KeychainSecret.Origin?
+    /// The daily key's origin, for the Disconnect tooltip (`refreshOrigin`).
+    @Published private(set) var keyOrigin: KeychainSecret.StoredOrigin = .none
     @Published private(set) var disconnecting = false
+    /// A candidate whose answer is unknown (3 tries, or past its window): the grey "Not sure yet" line.
+    @Published private(set) var notSure = false
+    /// A candidate left from before that the keychain would not let SkyCut read silently: the line offers Allow…
+    @Published private(set) var candidateNeedsPermission = false
     /// The paste fallback under the Connect row ("Paste a key instead"; opened by itself when Connect is not available).
     @Published var pasteOpen = false
 
     var services: SkyStudioConnectServices
     private let account: any SkyStudioConnectAccount
-    private var generation = 0
+    private var counter = 0
     private var attempt: Attempt?
-    private var held: Held?
-    /// The held key whose end of window is being waited for (one wait per key).
+    /// The candidate being resolved (in memory; stored in its item unless the keychain asked first).
+    private var pending: SkyStudioConnectCandidate?
+    private var pendingStored = false
+    /// The account generation the pending candidate's promote expects.
+    private var expected = 0
+    private var resolver: Task<Void, Never>?
+    /// The held candidate whose confirm window is being waited out (one wait per attempt).
     private var expiring: String?
+    private var rounds = 0
+    private var retryAfter: TimeInterval?
 
     private struct Attempt {
-        let generation: Int
+        let counter: Int
         let requestID: String
         let verifier: String
         let url: URL
-    }
-
-    /// A delivered key the keychain would not take silently: kept in memory until `until` (its confirm window).
-    private struct Held {
-        let attempt: Attempt
-        let key: String
-        let until: Date
+        let identity: String
+        let expected: Int
     }
 
     init(account: any SkyStudioConnectAccount, services: SkyStudioConnectServices) {
@@ -129,11 +87,11 @@ final class SkyStudioConnect: ObservableObject {
 
     // MARK: The user's clicks (Settings → Sky Studio only)
 
-    /// Connect Sky Studio…
+    /// Connect Sky Studio…: a candidate left from before is resolved first (confirmed → connected, no new attempt).
     func connect() {
         guard phase == .idle, !disconnecting else { return }
-        generation += 1
-        let current = generation
+        counter += 1
+        let current = counter
         outcome = nil
         note = nil
         phase = .starting
@@ -146,32 +104,50 @@ final class SkyStudioConnect: ObservableObject {
         _ = services.open(attempt.url)
     }
 
-    /// Cancel while waiting (or while the keychain asks): nothing gets connected. Sky Studio cancels the request, which also revokes
-    /// a key it delivered that SkyCut never confirmed; a poll still on its way finds the attempt superseded.
+    /// Cancel while waiting: the request ends in Sky Studio. While finishing (or while the keychain asks): the candidate's intent turns
+    /// to cancel first; a cancel that comes too late (already confirmed) promotes and shows Connected with Disconnect.
     func cancel() {
-        guard phase != .finishing, let attempt = held?.attempt ?? self.attempt else { return }
-        generation += 1
-        self.attempt = nil
-        held = nil
-        phase = .idle
-        outcome = nil
-        Task { await cancelRequest(attempt) }
-    }
-
-    /// Allow… while the keychain asks before the key can be saved: the interactive write (the user's click), then the confirm.
-    func allowSavingKey() {
-        guard phase == .needsPermission, let held else { return }
-        guard services.now() < held.until else {
-            Task { await cancelRequest(held.attempt) }
-            return end(held.attempt.generation, .didNotFinish)
+        switch phase {
+        case .waiting:
+            guard let attempt else { return }
+            counter += 1
+            self.attempt = nil
+            phase = .idle
+            outcome = nil
+            Task { await cancelRequest(attempt.requestID, attempt.verifier) }
+        case .finishing, .needsPermission(.saveCandidate):
+            guard pending != nil else { return }
+            counter += 1
+            attempt = nil
+            phase = .idle
+            outcome = nil
+            setIntent(.cancel)
+        case .idle, .starting, .needsPermission(.promote):
+            return
         }
-        phase = .finishing   // at once: a second click finds nothing to do
-        self.held = nil
-        Task { await install(held, access: .interactive) }
     }
 
-    /// Disconnect: a key Connect made is revoked in Sky Studio first (with its own Bearer), then removed from this Mac; a pasted
-    /// one (or one whose origin cannot be read) is only removed here. What happened on each side is said apart (`note`).
+    /// Allow…: the keychain asked before SkyCut could save the candidate or promote the key; the user's click writes interactively.
+    func allowSavingKey() {
+        guard case .needsPermission(let permission) = phase, let candidate = pending else { return }
+        phase = .finishing   // at once: a second click finds nothing to do
+        Task {
+            switch permission {
+            case .saveCandidate: await store(candidate, access: .interactive)
+            case .promote: await promote(candidate, access: .interactive)
+            }
+        }
+    }
+
+    /// Allow… on a candidate left from before that could not be read silently.
+    func allowReadingCandidate() {
+        guard candidateNeedsPermission else { return }
+        candidateNeedsPermission = false
+        Task { await adoptLeftover(await services.candidate.read(true)) }
+    }
+
+    /// Disconnect: first a candidate (its intent turns to disconnect: a cancel that comes too late revokes that key), then the daily
+    /// key: a Connect key revoked in Sky Studio (its own Bearer), then removed here; a pasted or legacy key only removed here.
     func disconnect() {
         guard phase == .idle, !disconnecting else { return }
         disconnecting = true
@@ -179,50 +155,116 @@ final class SkyStudioConnect: ObservableObject {
         outcome = nil
         Task {
             defer { disconnecting = false }
-            let origin = await services.keyOrigin() ?? .paste
+            // The attempt first (§5): its intent turns to disconnect; without an answer it stays and is resolved later.
+            if var candidate = pending {
+                candidate.intent = .disconnect
+                pending = candidate
+                resolver?.cancel()
+                if await !resolveOnce(candidate) { startResolver() }
+            }
+            let origin = await services.keyOrigin()
             var revoke: SkyStudioConnectRevoke?
-            if origin == .connect {
+            if origin == .origin(.connect) {
                 if case .key(let key) = await services.readKey() { revoke = await services.api.revokeConnectKey(key) }
                 else { revoke = .unreachable }
             }
-            let refused = await account.removeStoredKey()
-            note = SkyStudioDisconnectNote(origin: origin, revoke: revoke, removeRefused: refused)
-            if refused == nil { keyOrigin = nil }
+            let removed = await account.removeStoredKey()
+            note = SkyStudioDisconnectNote(origin: origin, revoke: revoke, removed: removed)
+            if removed == .removed { keyOrigin = .none }
         }
     }
 
-    /// The stored key's origin for the Disconnect tooltip; Settings asks when it shows a key.
+    /// A paste is about to replace the daily key: a pending candidate's attempt ends first, and a key it turns out to have
+    /// committed is revoked (the paste replaces it), as for Disconnect.
+    func pasteWillReplaceKey() {
+        if pending != nil { setIntent(.disconnect) }
+    }
+
+    /// The daily key's origin for the Disconnect tooltip; Settings asks when it shows a key.
     func refreshOrigin() async {
         keyOrigin = await services.keyOrigin()
+    }
+
+    /// Settings → Sky Studio opened: a candidate whose answer is unknown is asked again now.
+    func settingsOpened() {
+        guard pending != nil, phase == .idle else { return }
+        startResolver()
+    }
+
+    // MARK: The launch
+
+    /// After the account's first look at launch: a candidate left in its item is resolved by its intent, in the background, with
+    /// silent reads (one the keychain will not give silently waits for Allow…). The daily key works meanwhile.
+    func resolveAfterLaunch() async {
+        guard pending == nil else { return }
+        await adoptLeftover(await services.candidate.read(false))
+    }
+
+    private func adoptLeftover(_ read: SkyStudioConnectCandidateItem.Read) async {
+        switch read {
+        case .candidate(let candidate):
+            pending = candidate
+            pendingStored = true
+            expected = account.keyGeneration
+            rounds = 0
+            startResolver()
+        case .needsPermission:
+            notSure = true
+            candidateNeedsPermission = true
+        case .none, .unavailable:
+            return
+        }
     }
 
     // MARK: The attempt
 
     private func begin(_ current: Int) async {
+        if pending == nil, case .candidate(let left) = await services.candidate.read(false) {
+            pending = left
+            pendingStored = true
+            expected = account.keyGeneration
+        }
+        if let left = pending {
+            // A candidate first, by its intent: confirmed → promoted and Connected (no new attempt); ended → deleted and a new
+            // attempt; no answer → the offline line and nothing changes.
+            resolver?.cancel()
+            guard await resolveOnce(left) else {
+                notSure = true
+                startResolver()
+                return end(current, .offline)
+            }
+            guard current == counter, pending == nil, phase == .starting else { return }
+            outcome = nil
+        }
+        await start(current)
+    }
+
+    private func start(_ current: Int) async {
         guard let secret = SkyStudioConnectSecret.make() else { return end(current, .didNotFinish) }
         let proof: String
         switch await services.installProof() {
         case .proof(let value): proof = value
         case .refused(let status): return end(current, .keychainRefused(status))
+        case .slow: return end(current, .didNotFinish)
         }
-        guard current == generation else { return }
+        guard current == counter else { return }
         let started: SkyStudioConnectStart
         do {
             started = try await services.api.connectStart(challenge: secret.challenge, installProof: proof,
                                                           deviceName: services.deviceName(), app: services.app)
         } catch {
             let outcome = SkyStudioConnectFlow.startOutcome(error)
-            if outcome == .unavailable, current == generation { pasteOpen = true }
+            if outcome == .unavailable, current == counter { pasteOpen = true }
             return end(current, outcome)
         }
-        let ending = Attempt(generation: current, requestID: started.requestID, verifier: secret.verifier, url: services.api.base)
-        guard current == generation else { return await cancelRequest(ending) }
+        guard current == counter else { return await cancelRequest(started.requestID, secret.verifier) }
         guard let url = SkyStudioConnectFlow.verificationURL(started.verificationURL, requestID: started.requestID, base: services.api.base)
         else {
-            await cancelRequest(ending)
+            await cancelRequest(started.requestID, secret.verifier)
             return end(current, .didNotFinish)
         }
-        let attempt = Attempt(generation: current, requestID: started.requestID, verifier: secret.verifier, url: url)
+        let attempt = Attempt(counter: current, requestID: started.requestID, verifier: secret.verifier, url: url,
+                              identity: UUID().uuidString, expected: account.keyGeneration)
         self.attempt = attempt
         phase = .waiting(Waiting(code: SkyStudioConnectFlow.displayCode(started.userCode),
                                  minutes: SkyStudioConnectFlow.minutes(started.expiresIn), offline: false))
@@ -232,127 +274,211 @@ final class SkyStudioConnect: ObservableObject {
 
     private func poll(_ attempt: Attempt, _ start: SkyStudioConnectWait) async {
         var wait = start
-        while attempt.generation == generation {
-            await services.pause(wait.interval)
-            guard attempt.generation == generation else { return }
+        var hold: TimeInterval?
+        while attempt.counter == counter {
+            await services.pause(max(wait.interval, hold ?? 0))
+            hold = nil
+            guard attempt.counter == counter else { return }
             let last = wait.givesUp(at: services.now())
             let answer = await services.api.connectPoll(requestID: attempt.requestID, verifier: attempt.verifier)
-            if case .approved(let key, let within) = answer {
-                return await finish(attempt, key: key, confirmWithin: within)
-            }
-            guard attempt.generation == generation else { return }
+            if case .approved(let key, let within) = answer { return await picked(attempt, key: key, confirmWithin: within) }
+            guard attempt.counter == counter else { return }
             switch answer {
             case .approved: return
             case .pending(let interval, let expiresIn): wait.pending(interval: interval, expiresIn: expiresIn, now: services.now())
             case .slowDown(let interval): wait.slowDown(interval)
+            case .wait(let seconds): hold = seconds
             case .unreachable: wait.failed()
             case .ended(let outcome, let cancel):
-                if cancel { await cancelRequest(attempt) }
-                return end(attempt.generation, outcome)
+                if cancel { await cancelRequest(attempt.requestID, attempt.verifier) }
+                return end(attempt.counter, outcome)
             }
             showOffline(wait.offline, for: attempt)
             if last {
-                await cancelRequest(attempt)
-                return end(attempt.generation, wait.failuresInARow > 0 ? .offline : .expired)
+                await cancelRequest(attempt.requestID, attempt.verifier)
+                return end(attempt.counter, wait.failuresInARow > 0 ? .offline : .expired)
             }
         }
     }
 
-    private func finish(_ attempt: Attempt, key: String, confirmWithin: TimeInterval) async {
-        // A superseded attempt's late key is never stored: cancel revokes it (delivered, never confirmed).
-        guard attempt.generation == generation else { return await cancelRequest(attempt) }
-        await install(Held(attempt: attempt, key: key, until: services.now().addingTimeInterval(confirmWithin)), access: .silent)
+    /// The poll delivered a candidate: into its own item (never the daily key), then confirmed. A superseded attempt's late key is
+    /// never stored: cancel discards it in Sky Studio.
+    private func picked(_ attempt: Attempt, key: String, confirmWithin: TimeInterval) async {
+        guard attempt.counter == counter else { return await cancelRequest(attempt.requestID, attempt.verifier) }
+        let candidate = SkyStudioConnectCandidate(
+            key: key, requestID: attempt.requestID, codeVerifier: attempt.verifier, attempt: attempt.identity,
+            machineHash: services.machineHash, confirmBy: services.now().addingTimeInterval(confirmWithin), intent: .confirm)
+        self.attempt = nil
+        pending = candidate
+        pendingStored = false
+        expected = attempt.expected
+        rounds = 0
+        await store(candidate, access: .silent)
     }
 
-    private func install(_ held: Held, access: KeychainSecret.Access) async {
+    private func store(_ candidate: SkyStudioConnectCandidate, access: KeychainSecret.Access) async {
+        guard pending?.attempt == candidate.attempt else { return }
         phase = .finishing
-        self.held = nil
-        let result = await account.installConnectedKey(held.key, access: access) { [weak self] in
-            await self?.confirm(held) ?? .unreachable
+        let intent = pending?.intent ?? .confirm
+        var toWrite = candidate
+        toWrite.intent = intent
+        switch await services.candidate.write(toWrite, access) {
+        case .saved:
+            pendingStored = true
+            startResolver()
+        case .needsPermission:
+            guard services.now() < candidate.confirmBy else { return await giveUp(candidate) }
+            phase = .needsPermission(.saveCandidate)
+            expire(candidate)
+        case .failed(let status):
+            await cancelRequest(candidate.requestID, candidate.codeVerifier)
+            pending = nil
+            end(counter, .keychainRefused(status))
+        case .stale:
+            await giveUp(candidate)
         }
-        guard held.attempt.generation == generation else { return }
-        switch result {
-        case .connected:
-            attempt = nil
+    }
+
+    /// A candidate held for Allow… is given up when its confirm window ends (Sky Studio discards it then anyway).
+    private func expire(_ candidate: SkyStudioConnectCandidate) {
+        guard expiring != candidate.attempt else { return }
+        expiring = candidate.attempt
+        Task {
+            await services.pause(max(0, candidate.confirmBy.timeIntervalSince(services.now())))
+            expiring = nil
+            guard pending?.attempt == candidate.attempt, phase == .needsPermission(.saveCandidate) else { return }
+            await giveUp(candidate)
+        }
+    }
+
+    private func giveUp(_ candidate: SkyStudioConnectCandidate) async {
+        await cancelRequest(candidate.requestID, candidate.codeVerifier)
+        pending = nil
+        end(counter, .didNotFinish)
+    }
+
+    // MARK: Resolving a candidate (confirm, or cancel)
+
+    private func setIntent(_ intent: SkyStudioConnectCandidate.Intent) {
+        guard var candidate = pending else { return }
+        candidate.intent = intent
+        pending = candidate
+        rounds = 0
+        if phase == .needsPermission(.saveCandidate) { phase = .idle }
+        startResolver()
+    }
+
+    /// One resolver at a time, for as long as SkyCut runs: confirm or cancel by the intent, again after 2, 4, 8 … 60 s. It holds the
+    /// runner only during a round, so a runner nobody holds any more (a check's) stops.
+    private func startResolver() {
+        resolver?.cancel()
+        resolver = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let runner = self, await runner.resolveRound() else { return }
+            }
+        }
+    }
+
+    /// One round: true to go on (no definite answer yet, after the pause), false when resolved or nothing is pending.
+    private func resolveRound() async -> Bool {
+        guard let candidate = pending else { return false }
+        if await resolveOnce(candidate) { return false }
+        rounds += 1
+        if rounds >= SkyStudioConnectFlow.notSureAfter || services.now() >= candidate.confirmBy {
+            notSure = true
+            if phase == .finishing { phase = .idle }
+        }
+        await services.pause(SkyStudioConnectFlow.backoff(round: rounds - 1, after: retryAfter))
+        return pending != nil
+    }
+
+    /// One confirm or cancel by the candidate's intent; true when Sky Studio gave a definite answer (acted on), false to ask again.
+    private func resolveOnce(_ candidate: SkyStudioConnectCandidate) async -> Bool {
+        if candidate.intent != .confirm, pendingStored, candidate != storedCopy {
+            _ = await services.candidate.write(candidate, .silent)   // the intent first, then the cancel (§5)
+            storedCopy = candidate
+        }
+        let step: SkyStudioConnectStep
+        if candidate.intent == .confirm {
+            let answer = await services.api.connectConfirm(key: candidate.key, requestID: candidate.requestID, verifier: candidate.codeVerifier)
+            step = .after(confirm: answer, intent: pending?.intent ?? candidate.intent)
+        } else {
+            let answer = await services.api.connectCancel(requestID: candidate.requestID, verifier: candidate.codeVerifier)
+            step = .after(cancel: answer, intent: pending?.intent ?? candidate.intent)
+        }
+        guard pending?.attempt == candidate.attempt else { return true }
+        switch step {
+        case .promote:
+            await promote(candidate, access: .silent)
+        case .revokeAndDelete:
+            _ = await services.api.revokeConnectKey(candidate.key)
+            await drop(candidate, outcome: nil)
+        case .delete(let outcome):
+            await drop(candidate, outcome: outcome)
+        case .connectionEnded:
+            await drop(candidate, outcome: .connectionEnded)
+            await account.connectionEnded()
+        case .cancelThenDelete(let outcome):
+            await cancelRequest(candidate.requestID, candidate.codeVerifier)
+            await drop(candidate, outcome: outcome)
+        case .askAgain(let after):
+            retryAfter = after
+            return false
+        }
+        return true
+    }
+
+    private var storedCopy: SkyStudioConnectCandidate?
+
+    /// The candidate is promoted into the daily key (generation-checked). A stale promote means the attempt was superseded by a
+    /// Disconnect or a paste: that key is revoked and the item deleted. A promote the keychain asks about waits for Allow…; one it
+    /// refuses keeps the candidate (it holds the confirmed key) for the next launch.
+    private func promote(_ candidate: SkyStudioConnectCandidate, access: KeychainSecret.Access) async {
+        guard pending?.attempt == candidate.attempt else { return }
+        switch await account.promote(candidate.key, expected: expected, access: access) {
+        case .promoted:
+            pending = nil
+            storedCopy = nil
+            notSure = false
+            keyOrigin = .origin(.connect)
+            pasteOpen = false
             phase = .idle
             outcome = nil
-            pasteOpen = false
-            keyOrigin = .connect
         case .needsPermission:
-            self.held = held
-            phase = .needsPermission
-            expire(held)
-        case .keychainRefused(let status):
-            await cancelRequest(held.attempt)
-            end(held.attempt.generation, .keychainRefused(status))
-        case .notConfirmed(let answer):
-            await cancelRequest(held.attempt)
-            end(held.attempt.generation, answer == .unreachable ? .offline : .didNotFinish)
-        case .busy:
-            await cancelRequest(held.attempt)
-            end(held.attempt.generation, .didNotFinish)
+            phase = .needsPermission(.promote)
+        case .stale:
+            _ = await services.api.revokeConnectKey(candidate.key)
+            await drop(candidate, outcome: nil)
+        case .failed(let status):
+            phase = .idle
+            outcome = .keychainRefused(status)
         }
     }
 
-    /// connect/confirm with the stored key, asked again (2 s, then 4 s later) while Sky Studio cannot be reached, never past its
-    /// confirm window. Confirmed: the mark, so the launch does not ask again.
-    private func confirm(_ held: Held) async -> SkyStudioConnectConfirm {
-        var answer = SkyStudioConnectConfirm.unreachable
-        for round in 0..<3 {
-            if round > 0 { await services.pause(Double(round) * 2) }
-            answer = await services.api.connectConfirm(key: held.key)
-            if answer == .confirmed { services.marks.set(SkyStudioConnectFlow.keyMark(held.key), forKey: Self.confirmedKey) }
-            if answer != .unreachable || services.now() >= held.until { break }
-        }
-        return answer
-    }
-
-    /// The key held for Allow… is dropped when its confirm window ends (Sky Studio revokes it then anyway).
-    private func expire(_ held: Held) {
-        guard expiring != held.key else { return }
-        expiring = held.key
-        Task {
-            await services.pause(max(0, held.until.timeIntervalSince(services.now())))
-            expiring = nil
-            guard self.held?.key == held.key, phase == .needsPermission else { return }
-            await cancelRequest(held.attempt)
-            end(held.attempt.generation, .didNotFinish)
-        }
+    private func drop(_ candidate: SkyStudioConnectCandidate, outcome: SkyStudioConnectOutcome?) async {
+        _ = await services.candidate.delete()
+        guard pending?.attempt == candidate.attempt else { return }
+        pending = nil
+        storedCopy = nil
+        notSure = false
+        if phase == .finishing || phase == .needsPermission(.saveCandidate) || phase == .needsPermission(.promote) { phase = .idle }
+        if let outcome { self.outcome = outcome }
     }
 
     private func showOffline(_ offline: Bool, for attempt: Attempt) {
-        guard attempt.generation == generation, case .waiting(var waiting) = phase, waiting.offline != offline else { return }
+        guard attempt.counter == counter, case .waiting(var waiting) = phase, waiting.offline != offline else { return }
         waiting.offline = offline
         phase = .waiting(waiting)
     }
 
     private func end(_ current: Int, _ outcome: SkyStudioConnectOutcome?) {
-        guard current == generation else { return }
+        guard current == counter else { return }
         attempt = nil
-        held = nil
         phase = .idle
         self.outcome = outcome
     }
 
-    private func cancelRequest(_ attempt: Attempt) async {
-        await services.api.connectCancel(requestID: attempt.requestID, verifier: attempt.verifier)
-    }
-
-    // MARK: The launch
-
-    /// After the launch read `key`: a Connect key stored but never confirmed (SkyCut quit or crashed in between) is confirmed now
-    /// (idempotent); one Sky Studio says is dead is removed and "did not finish" shown. A pasted key, a confirmed one, or no answer
-    /// (the next launch asks again) changes nothing.
-    func confirmAfterLaunch(key: String) async {
-        guard services.marks.string(forKey: Self.confirmedKey) != SkyStudioConnectFlow.keyMark(key),
-              await services.keyOrigin() == .connect else { return }
-        switch await services.api.connectConfirm(key: key) {
-        case .confirmed:
-            services.marks.set(SkyStudioConnectFlow.keyMark(key), forKey: Self.confirmedKey)
-        case .dead:
-            if await account.removeStoredKey() == nil, phase == .idle { outcome = .didNotFinish }
-        case .refused, .unreachable:
-            break
-        }
+    private func cancelRequest(_ requestID: String, _ verifier: String) async {
+        await services.api.connectCancel(requestID: requestID, verifier: verifier)
     }
 }

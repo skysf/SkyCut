@@ -107,26 +107,35 @@ into an address (`SkyStudioContentRules`).
 ### One-click Connect (2026-12-11, CONNECT0)
 
 The user's one click instead of making and pasting a key (paid-plans plan item 45). The contract is in the Sky Studio repo's
-`docs/agents/skycut-api.md` «Connect» (from the plan `impl-briefs` CONNECT0, Revision 1 §2): `POST connect/start`, `connect/poll`,
-`connect/cancel` (no key), `connect/confirm` and `key/revoke` (the key itself).
+`docs/agents/skycut-api.md` «Connect» (from the plan `impl-briefs` CONNECT0, Revision 2 §2): `POST connect/start`, `connect/poll`,
+`connect/cancel` (no key), `connect/confirm` (the candidate key) and `key/revoke` (the committed key).
 
 | Rule | How |
 | --- | --- |
 | Who starts it | Only the user's click on **Connect Sky Studio…** in Settings → Sky Studio (and Connect again after a refused key). No AI tool, no background path, no launch: the guide tells the AI so (`rules`, "Plan"). Opening the browser is the only thing that comes forward, because the user clicked |
-| The attempt | One at a time, numbered (`SkyStudioConnect.generation`): a verifier (32 random bytes, base64url, memory only) and its S256 challenge; start; the browser opens **exactly** `<the API's origin>/app/skycut/connect#<request_id>` (`SkyStudioConnectFlow.verificationURL`: another id, scheme, host, port, path, user info or `javascript:` is never opened; a loopback address only with a loopback API); poll every 2 s. Every step checks the attempt is still current: a superseded attempt's late key is never stored, only cancelled (Sky Studio revokes it) |
+| The attempt | One at a time, numbered: a verifier (32 random bytes, base64url) and its S256 challenge; start; the browser opens **exactly** `<the API's origin>/app/skycut/connect#<request_id>` (`SkyStudioConnectFlow.verificationURL`: another id, scheme, host, port, path, user info or `javascript:` is never opened; a loopback address only with a loopback API); poll every 2 s. A superseded attempt's late key is never kept, only cancelled with its verifier |
 | The code | 6 digits from start, shown **only in SkyCut** (`482 913`) and typed on the Allow page; Allow and Deny both need it (5 wrong per link, 20 per account per hour: Sky Studio). The page never shows it |
-| The wait | Lives in the Settings runner, never in the account's `checking`: an AI call never waits for the browser (#603's account step is untouched by it). slow_down adds 2 s (at most 10); after 3 polls without an answer Settings says there is no connection and keeps trying, up to the server's latest deadline + the 2-minute pickup grace, then one last poll and a cancel |
+| The wait | Lives in the Settings runner, never in the account's `checking`: an AI call never waits for the browser (#603's account step is untouched by it). slow_down adds 2 s (at most 10); after 3 polls without an answer Settings says there is no connection and keeps trying, up to the server's latest deadline (+ one pickup grace of at most 2 minutes when no Allow extension was seen), then a cancel |
 | No redirects | Every Connect request refuses redirects (`SkyStudioConnectRedirects`): a 3xx is a failure, never followed, so the verifier and the key never go to another address. Connect's requests use `SkyStudioAPI.uncachedSession` (no URL cache) |
-| The install credential | 32 random bytes made once per install (bundle id × macOS user) in the keychain item `<bundle id>.skystudio` / `connect-install` (identity-class names, `checks/product-name.sh`); sent only in start, Sky Studio keeps its SHA-256 so a confirm replaces only this install's older Connect key. Read silently first; only because the user just clicked may the keychain ask. It stays through Disconnect. SkyCut Beta, another macOS user or another Mac has its own |
-| The key's origin | Written into the key's own keychain item (`kSecAttrGeneric` = `{"origin":"connect","v":1}`) in the same call as the key; a paste writes `{"origin":"paste","v":1}`; an item without it, or an origin SkyCut does not know, is a paste. Read from the attributes only (no secret, no dialog: `KeychainSecret.storedOrigin`). Even a Connect key pasted again is a paste: Disconnect then removes it here only |
-| Silent write | `KeychainSecret.save(_:origin:access:)` answers `.saved` / `.needsPermission` / `.failed(status)`, never a silent early return. `.silent` switches the process's keychain interaction off for the call and back after it, like the silent read: a key that arrives while the user is in the browser never brings up a dialog. `.needsPermission` shows **Allow…** (the user's click writes interactively); the key waits in memory, at most until its confirm window ends |
-| Disconnect | One button for both origins (its tooltip says which). A Connect key: read (the user clicked, so the keychain may ask), `key/revoke` (10 s), then removed here; offline or a 5xx: removed here, and the line says it is still active in Sky Studio until this Mac next connects (or revoke it there). A pasted key: removed here only, and the line says it still works in Sky Studio. The keychain refusing the delete keeps the key and says so. What happened in Sky Studio and on this Mac is said apart (`SkyStudioDisconnectNote`) |
-| An older Sky Studio | start answered 401 `invalid_key` or 404: "One-click connect is not available right now. Paste a key instead." and the paste field opens. Manual paste works as before |
+| The candidate | `approved` gives a **candidate** key that authenticates nothing until confirmed. It goes into its own keychain item `<bundle id>.skystudio` / `connect-candidate` (JSON: key, request id, verifier, attempt, machine hash, confirm_by, intent), written silently; `.needsPermission` shows **Allow…** (the candidate waits in memory until confirm_by), a refusal cancels. The daily `api-key` is untouched until the confirm: the old connection keeps working |
+| Confirm and promote | `connect/confirm` (Bearer = the candidate, the version gate applies). Network, 5xx, `retry_later`, `rate_limited`: asked again (2, 4, 8 … 60 s) while SkyCut runs; "Finishing the connection…", and after 3 failed tries or past confirm_by "Not sure yet…" (grey; the old connection still works). `confirmed` (now or `repeat`, however late) → the account's **promote** in one keychain job: the key into `api-key` with origin `connect`, then the candidate deleted; a new key generation, every cached answer dropped, `/me` asked. A promote the keychain refuses keeps the candidate (it holds the confirmed key) for the next launch or **Allow…** |
+| A definite no | `connect_revoked`: the candidate deleted and the daily key's generation ended ("This connection ended…"); `connect_expired` / `cancelled` / `denied` / `locked`, `too_many_keys`, 404: the candidate deleted, the old connection untouched, the matching line; 426: a cancel (exempt from the gate), the candidate deleted, the old key kept, the update line |
+| Asked again later | A candidate left from before is resolved by its intent before anything else at each launch (`SkyStudioConnect.resolveAfterLaunch`, after the account's first look), each time Settings → Sky Studio opens and at the next Connect click (which promotes a candidate that turns out confirmed instead of starting over). Silent reads only; a read that needs permission waits for the user's **Allow…** |
+| Cancel while finishing | The intent `cancel` is written into the candidate first, then `connect/cancel`: cancelled → deleted; `status: confirmed` (too late) → promoted and Connected shows; no answer → "Not sure yet…", resolved later the same way |
+| Generations | `SkyStudioKey.generation`, bumped by promote, paste, delete and disconnect. Every write or delete of `api-key` goes through `SkyStudioKey.writes` (`SkyStudioKeyWrites`) with the generation it expects and is refused when stale; `/me` answers and the voice grant's late result are applied only if the generation is unchanged. A refused promote means the attempt was superseded: its key is revoked with `key/revoke` and the candidate deleted |
+| The install proof | 32 random bytes in `<bundle id>.skystudio` / `connect-install` (JSON: proof, uid, bundle id, created_at; never synchronised), made only when absent (`SecItemAdd`, a duplicate reads back the winner), sent only in start: Sky Studio keeps its SHA-256 so a confirm replaces only this install's older Connect key. Read silently first; only the user's click may let the keychain ask; a slow read says try again (no new proof); damaged or another user's / app's → replaced. It stays through Disconnect. SkyCut Beta, another macOS user or another Mac has its own |
+| The key's origin | Written into the key's own keychain item (`kSecAttrGeneric` = `{"origin":"connect","v":1}` / `{"origin":"paste","v":1}`) in the same call as the key; no attribute = a legacy key from a build before Connect; an unknown origin is a paste. Read from the attributes only (no secret, no dialog: `KeychainSecret.storedOrigin`). Even a Connect key pasted again is a paste |
+| Silent writes | `KeychainSecret.save` / `promote` / `add` / `remove` answer what happened (`.needsPermission`, `.stale`, `.failed(status)`), never a silent early return. `.silent` switches the process's keychain interaction off for the call and back after it, like the silent read: nothing that arrives while the user is in the browser brings up a dialog |
+| Disconnect | One button for every origin (its tooltip says which). A candidate first: intent `disconnect`, `connect/cancel`; too late → that key revoked; no answer → kept with that intent and resolved later the same way. Then a Connect key: read (the user clicked), `key/revoke` (10 s; revoked / already / 409 / 401 all end in the delete); network or 5xx → deleted here and "Sky Studio did not confirm that the key was revoked…" with **Open Sky Studio**. A pasted or legacy key: deleted here only, "It still works in Sky Studio…". The keychain refusing the delete: the key leaves daily use at once (the key cache refuses it), `SrtFlow.skystudio.deadKeyPending.v1` remembers it and the delete is retried at the next launch |
+| Paste during an attempt | The attempt is superseded first (intent `disconnect`, as above), then the paste is saved as today |
+| Voice standing grant | `SkyStudioVoiceStanding.migrateIfNeeded` runs only for a **legacy** key (no origin attribute), at every read of it (launch, silent, Allow…); Connect keys and new pastes never migrate (their grant is read per account; first use asks as today). Its late result is dropped once the generation moved on |
+| An older Sky Studio | start answered 401 `invalid_key`, 404 or 503 `connect_unavailable`: "One-click connect is not available right now. Paste a key instead." and the paste field opens. Manual paste works as before |
 | What the AI is told | "click Connect Sky Studio in SkyCut Settings → Sky Studio, then enter the code SkyCut shows and click Allow in the browser that opens (pasting an API key there also works)" (`SkyCutGates`); the paid tools' missing-key answer, the voice library's and add_voiceover's notes and the Character refusal say the same; `get_settings`' `account_actions` "Connect or disconnect Sky Studio…" |
 | The computer name | The one exception to "SkyCut never sends the computer name": start sends it (trimmed, no control or bidi characters, at most 40 characters) so Sky Studio names the key `SkyCut · <Mac>`; Sky Studio shows it only to the account that allowed it |
 
-The key's install, the confirm and what a restart does with a key that was not confirmed follow the plan's Revision 2 (in progress
-2026-12-11: a candidate keychain item promoted after the confirm); this section gets those rows with it.
+The plan's candidate JSON names two intents (`confirm`, `cancel`); SkyCut adds `disconnect` for the Disconnect and paste rows, whose
+too-late answer revokes the key instead of promoting it (the Cancel row promotes), so a candidate resolved after a restart still
+does what the user last asked.
 
 ## 二、文件
 
@@ -157,8 +166,12 @@ The key's install, the confirm and what a restart does with a key that was not c
 | `AICraftCardsTool.swift` / `AICraftCardsAnswer.swift` | craft_cards: the order of one call (licence, shape, list, page) / the answer (pure) |
 | `SkyStudio/SkyStudioConnectFlow.swift` | One-click Connect (pure): the verifier and challenge, the Mac's name, the exact address, the code as shown, the wait's deadline and pace, what each answer means |
 | `SkyStudio/SkyStudioConnectAPI.swift` | Connect's five routes over `SkyStudioAPI.request`, never redirected |
-| `SkyStudio/SkyStudioConnectInstall.swift` | This install's credential: its keychain item, read or made once |
-| `SkyStudio/SkyStudioConnect.swift` | The Settings runner: one numbered attempt (start, browser, poll, store, cancel), Allow…, Disconnect |
+| `SkyStudio/SkyStudioConnectAnswers.swift` | What each Connect answer leads to (pure): the lines, poll / confirm / cancel / revoke, the next step for a candidate, Disconnect's note |
+| `SkyStudio/SkyStudioConnectInstall.swift` | This install's proof: its keychain item, read or made once (add only) |
+| `SkyStudio/SkyStudioConnectCandidate.swift` | The candidate key between `approved` and the confirm: its record and keychain item |
+| `SkyStudio/SkyStudioConnectServices.swift` | What the runner uses (the API, the install proof, the browser, the clock, the candidate item) and the account port it promotes through |
+| `SkyStudio/SkyStudioConnect.swift` | The Settings runner: one numbered attempt (start, browser, poll, candidate, confirm), the candidate asked again later, Allow…, Disconnect |
+| `SkyStudio/SkyStudioKeyWrites.swift` | The daily key's writes (save, promote, remove), generation-checked; checks replace them |
 | `SkyStudio/SkyStudioConnectSection.swift` | Settings' Connect rows (not connected, the code, finishing, Allow…, the lines after an attempt or a Disconnect) and the paste fallback |
 
 ## 三、还没做的
@@ -226,12 +239,16 @@ The key's install, the confirm and what a restart does with a key that was not c
   address and every refused variant, the wait's deadline / pace / offline line, every answer's meaning, the origin attribute; the five
   routes on the fake Sky Studio: method, address, headers, no key on start / poll / cancel, the key's own Bearer on confirm / revoke,
   10 s, and no route following a 307), `ConnectRunnerChecks` (the runner with a fake account and clock: the happy path and its order
-  stored → confirmed, every ending with or without a cancel, Cancel mid-flow, a superseded attempt's late key never stored, the
-  keychain refusing or asking (Allow…, or the window ending), the confirm asked again, the offline line, the deadline + grace, slow_down)
-  and `ConnectInstallChecks` (Disconnect for each origin and answer, the launch's confirm, the install credential made once and reused).
-  `checks/sky-studio-wiring/connect.sh` pins the routes in `SkyStudioConnectAPI` through the redirect-refusing sender, the browser
-  only after the address check and only from the Settings rows, no AI or MCP file naming the runner, the install credential and the
-  origin attribute each in one file, no `migrateIfNeeded` on the Connect path, and nothing but the confirmed mark in UserDefaults.
+  candidate → confirmed → promoted, every ending with or without a cancel, Cancel mid-flow, a superseded attempt's late key never
+  kept, the candidate's write refused or asking, the deadline + grace, slow_down), `ConnectCandidateChecks` (every confirm answer,
+  asked again and Not sure yet, Cancel while finishing, the promote's answers, a candidate left at launch and at the next Connect) and
+  `ConnectInstallChecks` (Disconnect for each origin and answer and with a candidate, the install proof made once / raced / replaced /
+  slow, stale writes refused). In `scripts/check-export-profile.sh`, `ConnectAccountChecks` on the real account and router: the wait
+  never holds it, the promote (one generation-checked write, a new generation, `/me`), the voice migration only for a legacy key, late
+  `/me` and grant answers dropped. `checks/sky-studio-wiring/connect.sh` pins the routes in `SkyStudioConnectAPI` through the
+  redirect-refusing sender, the browser only after the address check and only from the Settings rows, no AI or MCP file naming the
+  runner, the install proof and candidate items and the origin attribute each in their files, the daily key written only through
+  `SkyStudioKey.writes`, `migrateIfNeeded` only behind the legacy check, and nothing Connect keeps in UserDefaults.
 - 钥匙串的真读写在 `scripts/check-keychain.sh`（本机手动，不在 `check-all` 里），检查进程全程禁用交互，仅存读改删专用假项，不运行弹框变体。
 
 ## 六、人工回归（Sky Studio 的接口上线之后，发版前）
@@ -286,10 +303,15 @@ PR C（2026-11-06）在独立 `com.srtflow.SrtFlow.prc.skystudiosmoke` 真 App /
 - [ ] While waiting, switch apps and back; close and reopen Settings: the wait goes on, the code stays the same.
 - [ ] The key's silent write on a locked keychain and after an older build's grant: no dialog by itself; Allow… asks once.
 - [ ] Deny, Cancel before Allow, the 10 minutes running out, the network off during the wait: each line as written, nothing connected.
-- [ ] Disconnect a Connect key online (Sky Studio's window shows it revoked) and offline (the line says it is still active there; the
-      next connect revokes it); Disconnect a pasted key (the line says it still works in Sky Studio). The same key pasted again is a
-      paste: Disconnect removes it here only.
+- [ ] Disconnect a Connect key online (Sky Studio's window shows it revoked) and offline (the line says Sky Studio did not confirm the
+      revoke, with Open Sky Studio; the next connect revokes it); Disconnect a pasted key (the line says it still works in Sky Studio).
+      The same key pasted again is a paste: Disconnect removes it here only.
 - [ ] SkyCut and SkyCut Beta side by side: each connects with its own key; disconnecting one leaves the other working.
+- [ ] Network off right after Allow: "Finishing the connection…", then "Not sure yet…" while the old key keeps working; network back
+      and Settings reopened (or SkyCut restarted): connected, the key in Sky Studio's window named after this Mac, no dialog.
+- [ ] Cancel while finishing (network off), quit, network on, launch: the connection is cancelled, or connected if it was too late.
+- [ ] A Disconnect the keychain refuses (lock the item in Keychain Access): the line says SkyCut no longer uses the key; the next
+      launch deletes it.
 
 
 工具提供方标记由 `SkyStudioAccount` 在启动和 `hasKey` 变化时同步；文件位置、bundle id 与 Keychain service 保持原样。`MCPProvider` 只剩 skystudio，旧标记里的 fal 会被忽略，skystudio 保留。清理不删除用户历史 fal 钥匙串项 / UserDefaults；只是停止读取和显示。

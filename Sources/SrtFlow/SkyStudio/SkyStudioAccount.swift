@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Security
 import SrtFlowMCPKit
 
 // MARK: - SkyCut 这一头的 Sky Studio 账号：Key 存没存、上一次 /me 问到了什么、什么时候再问
@@ -10,6 +11,12 @@ import SrtFlowMCPKit
 // styles and craft cards; the rules in SkyCutGates; no AI tool is ever refused for it, 2026-12-11), and an AI call that needs
 // the licence, the key or /me has it prepared here before it takes a line (`prepareForAI`, for AIAccountStep)；
 // 每次存下回答，同时能开几个任务（两个池）交给 SkyStudioJobSlots 照它排。
+// One-click Connect (CONNECT0 Revision 2 §5): a confirmed candidate is promoted into the daily key here (`promote`, one executor job
+// that also deletes the candidate item, refused when the key generation moved on); promote, paste, delete and disconnect bump the
+// generation (SkyStudioKey.generation) and an older /me answer or voice-grant result is dropped; Disconnect's local half
+// (`removeStoredKey`) takes a key the keychain will not delete out of daily use at once and tries again at the next launch. The
+// voice standing-grant migration runs only for a legacy key (stored before Connect: no origin attribute). The browser wait is the
+// Settings runner's (SkyStudioConnect), never this object's `checking`.
 // 订阅它的只有设置那一节和导出面板上「会带水印」那一行（一个小对象，不读工程）。
 // 不管什么：HTTP（SkyStudioAPI）、钥匙串（SkyStudioKey / KeychainSecret）、where the watermark goes (VideoEditExporter).
 //
@@ -25,6 +32,8 @@ final class SkyStudioAccount: ObservableObject {
 
     /// 上一次问到的 /me 存在这里（UserDefaults，身份类的名字照旧用 SrtFlow 前缀，docs/architecture/product-name.md）。
     static let storedAnswerKey = "SrtFlow.skystudio.me.v1"
+    /// Disconnect could not delete the daily key (the keychain refused): it stays out of use and the delete is tried at the next launch.
+    static let deadKeyPendingKey = "SrtFlow.skystudio.deadKeyPending.v1"
 
     /// 有没有存 Key。变了：记着的 /models 作废、同步「配了哪些提供方」的小文件（给旧版小程序看的；2026-10-30 起清单始终列出花钱的工具，不跟着 Key 变）。
     @Published private(set) var hasKey: Bool {
@@ -144,10 +153,28 @@ final class SkyStudioAccount: ObservableObject {
             }
         } else {
             launching = Task {
+                await retryDeadKeyDelete()
                 await prepareKeychain()
                 refreshIfDue(.activation)
                 launching = nil
             }
+        }
+    }
+
+    /// The launch's first look, finished (SrtFlowApp then resolves a Connect candidate left from before).
+    func launched() async {
+        await launching?.value
+    }
+
+    /// A key Disconnect could not delete stays out of daily use (every read answers missing) until the keychain lets SkyCut delete it.
+    private func retryDeadKeyDelete() async {
+        guard defaults.bool(forKey: Self.deadKeyPendingKey) else { return }
+        await SkyStudioKey.cache.refuseStoredKey(true)
+        let generation = SkyStudioKey.generation
+        if await SkyStudioKey.writes.remove(generation.expecting(generation.current)) == .removed {
+            generation.bump()
+            defaults.removeObject(forKey: Self.deadKeyPendingKey)
+            await SkyStudioKey.cache.refuseStoredKey(false)
         }
     }
 
@@ -210,7 +237,9 @@ final class SkyStudioAccount: ObservableObject {
             hasKey = true
             keychainReadSucceeded()
             // 升级前就开着全部权限：新版第一次读到 Key 时替用户记上长期授权（这台 Mac 上只做一次，SkyStudioVoiceStanding）。
-            SkyStudioVoiceStanding.shared.migrateIfNeeded(key: key)
+            // Only for a legacy key (stored before Connect, no origin attribute: CONNECT0 R6); a late result for another
+            // generation is dropped.
+            await migrateIfLegacy(key)
             // 重启之前在建的声音库收费单（设计、建 MiniMax 版）：接着跟到底、按原来那一笔结账（SkyStudioVoiceLibraryOrders）。
             SkyStudioVoiceLibraryOrders.resume(key: key, api: SkyStudioAPI())
             if checkPlan { await ask(with: key) }
@@ -222,6 +251,13 @@ final class SkyStudioAccount: ObservableObject {
         case .failed(let status):
             problem = .keychain(KeychainSecret.StoreError(status: status).message)
         }
+    }
+
+    /// The voice standing-grant migration, only for the legacy key it was made for (never Connect, never a new paste).
+    private func migrateIfLegacy(_ key: String) async {
+        guard await SkyStudioKey.cache.storedOrigin() == .legacy else { return }
+        let generation = keyGeneration
+        SkyStudioVoiceStanding.shared.migrateIfNeeded(key: key) { [weak self] in self?.keyGeneration == generation }
     }
 
     func requireKeychainPermission() {
@@ -253,12 +289,17 @@ final class SkyStudioAccount: ObservableObject {
         }
         checking = true
         defer { checking = false }
-        do {
-            try await secret?.save(key)
-        } catch {
-            problem = .keychain((error as? KeychainSecret.StoreError)?.message ?? error.localizedDescription)
-            return
+        if secret != nil {
+            let generation = SkyStudioKey.generation
+            switch await SkyStudioKey.writes.save(key, .paste, .interactive, generation.expecting(generation.current)) {
+            case .saved: break
+            case .needsPermission: return problem = .keychain(KeychainSecret.StoreError(status: errSecAuthFailed).message)
+            case .stale: return problem = .keychain(KeychainSecret.StoreError(status: errSecInvalidOwnerEdit).message)
+            case .failed(let status): return problem = .keychain(KeychainSecret.StoreError(status: status).message)
+            }
         }
+        SkyStudioKey.generation.bump()
+        defaults.removeObject(forKey: Self.deadKeyPendingKey)
         await SkyStudioKey.cache.remember(key)
         keychainChecked = true
         keychainNoticeVisible = false
@@ -272,44 +313,35 @@ final class SkyStudioAccount: ObservableObject {
         problem = nil
         await ask(with: key)
         if case .keyRejected? = problem {
-            try? await secret?.delete()
+            let generation = SkyStudioKey.generation
+            if secret != nil { _ = await SkyStudioKey.writes.remove(generation.expecting(generation.current)) }
+            generation.bump()
             await SkyStudioKey.cache.remember(nil)
             hasKey = false
-        } else {
-            SkyStudioVoiceStanding.shared.migrateIfNeeded(key: key)
         }
-    }
-
-    func removeKey() async {
-        guard !checking, !authorizingKeychain else { return }
-        checking = true
-        defer { checking = false }
-        do {
-            try await SkyStudioKey.secret.delete()
-        } catch {
-            problem = .keychain((error as? KeychainSecret.StoreError)?.message ?? error.localizedDescription)
-            return
-        }
-        await SkyStudioKey.cache.remember(nil)
-        forget()
+        // A new paste never migrates the voice standing grant (CONNECT0 R6): its grant is read per account; first use asks.
     }
 
     // MARK: 问
 
     private func ask(with key: String) async {
+        let generation = keyGeneration
         do {
             let me = try await SkyStudioAPI().me(key: key)
+            guard generation == keyGeneration else { return }   // an answer for a key no longer in force
             replaceStored(SkyStudioStoredAnswer(me: me, receivedAt: Date()))
             problem = nil
             lastFailure = nil
         } catch is CancellationError {
             return
         } catch let failure as SkyStudioFailure {
+            guard generation == keyGeneration else { return }
             lastFailure = Date()
             problem = Self.problem(for: failure)
             // Key 作废了：这把 Key 以前问到的授权不再作数（不然一直用到 valid_until）。
             if case .keyRejected = problem { replaceStored(nil) }
         } catch {
+            guard generation == keyGeneration else { return }
             lastFailure = Date()
             problem = .unreachable(String(format: L10n("Could not reach Sky Studio (%@)."), error.localizedDescription))
         }
@@ -335,6 +367,7 @@ final class SkyStudioAccount: ObservableObject {
     // MARK: 存下来的回答
 
     private func forget() {
+        SkyStudioKey.generation.bump()
         SkyStudioCatalogCache.shared.forget()
         SkyStudioCharacterAccess.invalidate()
         SkyStudioVoiceStanding.shared.accountChanged()
@@ -367,5 +400,76 @@ final class SkyStudioAccount: ObservableObject {
     private static func load(_ defaults: UserDefaults) -> SkyStudioStoredAnswer? {
         guard let data = defaults.data(forKey: storedAnswerKey) else { return nil }
         return try? SkyStudioJSON.decoder().decode(SkyStudioStoredAnswer.self, from: data)
+    }
+}
+
+// MARK: - One-click Connect: the account side (SkyStudioConnect; CONNECT0 Revision 2 §5, §6.1)
+
+extension SkyStudioAccount: SkyStudioConnectAccount {
+    /// The key generation now (SkyStudioKey.generation, shared with the keychain executor).
+    var keyGeneration: Int { SkyStudioKey.generation.current }
+
+    /// One account operation (an AI call that needs the account waits for it, at most 20 s each): the confirmed key into the daily
+    /// item with the origin `connect` and the candidate item deleted, in one executor job, only while the generation is still
+    /// `expected`; then a new generation, the stored /me and the catalog / character / voice caches dropped, /me asked under it.
+    /// Never the voice standing-grant migration: a Connect account's grant is read per account and first use asks as today.
+    func promote(_ key: String, expected: Int, access: KeychainSecret.Access) async -> SkyStudioConnectPromote {
+        await waitWhile(until: Date().addingTimeInterval(SkyStudioAPI.requestTimeout)) { self.checking || self.authorizingKeychain }
+        checking = true
+        defer { checking = false }
+        let generation = SkyStudioKey.generation
+        switch await SkyStudioKey.writes.promote(key, access, generation.expecting(expected)) {
+        case .saved: break
+        case .needsPermission: return .needsPermission
+        case .stale: return .stale
+        case .failed(let status): return .failed(status)
+        }
+        generation.bump()
+        defaults.removeObject(forKey: Self.deadKeyPendingKey)
+        await SkyStudioConnectCandidateItem.cache.remember(nil)
+        await SkyStudioKey.cache.remember(key)
+        keychainChecked = true
+        keychainNoticeVisible = false
+        hasKey = true
+        SkyStudioCatalogCache.shared.forget()
+        SkyStudioCharacterAccess.invalidate()
+        SkyStudioVoiceStanding.shared.accountChanged()
+        replaceStored(nil)
+        lastFailure = nil
+        problem = nil
+        await ask(with: key)
+        return .promoted
+    }
+
+    /// connect_revoked: the candidate's commit had also revoked this install's older Connect key, so the daily key may be dead:
+    /// a new generation, the stored /me and the caches dropped, /me asked again (a pasted web key keeps working).
+    func connectionEnded() async {
+        SkyStudioKey.generation.bump()
+        SkyStudioCatalogCache.shared.forget()
+        SkyStudioCharacterAccess.invalidate()
+        SkyStudioVoiceStanding.shared.accountChanged()
+        replaceStored(nil)
+        lastFailure = nil
+        refreshIfDue(.activation)
+    }
+
+    /// Disconnect's local half: the daily item deleted (generation-checked). A delete the keychain refuses still takes the key out
+    /// of daily use at once (every read answers missing, hasKey false, caches dropped) and is tried again at the next launch.
+    func removeStoredKey() async -> SkyStudioConnectRemove {
+        await waitWhile(until: Date().addingTimeInterval(SkyStudioAPI.requestTimeout)) { self.checking || self.authorizingKeychain }
+        checking = true
+        defer { checking = false }
+        let generation = SkyStudioKey.generation
+        let removed = await SkyStudioKey.writes.remove(generation.expecting(generation.current))
+        if removed == .removed {
+            defaults.removeObject(forKey: Self.deadKeyPendingKey)
+            await SkyStudioKey.cache.remember(nil)
+        } else {
+            defaults.set(true, forKey: Self.deadKeyPendingKey)
+            await SkyStudioKey.cache.refuseStoredKey(true)
+        }
+        forget()
+        if case .failed(let status) = removed { return .refused(status) }
+        return removed == .removed ? .removed : .refused(errSecInvalidOwnerEdit)
     }
 }

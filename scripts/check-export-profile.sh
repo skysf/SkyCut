@@ -16,7 +16,9 @@
 # AI editing on every plan and the account step (2026-12-11, checks/ExportProfile/PlanChecks.swift): every tool gets past the
 # router under every licence; calls that need the account wait for it before their line (edits and the guide do not), a Stop or a
 # replaced project then refuses them, and the first exports after launch or after buying Pro carry no watermark (a fake Sky Studio
-# on a loopback address and a fake keychain read; the account writes nothing under the login home).
+# on a loopback address and a fake keychain read; the account writes nothing under the login home). One-click Connect on the real
+# account (checks/ExportProfile/ConnectAccountChecks.swift, 2026-12-11): the browser wait never holds it, the promote is one
+# generation-checked write and never migrates the voice grant, a /me answer for an older generation is dropped.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/swiftpm.sh
@@ -56,6 +58,7 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/M
   checks/ExportProfile/SubtitleExportChecks.swift \
   checks/ExportProfile/PlanChecks.swift checks/ExportProfile/PlanLaunchChecks.swift checks/ExportProfile/PlanHoldChecks.swift \
   checks/ExportProfile/PlanArrivalChecks.swift checks/ExportProfile/PlanSkyStudio.swift \
+  checks/ExportProfile/ConnectAccountChecks.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/ExportProfileCheck"
 FFMPEG="${SRTFLOW_FFMPEG:-${PWD}/vendor/ffmpeg}"
 "${FFMPEG}" -hide_banner -loglevel error -nostdin -f lavfi -i color=c=blue:s=320x180:r=30 \

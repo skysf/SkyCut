@@ -5,11 +5,13 @@ import Security
 //
 // 管什么：一条通用密码项（服务名 + 账号）存没存过、读、存、删，所有原生调用只在串行执行器上。
 // Sky Studio 的 Key（SkyStudioKey）使用它：读钥匙串分两档这条规则只有这一份。
-// Writes have the same two levels (2026-12-11, one-click Connect, CONNECT0 §5 / F6): a silent write switches the process's
-// keychain interaction off for the call and back on after it, like a silent read, so a write the keychain would ask about
-// answers `.needsPermission` instead of a dialog; and where the key came from (Connect or a paste) is written into the same
-// item (`kSecAttrGeneric`), so it commits with the key in one call. Reading it back reads attributes only (never the secret,
-// never a dialog).
+// Writes have the same two levels (2026-12-11, one-click Connect, CONNECT0 Revision 2 §5): a silent write switches the process's
+// keychain interaction off for the call and back on after it, like a silent read, so a write the keychain would ask about answers
+// `.needsPermission` instead of a dialog. Where the daily key came from (Connect or a paste) is written into the same item
+// (`kSecAttrGeneric`) in the same call; reading it back reads attributes only (never the secret, never a dialog); an item without
+// it is a legacy item, stored before Connect. A write or delete of the daily key may carry the account generation it expects and
+// is refused (`.stale`) in the executor when the account has moved on; promote writes the confirmed key and deletes the candidate in
+// one executor job; `add` never updates (the install proof: the first writer wins).
 // 不管什么：哪把 Key 用哪个服务名、粘进来的话怎么整理（各自的文件）、何时读（调用方）、缓存和期限（KeychainSecretCache）。
 //
 // 2026-11-07 探针：固定自签名证书没有 Team ID，分区名单按 cdhash 记，每个新构建仍需「始终允许」。
@@ -17,6 +19,21 @@ import Security
 // 所有读写经 KeychainSecretExecutor 互斥，缓存与静默期限由 KeychainSecretCache 管。
 // 详见 docs/bugfixes/2026-11-07-keychain-prompt-blocks-ai-calls.md。
 // - 不用 data-protection 钥匙串：它要 entitlement，ad-hoc 签名的 App 用不了。
+
+/// The account's key generation as the keychain executor sees it (CONNECT0 Revision 2 R3): bumped by promote, paste, delete and
+/// disconnect; a write or delete of the daily key that expects an older value is refused there, so a late job never overwrites
+/// or removes a newer key.
+final class KeychainGeneration: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+
+    var current: Int { lock.withLock { value } }
+
+    @discardableResult
+    func bump() -> Int { lock.withLock { value += 1; return value } }
+
+    func expecting(_ expected: Int) -> KeychainSecret.Expectation { KeychainSecret.Expectation(generation: self, value: expected) }
+}
 
 struct KeychainSecret: Sendable {
     enum Access: Sendable { case silent, interactive }
@@ -32,19 +49,50 @@ struct KeychainSecret: Sendable {
         case failed(OSStatus)
     }
 
-    /// A write's definite result (never a silent early return): stored, refused because the keychain would have asked (a silent
-    /// write; an interactive one the user cancelled), or refused with the keychain's status.
+    /// A write's definite result (never a silent early return): stored; refused because the keychain would have asked (a silent
+    /// write; an interactive one the user cancelled); refused because the account generation moved on; or the keychain's status.
     enum SaveResult: Equatable, Sendable {
         case saved
+        case needsPermission
+        case stale
+        case failed(OSStatus)
+    }
+
+    /// `add`: a new item only, never an update; `.duplicate` when one is already there (read it back and use it).
+    enum AddResult: Equatable, Sendable {
+        case added
+        case duplicate
         case needsPermission
         case failed(OSStatus)
     }
 
-    /// Where the stored key came from, kept in the item itself as `{"origin":"connect","v":1}` (CONNECT0 §5): a key Connect
-    /// made, which Disconnect revokes in Sky Studio, or a pasted one, which Disconnect only removes from this Mac. An item
-    /// without it (stored before 2026-12-11) and an origin SkyCut does not know read as a paste: never revoked from here.
+    enum RemoveResult: Equatable, Sendable {
+        /// Gone (or there was none).
+        case removed
+        case stale
+        case failed(OSStatus)
+    }
+
+    /// Where the daily key came from, kept in the item itself as `{"origin":"connect","v":1}` (CONNECT0 §5): a key Connect made,
+    /// which Disconnect revokes in Sky Studio, or a pasted one, which Disconnect only removes from this Mac.
     enum Origin: String, Sendable {
         case connect, paste
+    }
+
+    /// What the item's attributes say. An item without the origin was stored by a build before Connect (`legacy`: the only kind
+    /// the voice standing-grant migration ever runs for); an origin SkyCut does not know reads as a paste.
+    enum StoredOrigin: Equatable, Sendable {
+        case none
+        case legacy
+        case origin(Origin)
+        case unreadable
+    }
+
+    /// The generation a write or delete expects (KeychainGeneration).
+    struct Expectation: Sendable {
+        let generation: KeychainGeneration
+        let value: Int
+        var holds: Bool { generation.current == value }
     }
 
     struct StoreError: Error, Equatable {
@@ -83,59 +131,81 @@ struct KeychainSecret: Sendable {
         }
     }
 
-    /// The stored item's origin, from its attributes only (no secret, no dialog): nil when there is no item or its attributes
-    /// cannot be read; an item without the origin is a paste.
-    func storedOrigin() async -> Origin? {
+    /// The item's origin, from its attributes only (no secret, no dialog).
+    func storedOrigin() async -> StoredOrigin {
         await KeychainSecretExecutor.run {
             let (status, result) = copyMatching(data: false, access: .silent)
-            guard status == errSecSuccess, let attributes = result as? [String: Any] else { return nil }
+            if status == errSecItemNotFound { return .none }
+            guard status == errSecSuccess, let attributes = result as? [String: Any] else { return .unreadable }
             return Self.origin(from: attributes[kSecAttrGeneric as String] as? Data)
         }
     }
 
     /// A paste (Settings' Save Key, from the user's click): stored with the origin `paste`. Throws the keychain's refusal.
     func save(_ value: String) async throws {
-        let status = await write(value, origin: .paste, access: .interactive)
-        guard status == errSecSuccess else { throw StoreError(status: status) }
-    }
-
-    /// 存（已经有就换掉），with `origin` in the same call when given. `.silent` never shows a dialog (a background write: Connect's
-    /// key arrives while the user may be looking at the browser); `.interactive` only from the user's own click.
-    func save(_ value: String, origin: Origin?, access: Access) async -> SaveResult {
-        let status = await write(value, origin: origin, access: access)
-        switch status {
-        case errSecSuccess: return .saved
-        case errSecInteractionNotAllowed, errSecAuthFailed, errSecUserCanceled: return .needsPermission
-        default: return .failed(status)
+        switch await save(value, origin: .paste, access: .interactive) {
+        case .saved: return
+        case .needsPermission: throw StoreError(status: errSecAuthFailed)
+        case .stale: throw StoreError(status: errSecInvalidOwnerEdit)
+        case .failed(let status): throw StoreError(status: status)
         }
     }
 
-    /// 整理用户粘的话是调用方的事，这里原样存。
-    private func write(_ value: String, origin: Origin?, access: Access) async -> OSStatus {
+    /// 存（已经有就换掉），with `origin` in the same call when given. `.silent` never shows a dialog (a background write: Connect's
+    /// key arrives while the user may be in the browser); `.interactive` only from the user's own click. `expecting`: refused
+    /// (`.stale`) unless the account generation still has that value when the executor runs it.
+    func save(_ value: String, origin: Origin?, access: Access, expecting: Expectation? = nil) async -> SaveResult {
         await KeychainSecretExecutor.run {
             KeychainSecretExecutor.preconditionIsolated()
-            var fields: [String: Any] = [kSecValueData as String: Data(value.utf8)]
-            if let origin { fields[kSecAttrGeneric as String] = Self.attribute(origin) }
-            return Self.withInteraction(access) {
-                var status = SecItemUpdate(baseQuery as CFDictionary, fields as CFDictionary)
-                if status == errSecItemNotFound {
-                    var add = baseQuery
-                    add.merge(fields) { _, new in new }
-                    add[kSecAttrLabel as String] = keychainName
-                    status = SecItemAdd(add as CFDictionary, nil)
-                }
-                return (status, nil)
-            }.0
+            if let expecting, !expecting.holds { return .stale }
+            return Self.saved(writeOnExecutor(value, origin: origin, access: access))
+        }
+    }
+
+    /// Promote (CONNECT0 Revision 2 §5): the confirmed key into this item with the origin `connect`, then `candidate` deleted, in
+    /// one executor job and only while `expecting` holds. `.saved` once the key is in (a candidate item that would not go is
+    /// resolved again later: its confirm answers `repeat` and promotes the same key).
+    func promote(_ value: String, removing candidate: KeychainSecret, access: Access, expecting: Expectation) async -> SaveResult {
+        await KeychainSecretExecutor.run {
+            KeychainSecretExecutor.preconditionIsolated()
+            guard expecting.holds else { return .stale }
+            let result = Self.saved(writeOnExecutor(value, origin: .connect, access: access))
+            if result == .saved { _ = SecItemDelete(candidate.baseQuery as CFDictionary) }
+            return result
+        }
+    }
+
+    /// A new item only, never an update, never synchronised (the install proof): `.duplicate` when another writer was first.
+    func add(_ value: String, access: Access) async -> AddResult {
+        await KeychainSecretExecutor.run {
+            KeychainSecretExecutor.preconditionIsolated()
+            var add = baseQuery
+            add[kSecValueData as String] = Data(value.utf8)
+            add[kSecAttrLabel as String] = keychainName
+            add[kSecAttrSynchronizable as String] = kCFBooleanFalse
+            let status = Self.withInteraction(access) { (SecItemAdd(add as CFDictionary, nil), nil) }.0
+            switch status {
+            case errSecSuccess: return .added
+            case errSecDuplicateItem: return .duplicate
+            case errSecInteractionNotAllowed, errSecAuthFailed, errSecUserCanceled: return .needsPermission
+            default: return .failed(status)
+            }
         }
     }
 
     /// 从钥匙串里抹掉。本来就没有也算成功。
     func delete() async throws {
-        let status = await KeychainSecretExecutor.run {
+        if case .failed(let status) = await remove() { throw StoreError(status: status) }
+    }
+
+    /// Deletes the item (none is fine); `expecting`: refused (`.stale`) once the account generation moved on.
+    func remove(expecting: Expectation? = nil) async -> RemoveResult {
+        await KeychainSecretExecutor.run {
             KeychainSecretExecutor.preconditionIsolated()
-            return SecItemDelete(baseQuery as CFDictionary)
+            if let expecting, !expecting.holds { return .stale }
+            let status = SecItemDelete(baseQuery as CFDictionary)
+            return status == errSecSuccess || status == errSecItemNotFound ? .removed : .failed(status)
         }
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw StoreError(status: status) }
     }
 
     /// The origin as stored: a small JSON object with a version, so a later SkyCut can add fields.
@@ -143,11 +213,12 @@ struct KeychainSecret: Sendable {
         Data(#"{"origin":"\#(origin.rawValue)","v":1}"#.utf8)
     }
 
-    /// The origin read back: `connect` only when the item says so; anything else (missing, unreadable, unknown) is a paste.
-    static func origin(from attribute: Data?) -> Origin {
-        guard let attribute, let object = try? JSONSerialization.jsonObject(with: attribute) as? [String: Any],
-              let name = object["origin"] as? String, let origin = Origin(rawValue: name) else { return .paste }
-        return origin
+    /// The origin read back: none = legacy (a build before Connect); `connect` only when the item says so; anything else a paste.
+    static func origin(from attribute: Data?) -> StoredOrigin {
+        guard let attribute else { return .legacy }
+        guard let object = try? JSONSerialization.jsonObject(with: attribute) as? [String: Any],
+              let name = object["origin"] as? String, let origin = Origin(rawValue: name) else { return .origin(.paste) }
+        return .origin(origin)
     }
 
     /// 文件钥匙串保留旧查询标记，并用进程开关挡住它拦不住的分区授权框，不换 LAContext。
@@ -157,6 +228,30 @@ struct KeychainSecret: Sendable {
 
     private var baseQuery: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+    }
+
+    private static func saved(_ status: OSStatus) -> SaveResult {
+        switch status {
+        case errSecSuccess: return .saved
+        case errSecInteractionNotAllowed, errSecAuthFailed, errSecUserCanceled: return .needsPermission
+        default: return .failed(status)
+        }
+    }
+
+    /// 整理用户粘的话是调用方的事，这里原样存. On the executor only (save, promote).
+    private func writeOnExecutor(_ value: String, origin: Origin?, access: Access) -> OSStatus {
+        var fields: [String: Any] = [kSecValueData as String: Data(value.utf8)]
+        if let origin { fields[kSecAttrGeneric as String] = Self.attribute(origin) }
+        return Self.withInteraction(access) {
+            var status = SecItemUpdate(baseQuery as CFDictionary, fields as CFDictionary)
+            if status == errSecItemNotFound {
+                var add = baseQuery
+                add.merge(fields) { _, new in new }
+                add[kSecAttrLabel as String] = keychainName
+                status = SecItemAdd(add as CFDictionary, nil)
+            }
+            return (status, nil)
+        }.0
     }
 
     private func copyMatching(data: Bool, access: Access) -> (OSStatus, CFTypeRef?) {
