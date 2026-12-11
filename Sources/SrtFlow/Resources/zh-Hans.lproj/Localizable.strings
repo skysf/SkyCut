@@ -1259,8 +1259,8 @@
 "Checking…" = "正在查…";
 "Not checked yet" = "还没查过";
 "Free plan · could not check with Sky Studio" = "免费版 · 没能找 Sky Studio 核对";
-"Pro · until %@" = "正式版 · 到 %@";
-"Pro" = "正式版";
+"Pro · until %@" = "Pro · 到 %@";
+"Pro" = "Pro";
 "Trial · 1 day left" = "体验 · 还剩 1 天";
 "Trial · %lld days left" = "体验 · 还剩 %lld 天";
 "Trial" = "体验";
@@ -1273,7 +1273,7 @@
 "That does not look like a Sky Studio key: it starts with sk-." = "这不像 Sky Studio 的密钥：它以 sk- 开头。";
 "Could not reach Sky Studio (%@)." = "连不上 Sky Studio（%@）。";
 "Sky Studio sent an answer SkyCut does not understand (HTTP %d)." = "Sky Studio 回的内容 SkyCut 看不懂（HTTP %d）。";
-"To activate SkyCut Pro, email %@ with the email address of your Sky Studio account." = "开通正式版请发邮件到 %@，写上你的 Sky Studio 账号邮箱。";
+"To activate SkyCut Pro, email %@ with the email address of your Sky Studio account." = "开通 SkyCut Pro 请发邮件到 %@，写上你的 Sky Studio 账号邮箱。";
 "Copy Address" = "复制邮箱";
 "Copied" = "已复制";
 "Copy the support email address" = "复制客服邮箱";
@@ -1290,9 +1290,11 @@
 "Open Sky Studio to buy SkyCut Pro" = "打开 Sky Studio 购买 SkyCut Pro";
 "Activate SkyCut Pro to export without the watermark and use Sky Studio's editing styles and craft cards." = "开通 SkyCut Pro，导出的视频就不带水印，还能用 Sky Studio 的剪辑风格和工艺卡。";
 "SkyCut Pro comes with a Sky Studio account: connect yours above to get it." = "SkyCut Pro 要用 Sky Studio 账号开通：先在上面接上你的账号。";
-"The video will carry a Sky Studio watermark. SkyCut Pro exports without it: connect your Sky Studio account in Settings > Sky Studio to get it." = "导出的视频会带 Sky Studio 水印。SkyCut Pro 导出不带水印：去「设置 > Sky Studio」接上你的 Sky Studio 账号就能开通。";
-"The video will carry a Sky Studio watermark. Activate SkyCut Pro to export without it." = "导出的视频会带 Sky Studio 水印。开通 SkyCut Pro 即可去掉水印。";
-"The video will carry a Sky Studio watermark. To export without it, activate SkyCut Pro: email %@ with the email address of your Sky Studio account." = "导出的视频会带 Sky Studio 水印。开通正式版就不带了：请发邮件到 %@，写上你的 Sky Studio 账号邮箱。";
+// The export panel is 420 pt wide: \U00A0 (no-break space) keeps 「设置 > Sky Studio」 on one line and \U2060 (word joiner) keeps 即可
+// together, so these two lines never break inside a word (2026-12-11 mockup).
+"The video will carry a Sky Studio watermark. SkyCut Pro exports without it: connect your Sky Studio account in Settings > Sky Studio to get it." = "导出的视频会带 Sky Studio 水印。SkyCut Pro 导出不带水印：去「设置\U00A0>\U00A0Sky\U00A0Studio」接上你的 Sky Studio 账号就能开通。";
+"The video will carry a Sky Studio watermark. Activate SkyCut Pro to export without it." = "导出的视频会带 Sky Studio 水印。开通 SkyCut Pro 即\U2060可去掉水印。";
+"The video will carry a Sky Studio watermark. To export without it, activate SkyCut Pro: email %@ with the email address of your Sky Studio account." = "导出的视频会带 Sky Studio 水印。开通 SkyCut Pro 就不带了：请发邮件到 %@，写上你的 Sky Studio 账号邮箱。";
 "SkyCut could not read its watermark logo, so it did not export. Reinstall SkyCut." = "SkyCut 读不出水印的 logo，没有导出。请重新安装 SkyCut。";
 
 "Voiceover" = "旁白";
