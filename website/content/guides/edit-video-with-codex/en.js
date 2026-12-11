@@ -3,7 +3,7 @@ export default {
   title:'How to Edit Video with Codex on a Mac',
   description:'Yes, Codex can edit video when it has an editor to control. Connect it to SkyCut on a Mac and it cuts, captions and exports on a real timeline.',
   heading:'How to edit video with Codex on a Mac',
-  answer:'Codex can edit video, but not by itself: it needs a video editor it can control. On a Mac, install SkyCut and click **Connect** next to Codex in **Settings → Connect AI**. No account or key is needed. SkyCut adds its local MCP server to Codex’s configuration, and from then on Codex can open your footage, build and trim a timeline, add titles and subtitles and export, while you watch every change in the editor and can undo it. SkyCut runs on Apple silicon Macs with macOS 15 or later. There is no Windows or Intel version.',
+  answer:'Codex can edit video, but not by itself: it needs a video editor it can control. On a Mac, install SkyCut and click **Connect** next to Codex in **Settings → Connect AI**. No Sky Studio account or key is needed. SkyCut adds its local MCP server to Codex’s configuration, and from then on Codex can open your footage, build and trim a timeline, add titles and subtitles and export, while you watch every change in the editor and can undo it. SkyCut runs on Apple silicon Macs with macOS 15 or later. There is no Windows or Intel version.',
   sections:[
     {heading:'Can Codex do video editing?',blocks:[
       'Codex is a coding agent. It reads files and runs commands, and it cannot watch a video or arrange clips on its own. People give it video in two ways.',
@@ -17,7 +17,7 @@ export default {
       {list:[
         'A Mac with Apple silicon running macOS 15 or later. Features that transcribe speech, such as cutting pauses and generating subtitles, need macOS 26.',
         'SkyCut. The download is free.',
-        'No account. AI editing works on every SkyCut plan, Free included. Free exports carry a watermark, which SkyCut Pro removes.',
+        'No Sky Studio account. AI editing works on every SkyCut plan, Free included. Free exports carry a watermark, which SkyCut Pro removes.',
         'Codex, signed in with your own ChatGPT plan: the Codex CLI, the IDE extension or the ChatGPT desktop app. SkyCut does not include an AI subscription.',
       ]},
       {note:'A regular ChatGPT chat in the browser cannot connect. SkyCut’s MCP server runs locally on your Mac, and only a client on the same Mac can reach it.'},

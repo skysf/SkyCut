@@ -84,7 +84,7 @@ export default {
   docsSteps: [
     ['安装 SkyCut', '下载 Mac 版，打开磁盘映像，将 SkyCut 拖到「应用程序」。需要 Apple 芯片 Mac 和 macOS 15 或更新系统。'],
     ['导入素材', '新建工程，导入片段。在时间线上安排画面、声音和字幕。'],
-    ['连接 AI', '打开「设置 → 连接 AI」，选择 Claude Desktop、Claude Code 或 Codex。AI 剪辑免费用，不需要账号，也不需要 Key。只有生成图片、视频、放大画质或使用 Sky Studio 的声音时，才需要 Sky Studio Key，这些会消耗积分。'],
+    ['连接 AI', '打开「设置 → 连接 AI」，选择 Claude Desktop、Claude Code 或 Codex。基本的 AI 剪辑免费用，不需要 Sky Studio 账号，也不需要 Key。要在这台 Mac 上用 Pro，或使用 Sky Studio 的任何服务，在「设置 → Sky Studio」里连上账号。生成图片和视频、放大画质、Sky Studio 的声音和变声消耗积分。'],
     ['检查并导出', '播放检查、打磨细节，然后导出。导出面板会提示是否带水印。云端生成另行消耗 Sky Studio 积分。']
   ],
   docsCompatibility: '保持最新',

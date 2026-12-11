@@ -3,7 +3,7 @@ export default {
   title:'如何用 Codex 剪片（Mac 教學）',
   description:'Codex 可以剪輯影片，前提是有一個它能操控的剪輯軟體。在 Mac 上把它連到 SkyCut，它就能在真正的時間軸上剪輯、上字幕、輸出。',
   heading:'如何在 Mac 上用 Codex 剪片',
-  answer:'Codex 可以剪輯影片，但不是靠它自己：它需要一個能操控的剪輯軟體。在 Mac 上安裝 SkyCut，到**设置 → 连接 AI**（設定 → 連接 AI）按 Codex 旁邊的**连接**，不需要帳號或 Key。SkyCut 會把內建的本機 MCP 伺服器寫進 Codex 的設定，之後 Codex 就能打開你的素材、建立時間軸、修剪、加標題和字幕、輸出；每一處修改你都能在剪輯軟體裡看到，也能復原。SkyCut 只支援 Apple 晶片的 Mac 與 macOS 15 以上，沒有 Windows 版和 Intel 版。',
+  answer:'Codex 可以剪輯影片，但不是靠它自己：它需要一個能操控的剪輯軟體。在 Mac 上安裝 SkyCut，到**设置 → 连接 AI**（設定 → 連接 AI）按 Codex 旁邊的**连接**，不需要 Sky Studio 帳號或 Key。SkyCut 會把內建的本機 MCP 伺服器寫進 Codex 的設定，之後 Codex 就能打開你的素材、建立時間軸、修剪、加標題和字幕、輸出；每一處修改你都能在剪輯軟體裡看到，也能復原。SkyCut 只支援 Apple 晶片的 Mac 與 macOS 15 以上，沒有 Windows 版和 Intel 版。',
   sections:[
     {heading:'Codex 可以剪輯影片嗎？',blocks:[
       'Codex 是寫程式用的 AI 代理。它能讀檔案、執行指令，自己看不了影片，也排不了片段。讓它處理影片有兩種方法。',
@@ -17,7 +17,7 @@ export default {
       {list:[
         '一台 Apple 晶片的 Mac，系統為 macOS 15 以上。需要語音轉文字的功能（例如剪掉停頓、產生字幕）需要 macOS 26。',
         'SkyCut，免費下載。App 介面目前是英文、簡體中文和西班牙文，本文的按鈕名稱照簡體中文介面寫。',
-        '不需要帳號。AI 剪輯在所有方案都能用，免費版也可以。免費版輸出帶浮水印，SkyCut Pro 會去掉浮水印。',
+        '不需要 Sky Studio 帳號。AI 剪輯在所有方案都能用，免費版也可以。免費版輸出帶浮水印，SkyCut Pro 會去掉浮水印。',
         'Codex，用你自己的 ChatGPT 方案登入：指令列版、IDE 擴充功能或 ChatGPT 桌面 App 都可以。SkyCut 不包含 AI 訂閱。',
       ]},
       {note:'瀏覽器裡一般的 ChatGPT 對話無法連接。SkyCut 的 MCP 伺服器是在你自己的 Mac 上執行，只有同一台 Mac 上的用戶端才連得到。'},

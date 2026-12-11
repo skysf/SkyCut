@@ -364,7 +364,8 @@ Since 2026-12-11 every character row reads the same on Free and Pro: through AI,
 CI 校验链接与行结构，不联网读取另一个仓库，也不把外部仓库本机路径作为 CI 依赖。
 
 **MCP is free since 2026-12-11** (owner; task FREE1 removed the App's licence gate, and `SkyCutGates.aiAllows` no longer
-exists): every AI tool runs on every plan with no account. Apple speech recognition (macOS 26) and Apple Translation (macOS 15) work in the subtitle panel
+exists): the MCP route is open on every plan with no account, and each Sky Studio service (generation, upscales, voices,
+characters) and Pro's content (no watermark, Sky Studio's styles and craft cards) still checks its own account and plan. Apple speech recognition (macOS 26) and Apple Translation (macOS 15) work in the subtitle panel
 and through AI; Kokoro voices, the sound effect synth, subject recognition and text scanning are reached only through
 AI, on every plan, and their local computation uses no credits. Kokoro 在设置中下载声音包，下载按钮不等于有手动配音面板。
 它有 8 个中英文角色，支持中、英、日、西、法、意、葡、印地语；不把德语写进 Kokoro。
@@ -563,11 +564,18 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
   行内只有 `**粗体**`、`` `代码` ``、`[文字](链接)`，其余一律当文字转义，没有 HTML。
 - **How to write about the plans** (owner, 2026-12-11; replaces the trial wording of the [paid plans](../plans/2026-10-27-paid-plans-and-sky-studio-key.md)
   rules 6 and 20): AI editing works on every plan with no account, and there is no trial to mention. Free exports carry the
-  Sky Studio watermark; Pro removes it and adds Sky Studio's editing styles and craft cards. A Sky Studio account (a key)
-  is needed only for Sky Studio's paid services (images, video, upscales, Sky Studio voices, the voice library, change
-  voice: credits) and to buy Pro; never state a number of welcome credits. The download box of every guide says so
-  (`guide-copy.js`). `tests/free-ai.test.mjs` refuses the old rule (a trial, AI editing tied to Pro, a key or an
-  entitlement) on every site page, guide and llms file in every language.
+  Sky Studio watermark; Pro removes it and adds Sky Studio's editing styles and craft cards. A Sky Studio account (a key,
+  connected in Settings → Sky Studio) is needed to use Pro in SkyCut on a Mac, for every Sky Studio service (characters,
+  the voice library; images, video, upscales, Sky Studio voices and Change Voice use credits; a voice from your own
+  recording uses none) and to buy Pro; basic AI editing needs none. Never state a number of welcome credits, and never
+  promise a price screen or a refund the App doesn't give (the Change Voice panel shows the price before you confirm; the
+  AI gets a voiceover's quote when it starts the job; a failed job is settled by Sky Studio's final bill). The download
+  box of every guide says so (`guide-copy.js`). `tests/free-ai.test.mjs` checks, per language, the visible text and the
+  JSON-LD (FAQPage, the SoftwareApplication description) of every site page, guide and guide hub and both llms files: it
+  refuses the old rule (a trial, AI editing tied to Pro, to an account or a key, the old "create a key" steps, an
+  entitlement, zh 「所有版本」) and requires the new one in the pricing badge, the FAQ, docs step 3, the home description
+  and every download box, with the expected sentences written in the test (never read from the content).
+  `tests/pricing.test.mjs` checks every comparison cell's labels (credits used or not) against its access.
 - **草稿与发布**：`published: null` 就是草稿。草稿**只在** `SKYCUT_GUIDE_DRAFTS=1` 时生成（本机审稿：`SKYCUT_GUIDE_DRAFTS=1 npm run dev`），带「Draft」标记、
   `noindex`、没有 JSON-LD、不进 sitemap；平常的构建（CI、Vercel）里它不存在，导航也没有入口。**发布 = 在上线那次改动里把 `published` / `updated`
   写成真实上线的日子**：`npm run publish:guides -- --date=YYYY-MM-DD` 给草稿盖日期并重盖页面日期、重新生成；一批改动写了某天、部署却拖到另一天（还没上过线）时

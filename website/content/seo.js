@@ -45,7 +45,7 @@ export const seoCopy={
     title:'SkyCut — Editor de vídeo con IA para Mac | Sky Studio',
     titles:{docs:'Primeros pasos con SkyCut en Mac: instalar y conectar la IA',privacy:'Privacidad: qué recopila la web de SkyCut'},
     descriptions:{
-      home:'SkyCut es un editor de vídeo con IA para Mac con chip de Apple. Edita en una línea de tiempo multipista nativa o dirige a Claude y Codex con tus palabras.',
+      home:'SkyCut es un editor de vídeo con IA para Mac con chip de Apple. Edita en una línea de tiempo multipista o dirige a Claude y Codex. La edición con IA es gratis.',
       docs:'Instala SkyCut en tu Mac, importa tus vídeos, conecta Claude Desktop, Claude Code o Codex, revisa y exporta. Cuatro pasos con un vídeo breve.',
       privacy:'Qué recopila la web de SkyCut al registrarte por correo, cuánto tiempo lo conservamos y cómo darte de baja o borrar tus datos.',
       error:'No se ha encontrado esta página de SkyCut Descubre el editor de vídeo con IA para Mac en nuestra página de inicio',

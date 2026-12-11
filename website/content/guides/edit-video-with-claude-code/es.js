@@ -3,7 +3,7 @@ export default {
   title:'Cómo editar vídeo con Claude Code en un Mac',
   description:'Claude Code no abre un editor de vídeo por sí solo. Conéctalo a SkyCut en un Mac y cortará, subtitulará y exportará en una línea de tiempo real.',
   heading:'Cómo editar vídeo con Claude Code en un Mac',
-  answer:'Claude Code puede editar vídeo cuando tiene un editor que manejar. En un Mac, instala SkyCut y pulsa **Conectar** junto a Claude Code en los ajustes de SkyCut. No necesitas cuenta ni key. A partir de ahí Claude trabaja en una línea de tiempo multipista real a través del servidor MCP local de SkyCut: mira tu material, recorta las pausas del discurso, añade títulos y subtítulos y exporta el resultado, mientras tú ves cada cambio y puedes ajustarlo o deshacerlo. SkyCut funciona en Mac con chip de Apple y macOS 15 o posterior. No hay versión para Windows ni para Intel.',
+  answer:'Claude Code puede editar vídeo cuando tiene un editor que manejar. En un Mac, instala SkyCut y pulsa **Conectar** junto a Claude Code en los ajustes de SkyCut. No necesitas cuenta ni key de Sky Studio. A partir de ahí Claude trabaja en una línea de tiempo multipista real a través del servidor MCP local de SkyCut: mira tu material, recorta las pausas del discurso, añade títulos y subtítulos y exporta el resultado, mientras tú ves cada cambio y puedes ajustarlo o deshacerlo. SkyCut funciona en Mac con chip de Apple y macOS 15 o posterior. No hay versión para Windows ni para Intel.',
   sections:[
     {heading:'Qué puede y qué no puede hacer Claude Code con el vídeo',blocks:[
       'Claude Code es un agente de IA que trabaja en tu terminal. Lee archivos y ejecuta comandos, pero no puede ver un vídeo, oír su sonido ni ordenar clips. Para editar necesita una herramienta que lo haga por él. Hay dos tipos.',
@@ -17,7 +17,7 @@ export default {
       {list:[
         'Un Mac con chip de Apple (M1 o posterior) y macOS 15 o posterior. Las funciones que transcriben la voz, como recortar pausas y generar subtítulos, necesitan macOS 26.',
         'SkyCut. La descarga es gratuita.',
-        'No necesitas cuenta. La edición con IA funciona en todos los planes de SkyCut, también en Free. Las exportaciones con Free llevan marca de agua, que SkyCut Pro quita.',
+        'No necesitas cuenta de Sky Studio. La edición con IA funciona en todos los planes de SkyCut, también en Free. Las exportaciones con Free llevan marca de agua, que SkyCut Pro quita.',
         'Claude Code, instalado y con la sesión iniciada con tu propio plan de Claude. SkyCut no incluye ninguna suscripción de IA.',
       ]},
       {note:'Claude Desktop y Codex se conectan en el mismo sitio y funcionan igual. Un chat normal de ChatGPT en el navegador no puede conectarse, porque el servidor MCP de SkyCut se ejecuta en local en tu Mac.'},

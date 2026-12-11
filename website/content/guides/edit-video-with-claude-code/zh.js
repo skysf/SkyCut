@@ -3,7 +3,7 @@ export default {
   title:'怎样用 Claude Code 剪视频（Mac 教程）',
   description:'Claude Code 自己打不开剪辑软件。在 Mac 上把它连到 SkyCut，它就能在真正的时间线上剪辑、加字幕、导出，每一步你都看得见、改得了。',
   heading:'怎样在 Mac 上用 Claude Code 剪视频',
-  answer:'Claude Code 能剪视频，前提是给它一个能操控的剪辑软件。在 Mac 上装好 SkyCut，在 SkyCut 的设置里点 Claude Code 旁边的**连接**，不需要账号或 Key。之后 Claude 通过 SkyCut 自带的本机 MCP 服务器，在真正的多轨时间线上干活：看素材、剪掉口播里的停顿、加标题和字幕、导出成片；每一步你都看得见，可以调整，也可以撤销。SkyCut 只支持 Apple 芯片的 Mac 和 macOS 15 或更新的系统，没有 Windows 版和 Intel 版。',
+  answer:'Claude Code 能剪视频，前提是给它一个能操控的剪辑软件。在 Mac 上装好 SkyCut，在 SkyCut 的设置里点 Claude Code 旁边的**连接**，不需要 Sky Studio 账号或 Key。之后 Claude 通过 SkyCut 自带的本机 MCP 服务器，在真正的多轨时间线上干活：看素材、剪掉口播里的停顿、加标题和字幕、导出成片；每一步你都看得见，可以调整，也可以撤销。SkyCut 只支持 Apple 芯片的 Mac 和 macOS 15 或更新的系统，没有 Windows 版和 Intel 版。',
   sections:[
     {heading:'Claude Code 剪视频：能做什么，不能做什么',blocks:[
       'Claude Code 是在终端里工作的 AI 智能体。它能读文件、跑命令，但它自己看不了视频、听不了声音，也没法摆放片段。要剪辑，就得有一个替它做这些事的工具。这样的工具有两类。',
@@ -17,7 +17,7 @@ export default {
       {list:[
         '一台 Apple 芯片（M1 或更新）的 Mac，系统是 macOS 15 或更新。要转写语音的功能（比如剪掉停顿、生成字幕）需要 macOS 26。',
         'SkyCut，免费下载。',
-        '不需要账号。AI 剪辑免费用；免费版导出带水印，SkyCut Pro 去掉水印。',
+        '不需要 Sky Studio 账号。AI 剪辑免费用；免费版导出带水印，SkyCut Pro 去掉水印。',
         'Claude Code，已经装好并用你自己的 Claude 套餐登录。SkyCut 不包含 AI 订阅。',
       ]},
       {note:'Claude 桌面版和 Codex 在同一个地方连接，用法一样。浏览器里的普通 ChatGPT 对话连不上，因为 SkyCut 的 MCP 服务器跑在你自己的 Mac 上。'},

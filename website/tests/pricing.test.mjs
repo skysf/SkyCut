@@ -99,6 +99,18 @@ for(const language of languages) {
     assert.doesNotMatch(synth,/<ul\b/);
     for(const preset of soundEffectPresets)assert.doesNotMatch(synth.replace(/<[^>]*>/g,' '),new RegExp(`\\b${preset}\\b`,'i'));
     assert.ok(table.includes(c.pricing.compare.access.noCredits));assert.ok(table.includes(c.pricing.compare.access.usesCredits));
+    // Each cell shows the labels its access means, row by row: credits used or not, in the app or via AI (CXFREEWEB1 finding 5).
+    const a=c.pricing.compare.access;
+    const labelsFor={included:[],ai:[a.ai],watermarked:[a.watermarked],clean:[a.clean],none:[a.none],unavailable:[a.unavailable],
+      localUI:[a.inApp,a.noCredits],localBoth:[a.both,a.noCredits],localAI:[a.ai,a.noCredits],aiNoCredits:[a.ai,a.noCredits],
+      cloudAI:[a.ai,a.usesCredits],cloudUI:[a.inApp,a.usesCredits],cloudBoth:[a.both,a.usesCredits],annualCredits:[c.pricing.yearlyCredits]};
+    for(const label of [a.ai,a.inApp,a.both,a.noCredits,a.usesCredits])assert.ok(label&&label.trim(),'every access label has text');
+    const cells=[...table.matchAll(/<td data-access="([^"]+)">([\s\S]*?)<\/td>/g)];
+    assert.equal(cells.length,expectedRows.length*2);
+    for(const [,key,cell] of cells)assert.deepEqual([...cell.matchAll(/<span>([^<]*)<\/span>/g)].map(m=>m[1]),labelsFor[key].map(label=>label.replace(/&/g,'&amp;')),`${key} cell labels`);
+    for(const cell of [...rowOf(table,'cloudAI').matchAll(/<td [\s\S]*?<\/td>/g)].map(m=>m[0])) {
+      assert.ok(cell.includes(`<span>${a.usesCredits}</span>`),'letting AI use cloud models uses credits');assert.ok(!cell.includes(`<span>${a.noCredits}</span>`));
+    }
     assert.ok(section.includes(c.pricing.compare.catalogNote));assert.doesNotMatch(table,/2 Macs|2 台 Mac/);
     const cards=section.match(/<div class="pricing-grid">([\s\S]*?)<div class="pricing-comparison"/)[1];
     assert.doesNotMatch(cards,/pricing-features|data-feature=|<ul/);

@@ -3,7 +3,7 @@ export default {
   title:'怎样用 Codex 剪视频（Mac 教程）',
   description:'Codex 能剪视频，前提是有一个它能操控的剪辑软件。在 Mac 上把它连到 SkyCut，它就能在真正的时间线上剪辑、加字幕、导出。',
   heading:'怎样在 Mac 上用 Codex 剪视频',
-  answer:'Codex 能剪视频，但不是靠它自己：它需要一个能操控的剪辑软件。在 Mac 上装好 SkyCut，在**设置 → 连接 AI**里点 Codex 旁边的**连接**，不需要账号或 Key。SkyCut 会把自带的本机 MCP 服务器写进 Codex 的配置，之后 Codex 就能打开你的素材、搭时间线、裁剪、加标题和字幕、导出；每一处改动你都能在剪辑软件里看到，也能撤销。SkyCut 只支持 Apple 芯片的 Mac 和 macOS 15 或更新的系统，没有 Windows 版和 Intel 版。',
+  answer:'Codex 能剪视频，但不是靠它自己：它需要一个能操控的剪辑软件。在 Mac 上装好 SkyCut，在**设置 → 连接 AI**里点 Codex 旁边的**连接**，不需要 Sky Studio 账号或 Key。SkyCut 会把自带的本机 MCP 服务器写进 Codex 的配置，之后 Codex 就能打开你的素材、搭时间线、裁剪、加标题和字幕、导出；每一处改动你都能在剪辑软件里看到，也能撤销。SkyCut 只支持 Apple 芯片的 Mac 和 macOS 15 或更新的系统，没有 Windows 版和 Intel 版。',
   sections:[
     {heading:'Codex 能剪视频吗？',blocks:[
       'Codex 是写代码的智能体。它能读文件、跑命令，自己看不了视频，也摆不了片段。让它碰视频有两种办法。',
@@ -17,7 +17,7 @@ export default {
       {list:[
         '一台 Apple 芯片的 Mac，系统是 macOS 15 或更新。要转写语音的功能（比如剪掉停顿、生成字幕）需要 macOS 26。',
         'SkyCut，免费下载。',
-        '不需要账号。AI 剪辑免费用；免费版导出带水印，SkyCut Pro 去掉水印。',
+        '不需要 Sky Studio 账号。AI 剪辑免费用；免费版导出带水印，SkyCut Pro 去掉水印。',
         'Codex，用你自己的 ChatGPT 套餐登录：命令行版、IDE 扩展或 ChatGPT 桌面 App 都可以。SkyCut 不包含 AI 订阅。',
       ]},
       {note:'浏览器里的普通 ChatGPT 对话连不上。SkyCut 的 MCP 服务器跑在你自己的 Mac 上，只有同一台 Mac 上的客户端才够得着。'},

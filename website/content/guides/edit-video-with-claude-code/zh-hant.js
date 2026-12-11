@@ -3,7 +3,7 @@ export default {
   title:'如何用 Claude Code 剪片（Mac 教學）',
   description:'Claude Code 自己打不開剪輯軟體。在 Mac 上把它連到 SkyCut，它就能在真正的時間軸上剪輯、上字幕、輸出，每一步你都看得到、改得了。',
   heading:'如何在 Mac 上用 Claude Code 剪片',
-  answer:'Claude Code 可以剪輯影片，前提是給它一個能操控的剪輯軟體。在 Mac 上安裝 SkyCut，再到 SkyCut 的設定裡按 Claude Code 旁邊的**连接**（連接），不需要帳號或 Key。接著 Claude 會透過 SkyCut 內建的本機 MCP 伺服器，在真正的多軌時間軸上工作：看素材、剪掉口播裡的停頓、加標題和字幕、輸出成品；每一步你都看得到，可以調整，也可以復原。SkyCut 只支援 Apple 晶片的 Mac 與 macOS 15 以上，沒有 Windows 版和 Intel 版。',
+  answer:'Claude Code 可以剪輯影片，前提是給它一個能操控的剪輯軟體。在 Mac 上安裝 SkyCut，再到 SkyCut 的設定裡按 Claude Code 旁邊的**连接**（連接），不需要 Sky Studio 帳號或 Key。接著 Claude 會透過 SkyCut 內建的本機 MCP 伺服器，在真正的多軌時間軸上工作：看素材、剪掉口播裡的停頓、加標題和字幕、輸出成品；每一步你都看得到，可以調整，也可以復原。SkyCut 只支援 Apple 晶片的 Mac 與 macOS 15 以上，沒有 Windows 版和 Intel 版。',
   sections:[
     {heading:'Claude Code 剪片：做得到與做不到的事',blocks:[
       'Claude Code 是在終端機裡工作的 AI 代理。它能讀檔案、執行指令，但它自己看不了影片、聽不了聲音，也沒辦法排列片段。要剪輯，就需要一個替它做這些事的工具。這類工具有兩種。',
@@ -17,7 +17,7 @@ export default {
       {list:[
         '一台 Apple 晶片（M1 以上）的 Mac，系統為 macOS 15 以上。需要語音轉文字的功能（例如剪掉停頓、產生字幕）需要 macOS 26。',
         'SkyCut，免費下載。App 介面目前有英文、簡體中文和西班牙文，沒有繁體中文；本文的按鈕名稱照簡體中文介面寫。',
-        '不需要帳號。AI 剪輯在所有方案都能用，免費版也可以。免費版輸出帶浮水印，SkyCut Pro 會去掉浮水印。',
+        '不需要 Sky Studio 帳號。AI 剪輯在所有方案都能用，免費版也可以。免費版輸出帶浮水印，SkyCut Pro 會去掉浮水印。',
         'Claude Code，已安裝並用你自己的 Claude 方案登入。SkyCut 不包含 AI 訂閱。',
       ]},
       {note:'Claude 桌面版和 Codex 在同一個地方連接，用法相同。瀏覽器裡一般的 ChatGPT 對話無法連接，因為 SkyCut 的 MCP 伺服器是在你自己的 Mac 上執行。'},

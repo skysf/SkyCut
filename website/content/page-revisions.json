@@ -4,7 +4,7 @@
     "modified": "2026-12-11"
   },
   "en/docs": {
-    "hash": "00e5a103c0333351",
+    "hash": "3e5e8829bc0782ae",
     "modified": "2026-12-11"
   },
   "en/privacy": {
@@ -16,7 +16,7 @@
     "modified": "2026-12-11"
   },
   "zh/docs": {
-    "hash": "3bf9b5ffa73b3866",
+    "hash": "575c6255e80a3bb1",
     "modified": "2026-12-11"
   },
   "zh/privacy": {
@@ -28,7 +28,7 @@
     "modified": "2026-12-11"
   },
   "de/docs": {
-    "hash": "dfe8c7f83a7c8856",
+    "hash": "986be958b0e48655",
     "modified": "2026-12-11"
   },
   "de/privacy": {
@@ -36,15 +36,15 @@
     "modified": "2026-12-11"
   },
   "es/home": {
-    "hash": "a26908a3016e2985",
+    "hash": "047e16c77bd1c242",
     "modified": "2026-12-11"
   },
   "es/docs": {
-    "hash": "11aadd45d59144b6",
+    "hash": "eaf5377ef9357889",
     "modified": "2026-12-11"
   },
   "es/privacy": {
-    "hash": "3fe421fcfb9ba34b",
+    "hash": "4486bfff38f06b0e",
     "modified": "2026-12-11"
   }
 }

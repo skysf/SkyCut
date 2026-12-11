@@ -3,7 +3,7 @@ export default {
   title:'How to Edit Video with Claude Code on a Mac',
   description:'Claude Code cannot open a video editor by itself. Connect it to SkyCut on a Mac and it cuts, captions and exports on a real timeline you can review.',
   heading:'How to edit video with Claude Code on a Mac',
-  answer:'Claude Code can edit video once it has an editor to drive. On a Mac, install SkyCut and click **Connect** next to Claude Code in SkyCut’s settings. No account or key is needed. Claude then works on a real multitrack timeline through SkyCut’s local MCP server: it looks at your footage, cuts the pauses out of speech, adds titles and subtitles, and exports the result, while you watch each change and can adjust or undo it. SkyCut runs on Apple silicon Macs with macOS 15 or later. There is no Windows or Intel version.',
+  answer:'Claude Code can edit video once it has an editor to drive. On a Mac, install SkyCut and click **Connect** next to Claude Code in SkyCut’s settings. No Sky Studio account or key is needed. Claude then works on a real multitrack timeline through SkyCut’s local MCP server: it looks at your footage, cuts the pauses out of speech, adds titles and subtitles, and exports the result, while you watch each change and can adjust or undo it. SkyCut runs on Apple silicon Macs with macOS 15 or later. There is no Windows or Intel version.',
   sections:[
     {heading:'What Claude Code can and cannot do with video',blocks:[
       'Claude Code is an AI agent that works in your terminal. It reads files and runs commands, but it has no way to watch a video, hear its sound or arrange clips. To edit, it needs a tool that does those things for it. There are two kinds.',
@@ -17,7 +17,7 @@ export default {
       {list:[
         'A Mac with Apple silicon (M1 or later) running macOS 15 or later. Features that transcribe speech, such as cutting pauses and generating subtitles, need macOS 26.',
         'SkyCut. The download is free.',
-        'No account. AI editing works on every SkyCut plan, Free included. Free exports carry a watermark, which SkyCut Pro removes.',
+        'No Sky Studio account. AI editing works on every SkyCut plan, Free included. Free exports carry a watermark, which SkyCut Pro removes.',
         'Claude Code, installed and signed in with your own Claude plan. SkyCut does not include an AI subscription.',
       ]},
       {note:'Claude Desktop and Codex connect in the same place and work the same way. A regular ChatGPT chat in the browser cannot connect, because SkyCut’s MCP server runs locally on your Mac.'},
