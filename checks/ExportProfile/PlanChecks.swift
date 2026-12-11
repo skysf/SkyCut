@@ -3,28 +3,36 @@ import SrtFlowCore
 import SrtFlowMCPKit
 @testable import SrtFlow
 
-// AI editing on every plan (2026-12-11; docs/plans/2026-10-27-paid-plans-and-sky-studio-key.md items 39–45) and the account step
-// (AIAccountStep, PR #603 review), with real App objects (the router, SkyStudioAccount, the tools, export_video, the exporter):
-// 1. no key, the account not launched: every MCP tool gets past the router to its own code (AIToolRouter.handle with a helper
+// AI editing on every plan (2026-12-11; docs/plans/2026-10-27-paid-plans-and-sky-studio-key.md items 39–45) and the account
+// check (AIAccountStep; PR #603 review round 3: no AI call waits for the account), with real App objects (the router,
+// SkyStudioAccount, the tools, export_video, the exporter):
+// 0. the fakes first (PlanSkyStudio, PlanKeychain): every request SkyCut makes is counted, the keychain holds no key;
+// 1. no key, the account not started: every MCP tool gets past the router to its own code (AIToolRouter.handle with a helper
 //    that stopped waiting answers "the AI helper stopped waiting", which only `execute` says), except the paid tools that cannot
-//    run without a key: they answer their own missing-key error from the account step, before any line, round or window
-//    (PlanLaunchChecks.noKeyPaidTools: upscale_clip and change_voice in visible mode);
-// 2. the launch (PlanLaunchChecks.launch): with the keychain's first read and Sky Studio's first answer held, list_voices,
-//    get_character and the first export_video wait in the account step while an ordinary edit on the export's project and
-//    skycut_guide answer at once; the reads succeed once the key is read and /me answers, and the export has no watermark;
-// 3. holds (PlanHoldChecks): a free answer in force while Pro is on its way: the first export_video and quick_review wait for it
-//    (no watermark); a job keeps the watermark it was started with, and a queued one says it is decided when it starts; Stop
-//    pressed, or the main window's project replaced, while a call waits: refused, nothing asked of Sky Studio, nothing landed;
-//    the arrival (PlanArrivalChecks): an unclaimed main window replaced, the session's project closed while it keeps another, a
-//    Stop older than the quiet window: a paid voiceover, export_video and quick_review refused, nothing asked, written or landed;
-//    a voice download and a sound-only export take no account step; manage_characters' restores never wait inside the line;
-// 4. every licence (Pro, a trial, free, the Mac limit, run out, a refused key): every tool gets past the router;
-// 5. the account wrote nothing under the login home (isolateAccount: scratch defaults, this run's providers marker, no URL cache).
-// A fake Sky Studio on a loopback address and a fake keychain read (PlanSkyStudio, PlanKeychain): the user's keychain is never
-// read and nothing leaves the Mac. Runs first in this binary, and leaves the account on a free answer valid for a day with the
-// fake still answering (the other checks' exports carry the watermark, as before).
+//    run without a key: their own missing-key error at the check, before any line, round or window (PlanLaunchChecks);
+//    nothing reaches the network;
+// 2. the launch (its keychain read held), then Allow (the key read, /me held), PlanLaunchChecks: while the account is being
+//    checked, an edit, skycut_guide, get_status and get_settings answer from memory (`checking: true`, the plan and the key
+//    unknown) and every cloud call answers account_checking with retry_after 2 at once, asking nothing, claiming nothing, starting
+//    no round and bringing no window forward; a video export is answered before its claim, a sound-only one and a voice download
+//    go through; no key found: nothing reaches the network, /me included; Pro answered: the reads answer and the quote that was
+//    refused while checking really succeeds (the fake was able to answer all along);
+// 3. exports (PlanExportChecks): the real snapshot at the project's line, the licence when the encode starts, pixels and answers;
+//    an account being checked when the encode starts fails the job with no file and frees its name;
+// 4. the other states and what stays as on main (PlanStateChecks): a refused key, Sky Studio unreachable while an answer is in
+//    force, an answer that ran out, get_job's Character receipts, Stop and a replaced main-window project;
+// 5. every licence (Pro, a trial, free, the Mac limit, run out, a refused key): every editing tool gets past the router; the
+//    cloud calls answer by the account's state (account_checking while an answer that ran out is asked again, the real reason
+//    for a refused key);
+// 6. the account wrote nothing under the login home (isolateAccount: scratch defaults, this run's providers marker, no URL cache).
+// Nothing leaves the Mac and the user's keychain is never read. Runs first in this binary, and leaves the account on a free
+// answer valid for a day with the fake still answering (the other checks' exports carry the watermark, as before).
 @MainActor enum PlanChecks {
     static let stoppedWaiting = "Not done: the AI helper stopped waiting for this call."
+    /// The tools the account check answers for with no arguments (AIAccountStep.need; checks/sky-studio-wiring/ai-for-everyone.sh
+    /// pins the same class; add_voiceover with no voice reads Sky Studio's standard voice).
+    static let checked: Set<MCPToolName> = [.generateMedia, .upscaleClip, .changeVoice, .craftCards, .listVoices, .manageVoices,
+                                           .listCharacters, .getCharacter, .manageCharacters, .saveRecipe, .addVoiceover]
     private static var accountDefaults: ScratchDefaults?
     private static var marker: URL?
 
@@ -49,28 +57,35 @@ import SrtFlowMCPKit
 
     static func run(root: URL, project: VideoEditProject, require: (Bool, String) -> Void) async {
         let account = SkyStudioAccount.shared
-        require(!account.hasKey && account.license.basis == .noKey, "the check starts as a launch without a key: \(account.license)")
-        await everyToolGetsThrough("no key", require: require)
-        await PlanLaunchChecks.noKeyPaidTools(project: project, require: require)
-
-        // Installed for the rest of this binary: an activation of the started account may ask /me again later.
+        // The fakes before anything can ask: Sky Studio on a loopback address for the rest of this binary, no key in the keychain.
         PlanSkyStudio.install()
         setenv(SkyStudioAPI.baseEnvironmentKey, PlanSkyStudio.base, 1)
+        PlanKeychain.store(false)
         await SkyStudioKey.cache.useReaderForChecks(PlanKeychain.read)
+        require(!account.hasKey && account.license.basis == .noKey, "the check starts as a launch without a key: \(account.license)")
+        require(Set(MCPToolName.allCases.filter { AIAccountStep.need($0, AIToolArguments([:])) != nil }) == checked,
+                "the account check's class with no arguments is the one these checks expect")
+        await everyToolGetsThrough("no key", require: require)
+        await PlanLaunchChecks.noKeyPaidTools(project: project, require: require)
+        require(PlanSkyStudio.requests.isEmpty, "no key, the account not started: nothing reached the network: \(PlanSkyStudio.requests)")
+
         let state = project.state
+        var sound = state
+        sound.mainHidden = true
+        sound.audioTracks = [EditLane(clips: state.mainClips)]
         guard let background = PlanRouter.background(root: root, name: "plan-background", state: state),
-              let stopping = PlanRouter.background(root: root, name: "plan-stop", state: state) else {
+              let soundOnly = PlanRouter.background(root: root, name: "plan-sound", state: sound) else {
             return require(false, "two background projects for the router checks: \(OpenProjects.shared.failure ?? "")")
         }
         defer {
             _ = OpenProjects.shared.close(background)
-            _ = OpenProjects.shared.close(stopping)
+            _ = OpenProjects.shared.close(soundOnly)
         }
-        await PlanLaunchChecks.launch(root: root, project: background, require: require)
-        _ = await PlanRouter.until(seconds: 20) { !account.checking }
+        await PlanLaunchChecks.launch(project: background, primary: project, require: require)
+        await PlanLaunchChecks.allow(root: root, project: background, sound: soundOnly, primary: project, require: require)
         await everyToolGetsThrough("pro", require: require)
-        await PlanHoldChecks.run(root: root, primary: project, stopping: stopping, require: require)
-        await PlanArrivalChecks.run(root: root, primary: project, require: require)
+        await PlanExportChecks.run(root: root, video: state, sound: sound, require: require)
+        await PlanStateChecks.run(root: root, primary: project, video: state, sound: sound, require: require)
 
         let states: [(String, PlanSkyStudio.Answer, (SkyCutLicense) -> Bool)] = [
             ("trial", .me(plan: "trial", watermark: true), { $0.basis == .server && $0.plan == .trial }),
@@ -80,10 +95,18 @@ import SrtFlowMCPKit
             ("not checked (key refused)", .refused, { $0.basis == .notChecked })
         ]
         for (name, answer, expected) in states {
+            PlanSkyStudio.hold(false)
             PlanSkyStudio.answer = answer
             await account.refresh()
             require(expected(account.license) && account.hasKey, "\(name): the account holds that licence: \(account.license)")
+            let asked = PlanSkyStudio.meAsked
             await everyToolGetsThrough(name, require: require)
+            if name.hasPrefix("not checked") {
+                require(PlanSkyStudio.meAsked == asked, "a refused key: within the 5-minute backoff nothing asks /me again")
+            } else if name == "expired" {
+                require(PlanSkyStudio.meAsked > asked, "an answer that ran out: the cloud calls asked /me again in the background")
+            }
+            await asksLanded()
         }
         // The rest of this binary exports on a free answer valid for a day: the watermark, as before.
         PlanSkyStudio.answer = .me(plan: "free", watermark: true)
@@ -92,19 +115,39 @@ import SrtFlowMCPKit
         wroteNothingUnderTheLoginHome(require: require)
     }
 
-    /// Every tool, through the router's real entry, reaches `execute` (the first thing it does is ask `begin`); without a key the
-    /// paid tools that cannot run without one answer their own missing-key error from the account step instead.
+    /// An ask a call started in the background (an answer that ran out) has landed, so the next refresh really asks.
+    private static func asksLanded() async {
+        try? await Task.sleep(for: .milliseconds(300))
+        _ = await PlanRouter.until(seconds: 5) { !SkyStudioAccount.shared.checking }
+    }
+
+    /// Every tool, through the router's real entry, reaches `execute` (the first thing it does is ask `begin`). The cloud calls the
+    /// account check answers for (`checked`) answer by the account's state instead: without a key the paid ones their own
+    /// missing-key error; an answer that ran out account_checking (asked again in the background); a refused key the real reason.
     private static func everyToolGetsThrough(_ licence: String, require: (Bool, String) -> Void) async {
         var refused: [String] = []
-        let noKey = !SkyStudioAccount.shared.hasKey
+        let account = SkyStudioAccount.shared
         for tool in MCPToolName.allCases {
             let request = MCPBridge.Request(tool: tool.rawValue, arguments: [:], client: "PlanCheck", session: "plan-check")
-            let text = PlanRouter.text(await AIToolRouter.shared.handle(request, begin: { false }).result)
-            let missingKey = AIAccountStep.need(tool, AIToolArguments([:])).withoutKey
-            let expected = noKey && missingKey != nil ? PlanRouter.text(AIToolError(missingKey!).result(guide: tool)) : stoppedWaiting
-            if text != expected { refused.append("\(tool.rawValue): \(text.prefix(200))") }
+            let reply = PlanRouter.text(await AIToolRouter.shared.handle(request, begin: { false }).result)
+            let fine: Bool
+            if !checked.contains(tool) {
+                fine = reply == stoppedWaiting
+            } else if !account.hasKey {
+                let missingKey = AIAccountStep.need(tool, AIToolArguments([:]))?.withoutKey
+                fine = reply == (missingKey.map { PlanRouter.text(AIToolError($0).result(guide: tool)) } ?? stoppedWaiting)
+            } else if account.license.basis == .expired {
+                fine = (try? JSONValue.decode(Data(reply.utf8)))?["code"] == "account_checking"
+            } else if account.license.basis == .notChecked {
+                fine = reply.hasPrefix("Not done: Sky Studio did not accept the API key: This API key was revoked.")
+                    && reply.contains("Nothing was done.")
+            } else {
+                fine = reply == stoppedWaiting
+            }
+            if !fine { refused.append("\(tool.rawValue): \(reply.prefix(200))") }
         }
-        require(refused.isEmpty, "\(licence): all \(MCPToolName.allCases.count) tools get past the router to their own code: \(refused)")
+        require(refused.isEmpty, "\(licence): all \(MCPToolName.allCases.count) tools get past the router to their own code, the cloud "
+                    + "calls answer by the account's state: \(refused)")
     }
 
     /// The account's /me answer and providers marker stayed in this run's scratch places (isolateAccount): nothing under the login
@@ -151,6 +194,13 @@ import SrtFlowMCPKit
         else { return nil }
         project.restoreTimeline(state)
         return project
+    }
+
+    /// The AI job counter now, read with a probe job finished at once: a call that started a job in between moves it by two.
+    static func jobCounter() -> Int {
+        let probe = AIJobs.shared.start(.export, progress: { nil }, cancel: {})
+        AIJobs.shared.finish(probe, .cancelled)
+        return Int(probe.id.split(separator: "-").last ?? "") ?? -1
     }
 
     static func until(seconds: Double, _ condition: () -> Bool) async -> Bool {

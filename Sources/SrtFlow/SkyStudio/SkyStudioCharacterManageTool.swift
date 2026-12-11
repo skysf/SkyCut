@@ -11,7 +11,7 @@ enum SkyStudioCharacterManageTool {
 
     private static func perform(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
         let action = try SkyStudioCharacterPlan.action(args)
-        // Character work is the verified account's (/me): prepared before this call took its place (AIAccountStep).
+        // Character work is the verified account's (/me): found ready before this call took its place (AIAccountStep: never a wait).
         if let resume = try args.string("resume") {
             let keys = Set(args.raw.objectValue?.filter { !$0.value.isNull }.map(\.key) ?? [])
             guard keys.isSubset(of: ["action", "resume", "project"]), let receipt = try await SkyStudioCharacterJobs.read(resume),

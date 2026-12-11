@@ -191,6 +191,8 @@ enum ConnectRenderStates {
 final class ConnectRenderAccount: SkyStudioConnectAccount {
     var removeAnswer = SkyStudioConnectRemove.removed
     var keyGeneration: Int { 0 }
+    var isBusy: Bool { false }
+    func connectActivity(_ activity: SkyStudioConnectActivity) {}
     func promote(_ key: String, expected: Int, access: KeychainSecret.Access) async -> SkyStudioConnectPromote { .promoted }
     func connectionEnded() async {}
     func removeStoredKey() async -> SkyStudioConnectRemove { removeAnswer }

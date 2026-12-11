@@ -17,7 +17,9 @@
 #   - the account writes and deletes the daily key only through SkyStudioKey.writes (generation-checked); the runner never does;
 #   - the voice standing-grant migration only behind the legacy-origin check (CONNECT0 R6): never for Connect or a new paste;
 #   - the launch retries a delete Disconnect could not do (deadKeyPending) before its first keychain look;
-#   - nothing Connect keeps goes into UserDefaults (the verifier lives in memory and the candidate item only).
+#   - nothing Connect keeps goes into UserDefaults (the verifier lives in memory and the candidate item only);
+#   - AI calls see a Connect or Disconnect in progress as unsettled (aiReadiness via the runner's activity), Allow… pending as the
+#     keychain reason; a promote or a delete waits for account work in the runner, never in the account (FREE1 round 5).
 # Long-term rules: docs/architecture/sky-studio-account.md "Connect".
 
 CONNECT_API="Sources/SrtFlow/SkyStudio/SkyStudioConnectAPI.swift"
@@ -91,6 +93,31 @@ for file in "${CONNECT_API}" "${CONNECT_FLOW}" "${CONNECT_RUNNER}" "${CONNECT_IN
   stripped="$(sed 's,//.*,,' "${file}")"
   ! grep -qE 'UserDefaults|defaults\.set\(' <<<"${stripped}" || fail "${file}: nothing Connect keeps goes into UserDefaults (the verifier and the key never)"
 done
+# 5. AI calls see a Connect in progress (FREE1 round 5): the runner reports its activity whenever its phase or Disconnect changes,
+#    and aiReadiness answers it after the account's own work in flight and before "no key = ready"; the browser wait stays in the
+#    runner (the account is never `checking` for it), and a promote or delete waits for account work in the runner, not the account.
+grep -qF '@Published private(set) var phase: Phase = .idle { didSet { reportActivity() } }' "${CONNECT_RUNNER}" \
+  && grep -qF '@Published private(set) var disconnecting = false { didSet { reportActivity() } }' "${CONNECT_RUNNER}" \
+  && [ "$(count 'account.connectActivity(' "${CONNECT_RUNNER}")" -eq 1 ] \
+  || fail "${CONNECT_RUNNER}: the runner reports its activity to the account on every phase and Disconnect change"
+python3 - "${ACCOUNT}" "${CONNECT_RUNNER}" <<'PY' || fail "aiReadiness: a Connect in progress is checking, Allow… pending the keychain reason; promote and delete wait in the runner"
+import sys
+from pathlib import Path
+account, runner = Path(sys.argv[1]).read_text(), Path(sys.argv[2]).read_text()
+readiness = account.split("    func aiReadiness() -> Readiness {", 1)[1].split("\n    }\n", 1)[0]
+at = [readiness.index(n) for n in ["if launching != nil || checking || asking != nil || authorizingKeychain { return .checking }",
+                                    "switch runnerActivity {", "case .connecting: return .checking",
+                                    "case .needsPermission: return .failed(.needsKeychainPermission)",
+                                    "guard hasKey, license.basis != .server else { return .ready }"]]
+assert at == sorted(at)
+for name in ["func promote(", "func removeStoredKey("]:
+    body = account.split(name, 1)[1].split("\n    }\n", 1)[0]
+    assert "isBusy" not in body and "sleep" not in body and "while " not in body
+promote = runner.split("    private func promote(", 1)[1].split("\n    }\n", 1)[0]
+assert promote.index("await accountSettled()") < promote.index("account.promote(")
+disconnect = runner.split("    func disconnect() {", 1)[1].split("\n    }\n", 1)[0]
+assert disconnect.index("await accountSettled()") < disconnect.index("account.removeStoredKey()")
+PY
 python3 - "${ACCOUNT}" <<'PY' || fail "${ACCOUNT}: the launch retries a delete Disconnect could not do before its first keychain look"
 import sys
 from pathlib import Path

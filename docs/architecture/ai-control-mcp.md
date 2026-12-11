@@ -1308,28 +1308,38 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
     without SkyCut Pro or a trial; [plan](../plans/2026-10-27-paid-plans-and-sky-studio-key.md) items 39–45, rules in
     [Sky Studio account](sky-studio-account.md) "AI editing on every plan")**: no tool is ever refused for the plan, the key or the
     licence (no key, not checked, expired, the Mac limit, free, a trial, Pro). `AIToolRouter.handle` asks nothing about the plan;
-    neither does the helper. **The account step** (`AIAccountStep`, PR #603 review): right after the argument check and before the
-    call joins its line, is checked against Stop, starts a round or brings the editor forward, a call that reads the licence, the
-    key or `/me` has it prepared (at most 20 s, no keychain dialog, joining the launch's silent keychain read so it never gets
-    `.slow`): get_status, get_settings (all / sky_studio) and set_settings, recipes, save_recipe and craft_cards, export_video,
-    generate_media, upscale_clip, change_voice, list_voices / manage_voices, list_characters / get_character / manage_characters,
-    add_voiceover with a Sky Studio voice or a recovery. A Stop pressed or the main window's project replaced while a call waits
-    there refuses it as any other call, before a quote, a reservation, a job or a landing; ordinary edits, reads and the guide never
-    wait (item 57); no tool waits for the account inside its line (get_job's Character receipts wait after the receipt is read,
-    before the accounts are compared). A paid tool without a key (upscale_clip, change_voice, generate_media, a voice from the
-    user's library) answers its own missing-key error there, before any window moves. A video export also waits for an ask already
-    on its way while the answer in force still says watermark (a Pro just bought). `skycut_plan` has no `ai_tools`; its `next_step`
-    appears only when the user must fix something, and on a plain free plan or a trial how to get Pro is in `pro`, to mention when
-    the user asks. Which branch decides the need: a voice download (download_voices) and a sound-only export take no step; get_job
-    prepares the account only on its Character receipt path, after reading the receipt (manage_characters' restores use the step
-    before their line). The watermark is decided when the export starts and kept for its job: `export_video` says it then (a queued one
-    says it is decided when it starts), `get_job` says what the file got, with the action that fits a refused key, an old SkyCut or
-    no answer (as `skycut_plan.next_step`); the AI's quick_review exports keep it too (plan item 41). Sky Studio's styles and
-    craft cards still need SkyCut Pro and say so.
-    守卫：`checks/sky-studio-wiring/ai-for-everyone.sh` (no gate, the account step before routing and its class, where the licence
-    is read, wording), `checks/ExportProfile/PlanChecks.swift` and its `Plan*Checks` (real router: every licence, waits before the
-    line, Stop and a replaced project, no key, the first exports' watermark), `checks/SkyStudio/GateChecks.swift` (`skycut_plan`
-    and the AI's sentences under every licence).
+    neither does the helper. **No AI call waits for the Sky Studio account** (PR #603 review round 3; the user approved deleting the
+    waits of rounds 1–2 rather than guarding them): right after the argument check, one synchronous check from memory
+    (`AIAccountStep.check`, rules in [Sky Studio account](sky-studio-account.md) "The account check") answers a call that needs the
+    key, `/me` or Sky Studio while the account is being checked (the launch's first look, an ask, Allow or a key change in flight, an
+    answer that ran out being asked again in the background) — before any line, claim, round, window or quote — with
+    `{"code": "account_checking", "retry_after": 2, "error": "…", "changed": false}` (seconds; a plain `isError` tool result, no new
+    schema field). It did nothing, so the AI calls again with the same arguments: a new call, judged then by its project and Stop as
+    any other (no `retry_token`). A failed check (a key, no answer in force, the last ask failed) answers its real reason, as
+    `skycut_plan.next_step` says it; a paid tool without a key (upscale_clip, change_voice, generate_media, a voice from the user's
+    library) its own missing-key error. Without a key nothing reaches the network. The checked calls: generate_media, upscale_clip,
+    change_voice, craft_cards, list_voices / manage_voices, list_characters / get_character / manage_characters, save_recipe,
+    set_settings turning full access on or off, add_voiceover with a Sky Studio voice or a recovery. Edits, reads, the guide (item 57),
+    a voice download and a Kokoro voice by name never touch the account. Three decide by their real branch, still without waiting:
+    **export_video** takes its real snapshot when its project's line reaches it, before it claims anything (a sound-only export goes
+    on; a video while the account is being checked answers account_checking there) and decides its watermark when the encode
+    really starts, in one step with the exporter (export_video and quick_review alike; an account being checked at that moment fails
+    the job with the same `code` / `retry_after`, frees the reserved name and writes no file); **recipes** lists from this Mac while
+    the account is being checked and answers account_checking when asked to read a Sky Studio style; **get_job** checks the account
+    only when it finds a Character receipt. **get_status** / **get_settings** answer from memory: their plan JSON says only
+    `checking: true` (and `retry_after`) while the account is being checked, `api_key_configured` is null then, `models: true` flags
+    the model list the same way; every other field is answered as usual. `skycut_plan` has no `ai_tools`; its `next_step` appears only
+    when the user must fix something, and on a plain free plan or a trial how to get Pro is in `pro`, to mention when the user asks.
+    The watermark is kept for its job: `export_video` says it when it starts (a queued one says it is decided when it starts),
+    `get_job` says what the file got, with the action that fits a refused key, an old SkyCut or no answer (as
+    `skycut_plan.next_step`); the AI's quick_review exports keep it too (plan item 41). Sky Studio's styles and craft cards still
+    need SkyCut Pro and say so.
+    守卫：`checks/sky-studio-wiring/ai-for-everyone.sh` (no gate; the one synchronous check after the argument check, export_video's
+    snapshot before the claim and its encode-start decision, no `await` on the account on the router's path, the deleted waits stay
+    deleted, the class; where the licence is read; wording), `checks/ExportProfile/PlanChecks.swift` and its `Plan*Checks` (real
+    router: every licence, what answers while the account is being checked, no key, the exports' snapshot and encode-start decision
+    with pixels, the other states, Stop and a replaced project as on main), `checks/SkyStudio/GateChecks.swift` (`skycut_plan` and the
+    AI's sentences under every licence).
 
 54. **批量编辑片段、文字和形状（2026-11-01）**：保留 `edit_clip` / `set_text` / `set_shape`，增加
     `edit_clips {clips: […]}` / `set_texts {texts: […]}` / `set_shapes {shapes: […]}`。每批 1–100 项，只作用在一个工程，
@@ -1572,15 +1582,6 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
   会话起的、不碰工程的任务里记在它身上的 —— 起任务时这个会话最后打开的那个，`AICallContext.stopsWith`），它们挂着的问题算「不要」；之后 AI 落在
   **这个工程**上的调用一律回「用户按了停止」，直到它安静 10 秒 —— AI 收到拒绝会停下来问用户，用户再说话时新的一轮照常开。排在队里、还没轮到的
   也不做。查停止在路由定了工程之后、摆窗口之前（`checks/MCP/router-wiring.sh` 钉着），没有全 App 一份的停止。`cancel_job` 只能取消自己会话起的任务。
-  **The arrival** (`AICallArrival`, PR #603 review round 2): a call notes AISession's Stop count when it arrives and, once the
-  session's earlier opens / closes are done, the project it addresses (short id, document generation, window). After every wait
-  before its tool (the account step, its line, the editor's window) it is refused if a Stop on that project came after its arrival,
-  however long it waited (the 10 s rule above is for calls that arrive after a Stop), or if another project is in its place (the
-  main window's replaced, claimed or not; the session's project closed and another one picked). A paid call that addresses no
-  project (generate_media, manage_voices, manage_characters) is refused by a Stop since its arrival on the project it would stop
-  with. All before it claims a project, starts a round, moves a window, quotes, reserves, starts a job or lands. A Stop pressed
-  after a tool has started (its quote stage) is still main's gap. Pinned by `checks/sky-studio-wiring/ai-for-everyone.sh` (the
-  three checks and their order) and `checks/ExportProfile/PlanArrivalChecks.swift`.
 - 工具栏的 AI 状态（`AIActivityBanner`）只订阅 `AISession` 和这个工程的 `AIRound`；每个剪辑页各一份。2026-10-31 用户确认改为单排顶部工作台：状态 / 停止不再占预览高度；详情可反复开关，工作时不能隐藏。百分比只报真实的单任务进度，不估整轮。布局与回归见 [顶部工作台与统一设置](workbench-and-settings.md)。
 
 全 App 的偏好由 `get_settings` / `set_settings` 提供：五类快照、语言 / 缓存 / AI 每日额度的白名单写入，与原生设置窗口共用 Store。参数全部验证后再写；不切工程、不开一轮，密钥与新权限不开放。打开全部权限的问句后面接那段说明（不再先问的事、声音的一次性费用价目、额度、长期授权那句），点过头记长期授权、关掉撤掉，结果报 `voice_standing_consent`（声音 PR 7，[声音库](voice-library.md)第八节第 9 条）。合同见 [顶部工作台与统一设置](workbench-and-settings.md)「MCP 合同」。

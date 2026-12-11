@@ -17,9 +17,21 @@ import SrtFlowMCPKit
 enum AIExportTools {
     private static var subscriptions: [String: AnyCancellable] = [:]
 
+    /// export_video's timeline as its project's line reached it (AIToolRouter, before the claim; review round 3): a sound-only
+    /// export goes on whatever the account; a video while the account is being checked answers `account_checking` (or the
+    /// failure's real reason), claiming nothing. The export uses this very snapshot.
+    static func snapshot(_ project: VideoEditProject) -> Result<TimelineState, AIToolError> {
+        let state = project.stateForExport(selectionOnly: false)
+        if !VideoEditExportGraph.isAudioOnly(state), let unready = AIAccountStep.unready(nothingDone: "Nothing was exported") {
+            return .failure(unready)
+        }
+        return .success(state)
+    }
+
+    /// `state`: the router's snapshot (`snapshot`); nil = the project's timeline now (checks calling this directly).
     /// `destination` / `deadline`: the checks pass a drive that never answers or is read-only (ExportDestinationProbe).
     static func export(
-        _ args: AIToolArguments, _ project: VideoEditProject,
+        _ args: AIToolArguments, _ project: VideoEditProject, state snapshot: TimelineState? = nil,
         destination: ExportDestinationProbe = .shared, deadline: TimeInterval = AIExportDestination.deadline
     ) async throws -> AIToolResult {
         let exporter = VideoEditExporter.shared
@@ -30,7 +42,7 @@ enum AIExportTools {
         let timing = ExportTimings()
         let choice = try AIExportOptions.parse(args, base: exporter.settings)
         let settings = choice.settings
-        var state = project.stateForExport(selectionOnly: false)
+        var state = snapshot ?? project.stateForExport(selectionOnly: false)
         let audioOnly = VideoEditExportGraph.isAudioOnly(state)
         // 烧不烧和面板同一个开关：烧的是时间线上看得见的那几条轨；不烧 = 两只眼睛都关。
         var options = SubtitleExportOptions()
@@ -41,8 +53,7 @@ enum AIExportTools {
         let chosen = try await AIExportDestination.output(
             args, project: project, fileExtension: audioOnly ? "m4a" : "mp4", probe: destination, deadline: deadline
         )
-        // The watermark is decided when the export starts, from the licence the account step settled before this call took its
-        // place (AIAccountStep: a first export after launch, or after buying Pro, waits for Sky Studio's answer there).
+        // The watermark is decided when the encode starts (below), from the licence of that moment: nothing here waits for it.
         options.applyBurnChoice(to: &state)
         if audioOnly {
             state.subtitle = nil
@@ -84,8 +95,16 @@ enum AIExportTools {
         let position = AIWorkQueue.shared.submit(.export, jobID: job.id) {
             work.started = true
             timing.begin("preparation")
+            // The encode starts now: a video takes its watermark from the licence of this moment (the readiness below, the
+            // exporter's WatermarkPolicy.mark and the job's note read it in this one synchronous step). An account still being
+            // checked: no file, the reserved name freed for the next export, the job failed with the retry details.
+            if !audioOnly, let unready = AIAccountStep.unready(nothingDone: "Nothing was exported") {
+                AIExportDestination.release(chosen)
+                timing.finish()
+                AIJobs.shared.finish(job, .failed, message: unready.message, detail: .object(live().merging(unready.details) { _, retry in retry }))
+                return
+            }
             exporter.export(for: project, state: state, to: chosen.target, subtitleStyle: style, subtitleFontURL: fontURL, settingsOverride: settings, timing: timing)
-            // The exporter decided the watermark just now (no await since): its reason is the licence of this moment.
             if exporter.isExporting { watermark.decide(exporter.watermarked) }
             guard exporter.isExporting else {
                 AIExportDestination.release(chosen)
@@ -117,7 +136,11 @@ enum AIExportTools {
                 }
             }
         }
-        if job.status == .failed { throw AIToolError(job.message ?? "The export could not start.") }
+        if job.status == .failed {
+            // Refused as it started (the account being checked): the same code and retry_after the job keeps.
+            let retry = (job.detail?.objectValue ?? [:]).filter { $0.key == "code" || $0.key == "retry_after" }
+            throw AIToolError(job.message ?? "The export could not start.", details: retry)
+        }
         var result: [String: JSONValue] = [
             "job_id": .string(job.id), "resolution_report": resolutionReport, "export_settings": reported,
             "status": position == nil ? "running" : "queued",
@@ -161,9 +184,9 @@ enum AIExportTools {
     static func job(_ args: AIToolArguments) async throws -> AIToolResult {
         let id = try args.requiredString("job_id")
         if AIJobs.shared.job(id) == nil, id.hasPrefix("character-"), try await SkyStudioCharacterJobs.read(id) != nil {
-            // A Character receipt names its account: get_job (no line) prepares the account (the launch's look, /me; bounded)
-            // after reading it and before restore compares them, so a get_job right after a launch or a key change finds it.
-            await AIAccountStep.prepareAccount()
+            // A Character receipt names its account: compared only once the account is known (AIAccountStep: from memory, at
+            // once; while it is being checked, get_job answers account_checking and restores nothing).
+            if let unready = AIAccountStep.unready(nothingDone: "Nothing was restored") { throw unready }
             _ = try await SkyStudioCharacterJobs.restore(id, project: nil)
         }
         let job = try find(args)

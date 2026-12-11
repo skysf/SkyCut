@@ -5,8 +5,10 @@ import SrtFlowMCPKit
 // One-click «Connect Sky Studio» with real App objects (CONNECT0 Revision 2 §6.1, §7.2): the runner (SkyStudioConnect) on the real
 // SkyStudioAccount and router, a fake Sky Studio for Connect's routes (ConnectAccountHTTP) beside the plan checks' fake for /me
 // (PlanSkyStudio), the keychain's reads and origin injected (PlanKeychain) and the daily key's writes replaced (SkyStudioKey.writes):
-// 1. while the browser wait runs the account is not `checking`: an edit and skycut_guide answer at once, and get_status reads the
-//    committed account (#603's account step never waits for the browser);
+// 1. a Connect in progress is unsettled for AI calls (FREE1 round 5: aiReadiness): while the browser wait runs (in the Settings
+//    runner: the account itself is not `checking`), a cloud call answers account_checking with retry_after 2 at once and asks
+//    nothing, get_status says `checking: true`, an edit and skycut_guide answer as usual; a candidate waiting for Allow… gives
+//    cloud calls the keychain reason instead (the user's to click, never retried); after the promote the same call goes through;
 // 2. the promote through the real account: one write with the generation the attempt started with, then a new generation and /me
 //    asked; never the voice standing-grant migration (full access on, no migration mark), which a legacy key's silent and
 //    interactive reads do start and a Connect key's reads or a new paste never do; a delete the keychain refuses takes the key out
@@ -14,6 +16,7 @@ import SrtFlowMCPKit
 // 3. late answers for an older generation are dropped: /me (connect_revoked ended the daily key while it was on its way) and the
 //    legacy key's grant read (nothing more is asked or recorded for it).
 // Runs right after PlanChecks (the account started, on PlanSkyStudio's key and a free answer) and leaves it as it found it.
+// PlanSkyStudio logs every request ("METHOD /path" below the API base, /me included).
 // Never the user's keychain, never the network.
 @MainActor enum ConnectAccountChecks {
     static func run(root: URL, project: VideoEditProject, require: (Bool, String) -> Void) async {
@@ -24,6 +27,8 @@ import SrtFlowMCPKit
         let writes = ConnectAccountWrites()
         SkyStudioKey.writes = writes.fake
         defer { SkyStudioKey.writes = .keychain }
+        PlanKeychain.store(true)
+        PlanSkyStudio.hold(false)
 
         // A legacy key (no origin attribute) starts the migration: it asks Sky Studio for the account's standing grant.
         await SkyStudioKey.cache.useReaderForChecks(PlanKeychain.read, origin: { .legacy })
@@ -36,6 +41,7 @@ import SrtFlowMCPKit
         await migrates("an interactive read (Allow…) of a Connect key", false, require) { await account.allowKeychain() }
         await refusedDelete(writes: writes, require: require)
 
+        await refusedWhileAllowPending(require: require)
         await waitAndPromote(root: root, project: project, writes: writes, require: require)
         await lateAnswerDropped(require: require)
 
@@ -50,21 +56,21 @@ import SrtFlowMCPKit
     private static func migrates(_ name: String, _ expected: Bool, _ require: (Bool, String) -> Void, _ action: () async -> Void) async {
         await quiet()
         UserDefaults.standard.removeObject(forKey: SkyStudioVoiceStanding.migratedKey)
-        let before = PlanSkyStudio.others.count
+        let before = PlanSkyStudio.requests.count
         await action()
         let started = await PlanRouter.until(seconds: expected ? 5 : 0.5) {
-            PlanSkyStudio.others.dropFirst(before).contains { $0.hasSuffix("/voices/consent-grant") }
+            PlanSkyStudio.requests.dropFirst(before).contains { $0.hasSuffix("/voices/consent-grant") }
         }
         require(started == expected, "\(name) \(expected ? "starts" : "never starts") the voice standing-grant migration")
     }
 
     /// An earlier migration has finished: no request to the fake for 300 ms (at most 5 s).
     private static func quiet() async {
-        var count = PlanSkyStudio.others.count, still = Date()
+        var count = PlanSkyStudio.requests.count, still = Date()
         let end = Date().addingTimeInterval(5)
         while Date() < end, Date().timeIntervalSince(still) < 0.3 {
             try? await Task.sleep(for: .milliseconds(20))
-            if PlanSkyStudio.others.count != count { count = PlanSkyStudio.others.count; still = Date() }
+            if PlanSkyStudio.requests.count != count { count = PlanSkyStudio.requests.count; still = Date() }
         }
     }
 
@@ -76,12 +82,12 @@ import SrtFlowMCPKit
         UserDefaults.standard.removeObject(forKey: SkyStudioVoiceStanding.migratedKey)
         let generation = account.keyGeneration, keyGeneration = SkyStudioKey.generation
         PlanSkyStudio.beforeNextGrantAnswer { keyGeneration.bump() }
-        let before = PlanSkyStudio.others.count
+        let before = PlanSkyStudio.requests.count
         await account.refresh()
-        let asked = await PlanRouter.until(seconds: 5) { PlanSkyStudio.others.dropFirst(before).contains { $0.hasSuffix("/consent-grant") } }
+        let asked = await PlanRouter.until(seconds: 5) { PlanSkyStudio.requests.dropFirst(before).contains { $0.hasSuffix("/consent-grant") } }
         PlanSkyStudio.beforeNextGrantAnswer(nil)
         try? await Task.sleep(for: .milliseconds(400))
-        let since = Array(PlanSkyStudio.others.dropFirst(before))
+        let since = Array(PlanSkyStudio.requests.dropFirst(before))
         require(asked && account.keyGeneration > generation && since.filter({ $0.hasSuffix("/consent-grant") }).count == 1
                     && !since.contains { $0.hasSuffix("/models") },
                 "a legacy key's late grant answer after the account changed: nothing more asked or recorded: \(since)")
@@ -104,41 +110,71 @@ import SrtFlowMCPKit
                 "a paste afterwards brings a key back and clears the pending delete: \(back)")
     }
 
-    /// The browser wait never holds the account; the promote is one generation-checked write, a new generation, /me asked, no migration.
+    /// A Connect in progress (the browser wait, in the Settings runner): a cloud call answers account_checking with retry_after 2
+    /// at once and asks nothing, get_status says checking, an edit and skycut_guide answer as usual; the promote is one silent
+    /// write with the attempt's generation, then a new generation and /me, never the migration; then the same call goes through.
     private static func waitAndPromote(root: URL, project: VideoEditProject, writes: ConnectAccountWrites, require: (Bool, String) -> Void) async {
         let account = SkyStudioAccount.shared
         ConnectAccountHTTP.install()
+        defer { ConnectAccountHTTP.uninstall() }
         ConnectAccountHTTP.approved = false
         let runner = SkyStudioConnect(account: account, services: ConnectAccountHTTP.services())
         let generation = account.keyGeneration
+        require(account.aiReadiness() == .ready, "before the Connect the account is ready (the key, a free answer in force)")
         runner.connect()
         let waiting = await PlanRouter.until(seconds: 5) { if case .waiting = runner.phase { return true }; return false }
-        require(waiting && !account.checking, "the browser wait runs in the Settings runner, never the account's checking: \(runner.phase)")
+        require(waiting && !account.checking && account.aiReadiness() == .checking,
+                "the browser wait runs in the Settings runner (the account itself not checking), and AI calls see it unsettled")
         guard let background = PlanRouter.background(root: root, name: "connect-wait", state: project.state) else {
             return require(false, "a background project for the edit during the wait: \(OpenProjects.shared.failure ?? "")")
         }
         defer { _ = OpenProjects.shared.close(background) }
-        let id = JSONValue.string(background.shortID)
-        let started = Date()
-        let edit = await PlanRouter.call(.setText, ["project": id, "text": "Connect"], session: "connect-wait")
+        let sent = PlanSkyStudio.requests.count, started = Date()
+        let voices = await PlanRouter.call(.listVoices, ["include": "mine"], session: "connect-wait")
+        let edit = await PlanRouter.call(.setText, ["project": .string(background.shortID), "text": "Connect"], session: "connect-wait")
         let guide = await PlanRouter.call(.skycutGuide, ["topic": "rules"], session: "connect-wait")
         let status = await PlanRouter.call(.getStatus, [:], session: "connect-wait")
+        require(voices.failed && voices.payload?["code"] == "account_checking" && voices.payload?["retry_after"] == 2,
+                "during the Connect a cloud call answers account_checking with retry_after 2: \(voices.text.prefix(160))")
         require(!edit.failed && !guide.failed && !status.failed && Date().timeIntervalSince(started) < 5,
-                "during the wait an edit, skycut_guide and get_status answer at once: \(edit.text.prefix(120)) / \(status.text.prefix(120))")
-        require(status.payload?["skycut_plan"]?["source"]?.stringValue == "sky_studio",
-                "get_status reads the committed account during the wait: \(status.payload?["skycut_plan"]?.encodedString().prefix(200) ?? "none")")
-        let asked = PlanSkyStudio.meAsked, quiet = PlanSkyStudio.others.count
+                "during the Connect an edit, skycut_guide and get_status answer at once: \(edit.text.prefix(120))")
+        require(status.payload?["skycut_plan"]?["checking"] == true,
+                "get_status says checking during the Connect: \(status.payload?["skycut_plan"]?.encodedString().prefix(160) ?? "none")")
+        require(PlanSkyStudio.since(sent).isEmpty, "nothing reached Sky Studio during the Connect's wait: \(PlanSkyStudio.since(sent))")
+        let asked = PlanSkyStudio.meAsked, quiet = PlanSkyStudio.requests.count
         ConnectAccountHTTP.approved = true
         let promoted = await PlanRouter.until(seconds: 10) { runner.phase == .idle && runner.keyOrigin == .origin(.connect) }
         require(promoted && writes.promotes.count == 1, "the confirmed candidate is promoted once through the account: \(runner.phase), \(writes.promotes)")
         require(writes.promotes.first?.expected == generation && writes.promotes.first?.silent == true,
                 "the promote expects the generation the attempt started with, and writes silently")
         require(account.keyGeneration > generation, "a new key generation after the promote")
-        require(await PlanRouter.until(seconds: 5) { PlanSkyStudio.meAsked > asked && !account.checking }, "the promote asks /me under the new generation")
+        require(await PlanRouter.until(seconds: 5) { PlanSkyStudio.meAsked > asked && account.aiReadiness() == .ready },
+                "the promote asks /me under the new generation, and the account is ready again")
         try? await Task.sleep(for: .milliseconds(300))
-        require(!PlanSkyStudio.others.dropFirst(quiet).contains { $0.contains("consent-grant") },
+        require(!PlanSkyStudio.since(quiet).contains { $0.contains("consent-grant") },
                 "a Connect promote never migrates the voice standing grant (full access, no migration mark)")
-        ConnectAccountHTTP.uninstall()
+        let after = await PlanRouter.call(.listVoices, ["include": "mine"], session: "connect-wait")
+        require(!after.failed, "after the promote the same cloud call goes through: \(after.text.prefix(160))")
+    }
+
+    /// A candidate waiting for Allow… (the keychain asks before it can be saved): cloud calls get the keychain reason, never
+    /// account_checking (the user's to click: no retry loop); Cancel puts the account back.
+    private static func refusedWhileAllowPending(require: (Bool, String) -> Void) async {
+        let account = SkyStudioAccount.shared
+        ConnectAccountHTTP.install()
+        defer { ConnectAccountHTTP.uninstall() }
+        ConnectAccountHTTP.approved = true
+        let runner = SkyStudioConnect(account: account, services: ConnectAccountHTTP.services(candidateWrite: .needsPermission))
+        runner.connect()
+        let asking = await PlanRouter.until(seconds: 5) { runner.phase == .needsPermission(.saveCandidate) }
+        let voices = await PlanRouter.call(.listVoices, ["include": "mine"], session: "connect-allow")
+        require(asking && account.aiReadiness() == .failed(.needsKeychainPermission) && voices.failed
+                    && voices.payload?["code"] != "account_checking" && voices.text.contains("Allow…"),
+                "a candidate waiting for Allow…: cloud calls get the keychain reason, not account_checking: \(voices.text.prefix(200))")
+        runner.cancel()
+        require(await PlanRouter.until(seconds: 5) { runner.phase == .idle && account.aiReadiness() == .ready },
+                "Cancel: the account is ready again")
+        ConnectAccountHTTP.approved = false
     }
 
     /// connect_revoked ends the daily key's generation: a /me answer still on its way for it is not adopted.
@@ -193,17 +229,21 @@ final class ConnectAccountHTTP: URLProtocol, @unchecked Sendable {
     static func install() { URLProtocol.registerClass(ConnectAccountHTTP.self) }
     static func uninstall() { URLProtocol.unregisterClass(ConnectAccountHTTP.self) }
 
-    @MainActor static func services() -> SkyStudioConnectServices {
+    @MainActor static func services(candidateWrite: KeychainSecret.SaveResult = .saved) -> SkyStudioConnectServices {
         final class Item: @unchecked Sendable { var candidate: SkyStudioConnectCandidate? }
         let item = Item()
         return SkyStudioConnectServices(
             api: SkyStudioAPI(base: URL(string: base)!, machine: String(repeating: "c", count: 64)),
             installProof: { .proof("I" + String(repeating: "p", count: 42)) }, deviceName: { "Check Mac" }, app: "release",
             machineHash: String(repeating: "c", count: 64), open: { _ in true },
-            pause: { try? await Task.sleep(for: .milliseconds(min(50, $0 * 10))) }, now: Date.init,
+            // Short pauses quick; a confirm window (Allow… pending) long enough to be looked at.
+            pause: { try? await Task.sleep(for: .milliseconds($0 >= 100 ? 10_000 : min(50, $0 * 10))) }, now: Date.init,
             keyOrigin: { .origin(.connect) }, readKey: { .key(PlanSkyStudio.key) },
             candidate: SkyStudioConnectCandidateStore(read: { _ in item.candidate.map { .candidate($0) } ?? .none },
-                                                      write: { value, _ in item.candidate = value; return .saved },
+                                                      write: { value, _ in
+                                                          if candidateWrite == .saved { item.candidate = value }
+                                                          return candidateWrite
+                                                      },
                                                       delete: { item.candidate = nil; return true }))
     }
 

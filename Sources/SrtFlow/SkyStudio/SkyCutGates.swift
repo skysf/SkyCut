@@ -71,6 +71,22 @@ enum SkyCutGates {
             + (snag(problem).map { $0 + " " } ?? "") + nextStep(license, problem: problem)
     }
 
+    /// An AI call that needs the account while its check failed (a key, no answer in force, the last ask failed): not done, what
+    /// happened and what the user does, as skycut_plan's `next_step` says it (AIAccountStep).
+    static func accountFailure(license: SkyCutLicense, problem: SkyStudioProblem) -> String {
+        "Not done: " + (snag(problem).map { $0 + " " } ?? "") + nextStep(license, problem: problem)
+    }
+
+    /// How many seconds after `account_checking` the AI calls again: the call did nothing, so the retry is a new call (no token).
+    static let checkingRetryAfter = 2
+
+    /// While the account is being checked (AIAccountStep: the key not read yet, an ask, Allow or a key change in flight):
+    /// skycut_plan / get_settings say only that; the plan and the key stay unknown until the check is done.
+    static func checkingJSON() -> JSONValue {
+        ["checking": true, "retry_after": .number(Double(checkingRetryAfter)),
+         "note": "SkyCut is checking the Sky Studio account: the plan, the key and the export watermark are known in a few seconds. Ask again then."]
+    }
+
     /// Reading one of Sky Studio's editing styles when the licence leaves out `features.recipes` (SS5 plan 5.1): not done,
     /// why, what the user can do, and that the presets and the user's own styles still work.
     static func styleRefusal(license: SkyCutLicense, problem: SkyStudioProblem?) -> String {

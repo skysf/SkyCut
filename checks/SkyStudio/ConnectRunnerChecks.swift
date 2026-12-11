@@ -4,7 +4,8 @@ import Foundation
 // a fake candidate item and fake services (ConnectFakes): the happy path and its order (candidate stored, never the daily key, then
 // confirmed with the candidate's own Bearer and the request's verifier, then promoted), every ending of the wait with or without a
 // cancel, Cancel while waiting, a superseded attempt's late key, the keychain refusing or asking for the candidate, the wait's
-// offline line, deadlines with and without an Allow extension, slow_down and retry_after. The candidate's resolution is in
+// offline line, deadlines with and without an Allow extension, slow_down and retry_after; what AI calls see while it runs (the
+// activity it reports to the account: FREE1 round 5) and the account work a promote or a delete waits out. The candidate's resolution is in
 // ConnectCandidateChecks; Disconnect and the install proof in ConnectInstallChecks. No network, no keychain, no browser.
 
 @MainActor
@@ -15,6 +16,7 @@ func runConnectRunnerChecks() async {
     await connectSuperseded()
     await connectCandidateWrites()
     await connectWaitEdges()
+    await connectActivityAndBusy()
     await runConnectCandidateChecks()
     await runConnectDisconnectChecks()
 }
@@ -219,4 +221,37 @@ private func connectWaitEdges() async {
     _ = await connectEventually { runner.outcome != nil }
     checkEqual(Array(fakes.pauses.prefix(4)), [2, 4, 7, 4], "slow_down adds 2 s; rate_limited and retry_later wait retry_after (quietly)")
     check(runner.outcome == .expired, "and the wait goes on to its answer")
+}
+
+/// What AI calls see (the activity the runner reports to the account for aiReadiness) and the account work in flight that a
+/// promote or a delete waits out in the runner (the account itself never waits).
+@MainActor
+private func connectActivityAndBusy() async {
+    do {
+        let (runner, _, account) = await makeConnectRunner(ConnectScript())
+        account.busyReads = 5
+        runner.connect()
+        let promoted = await connectEventually { account.committedKey == connectKey && runner.phase == .idle }
+        check(promoted && !account.promotedWhileBusy && account.busyReads == 0, "account work in flight: the promote waited it out")
+        checkEqual(account.activities, [.none, .connecting, .none], "AI calls saw the Connect unsettled from the click to the promote")
+    }
+    do {
+        let (runner, fakes, account) = await makeConnectRunner(ConnectScript())
+        fakes.candidate.answerWrites([.needsPermission])
+        runner.connect()
+        let asking = await connectEventually { runner.phase == .needsPermission(.saveCandidate) }
+        check(asking && account.activities.last == .needsPermission, "Allow… pending: AI calls get the keychain reason, not checking")
+        runner.cancel()
+        let back = await connectEventually { account.activities.last == SkyStudioConnectActivity.none }
+        check(back, "Cancel: nothing left unsettled for AI calls")
+    }
+    do {
+        let (runner, fakes, account) = await makeConnectRunner(ConnectScript())
+        fakes.origin = .origin(.paste)
+        account.busyReads = 5
+        runner.disconnect()
+        let removed = await connectEventually { account.removed == 1 && !runner.disconnecting }
+        check(removed && !account.removedWhileBusy && account.busyReads == 0, "Disconnect: the delete waited out the account work in flight")
+        checkEqual(Array(account.activities.suffix(2)), [.connecting, .none], "Disconnect is unsettled for AI calls while it runs")
+    }
 }

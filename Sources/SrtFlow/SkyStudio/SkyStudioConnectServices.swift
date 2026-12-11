@@ -15,6 +15,9 @@ import SystemConfiguration
 protocol SkyStudioConnectAccount: AnyObject {
     /// The account's key generation now: an attempt captures it when it starts, and its promote expects it.
     var keyGeneration: Int { get }
+    /// Account work in flight (the launch's look, an ask, Allow, a key change): the runner waits for it before a promote or a delete
+    /// (in the runner: the account never waits, FREE1 round 5), so a read on its way never brings an old key back.
+    var isBusy: Bool { get }
     /// One account operation: the confirmed key into the daily item (origin connect) and the candidate item deleted, in one executor
     /// job, only while the generation is `expected`; then a new generation, the stored /me and the caches dropped, /me asked.
     func promote(_ key: String, expected: Int, access: KeychainSecret.Access) async -> SkyStudioConnectPromote
@@ -22,6 +25,18 @@ protocol SkyStudioConnectAccount: AnyObject {
     func connectionEnded() async
     /// Disconnect's local half: the daily item deleted; a refused delete takes the key out of daily use at once.
     func removeStoredKey() async -> SkyStudioConnectRemove
+    /// The runner's activity, for AI calls (SkyStudioAccount.aiReadiness, FREE1 round 5): a Connect or a Disconnect in progress is
+    /// unsettled (account_checking), a candidate waiting for Allow… is the user's to open. The runner keeps the browser wait.
+    func connectActivity(_ activity: SkyStudioConnectActivity)
+}
+
+/// What the Settings runner is doing, as AI calls see the account.
+enum SkyStudioConnectActivity: Equatable, Sendable {
+    case none
+    /// starting, the browser wait, finishing, or a Disconnect: unsettled.
+    case connecting
+    /// The keychain asks before the candidate or the confirmed key can be saved: only the user's Allow… goes on.
+    case needsPermission
 }
 
 /// The candidate item as the runner reaches it (the keychain in the App, a fake in checks).

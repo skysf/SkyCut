@@ -60,15 +60,16 @@ enum AIProjectTools {
         if let generation = SkyStudioGenerateTool.statusJSON() { result["generation"] = generation }
         result["app_update"] = try? JSONValue.decode(AppUpdater.shared.statusReport.encoded())  // read only (app-updates.md §7)
         if try args.bool("models") == true {
-            result["generation_models"] = await SkyStudioModelStatus.read(model: try args.string("model"))
+            // Sky Studio's models are read with the key: while the account is being checked they are flagged, never waited for.
+            result["generation_models"] = SkyStudioAccount.shared.aiReadiness() == .checking
+                ? SkyCutGates.checkingJSON() : await SkyStudioModelStatus.read(model: try args.string("model"))
         }
         if try args.bool("film_contract") == true { result["film_contract"] = MCPFilmSchema.contract }
         // 录屏：状态、授权、上次没收完的；screen=true 再列能录的屏幕 / 窗口 / 麦克风（record_screen 用）。
         result["screen_recording"] = AIScreenSources.statusJSON(listSources: try args.bool("screen") ?? false)
         // What this Mac's plan includes (the export watermark, Sky Studio's styles; never AI editing, which every plan has): SkyCutGates.
         if SkyCutGates.enforced() {
-            let account = SkyStudioAccount.shared
-            result["skycut_plan"] = SkyCutGates.statusJSON(license: account.license, problem: account.problem, now: Date())
+            result["skycut_plan"] = SkyStudioAccount.shared.planJSONForAI()
         }
         return .ok(.object(result))
     }

@@ -122,7 +122,10 @@ private func cancelWhileFinishing() async {
         check(runner.phase == .finishing, "Cancel while finishing \(name): it was finishing")
         runner.cancel()
         check(runner.phase == .idle, "Cancel while finishing \(name): the layout back at once")
-        let done = await connectEventually { script.count("connect/cancel") >= (unsure ? 3 : 1) && (promotes == !account.promoted.isEmpty) }
+        // Without an answer, Not sure yet comes once the third cancel's failure was handled (not when it was sent).
+        let done = await connectEventually {
+            script.count("connect/cancel") >= (unsure ? 3 : 1) && promotes == !account.promoted.isEmpty && (!unsure || runner.notSure)
+        }
         check(done, "Cancel while finishing \(name): \(script.log)")
         checkEqual(account.committedKey, promotes ? connectKey : connectDailyKey, "Cancel while finishing \(name): promoted only when it was too late")
         checkEqual(runner.notSure, unsure, "Cancel while finishing \(name): Not sure yet only without an answer")

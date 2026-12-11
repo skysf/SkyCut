@@ -41,14 +41,14 @@ final class SkyStudioConnect: ObservableObject {
         var offline: Bool
     }
 
-    @Published private(set) var phase: Phase = .idle
+    @Published private(set) var phase: Phase = .idle { didSet { reportActivity() } }
     /// Why the last attempt ended without a connection.
     @Published private(set) var outcome: SkyStudioConnectOutcome?
     /// The line after Disconnect.
     @Published private(set) var note: SkyStudioDisconnectNote?
     /// The daily key's origin, for the Disconnect tooltip (`refreshOrigin`).
     @Published private(set) var keyOrigin: KeychainSecret.StoredOrigin = .none
-    @Published private(set) var disconnecting = false
+    @Published private(set) var disconnecting = false { didSet { reportActivity() } }
     /// A candidate whose answer is unknown (3 tries, or past its window): the grey "Not sure yet" line.
     @Published private(set) var notSure = false
     /// A candidate left from before that the keychain would not let SkyCut read silently: the line offers Allow…
@@ -168,6 +168,7 @@ final class SkyStudioConnect: ObservableObject {
                 if case .key(let key) = await services.readKey() { revoke = await services.api.revokeConnectKey(key) }
                 else { revoke = .unreachable }
             }
+            await accountSettled()
             let removed = await account.removeStoredKey()
             note = SkyStudioDisconnectNote(origin: origin, revoke: revoke, removed: removed)
             if removed == .removed { keyOrigin = .none }
@@ -447,6 +448,8 @@ final class SkyStudioConnect: ObservableObject {
     /// refuses keeps the candidate (it holds the confirmed key) for the next launch.
     private func promote(_ candidate: SkyStudioConnectCandidate, access: KeychainSecret.Access) async {
         guard pending?.attempt == candidate.attempt else { return }
+        await accountSettled()
+        guard pending?.attempt == candidate.attempt else { return }
         switch await account.promote(candidate.key, expected: expected, access: access) {
         case .promoted:
             promotions += 1
@@ -489,6 +492,28 @@ final class SkyStudioConnect: ObservableObject {
         attempt = nil
         phase = .idle
         self.outcome = outcome
+    }
+
+    /// AI calls see the account through this (SkyStudioAccount.aiReadiness): a Connect or Disconnect in progress is unsettled,
+    /// Allow… pending is the user's; the browser wait itself stays here.
+    private func reportActivity() {
+        let activity: SkyStudioConnectActivity
+        switch phase {
+        case .needsPermission: activity = .needsPermission
+        case .starting, .waiting, .finishing: activity = .connecting
+        case .idle: activity = disconnecting ? .connecting : .none
+        }
+        account.connectActivity(activity)
+    }
+
+    /// Before a promote or a delete: other account work in flight ends first (an ask, Allow, the launch's look), waited for here
+    /// and never in the account (FREE1 round 5), at most a minute.
+    private func accountSettled() async {
+        var waited = 0
+        while account.isBusy, waited < 120 {
+            waited += 1
+            await services.pause(0.5)
+        }
     }
 
     private func cancelRequest(_ requestID: String, _ verifier: String) async {

@@ -194,6 +194,19 @@ final class ConnectFakeAccount: SkyStudioConnectAccount {
     private(set) var committedKey: String? = connectDailyKey
     private(set) var ended = 0
     private(set) var removed = 0
+    /// Other account work in flight (an ask, Allow) for the next `busyReads` reads of isBusy, then free: the runner must wait it out
+    /// before a promote or a delete (a promote or delete while still busy is recorded).
+    var busyReads = 0
+    private(set) var promotedWhileBusy = false
+    private(set) var removedWhileBusy = false
+    /// Every activity the runner reported, in order (deduplicated); the last is what AI calls see now.
+    private(set) var activities: [SkyStudioConnectActivity] = [.none]
+
+    var isBusy: Bool {
+        guard busyReads > 0 else { return false }
+        busyReads -= 1
+        return true
+    }
 
     init(script: ConnectScript, candidate: ConnectCandidateFake) {
         self.script = script
@@ -203,6 +216,7 @@ final class ConnectFakeAccount: SkyStudioConnectAccount {
     var keyGeneration: Int { generation }
 
     func promote(_ key: String, expected: Int, access: KeychainSecret.Access) async -> SkyStudioConnectPromote {
+        if busyReads > 0 { promotedWhileBusy = true }
         promoted.append((key, expected, access))
         script.note("promote \(key) \(access == .silent ? "silent" : "interactive")")
         let answer = promotes.isEmpty ? (expected == generation ? .promoted : .stale) : promotes.removeFirst()
@@ -220,11 +234,16 @@ final class ConnectFakeAccount: SkyStudioConnectAccount {
     }
 
     func removeStoredKey() async -> SkyStudioConnectRemove {
+        if busyReads > 0 { removedWhileBusy = true }
         removed += 1
         script.note("daily key removed")
         committedKey = nil
         generation += 1
         return removeAnswer
+    }
+
+    func connectActivity(_ activity: SkyStudioConnectActivity) {
+        if activities.last != activity { activities.append(activity) }
     }
 }
 

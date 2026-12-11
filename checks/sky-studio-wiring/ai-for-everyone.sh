@@ -4,18 +4,19 @@
 #
 # **Not run alone**: sky-studio-wiring.sh sources it before its final gate and shares fail.
 # Behaviour is checked with real App objects in scripts/check-export-profile.sh (checks/ExportProfile/PlanChecks.swift and its
-# Plan*Checks: every tool gets past the router under every licence; calls that need the account wait for it before their line, a
-# Stop or a replaced project then refuses them; the first exports after launch or after buying Pro carry no watermark) and with
-# pure values in scripts/check-sky-studio.sh (GateChecks, MeChecks). This pins what those cannot see:
+# Plan*Checks: every tool gets past the router under every licence; while the account is being checked, edits, skycut_guide,
+# get_status and get_settings answer and every cloud call answers account_checking at once, asking nothing; exports decide by the
+# real snapshot at their project's line and the licence when the encode starts) and with pure values in scripts/check-sky-studio.sh
+# (GateChecks, MeChecks). This pins what those cannot see:
 #   1. no licence gate: the router names nothing about the plan, the key or the licence; the gate's symbols are gone from every
 #      source; /me's `mcp` is kept only in the stored answer (SkyStudioMe), read by nothing; the MCP helper reads no plan;
-#   2. the account step (AIAccountStep, PR #603 review): the router prepares the account right after the argument check and before
-#      routing (no line, Stop check, round or window before it); its class is exactly the tools listed below (the switch has no
-#      default: a new tool is placed on purpose); no tool waits for the account inside its line, but get_job's Character
-#      receipts, after the receipt is read and before the accounts are compared; only a started account prepares, joining the
-#      launch's single keychain look (no `.slow` beside it) and an ask on its way;
+#   2. no AI call waits for the account (PR #603 review round 3, the redesign the user approved): one synchronous check right after
+#      the argument check (AIAccountStep.check, from memory: SkyStudioAccount.aiReadiness); export_video's snapshot at its line,
+#      before the claim, and its encode-start decision in the same step as the exporter's; no `await` on the account anywhere on the
+#      router's path; the waits of review rounds 1–2 (prepareForAI, the arrival, the Stop count) stay deleted; the class is exactly
+#      the tools listed below (the switch has no default: a new tool is placed on purpose);
 #   3. the licence is read only where it decides something (the watermark, Sky Studio's styles and craft cards, the plan's status
-#      for the AI and Settings): a new reader of the licence must be added here and in the docs, on purpose;
+#      for the AI and Settings, the account check's failure): a new reader of the licence must be added here and in the docs;
 #   4. no AI-facing or user-facing sentence says AI editing needs a plan, or mentions the SkyCut trial as a way to it.
 
 python3 - <<'PY' || fail "AI editing on every plan (2026-12-11): see the lines above (docs/architecture/sky-studio-account.md)"
@@ -39,8 +40,8 @@ router = code("Sources/SrtFlow/AIToolRouter.swift")
 for name in ["SkyStudioAccount", "SkyCutGates", "SkyCutLicense", "settledLicense", "settledForAI", "prepareForAI", "aiRefusal",
              "exportsWithWatermark"]:
     if name in router:
-        problems.append(f"Sources/SrtFlow/AIToolRouter.swift names {name}: the router asks nothing about the plan; what a call needs "
-                        "from the account is prepared by the account step (AIAccountStep)")
+        problems.append(f"Sources/SrtFlow/AIToolRouter.swift names {name}: the router asks nothing about the plan; whether a call "
+                        "can rely on the account is AIAccountStep's synchronous check")
 for path in sources:
     text = code(path)
     for name in ["aiRefusal", "aiAllows", "alwaysAnswered", "answeredBeforeLicenseCheck", "settledForAI", "settledLicense"]:
@@ -59,106 +60,124 @@ for path in sorted(Path("Sources/SrtFlowMCP").rglob("*.swift")):
         if name in text:
             problems.append(f"{path} reads {name}: the MCP helper never looks at the plan (no gate in the helper either)")
 
-# 2. The account step and the arrival: the call notes when it arrived and what it addresses, takes the account step before its
-#    line, and is checked again after every wait (PR #603 review rounds 1 and 2).
+# 2. No AI call waits for the account: one synchronous check after the argument check (PR #603 review round 3).
 def order(text, needles, why):
     at = [text.find(n) for n in needles]
     if not all(0 <= a for a in at) or at != sorted(at):
         problems.append(why + " (" + " < ".join(needles) + ")")
 handle = body(router, "private func handleRequest(")
-order(handle, ["AICallArrival(stopSequence: AISession.shared.stopSequence)", "MCPArgumentCheck.problem(",
-               "return await routeValidated(request, tool: tool, begin: begin, arrival: arrival)"],
-      "AIToolRouter.handleRequest: the Stop count is noted when the call arrives, before routing")
-route = body(router, "func routeValidated(")
-unqueued = route[:route.index("if call.tool == .look {")]
-order(unqueued, ["call.arrival.capture(", "await accountStep(call)", "return await execute(call, begin)"],
-      "AIToolRouter.routeValidated: an unqueued call notes what it addresses, then takes the account step")
-queued = route[route.index("let keys = await queueKeys(call)"):]
-order(queued, ["let keys = await queueKeys(call)", "call.arrival.capture(", "await accountStep(call)", "await enqueue(keys, call)"],
-      "AIToolRouter.routeValidated: a queued call notes what it addresses once the session's earlier opens / closes are done, "
-      "then takes the account step, then joins its line")
-look = route[route.index("if call.tool == .look {"):route.index("let keys = await queueKeys(call)")]
-order(look, ["await self.queueKeys(call, awaitingSwitch: waiting)", "call.arrival.capture(", "self.lines.join("],
-      "AIToolRouter.routeValidated: a look notes what it addresses before it joins its line")
-step_call = body(router, "private func accountStep(")
-order(step_call, ["await AIAccountStep.prepare(call.tool, call.arguments, project: call.arrival.project)", "call.arrival.refusal("],
-      "AIToolRouter.accountStep: the arrival is checked again right after the account step")
+order(handle, ["MCPArgumentCheck.problem(", "if let unready = AIAccountStep.check(tool, AIToolArguments(request.arguments)) {",
+               "return await routeValidated(request, tool: tool, begin: begin)"],
+      "AIToolRouter.handleRequest: the account is checked right after the argument check, before any line, claim, round or window")
 execute = body(router, "private func execute(")
-order(execute, ["call.arrival.refusal(", "switch sessions.target(", "round.refusalAfterStop()"],
-      "AIToolRouter.execute: after its line the arrival is checked before the call claims a project (the 10 s rule after)")
-run = body(router, "private func run(")
-order(run, ["try await AIEditorPresenter.prepareEditor(", "call.arrival.refusal(", ".beginIfNeeded(project: project)",
-            "try await dispatch("],
-      "AIToolRouter.run: after the editor's wait the arrival is checked before the round and the tool")
-if router.count("call.arrival.refusal(") != 3:
-    problems.append("AIToolRouter: the arrival is checked after each wait (the account step, the line, the editor): exactly three places")
-arrival = code("Sources/SrtFlow/AICallArrival.swift")
-for needle, why in [("guard now == target else { return Self.changed(target, now: now) }", "another project in its place refuses the call"),
-                    ("return AISession.shared.round(for: project).refusal(sinceArrival: stopSequence)", "a Stop since arrival refuses the call")]:
-    if needle not in arrival:
-        problems.append(f"AICallArrival: {why} ({needle})")
-round_code = code("Sources/SrtFlow/AIRound.swift")
-if "lastStopSequence = AISession.shared.noteStop()" not in body(round_code, "func stop()") \
-        or "guard lastStopSequence > sequence else { return nil }" not in round_code:
-    problems.append("AIRound: a Stop is counted, and a call that arrived before it is refused whatever the quiet time")
+order(execute, ["guard begin() else {", "explicitID: call.explicitProject, remembered: call.request.project, session: call.session, "
+                "client: call.client, claims: false", "switch AIExportTools.snapshot(project) {", "switch sessions.target(",
+                "round.refusalAfterStop()"],
+      "AIToolRouter.execute: export_video takes its snapshot once its line reached it, without claiming, and answers a video "
+      "while the account is being checked before it claims a project (the 10 s Stop rule after, as on main)")
+# The only account touchpoints on the router's path, and none of them waits.
+touch = re.compile(r"SkyStudioAccount|AIAccountStep|aiReadiness|settled|prepareAccount|prepareForAI|AICallArrival")
+touched = [line.strip() for line in router.splitlines() if touch.search(line)]
+if touched != ["if let unready = AIAccountStep.check(tool, AIToolArguments(request.arguments)) {"]:
+    problems.append(f"AIToolRouter: the account is touched in one place only (AIAccountStep.check), never awaited: {touched}")
+for line in router.splitlines():
+    if "await" in line and re.search(r"account|Account|snapshot|settle|prepare\(|arrival", line):
+        problems.append(f"AIToolRouter awaits something about the account: {line.strip()}")
 step = code("Sources/SrtFlow/AIAccountStep.swift")
+if re.search(r"\bawait\b|\basync\b", step):
+    problems.append("AIAccountStep waits: the check is synchronous, from memory (no AI call waits for the account)")
+account = code("Sources/SrtFlow/SkyStudio/SkyStudioAccount.swift")
+readiness = body(account, "func aiReadiness() -> Readiness {")
+if "await" in readiness or "await" in body(account, "func planJSONForAI() -> JSONValue {"):
+    problems.append("SkyStudioAccount.aiReadiness / planJSONForAI wait: they answer from memory, at once")
+order(readiness, ["guard started else { return .ready }",
+                  "if launching != nil || checking || asking != nil || authorizingKeychain { return .checking }",
+                  "guard hasKey, license.basis != .server else { return .ready }", "case .needsKeychainPermission?:",
+                  "refreshIfDue(.beforeUse)", "if asking != nil { return .checking }"],
+      "SkyStudioAccount.aiReadiness: only a started account is checked; anything in flight = checking; no key or an answer in "
+      "force (offline too) = ready; a keychain the user must open = failed, never asked again; an answer that ran out is asked "
+      "in the background (the backoff kept), never waited for")
+for path in sources:
+    text = code(path)
+    for name in ["prepareForAI", "waitWhile", "prepareAccount", "sinceArrival", "stopSequence", "noteStop", "AICallArrival",
+                 "lookingAtKeychain"]:
+        if re.search(r"\b" + name + r"\b", text):
+            problems.append(f"{path} uses {name}: the account waits of review rounds 1–2 were deleted, not guarded (round 3)")
+if Path("Sources/SrtFlow/AICallArrival.swift").exists():
+    problems.append("Sources/SrtFlow/AICallArrival.swift is back: the router follows main's route / queue / execute / Stop logic")
+if "static let stopQuietSeconds = 10.0" not in code("Sources/SrtFlow/AISession.swift"):
+    problems.append("AISession.stopQuietSeconds is main's constant (the 10 s Stop rule unchanged)")
 need = body(step, "static func need(", "\n    }\n\n")
 if "default:" in need:
     problems.append("AIAccountStep.need has a default: list every tool, so a new one is placed in the class on purpose")
-blocks = re.split(r"\n        case ", need)[1:]
 needs = {}
-for block in blocks:
+for block in re.split(r"\n        case ", need)[1:]:
     names, _, rest = block.partition(":")
-    empty = re.sub(r"\s+", " ", rest).strip().startswith("return Need()")
+    answer = re.sub(r"\s+", " ", rest).strip()
     for name in re.findall(r"\.(\w+)", names):
-        needs.setdefault(name, empty)
-# The class (swept 2026-12-11): every tool whose code reads the licence, the key or /me. Changing it changes the docs too
-# (docs/architecture/sky-studio-account.md "The account step").
-account_class = {"getStatus", "setSettings", "getSettings", "recipes", "craftCards", "saveRecipe", "exportVideo", "generateMedia",
-                 "upscaleClip", "changeVoice", "listVoices", "manageVoices", "listCharacters", "getCharacter", "manageCharacters",
-                 "addVoiceover"}
-for name in sorted(account_class):
-    if needs.get(name) is not False:
-        problems.append(f"AIAccountStep.need: .{name} reads the licence, the key or /me and takes the account step")
-for name, empty in sorted(needs.items()):
-    if name not in account_class and not empty:
-        problems.append(f"AIAccountStep.need: .{name} takes the account step; add it to the class here and in the docs, on purpose")
-paid = re.search(r"case \.generateMedia, \.upscaleClip, \.changeVoice:\s*return Need\(licence: true, key: true, "
-                 r"withoutKey: SkyStudioJobKey\.Problem\.noKey\.message\)", need)
-if not paid or "withoutKey: AIVoiceoverInput.libraryNeedsKey(id)" not in need:
-    problems.append("AIAccountStep.need: a paid tool that cannot run without a key answers its own missing-key error in the step")
-callers = {str(path) for path in sources if ".prepareForAI(" in code(path)}
-if callers != {"Sources/SrtFlow/AIAccountStep.swift"}:
-    problems.append(f"SkyStudioAccount.prepareForAI is called only by the account step, before a line: {sorted(callers)}")
+        needs.setdefault(name, answer)
+# The class (swept 2026-12-11, round 3): the calls that read the key, /me or Sky Studio before anything else. Changing it changes
+# the docs too (docs/architecture/sky-studio-account.md "The account check").
+plain = {"craftCards", "listVoices", "manageVoices", "listCharacters", "getCharacter", "manageCharacters", "saveRecipe"}
+for name in sorted(plain):
+    if not needs.get(name, "").startswith("return Need()"):
+        problems.append(f"AIAccountStep.need: .{name} reads the key or Sky Studio and is checked")
+for name in ["generateMedia", "upscaleClip", "changeVoice"]:
+    if not needs.get(name, "").startswith("return Need(withoutKey: SkyStudioJobKey.Problem.noKey.message)"):
+        problems.append(f"AIAccountStep.need: .{name} is paid and answers its own missing-key error at the check")
+if not needs.get("setSettings", "").startswith('return args.has("ai_access_mode") ? Need() : nil'):
+    problems.append("AIAccountStep.need: set_settings is checked only when it turns full access on or off (the voice consent)")
+voice = needs.get("addVoiceover", "")
+order(voice, ['if (try? args.bool("download_voices")) == true { return nil }', 'if args.has("resume") { return Need() }',
+              "case nil: return nil", "case .library(let id)?: return Need(withoutKey: AIVoiceoverInput.libraryNeedsKey(id))"],
+      "AIAccountStep.need: add_voiceover by branch (a voice download and a Kokoro voice by name take no check)")
+later = {"getStatus", "getSettings", "exportVideo", "recipes", "getJob"}
+for name, answer in sorted(needs.items()):
+    if name in plain | later | {"generateMedia", "upscaleClip", "changeVoice", "setSettings", "addVoiceover"}:
+        continue
+    if not answer.startswith("return nil"):
+        problems.append(f"AIAccountStep.need: .{name} is checked; add it to the class here and in the docs, on purpose")
+for name in sorted(later):
+    if not needs.get(name, "").startswith("return nil"):
+        problems.append(f"AIAccountStep.need: .{name} decides later by its real branch, never at the router's check")
+tools = code("Sources/SrtFlow/AIExportTools.swift")
+snapshot = body(tools, "static func snapshot(")
+order(snapshot, ["let state = project.stateForExport(selectionOnly: false)", "!VideoEditExportGraph.isAudioOnly(state)",
+                 'AIAccountStep.unready(nothingDone: "Nothing was exported")'],
+      "AIExportTools.snapshot: a sound-only export goes on whatever the account; only a video asks whether it is ready")
+export = body(tools, "static func export(")
+start = export[export.index("let position = AIWorkQueue.shared.submit(.export, jobID: job.id) {"):]
+order(start, ["work.started = true", 'if !audioOnly, let unready = AIAccountStep.unready(nothingDone: "Nothing was exported") {',
+              "AIExportDestination.release(chosen)", "AIJobs.shared.finish(job, .failed, message: unready.message", "return\n",
+              "exporter.export(for: project, state: state", "if exporter.isExporting { watermark.decide(exporter.watermarked) }"],
+      "AIExportTools.export: the encode start decides in one synchronous step (an account being checked: the name released, the "
+      "job failed with the retry details, no file); the exporter's watermark and the job's note follow at once")
+if "var state = snapshot ?? project.stateForExport(selectionOnly: false)" not in export \
+        or "case .exportVideo: return try await AIExportTools.export(args, project, state: exportState)" not in router:
+    problems.append("export_video exports the snapshot its line took (AIToolRouter passes it; no guess at enqueue)")
+job = body(tools, "static func job(")
+order(job, ["try await SkyStudioCharacterJobs.read(id)", 'AIAccountStep.unready(nothingDone: "Nothing was restored")',
+            "SkyStudioCharacterJobs.restore(id"],
+      "AIExportTools.job: get_job checks the account only after it found a Character receipt, before restore compares accounts")
 restore = body(code("Sources/SrtFlow/SkyStudio/SkyStudioCharacterJobs.swift"), "static func restore(")
-if "prepareAccount" in restore or "prepareForAI" in restore:
-    problems.append("SkyStudioCharacterJobs.restore never waits for the account: manage_characters' restores run in its line")
-job = body(code("Sources/SrtFlow/AIExportTools.swift"), "static func job(")
-order(job, ["try await SkyStudioCharacterJobs.read(id)", "await AIAccountStep.prepareAccount()", "SkyStudioCharacterJobs.restore(id"],
-      "AIExportTools.job: get_job's receipt path waits for the account after the receipt is read and before restore compares")
-step_users = {str(path) for path in sources if "AIAccountStep.prepare" in code(path)}
-if step_users != {"Sources/SrtFlow/AIToolRouter.swift", "Sources/SrtFlow/AIExportTools.swift"}:
-    problems.append(f"the account step runs in the router (and get_job's receipts) only: {sorted(step_users)}")
-voice = need[need.index("case .addVoiceover:"):]
-if voice.find('if (try? args.bool("download_voices")) == true { return Need() }') < 0 \
-        or "guard let project, !VideoEditExportGraph.isAudioOnly(project.stateForExport(selectionOnly: false)) else { return Need() }" not in need:
-    problems.append("AIAccountStep.need: a voice download and a sound-only export take no account step (the real branch)")
-account = code("Sources/SrtFlow/SkyStudio/SkyStudioAccount.swift")
-preparing = body(account, "func prepareForAI(")
-if not preparing.lstrip().startswith("func prepareForAI(licence: Bool, exportWatermark: Bool, until deadline: Date) async {\n        guard started else { return }"):
-    problems.append("SkyStudioAccount.prepareForAI: only a started account prepares (a check calling a tool directly never reads "
-                    "the keychain or asks Sky Studio this way)")
-for needle, why in [("self.launching != nil || self.lookingAtKeychain != nil", "waits for the launch's look at the keychain"),
-                    ("if let lookingAtKeychain { return await lookingAtKeychain.value }", "one keychain look at a time"),
-                    ("launching = Task {", "the launch is one task the step can wait for"),
-                    ("asking = Task {", "an ask on its way is visible at once"),
-                    ("} else if !(exportWatermark && exportsWithWatermark) {", "a video export waits for an ask on its way while the "
-                     "answer in force says watermark")]:
-    if needle not in account:
-        problems.append(f"SkyStudioAccount: {why} ({needle})")
+if re.search(r"AIAccountStep|aiReadiness|await SkyStudioAccount", restore):
+    problems.append("SkyStudioCharacterJobs.restore never waits for or checks the account itself (its callers did, from memory)")
+recipes = body(code("Sources/SrtFlow/AIRecipeSkyStudio.swift"), "static func recipes(")
+order(recipes, ["let checking = SkyStudioAccount.shared.aiReadiness() == .checking",
+                "let listing = checking ? library.listing : await library.refreshedListing()",
+                'if let unready = AIAccountStep.unready(nothingDone: "Nothing was read") { throw unready }', "library.read(style.id"],
+      "AIRecipeSkyStudio.recipes: the list answers from this Mac while the account is being checked; reading a Sky Studio style "
+      "answers account_checking then")
+status = code("Sources/SrtFlow/AIProjectTools.swift")
+settings = code("Sources/SrtFlow/AISettingsTools.swift")
+if 'result["skycut_plan"] = SkyStudioAccount.shared.planJSONForAI()' not in status or '"plan": account.planJSONForAI(),' not in settings \
+        or '"api_key_configured": account.aiReadiness() == .checking ? .null : .bool(account.hasKey),' not in settings \
+        or "SkyStudioAccount.shared.aiReadiness() == .checking\n                ? SkyCutGates.checkingJSON() : await SkyStudioModelStatus.read(" not in status:
+    problems.append("get_status / get_settings answer from memory: one account JSON (checking: true while it is checked), the "
+                    "key unknown and the models flagged then")
 guide = code("Sources/SrtFlow/AIGuideTools.swift")
-if "SkyStudioAccount" in guide or "prepareForAI" in guide or "AIAccountStep" in guide:
-    problems.append("AIGuideTools reads the account: skycut_guide never waits for the keychain or Sky Studio")
+if "SkyStudioAccount" in guide or "AIAccountStep" in guide:
+    problems.append("AIGuideTools reads the account: skycut_guide never depends on the keychain or Sky Studio")
 
 # 3. Where the licence is read at all.
 readers = re.compile(r"\bSkyCutLicense\b|\.exportsWithWatermark\b|\.styleRefusal\b|\.cardRefusal\b|account\.license\b"
@@ -169,7 +188,7 @@ allowed = {
     "Sources/SrtFlow/SkyStudio/SkyStudioProHints.swift", "Sources/SrtFlow/SkyStudio/SkyStudioSettingsSection.swift",
     "Sources/SrtFlow/AIRecipeSkyStudio.swift", "Sources/SrtFlow/AIRecipeSettingsList.swift", "Sources/SrtFlow/AICraftCardsTool.swift",
     "Sources/SrtFlow/AIExportTools.swift", "Sources/SrtFlow/VideoEditExporter.swift", "Sources/SrtFlow/AIProjectTools.swift",
-    "Sources/SrtFlow/AISettingsTools.swift",
+    "Sources/SrtFlow/AISettingsTools.swift", "Sources/SrtFlow/AIAccountStep.swift",
 }
 for path in sources:
     if str(path) not in allowed and readers.search(code(path)):

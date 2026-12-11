@@ -31,7 +31,13 @@ def run():
             return data
 
         status = call("get_status")
-        assert status["skycut_plan"]["source"] == "sky_studio", "Start the isolated Sky Studio smoke App first"
+        # get_status answers from memory: `checking` while the App's first ask to Sky Studio is on its way.
+        for _ in range(60):
+            if not status["skycut_plan"].get("checking"):
+                break
+            time.sleep(0.5)
+            status = call("get_status")
+        assert status["skycut_plan"].get("source") == "sky_studio", "Start the isolated Sky Studio smoke App first"
         before_projects = [p["id"] for p in status["projects"]]
         catalog = mcp.request("tools/list")["result"]["tools"]
         tools = {tool["name"]: tool for tool in catalog}

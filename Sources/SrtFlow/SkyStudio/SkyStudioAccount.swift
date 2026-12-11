@@ -8,8 +8,8 @@ import SrtFlowMCPKit
 // 管什么：设置里存 / 删 Key（存的时候马上问一次，Sky Studio 不认就不留）；拿 Key 问 /me —— 启动时、回到 SkyCut 时、
 // 每小时看一眼，按 SkyStudioRefresh 的规矩到时候了才真去问；回答存进 UserDefaults，断网时照它用到 valid_until；
 // 此刻作数的授权（`license`，规则在 SkyCutLicense）；what the licence decides is asked here (the export watermark, Sky Studio's
-// styles and craft cards; the rules in SkyCutGates; no AI tool is ever refused for it, 2026-12-11), and an AI call that needs
-// the licence, the key or /me has it prepared here before it takes a line (`prepareForAI`, for AIAccountStep)；
+// styles and craft cards; the rules in SkyCutGates; no AI tool is ever refused for it, 2026-12-11), and whether an AI call that
+// needs the licence, the key or /me can rely on them now (`aiReadiness`, memory only: no AI call waits for the account)；
 // 每次存下回答，同时能开几个任务（两个池）交给 SkyStudioJobSlots 照它排。
 // One-click Connect (CONNECT0 Revision 2 §5): a confirmed candidate is promoted into the daily key here (`promote`, one executor job
 // that also deletes the candidate item, refused when the key generation moved on); promote, paste, delete and disconnect bump the
@@ -57,13 +57,13 @@ final class SkyStudioAccount: ObservableObject {
     private var lastFailure: Date?
     private var started = false
     private var timer: Timer?
-    /// The launch's first look (start: the keychain, then /me when it is due) while it runs: AI calls that need the account wait
-    /// for it (prepareForAI) instead of reading the keychain next to it, where the read would answer `.slow`.
+    /// The launch's first look (start: the keychain, then /me when it is due) while it runs: AI calls that need the account are
+    /// answered `checking` until it is done (aiReadiness).
     private var launching: Task<Void, Never>?
-    /// The first silent look at the keychain while it runs (the launch's, or the first settle's): one at a time.
-    private var lookingAtKeychain: Task<Void, Never>?
-    /// The /me ask refreshIfDue started, while it runs (set at once, so a caller that waits for it sees it).
+    /// The /me ask refreshIfDue started, while it runs (set at once: aiReadiness sees it before the ask has begun).
     private var asking: Task<Void, Never>?
+    /// What the Connect runner in Settings is doing (connectActivity): a Connect or Disconnect in progress is unsettled for AI calls.
+    private var runnerActivity = SkyStudioConnectActivity.none
 
     init(defaults: UserDefaults = .standard, providerMarker: URL = AIBridgeLocation.providerMarker) {
         self.defaults = defaults
@@ -96,29 +96,46 @@ final class SkyStudioAccount: ObservableObject {
         return license.recipes ? nil : SkyCutGates.cardRefusal(license: license, problem: problem)
     }
 
-    /// For AIAccountStep, before an AI call takes its line (2026-12-11, PR #603 review): the launch's first look waited for, so
-    /// a call that needs the key never reads the keychain next to it; with `licence`, a key but no answer in force (not asked yet,
-    /// run out), /me asked first (not when an ask failed under 5 minutes ago: SkyStudioRefresh); with `exportWatermark`, an ask
-    /// already on its way waited for while the answer in force still says watermark (a Pro bought since: the first export after
-    /// it must not carry the logo). Each wait ends at `deadline`; nothing here shows a keychain dialog. Only a started account
-    /// prepares: the App starts it before the AI bridge (SrtFlowApp.startServices); a check that calls a tool directly without
-    /// launching the account never reads the keychain or asks Sky Studio this way.
-    func prepareForAI(licence: Bool, exportWatermark: Bool, until deadline: Date) async {
-        guard started else { return }
-        await waitWhile(until: deadline) { self.launching != nil || self.lookingAtKeychain != nil }
-        guard licence || exportWatermark else { return }
-        if !keychainChecked { await prepareKeychain() }
-        if problem == .needsKeychainPermission { return }
-        if hasKey, license.basis != .server {
-            refreshIfDue(.beforeUse)
-        } else if !(exportWatermark && exportsWithWatermark) {
-            return
-        }
-        await waitWhile(until: deadline) { (self.checking || self.asking != nil) && self.problem != .needsKeychainPermission }
+    /// What an AI call may rely on now (AIAccountStep; PR #603 review round 3: no AI call waits for the account).
+    enum Readiness: Equatable {
+        /// Nothing in flight, and the licence is known: no key, or a key with an answer in force (one still valid offline too).
+        case ready
+        /// The launch's look at the keychain, an ask, Allow or a key change in flight; or an answer that ran out, asked again now.
+        case checking
+        /// A key and no answer in force, and asking cannot help now: the keychain wants the user, or the last ask failed under
+        /// 5 minutes ago (SkyStudioRefresh's backoff). The real reason.
+        case failed(SkyStudioProblem)
     }
 
-    private func waitWhile(until deadline: Date, _ busy: () -> Bool) async {
-        while busy(), Date() < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+    /// Readiness now, from memory and at once: never a keychain read, never a wait. A key whose answer ran out starts an ask in
+    /// the background (refreshIfDue) and is `checking` until it lands. Only a started account is ever `checking`: the App starts it
+    /// in the same main-actor step as the AI bridge (SrtFlowApp.startServices); a check that calls tools without starting it
+    /// gets `ready` and the account as it is in memory.
+    func aiReadiness() -> Readiness {
+        guard started else { return .ready }
+        if launching != nil || checking || asking != nil || authorizingKeychain { return .checking }
+        // One-click Connect: in progress = unsettled (the browser wait stays in the Settings runner); Allow… is the user's to click.
+        switch runnerActivity {
+        case .connecting: return .checking
+        case .needsPermission: return .failed(.needsKeychainPermission)
+        case .none: break
+        }
+        guard hasKey, license.basis != .server else { return .ready }
+        // Asking again would read the keychain once more and fail the same way: the user acts (Allow…, Settings).
+        switch problem {
+        case .needsKeychainPermission?: return .failed(.needsKeychainPermission)
+        case .keychain(let message)?: return .failed(.keychain(message))
+        default: break
+        }
+        refreshIfDue(.beforeUse)
+        if asking != nil { return .checking }
+        return problem.map(Readiness.failed) ?? .checking
+    }
+
+    /// get_status' `skycut_plan` and get_settings' plan, one JSON: the plan as SkyCutGates says it, or only `checking: true` while
+    /// the account is being checked (the plan and the key unknown until then).
+    func planJSONForAI() -> JSONValue {
+        aiReadiness() == .checking ? SkyCutGates.checkingJSON() : SkyCutGates.statusJSON(license: license, problem: problem, now: Date())
     }
 
     // MARK: 什么时候问
@@ -203,17 +220,10 @@ final class SkyStudioAccount: ObservableObject {
         await handleKeychainRead(read, checkPlan: true)
     }
 
-    /// 启动先试 Key，即使 /me 的缓存尚未到刷新时间，也能及时提示新构建需要授权。One look at a time: a caller while one runs (the
-    /// launch's) waits for it, slow-keychain retry included, instead of reading beside it.
+    /// 启动先试 Key，即使 /me 的缓存尚未到刷新时间，也能及时提示新构建需要授权。
     private func prepareKeychain() async {
-        if let lookingAtKeychain { return await lookingAtKeychain.value }
-        let look = Task {
-            let read = await SkyStudioKey.keyWithoutPrompt()
-            await handleKeychainRead(read, checkPlan: false)
-        }
-        lookingAtKeychain = look
-        await look.value
-        lookingAtKeychain = nil
+        let read = await SkyStudioKey.keyWithoutPrompt()
+        await handleKeychainRead(read, checkPlan: false)
     }
 
     /// 只有用户点了提示条或设置里的 Allow 才走这一条；不被后台的 checking 状态挡住。
@@ -409,12 +419,20 @@ extension SkyStudioAccount: SkyStudioConnectAccount {
     /// The key generation now (SkyStudioKey.generation, shared with the keychain executor).
     var keyGeneration: Int { SkyStudioKey.generation.current }
 
-    /// One account operation (an AI call that needs the account waits for it, at most 20 s each): the confirmed key into the daily
-    /// item with the origin `connect` and the candidate item deleted, in one executor job, only while the generation is still
-    /// `expected`; then a new generation, the stored /me and the catalog / character / voice caches dropped, /me asked under it.
-    /// Never the voice standing-grant migration: a Connect account's grant is read per account and first use asks as today.
+    /// The runner's activity: kept for aiReadiness (a Connect or Disconnect in progress is unsettled; Allow… pending is the user's).
+    func connectActivity(_ activity: SkyStudioConnectActivity) {
+        runnerActivity = activity
+    }
+
+    /// The launch's look, an ask, Allow or a key change in flight: a promote or a delete now would race it (the runner waits).
+    var isBusy: Bool { launching != nil || checking || asking != nil || authorizingKeychain }
+
+    /// One account operation (AI calls see it as `checking`; none waits): the confirmed key into the daily item with the origin
+    /// `connect` and the candidate item deleted, in one executor job, only while the generation is still `expected`; then a new
+    /// generation, the stored /me and the catalog / character / voice caches dropped, /me asked under it. The runner calls it once
+    /// no other account work is in flight (isBusy). Never the voice standing-grant migration: a Connect account's grant is read per
+    /// account and first use asks as today.
     func promote(_ key: String, expected: Int, access: KeychainSecret.Access) async -> SkyStudioConnectPromote {
-        await waitWhile(until: Date().addingTimeInterval(SkyStudioAPI.requestTimeout)) { self.checking || self.authorizingKeychain }
         checking = true
         defer { checking = false }
         let generation = SkyStudioKey.generation
@@ -454,9 +472,9 @@ extension SkyStudioAccount: SkyStudioConnectAccount {
     }
 
     /// Disconnect's local half: the daily item deleted (generation-checked). A delete the keychain refuses still takes the key out
-    /// of daily use at once (every read answers missing, hasKey false, caches dropped) and is tried again at the next launch.
+    /// of daily use at once (every read answers missing, hasKey false, caches dropped) and is tried again at the next launch. The
+    /// runner calls it once no other account work is in flight (a read on its way could bring the key back).
     func removeStoredKey() async -> SkyStudioConnectRemove {
-        await waitWhile(until: Date().addingTimeInterval(SkyStudioAPI.requestTimeout)) { self.checking || self.authorizingKeychain }
         checking = true
         defer { checking = false }
         let generation = SkyStudioKey.generation
