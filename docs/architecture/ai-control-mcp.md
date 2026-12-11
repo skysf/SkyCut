@@ -192,7 +192,8 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
 4. **看得见**：**窗口只在开工程时摆一次**（2026-10-17 用户定，[多开方案](../plans/2026-10-17-multi-project-ai-editing.md) 板 3，取代方案第 32 条
    「每一轮的第一步摆一次」—— 几个工程各自一轮一轮地往前跳会乱成一团）：开 / 建进主窗口、会话第一次在主窗口那个（这一次打开）上做要摆剪辑页的事
    （`AISession.claimFirstShow`，真摆了才记：后台、录屏中不算摆过）、
-   `set_view visible` 时切到剪辑页、窗口 `orderFrontRegardless`（摆到最前面但**不激活 App**，键盘留在用户打字的对话框里）；工程窗口开的时候
+   `set_view visible` 时切到剪辑页、窗口 `orderFrontRegardless`（摆到最前面但**不激活 App**，键盘留在用户打字的对话框里; the one exception,
+   at the user's request, is `set_view focus=true`, item 70）；工程窗口开的时候
    摆一次（`OpenProjects`）。之后不再摆：用户挪别的窗口上来、最小化、切栏目都照他的来；主窗口的工程每次改之前照样过
    `AIEditorPresenter.prepareEditor`，只有窗口被关了才开回来、剪辑页从没出现过才切过去，然后等剪辑页把窗口的撤销管理器交给工程
    （没有它 AI 的改动进不了 ⌘Z）。每一步之后 `reveal`：选中改到的、播放头跳过去、时间线滚到看得见（不动窗口）。AI 从不移动鼠标、不模拟按键。
@@ -1517,6 +1518,26 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
       builds), `updates_folder`, `scripted_run`.
     - The guide's get_status topic (`updates` section): mention it only when the user asks about versions or updates, or
       when a newer version may fix what they hit, once; never nag (the user's quiet rule); pass on the hint, never act.
+70. **Bring one project's window to the front: `set_view focus=true`; get_status's `editing_target` and `frontmost`**
+    (2026-12-11, user: an AI client asked to switch and check in one call; the full rule, the activation research and the
+    manual items are in [open projects](open-projects.md) "Focus"). A parameter of set_view, not a new tool (section 1
+    item 5: no two look-alike tools, and set_view already places windows; open_project needs a path, set_view works by id,
+    also for unsaved and background projects). `mode=visible project=<id> focus=true` is the one AI call that takes the front and the
+    keyboard, the exception to item 4's "never activates" and to the plan's board 3; the card and the guide say to use it
+    only when the user asks to switch to or look at a project, never to check the AI's own work (look, get_timeline).
+    It needs `mode=visible` and `project`; the router judges set_view's arguments before it resolves the project and
+    resolves a focus request without claiming it or stamping the answer, so a refused or a granted focus never moves where
+    calls without `project` go (Codex CXFOCUS1 finding 1); another session's project is refused before anything moves.
+    A screen recording is asked about before every move and in the wait. The answer is checked, not assumed: `focused`, `frontmost_project_id`,
+    `window_title`, else a stable `reason` with one plain `message` (`screen_recording`: nothing moves while recording;
+    `another_app_in_front` with `frontmost_app`; `still_hidden`, `still_minimized`, `other_space`,
+    `other_window_has_keyboard` naming a sheet or panel that holds the keyboard, `no_window`; focused only when the
+    project's own window itself is key, the main window found by its own identity). Since macOS 14 SkyCut's own request for the front is usually declined while
+    the user types in the AI app, so on `another_app_in_front` the helper, which macOS counts as that app's own tool, hands
+    the front over with `open -b` and sends the same call once more (`MCPFocusHandoff`, `ActivationHandoff`). get_status
+    adds `editing_target` (where a call without `project` goes, decided as the router decides it) and `frontmost` (the
+    app in front, `skycut_active`, SkyCut's front project window). No other tool activates SkyCut; the macOS translation
+    download dialog (item 4's other exception, `AITranslationReadiness`) is the only other place that does.
 
 ## 五、这一轮、停止、撤销这一轮
 
@@ -1702,6 +1723,13 @@ Since 2026-11-17: short durations render, every file is placeable, `audible_dura
 小程序，按工程排队、不带 `project` 的先等开 / 建 / 关，工具在 `AICallContext` 里跑；小程序带上、记下；`checks/screen-recording-ai-wiring.sh`：
 录屏中开 / 建 / 关工程先挡）。
 
+**Focus (item 70)**: `scripts/check-mcp.sh` → `ProjectFocusChecks` (every reason and its sentence, the answer's and
+get_status's shapes, when focus may be asked, the helper's decision, and the real helper against a fake App and a fake
+`open`: one hand-off and one more call, never for another answer or tool) and `checks/MCP/focus-wiring.sh` (only
+AIProjectFocus and the translation download dialog activate; request, then recording, then the window; Task.sleep; the
+wiring; `open -b` from `openTool`); `scripts/check-e2e.sh` → `scripts/gui-smoke/e2e/project_focus.py`, the real App
+through the real helper with its real hand-off, CI's graphical shard only: the answer checked against Launch Services.
+
 **App 卡住的时候（第三节）**：`scripts/check-mcp.sh` 的 `HangChecks`（什么时候放弃、各种情况怎么说；App 那份记录；真起小程序接卡死的假 App：
 第一次探就说清楚、让 App 放弃、下一个调用不发；接忙的假 App：说还在做、不是卡死），扫描（`checks/MCP/router-wiring.sh`，由 check-mcp.sh source 进来：
 探一下不经主线程、断开即放弃、路由先问还做不做、主窗口开得回来、快捷键和菜单对账；路由的撤销分组、窗口什么时候摆、几个会话的核对也搬进了这个文件）；`scripts/check-main-thread-watchdog.sh` 第 1b 组（主线程卡了多久别的线程读得到）。
@@ -1760,6 +1788,8 @@ project's distinct on-screen clip and picture, cancellation / Stop, explicit-pro
       这时让 AI 改一处：窗口被摆回来、改动照样进 ⌘Z；⌘Q 才是真退出（没存过的工程照旧问存不存）。
 - [ ] 让 AI 打开一个文件夹、放几段素材：剪辑页被摆到最前面但键盘还在对话框里；每一步时间线滚过去、选中、
       预览跳到那一刻；顶上横幅「Claude 正在剪辑这个工程」。
+- [ ] Tell the AI "switch to p2" from Claude Code in Terminal, the Codex app and the Claude desktop app (item 70): the
+      three Focus items in [open projects](open-projects.md) section 八.
 - [ ] 跟 AI 说「后台做就行」：它调 `set_view background`；之后 SrtFlow 不跳到前面、时间线上的选中和播放头不跟着动，
       改动照样在、⌘Z 照样一步一步退；说「让我看着」后回到看得见。
 - [ ] AI 连续改的时候切到别的 App、把它的窗口盖在 SrtFlow 上面：之后 SrtFlow 不再跳到前面（横幅、时间线照样在后面跟着动）；

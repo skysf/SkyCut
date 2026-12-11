@@ -139,7 +139,8 @@ if [ -z "${CHECK_AT}" ] || [ -z "${PRESENT_AT}" ] || [ -z "${ROUND_AT}" ] \
   echo "✗ ${ROUTER} 没在摆窗口、开一轮之前定「落在这个会话的哪个工程」（定在第 ${CHECK_AT:-?} 行、摆窗口第 ${PRESENT_AT:-?} 行）" >&2
   exit 1
 fi
-if [ "$(grep -cF 'let stamp = outcome.failed ? nil : outcome.stamp ?? target.map(sessions.stamp)' "${ROUTER}" || true)" -ne 1 ] \
+# A focus request (set_view focus=true) returns no stamp: it only shows a project (checks/MCP/focus-wiring.sh pins that part).
+if [ "$(grep -cF 'let stamp = outcome.failed || showsOnly ? nil : outcome.stamp ?? target.map(sessions.stamp)' "${ROUTER}" || true)" -ne 1 ] \
    || [ "$(grep -c 'project: answer.project)' Sources/SrtFlow/AIBridgeServer.swift || true)" -ne 1 ]; then
   echo "✗ 路由没把这次用到 / 开关的工程回给小程序（AIBridgeServer）：小程序记不住会话的一组工程" >&2
   exit 1

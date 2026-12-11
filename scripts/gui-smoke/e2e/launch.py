@@ -21,7 +21,7 @@ HOME_PROFILE = '(version 1) (allow default) (deny file-write* (subpath (param "R
 def isolated_environment(root, ffmpeg):
     for name in ("home", "tmp"):
         (root / name).mkdir(mode=0o700)
-    return {
+    env = {
         "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
         "LANG": "en_US.UTF-8",
         "HOME": str(root / "home"),
@@ -33,6 +33,20 @@ def isolated_environment(root, ffmpeg):
         "SRTFLOW_SMOKE_MUTE": "1",
         "SRTFLOW_VERSIONS_ROOT": str(root / "versions"),
     }
+    # The MCP suite's project focus step takes the front and the keyboard: passed on to the driver, with the runner it may run
+    # on, only where focus_allowed says.
+    if focus_allowed(os.environ):
+        env["SRTFLOW_E2E_TAKE_FOCUS"] = "1"
+        env["RUNNER_ENVIRONMENT"] = "github-hosted"
+    return env
+
+
+def focus_allowed(environ):
+    """Only on a GitHub-hosted runner, where scripts/check-e2e.sh turned the switch on. A value inherited in a shell is
+    dropped, and so is one on a local (act) or self-hosted Actions runner, which set CI and GITHUB_ACTIONS too (Codex
+    CXFOCUS1 finding 8, CXFOCUS1R2 finding 1)."""
+    return (environ.get("CI") == "true" and environ.get("GITHUB_ACTIONS") == "true"
+            and environ.get("RUNNER_ENVIRONMENT") == "github-hosted" and environ.get("SRTFLOW_E2E_TAKE_FOCUS") == "1")
 
 
 def sandbox_command(real_home, command):

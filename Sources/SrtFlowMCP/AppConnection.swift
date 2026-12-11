@@ -8,12 +8,15 @@ import SrtFlowMCPKit
 // 不管什么：MCP 协议（MCPServerCore）、工具怎么做（App）。
 //
 // App 卡住时怎么等、怎么说在 CallWaiter（分段等、探一下主线程、放弃时让 App 也放弃）。
+// set_view focus=true that macOS answered with another app in front: one Launch Services hand-off, then the same call once
+// more (ActivationHandoff, MCPFocusHandoff).
 //
-// 测试用的四个环境变量（不设就完全不生效）：
+// 测试用的五个环境变量（不设就完全不生效）：
 // - SRTFLOW_MCP_SOCKET：直接连这个 socket（自检里的假 App）；
 // - SRTFLOW_MCP_NO_LAUNCH：连不上就报错，不去拉起 App；
 // - SRTFLOW_MCP_APP：App 的路径（小程序不在 .app 里、从 .build 直接跑的时候）；
 // - SRTFLOW_MCP_PROVIDERS：「配了哪些生成提供方」那个小文件的路径（自检里造一个临时的）。
+// - SRTFLOW_MCP_OPEN: a fake `open` for the focus hand-off (checks); without it a test App behind SRTFLOW_MCP_SOCKET gets none.
 
 struct AppConnection {
     let appURL: URL?
@@ -29,6 +32,8 @@ struct AppConnection {
     let waiter: CallWaiter
     /// App 升级过、这个会话里跑的还是旧的小程序时，换上的 App 那份工具清单（`MCPCatalogSync`）。
     let catalog = MCPCatalogOverride()
+    /// set_view focus=true's hand-off to Launch Services (MCPFocusHandoff); nil where there must be none.
+    let handoff: ActivationHandoff?
 
     /// 从小程序自己的位置找到它所在的 App：`X.app/Contents/Helpers/skycut-mcp`。
     static func locate(environment: [String: String] = ProcessInfo.processInfo.environment) -> AppConnection {
@@ -45,7 +50,9 @@ struct AppConnection {
                 ?? MCPProviderMarker.url(bundleIdentifier: bundleID),
             appVersion: version,
             mayLaunch: environment["SRTFLOW_MCP_NO_LAUNCH"] == nil,
-            waiter: CallWaiter(socketPath: socketPath, environment: environment)
+            waiter: CallWaiter(socketPath: socketPath, environment: environment),
+            handoff: MCPFocusHandoff.openTool(insideApp: appURL != nil, environment: environment)
+                .map { ActivationHandoff(open: $0, bundleIdentifier: bundleID) }
         )
     }
 
@@ -63,6 +70,16 @@ struct AppConnection {
     // MARK: 一次调用
 
     func call(tool: String, arguments: JSONValue, client: String?) -> JSONValue {
+        let result = forward(tool: tool, arguments: arguments, client: client)
+        // set_view focus=true and macOS kept the user's app in front: as that app's own tool, ask Launch Services to bring
+        // SkyCut forward, then let SkyCut bring the window forward and check again, once (MCPFocusHandoff says why).
+        guard MCPFocusHandoff.wants(tool: tool, arguments: arguments, result: result), handoff?.bringForward() == true else {
+            return result
+        }
+        return forward(tool: tool, arguments: arguments, client: client)
+    }
+
+    private func forward(tool: String, arguments: JSONValue, client: String?) -> JSONValue {
         // 上一个调用等到 App 卡死了：还卡着就别发、别再干等，当场说。
         if let refusal = waiter.refusalIfStillFrozen() { return MCPBridge.textResult(refusal, isError: true) }
         // Doubao's connector names itself "rmcp": show the app's name instead. Only `host` (the parent process) verifies.

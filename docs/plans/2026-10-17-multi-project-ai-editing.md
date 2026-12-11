@@ -226,6 +226,11 @@
   版本名不叠、撞名加编号、生成字幕排队都对，没撞出新问题。**四刀到这里都做完了**；没验到的界面项都在两份架构文档的人工回归清单里。
 - 2026-10-18 屏幕亮着补测界面项（测试版 0.18.42 → 0.18.45），见 [报告](../reports/2026-10-18-ai-multi-project-ui-smoke.md)：撞出三个问题、都修了 ——
   侧边栏「AI 在剪的工程」的行从来没出来过（#241）、别的工程的导出进度显示在每个窗口还能从这里停掉（#242）、侧边栏一行截字 / 排队的写成导出中（#243）。
+- 2026-12-11 (user): an explicit request to bring a project forward is the one exception to board 3.
+  `set_view mode=visible project=<id> focus=true` takes the front and the keyboard. The AI calls it only when the user asks
+  to switch to or look at a project, and the answer checks what is really in front. get_status also says which project a
+  call without `project` goes to and what the user is looking at. Rule: [open projects](../architecture/open-projects.md)
+  "Focus".
 - **挪后的**：A.5（用户在主窗口开别的工程时，把 AI 在剪的那个挪进自己的窗口）挪到 ③a，和「关窗 = 转后台」一起做 —— ②a 里照旧拒绝、说清楚
   「用户在主窗口开了别的工程」；`set_view` 带 `project`（F）、每个工程一份「这一轮」（E）照旧在 ②b，②a 里 `set_view` 不收 `project`、
   「撤销这一轮」的快照在开 / 建工程时换成那个工程；后台模式在 ③a 之前仍开窗口（放到后面）。

@@ -32,7 +32,8 @@ enum AITranslationReadiness {
     }
 
     /// 系统的下载框挂在主窗口上：窗口必须真的到前面来、App 必须激活，用户才看得见、点得着。
-    /// 这是 AI 接口里**唯一**故意抢前台的地方（平时只摆窗口、不抢键盘，见 AIEditorPresenter）。
+    /// One of the two places in the AI interface that take the front on purpose, the other being set_view focus=true at the
+    /// user's request (AIProjectFocus); otherwise windows only come forward without the keyboard (AIEditorPresenter).
     static func bringSrtFlowForward() {
         NSApp.activate()
         AIEditorPresenter.mainWindow()?.makeKeyAndOrderFront(nil)
