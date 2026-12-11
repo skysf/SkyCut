@@ -226,7 +226,8 @@
   前 512 字点到 upscale / upscale_clip / get_job / add_clips；说明书必含 camera_angle / MiniMax H3 / image_to_video / library / generate_subtitles / add_voiceover。
 - `checks/MCP/router-wiring.sh`（扫描）：`skycut_guide` 交给 `AIGuideTools`，和 `recipes` 同一行 Policy、三个都是 false。
 - Every plan (2026-12-11): `checks/ExportProfile/PlanChecks.swift` sends every tool, skycut_guide included, through the real router
-  under every licence; `checks/sky-studio-wiring/ai-for-everyone.sh` pins that `AIGuideTools` never settles or reads the licence.
+  under every licence, and answers skycut_guide while another call waits in the account step; `checks/sky-studio-wiring/ai-for-everyone.sh`
+  pins that skycut_guide takes no account step and `AIGuideTools` never reads the account (`AIAccountStep`, PR #603 review).
   (Until then `GateChecks` pinned `alwaysAnswered` = get_status + skycut_guide and `answeredBeforeLicenseCheck` = skycut_guide, and
   section 5 of `checks/sky-studio-wiring.sh` the early return before `settledLicense`; the rows about them in the tables below are history.)
 - `SkyStudioVoiceChecks`（add_voiceover，和 `ProviderChecks` 同一个做法）：名片必含 recordings: add_clips / default gemini:Charon / Returns job_id; wait with get_job /

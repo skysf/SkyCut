@@ -825,8 +825,9 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
      App. ① `recipes` lists the presets (fixed order), then Sky Studio's (in Sky Studio's order, `source: sky_studio` with `version`),
      then the user's. One the AI cannot read now has `available: false` and `why` (needs SkyCut Pro, no trial since 2026-12-11; or Sky Studio cannot
      be reached and this Mac has no copy); the listing's `sky_studio` line says where that part came from (checked just now / this
-     Mac's copy from a date / unreachable). ② Reading one needs `features.recipes` (Pro and the trial). A refusal reads like the MCP
-     gate's and says the presets and the user's own still work (`SkyCutGates.styleRefusal`, asked through
+     Mac's copy from a date / unreachable). ② Reading one needs `features.recipes` (SkyCut Pro; the server decides, and an account
+     still inside a trial keeps what it grants until it ends). A refusal says why, what the user can do and that the presets and the
+     user's own still work (`SkyCutGates.styleRefusal`, asked through
      `SkyStudioAccount.styleRefusal`). The answer adds `version`, `sha256`, and `cached` + `fetched_at` when it is this Mac's copy;
      `version` reads another published version (`latest` = the current one) and only Sky Studio styles take it. ③ The style is
      followed by the shared rules when both fit 36,000 characters (`AIRecipeTools.answerLimit`); otherwise it comes alone and whole,
@@ -1306,18 +1307,27 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
 53. **AI editing on every plan (2026-12-11; before it, 2026-10-28, the licence gate refused every tool but get_status and the guide
     without SkyCut Pro or a trial; [plan](../plans/2026-10-27-paid-plans-and-sky-studio-key.md) items 39–45, rules in
     [Sky Studio account](sky-studio-account.md) "AI editing on every plan")**: no tool is ever refused for the plan, the key or the
-    licence (no key, not checked, expired, the Mac limit, free, a trial, Pro). `AIToolRouter.handle` asks nothing about the plan
-    after the argument check; neither does the helper. A tool whose answer depends on the licence or the key settles it itself
-    before its first read (`SkyStudioAccount.settledForAI`: what the gate used to do before every call, at most 20 s): get_status,
-    get_settings and set_settings (`skycut_plan`), export_video (the watermark: the first export after launch must not carry it only because
-    `/me` had not answered), recipes and craft_cards (`features.recipes`), generate_media, upscale_clip, add_voiceover with a Sky
-    Studio voice, manage_characters; nothing else waits for the keychain or `/me` (the guide never does, item 57). `skycut_plan` has
-    no `ai_tools`; its `next_step` appears only when the user must fix something, and on a plain free plan or a trial how to get
-    Pro is in `pro`, to mention when the user asks. `export_video` 开始时、`get_job` 做完时带了水印就写 `watermark`（为什么、怎么去掉）;
-    the AI's quick_review exports keep it too (plan item 41). Sky Studio's styles and craft cards still need SkyCut Pro and say so.
-    守卫：`checks/sky-studio-wiring/ai-for-everyone.sh` (no gate, the settling class and its order, where the licence is read,
-    wording), `checks/ExportProfile/PlanChecks.swift` (real router under every licence; the first export's watermark),
-    `checks/SkyStudio/GateChecks.swift` (`skycut_plan` and the AI's sentences under every licence).
+    licence (no key, not checked, expired, the Mac limit, free, a trial, Pro). `AIToolRouter.handle` asks nothing about the plan;
+    neither does the helper. **The account step** (`AIAccountStep`, PR #603 review): right after the argument check and before the
+    call joins its line, is checked against Stop, starts a round or brings the editor forward, a call that reads the licence, the
+    key or `/me` has it prepared (at most 20 s, no keychain dialog, joining the launch's silent keychain read so it never gets
+    `.slow`): get_status, get_settings (all / sky_studio) and set_settings, recipes, save_recipe and craft_cards, export_video,
+    generate_media, upscale_clip, change_voice, list_voices / manage_voices, list_characters / get_character / manage_characters,
+    add_voiceover with a Sky Studio voice or a recovery. A Stop pressed or the main window's project replaced while a call waits
+    there refuses it as any other call, before a quote, a reservation, a job or a landing; ordinary edits, reads and the guide never
+    wait (item 57); no tool waits for the account inside its line (get_job's Character receipts wait after the receipt is read,
+    before the accounts are compared). A paid tool without a key (upscale_clip, change_voice, generate_media, a voice from the
+    user's library) answers its own missing-key error there, before any window moves. A video export also waits for an ask already
+    on its way while the answer in force still says watermark (a Pro just bought). `skycut_plan` has no `ai_tools`; its `next_step`
+    appears only when the user must fix something, and on a plain free plan or a trial how to get Pro is in `pro`, to mention when
+    the user asks. The watermark is decided when the export starts and kept for its job: `export_video` says it then (a queued one
+    says it is decided when it starts), `get_job` says what the file got, with the action that fits a refused key, an old SkyCut or
+    no answer (as `skycut_plan.next_step`); the AI's quick_review exports keep it too (plan item 41). Sky Studio's styles and
+    craft cards still need SkyCut Pro and say so.
+    守卫：`checks/sky-studio-wiring/ai-for-everyone.sh` (no gate, the account step before routing and its class, where the licence
+    is read, wording), `checks/ExportProfile/PlanChecks.swift` and its `Plan*Checks` (real router: every licence, waits before the
+    line, Stop and a replaced project, no key, the first exports' watermark), `checks/SkyStudio/GateChecks.swift` (`skycut_plan`
+    and the AI's sentences under every licence).
 
 54. **批量编辑片段、文字和形状（2026-11-01）**：保留 `edit_clip` / `set_text` / `set_shape`，增加
     `edit_clips {clips: […]}` / `set_texts {texts: […]}` / `set_shapes {shapes: […]}`。每批 1–100 项，只作用在一个工程，

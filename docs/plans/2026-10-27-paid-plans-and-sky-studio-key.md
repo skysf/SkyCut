@@ -248,11 +248,12 @@ OpusClip Pro 约 $14.5 / $29，Runway Standard $12 / $15，Screen Studio $9 / $2
 What SkyCut does (2026-12-11, one PR; the rules in [Sky Studio account](../architecture/sky-studio-account.md) "AI editing on every plan"):
 
 - The router asks nothing about the plan (`SkyStudioAccount.aiRefusal`, `SkyCutGates.aiAllows` and the licence's `mcp` flag are gone;
-  decoding `/me` still accepts `features.mcp`). The paths whose answer depends on the licence or the key settle it themselves
-  (`SkyStudioAccount.settledForAI`, what the router used to do before every call): get_status, get_settings / set_settings, export_video's
-  watermark (the first export after launch must not carry it only because `/me` had not answered), recipes, craft_cards,
-  generate_media, upscale_clip, add_voiceover with a Sky Studio voice, manage_characters; nothing else waits for the keychain or
-  `/me` (skycut_guide above all).
+  the stored answer still keeps `features.mcp` for older builds). The calls that read the licence, the key or `/me` have it prepared
+  where the router used to wait, before their line, Stop check, round or window (the account step, `AIAccountStep`, after review
+  round 1 of PR #603): get_status, get_settings / set_settings, recipes, save_recipe, craft_cards, export_video (the first export after
+  launch or after buying Pro must not carry the watermark only because `/me` had not answered), generate_media, upscale_clip,
+  change_voice, the voice library and characters, add_voiceover with a Sky Studio voice; a paid tool without a key answers its own
+  missing-key error there; nothing else waits for the keychain or `/me` (skycut_guide above all).
 - Words: Settings' Sky Studio section, the Pro lines in Settings and the export panel (the no-key case: Pro starts with connecting a
   Sky Studio account), the styles' tooltip, every AI-facing sentence (get_status' `skycut_plan` without `ai_tools`; how to get Pro
   there only for when the user asks, never a `next_step` on a plain free plan; the guide's plan paragraph; styles and craft cards
