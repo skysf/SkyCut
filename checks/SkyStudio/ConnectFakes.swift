@@ -89,6 +89,8 @@ final class ConnectFakes: @unchecked Sendable {
     var proofsAsked = 0
     var opened: [URL] = []
     let scratch = ScratchDefaults("connect-check")
+    /// The scratch suite goes with its fakes (each check also removes it when it is done).
+    deinit { scratch.remove() }
 
     var now: Date { lock.withLock { clock } }
     var pauses: [TimeInterval] { lock.withLock { paused } }

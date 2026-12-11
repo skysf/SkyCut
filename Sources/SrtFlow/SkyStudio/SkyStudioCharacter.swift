@@ -123,7 +123,7 @@ enum SkyStudioCharacterError {
         switch code {
         case "upgrade_required": return "Sky Studio needs a newer SkyCut first (download_url when given). Nothing was submitted or charged: this was only the price check."
         case "rate_limited": return "Sky Studio's provider is busy. Nothing was submitted or charged: ask for the price again after retry_after seconds."
-        case "invalid_key": return "Sky Studio did not accept the API key. Nothing was submitted or charged: ask the user to paste a new key in SkyCut → Settings → Sky Studio."
+        case "invalid_key": return "Sky Studio did not accept the API key. Nothing was submitted or charged: ask the user to click Connect Sky Studio in SkyCut → Settings → Sky Studio (or paste a new key there)."
         case let other where other.hasPrefix("character_") || other == "not_found": return nextStep(other)
         default: return "Nothing was submitted or charged: this was only the price check. Tell the user Sky Studio's message, fix what it names, then ask for the price again."
         }

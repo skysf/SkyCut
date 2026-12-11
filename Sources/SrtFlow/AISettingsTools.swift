@@ -122,7 +122,7 @@ enum AISettingsTools {
                     "recharge_url": account.stored?.me.skycut.rechargeURL.map { .string($0.absoluteString) } ?? .null,
                     "spent_today": .number(spending.spentToday()),
                     "writable_fields": ["daily_ai_credit_limit"],
-                    "account_actions": "Manage the API key and check the account in Settings > Sky Studio. Keys are never returned or accepted by these tools."
+                    "account_actions": "Connect or disconnect Sky Studio and check the account in Settings > Sky Studio. Keys are never returned or accepted by these tools."
                 ]
                 if let me = account.stored?.me {
                     studio["email"] = me.account.email.map(JSONValue.string) ?? .null

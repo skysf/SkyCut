@@ -82,7 +82,7 @@ code_files_with() {
 # 1. 地址和 HTTP 只在 SkyStudioAPI。
 others="$(code_files_with 'skystudioai\.com/api' | grep -v "^${API}\$" || true)"
 [ -z "${others}" ] || fail "这些文件自己写了 Sky Studio 的接口地址：$(tr '\n' ' ' <<<"${others}")—— 请求只经 SkyStudioAPI"
-others="$(grep -l 'URLSession' Sources/SrtFlow/SkyStudio/*.swift | grep -v "^${API}\$" || true)"
+others="$(grep -l 'URLSession' Sources/SrtFlow/SkyStudio/*.swift | grep -v "^${API}\$" | grep -v '/SkyStudioConnectAPI.swift$' || true)"
 [ -z "${others}" ] || fail "这些文件自己用了 URLSession：$(tr '\n' ' ' <<<"${others}")—— 请求只经 SkyStudioAPI"
 others="$(code_files_with 'SRTFLOW_SKYSTUDIO_API_BASE' | grep -v "^${API}\$" || true)"
 [ -z "${others}" ] || fail "这些文件自己读了 SRTFLOW_SKYSTUDIO_API_BASE：$(tr '\n' ' ' <<<"${others}")"
@@ -108,7 +108,7 @@ others="$(code_files_with 'SecItem(Add|Update|Delete|CopyMatching)\(|SecKeychain
 [ -z "${others}" ] || fail "原生钥匙串读写只能在 KeychainSecret 的执行器入口：${others}"
 others="$(code_files_with '\.read\(\.interactive\)' || true)"
 [ -z "${others}" ] || fail "不许绕过缓存直接选择交互读，交互档只能由缓存的用户入口选择：${others}"
-[ "$(count 'await KeychainSecretExecutor.run' "${KEYCHAIN}")" -eq 4 ] \
+[ "$(count 'await KeychainSecretExecutor.run' "${KEYCHAIN}")" -eq 5 ] \
   && [ "$(count 'KeychainSecretExecutor.preconditionIsolated()' "${KEYCHAIN}")" -eq 3 ] \
   && grep -qF 'queue.maxConcurrentOperationCount = 1' "${EXECUTOR}" \
   && grep -qF 'queue.addOperation { continuation.resume(returning: work()) }' "${EXECUTOR}" \
@@ -563,6 +563,7 @@ source checks/sky-studio-wiring/download-retry.sh
 source checks/sky-studio-wiring/daily-limit.sh
 source checks/sky-studio-wiring/voice-split.sh # 22. A voiceover line takes its words by text (2026-12-10).
 source checks/sky-studio-wiring/ai-for-everyone.sh # 23. AI editing on every plan: no licence gate, the settling class (2026-12-11).
+source checks/sky-studio-wiring/connect.sh # 24. One-click Connect Sky Studio: routes, the browser, the install credential (2026-12-11).
 
 # 0.18.62 真积分验收后的结果边界：下面每份纯值规则都必须接到实际工具 / 下载 / 刷新路径。
 grep -qF 'characters.map(SkyStudioCharacterSummary.json)' Sources/SrtFlow/SkyStudio/SkyStudioCharacter.swift || fail "角色列表绕过有界摘要"

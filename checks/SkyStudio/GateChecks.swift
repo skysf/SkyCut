@@ -99,15 +99,16 @@ private func runWatermarkNoteChecks(_ licences: [String: SkyCutLicense]) {
     let offline = SkyCutGates.watermarkNote(license: licences["free"]!, problem: .unreachable("Could not reach Sky Studio."))
     checkEqual(offline, free, "free answer in force, Sky Studio unreachable just now: the plan is known, the note is the free one")
     let noKey = SkyCutGates.watermarkNote(license: licences["no key"]!, problem: nil)
-    check(noKey.contains("SkyCut Pro comes with a Sky Studio account") && noKey.contains("paste it in SkyCut Settings → Sky Studio")
-          && !noKey.contains(email), "no key: Pro starts with connecting a Sky Studio account: \(noKey)")
+    check(noKey.contains("SkyCut Pro comes with a Sky Studio account") && noKey.contains("click Connect Sky Studio in SkyCut Settings → Sky Studio")
+          && noKey.contains("pasting an API key there also works") && !noKey.contains(email),
+          "no key: Pro starts with connecting a Sky Studio account (Connect first, paste as the fallback): \(noKey)")
     for name in ["not checked", "expired"] {
         let stale = SkyCutGates.watermarkNote(license: licences[name]!, problem: nil)
         check(stale.contains("could not check the plan") && stale.contains("Check Again") && !stale.contains("SkyCut Pro exports without it"),
               "\(name): the note says the plan could not be checked and how to check again: \(stale)")
         let rejected = SkyCutGates.watermarkNote(license: licences[name]!, problem: .keyRejected("This API key was revoked."))
-        check(rejected.contains("did not accept the API key") && rejected.contains("paste it in SkyCut Settings → Sky Studio")
-              && !rejected.contains("Check Again"), "\(name), a refused key: paste a new key, not Check Again: \(rejected)")
+        check(rejected.contains("did not accept the API key") && rejected.contains("click Connect Sky Studio in SkyCut Settings → Sky Studio")
+              && !rejected.contains("Check Again"), "\(name), a refused key: connect again (or paste a new key), not Check Again: \(rejected)")
         let old = SkyCutGates.watermarkNote(license: licences[name]!, problem: .updateRequired("Update SkyCut.", nil))
         check(old.contains("needs a newer SkyCut") && old.contains("update SkyCut") && !old.contains("Check Again"),
               "\(name), an old SkyCut: update SkyCut, not Check Again: \(old)")
@@ -140,8 +141,9 @@ private func runContentRefusalWordingChecks(_ licences: [String: SkyCutLicense])
     }
     check(SkyCutGates.styleRefusal(license: proWithoutRecipes, problem: nil).contains("plan does not include them"),
           "Pro without recipes: its plan leaves them out, not \"buy Pro\"")
-    check(SkyCutGates.styleRefusal(license: licences["no key"]!, problem: nil).contains("paste it in SkyCut Settings → Sky Studio"),
-          "no key: where to paste one")
+    let noKey = SkyCutGates.styleRefusal(license: licences["no key"]!, problem: nil)
+    check(noKey.contains("no Sky Studio account is connected to SkyCut") && noKey.contains("click Connect Sky Studio in SkyCut Settings → Sky Studio"),
+          "no key: no account connected, and how to connect one: \(noKey)")
 }
 
 /// get_status 里的 skycut_plan.

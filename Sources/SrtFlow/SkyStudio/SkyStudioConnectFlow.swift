@@ -236,7 +236,9 @@ enum SkyStudioConnectFlow {
         return name.isEmpty ? "Mac" : name
     }
 
+    /// Control and bidi characters; whitespace (a tab, a line break) is not hidden: it separates words and is folded.
     private static func isHidden(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar.properties.isWhitespace { return false }
         if scalar.properties.generalCategory == .control { return true }
         switch scalar.value {
         case 0x061C, 0x200E, 0x200F, 0x202A...0x202E, 0x2066...0x2069: return true

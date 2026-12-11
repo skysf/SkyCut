@@ -11,17 +11,19 @@
 > **2026-12-11: AI editing works on every plan** ([plan](../plans/2026-10-27-paid-plans-and-sky-studio-key.md) items 39–45): there is no
 > AI gate any more. What the licence still decides is the export watermark and Sky Studio's editing styles and craft cards; the
 > rows "AI editing on every plan" and "Settling the licence" below say how, and which AI calls wait for the licence.
+> **2026-12-11: one-click Connect** (the section "One-click Connect" below): Settings → Sky Studio → Connect Sky Studio… gets the key
+> through the browser; pasting a key stays behind "Paste a key instead".
 
 ## 一、规矩
 
 | 决定 | 口径 |
 | --- | --- |
-| 怎么认人 | 用户在 Sky Studio 网站上建一把 `sk-` Key（右上角头像 → SkyCut；网页上没有叫「设置」的菜单），粘进 SkyCut 的设置。设置里「去 Sky Studio 建 Key」直接打开那个窗口 `https://skystudioai.com/app?skycut=1`（`SkyStudioLinks.keysPage`：没有 Key 的人问不到 `/me`，所以写在 App 里；2026-10-28 和 Sky Studio 定好不改，自检钉着）；**一把 Key 同时管授权和积分**（方案第 7 条）。App 里不做登录；浏览器里一键连接、网站上付款以后再做（2026-10-27 用户定：先做 B 端，后台手动开通） |
+| 怎么认人 | 用户在 Sky Studio 网站上建一把 `sk-` Key（右上角头像 → SkyCut；网页上没有叫「设置」的菜单），粘进 SkyCut 的设置。设置里「去 Sky Studio 建 Key」直接打开那个窗口 `https://skystudioai.com/app?skycut=1`（`SkyStudioLinks.keysPage`：没有 Key 的人问不到 `/me`，所以写在 App 里；2026-10-28 和 Sky Studio 定好不改，自检钉着）；**一把 Key 同时管授权和积分**（方案第 7 条）。App 里不做登录；浏览器里一键连接、网站上付款以后再做（2026-10-27 用户定：先做 B 端，后台手动开通）。*Since 2026-12-11 the key usually comes by one-click Connect (section "One-click Connect"); a paste still works* |
 | Key 存哪 | 钥匙串一条通用密码：服务名 = bundle id + `.skystudio`（测试版另一条），账号 `api-key`（`SkyStudioKey`）。**身份类的名字，永远不改**（[产品名与代码名](product-name.md)；`checks/product-name.sh` 钉着） |
 | 钥匙串怎么读 | `KeychainSecret` 两档：静默档关闭本进程交互，交互档仅供用户操作；存在 / 读 / 存 / 删都走唯一串行 `KeychainSecretExecutor`，不占主线程或 Swift 协作线程。后台和启动只用有 3 秒等待期限的 `keyWithoutPrompt()`，需要授权就提示，不弹系统框；详见下方新构建授权合同与[案例](../bugfixes/2026-11-07-keychain-prompt-blocks-ai-calls.md) |
 | 粘进来的话 | 去掉 `Bearer `、引号、首尾空白；要 `sk-` 开头、只有 URL 安全的字符、至少 20 个字。**长度不写死成 46**（那边换了长度这里不该先拒） |
 | 存的时候 | 存进钥匙串、马上问一次 `/me`：Sky Studio 回 `invalid_key` 就**不留着这把 Key**；没连上就先留着，之后再问。换一把 Key 时上一把问到的那份作废 |
-| 机器号 | 每个请求带 `X-SkyCut-Machine` = SHA-256(硬件 UUID + 盐) 的 64 位小写十六进制（`SkyStudioMachine`）：原始的硬件 UUID 不出本机、不发电脑名。Sky Studio 按它「每台 Mac 只给一次体验」。**盐和算法永远不改**（改了每台 Mac 都成了新机器，又能体验一次）；自检钉着一组算好的值 |
+| 机器号 | 每个请求带 `X-SkyCut-Machine` = SHA-256(硬件 UUID + 盐) 的 64 位小写十六进制（`SkyStudioMachine`）：原始的硬件 UUID 不出本机、不发电脑名（*one exception since 2026-12-11: connect/start, which only the user starts, sends the computer name so Sky Studio names the key after this Mac: section "One-click Connect"*）。Sky Studio 按它「每台 Mac 只给一次体验」。**盐和算法永远不改**（改了每台 Mac 都成了新机器，又能体验一次）；自检钉着一组算好的值 |
 | 地址 | `https://skystudioai.com/api/skycut/v1`，**只有 `SkyStudioAPI` 碰它**。自检 / 冒烟用 `SRTFLOW_SKYSTUDIO_API_BASE` 指到本机的假服务器，**只认回环地址**（Key 不会因此发到别处） |
 | 请求里的版本 | `X-SkyCut-Version` 只发数字三段 `major.minor.patch`：`SkyStudioAPI.request` 对完整匹配的版本去掉 `-local…` / 预发布 / `+build…` 后缀。**只改传输，不改 `CFBundleShortVersionString`、界面的完整版本或构建来源**；无法完整识别的字符串原样交服务器严格校验，不截取、不伪装成有效版本。缺失 Bundle 键时既有的 `0.0.0` 兜底不变。所有 API 共用这一处，不为 `/models` 特判；旧版本仍由服务器执行最低版本限制。见 [本地构建版本头案例](../bugfixes/2026-11-03-local-version-header.md) |
 | 此刻的授权 | 纯函数 `SkyCutLicense.evaluate`：plan、`features`（`watermark` / `recipes`）、`valid_until` 全照服务器的，SkyCut 不写死天数。**没有 Key、没问到过、过了 `valid_until` 都按免费版** (exports carry the watermark, no Sky Studio styles; since 2026-12-11 the licence never decides AI editing and `features.mcp` is not read) ——这是「没有授权」本身的定义 |
@@ -102,6 +104,30 @@ into an address (`SkyStudioContentRules`).
 | `expects_music` | Read from a manifest entry when it is a JSON boolean (2026-11-20; Sky Studio does not publish it yet): whether a film cut in that style with no music is inspect_video's suspect. Until then SkyCut's list by id decides ([finished-video inspection](finished-video-inspection.md), "No music where the style expects it"). |
 | Craft cards (2026-11-20, SS5 plan 5.6) | The same manifest's `cards` part (`SkyStudioCardCatalog`: the entry page, each group's catalogue, each card, versions and checksums) and the card routes: `GET /content/cards` (entry page), `?group=<key>` (catalogue), `/content/cards/{id}` (card; three digits), each asked with `?version=` from the list. Same licence (`features.recipes`, `SkyStudioAccount.cardRefusal`), same read flow as a style (`SkyStudioStyleLibrary.readText`: ETag, copy only when unreachable, refusal never answered with the copy), copies at `cards/<kind>/<id>@<version>.json` (kind entry / group / card) deleted with the texts. A page's identity is checked on every answer and hit (the entry page carries no `id` / `group`, a catalogue no `id`). Nothing published (503, or a list without cards: day one publishes only `film-trailer`, and the server then answers a card route with 404) and unknown pages are said without asking for a page (`SkyStudioCardWords`). |
 
+### One-click Connect (2026-12-11, CONNECT0)
+
+The user's one click instead of making and pasting a key (paid-plans plan item 45). The contract is in the Sky Studio repo's
+`docs/agents/skycut-api.md` «Connect» (from the plan `impl-briefs` CONNECT0, Revision 1 §2): `POST connect/start`, `connect/poll`,
+`connect/cancel` (no key), `connect/confirm` and `key/revoke` (the key itself).
+
+| Rule | How |
+| --- | --- |
+| Who starts it | Only the user's click on **Connect Sky Studio…** in Settings → Sky Studio (and Connect again after a refused key). No AI tool, no background path, no launch: the guide tells the AI so (`rules`, "Plan"). Opening the browser is the only thing that comes forward, because the user clicked |
+| The attempt | One at a time, numbered (`SkyStudioConnect.generation`): a verifier (32 random bytes, base64url, memory only) and its S256 challenge; start; the browser opens **exactly** `<the API's origin>/app/skycut/connect#<request_id>` (`SkyStudioConnectFlow.verificationURL`: another id, scheme, host, port, path, user info or `javascript:` is never opened; a loopback address only with a loopback API); poll every 2 s. Every step checks the attempt is still current: a superseded attempt's late key is never stored, only cancelled (Sky Studio revokes it) |
+| The code | 6 digits from start, shown **only in SkyCut** (`482 913`) and typed on the Allow page; Allow and Deny both need it (5 wrong per link, 20 per account per hour: Sky Studio). The page never shows it |
+| The wait | Lives in the Settings runner, never in the account's `checking`: an AI call never waits for the browser (#603's account step is untouched by it). slow_down adds 2 s (at most 10); after 3 polls without an answer Settings says there is no connection and keeps trying, up to the server's latest deadline + the 2-minute pickup grace, then one last poll and a cancel |
+| No redirects | Every Connect request refuses redirects (`SkyStudioConnectRedirects`): a 3xx is a failure, never followed, so the verifier and the key never go to another address. Connect's requests use `SkyStudioAPI.uncachedSession` (no URL cache) |
+| The install credential | 32 random bytes made once per install (bundle id × macOS user) in the keychain item `<bundle id>.skystudio` / `connect-install` (identity-class names, `checks/product-name.sh`); sent only in start, Sky Studio keeps its SHA-256 so a confirm replaces only this install's older Connect key. Read silently first; only because the user just clicked may the keychain ask. It stays through Disconnect. SkyCut Beta, another macOS user or another Mac has its own |
+| The key's origin | Written into the key's own keychain item (`kSecAttrGeneric` = `{"origin":"connect","v":1}`) in the same call as the key; a paste writes `{"origin":"paste","v":1}`; an item without it, or an origin SkyCut does not know, is a paste. Read from the attributes only (no secret, no dialog: `KeychainSecret.storedOrigin`). Even a Connect key pasted again is a paste: Disconnect then removes it here only |
+| Silent write | `KeychainSecret.save(_:origin:access:)` answers `.saved` / `.needsPermission` / `.failed(status)`, never a silent early return. `.silent` switches the process's keychain interaction off for the call and back after it, like the silent read: a key that arrives while the user is in the browser never brings up a dialog. `.needsPermission` shows **Allow…** (the user's click writes interactively); the key waits in memory, at most until its confirm window ends |
+| Disconnect | One button for both origins (its tooltip says which). A Connect key: read (the user clicked, so the keychain may ask), `key/revoke` (10 s), then removed here; offline or a 5xx: removed here, and the line says it is still active in Sky Studio until this Mac next connects (or revoke it there). A pasted key: removed here only, and the line says it still works in Sky Studio. The keychain refusing the delete keeps the key and says so. What happened in Sky Studio and on this Mac is said apart (`SkyStudioDisconnectNote`) |
+| An older Sky Studio | start answered 401 `invalid_key` or 404: "One-click connect is not available right now. Paste a key instead." and the paste field opens. Manual paste works as before |
+| What the AI is told | "click Connect Sky Studio in SkyCut Settings → Sky Studio, then enter the code SkyCut shows and click Allow in the browser that opens (pasting an API key there also works)" (`SkyCutGates`); the paid tools' missing-key answer, the voice library's and add_voiceover's notes and the Character refusal say the same; `get_settings`' `account_actions` "Connect or disconnect Sky Studio…" |
+| The computer name | The one exception to "SkyCut never sends the computer name": start sends it (trimmed, no control or bidi characters, at most 40 characters) so Sky Studio names the key `SkyCut · <Mac>`; Sky Studio shows it only to the account that allowed it |
+
+The key's install, the confirm and what a restart does with a key that was not confirmed follow the plan's Revision 2 (in progress
+2026-12-11: a candidate keychain item promoted after the confirm); this section gets those rows with it.
+
 ## 二、文件
 
 | 文件 | 管什么 |
@@ -129,6 +155,11 @@ into an address (`SkyStudioContentRules`).
 | `SkyStudio/SkyStudioCards.swift` | Craft cards (pure): the manifest's cards part, what craft_cards may ask for (shapes, padding), one page read and written back |
 | `SkyStudio/SkyStudioCardWords.swift` | What the AI is told when a card page is not read (nothing published, unknown page, unreachable, refused, withdrawn) |
 | `AICraftCardsTool.swift` / `AICraftCardsAnswer.swift` | craft_cards: the order of one call (licence, shape, list, page) / the answer (pure) |
+| `SkyStudio/SkyStudioConnectFlow.swift` | One-click Connect (pure): the verifier and challenge, the Mac's name, the exact address, the code as shown, the wait's deadline and pace, what each answer means |
+| `SkyStudio/SkyStudioConnectAPI.swift` | Connect's five routes over `SkyStudioAPI.request`, never redirected |
+| `SkyStudio/SkyStudioConnectInstall.swift` | This install's credential: its keychain item, read or made once |
+| `SkyStudio/SkyStudioConnect.swift` | The Settings runner: one numbered attempt (start, browser, poll, store, cancel), Allow…, Disconnect |
+| `SkyStudio/SkyStudioConnectSection.swift` | Settings' Connect rows (not connected, the code, finishing, Allow…, the lines after an attempt or a Disconnect) and the paste fallback |
 
 ## 三、还没做的
 
@@ -191,6 +222,16 @@ into an address (`SkyStudioContentRules`).
   `RecipeSkyStudioChecks` (the recipes pointer only while cards are listed; craft_cards' catalog entry) in `scripts/check-mcp.sh`;
   `checks/sky-studio-wiring/cards.sh` (router and Policy row, licence → list → page order, one library, `cardRefusal` only through
   `SkyStudioAccount`, the card routes only in the library).
+- One-click Connect (2026-12-11), in `scripts/check-sky-studio.sh`: `ConnectChecks` (the RFC 7636 vector, the Mac's name, the exact
+  address and every refused variant, the wait's deadline / pace / offline line, every answer's meaning, the origin attribute; the five
+  routes on the fake Sky Studio: method, address, headers, no key on start / poll / cancel, the key's own Bearer on confirm / revoke,
+  10 s, and no route following a 307), `ConnectRunnerChecks` (the runner with a fake account and clock: the happy path and its order
+  stored → confirmed, every ending with or without a cancel, Cancel mid-flow, a superseded attempt's late key never stored, the
+  keychain refusing or asking (Allow…, or the window ending), the confirm asked again, the offline line, the deadline + grace, slow_down)
+  and `ConnectInstallChecks` (Disconnect for each origin and answer, the launch's confirm, the install credential made once and reused).
+  `checks/sky-studio-wiring/connect.sh` pins the routes in `SkyStudioConnectAPI` through the redirect-refusing sender, the browser
+  only after the address check and only from the Settings rows, no AI or MCP file naming the runner, the install credential and the
+  origin attribute each in one file, no `migrateIfNeeded` on the Connect path, and nothing but the confirmed mark in UserDefaults.
 - 钥匙串的真读写在 `scripts/check-keychain.sh`（本机手动，不在 `check-all` 里），检查进程全程禁用交互，仅存读改删专用假项，不运行弹框变体。
 
 ## 六、人工回归（Sky Studio 的接口上线之后，发版前）
@@ -239,6 +280,16 @@ PR C（2026-11-06）在独立 `com.srtflow.SrtFlow.prc.skystudiosmoke` 真 App /
 - [ ] 粘体验账号的 Key：AI 照常剪；导出面板底栏有「会带水印」那一行、「复制邮箱」粘出来对；导出的成片带水印，AI 的 `get_job` 里有 `watermark`。
 - [ ] 后台给账号开正式版、点「再查一次」：导出不带水印，面板那一行没了。
 - [ ] 存的回答过期（或刚粘上 Key 还没问到）时: an edit runs at once; the first export_video (and get_status) waits for the answer (within 20 s) and decides the watermark from it.
+- [ ] One-click Connect (2026-12-11): Connect Sky Studio… opens the default browser at the Allow page (Safari and Chrome as default);
+      SkyCut shows the 6-digit code, the page has none; signing in first returns to the page; a wrong code twice then the right one
+      connects; Settings then shows the account, plan and credits, and nothing popped up or came forward but the browser.
+- [ ] While waiting, switch apps and back; close and reopen Settings: the wait goes on, the code stays the same.
+- [ ] The key's silent write on a locked keychain and after an older build's grant: no dialog by itself; Allow… asks once.
+- [ ] Deny, Cancel before Allow, the 10 minutes running out, the network off during the wait: each line as written, nothing connected.
+- [ ] Disconnect a Connect key online (Sky Studio's window shows it revoked) and offline (the line says it is still active there; the
+      next connect revokes it); Disconnect a pasted key (the line says it still works in Sky Studio). The same key pasted again is a
+      paste: Disconnect removes it here only.
+- [ ] SkyCut and SkyCut Beta side by side: each connects with its own key; disconnecting one leaves the other working.
 
 
 工具提供方标记由 `SkyStudioAccount` 在启动和 `hasKey` 变化时同步；文件位置、bundle id 与 Keychain service 保持原样。`MCPProvider` 只剩 skystudio，旧标记里的 fal 会被忽略，skystudio 保留。清理不删除用户历史 fal 钥匙串项 / UserDefaults；只是停止读取和显示。
