@@ -1315,16 +1315,18 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
     answer that ran out being asked again in the background) — before any line, claim, round, window or quote — with
     `{"code": "account_checking", "retry_after": 2, "error": "…", "changed": false}` (seconds; a plain `isError` tool result, no new
     schema field). It did nothing, so the AI calls again with the same arguments: a new call, judged then by its project and Stop as
-    any other (no `retry_token`). A failed check (a key, no answer in force, the last ask failed) answers its real reason, as
-    `skycut_plan.next_step` says it; a paid tool without a key (upscale_clip, change_voice, generate_media, a voice from the user's
+    any other (no `retry_token`). A failed check (a key, no answer in force, the last ask failed, or an answer already run out when
+    it arrived) answers its real reason, as `skycut_plan.next_step` says it, and asks nothing again within the 5-minute backoff; a paid tool without a key (upscale_clip, change_voice, generate_media, a voice from the user's
     library) its own missing-key error. Without a key nothing reaches the network. The checked calls: generate_media, upscale_clip,
     change_voice, craft_cards, list_voices / manage_voices, list_characters / get_character / manage_characters, save_recipe,
-    set_settings turning full access on or off, add_voiceover with a Sky Studio voice or a recovery. Edits, reads, the guide (item 57),
+    set_settings when it really changes the permission mode (the current mode sent again takes no check), add_voiceover with a Sky
+    Studio voice or a recovery. Edits, reads, the guide (item 57),
     a voice download and a Kokoro voice by name never touch the account. Three decide by their real branch, still without waiting:
     **export_video** takes its real snapshot when its project's line reaches it, before it claims anything (a sound-only export goes
     on; a video while the account is being checked answers account_checking there) and decides its watermark when the encode
-    really starts, in one step with the exporter (export_video and quick_review alike; an account being checked at that moment fails
-    the job with the same `code` / `retry_after`, frees the reserved name and writes no file); **recipes** lists from this Mac while
+    really starts, from one licence result taken then and used for the whole job (`SkyStudioAccount.licenceMoment`; export_video
+    and quick_review alike; an account being checked at that moment fails the job with the same `code` / `retry_after`, frees the
+    reserved name and writes no file); **recipes** lists from this Mac while
     the account is being checked and answers account_checking when asked to read a Sky Studio style; **get_job** checks the account
     only when it finds a Character receipt. **get_status** / **get_settings** answer from memory: their plan JSON says only
     `checking: true` (and `retry_after`) while the account is being checked, `api_key_configured` is null then, `models: true` flags
