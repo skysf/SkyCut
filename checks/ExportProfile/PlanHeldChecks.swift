@@ -8,7 +8,9 @@ import SrtFlowMCPKit
 // - every cloud call answers account_checking with retry_after 2, at once, and nothing happened: no request reached Sky Studio
 //   (no quote, no send), the main window's project was not claimed, no round started, no window was brought forward;
 // - export_video: a video is answered before its claim (no file); a sound-only export goes through and is delivered; a voice
-//   download takes no check (a helper that stopped waiting: it reaches the call and downloads nothing).
+//   download takes no check (a helper that stopped waiting: it reaches the call and downloads nothing);
+// - set_settings changing the permission mode is a cloud call (the voice consent); the current mode sent again, alone, with a theme
+//   or with a lower daily limit, goes through and writes the local settings (PR #603 review round 4).
 @MainActor enum PlanHeld {
     /// The cloud calls, each with arguments that, let through, would go on to Sky Studio (generate_media to a real quote: the fake
     /// answers it). add_voiceover, upscale_clip and change_voice on the main window's project bring its editor forward and start a
@@ -27,7 +29,7 @@ import SrtFlowMCPKit
             (.manageVoices, ["action": "rename", "voice": "voice_plan", "name": "Plan"]),
             (.craftCards, [:]),
             (.saveRecipe, ["name": "Plan check", "use_for": "Checks", "text": "# Plan check"]),
-            (.setSettings, ["ai_access_mode": "ask"])
+            (.setSettings, ["ai_access_mode": .string(AIAccessStore.shared.mode == .ask ? "full_access" : "ask_for_approval")])
         ]
     }
 
@@ -49,6 +51,26 @@ import SrtFlowMCPKit
         require(studio?["plan"]?["checking"] == true && studio?["api_key_configured"]?.isNull == true
                     && settings.payload?["sections"]?["general"] != nil && studio?["daily_ai_credit_limit"] != nil,
                 "\(label): get_settings says the same (the key unknown) and answers every other setting: \(studio?.encodedString().prefix(300) ?? "none")")
+    }
+
+    /// set_settings with the current permission mode while the account is being checked: alone, with another theme, and with a
+    /// lower daily limit, each goes through and writes what it asks (put back after); only a real mode change is a cloud call.
+    static func localSettings(_ label: String, session: String, require: (Bool, String) -> Void) async {
+        let theme = AppThemeStore.shared.theme, limit = SkyStudioSpendStore.shared.dailyLimit
+        let mode = JSONValue.string(AIAccessStore.shared.mode.rawValue)
+        let other: AppTheme = theme == .forest ? .classic : .forest
+        let lower = max(0, limit - 1)
+        let alone = await PlanRouter.call(.setSettings, ["ai_access_mode": mode], session: session)
+        let themed = await PlanRouter.call(.setSettings, ["ai_access_mode": mode, "theme": .string(other.rawValue)], session: session)
+        let themeWritten = AppThemeStore.shared.theme == other
+        let lowered = await PlanRouter.call(.setSettings, ["ai_access_mode": mode, "daily_ai_credit_limit": .number(lower)], session: session)
+        let limitWritten = SkyStudioSpendStore.shared.dailyLimit == lower
+        AppThemeStore.shared.setTheme(theme)
+        SkyStudioSpendStore.shared.setDailyLimit(limit)
+        require(!alone.failed && !themed.failed && !lowered.failed && themeWritten && limitWritten
+                    && [alone, themed, lowered].allSatisfy { $0.payload?["code"] == nil && $0.payload?["sections"] != nil },
+                "\(label): set_settings re-sending the current permission mode goes through while the account is being checked, "
+                    + "alone, with a theme and with a lower limit: \(alone.text.prefix(120)) / \(themed.text.prefix(120)) / \(lowered.text.prefix(120))")
     }
 
     /// Every cloud call answers account_checking with retry_after 2, at once; nothing asked, claimed, started or brought forward.
