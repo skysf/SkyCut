@@ -272,6 +272,8 @@ enum SkyStudioConnectFlow {
     static func confirm(_ failure: SkyStudioFailure) -> SkyStudioConnectConfirm {
         switch failure {
         case .network, .uploadFailed, .badAnswer: return .retry(after: nil)
+        case .server(let refusal) where refusal.status >= 500:
+            return .retry(after: retryAfter(refusal))   // a server error is never definite, whatever code it carries
         case .server(let refusal):
             switch refusal.code {
             case Code.revoked: return .revoked
@@ -312,9 +314,9 @@ enum SkyStudioConnectFlow {
         }
     }
 
-    /// key/revoke failed (a 2xx is revoked).
+    /// key/revoke failed (a 2xx is revoked only with `revoked: true`, read by the API); a server error is never definite.
     static func revoke(_ failure: SkyStudioFailure) -> SkyStudioConnectRevoke {
-        if case .server(let refusal) = failure {
+        if case .server(let refusal) = failure, refusal.status < 500 {
             if refusal.code == Code.notConnectKey { return .notConnectKey }
             if refusal.code == SkyStudioServerError.invalidKey { return .alreadyRevoked }
         }

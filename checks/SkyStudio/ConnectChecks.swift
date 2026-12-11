@@ -180,6 +180,8 @@ private func runConnectOutcomeChecks() {
     checkEqual(confirm(SkyStudioFailure.badAnswer(status: 200)), .retry(after: nil), "confirm: a body that isn't Sky Studio's answer: kept")
     checkEqual(confirm(connectServerError(400, "invalid_request")), .retry(after: nil), "confirm: a code SkyCut doesn't know: kept")
     checkEqual(confirm(connectServerError(401, "invalid_key")), .retry(after: nil), "confirm 401 (not in the contract): kept")
+    checkEqual(confirm(connectServerError(500, "connect_expired")), .retry(after: nil), "confirm: a server error is never definite, whatever its code")
+    checkEqual(confirm(connectServerError(503, "connect_revoked", ["retry_after": 4])), .retry(after: 4), "confirm: a 503 never ends the connection")
     let cancel: (SkyStudioFailure) -> SkyStudioConnectCancel = SkyStudioConnectFlow.cancel
     checkEqual(cancel(connectServerError(404, "not_found")), .ended, "cancel 404: nothing to cancel")
     checkEqual(cancel(connectServerError(503, "retry_later", ["retry_after": 2])), .unreachable(after: 2), "cancel 503: ask again")
@@ -203,6 +205,7 @@ private func runConnectOutcomeChecks() {
     checkEqual(revoke(connectServerError(401, "invalid_key")), .alreadyRevoked, "revoke of a revoked key")
     checkEqual(revoke(SkyStudioFailure.network("offline")), .unreachable, "revoke offline")
     checkEqual(revoke(connectServerError(500, "internal")), .unreachable, "revoke on a server error")
+    checkEqual(revoke(connectServerError(500, "invalid_key")), .unreachable, "revoke: a server error is never \"already revoked\"")
 
     let connect = KeychainSecret.StoredOrigin.origin(.connect)
     checkEqual(SkyStudioDisconnectNote(origin: connect, revoke: .revoked, removed: .removed), nil, "Connect key revoked and removed: nothing to say")

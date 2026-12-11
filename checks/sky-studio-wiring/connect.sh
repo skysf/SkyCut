@@ -119,7 +119,8 @@ for file in "${CONNECT_API}" "${CONNECT_FLOW}" "${CONNECT_RUNNER}" "${CONNECT_IN
   ! grep -qE 'UserDefaults|defaults\.set\(' <<<"${stripped}" || fail "${file}: nothing Connect keeps goes into UserDefaults (the verifier and the key never)"
 done
 # 6. Review round 1 of PR #604 (Codex CXCONNECT1): only contract answers are terminal (a 2xx promotes only with `confirmed: true`,
-#    a cancel's 200 is read by its status, a revoke counts only with `revoked: true`; anything else keeps the candidate); exits
+#    a cancel's 200 is read by its status, a revoke counts only with `revoked: true`, a 5xx is never definite; anything else keeps
+#    the candidate); exits
 #    are recorded before acting, the candidate's intent write counts only when saved; the exits keep no key, verifier or request.
 EXITS="Sources/SrtFlow/SkyStudio/SkyStudioConnectExits.swift"
 grep -qF '?["confirmed"]?.boolValue == true ? .confirmed : .retry(after: nil)' "${CONNECT_API}" \
@@ -127,6 +128,8 @@ grep -qF '?["confirmed"]?.boolValue == true ? .confirmed : .retry(after: nil)' "
   && grep -qF '?["revoked"]?.boolValue == true ? .revoked : .unreachable' "${CONNECT_API}" \
   && grep -qF 'case .network, .uploadFailed, .badAnswer: return .retry(after: nil)' "${CONNECT_FLOW}" \
   && grep -qF "return refusal.status == 404 && refusal.code == Code.notFound ? .ended : .unreachable(after: retryAfter(refusal))" "${CONNECT_FLOW}" \
+  && grep -qF 'case .server(let refusal) where refusal.status >= 500:' "${CONNECT_FLOW}" \
+  && grep -qF 'if case .server(let refusal) = failure, refusal.status < 500 {' "${CONNECT_FLOW}" \
   || fail "Connect: only the contract's answers end a candidate (confirm, cancel, revoke): anything SkyCut can't tell keeps it"
 python3 - "${CONNECT_RUNNER}" <<'PY' || fail "${CONNECT_RUNNER}: exits recorded before acting; the intent write counts only when saved"
 import sys
