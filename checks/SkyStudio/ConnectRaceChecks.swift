@@ -7,8 +7,8 @@ import Foundation
 // 2. the user's latest action wins: a Cancel, then a Disconnect recorded while the item could not be read → revoked; a resolved
 //    attempt stays resolved (done) after a Disconnect: deleted without asking anyone;
 // 4. one loop per attempt: the launch, Settings opening and Connect while its confirm is on its way join it (one confirm); during
-//    the promote nothing starts another; a leftover whose key the daily item already holds (its own promote) is promoted again,
-//    never revoked;
+//    the promote nothing starts another; Disconnect while a confirm is on its way waits for a step of its own (its cancel), not
+//    that confirm's answer; a leftover whose key the daily item already holds (its own promote) is promoted again, never revoked;
 // 6. a promote that needs permission found at Connect keeps Allow… on screen, and Allow… promotes.
 // No network, no keychain, nothing of the user's.
 
@@ -21,6 +21,7 @@ func runConnectRaceChecks() async {
     await promoteNeverOverAPaste()
     await latestActionWins()
     await oneLoopPerAttempt()
+    await disconnectWaitsForItsOwnStep()
     await ownPromoteNeverRevoked()
     await promotePermissionStays()
 }
@@ -133,6 +134,28 @@ private func oneLoopPerAttempt() async {
         check(script.count("connect/confirm") == 1 && account.promoted.count == 1 && !script.log.contains { $0.hasPrefix("key/revoke") },
               "during the promote and after it nothing starts a second resolution: \(script.log)")
     }
+}
+
+/// Disconnect while the leftover's confirm is on its way: the confirm gets no answer, and Disconnect waits for the next step — the
+/// cancel its click recorded (too late: that key revoked) — before it deletes the daily key; the confirm's answer alone never lets it
+/// go on.
+@MainActor
+private func disconnectWaitsForItsOwnStep() async {
+    let script = ConnectScript(confirms: [.failure(.timedOut)], cancels: [tooLate])
+    let hold = ConnectHold()
+    script.onConfirm = { hold.wait() }
+    let (runner, fakes, _) = await makeConnectRunner(script)
+    fakes.candidate.stored = connectCandidate()
+    fakes.origin = .origin(.paste)   // the daily key pasted: deleted here only
+    await runner.resolveAfterLaunch()
+    _ = await connectEventually { script.count("connect/confirm") == 1 }
+    runner.disconnect()
+    try? await Task.sleep(for: .milliseconds(30))
+    hold.release()
+    _ = await connectEventually { !runner.disconnecting }
+    let revoked = script.log.firstIndex(of: "key/revoke  Bearer \(connectKey)"), removed = script.log.firstIndex(of: "daily key removed")
+    check(revoked != nil && removed != nil && revoked! < removed!,
+          "Disconnect waited for its own step (cancel, too late, revoked) before deleting the daily key: \(script.log)")
 }
 
 /// The daily item already holds the candidate's key (its own promote, the process gone before it was recorded done): a repeated

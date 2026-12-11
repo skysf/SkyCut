@@ -31,6 +31,10 @@ LOCK = "KeychainNative.lockForChecks()"
 # Entries no script builds: hand-run one-offs, allowed only while they reach no keychain code.
 HAND_RUN = {"checks/SubtitleGenSpike/main.swift"}
 LOCK_PROOF = "checks/SkyStudio/ConnectKeychainChecks.swift"
+# swiftc options whose next word is their value (a path, a name), never a source.
+FLAGS_WITH_VALUE = {"-o", "-target", "-I", "-L", "-F", "-module-name", "-module-cache-path", "-sdk", "-Xlinker", "-Xcc",
+                    "-Xfrontend", "-framework", "-emit-module-path", "-swift-version", "-D", "-j", "-num-threads", "-l",
+                    "-emit-executable", "-output-file-map", "-vfsoverlay"}
 
 def strip_comments(text):
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
@@ -75,19 +79,28 @@ for script in scripts:
             problems.append(f"{script}: a swiftc command this guard cannot read: {line.strip()[:120]}")
             continue
         sources, links_app, unresolved = [], False, []
+        previous = ""
         for token in tokens:
+            flag_value, previous = previous in FLAGS_WITH_VALUE, token
             if token.startswith("@"):
                 if LINKS_APP in token:
                     links_app = True
                 else:
                     unresolved.append(token)
                 continue
-            if not (token.endswith(".swift") or "*.swift" in token):
+            if flag_value or token.startswith("-"):
+                continue
+            if re.fullmatch(r"\$\{?BUILD_DIR\}?/(SrtFlowCore|SrtFlowMCPKit|SrtFlowWebMotionKit|SrtFlowKokoro)\.build/\*\.o", token):
+                continue   # a library target's objects: no keychain code in them (KeychainNative is the App's)
+            if re.match(r"\$\{?BUILD_DIR\}?/SrtFlow\.(build|product)/", token):
+                links_app = True   # the App's own objects
                 continue
             for name, value in dirs.items():
                 token = token.replace("${" + name + "}", value).replace("$" + name, value)
             if "$" in token or "`" in token:
-                unresolved.append(token)
+                unresolved.append(token)   # a source list moved into a variable: what it adds can't be read here
+            elif not (token.endswith(".swift") or "*.swift" in token):
+                continue
             elif "*" in token:
                 sources += sorted(glob.glob(token))
             else:
