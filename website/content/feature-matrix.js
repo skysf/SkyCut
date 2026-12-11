@@ -2,11 +2,16 @@
 import {skyStudioApiSource} from './ai-models.js';
 const row=(id,sources,free='included',pro='included')=>({id,sources,free,pro});
 const architecture=name=>`docs/architecture/${name}.md`;
+// AI editing works on every plan with no account (owner, 2026-12-11); Pro differs only in the export watermark,
+// Sky Studio's editing styles and craft cards and the yearly credits.
 export const featureGroups=[
+  {id:'ai',rows:[
+    row('aiEditing',[architecture('ai-control-mcp'),'Sources/SrtFlowMCPKit/MCPToolCatalog.swift']),
+    row('cloudAI',[architecture('sky-studio-jobs')],'cloudAI','cloudAI'),
+  ]},
   {id:'pro',rows:[
-    row('aiEditing',[architecture('ai-control-mcp'),'Sources/SrtFlowMCPKit/MCPToolCatalog.swift','Sources/SrtFlow/SkyStudio/SkyCutGates.swift'],'unavailable','ai'),
-    row('watermark',[architecture('sky-studio-account')],'watermarked','clean'),
-    row('cloudAI',[architecture('sky-studio-jobs')],'unavailable','cloudAI'),
+    row('watermark',[architecture('sky-studio-account'),architecture('export-watermark')],'watermarked','clean'),
+    row('skyStudioStyles',[architecture('sky-studio-account'),architecture('ai-control-mcp')],'unavailable','ai'),
     row('annualCredits',['docs/plans/2026-10-27-paid-plans-and-sky-studio-key.md'],'none','annualCredits'),
   ]},
   {id:'editing',rows:[
@@ -33,7 +38,7 @@ export const featureGroups=[
     row('scenes',[architecture('sound-scenes')]),
     row('library',['Sources/SrtFlow/AudioLibraryPanel.swift']),
     row('voiceLibrary',[architecture('voice-library'),'docs/reports/2026-11-11-voice-real-smoke.md']),
-    row('voiceChange',[architecture('voice-library'),'docs/reports/2026-11-11-voice-real-smoke.md'],'cloudUI','cloudBoth'),
+    row('voiceChange',[architecture('voice-library'),'docs/reports/2026-11-11-voice-real-smoke.md'],'cloudBoth','cloudBoth'),
   ]},
   {id:'subtitles',rows:[
     row('subtitleEdit',['README.md',architecture('subtitle-track-visibility-and-layout')]),
@@ -50,22 +55,23 @@ export const featureGroups=[
     row('subtitleExport',[architecture('export-settings')]),
   ]},
 ];
-// 角色操作是服务功能 不额外计入 /models 条目 不扣积分的云端操作也须经 Pro 的 AI 工具
+// 角色操作是服务功能 不额外计入 /models 条目
+// Characters live in a Sky Studio account and are reached through the AI tools, on every plan.
 const characterReferences=`${skyStudioApiSource}#saved-character-references-2026-11-07`;
 const characterManagement=`${skyStudioApiSource}#native-character-creation-and-management-2026-11-07`;
 export const characterRows=[
-  row('characterRead',[characterReferences],'unavailable','aiNoCredits'),
-  row('characterGenerate',[characterReferences],'unavailable','cloudAI'),
-  row('characterCreate',[characterManagement],'unavailable','cloudAI'),
-  row('characterManage',[characterManagement],'unavailable','aiNoCredits'),
-  row('characterHeadshot',[characterManagement],'unavailable','cloudAI'),
+  row('characterRead',[characterReferences],'aiNoCredits','aiNoCredits'),
+  row('characterGenerate',[characterReferences],'cloudAI','cloudAI'),
+  row('characterCreate',[characterManagement],'cloudAI','cloudAI'),
+  row('characterManage',[characterManagement],'aiNoCredits','aiNoCredits'),
+  row('characterHeadshot',[characterManagement],'cloudAI','cloudAI'),
 ];
-// 本机计算不扣积分 入口是否能直接点和 MCP 授权是两回事
+// 本机计算不扣积分 Where a tool can be used (the app or the AI) does not depend on the plan.
 export const localModelRows=[
-  row('speech',['Sources/SrtFlow/SubtitleGen/SpeechTranscriptionService.swift'],'localUI','localBoth'),
-  row('translation',['Sources/SrtFlow/SubtitleGen/SubtitleTranslationService.swift'],'localUI','localBoth'),
-  row('vision',['Sources/SrtFlow/AIVision.swift'],'unavailable','localAI'),
-  row('shots',['Sources/SrtFlow/AIShotScan.swift','Sources/SrtFlow/AIShotDetector.swift'],'unavailable','localAI'),
-  row('kokoro',['Sources/SrtFlow/AIVoiceRole.swift','Sources/SrtFlow/KokoroVoiceSettingsRow.swift'],'unavailable','localAI'),
-  row('synth',['Sources/SrtFlow/SoundEffects/SoundEffectPreset.swift',architecture('sound-effect-synth')],'unavailable','localAI'),
+  row('speech',['Sources/SrtFlow/SubtitleGen/SpeechTranscriptionService.swift'],'localBoth','localBoth'),
+  row('translation',['Sources/SrtFlow/SubtitleGen/SubtitleTranslationService.swift'],'localBoth','localBoth'),
+  row('vision',['Sources/SrtFlow/AIVision.swift'],'localAI','localAI'),
+  row('shots',['Sources/SrtFlow/AIShotScan.swift','Sources/SrtFlow/AIShotDetector.swift'],'localAI','localAI'),
+  row('kokoro',['Sources/SrtFlow/AIVoiceRole.swift','Sources/SrtFlow/KokoroVoiceSettingsRow.swift'],'localAI','localAI'),
+  row('synth',['Sources/SrtFlow/SoundEffects/SoundEffectPreset.swift',architecture('sound-effect-synth')],'localAI','localAI'),
 ];

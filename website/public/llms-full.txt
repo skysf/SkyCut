@@ -8,10 +8,10 @@ This file is generated from the same content as https://skycut.app. Short versio
 
 - Platform: Mac only. Apple silicon (arm64) and macOS 15 or later. There is no Intel Mac version and no Windows version.
 - Price: the Free plan costs $0 and has no time limit. Pro costs $19 per month or $149 per year in USD (¥129 or ¥999 in CNY on the Chinese site). Prices exclude tax.
-- Free includes the full manual editor, subtitles, screen recording and the file tools. Videos exported on Free carry a Sky Studio watermark.
-- Pro adds AI editing through MCP, exports without the watermark, and lets AI call cloud models. A 7-day Pro trial starts the first time you connect SkyCut to a Sky Studio account, once per account and once per Mac.
+- Free includes the full manual editor, AI editing through MCP, subtitles, screen recording and the file tools. Videos exported on Free carry a Sky Studio watermark.
+- AI editing works on every plan, with no account needed. SkyCut Pro removes the export watermark and adds Sky Studio’s editing styles and craft cards for the AI to follow.
 - AI editing: SkyCut includes a local MCP server with built-in setup for Claude Code, Claude Desktop and Codex. You bring your own AI client. The AI works on the real timeline, where you can inspect, change or undo what it did.
-- Cloud generation (images, video, music, narration, sound effects, lip sync, upscaling) uses Sky Studio credits, which are bought separately. Yearly Pro includes 1,000 Sky Studio credits for each paid year; monthly Pro includes none.
+- Cloud generation (images, video, music, narration, sound effects, lip sync, upscaling) and Sky Studio voices need a Sky Studio account and use Sky Studio credits, which are bought separately. Yearly Pro includes 1,000 Sky Studio credits for each paid year; monthly Pro includes none.
 - Download: https://skylu.ai/download/skycut
 - Buy Pro: https://skystudioai.com/app/skycut/pro (sign in to Sky Studio first)
 - Contact: support@skycut.app
@@ -28,15 +28,15 @@ An Apple silicon Mac running macOS 15 or later. Automatic transcription uses App
 
 ### Is SkyCut free?
 
-Yes. The Free plan has no time limit and includes the full manual editor; exported videos carry a Sky Studio watermark. Pro ($19 per month or $149 per year) removes the watermark and adds AI editing.
+Yes. The Free plan has no time limit and includes the full manual editor and AI editing; exported videos carry a Sky Studio watermark. Pro ($19 per month or $149 per year) removes the watermark and adds Sky Studio’s editing styles and craft cards.
 
 ### How does AI editing work?
 
-SkyCut includes a local MCP server. In Settings, Connect AI sets up Claude Desktop, Claude Code or Codex. You describe the edit in the AI client, and the AI makes the changes on the SkyCut timeline, where you can inspect, refine or undo them. AI editing needs Pro. A regular ChatGPT web chat cannot connect to the local MCP server.
+SkyCut includes a local MCP server. In Settings, Connect AI sets up Claude Desktop, Claude Code or Codex. You describe the edit in the AI client, and the AI makes the changes on the SkyCut timeline, where you can inspect, refine or undo them. AI editing works on every plan and needs no account. A regular ChatGPT web chat cannot connect to the local MCP server.
 
 ### Do I need a Sky Studio account?
 
-Only for Pro and for cloud generation. SkyCut Pro is tied to a Sky Studio account (one person, up to 2 Macs), and cloud models are paid for with Sky Studio credits. Manual editing on Free needs no account.
+Only to buy Pro and for Sky Studio’s paid services. SkyCut Pro is tied to a Sky Studio account (one person, up to 2 Macs). Making images, video, upscales and Sky Studio voices uses Sky Studio credits. Editing, by hand or with AI, needs no account.
 
 ### Does my footage stay on my Mac?
 
@@ -55,17 +55,23 @@ Sky Lu, the founder of Sky Studio. SkyCut is part of the Sky Studio product fami
 - Prices exclude tax; local taxes are added at checkout.
 - Auto renewal can be cancelled at any time, and Pro stays active through the paid period.
 - Payments are nonrefundable except where required by law.
-- Image, video and voice generation use Sky Studio credits purchased separately.
+- Making images, video, upscales and Sky Studio voices uses Sky Studio credits purchased separately.
 
 ## Free and Pro, feature by feature
+
+### AI editing on every plan
+
+| Feature | What it covers | Free | Pro |
+| --- | --- | --- | --- |
+| AI editing with Claude Code Claude Desktop and Codex | MCP connects your AI to footage and timelines Speech edits Beat cuts Subject framing Layers and animation Subtitles and voiceovers Export and finished video inspection | Included | Included |
+| Let AI use cloud models | Generate images video music voices and effects directly in your editing workflow | Via AI, Uses credits | Via AI, Uses credits |
 
 ### What Pro adds
 
 | Feature | What it covers | Free | Pro |
 | --- | --- | --- | --- |
-| AI editing with Claude Code Claude Desktop and Codex | MCP connects your AI to footage and timelines Speech edits Beat cuts Subject framing Layers and animation Subtitles and voiceovers Export and finished video inspection | Requires Pro | Via AI |
 | Video export watermark | The same editing tools with a different export finish | Sky Studio watermark | No watermark |
-| Let AI use cloud models | Generate images video music voices and effects directly in your editing workflow | Requires Pro | Via AI, Uses credits |
+| Sky Studio editing styles and craft cards | More editing styles and film craft notes from Sky Studio for the AI to follow Built-in styles come with every plan | Requires Pro | Via AI |
 | Sky Studio credits with annual Pro | Monthly Pro does not include credits | No credits included | 1,000 Sky Studio credits for each paid year |
 
 ### Editing and projects
@@ -104,7 +110,7 @@ Sky Lu, the founder of Sky Studio. SkyCut is part of the Sky Studio product fami
 | Sound scenes | Speaker indoor and outdoor sound effects | Included | Included |
 | Music and sound effect library | Browse audition and add audio to the timeline | Included | Included |
 | Voice library | Create voices from your own recordings at no charge Design a voice from a description with credits Manage them in Settings With Full access AI can use and create voices without asking each time | Included | Included |
-| Change a clip to your voice | Right click a clip and choose Change Voice The original sound stays on the timeline muted | In the app, Uses credits | In the app or via AI, Uses credits |
+| Change a clip to your voice | Right click a clip and choose Change Voice The original sound stays on the timeline muted | In the app or via AI, Uses credits | In the app or via AI, Uses credits |
 
 ### Subtitles
 
@@ -133,28 +139,28 @@ Sky Lu, the founder of Sky Studio. SkyCut is part of the Sky Studio product fami
 
 | Feature | What it covers | Free | Pro |
 | --- | --- | --- | --- |
-| Read Sky Studio characters | Browse saved characters and read front side back and headshot references No credits used | Requires Pro | Via AI, No credits used |
-| Generate images and video with characters | Use Sky Studio character references to keep people consistent across images and video | Requires Pro | Via AI, Uses credits |
-| Create character sheets | Generate a character sheet from text or one photo directly in SkyCut | Requires Pro | Via AI, Uses credits |
-| Import and manage characters | Import existing front side and back images Rename replace images and delete No credits used | Requires Pro | Via AI, No credits used |
-| Regenerate character headshots | Generate a new headshot from the current front image | Requires Pro | Via AI, Uses credits |
+| Read Sky Studio characters | Browse saved characters and read front side back and headshot references No credits used | Via AI, No credits used | Via AI, No credits used |
+| Generate images and video with characters | Use Sky Studio character references to keep people consistent across images and video | Via AI, Uses credits | Via AI, Uses credits |
+| Create character sheets | Generate a character sheet from text or one photo directly in SkyCut | Via AI, Uses credits | Via AI, Uses credits |
+| Import and manage characters | Import existing front side and back images Rename replace images and delete No credits used | Via AI, No credits used | Via AI, No credits used |
+| Regenerate character headshots | Generate a new headshot from the current front image | Via AI, Uses credits | Via AI, Uses credits |
 
 ### Local models
 
-Local processing uses no Sky Studio credits. Calling these tools through AI requires Pro. The built-in voices cover Chinese, English, Japanese, Spanish, French, Italian, Portuguese, Hindi.
+Local processing uses no Sky Studio credits and needs no account. The built-in voices cover Chinese, English, Japanese, Spanish, French, Italian, Portuguese, Hindi.
 
 | Feature | What it covers | Free | Pro |
 | --- | --- | --- | --- |
-| Apple speech recognition | Generate and transcribe subtitles on this Mac Requires macOS 26 and a supported speech model | In the app, No credits used | In the app or via AI, No credits used |
-| Apple Translation | Translate subtitles on this Mac Requires macOS 15 and supported downloaded languages | In the app, No credits used | In the app or via AI, No credits used |
-| Apple Vision | Identify subjects and recognize text in footage | Requires Pro | Via AI, No credits used |
-| SkyCut shot detection | Find shot boundaries using local picture analysis | Requires Pro | Via AI, No credits used |
-| Built-in multilingual voices | 8 preset characters for Chinese and English Download the local voice pack once Languages below | Requires Pro | Via AI, No credits used |
-| Built-in sound effect synth | 16 local presets for editing sounds | Requires Pro | Via AI, No credits used |
+| Apple speech recognition | Generate and transcribe subtitles on this Mac Requires macOS 26 and a supported speech model | In the app or via AI, No credits used | In the app or via AI, No credits used |
+| Apple Translation | Translate subtitles on this Mac Requires macOS 15 and supported downloaded languages | In the app or via AI, No credits used | In the app or via AI, No credits used |
+| Apple Vision | Identify subjects and recognize text in footage | Via AI, No credits used | Via AI, No credits used |
+| SkyCut shot detection | Find shot boundaries using local picture analysis | Via AI, No credits used | Via AI, No credits used |
+| Built-in multilingual voices | 8 preset characters for Chinese and English Download the local voice pack once Languages below | Via AI, No credits used | Via AI, No credits used |
+| Built-in sound effect synth | 16 local presets for editing sounds | Via AI, No credits used | Via AI, No credits used |
 
 ### Cloud models
 
-Cloud models use Sky Studio credits. On Pro the AI calls them for you; video upscaling can also be used directly in the app on Free. The catalog changes, and the app shows the current list.
+Cloud models need a Sky Studio account and use Sky Studio credits. The AI calls them for you on every plan; video upscaling, voice design and voice conversion can also be used directly in the app. The catalog changes, and the app shows the current list.
 
 - Image generation: Seedream 5.0 Flash, Nano Banana 2, Nano Banana 2 Lite, Nano Banana Pro, GPT Image 2, Seedream 5.0 Pro
 - Image camera angle: Qwen Angles
@@ -174,7 +180,7 @@ Cloud models use Sky Studio credits. On Pro the AI calls them for you; video ups
 
 1. Install SkyCut: Download the Mac release, open the disk image and move SkyCut to Applications. You need an Apple silicon Mac and macOS 15 or later.
 2. Bring in your footage: Create a project and import your clips. Arrange video, sound and subtitles on the timeline.
-3. Connect your AI: In a build with Sky Studio settings, create a Key at Sky Studio and add it in SkyCut. Open Settings → Connect AI and choose Claude Desktop, Claude Code or Codex. AI access depends on your entitlement.
+3. Connect your AI: Open Settings → Connect AI and choose Claude Desktop, Claude Code or Codex. AI editing works on every plan, with no account or key. A Sky Studio key is needed only to make images or video, upscale or use Sky Studio voices, which use credits.
 4. Review and export: Play it back, refine the details and export. The export panel tells you if a watermark applies. Cloud generation is billed separately in Sky Studio credits.
 
 Supported AI clients: Claude Desktop, Claude Code and Codex have built-in setup. Other clients need local stdio MCP support. A regular ChatGPT web chat cannot connect directly to the local SkyCut MCP server.

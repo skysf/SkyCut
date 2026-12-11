@@ -25,7 +25,7 @@ export default {
             [
               "SkyCut",
               "Apple silicon Mac; local multitrack timeline",
-              "Free videos have a watermark; AI editing and watermark-free exports need Pro"
+              "AI editing on every plan; Free videos have a watermark, which Pro removes"
             ],
             [
               "Final Cut Pro",
@@ -105,11 +105,11 @@ export default {
       ]},
     ]},
     {heading:'If you want Claude or Codex on the timeline',blocks:[
-      'SkyCut Pro lets you and the assistant work on the same editable project. Ask for a plan before arranging clips. Tool changes can be undone, and **Undo This Round** returns to the start of that round. See [the Claude Code setup guide](/en/guides/edit-video-with-claude-code/) or [the MCP comparison](/en/guides/video-editing-mcp-servers/) for other connection models.',
+      'On every SkyCut plan, you and the assistant work on the same editable project. Ask for a plan before arranging clips. Tool changes can be undone, and **Undo This Round** returns to the start of that round. See [the Claude Code setup guide](/en/guides/edit-video-with-claude-code/) or [the MCP comparison](/en/guides/video-editing-mcp-servers/) for other connection models.',
       {list:[
         'It requires Apple silicon and macOS 15 or later, with no Windows or Intel version. The app interface supports English, Simplified Chinese and Spanish.',
-        'Free lets you try manual editing with watermarked video export. Pro is {{pro.monthly}} a month or {{pro.yearly}} a year in US dollars, before tax. You supply the external assistant; cloud generation credits are separate.',
-        'A 7-day Pro trial starts the first time you connect SkyCut to your Sky Studio account, once per account and once per Mac. Test the workflow with your footage before buying.',
+        'Free includes manual and AI editing, with watermarked video export. Pro removes the watermark for {{pro.monthly}} a month or {{pro.yearly}} a year in US dollars, before tax. You supply the external assistant; cloud generation credits are separate.',
+        'AI editing needs no account, so you can test the whole workflow with your own footage on Free before buying.',
       ]},
     ]},
     {heading:'Conclusion: solve the step that is holding you up',blocks:[
@@ -120,7 +120,7 @@ export default {
   faq:[
     ['Does AI editing mean a finished video from one sentence?','Not necessarily. AI can help with captions, masks, text-based editing or sequences of actions, but you still need to check cuts, meaning, wording and asset rights. We have not tested whether any of these products can deliver a finished video without review.'],
     ['Does a Mac app mean all AI processing is local?','No. A desktop interface, a local model, an external AI assistant and cloud generation are separate layers. Check what is sent where for each feature.'],
-    ['Is SkyCut AI editing free?','AI control through MCP and watermark-free video exports need Pro. Free includes manual editing and subtitle tools, but subtitle generation from speech needs macOS 26 and video exports still carry a watermark.'],
+    ['Is SkyCut AI editing free?','Yes. AI control through MCP works on every plan, Free included, with no account. Free also includes manual editing and subtitle tools, but subtitle generation from speech needs macOS 26, and video exports carry a watermark unless you have Pro.'],
     ['Can Descript connect to AI assistants too?','Yes. Descript officially describes Underlord and API/MCP access. Assistant support is not presented here as exclusive to SkyCut; examine each workflow separately.'],
     ['Can I use SkyCut on Windows or an Intel Mac?','No. SkyCut is for Apple silicon Macs with macOS 15 or later. Its interface supports English, Simplified Chinese and Spanish.'],
   ],

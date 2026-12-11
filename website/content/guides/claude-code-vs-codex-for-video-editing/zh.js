@@ -58,7 +58,7 @@ export default {
         '如果希望简短的要求很快有结果，这次测试里 Claude Code 更快。',
         '如果你平时就用 Codex，这次测试里没有哪一条值得你换。',
       ]},
-      '各自的连接步骤见[用 Claude Code 剪视频](/zh/guides/edit-video-with-claude-code/)和[用 Codex 剪视频](/zh/guides/edit-video-with-codex/)。AI 剪辑需要 SkyCut Pro，每月 {{pro.monthly}} 或每年 {{pro.yearly}}；第一次把 SkyCut 连上你的 Sky Studio 账号时，开始 7 天 Pro 体验。SkyCut 只支持 Apple 芯片的 Mac 和 macOS 15 或更新的系统，没有 Windows 版和 Intel 版。',
+      '各自的连接步骤见[用 Claude Code 剪视频](/zh/guides/edit-video-with-claude-code/)和[用 Codex 剪视频](/zh/guides/edit-video-with-codex/)。不管选哪个助手，SkyCut 的 AI 剪辑都免费用，不需要账号。免费版导出带水印，SkyCut Pro（每月 {{pro.monthly}} 或每年 {{pro.yearly}}）去掉水印。SkyCut 只支持 Apple 芯片的 Mac 和 macOS 15 或更新的系统，没有 Windows 版和 Intel 版。',
     ]},
   ],
   faq:[

@@ -3,7 +3,7 @@ export default {
   title:'Videos mit Claude Code schneiden: Anleitung für den Mac',
   description:'Claude Code öffnet allein keinen Videoeditor. Mit SkyCut auf dem Mac schneidet, untertitelt und exportiert es auf einer echten Timeline.',
   heading:'Videos mit Claude Code auf dem Mac schneiden',
-  answer:'Claude Code kann Videos schneiden, sobald es einen Editor steuern darf. Installiere SkyCut auf dem Mac, trage deinen Sky Studio-Key ein und klicke in den Einstellungen von SkyCut neben Claude Code auf **Connect**. Danach arbeitet Claude über den lokalen MCP-Server von SkyCut auf einer echten Mehrspur-Timeline: Es sieht sich dein Material an, schneidet Sprechpausen heraus, setzt Titel und Untertitel und exportiert das Ergebnis. Du siehst jede Änderung und kannst sie anpassen oder rückgängig machen. SkyCut läuft auf Macs mit Apple-Chip und macOS 15 oder neuer. Eine Version für Windows oder Intel gibt es nicht.',
+  answer:'Claude Code kann Videos schneiden, sobald es einen Editor steuern darf. Installiere SkyCut auf dem Mac und klicke in den Einstellungen von SkyCut neben Claude Code auf **Connect**. Ein Konto oder Key ist nicht nötig. Danach arbeitet Claude über den lokalen MCP-Server von SkyCut auf einer echten Mehrspur-Timeline: Es sieht sich dein Material an, schneidet Sprechpausen heraus, setzt Titel und Untertitel und exportiert das Ergebnis. Du siehst jede Änderung und kannst sie anpassen oder rückgängig machen. SkyCut läuft auf Macs mit Apple-Chip und macOS 15 oder neuer. Eine Version für Windows oder Intel gibt es nicht.',
   sections:[
     {heading:'Was Claude Code mit Video kann und was nicht',blocks:[
       'Claude Code ist ein KI-Agent, der im Terminal arbeitet. Es liest Dateien und führt Befehle aus, kann aber kein Video ansehen, keinen Ton hören und keine Clips anordnen. Zum Schneiden braucht es ein Werkzeug, das diese Dinge übernimmt. Davon gibt es zwei Arten.',
@@ -17,15 +17,14 @@ export default {
       {list:[
         'Einen Mac mit Apple-Chip (M1 oder neuer) und macOS 15 oder neuer. Funktionen, die Sprache transkribieren, etwa Pausen schneiden und Untertitel erzeugen, benötigen macOS 26.',
         'SkyCut. Der Download ist kostenlos. Die Oberfläche gibt es auf Englisch, vereinfachtem Chinesisch und Spanisch, nicht auf Deutsch. Die Schaltflächen in dieser Anleitung tragen ihre englischen Namen.',
-        'SkyCut Pro. KI-Schnitt ist eine Pro-Funktion. Ein 7-tägiger Pro-Test beginnt, wenn du SkyCut zum ersten Mal mit deinem Sky Studio-Konto verbindest, einmal pro Konto und einmal pro Mac.',
+        'Kein Konto. KI-Schnitt funktioniert in jedem SkyCut-Tarif, auch in Free. Exporte mit Free tragen ein Wasserzeichen, das SkyCut Pro entfernt.',
         'Claude Code, installiert und mit deinem eigenen Claude-Tarif angemeldet. SkyCut enthält kein KI-Abo.',
       ]},
       {note:'Claude Desktop und Codex verbindest du an derselben Stelle, und sie funktionieren genauso. Ein normaler ChatGPT-Chat im Browser lässt sich nicht verbinden, weil der MCP-Server von SkyCut lokal auf deinem Mac läuft.'},
     ]},
-    {heading:'Einrichtung in fünf Schritten',blocks:[
+    {heading:'Einrichtung in vier Schritten',blocks:[
       {steps:[
         ['SkyCut installieren','Lade SkyCut, öffne das Disk-Image und ziehe SkyCut in den Ordner „Programme“. Die [Einrichtungsanleitung](/de/docs/#video) zeigt diesen Schritt in einem kurzen Video.'],
-        ['Sky Studio-Key eintragen','Melde dich bei Sky Studio an, öffne oben rechts deinen Avatar, wähle SkyCut und erstelle einen Key. Öffne in SkyCut die Settings, gehe zu Sky Studio und füge den Key ein. Das schaltet Pro frei und startet den Test.'],
         ['Claude Code verbinden','Öffne in SkyCut **Settings → Connect AI** und klicke neben Claude Code auf **Connect**. SkyCut registriert seinen MCP-Server bei Claude Code, indem es `claude mcp add` für dich ausführt, und erlaubt die Werkzeuge von SkyCut, damit Claude nicht bei jedem einzelnen nachfragt.'],
         ['Neue Claude Code-Sitzung starten','Claude Code lädt MCP-Server beim Start einer Sitzung. Öffne eine neue Sitzung und gib `/mcp` ein. In der Liste sollte `skycut` stehen.'],
         ['Claude dein Material zeigen','Sag Claude, in welchem Ordner deine Clips liegen und was entstehen soll. SkyCut öffnet diesen Ordner, und neue Dateien wie Exporte werden dort gespeichert.'],
@@ -51,10 +50,10 @@ export default {
     ]},
     {heading:'Was es kostet',blocks:[
       {table:{head:['Was','Preis','Hinweise'],rows:[
-        ['SkyCut Free','{{free.price}}','Der vollständige manuelle Editor. Exporte tragen ein Wasserzeichen. Kein KI-Schnitt.'],
-        ['SkyCut Pro','{{pro.monthly}} im Monat oder {{pro.yearly}} im Jahr','KI-Schnitt und Exporte ohne Wasserzeichen. Beginnt mit einem 7-tägigen Test, wenn du SkyCut zum ersten Mal verbindest.'],
+        ['SkyCut Free','{{free.price}}','Der vollständige Editor mit KI-Schnitt, ohne Konto. Exporte tragen ein Wasserzeichen.'],
+        ['SkyCut Pro','{{pro.monthly}} im Monat oder {{pro.yearly}} im Jahr','Exporte ohne Wasserzeichen, dazu Schnittstile und Handwerkskarten von Sky Studio, nach denen Claude schneidet.'],
         ['Claude Code','Dein eigener Claude-Tarif','Zahlst du an Anthropic. Nicht Teil von SkyCut.'],
-        ['Cloud-Generierung','Optional','Erzeugte Bilder, Videos, Musik und Stimmen verbrauchen Sky Studio-Credits, die separat gekauft werden.'],
+        ['Cloud-Generierung','Optional','Erzeugte Bilder, Videos, Musik und Stimmen brauchen ein Sky Studio-Konto und verbrauchen Sky Studio-Credits, die separat gekauft werden.'],
       ]}},
       'Preise verstehen sich ohne Steuern. Was jeder Tarif enthält, steht in der [Preisübersicht](/de/#pricing).',
     ]},
@@ -77,7 +76,7 @@ export default {
   faq:[
     ['Kann Claude Code allein Videos schneiden?','Nein. Claude Code arbeitet mit Text und Befehlen. Um ein Video zu ändern, braucht es FFmpeg oder einen Videoeditor, den es steuern kann, etwa SkyCut.'],
     ['Funktioniert das auch mit Claude Desktop oder Codex?','Ja. Unter **Settings → Connect AI** hat SkyCut je eine Connect-Schaltfläche für Claude Desktop, Claude Code und Codex. Andere Clients funktionieren, wenn sie lokale stdio-MCP-Server unterstützen.'],
-    ['Ist das kostenlos?','SkyCut lässt sich kostenlos laden und von Hand bedienen. Damit Claude schneidet, brauchst du SkyCut Pro für {{pro.monthly}} im Monat oder {{pro.yearly}} im Jahr, sobald der 7-tägige Test endet, dazu deinen eigenen Claude-Tarif.'],
+    ['Ist das kostenlos?','Ja. SkyCut lässt sich kostenlos laden, und Claude schneidet schon mit Free, ohne Konto; du brauchst nur deinen eigenen Claude-Tarif. Exporte mit Free tragen ein Wasserzeichen. SkyCut Pro für {{pro.monthly}} im Monat oder {{pro.yearly}} im Jahr entfernt es.'],
     ['Läuft es unter Windows?','Nein. SkyCut läuft nur auf Macs mit Apple-Chip und macOS 15 oder neuer.'],
     ['Wird mein Material hochgeladen?','SkyCut schneidet auf deinem Mac und behält das Projekt dort. Claude erhält, was die Werkzeuge für deine Anfrage zurückgeben, etwa Bilder und Transkripte.'],
   ],

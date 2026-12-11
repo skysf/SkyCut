@@ -80,7 +80,7 @@ export default {
             ],
             [
               "SkyCut",
-              "Claude or Codex operates the timeline, and you can edit it yourself; AI editing needs Pro"
+              "Claude or Codex operates the timeline, and you can edit it yourself; AI editing on every plan"
             ]
           ]
         }
@@ -96,10 +96,10 @@ export default {
       ]},
     ]},
     {heading:'Where SkyCut fits and what limits it',blocks:[
-      'SkyCut fits someone who wants to move between asking an AI to edit and fixing a cut by hand on a Mac. It provides local multitrack editing, titles and subtitles. Pro lets Claude or Codex operate through the local MCP server built into the app. It is not a replacement for CapCut’s templates or a promise of project compatibility.',
+      'SkyCut fits someone who wants to move between asking an AI to edit and fixing a cut by hand on a Mac. It provides local multitrack editing, titles and subtitles. On every plan, Claude or Codex can operate it through the local MCP server built into the app. It is not a replacement for CapCut’s templates or a promise of project compatibility.',
       {list:[
         'It requires Apple silicon and macOS 15 or later. There is no Windows or Intel version. The app interface supports English, Simplified Chinese and Spanish.',
-        'Free includes manual editing but puts a Sky Studio watermark on exported videos. Pro adds AI editing and watermark-free exports at {{pro.monthly}} a month or {{pro.yearly}} a year in US dollars, before tax.',
+        'Free includes manual and AI editing but puts a Sky Studio watermark on exported videos. Pro removes the watermark for {{pro.monthly}} a month or {{pro.yearly}} a year in US dollars, before tax.',
         'Generating subtitles from speech needs macOS 26. On macOS 15 you can import, edit and translate subtitles. Being able to install the app does not mean every feature is available.',
         'Projects and footage stay on the Mac, while an external AI assistant receives tool results such as frames and transcripts. Cloud generation needs a connection and credits. You supply the assistant service, whose fees are separate.',
       ]},
@@ -118,7 +118,7 @@ export default {
     ]},
   ],
   faq:[
-    ['Is SkyCut a free, watermark-free CapCut alternative?','No. Free includes manual editing, but exported videos have a watermark. AI editing and watermark-free video export need Pro. If free editing is your priority, try iMovie first and verify your requirements with an actual export.'],
+    ['Is SkyCut a free, watermark-free CapCut alternative?','No. Free includes manual and AI editing, but exported videos have a watermark. Watermark-free video export needs Pro. If free editing is your priority, try iMovie first and verify your requirements with an actual export.'],
     ['Can I move a CapCut or Jianying project straight into SkyCut?','We have not verified project conversion and do not promise compatibility. Keep your old project and source footage, then try the original media in the new editor. Exporting a finished video is different from preserving an editable timeline.'],
     ['Which options work if I only use Windows?','Resolve, Premiere and Descript in the table have Windows versions. SkyCut has no Windows or Intel Mac version.'],
     ['Which interface languages does SkyCut support?','English, Simplified Chinese and Spanish. A translated article does not imply the app has an interface in that language.'],

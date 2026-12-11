@@ -3,7 +3,7 @@ export default {
   title:'Claude Code で動画編集する方法（Mac 編）',
   description:'Claude Code だけでは動画編集ソフトを開けません。Mac で SkyCut に接続すると、実際のタイムライン上でカット、字幕、書き出しまで任せられ、すべて自分で確認できます。',
   heading:'Mac で Claude Code に動画編集を任せる方法',
-  answer:'Claude Code は、操作できる編集ソフトがあれば動画を編集できます。Mac に SkyCut をインストールし、Sky Studio のキーを入力して、SkyCut の設定で Claude Code の横にある **Connect** を押します。すると Claude は SkyCut 内蔵のローカル MCP サーバーを通じて、本物のマルチトラックタイムライン上で作業します。素材を見て、話の間を詰め、タイトルや字幕を入れ、書き出すまでを行い、あなたは各変更をその場で確認し、調整や取り消しができます。SkyCut が動くのは Apple シリコン搭載 Mac と macOS 15 以降だけで、Windows 版と Intel 版はありません。',
+  answer:'Claude Code は、操作できる編集ソフトがあれば動画を編集できます。Mac に SkyCut をインストールし、SkyCut の設定で Claude Code の横にある **Connect** を押します。アカウントやキーは要りません。すると Claude は SkyCut 内蔵のローカル MCP サーバーを通じて、本物のマルチトラックタイムライン上で作業します。素材を見て、話の間を詰め、タイトルや字幕を入れ、書き出すまでを行い、あなたは各変更をその場で確認し、調整や取り消しができます。SkyCut が動くのは Apple シリコン搭載 Mac と macOS 15 以降だけで、Windows 版と Intel 版はありません。',
   sections:[
     {heading:'Claude Code が動画でできること、できないこと',blocks:[
       'Claude Code はターミナルで動く AI エージェントです。ファイルを読み、コマンドを実行できますが、動画を見ることも、音を聞くことも、クリップを並べることもできません。編集するには、それを代わりに行うツールが必要です。ツールは二種類あります。',
@@ -17,15 +17,14 @@ export default {
       {list:[
         'Apple シリコン（M1 以降）搭載の Mac と macOS 15 以降。無音カットや字幕生成など、音声を文字起こしする機能には macOS 26 が必要です。',
         'SkyCut。ダウンロードは無料です。アプリの表示言語は英語、簡体字中国語、スペイン語で、日本語表示はありません。この記事のボタン名は英語表示のものです。',
-        'SkyCut Pro。AI 編集は Pro の機能です。SkyCut を Sky Studio アカウントに初めて接続したときに 7 日間の Pro トライアルが始まります（アカウントごとに 1 回、Mac ごとに 1 回）。',
+        'アカウントは不要です。AI 編集は無料版を含むどのプランでも使えます。無料版の書き出しには透かしが入り、SkyCut Pro で透かしなしになります。',
         'Claude Code。インストール済みで、自分の Claude プランでサインインしていること。SkyCut に AI の利用料は含まれません。',
       ]},
       {note:'Claude Desktop と Codex も同じ画面から接続でき、使い方も同じです。ブラウザの通常の ChatGPT チャットは接続できません。SkyCut の MCP サーバーはあなたの Mac 上でローカルに動くためです。'},
     ]},
-    {heading:'5 ステップで設定する',blocks:[
+    {heading:'4 ステップで設定する',blocks:[
       {steps:[
         ['SkyCut をインストールする','SkyCut をダウンロードし、ディスクイメージを開いて SkyCut を「アプリケーション」にドラッグします。[セットアップガイド](/en/docs/#video)（英語）にこの手順の短い動画があります。'],
-        ['Sky Studio のキーを入力する','Sky Studio にサインインし、右上のアバターから SkyCut を選んでキーを作成します。SkyCut で Settings を開き、Sky Studio の欄にキーを貼り付けます。これで Pro が有効になり、トライアルが始まります。'],
         ['Claude Code を接続する','SkyCut で **Settings → Connect AI** を開き、Claude Code の横の **Connect** を押します。SkyCut が `claude mcp add` を代わりに実行して自分の MCP サーバーを Claude Code に登録し、SkyCut のツールを許可するので、Claude がツールごとに確認で止まることはありません。'],
         ['Claude Code の新しいセッションを始める','Claude Code はセッション開始時に MCP サーバーを読み込みます。新しいセッションを開いて `/mcp` と入力し、一覧に `skycut` があることを確認します。'],
         ['素材の場所を Claude に伝える','クリップが入っているフォルダと、作りたいものを Claude に伝えます。SkyCut がそのフォルダを開き、書き出しなどの新しいファイルもそこに保存されます。'],
@@ -51,10 +50,10 @@ export default {
     ]},
     {heading:'かかる費用',blocks:[
       {table:{head:['項目','料金（米ドル）','補足'],rows:[
-        ['SkyCut Free','{{free.price}}','手動編集の全機能。書き出しに透かしが入ります。AI 編集は使えません。'],
-        ['SkyCut Pro','月額 {{pro.monthly}} または年額 {{pro.yearly}}','AI 編集と、透かしなしの書き出し。SkyCut を初めて接続したときに 7 日間のトライアルが始まります。'],
+        ['SkyCut Free','{{free.price}}','編集の全機能と AI 編集。アカウントは不要です。書き出しに透かしが入ります。'],
+        ['SkyCut Pro','月額 {{pro.monthly}} または年額 {{pro.yearly}}','透かしなしの書き出しと、Claude が参考にする Sky Studio の編集スタイルとクラフトカード。'],
         ['Claude Code','自分の Claude プラン','Anthropic に支払います。SkyCut には含まれません。'],
-        ['クラウド生成','任意','画像、動画、音楽、音声の生成には、別途購入する Sky Studio クレジットを使います。'],
+        ['クラウド生成','任意','画像、動画、音楽、音声の生成には Sky Studio アカウントと、別途購入する Sky Studio クレジットが必要です。'],
       ]}},
       '料金は税別です。各プランの内容は[料金表](/en/#pricing)（英語）にあります。',
     ]},
@@ -77,7 +76,7 @@ export default {
   faq:[
     ['Claude Code だけで動画編集はできますか？','できません。Claude Code が扱うのはテキストとコマンドです。動画を変更するには、FFmpeg か、SkyCut のように Claude が操作できる編集ソフトが必要です。'],
     ['Claude Desktop や Codex でも使えますか？','使えます。SkyCut の **Settings → Connect AI** に、Claude Desktop、Claude Code、Codex それぞれの Connect ボタンがあります。ローカルの stdio MCP サーバーに対応したクライアントなら、ほかのものでも使えます。'],
-    ['無料ですか？','SkyCut のダウンロードと手動編集は無料です。Claude に編集させるには SkyCut Pro が必要で、7 日間のトライアル終了後は月額 {{pro.monthly}} または年額 {{pro.yearly}}（米ドル）です。別途、自分の Claude プランも必要です。'],
+    ['無料ですか？','はい。SkyCut は無料でダウンロードでき、無料版のままアカウントなしで Claude に編集させられます。必要なのは自分の Claude プランだけです。無料版の書き出しには透かしが入り、SkyCut Pro（月額 {{pro.monthly}} または年額 {{pro.yearly}}、米ドル）で透かしなしになります。'],
     ['Windows で使えますか？','使えません。SkyCut は Apple シリコン搭載 Mac と macOS 15 以降でのみ動きます。'],
     ['素材はアップロードされますか？','編集はあなたの Mac 上で行われ、プロジェクトもそこに残ります。Claude には、フレームや文字起こしなど、依頼に応じてツールが返した内容が送られます。'],
   ],

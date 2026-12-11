@@ -44,7 +44,7 @@ export default {
         'ツール呼び出し 1 回が取り消し 1 回分で、**Undo This Round** を使えばアシスタントが作業を始める前の状態に戻せます。',
         '**Ask for approval** にすると、既定の範囲を超える操作の前にアシスタントが止まります。有料の生成には、どのモードでも 1 日の上限がかかります。',
         'Claude Desktop、Claude Code、Codex はボタン一つで接続できます。手順は [Claude Code 編](/ja/guides/edit-video-with-claude-code/)と [Codex 編](/ja/guides/edit-video-with-codex/)にあります。',
-        'AI 編集は SkyCut Pro（月額 {{pro.monthly}} または年額 {{pro.yearly}}、米ドル）の機能で、SkyCut を Sky Studio アカウントに初めて接続したときに 7 日間の Pro トライアルが始まります。なお、アプリの表示言語は英語、簡体字中国語、スペイン語で、Windows 版と Intel 版はありません。',
+        'AI 編集は無料版を含むどのプランでも、アカウントなしで使えます。無料版の書き出しには透かしが入り、SkyCut Pro（月額 {{pro.monthly}} または年額 {{pro.yearly}}、米ドル）で透かしなしになります。なお、アプリの表示言語は英語、簡体字中国語、スペイン語で、Windows 版と Intel 版はありません。',
       ]},
     ]},
   ],

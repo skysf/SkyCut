@@ -18,7 +18,7 @@ function billing(p,yearly) {
 export function pricing(c) {
   const p=c.pricing;
   return `<section class="pricing container section" id="pricing" aria-labelledby="pricing-title">
-    <div class="section-heading"><div><h2 id="pricing-title">${e(p.title)}</h2><p>${e(p.intro)}</p></div><p class="pricing-trial">${icon('ai')}${e(p.trial)}</p></div>
+    <div class="section-heading"><div><h2 id="pricing-title">${e(p.title)}</h2><p>${e(p.intro)}</p></div><p class="pricing-ai-note">${icon('ai')}${e(p.aiNote)}</p></div>
     <div class="pricing-grid">
       <article class="pricing-card pricing-free" aria-labelledby="pricing-free-title">
         <div class="pricing-plan-heading"><h3 id="pricing-free-title">${e(p.free)}</h3></div>

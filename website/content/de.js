@@ -32,10 +32,10 @@ export default {
   getting: 'Erste Schritte',
   pricing: {
     ...prices('de'), compare,
-    title: 'Preise', intro: 'Kostenlos starten Mit Pro schneidet die KI mit',
-    trial: '7 Tage Pro für jedes neue Konto',
+    title: 'Preise', intro: 'Kostenlos mit KI-Schnitt starten Mit Pro ohne Wasserzeichen exportieren',
+    aiNote: 'KI-Schnitt kostenlos Kein Konto nötig',
     free: 'Kostenlos', freePrice: 'Für immer kostenlos',
-    freeSummary: 'Alle Schnittwerkzeuge Untertitel Bildschirmaufnahme und Tools Exporte mit Wasserzeichen', freeCompare: 'Vollständiger Vergleich',
+    freeSummary: 'Alle Schnittwerkzeuge und KI-Schnitt Untertitel Bildschirmaufnahme und Tools Exporte mit Wasserzeichen', freeCompare: 'Vollständiger Vergleich',
     billedYearly: 'Jährliche Abrechnung', saving: 'Spare {amount} gegenüber 12 Monatszahlungen',
     pro: 'Pro',
     monthlyLabel: 'Monatlich', yearlyLabel: 'Jährlich', month: '/ Monat', year: '/ Jahr',
@@ -46,16 +46,16 @@ export default {
     tax: 'Preise in US-Dollar ohne Steuern Lokale Steuern kommen beim Kauf hinzu',
     cancel: 'Automatische Verlängerung jederzeit kündbar Pro bleibt bis zum bezahlten Ende aktiv',
     refund: 'Keine Erstattung gezahlter Beträge außer wenn gesetzlich vorgeschrieben',
-    credits: 'Bilder Videos und Sprachgenerierung nutzen separat gekaufte Sky Studio Credits',
+    credits: 'Bilder Videos Upscaling und Sky Studio Stimmen nutzen separat gekaufte Sky Studio Credits',
     wechat: '',
   },
   faqTitle: 'Gut zu wissen',
   faq: [
     ['Was ist SkyCut', 'Ein KI Videoeditor für den Mac von Sky Lu Teil der Sky Studio Familie Schneide selbst auf der Mehrspur Timeline oder lass Claude und Codex schneiden'],
     ['Welchen Mac brauche ich', 'Einen Mac mit Apple-Chip und macOS 15 oder neuer Automatische Transkription benötigt macOS 26. Versionen für Intel-Macs und Windows sind noch nicht verfügbar'],
-    ['Wie funktioniert KI-Schnitt', 'Verbinde einen unterstützten MCP-Client wie Claude Desktop Claude Code oder Codex Die KI bearbeitet die Timeline auf der du alles prüfen und verfeinern kannst Verfügbare Funktionen hängen von deiner installierten Version und deinem Sky Studio-Zugang ab'],
-    ['Was kostet SkyCut', `Dauerhaft kostenlos mit Wasserzeichen im Export Pro kostet ${price.symbol}${price.monthly} im Monat oder ${price.symbol}${price.yearly} im Jahr mit KI Schnitt und Export ohne Wasserzeichen Wenn du SkyCut zum ersten Mal mit deinem Sky Studio Konto verbindest beginnt ein 7 Tage Pro Test`],
-    ['Brauche ich ein Sky Studio-Konto', 'KI-Zugriff und Exporte ohne Wasserzeichen hängen von deiner Sky Studio-Freischaltung ab Generative Dienste verbrauchen Sky Studio-Credits Erstelle in Sky Studio einen Key und folge der Anleitung für deine Version'],
+    ['Wie funktioniert KI-Schnitt', 'Verbinde einen unterstützten MCP-Client wie Claude Desktop Claude Code oder Codex Die KI bearbeitet die Timeline auf der du alles prüfen und verfeinern kannst Das geht in jedem Tarif und ohne Konto'],
+    ['Was kostet SkyCut', `Dauerhaft kostenlos mit KI-Schnitt Exporte tragen ein Wasserzeichen Pro kostet ${price.symbol}${price.monthly} im Monat oder ${price.symbol}${price.yearly} im Jahr Damit exportierst du ohne Wasserzeichen und nutzt Schnittstile und Handwerkskarten von Sky Studio`],
+    ['Brauche ich ein Sky Studio-Konto', 'Nicht zum Schneiden KI-Schnitt funktioniert ohne Konto Du brauchst eines für den Kauf von Pro und für Sky Studio Dienste Bilder Videos Upscaling und Sky Studio Stimmen verbrauchen Sky Studio-Credits'],
     ['Bleibt alles auf meinem Mac', 'Schnitt und Projektdateien bleiben lokal Verbundene KI-Clients und Cloud-Generierung können Inhalte erhalten die für deine Anfragen nötig sind Achte darauf was du teilst und welche Dienste du verbindest']
   ],
   newsletterTitle: 'Bleib auf dem Laufenden', newsletterBody: 'Neue Funktionen Neue Möglichkeiten',
@@ -84,7 +84,7 @@ export default {
   docsSteps: [
     ['SkyCut installieren', 'Lade die Mac-Version, öffne das Image und ziehe SkyCut in den Programme-Ordner. Du brauchst einen Mac mit Apple-Chip und macOS 15 oder neuer.'],
     ['Material importieren', 'Erstelle ein Projekt und importiere deine Clips. Ordne Bild, Ton und Untertitel auf der Timeline an.'],
-    ['Deine KI verbinden', 'Hat deine Version Sky Studio-Einstellungen, erstelle einen Key in Sky Studio und füge ihn in SkyCut ein. Öffne Einstellungen → KI verbinden und wähle Claude Desktop, Claude Code oder Codex. Der KI-Zugriff hängt von deiner Freischaltung ab.'],
+    ['Deine KI verbinden', 'Öffne Einstellungen → KI verbinden und wähle Claude Desktop, Claude Code oder Codex. KI-Schnitt funktioniert in jedem Tarif, ohne Konto und ohne Key. Einen Sky Studio-Key brauchst du nur, um Bilder oder Videos zu erzeugen, Videos hochzuskalieren oder Sky Studio-Stimmen zu nutzen; das verbraucht Credits.'],
     ['Prüfen und exportieren', 'Spiele den Schnitt ab, verfeinere Details und exportiere. Das Exportfenster zeigt an, ob ein Wasserzeichen hinzugefügt wird. Cloud-Generierung wird separat in Sky Studio-Credits abgerechnet.']
   ],
   docsCompatibility: 'Aktuell bleiben',

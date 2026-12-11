@@ -11,10 +11,10 @@ const sectionOf=c=>render(c).match(/<section class="pricing\b[\s\S]*?<\/section>
 const rowOf=(html,id)=>html.match(new RegExp(`<tr data-feature="${id}">([\\s\\S]*?)<\\/tr>`))?.[1];
 const accessOf=(html,id)=>[...rowOf(html,id).matchAll(/<td data-access="([^"]+)"/g)].map(m=>m[1]);
 const expected={
-  en:['7 days of Pro','1,000 Sky Studio credits for each paid year','No credits included','2 Macs','exclude tax','Local taxes','Cancel auto renewal anytime','nonrefundable','required by law','purchased separately'],
-  zh:['7 天 Pro','每个付费年送 1,000 Sky Studio 积分','月付不送积分','2 台 Mac','不含税','所在地另加','随时取消自动续费','已付费用不退','法律另有规定','积分另购'],
-  de:['7 Tage Pro','1 000 Sky Studio Credits pro bezahltem Jahr','Keine Credits enthalten','2 Macs','ohne Steuern','Lokale Steuern','jederzeit kündbar','Keine Erstattung','gesetzlich vorgeschrieben','separat gekaufte'],
-  es:['7 días de Pro','1 000 créditos de Sky Studio por cada año pagado','Sin créditos incluidos','2 Macs','sin impuestos','impuestos locales','cuando quieras','no son reembolsables','la ley disponga','comprados aparte'],
+  en:['AI editing is free No account needed','1,000 Sky Studio credits for each paid year','No credits included','2 Macs','exclude tax','Local taxes','Cancel auto renewal anytime','nonrefundable','required by law','purchased separately'],
+  zh:['AI 剪辑免费用 不需要账号','每个付费年送 1,000 Sky Studio 积分','月付不送积分','2 台 Mac','不含税','所在地另加','随时取消自动续费','已付费用不退','法律另有规定','积分另购'],
+  de:['KI-Schnitt kostenlos Kein Konto nötig','1 000 Sky Studio Credits pro bezahltem Jahr','Keine Credits enthalten','2 Macs','ohne Steuern','Lokale Steuern','jederzeit kündbar','Keine Erstattung','gesetzlich vorgeschrieben','separat gekaufte'],
+  es:['Edición con IA gratis Sin necesidad de cuenta','1 000 créditos de Sky Studio por cada año pagado','Sin créditos incluidos','2 Macs','sin impuestos','impuestos locales','cuando quieras','no son reembolsables','la ley disponga','comprados aparte'],
 };
 const featureLabels={
   zh:{'model-narration':'旁白生成','model-effects':'音效生成','model-background':'图片背景去除',synth:'内置音效合成器',kokoro:'内置多语言声音合成'},
@@ -52,30 +52,39 @@ for(const language of languages) {
     for(const id of expectedRows) {
       const row=rowOf(table,id);assert.equal((row.match(/<th scope="row"/g)||[]).length,1);assert.equal((row.match(/<td /g)||[]).length,2);
     }
+    // Owner, 2026-12-11: AI editing works on every plan. Pro differs only in the watermark, Sky Studio's styles and
+    // craft cards, and the yearly credits, so every other row reads the same in both columns.
     const paid=table.match(/<tbody class="comparison-advantages">([\s\S]*?)<\/tbody>/)[1];
-    assert.match(paid,/data-feature="aiEditing"/);assert.match(paid,/data-feature="watermark"/);assert.match(paid,/data-feature="annualCredits"/);
-    assert.deepEqual(accessOf(table,'aiEditing'),['unavailable','ai']);
+    assert.deepEqual([...paid.matchAll(/data-feature="([^"]+)"/g)].map(m=>m[1]),['watermark','skyStudioStyles','annualCredits']);
+    assert.deepEqual(featureGroups[0].rows.map(r=>r.id),['aiEditing','cloudAI'],'the table opens with AI editing on every plan');
+    assert.deepEqual(accessOf(table,'aiEditing'),['included','included']);
+    assert.deepEqual(accessOf(table,'cloudAI'),['cloudAI','cloudAI']);
     assert.deepEqual(accessOf(table,'watermark'),['watermarked','clean']);
+    assert.deepEqual(accessOf(table,'skyStudioStyles'),['unavailable','ai']);
     assert.deepEqual(accessOf(table,'annualCredits'),['none','annualCredits']);
-    for(const id of ['characterRead','characterManage'])assert.deepEqual(accessOf(table,id),['unavailable','aiNoCredits']);
-    for(const id of ['characterGenerate','characterCreate','characterHeadshot'])assert.deepEqual(accessOf(table,id),['unavailable','cloudAI']);
+    for(const id of expectedRows.filter(id=>!['watermark','skyStudioStyles','annualCredits'].includes(id))) {
+      const [free,pro]=accessOf(table,id);assert.equal(free,pro,`${id} reads the same on Free and Pro`);
+    }
+    assert.doesNotMatch(table.replace(/<tr data-feature="skyStudioStyles">[\s\S]*?<\/tr>/,''),/data-access="unavailable"/,'nothing but Sky Studio styles is locked to Pro');
+    for(const id of ['characterRead','characterManage'])assert.deepEqual(accessOf(table,id),['aiNoCredits','aiNoCredits']);
+    for(const id of ['characterGenerate','characterCreate','characterHeadshot'])assert.deepEqual(accessOf(table,id),['cloudAI','cloudAI']);
     for(const item of characterRows)for(const phrase of c.pricing.compare.features[item.id])assert.ok(rowOf(table,item.id).includes(phrase));
     assert.ok(table.includes(c.pricing.compare.charactersTitle));assert.ok(table.includes(c.pricing.compare.charactersNote));
     for(const id of ['imageAngle','imageUpscale']) {
       const imageRow=rowOf(table,`model-${id}`);
       assert.ok(imageRow.includes(c.pricing.compare.models[id]));assert.ok(imageRow.includes(c.pricing.compare.modelDetails[id]));
-      assert.deepEqual(accessOf(table,`model-${id}`),['unavailable','cloudAI']);
+      assert.deepEqual(accessOf(table,`model-${id}`),['cloudAI','cloudAI']);
     }
     assert.match(rowOf(table,'model-imageUpscale'),/2/);assert.match(rowOf(table,'model-imageUpscale'),/4/);
-    // Change Voice is the one editing row that spends credits: in the app on Free, in the app or via AI on Pro.
-    for(const group of featureGroups.filter(g=>g.id!=='pro'))for(const item of group.rows)assert.deepEqual(accessOf(table,item.id),item.id==='voiceChange'?['cloudUI','cloudBoth']:['included','included']);
+    // Change Voice is the one editing row that spends credits: in the app or via AI, on both plans.
+    for(const group of featureGroups.filter(g=>!['ai','pro'].includes(g.id)))for(const item of group.rows)assert.deepEqual(accessOf(table,item.id),item.id==='voiceChange'?['cloudBoth','cloudBoth']:['included','included']);
     for(const id of ['voiceLibrary','voiceChange'])for(const phrase of c.pricing.compare.features[id])assert.ok(rowOf(table,id).includes(phrase));
-    for(const id of ['speech','translation'])assert.deepEqual(accessOf(table,id),['localUI','localBoth']);
-    for(const id of ['vision','shots','kokoro','synth'])assert.deepEqual(accessOf(table,id),['unavailable','localAI']);
+    for(const id of ['speech','translation'])assert.deepEqual(accessOf(table,id),['localBoth','localBoth']);
+    for(const id of ['vision','shots','kokoro','synth'])assert.deepEqual(accessOf(table,id),['localAI','localAI']);
     assert.match(rowOf(table,'speech'),/macOS 26/);assert.match(rowOf(table,'translation'),/macOS 15/);
-    // Upscaling, voice design and voice conversion work from the app on any plan; the rest are reached through AI on Pro.
+    // Upscaling, voice design and voice conversion also work from the app; every cloud model is reached through AI on any plan.
     assert.deepEqual(cloudModelGroups.filter(g=>g.inApp).map(g=>g.id),['voiceDesign','voiceChange','upscale']);
-    for(const group of cloudModelGroups)assert.deepEqual(accessOf(table,`model-${group.id}`),group.inApp?['cloudUI','cloudBoth']:['unavailable','cloudAI']);
+    for(const group of cloudModelGroups)assert.deepEqual(accessOf(table,`model-${group.id}`),group.inApp?['cloudBoth','cloudBoth']:['cloudAI','cloudAI']);
     for(const id of ['cloning','voiceDesign','voiceChange']) {
       const voiceRow=rowOf(table,`model-${id}`);
       assert.ok(voiceRow.includes(c.pricing.compare.models[id]));assert.ok(voiceRow.includes(c.pricing.compare.modelDetails[id]));

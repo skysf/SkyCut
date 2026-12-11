@@ -8,7 +8,7 @@ import ja from './ja.js';
 export default {
   slug:'claude-code-vs-codex-for-video-editing',
   type:'compare',
-  published:'2026-11-11',updated:'2026-11-11',
+  published:'2026-11-11',updated:'2026-12-11',
   asOf:'2026-11',
   sources:[],
   languages:{en,zh,ja},

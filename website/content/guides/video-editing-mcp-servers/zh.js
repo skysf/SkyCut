@@ -44,7 +44,7 @@ export default {
         '每一次工具调用是一步撤销，**撤销这一轮**可以把工程恢复到助手开始之前。',
         '**请求批准**模式下，助手要做超出默认范围的事之前会停下来；付费生成在任何模式下都有每日额度。',
         'Claude 桌面版、Claude Code 和 Codex 都是一个按钮连接。步骤见[用 Claude Code 剪视频](/zh/guides/edit-video-with-claude-code/)和[用 Codex 剪视频](/zh/guides/edit-video-with-codex/)。',
-        'AI 剪辑属于 SkyCut Pro，每月 {{pro.monthly}} 或每年 {{pro.yearly}}；第一次把 SkyCut 连上你的 Sky Studio 账号时，开始 7 天 Pro 体验。',
+        'AI 剪辑免费用，不需要账号。免费版导出带水印，SkyCut Pro（每月 {{pro.monthly}} 或每年 {{pro.yearly}}）去掉水印。',
       ]},
     ]},
   ],

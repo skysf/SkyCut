@@ -3,7 +3,7 @@ export default {
   title:'How to Edit Video with Codex on a Mac',
   description:'Yes, Codex can edit video when it has an editor to control. Connect it to SkyCut on a Mac and it cuts, captions and exports on a real timeline.',
   heading:'How to edit video with Codex on a Mac',
-  answer:'Codex can edit video, but not by itself: it needs a video editor it can control. On a Mac, install SkyCut, add your Sky Studio key and click **Connect** next to Codex in **Settings → Connect AI**. SkyCut adds its local MCP server to Codex’s configuration, and from then on Codex can open your footage, build and trim a timeline, add titles and subtitles and export, while you watch every change in the editor and can undo it. SkyCut runs on Apple silicon Macs with macOS 15 or later. There is no Windows or Intel version.',
+  answer:'Codex can edit video, but not by itself: it needs a video editor it can control. On a Mac, install SkyCut and click **Connect** next to Codex in **Settings → Connect AI**. No account or key is needed. SkyCut adds its local MCP server to Codex’s configuration, and from then on Codex can open your footage, build and trim a timeline, add titles and subtitles and export, while you watch every change in the editor and can undo it. SkyCut runs on Apple silicon Macs with macOS 15 or later. There is no Windows or Intel version.',
   sections:[
     {heading:'Can Codex do video editing?',blocks:[
       'Codex is a coding agent. It reads files and runs commands, and it cannot watch a video or arrange clips on its own. People give it video in two ways.',
@@ -17,15 +17,14 @@ export default {
       {list:[
         'A Mac with Apple silicon running macOS 15 or later. Features that transcribe speech, such as cutting pauses and generating subtitles, need macOS 26.',
         'SkyCut. The download is free.',
-        'SkyCut Pro. AI editing is a Pro feature. A 7-day Pro trial starts the first time you connect SkyCut to your Sky Studio account, once per account and once per Mac.',
+        'No account. AI editing works on every SkyCut plan, Free included. Free exports carry a watermark, which SkyCut Pro removes.',
         'Codex, signed in with your own ChatGPT plan: the Codex CLI, the IDE extension or the ChatGPT desktop app. SkyCut does not include an AI subscription.',
       ]},
       {note:'A regular ChatGPT chat in the browser cannot connect. SkyCut’s MCP server runs locally on your Mac, and only a client on the same Mac can reach it.'},
     ]},
-    {heading:'Connect Codex in four steps',blocks:[
+    {heading:'Connect Codex in three steps',blocks:[
       {steps:[
         ['Install SkyCut','Download SkyCut, open the disk image and drag SkyCut to Applications. The [setup guide](/en/docs/#video) has a short video of this step.'],
-        ['Add your Sky Studio key','Sign in to Sky Studio, open your avatar at the top right, choose SkyCut and create a key. In SkyCut, open Settings, go to Sky Studio and paste the key. This turns on Pro and starts the trial.'],
         ['Connect Codex','Open **Settings → Connect AI** and click **Connect** next to Codex. SkyCut saves a backup of `~/.codex/config.toml`, then adds a `[mcp_servers.skycut]` table to it and allows SkyCut’s tools, so Codex does not ask for approval on every call. The Codex CLI, the IDE extension and the desktop app share this file, so all three see SkyCut.'],
         ['Start a new Codex session','Open a new session and type `/mcp`, or run `codex mcp list` in a terminal. `skycut` should be in the list. Then tell Codex which folder holds your clips.'],
       ]},
@@ -51,10 +50,10 @@ export default {
     ]},
     {heading:'What it costs',blocks:[
       {table:{head:['What','Price','Notes'],rows:[
-        ['SkyCut Free','{{free.price}}','The full manual editor. Exports carry a watermark. No AI editing.'],
-        ['SkyCut Pro','{{pro.monthly}} a month or {{pro.yearly}} a year','AI editing and exports without the watermark. Starts with a 7-day trial the first time you connect SkyCut.'],
+        ['SkyCut Free','{{free.price}}','The full editor and AI editing, with no account. Exports carry a watermark.'],
+        ['SkyCut Pro','{{pro.monthly}} a month or {{pro.yearly}} a year','Exports without the watermark, plus Sky Studio’s editing styles and craft cards for Codex to follow.'],
         ['Codex','Your own ChatGPT plan','Paid to OpenAI. Not part of SkyCut.'],
-        ['Cloud generation','Optional','Generated images, video, music and voices use Sky Studio credits, bought separately.'],
+        ['Cloud generation','Optional','Generated images, video, music and voices need a Sky Studio account and use Sky Studio credits, bought separately.'],
       ]}},
       'Prices exclude tax. See the [pricing table](/en/#pricing) for what each plan includes.',
     ]},
@@ -70,7 +69,7 @@ export default {
     ['Can Codex edit video?','Yes, when it can control a video editor. With SkyCut connected, Codex edits on a real timeline on your Mac. On its own it can only run command line tools such as FFmpeg on files.'],
     ['Does ChatGPT in the browser work too?','No. The MCP server is local to your Mac, so you need Codex on that Mac: the CLI, the IDE extension or the desktop app.'],
     ['Should I use Codex or Claude Code?','Both connect in the same place and use the same SkyCut tools. Use the one you already pay for. Our [measured comparison](/en/guides/claude-code-vs-codex-for-video-editing/) has the times for eight tasks. It does not judge which makes the nicer cut.'],
-    ['Is it free?','SkyCut is free to download and edit with by hand. Letting Codex edit needs SkyCut Pro at {{pro.monthly}} a month or {{pro.yearly}} a year once the 7-day trial ends, plus your own ChatGPT plan.'],
+    ['Is it free?','Yes. SkyCut is free to download, and Codex can edit on the Free plan with no account; you only need your own ChatGPT plan. Free exports carry a watermark. SkyCut Pro, at {{pro.monthly}} a month or {{pro.yearly}} a year, removes it.'],
     ['Does it work on Windows?','No. SkyCut runs only on Apple silicon Macs with macOS 15 or later.'],
   ],
 };

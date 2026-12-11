@@ -3,12 +3,12 @@ export default {
   title:'用 AI 剪掉口播里的停顿和口头禅（Mac 教程）',
   description:'让 Claude 或 Codex 把口播视频里的长停顿、嗯啊和重复的词剪掉。SkyCut 在真正的时间线上下刀，每一刀你都能检查。',
   heading:'怎样在 Mac 上用 AI 剪掉视频里的停顿和口头禅',
-  answer:'把 Claude 或 Codex 连上 SkyCut，让它把口播片段里的停顿和口头禅剪掉。SkyCut 在你的 Mac 上转写语音，把比你指定长度更长的停顿缩短，去掉「嗯」「那个」这类口头禅和连说两遍的词，再把时间线合拢。整次剪辑算一步撤销。这是 AI 功能，需要 SkyCut Pro；它依赖语音转写，所以需要 macOS 26。SkyCut 只支持 Apple 芯片的 Mac。',
+  answer:'把 Claude 或 Codex 连上 SkyCut，让它把口播片段里的停顿和口头禅剪掉。SkyCut 在你的 Mac 上转写语音，把比你指定长度更长的停顿缩短，去掉「嗯」「那个」这类口头禅和连说两遍的词，再把时间线合拢。整次剪辑算一步撤销。SkyCut 免费版也能这样剪，不需要账号；它依赖语音转写，所以需要 macOS 26。SkyCut 只支持 Apple 芯片的 Mac。',
   sections:[
     {heading:'需要准备什么',blocks:[
       {list:[
         '一台 Apple 芯片的 Mac，系统是 macOS 26。SkyCut 本身在 macOS 15 或更新的系统上就能跑，但转写语音需要 macOS 26。',
-        'SkyCut Pro。AI 剪辑是 Pro 的功能。第一次把 SkyCut 连上你的 Sky Studio 账号时，开始 7 天 Pro 体验；每个账号一次，每台 Mac 一次。',
+        'SkyCut 免费版就行，不需要账号。免费版导出带水印，SkyCut Pro 去掉水印。',
         '已经连上 SkyCut 的 Claude Code、Claude 桌面版或 Codex。连接只要几分钟，见[用 Claude Code 剪视频](/zh/guides/edit-video-with-claude-code/)和[用 Codex 剪视频](/zh/guides/edit-video-with-codex/)。',
       ]},
     ]},
@@ -53,7 +53,7 @@ export default {
     ]},
     {heading:'要知道的限制',blocks:[
       {list:[
-        '需要 SkyCut Pro 和 macOS 26。没有的话，仍然可以在时间线上手动分割、删除。',
+        '需要 macOS 26 和一个连上的 AI 助手。没有的话，仍然可以在时间线上手动分割、删除。',
         '下刀靠的是转写的文字，而语音识别会出错。含糊的口头禅可能漏掉，发布之前请自己听一遍。',
         '能处理哪些语言，以你这台 Mac 上 macOS 能转写的为准。',
         '和人声混在同一个片段里的音乐会被一起剪。配乐请单独放一条轨。',
@@ -62,7 +62,7 @@ export default {
     ]},
   ],
   faq:[
-    ['不用 AI 助手能去掉停顿吗？','可以在时间线上手动分割片段、删掉停顿，这在免费版里就能做。自动去除要通过 AI 工具，需要 SkyCut Pro。'],
+    ['不用 AI 助手能去掉停顿吗？','可以在时间线上手动分割片段、删掉停顿，自动去除要通过 AI 工具。两种做法免费版都能用。'],
     ['中文口播能用吗？','能。口头禅的词表包含中文和英文；停顿是从声音里量出来的，和语言无关。'],
     ['音频会被上传吗？','转写在你的 Mac 上进行。AI 助手会收到转写的文字和工具返回的内容，它们是你们对话的一部分。'],
     ['字幕还能对得上吗？','联动开着时，字幕会跟着它的词一起走。关着的话，剪完再重新生成。'],

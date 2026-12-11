@@ -8,7 +8,7 @@ import es from './es.js';
 export default {
   slug:'translate-subtitles-on-mac',
   type:'guide',
-  published:'2026-11-11',updated:'2026-11-11',
+  published:'2026-11-11',updated:'2026-12-11',
   asOf:'2026-11',
   sources:[],
   languages:{en,zh,'zh-hant':zhHant,es},

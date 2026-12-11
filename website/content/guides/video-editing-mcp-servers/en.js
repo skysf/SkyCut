@@ -44,7 +44,7 @@ export default {
         'Every tool call is one undo step, and **Undo This Round** puts the project back to how it was before the assistant started.',
         '**Ask for approval** makes the assistant pause before it goes beyond the defaults, and daily budgets cap paid generation in every mode.',
         'Setup is one button for Claude Desktop, Claude Code and Codex. The steps are in [the Claude Code guide](/en/guides/edit-video-with-claude-code/) and [the Codex guide](/en/guides/edit-video-with-codex/).',
-        'AI editing is part of SkyCut Pro at {{pro.monthly}} a month or {{pro.yearly}} a year, and a 7-day Pro trial starts the first time you connect SkyCut to your Sky Studio account.',
+        'AI editing works on every plan, Free included, with no account. Free exports carry a watermark; SkyCut Pro, at {{pro.monthly}} a month or {{pro.yearly}} a year, removes it.',
       ]},
     ]},
   ],

@@ -27,10 +27,10 @@ const summary=`SkyCut is an AI video editor for Mac. You edit on a native multit
 const keyFacts=[
   `Platform: Mac only. Apple silicon (arm64) and ${APP_FACTS.operatingSystem}. There is no Intel Mac version and no Windows version.`,
   `Price: the Free plan costs ${usd.symbol}0 and has no time limit. Pro costs ${usd.symbol}${usd.monthly} per month or ${usd.symbol}${usd.yearly} per year in ${usd.currency} (${cny.symbol}${cny.monthly} or ${cny.symbol}${cny.yearly} in ${cny.currency} on the Chinese site). Prices exclude tax.`,
-  'Free includes the full manual editor, subtitles, screen recording and the file tools. Videos exported on Free carry a Sky Studio watermark.',
-  'Pro adds AI editing through MCP, exports without the watermark, and lets AI call cloud models. A 7-day Pro trial starts the first time you connect SkyCut to a Sky Studio account, once per account and once per Mac.',
+  'Free includes the full manual editor, AI editing through MCP, subtitles, screen recording and the file tools. Videos exported on Free carry a Sky Studio watermark.',
+  'AI editing works on every plan, with no account needed. SkyCut Pro removes the export watermark and adds Sky Studio’s editing styles and craft cards for the AI to follow.',
   'AI editing: SkyCut includes a local MCP server with built-in setup for Claude Code, Claude Desktop and Codex. You bring your own AI client. The AI works on the real timeline, where you can inspect, change or undo what it did.',
-  'Cloud generation (images, video, music, narration, sound effects, lip sync, upscaling) uses Sky Studio credits, which are bought separately. Yearly Pro includes 1,000 Sky Studio credits for each paid year; monthly Pro includes none.',
+  'Cloud generation (images, video, music, narration, sound effects, lip sync, upscaling) and Sky Studio voices need a Sky Studio account and use Sky Studio credits, which are bought separately. Yearly Pro includes 1,000 Sky Studio credits for each paid year; monthly Pro includes none.',
   `Download: ${DOWNLOAD_URL}`,
   `Buy Pro: ${PRO_PURCHASE_URL} (sign in to Sky Studio first)`,
   `Contact: ${SUPPORT_EMAIL}`,
@@ -76,9 +76,9 @@ ${bullets(family)}
 const questions=[
   ['What is SkyCut?',summary],
   ['Which Mac do I need?',`An Apple silicon Mac running ${APP_FACTS.operatingSystem}. Automatic transcription uses Apple speech recognition and needs ${APP_FACTS.transcriptionSystem}. Intel Mac and Windows versions are not available.`],
-  ['Is SkyCut free?',`Yes. The Free plan has no time limit and includes the full manual editor; exported videos carry a Sky Studio watermark. Pro (${usd.symbol}${usd.monthly} per month or ${usd.symbol}${usd.yearly} per year) removes the watermark and adds AI editing.`],
-  ['How does AI editing work?','SkyCut includes a local MCP server. In Settings, Connect AI sets up Claude Desktop, Claude Code or Codex. You describe the edit in the AI client, and the AI makes the changes on the SkyCut timeline, where you can inspect, refine or undo them. AI editing needs Pro. A regular ChatGPT web chat cannot connect to the local MCP server.'],
-  ['Do I need a Sky Studio account?','Only for Pro and for cloud generation. SkyCut Pro is tied to a Sky Studio account (one person, up to 2 Macs), and cloud models are paid for with Sky Studio credits. Manual editing on Free needs no account.'],
+  ['Is SkyCut free?',`Yes. The Free plan has no time limit and includes the full manual editor and AI editing; exported videos carry a Sky Studio watermark. Pro (${usd.symbol}${usd.monthly} per month or ${usd.symbol}${usd.yearly} per year) removes the watermark and adds Sky Studio’s editing styles and craft cards.`],
+  ['How does AI editing work?','SkyCut includes a local MCP server. In Settings, Connect AI sets up Claude Desktop, Claude Code or Codex. You describe the edit in the AI client, and the AI makes the changes on the SkyCut timeline, where you can inspect, refine or undo them. AI editing works on every plan and needs no account. A regular ChatGPT web chat cannot connect to the local MCP server.'],
+  ['Do I need a Sky Studio account?','Only to buy Pro and for Sky Studio’s paid services. SkyCut Pro is tied to a Sky Studio account (one person, up to 2 Macs). Making images, video, upscales and Sky Studio voices uses Sky Studio credits. Editing, by hand or with AI, needs no account.'],
   ['Does my footage stay on my Mac?','Editing and project files are local. A connected AI client and any cloud generation you ask for receive the content needed for that request.'],
   ['Who makes SkyCut?','Sky Lu, the founder of Sky Studio. SkyCut is part of the Sky Studio product family.'],
 ];
@@ -87,7 +87,7 @@ const terms=[
   'Prices exclude tax; local taxes are added at checkout.',
   'Auto renewal can be cancelled at any time, and Pro stays active through the paid period.',
   'Payments are nonrefundable except where required by law.',
-  'Image, video and voice generation use Sky Studio credits purchased separately.',
+  'Making images, video, upscales and Sky Studio voices uses Sky Studio credits purchased separately.',
 ];
 
 export function renderLlmsFull() {
@@ -123,13 +123,13 @@ ${table(characterRows)}
 
 ### ${compare.localTitle}
 
-Local processing uses no Sky Studio credits. Calling these tools through AI requires Pro. The built-in voices cover ${localVoiceLanguages.map(key=>compare.languages[key]).join(', ')}.
+Local processing uses no Sky Studio credits and needs no account. The built-in voices cover ${localVoiceLanguages.map(key=>compare.languages[key]).join(', ')}.
 
 ${table(localModelRows)}
 
 ### ${compare.cloudTitle}
 
-Cloud models use Sky Studio credits. On Pro the AI calls them for you; video upscaling can also be used directly in the app on Free. The catalog changes, and the app shows the current list.
+Cloud models need a Sky Studio account and use Sky Studio credits. The AI calls them for you on every plan; video upscaling, voice design and voice conversion can also be used directly in the app. The catalog changes, and the app shows the current list.
 
 ${models}
 

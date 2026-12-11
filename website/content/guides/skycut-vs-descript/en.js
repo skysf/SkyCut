@@ -14,9 +14,9 @@ export default {
         ['Where can I use it?','Native Mac app; Apple silicon and macOS 15 or later; no Windows or Intel version','macOS and Windows desktop apps, plus a web editor'],
         ['What drives the edit?','Multitrack timeline; manual tools or instructions to your Claude/Codex','Transcript-led editing with scenes, layers and a timeline'],
         ['Can I adjust timing by hand?','Yes, in the same timeline the assistant edits','Yes, its timeline supports timing, layers and audio alignment'],
-        ['How does AI connect?','Built-in local MCP server, used by an external assistant; Pro required','Built-in Underlord; API and MCP entry points also offered'],
+        ['How does AI connect?','Built-in local MCP server, used by an external assistant; every plan, no account','Built-in Underlord; API and MCP entry points also offered'],
         ['What happens to imported media?','Project and footage stay on the Mac; assistant tool results and cloud generation have separate data flows','The documented import process uploads files into the project'],
-        ['What does free mean?','Manual editing with watermarked video export; AI editing and watermark-free export need Pro','Free tier with allowances; watermark-free export and resolution depend on the plan'],
+        ['What does free mean?','Manual and AI editing with watermarked video export; watermark-free export needs Pro','Free tier with allowances; watermark-free export and resolution depend on the plan'],
         ['How is paid usage structured?','Pro subscription; external assistant fees and cloud generation credits are separate','Per-person subscriptions with media-hour and AI-credit allowances'],
       ]}},
       'This is a comparison of documented behavior, not a claim that either product has only one editing mode. In particular, Descript does have a timeline, and both products can be used with AI assistants.',
@@ -35,9 +35,9 @@ export default {
       {list:[
         '**Media handling.** Descript documents uploading imported media. SkyCut keeps projects and source footage on the Mac, but the external assistant receives tool outputs such as frames and transcripts. Cloud generation sends inputs to a service. Read the terms for the specific services you use rather than treating a local editor as fully offline AI.',
         '**Subtitles.** SkyCut generates speech subtitles on-device with macOS 26 and translates supported language pairs on macOS 15 or later. Manual subtitle work is included in Free. Check each product’s exact support for your spoken language, names and terminology with your own recording.',
-        '**SkyCut billing.** Pro is {{pro.monthly}} a month or {{pro.yearly}} a year in US dollars, before tax. It includes AI control and watermark-free video export. You supply Claude or Codex; assistant fees and cloud generation credits are separate. Free videos carry a Sky Studio watermark.',
+        '**SkyCut billing.** Pro is {{pro.monthly}} a month or {{pro.yearly}} a year in US dollars, before tax. It adds watermark-free video export and Sky Studio’s editing styles and craft cards; AI control is already on Free. You supply Claude or Codex; assistant fees and cloud generation credits are separate. Free videos carry a Sky Studio watermark.',
         '**Descript billing.** Its pricing page separates per-person subscriptions, media hours and AI credits. Check the current allowance and export conditions for the plan you intend to use. A monthly editing subscription does not mean unlimited AI usage.',
-        '**Trying SkyCut.** A 7-day Pro trial starts the first time you connect SkyCut to your Sky Studio account, once per account and once per Mac. The interface supports English, Simplified Chinese and Spanish.',
+        '**Trying SkyCut.** Free has no time limit and includes AI editing with no account, so you can try the whole workflow before paying. The interface supports English, Simplified Chinese and Spanish.',
       ]},
     ]},
     {heading:'Conclusion: choose where you want to revise',blocks:[
@@ -50,7 +50,7 @@ export default {
     ['Can Descript work with Claude or MCP?','Yes. Its official API page describes a Claude/MCP connection for triggering imports and edits. This article does not claim SkyCut is the only option for assistant-driven editing.'],
     ['Is SkyCut an offline version of Descript?','No. They have different editing workflows. SkyCut’s project and footage stay on the Mac, but external assistants and cloud generation still involve network services and their own data flows.'],
     ['Which is more accurate or faster?','We have not compared them on the same media, so we cannot make that claim. Try your actual recording, verify the words and cuts, and record how much correction each workflow needs.'],
-    ['Can I use SkyCut for free without a watermark?','Manual editing is free, but Free video exports have a watermark. Pro is required for AI editing and watermark-free video output. There is no Windows or Intel Mac version.'],
+    ['Can I use SkyCut for free without a watermark?','Manual and AI editing are free, but Free video exports have a watermark. Pro is required for watermark-free video output. There is no Windows or Intel Mac version.'],
     ['Can I move an existing Descript project straight into SkyCut?','This comparison has not tested project interchange and makes no compatibility promise. Preserve the original project and source media; a rendered video is different from an editable project.'],
   ],
 };

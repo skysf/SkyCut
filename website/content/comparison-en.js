@@ -1,13 +1,13 @@
 // 英文对比表文案 品牌模型名与功能授权由共享数据提供
 import {localVoiceRoles,soundEffectPresets} from './ai-models.js';
 export default {
-  title:'Every feature side by side',feature:'Feature',intro:'Everything in Free plus the power to let AI do the editing',
+  title:'Every feature side by side',feature:'Feature',intro:'AI editing is on both plans Pro removes the export watermark and adds Sky Studio editing styles and craft cards',
   localTitle:'Local models',cloudTitle:'Cloud models',
-  charactersTitle:'Character system',charactersNote:'Use and manage Sky Studio characters through AI in SkyCut Generation uses credits at the selected model rate',
-  localNote:'Local processing uses no Sky Studio credits Calling tools through AI requires Pro Apple languages depend on the models available on your Mac',
-  cloudNote:'Cloud models use Sky Studio credits purchased separately Video upscaling voice design and voice conversion can also be used directly in the app on Free',
+  charactersTitle:'Character system',charactersNote:'Use and manage Sky Studio characters through AI in SkyCut Needs a Sky Studio account Generation uses credits at the selected model rate',
+  localNote:'Local processing uses no Sky Studio credits and needs no account Apple languages depend on the models available on your Mac',
+  cloudNote:'Cloud models need a Sky Studio account and use Sky Studio credits purchased separately Video upscaling voice design and voice conversion can also be used directly in the app',
   catalogNote:'The model catalog changes Check the models shown in your app',
-  groups:{pro:'What Pro adds',editing:'Editing and projects',picture:'Picture and motion',graphics:'Text and shapes',sound:'Sound',subtitles:'Subtitles',tools:'Screen recording and tools',export:'Export'},
+  groups:{ai:'AI editing on every plan',pro:'What Pro adds',editing:'Editing and projects',picture:'Picture and motion',graphics:'Text and shapes',sound:'Sound',subtitles:'Subtitles',tools:'Screen recording and tools',export:'Export'},
   access:{included:'Included',unavailable:'Requires Pro',ai:'Via AI',watermarked:'Sky Studio watermark',clean:'No watermark',none:'No credits included',inApp:'In the app',both:'In the app or via AI',noCredits:'No credits used',usesCredits:'Uses credits'},
   models:{images:'Image generation',imageAngle:'Image camera angle',imageUpscale:'Image upscale',background:'Image background removal',video:'Video generation',lipsync:'Lip sync',music:'Music generation',narration:'Narration generation',effects:'Sound effect generation',cloning:'Narration in a cloned voice',voiceDesign:'Voice design',voiceChange:'Voice conversion',upscale:'Video upscaling'},
   modelDetails:{imageAngle:'Change the camera view from one image Rotate tilt and zoom',imageUpscale:'Enlarge images by 2 to 4 times',cloning:'Read your script in a voice from your library',voiceDesign:'Create a new voice from a text description for a one time fee',voiceChange:'Replace the speech in a clip with a voice from your library'},
@@ -16,6 +16,7 @@ export default {
     aiEditing:['AI editing with Claude Code Claude Desktop and Codex','MCP connects your AI to footage and timelines Speech edits Beat cuts Subject framing Layers and animation Subtitles and voiceovers Export and finished video inspection'],
     watermark:['Video export watermark','The same editing tools with a different export finish'],
     cloudAI:['Let AI use cloud models','Generate images video music voices and effects directly in your editing workflow'],
+    skyStudioStyles:['Sky Studio editing styles and craft cards','More editing styles and film craft notes from Sky Studio for the AI to follow Built-in styles come with every plan'],
     annualCredits:['Sky Studio credits with annual Pro','Monthly Pro does not include credits'],
     characterRead:['Read Sky Studio characters','Browse saved characters and read front side back and headshot references No credits used'],
     characterGenerate:['Generate images and video with characters','Use Sky Studio character references to keep people consistent across images and video'],

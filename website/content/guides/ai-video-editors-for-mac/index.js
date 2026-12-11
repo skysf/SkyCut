@@ -6,7 +6,7 @@ import en from './en.js';
 export default {
   slug:'ai-video-editors-for-mac',
   type:'list',
-  published:'2026-11-11',updated:'2026-11-11',
+  published:'2026-11-11',updated:'2026-12-11',
   asOf:'2026-11',
   sources:[
     {name:'Apple Final Cut Pro overview',claim:'The Mac editor offers Magnetic Mask, automatic captions, object tracking and machine-learning light and color enhancement; some features require Apple silicon',url:'https://www.apple.com/final-cut-pro/',checked:'2026-11-11'},

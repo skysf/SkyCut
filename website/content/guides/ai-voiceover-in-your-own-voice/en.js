@@ -11,7 +11,7 @@ export default {
         'A Sky Studio account connected in **Settings → Sky Studio**. The voice library lives in that account.',
         'Sky Studio credits. They are bought separately, and yearly Pro includes some each paid year.',
         'A recording of one person talking, without background music. It must be your own voice, or the speaker must have given you permission.',
-        'For AI voiceovers from a script: SkyCut Pro and a connected assistant. Changing the voice of a clip works from the app on any plan.',
+        'For AI voiceovers from a script: a connected assistant. Both ways of using your voice work on any plan.',
       ]},
     ]},
     {heading:'Create your voice',blocks:[
@@ -26,7 +26,7 @@ export default {
     {heading:'Two ways to use the voice',blocks:[
       {table:{head:['You have','Use','Where','Plan'],rows:[
         ['A clip where someone already speaks','**Change Voice…** replaces that speech with your voice','Right-click the clip','Any plan'],
-        ['A written script and no recording','An AI voiceover reads the script in your voice','Ask Claude or Codex','SkyCut Pro'],
+        ['A written script and no recording','An AI voiceover reads the script in your voice','Ask Claude or Codex','Any plan'],
       ]}},
       'Both are made by Sky Studio in the cloud and spend credits. The price appears before the job starts, and a job that fails is refunded.',
     ]},
@@ -40,7 +40,7 @@ export default {
       'A long clip may be over the length that one change accepts. SkyCut tells you, and you can split the clip and change each part.',
     ]},
     {heading:'Have AI read a script in your voice',blocks:[
-      'With SkyCut Pro, connect Claude or Codex as described in [the Claude Code guide](/en/guides/edit-video-with-claude-code/), then ask for the voiceover by naming your voice.',
+      'On any plan, connect Claude or Codex as described in [the Claude Code guide](/en/guides/edit-video-with-claude-code/), then ask for the voiceover by naming your voice.',
       {prompt:'Add a voiceover that reads this script in my voice Sky, and add subtitles for it.'},
       {prompt:'Replace the narration on the second clip with the same lines in my voice, and keep the timing of the pictures.'},
       'The assistant gets a price for the whole script before it starts, places each line on the timeline, and can add subtitles that match the script. If you do not name a voice, it uses the default preset voice.',
@@ -51,9 +51,9 @@ export default {
         ['Designing a voice from a description','A one-time fee in credits, shown before you confirm'],
         ['Changing the voice of a clip','Credits for each change, shown after you pick a voice'],
         ['An AI voiceover from a script','Credits for the script, quoted before the job starts'],
-        ['SkyCut Pro, needed for AI voiceovers','{{pro.monthly}} a month or {{pro.yearly}} a year'],
+        ['SkyCut Pro, optional: it removes the watermark from exported videos','{{pro.monthly}} a month or {{pro.yearly}} a year'],
       ]}},
-      'Some voiceovers need an extra version of your voice to be built first, which has a one-time fee. SkyCut asks before it builds one. A 7-day Pro trial starts the first time you connect SkyCut to your Sky Studio account.',
+      'Some voiceovers need an extra version of your voice to be built first, which has a one-time fee. SkyCut asks before it builds one.',
     ]},
     {heading:'Consent and limits',blocks:[
       {list:[
@@ -68,7 +68,7 @@ export default {
   faq:[
     ['How long a recording do I need?','Thirty seconds to a minute of one person talking works well. Ten seconds of clear speech is the minimum, and a sample is at most three minutes.'],
     ['Is creating a voice free?','Creating a voice from a recording is free. Using it costs Sky Studio credits, and SkyCut shows the price before each paid step.'],
-    ['Do I need SkyCut Pro?','Not for the voice library or for **Change Voice…**, which work from the app on any plan. An AI voiceover from a script goes through the AI tools and needs Pro.'],
+    ['Do I need SkyCut Pro?','No. The voice library, **Change Voice…** and AI voiceovers from a script work on any plan, with a Sky Studio account and credits. Pro removes the watermark from exported videos.'],
     ['Can I use someone else’s voice?','Only with their permission. SkyCut asks you to confirm that you have the right to use the voice before it uploads a recording.'],
     ['Does it replace my original sound?','No. **Change Voice…** mutes the original and adds the new voice and the background on new tracks, and you can undo it.'],
   ],

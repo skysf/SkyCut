@@ -8,7 +8,7 @@ export default {
     {heading:'需要准备什么',blocks:[
       {list:[
         '一台 Apple 芯片的 Mac。从语音生成字幕需要 macOS 26；翻译字幕需要 macOS 15 或更新。',
-        'SkyCut，免费下载。手动生成、翻译、导出字幕不需要账号。',
+        'SkyCut，免费下载。生成、翻译、导出字幕不需要账号，手动做还是交给 AI 都一样。',
         '视频里所说语言的语音模型。第一次用时 macOS 会自动下载，那一次请保持联网。',
       ]},
     ]},
@@ -48,7 +48,7 @@ export default {
       '烧录的字幕用的是**烧制字幕**工具里设好的字体、大小、描边和位置，所以先到那里把样子调好。',
     ]},
     {heading:'也可以让 AI 助手来做',blocks:[
-      '有 SkyCut Pro 的话，可以把整件事交给 Claude 或 Codex。先照[用 Claude Code 剪视频](/zh/guides/edit-video-with-claude-code/)连接一次，然后直接说要什么结果。',
+      '免费版也可以把整件事交给 Claude 或 Codex。先照[用 Claude Code 剪视频](/zh/guides/edit-video-with-claude-code/)连接一次，然后直接说要什么结果。',
       {prompt:'给这个工程生成中文字幕，翻译成英文，把两种语言都导出成 SRT 文件。'},
       'AI 助手用的是同一套本机识别和翻译，所以得到的字幕和你手动做的一样。',
     ]},

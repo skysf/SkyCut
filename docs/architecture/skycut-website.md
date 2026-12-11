@@ -240,8 +240,9 @@ Vercel 为 `/media/` 下所有 `.vtt` 显式设置 `text/vtt; charset=utf-8`，�
 
 首页 `#pricing` 位于短片与下载之间，四语言导航均链接到这一节，不新增页面。
 标价、权益和购买条款以[收费方案「自助购买 Pro」第 21–38 条](../plans/2026-10-27-paid-plans-and-sky-studio-key.md#自助购买-pro2026-11-05-拍的板)
-及现行授权代码为准。新账号保留 7 天 Pro 体验提示；Free 手动功能照常，视频导出带
-Sky Studio 水印；Pro 开放 MCP 并导出无水印。Pro 一个账号一人使用、最多 2 台 Mac
+及现行授权代码为准。Since 2026-12-11 (owner, task FREEWEB1): AI editing works on every plan with no account and
+there is no trial; Free exports carry the Sky Studio watermark; Pro removes it and adds Sky Studio's editing styles and
+craft cards. The pricing heading's note says "AI editing on every plan, no account needed". Pro 一个账号一人使用、最多 2 台 Mac
 是购买限制，只放底部条款，不当作表内优势。Claude Code / Claude Desktop / Codex
 客户端由用户自备。
 
@@ -250,8 +251,10 @@ Sky Studio 水印；Pro 开放 MCP 并导出无水印。Pro 一个账号一人�
 两张卡片放价格、年付折合与节省金额、积分和下载 / 购买入口。免费卡片另放一行概括：
 完整剪辑、字幕、录屏和小工具，导出带水印；以大号 $0 / ¥0 与“永久免费”标明价格，
 提供“看完整对比”链接跳到 `#pricing-comparison`。详细功能集中在同一张
-原生 `table`：左列是功能，右边 Free / Pro 两列，公共功能同一行两边打勾；顶部高亮
-AI 剪辑、视频水印、让 AI 调云端模型、年付积分四项差别。下方按剪辑、画面、文字形状、
+原生 `table`：左列是功能，右边 Free / Pro 两列，公共功能同一行两边打勾。Since 2026-12-11 the table opens with
+"AI editing on every plan" (AI editing, cloud models through AI: the same on both plans), then highlights the only
+differences: the export watermark, Sky Studio's editing styles and craft cards (`skyStudioStyles`) and the yearly
+credits; every other row reads the same on Free and Pro (pinned by `tests/pricing.test.mjs`). 下方按剪辑、画面、文字形状、
 声音、字幕、录屏工具、导出、角色系统和本机 / 云端模型分组。角色系统单独成组，紧邻模型区，
 读取与导入管理标“不扣积分”，设定图、头像和带角色的图片 / 视频生成标“消耗积分”。
 手机 390 宽仍是左右对比、文字换行，
@@ -305,19 +308,19 @@ Omni 换成 1.2、Veo 3.1 Pro 下架）的 head `86b797a9c935c3499674fce33525ab0
 
 | 类别 | 显示模型 | 记录数 | 界面与 AI 入口 |
 | --- | --- | --- | --- |
-| 图片生成 | Seedream 5.0 Flash、Nano Banana 2、Nano Banana 2 Lite、Nano Banana Pro、GPT Image 2、Seedream 5.0 Pro | 6 | Pro 经 AI，扣积分 |
-| 图片换角度 | Qwen Angles（`qwen-angles`，`operation=camera_angle`） | 1 | Pro 经 AI，扣积分；一张图旋转、俯仰、推拉 |
-| 图片放大 | Image Upscale（`image-upscale`，`operation=upscale`） | 1 | Pro 经 AI，扣积分；2 / 3 / 4 倍，受 1650 万输出像素上限约束 |
-| 图片背景去除 | Ideogram Remove Background | 1 | Pro 经 AI，扣积分 |
-| 视频 | Minimax H3、Gemini Omni 1.2 Flash、Veo 3.1 Fast、Seedance 2.0 Pro、Seedance 2.5；Wan 3.0 Text to Video / Image to Video / Reference to Video | 13 | Pro 经 AI，扣积分 |
-| 对口型 | HeyGen v3 Lipsync Speed / Precision、MiniMax H3 Max Lip Sync (Image to Video) | 3 | Pro 经 AI，扣积分 |
-| 音乐 | Lyria 3 Pro | 1 | Pro 经 AI，扣积分 |
-| 旁白生成 | Gemini 3.8 Flash TTS、Eleven v4 narration | 2 | Pro 经 AI，扣积分 |
-| 音效生成 | Sonilo sound effects | 1 | Pro 经 AI，扣积分 |
-| 用克隆的声音读旁白 | IndexTTS2 cloned reading、MiniMax Speech 2.8 HD cloned reading、HeyGen Voice Turbo cloned reading、MiniMax version of a voice (one-time) | 4 | Pro 经 AI，扣积分 |
-| 声音设计 | MiniMax voice design (one-time)、Qwen3 voice design (one-time) | 2 | Free / Pro 界面直接用，Pro 也可经 AI，均扣积分 |
-| 变声 | Chatterbox HD voice conversion、Chatterbox voice conversion | 2 | Free / Pro 界面直接用，Pro 也可经 AI，均扣积分 |
-| 视频画质提升 | Topaz Starlight、ByteDance Upscaler Pro | 2 | Free / Pro 界面直接用，Pro 也可经 AI，均扣积分 |
+| 图片生成 | Seedream 5.0 Flash、Nano Banana 2、Nano Banana 2 Lite、Nano Banana Pro、GPT Image 2、Seedream 5.0 Pro | 6 | Via AI on every plan, uses credits |
+| 图片换角度 | Qwen Angles（`qwen-angles`，`operation=camera_angle`） | 1 | Via AI on every plan, uses credits；一张图旋转、俯仰、推拉 |
+| 图片放大 | Image Upscale（`image-upscale`，`operation=upscale`） | 1 | Via AI on every plan, uses credits；2 / 3 / 4 倍，受 1650 万输出像素上限约束 |
+| 图片背景去除 | Ideogram Remove Background | 1 | Via AI on every plan, uses credits |
+| 视频 | Minimax H3、Gemini Omni 1.2 Flash、Veo 3.1 Fast、Seedance 2.0 Pro、Seedance 2.5；Wan 3.0 Text to Video / Image to Video / Reference to Video | 13 | Via AI on every plan, uses credits |
+| 对口型 | HeyGen v3 Lipsync Speed / Precision、MiniMax H3 Max Lip Sync (Image to Video) | 3 | Via AI on every plan, uses credits |
+| 音乐 | Lyria 3 Pro | 1 | Via AI on every plan, uses credits |
+| 旁白生成 | Gemini 3.8 Flash TTS、Eleven v4 narration | 2 | Via AI on every plan, uses credits |
+| 音效生成 | Sonilo sound effects | 1 | Via AI on every plan, uses credits |
+| 用克隆的声音读旁白 | IndexTTS2 cloned reading、MiniMax Speech 2.8 HD cloned reading、HeyGen Voice Turbo cloned reading、MiniMax version of a voice (one-time) | 4 | Via AI on every plan, uses credits |
+| 声音设计 | MiniMax voice design (one-time)、Qwen3 voice design (one-time) | 2 | In the app or via AI on every plan, uses credits |
+| 变声 | Chatterbox HD voice conversion、Chatterbox voice conversion | 2 | In the app or via AI on every plan, uses credits |
+| 视频画质提升 | Topaz Starlight、ByteDance Upscaler Pro | 2 | In the app or via AI on every plan, uses credits |
 
 普通图片新增的四个模型，0.18.61 就能让 AI 点名使用；图片换角度、图片放大和角色系统要
 SkyCut 0.18.62（2026-11-07 发布）。这一版官网在 0.18.62 发布、图片放大修好之后才合并上线
@@ -338,7 +341,7 @@ SkyCut 0.18.62（2026-11-07 发布）。这一版官网在 0.18.62 发布、图�
 - 声音模型**照 SkyCut 仓库里的声音目录快照** `checks/SkyStudio/Fixtures/models-voice-2026-11-10.json`（Sky Studio `/models` 的导出原样拷来的），
   `ai-models.js` 的 `voiceCatalogSnapshot` 指着它，网站测试逐条比 id、kind、标题：旁白 2 个（Gemini 3.8 Flash TTS、Eleven v4 narration）、
   克隆读稿 3 个 + MiniMax 版一次性费用 1 个、声音设计 2 个、变声 2 个。Zonos 2 已经不在目录里，去掉了。
-- 模型行的可用性：旁白、克隆读稿只有 AI 入口（Pro）；声音设计、变声、视频画质提升在界面里就能用（`inApp`），Free 也行。
+- Model rows (since 2026-12-11): narration and cloned reading only through AI, on every plan; voice design, voice conversion and video upscaling also in the app (`inApp`). Free and Pro read the same.
 - 目录从 26 个 id / 31 条记录变成 34 / 39。那边的快照换了，这里跟着换，`llms-full.txt` 自动跟着变。
 
 ### 角色系统来源与费用
@@ -346,7 +349,7 @@ SkyCut 0.18.62（2026-11-07 发布）。这一版官网在 0.18.62 发布、图�
 同一 revision 的 [Saved Character references](https://github.com/skysf/skystudio-aigc-app/blob/94c3dcd3c86ce005d15a34e1dba13ebe3fab7a00/docs/agents/skycut-api.md#saved-character-references-2026-11-07)
 规定读取与引用角色，[Native Character creation and management](https://github.com/skysf/skystudio-aigc-app/blob/94c3dcd3c86ce005d15a34e1dba13ebe3fab7a00/docs/agents/skycut-api.md#native-character-creation-and-management-2026-11-07)
 规定创建、导入、编辑、换图、头像与删除。页面只说明 AI 入口，不承诺有手动角色面板。
-所有角色行的 Free 都写“需要 Pro”，Pro 都是“让 AI 调用”；不扣积分的操作也需要软件 Pro 授权。
+Since 2026-12-11 every character row reads the same on Free and Pro: through AI, with a Sky Studio account (the group note says so).
 
 | 功能行 | 接口依据 | 积分 |
 | --- | --- | --- |
@@ -360,10 +363,10 @@ SkyCut 0.18.62（2026-11-07 发布）。这一版官网在 0.18.62 发布、图�
 均不新增 `/models` 条目。`feature-matrix.js` 的 `characterRows` 保留固定 revision 的合同链接；
 CI 校验链接与行结构，不联网读取另一个仓库，也不把外部仓库本机路径作为 CI 依赖。
 
-**不扣积分不等于 MCP 免费**：`SkyCutGates.aiAllows` 除 `get_status` 外按授权拦所有 AI
-工具。Apple 语音识别（macOS 26）与 Apple 翻译（macOS 15）在字幕面板中可免费使用；
-Kokoro 配音、音效合成、主体识别与扫字目前只有 AI 生成 / 分析入口，因此使用仍需 Pro，
-但本机计算不扣积分。Kokoro 在设置中下载声音包，下载按钮不等于有手动配音面板。
+**MCP is free since 2026-12-11** (owner; task FREE1 removed the App's licence gate, and `SkyCutGates.aiAllows` no longer
+exists): every AI tool runs on every plan with no account. Apple speech recognition (macOS 26) and Apple Translation (macOS 15) work in the subtitle panel
+and through AI; Kokoro voices, the sound effect synth, subject recognition and text scanning are reached only through
+AI, on every plan, and their local computation uses no credits. Kokoro 在设置中下载声音包，下载按钮不等于有手动配音面板。
 它有 8 个中英文角色，支持中、英、日、西、法、意、葡、印地语；不把德语写进 Kokoro。
 合成器有 16 个预设，网页只保留数量说明，不展示 whoosh 到 shutter 的预设名列表。
 页面将这两项分别写成“内置多语言声音合成”和“内置音效合成器”，不展示 Kokoro 名称，
@@ -374,8 +377,8 @@ Apple Vision 检测切点。Vision 用于主体、标签和画面文字识别。
 
 **upscale 的例外已复核**：检查器 / 右键 → `UpscalePanelModel` → `UpscaleJob`
 的面板路径只查 Key、报价与预算，没有 Pro 判断；`SkyStudioJobGate` 管积分预算和
-审批，不管软件授权。AI 的 `upscale_clip` 仍先经过 `AIToolRouter` 的 MCP 门。
-因此不能把界面画质提升也标成 Pro 独享。另见[视频 upscale](video-upscale.md)。
+审批，不管软件授权。Since 2026-12-11 the AI's `upscale_clip` has no MCP gate either, so upscaling reads the same on
+Free and Pro (in the app or through AI, with credits). 另见[视频 upscale](video-upscale.md)。
 
 ### 功能逐行依据
 
@@ -386,8 +389,9 @@ Apple Vision 检测切点。Vision 用于主体、标签和画面文字识别。
 
 | 功能行 | 依据 |
 | --- | --- |
-| Claude Code 与 Claude 桌面版及 Codex 来剪辑（`aiEditing`） | [ai-control-mcp.md](ai-control-mcp.md)、[MCPToolCatalog.swift](../../Sources/SrtFlowMCPKit/MCPToolCatalog.swift)、[SkyCutGates.swift](../../Sources/SrtFlow/SkyStudio/SkyCutGates.swift) |
-| 视频导出水印（`watermark`） | [sky-studio-account.md](sky-studio-account.md) |
+| Claude Code 与 Claude 桌面版及 Codex 来剪辑（`aiEditing`） | [ai-control-mcp.md](ai-control-mcp.md)、[MCPToolCatalog.swift](../../Sources/SrtFlowMCPKit/MCPToolCatalog.swift) |
+| 视频导出水印（`watermark`） | [sky-studio-account.md](sky-studio-account.md)、[export-watermark.md](export-watermark.md) |
+| Sky Studio editing styles and craft cards (`skyStudioStyles`) | [sky-studio-account.md](sky-studio-account.md)、[ai-control-mcp.md](ai-control-mcp.md) |
 | 让 AI 使用云端模型（`cloudAI`） | [sky-studio-jobs.md](sky-studio-jobs.md) |
 | 年付 Pro 赠送 Sky Studio 积分（`annualCredits`） | [2026-10-27-paid-plans-and-sky-studio-key.md](../plans/2026-10-27-paid-plans-and-sky-studio-key.md) |
 | 多轨剪辑（`multitrack`） | [video-tracks.md](video-tracks.md)、[clip-animation.md](clip-animation.md) |
@@ -557,8 +561,13 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
   `sources`（每条别家事实的出处：名称 + 一句话 + https 地址 + 核对日期；**页面上只列名称和核对日期，不带链接**，地址只留在文件里），每种语言的 `title`（≤ 60）、`description`（≤ 155）、
   `heading`、`answer`（开头先给答案的那一段）、`sections`、`faq`。正文是一小套写法（`scripts/guide-markdown.mjs`）：段落、列表、步骤、表格、提示词、备注，
   行内只有 `**粗体**`、`` `代码` ``、`[文字](链接)`，其余一律当文字转义，没有 HTML。
-- **试用怎么写**（照[收费方案](../plans/2026-10-27-paid-plans-and-sky-studio-key.md)第 6、20 条）：默认 7 天，从这个账号第一次用 SkyCut 查授权算起，每个账号一次、每台 Mac 一次。
-  文章和栏目的下载框写成「第一次把 SkyCut 连上 Sky Studio 账号时开始 7 天 Pro 试用」，不写「新账号都有 7 天」。
+- **How to write about the plans** (owner, 2026-12-11; replaces the trial wording of the [paid plans](../plans/2026-10-27-paid-plans-and-sky-studio-key.md)
+  rules 6 and 20): AI editing works on every plan with no account, and there is no trial to mention. Free exports carry the
+  Sky Studio watermark; Pro removes it and adds Sky Studio's editing styles and craft cards. A Sky Studio account (a key)
+  is needed only for Sky Studio's paid services (images, video, upscales, Sky Studio voices, the voice library, change
+  voice: credits) and to buy Pro; never state a number of welcome credits. The download box of every guide says so
+  (`guide-copy.js`). `tests/free-ai.test.mjs` refuses the old rule (a trial, AI editing tied to Pro, a key or an
+  entitlement) on every site page, guide and llms file in every language.
 - **草稿与发布**：`published: null` 就是草稿。草稿**只在** `SKYCUT_GUIDE_DRAFTS=1` 时生成（本机审稿：`SKYCUT_GUIDE_DRAFTS=1 npm run dev`），带「Draft」标记、
   `noindex`、没有 JSON-LD、不进 sitemap；平常的构建（CI、Vercel）里它不存在，导航也没有入口。**发布 = 在上线那次改动里把 `published` / `updated`
   写成真实上线的日子**：`npm run publish:guides -- --date=YYYY-MM-DD` 给草稿盖日期并重盖页面日期、重新生成；一批改动写了某天、部署却拖到另一天（还没上过线）时

@@ -32,10 +32,10 @@ export default {
   getting: '开始使用',
   pricing: {
     ...prices('zh'), compare,
-    title: '价格', intro: '免费开始 用 Pro 让 AI 一起剪',
-    trial: '新账号享 7 天 Pro 体验',
+    title: '价格', intro: '免费开始 AI 一起剪 升级 Pro 导出无水印',
+    aiNote: 'AI 剪辑免费用 不需要账号',
     free: '免费版', freePrice: '永久免费',
-    freeSummary: '全部剪辑 字幕 录屏和小工具 导出带水印', freeCompare: '看完整对比',
+    freeSummary: '全部剪辑功能和 AI 剪辑 字幕 录屏和小工具 导出带水印', freeCompare: '看完整对比',
     billedYearly: '按年付费', saving: '比按月付一年省 {amount}',
     pro: 'Pro',
     monthlyLabel: '月付', yearlyLabel: '年付', month: '/ 月', year: '/ 年',
@@ -46,16 +46,16 @@ export default {
     tax: '价格不含税 结账时按所在地另加',
     cancel: '随时取消自动续费 Pro 可用至已付期限',
     refund: '已付费用不退 法律另有规定的除外',
-    credits: '生成图片 视频 配音另用 Sky Studio 积分 积分另购',
+    credits: '生成图片 视频 放大画质和 Sky Studio 的声音消耗 Sky Studio 积分 积分另购',
     wechat: '也可微信支付一次性买一年 ¥999 不会自动续费',
   },
   faqTitle: '开始前了解这些',
   faq: [
     ['SkyCut 是什么', 'Sky Lu 做的 Mac AI 视频剪辑软件 属于 Sky Studio 产品家族 可以自己在多轨时间线上剪 也可以让 Claude 和 Codex 替你剪'],
     ['适合哪种 Mac', '支持 Apple 芯片 Mac 和 macOS 15 及以上系统 自动转写需要 macOS 26 Intel 和 Windows 版尚未推出'],
-    ['AI 怎样参与剪辑', '连接 Claude Desktop 或 Claude Code 或 Codex 让 AI 直接调整时间线 随时查看和继续修改 功能取决于版本与 Sky Studio 授权'],
-    ['多少钱', `免费版永久可用 导出带水印 Pro 每月 ${price.symbol}${price.monthly} 或每年 ${price.symbol}${price.yearly} 可以让 AI 剪辑 导出无水印 第一次把 SkyCut 连上 Sky Studio 账号时开始 7 天 Pro 体验`],
-    ['需要 Sky Studio 账号吗', 'AI 和无水印导出需要 Sky Studio 授权 云端生成另行消耗积分 具体设置请查看文档'],
+    ['AI 怎样参与剪辑', '连接 Claude Desktop 或 Claude Code 或 Codex 让 AI 直接调整时间线 随时查看和继续修改 AI 剪辑免费用 不需要账号'],
+    ['多少钱', `免费版永久可用 包含 AI 剪辑 导出带水印 Pro 每月 ${price.symbol}${price.monthly} 或每年 ${price.symbol}${price.yearly} 去掉导出水印 并可以用 Sky Studio 的剪辑风格和工艺卡`],
+    ['需要 Sky Studio 账号吗', '剪辑不需要 AI 剪辑也不需要账号 购买 Pro 和使用 Sky Studio 的服务时才需要 生成图片 视频 放大画质和 Sky Studio 的声音消耗 Sky Studio 积分'],
     ['素材会上传吗', '工程保存在本机 连接 AI 或使用云端生成时 服务可能接收完成请求所需的内容']
   ],
   newsletterTitle: '保持联系', newsletterBody: '发现更多可能',
@@ -84,7 +84,7 @@ export default {
   docsSteps: [
     ['安装 SkyCut', '下载 Mac 版，打开磁盘映像，将 SkyCut 拖到「应用程序」。需要 Apple 芯片 Mac 和 macOS 15 或更新系统。'],
     ['导入素材', '新建工程，导入片段。在时间线上安排画面、声音和字幕。'],
-    ['连接 AI', '如果所用版本包含 Sky Studio 设置，请先在 Sky Studio 创建 Key，再填入 SkyCut。打开「设置 → 连接 AI」，选择 Claude Desktop、Claude Code 或 Codex。AI 功能取决于你的授权。'],
+    ['连接 AI', '打开「设置 → 连接 AI」，选择 Claude Desktop、Claude Code 或 Codex。AI 剪辑免费用，不需要账号，也不需要 Key。只有生成图片、视频、放大画质或使用 Sky Studio 的声音时，才需要 Sky Studio Key，这些会消耗积分。'],
     ['检查并导出', '播放检查、打磨细节，然后导出。导出面板会提示是否带水印。云端生成另行消耗 Sky Studio 积分。']
   ],
   docsCompatibility: '保持最新',

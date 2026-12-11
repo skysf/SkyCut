@@ -3,7 +3,7 @@ export default {
   title:'Codex で動画編集するやり方（Mac 編）',
   description:'Codex は、操作できる編集ソフトがあれば動画を編集できます。Mac で SkyCut に接続すると、実際のタイムライン上でカット、字幕、書き出しまで任せられます。',
   heading:'Mac で Codex に動画編集を任せるやり方',
-  answer:'Codex は動画を編集できますが、単体ではできません。操作できる動画編集ソフトが必要です。Mac に SkyCut をインストールし、Sky Studio のキーを入力して、**Settings → Connect AI** で Codex の横にある **Connect** を押します。SkyCut が自分のローカル MCP サーバーを Codex の設定に追加し、以後 Codex は素材を開き、タイムラインを組んでトリミングし、タイトルと字幕を入れ、書き出せるようになります。変更はすべて編集ソフト上で確認でき、取り消しもできます。SkyCut が動くのは Apple シリコン搭載 Mac と macOS 15 以降だけで、Windows 版と Intel 版はありません。',
+  answer:'Codex は動画を編集できますが、単体ではできません。操作できる動画編集ソフトが必要です。Mac に SkyCut をインストールし、**Settings → Connect AI** で Codex の横にある **Connect** を押します。アカウントやキーは要りません。SkyCut が自分のローカル MCP サーバーを Codex の設定に追加し、以後 Codex は素材を開き、タイムラインを組んでトリミングし、タイトルと字幕を入れ、書き出せるようになります。変更はすべて編集ソフト上で確認でき、取り消しもできます。SkyCut が動くのは Apple シリコン搭載 Mac と macOS 15 以降だけで、Windows 版と Intel 版はありません。',
   sections:[
     {heading:'Codex で動画編集はできる？',blocks:[
       'Codex はコーディング用のエージェントです。ファイルを読み、コマンドを実行しますが、自分で動画を見たりクリップを並べたりはできません。動画を扱わせる方法は二つあります。',
@@ -17,15 +17,14 @@ export default {
       {list:[
         'Apple シリコン搭載の Mac と macOS 15 以降。無音カットや字幕生成など、音声を文字起こしする機能には macOS 26 が必要です。',
         'SkyCut。ダウンロードは無料です。アプリの表示言語は英語、簡体字中国語、スペイン語で、日本語表示はありません。',
-        'SkyCut Pro。AI 編集は Pro の機能です。SkyCut を Sky Studio アカウントに初めて接続したときに 7 日間の Pro トライアルが始まります（アカウントごとに 1 回、Mac ごとに 1 回）。',
+        'アカウントは不要です。AI 編集は無料版を含むどのプランでも使えます。無料版の書き出しには透かしが入り、SkyCut Pro で透かしなしになります。',
         'Codex。自分の ChatGPT プランでサインインした Codex CLI、IDE 拡張機能、または ChatGPT デスクトップアプリ。SkyCut に AI の利用料は含まれません。',
       ]},
       {note:'ブラウザの通常の ChatGPT チャットは接続できません。SkyCut の MCP サーバーはあなたの Mac 上でローカルに動き、同じ Mac 上のクライアントからしか届きません。'},
     ]},
-    {heading:'4 ステップで Codex を接続する',blocks:[
+    {heading:'3 ステップで Codex を接続する',blocks:[
       {steps:[
         ['SkyCut をインストールする','SkyCut をダウンロードし、ディスクイメージを開いて SkyCut を「アプリケーション」にドラッグします。[セットアップガイド](/en/docs/#video)（英語）にこの手順の短い動画があります。'],
-        ['Sky Studio のキーを入力する','Sky Studio にサインインし、右上のアバターから SkyCut を選んでキーを作成します。SkyCut で Settings を開き、Sky Studio の欄にキーを貼り付けます。これで Pro が有効になり、トライアルが始まります。'],
         ['Codex を接続する','**Settings → Connect AI** を開き、Codex の横の **Connect** を押します。SkyCut は `~/.codex/config.toml` のバックアップを保存してから `[mcp_servers.skycut]` の表を追加し、SkyCut のツールを許可するので、Codex が呼び出しのたびに承認を求めることはありません。Codex CLI、IDE 拡張機能、デスクトップアプリはこのファイルを共有しているので、三つすべてから SkyCut が見えます。'],
         ['Codex の新しいセッションを始める','新しいセッションで `/mcp` と入力するか、ターミナルで `codex mcp list` を実行します。一覧に `skycut` があれば準備完了です。あとはクリップが入っているフォルダを Codex に伝えます。'],
       ]},
@@ -51,10 +50,10 @@ export default {
     ]},
     {heading:'かかる費用',blocks:[
       {table:{head:['項目','料金（米ドル）','補足'],rows:[
-        ['SkyCut Free','{{free.price}}','手動編集の全機能。書き出しに透かしが入ります。AI 編集は使えません。'],
-        ['SkyCut Pro','月額 {{pro.monthly}} または年額 {{pro.yearly}}','AI 編集と、透かしなしの書き出し。SkyCut を初めて接続したときに 7 日間のトライアルが始まります。'],
+        ['SkyCut Free','{{free.price}}','編集の全機能と AI 編集。アカウントは不要です。書き出しに透かしが入ります。'],
+        ['SkyCut Pro','月額 {{pro.monthly}} または年額 {{pro.yearly}}','透かしなしの書き出しと、Codex が参考にする Sky Studio の編集スタイルとクラフトカード。'],
         ['Codex','自分の ChatGPT プラン','OpenAI に支払います。SkyCut には含まれません。'],
-        ['クラウド生成','任意','画像、動画、音楽、音声の生成には、別途購入する Sky Studio クレジットを使います。'],
+        ['クラウド生成','任意','画像、動画、音楽、音声の生成には Sky Studio アカウントと、別途購入する Sky Studio クレジットが必要です。'],
       ]}},
       '料金は税別です。各プランの内容は[料金表](/en/#pricing)（英語）にあります。',
     ]},
@@ -70,7 +69,7 @@ export default {
     ['Codex で動画編集はできますか？','できます。ただし操作できる編集ソフトが必要です。SkyCut を接続すると、Codex はあなたの Mac 上の本物のタイムラインで編集します。単体では、ファイルに対して FFmpeg などのコマンドラインツールを実行することしかできません。'],
     ['ブラウザの ChatGPT でも使えますか？','使えません。MCP サーバーは Mac のローカルで動くため、その Mac 上の Codex（CLI、IDE 拡張機能、デスクトップアプリ）が必要です。'],
     ['Codex と Claude Code、どちらを使うべきですか？','どちらも同じ画面から接続し、同じ SkyCut のツールを使います。すでに契約しているほうで構いません。同じ 8 つのタスクにかかった時間は[実測の比較](/ja/guides/claude-code-vs-codex-for-video-editing/)にまとめています。仕上がりの良し悪しは評価していません。'],
-    ['無料ですか？','SkyCut のダウンロードと手動編集は無料です。Codex に編集させるには SkyCut Pro が必要で、7 日間のトライアル終了後は月額 {{pro.monthly}} または年額 {{pro.yearly}}（米ドル）です。別途、自分の ChatGPT プランも必要です。'],
+    ['無料ですか？','はい。SkyCut は無料でダウンロードでき、無料版のままアカウントなしで Codex に編集させられます。必要なのは自分の ChatGPT プランだけです。無料版の書き出しには透かしが入り、SkyCut Pro（月額 {{pro.monthly}} または年額 {{pro.yearly}}、米ドル）で透かしなしになります。'],
     ['Windows で使えますか？','使えません。SkyCut は Apple シリコン搭載 Mac と macOS 15 以降でのみ動きます。'],
   ],
 };

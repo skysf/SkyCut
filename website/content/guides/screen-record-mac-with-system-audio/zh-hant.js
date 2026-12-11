@@ -44,11 +44,11 @@ export default {
     {heading:'免費版包含什麼，哪個檔案有浮水印',blocks:[
       {table:{head:['檔案或操作','免費版'],rows:[
         ['原始螢幕錄影檔','包含，錄製器不加 SkyCut 浮水印。'],
-        ['錄影、裁切與手動時間軸剪輯','包含。'],
+        ['錄影、裁切、手動時間軸剪輯與讓 AI 操作編輯器','包含。'],
         ['從剪輯時間軸匯出的影片','可以匯出，帶 Sky Studio 浮水印。'],
-        ['讓 AI 操作編輯器、無浮水印時間軸匯出','需要 Pro。'],
+        ['無浮水印的時間軸匯出','需要 Pro。'],
       ]}},
-      'Pro 月繳 {{pro.monthly}} 或年繳 {{pro.yearly}}，均為美元、稅金另計。照上面的手動步驟錄影與剪輯不需要 Pro。想請助手接手，可看 [Claude Code 剪片教學](/zh-hant/guides/edit-video-with-claude-code/)。',
+      'Pro 月繳 {{pro.monthly}} 或年繳 {{pro.yearly}}，均為美元、稅金另計，會去掉浮水印。照上面的步驟錄影與剪輯不需要 Pro，請助手接手剪輯也不需要；連接方法可看 [Claude Code 剪片教學](/zh-hant/guides/edit-video-with-claude-code/)。',
     ]},
     {heading:'少了聲音或錄影結果時，先查這些',blocks:[
       {table:{head:['狀況','確認方式'],rows:[

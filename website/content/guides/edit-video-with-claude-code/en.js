@@ -3,7 +3,7 @@ export default {
   title:'How to Edit Video with Claude Code on a Mac',
   description:'Claude Code cannot open a video editor by itself. Connect it to SkyCut on a Mac and it cuts, captions and exports on a real timeline you can review.',
   heading:'How to edit video with Claude Code on a Mac',
-  answer:'Claude Code can edit video once it has an editor to drive. On a Mac, install SkyCut, add your Sky Studio key, and click **Connect** next to Claude Code in SkyCut’s settings. Claude then works on a real multitrack timeline through SkyCut’s local MCP server: it looks at your footage, cuts the pauses out of speech, adds titles and subtitles, and exports the result, while you watch each change and can adjust or undo it. SkyCut runs on Apple silicon Macs with macOS 15 or later. There is no Windows or Intel version.',
+  answer:'Claude Code can edit video once it has an editor to drive. On a Mac, install SkyCut and click **Connect** next to Claude Code in SkyCut’s settings. No account or key is needed. Claude then works on a real multitrack timeline through SkyCut’s local MCP server: it looks at your footage, cuts the pauses out of speech, adds titles and subtitles, and exports the result, while you watch each change and can adjust or undo it. SkyCut runs on Apple silicon Macs with macOS 15 or later. There is no Windows or Intel version.',
   sections:[
     {heading:'What Claude Code can and cannot do with video',blocks:[
       'Claude Code is an AI agent that works in your terminal. It reads files and runs commands, but it has no way to watch a video, hear its sound or arrange clips. To edit, it needs a tool that does those things for it. There are two kinds.',
@@ -17,15 +17,14 @@ export default {
       {list:[
         'A Mac with Apple silicon (M1 or later) running macOS 15 or later. Features that transcribe speech, such as cutting pauses and generating subtitles, need macOS 26.',
         'SkyCut. The download is free.',
-        'SkyCut Pro. AI editing is a Pro feature. A 7-day Pro trial starts the first time you connect SkyCut to your Sky Studio account, once per account and once per Mac.',
+        'No account. AI editing works on every SkyCut plan, Free included. Free exports carry a watermark, which SkyCut Pro removes.',
         'Claude Code, installed and signed in with your own Claude plan. SkyCut does not include an AI subscription.',
       ]},
       {note:'Claude Desktop and Codex connect in the same place and work the same way. A regular ChatGPT chat in the browser cannot connect, because SkyCut’s MCP server runs locally on your Mac.'},
     ]},
-    {heading:'Set it up in five steps',blocks:[
+    {heading:'Set it up in four steps',blocks:[
       {steps:[
         ['Install SkyCut','Download SkyCut, open the disk image and drag SkyCut to Applications. The [setup guide](/en/docs/#video) has a short video of this step.'],
-        ['Add your Sky Studio key','Sign in to Sky Studio, open your avatar at the top right, choose SkyCut and create a key. In SkyCut, open Settings, go to Sky Studio and paste the key. This is what turns on Pro and starts the trial.'],
         ['Connect Claude Code','In SkyCut, open **Settings → Connect AI** and click **Connect** next to Claude Code. SkyCut registers its MCP server with Claude Code by running `claude mcp add` for you, and allows SkyCut’s tools so Claude does not stop to ask permission for each one.'],
         ['Start a new Claude Code session','Claude Code loads MCP servers when a session starts. Open a new session and type `/mcp`. You should see `skycut` in the list.'],
         ['Point Claude at your footage','Tell Claude which folder holds your clips and what you want to make. SkyCut opens that folder, and new files such as exports are saved there.'],
@@ -51,10 +50,10 @@ export default {
     ]},
     {heading:'What it costs',blocks:[
       {table:{head:['What','Price','Notes'],rows:[
-        ['SkyCut Free','{{free.price}}','The full manual editor. Exports carry a watermark. No AI editing.'],
-        ['SkyCut Pro','{{pro.monthly}} a month or {{pro.yearly}} a year','AI editing and exports without the watermark. Starts with a 7-day trial the first time you connect SkyCut.'],
+        ['SkyCut Free','{{free.price}}','The full editor and AI editing, with no account. Exports carry a watermark.'],
+        ['SkyCut Pro','{{pro.monthly}} a month or {{pro.yearly}} a year','Exports without the watermark, plus Sky Studio’s editing styles and craft cards for Claude to follow.'],
         ['Claude Code','Your own Claude plan','Paid to Anthropic. Not part of SkyCut.'],
-        ['Cloud generation','Optional','Generated images, video, music and voices use Sky Studio credits, bought separately.'],
+        ['Cloud generation','Optional','Generated images, video, music and voices need a Sky Studio account and use Sky Studio credits, bought separately.'],
       ]}},
       'Prices exclude tax. The full list of what each plan includes is on the [pricing table](/en/#pricing).',
     ]},
@@ -77,7 +76,7 @@ export default {
   faq:[
     ['Can Claude Code edit video by itself?','No. Claude Code works with text and commands. It needs FFmpeg or a video editor it can control, such as SkyCut, to change a video.'],
     ['Does this work with Claude Desktop or Codex?','Yes. **Settings → Connect AI** in SkyCut has a Connect button for Claude Desktop, Claude Code and Codex. Other clients work if they support local stdio MCP servers.'],
-    ['Is it free?','SkyCut is free to download and edit with by hand. Letting Claude edit needs SkyCut Pro at {{pro.monthly}} a month or {{pro.yearly}} a year once the 7-day trial ends, plus your own Claude plan.'],
+    ['Is it free?','Yes. SkyCut is free to download, and Claude can edit on the Free plan with no account; you only need your own Claude plan. Free exports carry a watermark. SkyCut Pro, at {{pro.monthly}} a month or {{pro.yearly}} a year, removes it.'],
     ['Does it work on Windows?','No. SkyCut runs only on Apple silicon Macs with macOS 15 or later.'],
     ['Does my footage get uploaded?','SkyCut edits on your Mac and keeps the project there. Claude receives what the tools return for your request, such as frames and transcripts.'],
   ],

@@ -42,10 +42,12 @@ test('llms.txt states the product facts from the same sources as the pages',asyn
   assert.match(short,/^# SkyCut\n\n> SkyCut is an AI video editor for Mac\./,'llmstxt.org: an H1 then a one paragraph summary');
   for(const text of [short,full]) {
     for(const fact of [`$${usd.monthly} per month`,`$${usd.yearly} per year`,`¥${cny.monthly}`,`¥${cny.yearly}`,APP_FACTS.operatingSystem,'Apple silicon','no Windows version','no Intel Mac version',
-      'Claude Code','Claude Desktop','Codex','MCP','watermark','7-day Pro trial','once per account and once per Mac','1,000 Sky Studio credits','Sky Lu','Sky Studio','https://skylu.ai/download/skycut','https://skystudioai.com/app/skycut/pro','support@skycut.app'])
+      'Claude Code','Claude Desktop','Codex','MCP','watermark','AI editing works on every plan','no account needed','editing styles and craft cards','1,000 Sky Studio credits','Sky Lu','Sky Studio','https://skylu.ai/download/skycut','https://skystudioai.com/app/skycut/pro','support@skycut.app'])
       assert.ok(text.includes(fact),`missing fact: ${fact}`);
     assert.doesNotMatch(text,/github|localhost|127\.0\.0\.1|vercel\.app|undefined|\[object Object\]/i);
     assert.doesNotMatch(text,/\b0\.\d+\.\d+\b/,'no hand written app version');
+    // Owner, 2026-12-11: AI editing is free on every plan and there is no trial to describe (tests/free-ai.test.mjs).
+    assert.doesNotMatch(text,/\btrial\b/i,'no trial to describe');
     assert.doesNotMatch(text,/rating|reviews|downloads so far|users trust|best |fastest|smoothest/i,'facts only');
   }
   for(const language of languages)for(const kind of INDEXABLE_PAGES)

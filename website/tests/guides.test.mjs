@@ -114,9 +114,9 @@ test('a published guide is an indexable article by Sky Lu with real dates and an
   assert.ok(body.includes(`$${usd.monthly} a month`));assert.ok(body.includes(`$${usd.yearly} a year`));
   assert.ok(body.includes('href="https://skylu.ai/download/skycut"'),'the guide ends at the download');
   assert.ok(body.includes('Apple silicon Mac with macOS 15 or later')&&body.includes('no Windows or Intel version'));
-  // The trial is described the way the plan defines it.
-  assert.ok(body.includes('7-day Pro trial starts the first time you connect SkyCut to your Sky Studio account'));
-  assert.ok(body.includes('once per account and once per Mac'));assert.doesNotMatch(body,/every new account|New accounts get/);
+  // The download box says what the plan is since 2026-12-11: AI editing on every plan, no account, no trial.
+  assert.ok(body.includes('AI editing works on every plan with no account needed'));
+  assert.doesNotMatch(body,/\btrial\b|every new account|New accounts get/i);
   // Other makers are named and sourced, never linked.
   assert.doesNotMatch(body,/href="https?:\/\/(?!skylu\.ai|skystudioai\.com)/);
   const sources=body.match(/<section class="guide-sources">[\s\S]*?<\/section>/)[0];

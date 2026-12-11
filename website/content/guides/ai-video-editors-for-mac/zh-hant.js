@@ -25,7 +25,7 @@ export default {
             [
               "SkyCut",
               "Apple silicon Mac；本機多軌時間軸",
-              "Free 影片有浮水印；AI 剪輯與無浮水印匯出需要 Pro"
+              "所有方案都有 AI 剪輯；Free 影片有浮水印，Pro 會去掉"
             ],
             [
               "Final Cut Pro",
@@ -105,11 +105,11 @@ export default {
       ]},
     ]},
     {heading:'如果你的需求是 Claude／Codex 操作時間軸',blocks:[
-      'SkyCut 的 Pro 讓助手和你操作同一份可修改的工程。你可以先要求列方案，確認後排片；每次工具修改可撤銷，也能用 App 的「撤销这一轮」（復原這一輪）回到本輪開始前。接法見 [Claude Code 教學](/zh-hant/guides/edit-video-with-claude-code/)，其他連線方式可看 [英文 MCP 選型文章](/en/guides/video-editing-mcp-servers/)。',
+      'SkyCut 所有方案都讓助手和你操作同一份可修改的工程。你可以先要求列方案，確認後排片；每次工具修改可撤銷，也能用 App 的「撤销这一轮」（復原這一輪）回到本輪開始前。接法見 [Claude Code 教學](/zh-hant/guides/edit-video-with-claude-code/)，其他連線方式可看 [英文 MCP 選型文章](/en/guides/video-editing-mcp-servers/)。',
       {list:[
         '系統要求是 Apple silicon、macOS 15 以上，沒有 Windows 或 Intel 版。App 介面只有英文、簡體中文、西班牙文，沒有繁體中文介面。',
-        '免費版適合先手動試剪，影片匯出有浮水印。Pro 月繳 {{pro.monthly}} 或年繳 {{pro.yearly}}（美元、稅金另計）；外部助手自備，雲端生成積分另計。',
-        '第一次把 SkyCut 連上 Sky Studio 帳號時開始 7 天 Pro 試用，每個帳號一次、每台 Mac 一次。先用自己的素材確認工作流程再購買。',
+        '免費版可以手動剪輯，也能用 AI 剪輯，影片匯出有浮水印。Pro 去掉浮水印，月繳 {{pro.monthly}} 或年繳 {{pro.yearly}}（美元、稅金另計）；外部助手自備，雲端生成積分另計。',
+        'AI 剪輯不需要帳號，購買前可以先在免費版用自己的素材把整個工作流程試一遍。',
       ]},
     ]},
     {heading:'結論：選能解決你卡住那一步的工具',blocks:[
@@ -120,7 +120,7 @@ export default {
   faq:[
     ['AI 剪輯等於輸入一句話就能交片嗎？','不等於。AI 可以處理字幕、遮罩、文字剪輯或一連串操作，但仍要檢查剪點、意思、字詞與素材使用權。本篇沒有測過任何一家能否直接產出可交付的成片。'],
     ['有 Mac 版就表示 AI 都在本機跑嗎？','不是。桌面介面、本機模型、外部 AI 助手和雲端生成是不同層。請逐項確認資料會傳去哪裡。'],
-    ['SkyCut 的 AI 剪輯是免費的嗎？','AI 透過 MCP 操作需要 Pro，無浮水印影片匯出也需要 Pro。免費版有手動剪輯與字幕功能，但從聲音產生字幕需要 macOS 26，影片匯出仍有浮水印。'],
+    ['SkyCut 的 AI 剪輯是免費的嗎？','是。AI 透過 MCP 操作在所有方案都能用，包括免費版，也不需要帳號。免費版也有手動剪輯與字幕功能，但從聲音產生字幕需要 macOS 26；沒有 Pro 時，影片匯出有浮水印。'],
     ['Descript 也能接 AI 助手嗎？','能。官方介紹 Underlord，也提供 API／MCP 入口。本篇不把支援助手寫成 SkyCut 的專屬功能，兩者的工作方式需要各自確認。'],
     ['可以在 Windows 或 Intel Mac 用 SkyCut 嗎？','不行。SkyCut 只有 Apple silicon Mac 版，需要 macOS 15 以上。App 的顯示語言為英文、簡體中文、西班牙文。'],
   ],

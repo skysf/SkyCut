@@ -8,7 +8,7 @@ import ja from './ja.js';
 export default {
   slug:'video-editing-mcp-servers',
   type:'list',
-  published:'2026-11-11',updated:'2026-11-11',
+  published:'2026-11-11',updated:'2026-12-11',
   asOf:'2026-11',
   sources:[
     {name:'Palmier Pro (project README)',claim:'A macOS video editor where agents create and edit directly on the timeline; requires macOS 26 on Apple silicon; runs a local MCP server while the app is open; names Claude Code, Codex, Cursor and Claude Desktop; has built-in generative models',url:'https://github.com/palmier-io/palmier-pro',checked:'2026-11-11'},

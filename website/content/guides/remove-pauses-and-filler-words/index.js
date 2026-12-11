@@ -9,7 +9,7 @@ import ja from './ja.js';
 export default {
   slug:'remove-pauses-and-filler-words',
   type:'guide',
-  published:'2026-11-11',updated:'2026-11-11',
+  published:'2026-11-11',updated:'2026-12-11',
   asOf:'2026-11',
   sources:[],
   languages:{en,zh,'zh-hant':zhHant,ja},
