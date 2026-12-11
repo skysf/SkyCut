@@ -274,11 +274,12 @@ struct SkyStudioAPI: Sendable {
 
     // MARK: 发请求
 
-    func request(_ path: String, key: String, method: String = "GET", body: Data? = nil) -> URLRequest {
+    /// `key` nil: no `Authorization` at all (Connect's start / poll / cancel take no key: SkyStudioConnectAPI).
+    func request(_ path: String, key: String?, method: String = "GET", body: Data? = nil) -> URLRequest {
         var request = URLRequest(url: base.appendingPathComponent(path))
         request.httpMethod = method
         request.timeoutInterval = Self.requestTimeout
-        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        if let key { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
         request.setValue(Self.transportVersion(version), forHTTPHeaderField: "X-SkyCut-Version")
         if let machine { request.setValue(machine, forHTTPHeaderField: "X-SkyCut-Machine") }
         request.setValue("application/json", forHTTPHeaderField: "Accept")

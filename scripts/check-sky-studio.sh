@@ -108,6 +108,10 @@ xcrun swiftc \
   Sources/SrtFlow/SkyStudio/SkyStudioMachine.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioMe.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioAPI.swift \
+  Sources/SrtFlow/SkyStudio/SkyStudioConnectFlow.swift \
+  Sources/SrtFlow/SkyStudio/SkyStudioConnectAPI.swift \
+  Sources/SrtFlow/SkyStudio/SkyStudioConnectInstall.swift \
+  Sources/SrtFlow/SkyStudio/SkyStudioConnect.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioUploadRetry.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioUploadFailure.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioDownloadRetry.swift \
@@ -241,6 +245,10 @@ xcrun swiftc \
   checks/SkyStudio/KeychainCacheChecks.swift \
   checks/SkyStudio/MeChecks.swift \
   checks/SkyStudio/APIChecks.swift \
+  checks/SkyStudio/ConnectChecks.swift \
+  checks/SkyStudio/ConnectFakes.swift \
+  checks/SkyStudio/ConnectRunnerChecks.swift \
+  checks/SkyStudio/ConnectInstallChecks.swift \
   checks/SkyStudio/LicenseChecks.swift \
   checks/SkyStudio/RefreshChecks.swift \
   checks/SkyStudio/ProPurchaseChecks.swift \
