@@ -45,6 +45,7 @@ import SrtFlowMCPKit
                     AppLanguageStore.shared.language = language
                     try await ConnectRenderStates.disconnected(to: out, suffix: ConnectRenderStates.suffix(language), port: port, fakes: fakes)
                 }
+                try await ConnectRenderStates.refusedDelete(to: out, port: port)
             }
         } catch {
             print("FAIL: Connect render: \(error)")
@@ -63,6 +64,11 @@ enum ConnectRenderStates {
 
     /// Every state without a key, each reached through the runner the way the user reaches it.
     static func disconnected(to out: URL, suffix: String, port: ConnectRenderAccount, fakes: ConnectRenderFakes) async throws {
+        // A quiet Disconnect first (a Connect key revoked and removed says nothing): the previous language's last line goes.
+        fakes.origin = .origin(.connect)
+        port.removeAnswer = .removed
+        connect.disconnect()
+        try await until { !connect.disconnecting && connect.note == nil && connect.outcome == nil }
         try await shot("01-not-connected", out, suffix)
         connect.pasteOpen = true
         try await shot("02-paste-key", out, suffix)
@@ -119,11 +125,15 @@ enum ConnectRenderStates {
         try await until { connect.note == .revokeNotConfirmed }
         try await shot("16-disconnected-not-confirmed", out, suffix)
         ConnectRenderHTTP.revokeReachable = true
-        // A delete the keychain refused: the key leaves daily use at once (the account forgets it), the line says so.
+    }
+
+    /// A delete the keychain refused: the key leaves daily use at once (the account forgets it, so the not-connected rows), the line
+    /// says so. After every language's other states, so the line never stays into the next language's first pictures.
+    static func refusedDelete(to out: URL, port: ConnectRenderAccount) async throws {
         port.removeAnswer = .refused(-25244)
         connect.disconnect()
         try await until { connect.note == .removeRefused(-25244) }
-        try await shot("19-disconnect-refused", out, suffix)
+        try await everyLanguage("19-disconnect-refused", out)
         port.removeAnswer = .removed
     }
 
