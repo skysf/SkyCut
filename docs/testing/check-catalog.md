@@ -1168,6 +1168,35 @@
   again by ETag, unknown pages without asking, offline, 403 / 404 / 503, a text not the listed one, the licence ending mid-fetch,
   licence changes, a new rev; the craft_cards answer); `scripts/check-mcp.sh` → `RecipeSkyStudioChecks` (the recipes pointer only
   while cards are listed, the catalog entry); wiring in `checks/sky-studio-wiring/cards.sh`. Rules: the same two docs.
+- One-click Connect Sky Studio (2026-12-11, plan `impl-briefs` CONNECT0 Revision 2; rules: [Sky Studio account](../architecture/sky-studio-account.md)
+  "One-click Connect"): `scripts/check-sky-studio.sh` → `ConnectChecks` (the RFC 7636 vector, the Mac's name, the exact address and
+  every refused variant, the wait's deadline / pace / offline line, every answer's meaning, the origin attribute; the five routes on
+  the fake Sky Studio: method, address, headers, no key on start / poll / cancel, the candidate's or the key's own Bearer on confirm /
+  revoke, 10 s, no route following a 307), `ConnectRunnerChecks` (the runner with a fake account, candidate item and clock: candidate
+  stored → confirmed → promoted in that order, every ending with or without a cancel, Cancel while waiting, a superseded attempt's late
+  key never kept, the candidate's write refused or asking, the deadline + grace, slow_down), `ConnectCandidateChecks` (every confirm
+  answer, asked again with backoff and Not sure yet, Settings opening, Cancel while finishing, the promote's four answers, a candidate
+  left at launch and at the next Connect click) and `ConnectInstallChecks` (Disconnect for every origin and answer and with a
+  candidate, the install proof made once / raced / replaced / slow, stale writes refused on a never-written service);
+  `scripts/check-export-profile.sh` → `ConnectAccountChecks` (the real account and router: the browser wait never sets `checking`, an
+  edit / skycut_guide / get_status answer during it; the promote is one silent write with the attempt's generation, then a new
+  generation and `/me`; the voice migration for a legacy key's silent and interactive reads only, never for a Connect key, its promote
+  or a new paste; late `/me` and grant answers for an older generation dropped; a delete the keychain refuses takes the key out of
+  daily use at once and is remembered for the next launch, a paste clears it); wiring in `checks/sky-studio-wiring/connect.sh`.
+  Pictures: `scripts/render-sky-studio-connect.sh <new folder>` (graphical session, not in `check-all.sh`): Settings → Sky Studio in
+  every state, en / zh-Hans / es, from the real views driven through the runner against a loopback fake.
+  Reverse checks (2026-12-11), one sabotage per run (on the real account two independent pairs: the legacy gate with the late
+  `/me`, the refused delete with the late grant), restored from the commit after each: Authorization on start turned "start sends no key" (API
+  and runner) and the wiring red; a redirect followed (delegate removed) turned the redirected poll / confirm / revoke and "no route
+  followed a redirect" (10 requests for 5) and the wiring red; the browser opened before the address check turned "opened once, at
+  exactly this request's address" and "never opened" for another address red; the candidate written into `api-key` turned
+  `checks/product-name.sh` red; a promote before the confirm turned the order check and "promoted only when committed" red; a pasted key
+  revoked on Disconnect turned the pasted / legacy / unreadable-origin rows red; the legacy gate removed turned the wiring red and, on
+  the real account, "a Connect key's read never starts the migration"; a late `/me` adopted turned "dropped" red;
+  a refused delete that left the key in use turned "out of daily use at once" red. The account's late-result check removed first
+  stayed green: the fake held the grant answer on the one loading thread custom protocols share, so the generation moved on only
+  after it; the fake now moves the generation on in a hook just before answering, and that sabotage alone turns "a legacy key's late
+  grant answer … nothing more asked" red (a catalog read and a second grant request).
 - The film's editing style (`TimelineState.editingStyle`, v40, SS-5): `scripts/check-project-file.sh` group 53 (`EditingStyle.swift`: gate,
   key only with a record, round trips, a broken record dropped), `scripts/check-parameter-limits.sh` → `EditingStyleAppChecks` (a real
   edit_clip records it in the same undo step; another session, a user edit or a no-op records nothing; get_timeline reports it) and

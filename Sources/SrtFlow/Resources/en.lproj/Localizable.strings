@@ -1067,7 +1067,6 @@
 "Generated" = "Generated";
 "The price must be a number." = "The price must be a number.";
 "Key saved in the keychain" = "Key saved in the keychain";
-"Remove Key" = "Remove Key";
 "Save Key" = "Save Key";
 "Daily limit" = "Daily limit";
 "Spent today %@" = "Spent today %@";
@@ -1240,14 +1239,13 @@
 
 // Sky Studio 账号（设置里的「Sky Studio」一节：Key、授权、积分、联系开通；2026-10-27 收费方案第 5 刀）
 "Sky Studio" = "Sky Studio";
-"AI editing works on every plan — no account needed. SkyCut Pro removes the export watermark and adds Sky Studio's editing styles and craft cards. Making images, video, upscales and Sky Studio voices uses Sky Studio credits. For these, connect your Sky Studio account with an API key." = "AI editing works on every plan — no account needed. SkyCut Pro removes the export watermark and adds Sky Studio's editing styles and craft cards. Making images, video, upscales and Sky Studio voices uses Sky Studio credits. For these, connect your Sky Studio account with an API key.";
+"AI editing works on every plan — no account needed. SkyCut Pro removes the export watermark and adds Sky Studio's editing styles and craft cards. Making images, video, upscales and Sky Studio voices uses Sky Studio credits. For these, connect your Sky Studio account." = "AI editing works on every plan — no account needed. SkyCut Pro removes the export watermark and adds Sky Studio's editing styles and craft cards. Making images, video, upscales and Sky Studio voices uses Sky Studio credits. For these, connect your Sky Studio account.";
 "Create a key in Sky Studio (your avatar at the top right → SkyCut), then paste it here." = "Create a key in Sky Studio (your avatar at the top right → SkyCut), then paste it here.";
 "Create a Key in Sky Studio" = "Create a Key in Sky Studio";
 "Open the page in Sky Studio where you create SkyCut keys" = "Open the page in Sky Studio where you create SkyCut keys";
 "sk-…" = "sk-…";
 "Store the key in the macOS keychain and check it with Sky Studio" = "Store the key in the macOS keychain and check it with Sky Studio";
 "API key" = "API key";
-"Remove the Sky Studio key from the macOS keychain" = "Remove the Sky Studio key from the macOS keychain";
 "Account" = "Account";
 "Check Again" = "Check Again";
 "Ask Sky Studio again about this account" = "Ask Sky Studio again about this account";
@@ -1264,7 +1262,7 @@
 "Trial · 1 day left" = "Trial · 1 day left";
 "Trial · %lld days left" = "Trial · %lld days left";
 "Trial" = "Trial";
-"Paste a new key." = "Paste a new key.";
+"Connect again, or paste a new key." = "Connect again, or paste a new key.";
 "Download SkyCut" = "Download SkyCut";
 "SkyCut keeps using the last answer until %@." = "SkyCut keeps using the last answer until %@.";
 "macOS needs your permission before SkyCut can read the key." = "macOS needs your permission before SkyCut can read the key.";
@@ -1294,6 +1292,40 @@
 "The video will carry a Sky Studio watermark. Activate SkyCut Pro to export without it." = "The video will carry a Sky Studio watermark. Activate SkyCut Pro to export without it.";
 "The video will carry a Sky Studio watermark. To export without it, activate SkyCut Pro: email %@ with the email address of your Sky Studio account." = "The video will carry a Sky Studio watermark. To export without it, activate SkyCut Pro: email %@ with the email address of your Sky Studio account.";
 "SkyCut could not read its watermark logo, so it did not export. Reinstall SkyCut." = "SkyCut could not read its watermark logo, so it did not export. Reinstall SkyCut.";
+// One-click Connect Sky Studio (2026-12-11, CONNECT0): Settings → Sky Studio while not connected, connecting and after Disconnect.
+"Sky Studio account" = "Sky Studio account";
+"Connect Sky Studio…" = "Connect Sky Studio…";
+"Open Sky Studio in your browser to connect this Mac" = "Open Sky Studio in your browser to connect this Mac";
+"SkyCut opens your browser: sign in, enter the code from SkyCut and click Allow. No key to copy." = "SkyCut opens your browser: sign in, enter the code from SkyCut and click Allow. No key to copy.";
+"Paste a key instead" = "Paste a key instead";
+"Waiting for you to click Allow in the browser…" = "Waiting for you to click Allow in the browser…";
+"Enter this code in the browser" = "Enter this code in the browser";
+"The link works for %lld minutes." = "The link works for %lld minutes.";
+"Open the Browser Again" = "Open the Browser Again";
+"Stop waiting; nothing gets connected" = "Stop waiting; nothing gets connected";
+"Finishing the connection…" = "Finishing the connection…";
+"Not sure yet whether the connection finished. SkyCut checks again when it can reach Sky Studio." = "Not sure yet whether the connection finished. SkyCut checks again when it can reach Sky Studio.";
+"Not sure yet whether the connection finished. Your previous connection keeps working; SkyCut checks again when it can reach Sky Studio." = "Not sure yet whether the connection finished. Your previous connection keeps working; SkyCut checks again when it can reach Sky Studio.";
+"This connection ended: the key was revoked in Sky Studio. Click Connect Sky Studio to connect again." = "This connection ended: the key was revoked in Sky Studio. Click Connect Sky Studio to connect again.";
+"No connection to Sky Studio right now. SkyCut keeps trying until the link expires." = "No connection to Sky Studio right now. SkyCut keeps trying until the link expires.";
+"macOS needs your permission before SkyCut can save the key." = "macOS needs your permission before SkyCut can save the key.";
+"Let macOS ask whether SkyCut may save the key" = "Let macOS ask whether SkyCut may save the key";
+"The link expired before you clicked Allow. Click Connect Sky Studio to start again." = "The link expired before you clicked Allow. Click Connect Sky Studio to start again.";
+"You clicked Deny in the browser, so nothing was connected." = "You clicked Deny in the browser, so nothing was connected.";
+"Too many wrong codes were entered in the browser, so this connection stopped. Click Connect Sky Studio to start again." = "Too many wrong codes were entered in the browser, so this connection stopped. Click Connect Sky Studio to start again.";
+"Could not reach Sky Studio. Check the internet connection and try again." = "Could not reach Sky Studio. Check the internet connection and try again.";
+"This Sky Studio account already has %lld API keys. Revoke one in Sky Studio (your avatar → SkyCut), then connect again." = "This Sky Studio account already has %lld API keys. Revoke one in Sky Studio (your avatar → SkyCut), then connect again.";
+"Open Sky Studio" = "Open Sky Studio";
+"The connection did not finish. Click Connect Sky Studio to try again." = "The connection did not finish. Click Connect Sky Studio to try again.";
+"macOS did not let SkyCut save the key (error %@), so nothing was connected. Try again." = "macOS did not let SkyCut save the key (error %@), so nothing was connected. Try again.";
+"One-click connect is not available right now. Paste a key instead." = "One-click connect is not available right now. Paste a key instead.";
+"Too many tries from this Mac. Try again in %lld min." = "Too many tries from this Mac. Try again in %lld min.";
+"Revoke this Mac's key in Sky Studio and remove it from this Mac" = "Revoke this Mac's key in Sky Studio and remove it from this Mac";
+"Remove the key from this Mac; it still works in Sky Studio" = "Remove the key from this Mac; it still works in Sky Studio";
+"The key was removed from this Mac. It still works in Sky Studio: revoke it there if you no longer use it." = "The key was removed from this Mac. It still works in Sky Studio: revoke it there if you no longer use it.";
+"Sky Studio did not confirm that the key was revoked. It may still work: revoke it in Sky Studio (your avatar → SkyCut). It is also revoked after this Mac connects again." = "Sky Studio did not confirm that the key was revoked. It may still work: revoke it in Sky Studio (your avatar → SkyCut). It is also revoked after this Mac connects again.";
+"macOS did not let SkyCut remove the key (error %@). SkyCut no longer uses it and will try again." = "macOS did not let SkyCut remove the key (error %@). SkyCut no longer uses it and will try again.";
+"Disconnect Sky Studio" = "Disconnect";
 
 "Voiceover" = "Voiceover";
 

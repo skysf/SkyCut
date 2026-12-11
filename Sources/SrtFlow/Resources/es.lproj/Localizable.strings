@@ -1067,7 +1067,6 @@
 "Generated" = "Generado";
 "The price must be a number." = "El precio debe ser un número.";
 "Key saved in the keychain" = "Clave guardada en el llavero";
-"Remove Key" = "Quitar clave";
 "Save Key" = "Guardar clave";
 "Daily limit" = "Límite diario";
 "Spent today %@" = "Gastado hoy %@";
@@ -1240,14 +1239,13 @@
 
 // Sky Studio 账号（设置里的「Sky Studio」一节：Key、授权、积分、联系开通；2026-10-27 收费方案第 5 刀）
 "Sky Studio" = "Sky Studio";
-"AI editing works on every plan — no account needed. SkyCut Pro removes the export watermark and adds Sky Studio's editing styles and craft cards. Making images, video, upscales and Sky Studio voices uses Sky Studio credits. For these, connect your Sky Studio account with an API key." = "La edición con IA funciona en todos los planes, sin necesidad de cuenta. SkyCut Pro quita la marca de agua de las exportaciones y añade los estilos de edición y las fichas de oficio de Sky Studio. Crear imágenes, vídeos, escalados y voces de Sky Studio usa créditos de Sky Studio. Para ello, conecta tu cuenta de Sky Studio con una clave API.";
+"AI editing works on every plan — no account needed. SkyCut Pro removes the export watermark and adds Sky Studio's editing styles and craft cards. Making images, video, upscales and Sky Studio voices uses Sky Studio credits. For these, connect your Sky Studio account." = "La edición con IA funciona en todos los planes, sin necesidad de cuenta. SkyCut Pro quita la marca de agua de las exportaciones y añade los estilos de edición y las fichas de oficio de Sky Studio. Crear imágenes, vídeos, escalados y voces de Sky Studio usa créditos de Sky Studio. Para esto, conecta tu cuenta de Sky Studio.";
 "Create a key in Sky Studio (your avatar at the top right → SkyCut), then paste it here." = "Crea una clave en Sky Studio (tu avatar arriba a la derecha → SkyCut) y pégala aquí.";
 "Create a Key in Sky Studio" = "Crear una clave en Sky Studio";
 "Open the page in Sky Studio where you create SkyCut keys" = "Abrir la página de Sky Studio donde se crean las claves de SkyCut";
 "sk-…" = "sk-…";
 "Store the key in the macOS keychain and check it with Sky Studio" = "Guardar la clave en el llavero de macOS y comprobarla con Sky Studio";
 "API key" = "Clave API";
-"Remove the Sky Studio key from the macOS keychain" = "Quitar la clave de Sky Studio del llavero de macOS";
 "Account" = "Cuenta";
 "Check Again" = "Volver a comprobar";
 "Ask Sky Studio again about this account" = "Volver a preguntar a Sky Studio por esta cuenta";
@@ -1264,7 +1262,7 @@
 "Trial · 1 day left" = "Prueba · queda 1 día";
 "Trial · %lld days left" = "Prueba · quedan %lld días";
 "Trial" = "Prueba";
-"Paste a new key." = "Pega una clave nueva.";
+"Connect again, or paste a new key." = "Vuelve a conectar o pega una clave nueva.";
 "Download SkyCut" = "Descargar SkyCut";
 "SkyCut keeps using the last answer until %@." = "SkyCut sigue usando la última respuesta hasta el %@.";
 "macOS needs your permission before SkyCut can read the key." = "macOS necesita tu permiso para que SkyCut lea la clave.";
@@ -1294,6 +1292,40 @@
 "The video will carry a Sky Studio watermark. Activate SkyCut Pro to export without it." = "El vídeo llevará una marca de agua de Sky Studio. Activa SkyCut Pro para exportar sin ella.";
 "The video will carry a Sky Studio watermark. To export without it, activate SkyCut Pro: email %@ with the email address of your Sky Studio account." = "El video llevará una marca de agua de Sky Studio. Para exportar sin ella, activa SkyCut Pro: escribe a %@ con el correo de tu cuenta de Sky Studio.";
 "SkyCut could not read its watermark logo, so it did not export. Reinstall SkyCut." = "SkyCut no pudo leer el logotipo de la marca de agua, así que no exportó. Vuelve a instalar SkyCut.";
+// One-click Connect Sky Studio (2026-12-11, CONNECT0): Settings → Sky Studio while not connected, connecting and after Disconnect.
+"Sky Studio account" = "Cuenta de Sky Studio";
+"Connect Sky Studio…" = "Conectar Sky Studio…";
+"Open Sky Studio in your browser to connect this Mac" = "Abrir Sky Studio en el navegador para conectar este Mac";
+"SkyCut opens your browser: sign in, enter the code from SkyCut and click Allow. No key to copy." = "SkyCut abre el navegador: inicia sesión, escribe el código de SkyCut y haz clic en Permitir. No hay que copiar ninguna clave.";
+"Paste a key instead" = "Pegar una clave";
+"Waiting for you to click Allow in the browser…" = "Esperando a que hagas clic en Permitir en el navegador…";
+"Enter this code in the browser" = "Escribe este código en el navegador";
+"The link works for %lld minutes." = "El enlace vale durante %lld minutos.";
+"Open the Browser Again" = "Abrir el navegador otra vez";
+"Stop waiting; nothing gets connected" = "Dejar de esperar; no se conecta nada";
+"Finishing the connection…" = "Terminando la conexión…";
+"Not sure yet whether the connection finished. SkyCut checks again when it can reach Sky Studio." = "Aún no se sabe si la conexión terminó. SkyCut lo comprobará cuando pueda conectar con Sky Studio.";
+"Not sure yet whether the connection finished. Your previous connection keeps working; SkyCut checks again when it can reach Sky Studio." = "Aún no se sabe si la conexión terminó. Tu conexión anterior sigue funcionando; SkyCut lo comprobará cuando pueda conectar con Sky Studio.";
+"This connection ended: the key was revoked in Sky Studio. Click Connect Sky Studio to connect again." = "Esta conexión terminó: la clave se revocó en Sky Studio. Haz clic en Conectar Sky Studio para volver a conectar.";
+"No connection to Sky Studio right now. SkyCut keeps trying until the link expires." = "Ahora no hay conexión con Sky Studio. SkyCut lo sigue intentando hasta que caduque el enlace.";
+"macOS needs your permission before SkyCut can save the key." = "macOS necesita tu permiso para que SkyCut guarde la clave.";
+"Let macOS ask whether SkyCut may save the key" = "Dejar que macOS pregunte si SkyCut puede guardar la clave";
+"The link expired before you clicked Allow. Click Connect Sky Studio to start again." = "El enlace caducó antes de que hicieras clic en Permitir. Haz clic en Conectar Sky Studio para empezar de nuevo.";
+"You clicked Deny in the browser, so nothing was connected." = "Hiciste clic en Denegar en el navegador, así que no se conectó nada.";
+"Too many wrong codes were entered in the browser, so this connection stopped. Click Connect Sky Studio to start again." = "Se escribieron demasiados códigos incorrectos en el navegador y la conexión se detuvo. Haz clic en Conectar Sky Studio para empezar de nuevo.";
+"Could not reach Sky Studio. Check the internet connection and try again." = "No se pudo conectar con Sky Studio. Comprueba la conexión a internet y vuelve a intentarlo.";
+"This Sky Studio account already has %lld API keys. Revoke one in Sky Studio (your avatar → SkyCut), then connect again." = "Esta cuenta de Sky Studio ya tiene %lld claves de API. Revoca una en Sky Studio (tu avatar → SkyCut) y vuelve a conectar.";
+"Open Sky Studio" = "Abrir Sky Studio";
+"The connection did not finish. Click Connect Sky Studio to try again." = "La conexión no terminó. Haz clic en Conectar Sky Studio para volver a intentarlo.";
+"macOS did not let SkyCut save the key (error %@), so nothing was connected. Try again." = "macOS no dejó que SkyCut guardara la clave (error %@), así que no se conectó nada. Vuelve a intentarlo.";
+"One-click connect is not available right now. Paste a key instead." = "La conexión en un clic no está disponible ahora. Pega una clave.";
+"Too many tries from this Mac. Try again in %lld min." = "Demasiados intentos desde este Mac. Vuelve a intentarlo en %lld min.";
+"Revoke this Mac's key in Sky Studio and remove it from this Mac" = "Revocar la clave de este Mac en Sky Studio y quitarla de este Mac";
+"Remove the key from this Mac; it still works in Sky Studio" = "Quitar la clave de este Mac; sigue funcionando en Sky Studio";
+"The key was removed from this Mac. It still works in Sky Studio: revoke it there if you no longer use it." = "La clave se quitó de este Mac. Sigue funcionando en Sky Studio: revócala allí si ya no la usas.";
+"Sky Studio did not confirm that the key was revoked. It may still work: revoke it in Sky Studio (your avatar → SkyCut). It is also revoked after this Mac connects again." = "Sky Studio no confirmó que la clave se revocara. Puede que siga funcionando: revócala en Sky Studio (tu avatar → SkyCut). También se revocará cuando este Mac vuelva a conectarse.";
+"macOS did not let SkyCut remove the key (error %@). SkyCut no longer uses it and will try again." = "macOS no dejó que SkyCut quitara la clave (error %@). SkyCut ya no la usa y volverá a intentarlo.";
+"Disconnect Sky Studio" = "Desconectar";
 
 "Voiceover" = "Narración";
 
