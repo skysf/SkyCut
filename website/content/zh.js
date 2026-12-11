@@ -35,7 +35,7 @@ export default {
     title: '价格', intro: '免费开始 AI 一起剪 升级 Pro 导出无水印',
     aiNote: 'AI 剪辑免费用 不需要账号',
     free: '免费版', freePrice: '永久免费',
-    freeSummary: '全部剪辑功能和 AI 剪辑 字幕 录屏和小工具 导出带水印', freeCompare: '看完整对比',
+    freeSummary: '全部传统手工剪辑功能和 AI 自动剪辑 字幕 录屏和小工具 导出带水印', freeCompare: '看完整对比',
     billedYearly: '按年付费', saving: '比按月付一年省 {amount}',
     pro: 'Pro',
     monthlyLabel: '月付', yearlyLabel: '年付', month: '/ 月', year: '/ 年',
@@ -53,9 +53,9 @@ export default {
   faq: [
     ['SkyCut 是什么', 'Sky Lu 做的 Mac AI 视频剪辑软件 属于 Sky Studio 产品家族 可以自己在多轨时间线上剪 也可以让 Claude 和 Codex 替你剪'],
     ['适合哪种 Mac', '支持 Apple 芯片 Mac 和 macOS 15 及以上系统 自动转写需要 macOS 26 Intel 和 Windows 版尚未推出'],
-    ['AI 怎样参与剪辑', '连接 Claude Desktop 或 Claude Code 或 Codex 让 AI 直接调整时间线 随时查看和继续修改 AI 剪辑免费用 不需要账号'],
+    ['AI 怎样参与剪辑', '连接 Claude Desktop 或 Claude Code 或 Codex 让 AI 直接调整时间线 随时查看和继续修改 免费版也能用 不需要账号'],
     ['多少钱', `免费版永久可用 包含 AI 剪辑 导出带水印 Pro 每月 ${price.symbol}${price.monthly} 或每年 ${price.symbol}${price.yearly} 去掉导出水印 并可以用 Sky Studio 的剪辑风格和工艺卡`],
-    ['需要 Sky Studio 账号吗', '剪辑不需要 AI 剪辑也不需要账号 购买 Pro 和使用 Sky Studio 的服务时才需要 生成图片 视频 放大画质和 Sky Studio 的声音消耗 Sky Studio 积分'],
+    ['需要 Sky Studio 账号吗', '传统手工剪辑和 AI 自动剪辑都不需要账号 购买 Pro 和使用 Sky Studio 的服务时才需要 生成图片 视频 放大画质和 Sky Studio 的声音消耗 Sky Studio 积分'],
     ['素材会上传吗', '工程保存在本机 连接 AI 或使用云端生成时 服务可能接收完成请求所需的内容']
   ],
   newsletterTitle: '保持联系', newsletterBody: '发现更多可能',

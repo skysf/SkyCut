@@ -8,6 +8,8 @@
 .pricing-plan-heading h3 {font-size:30px;color:var(--green);}
 .pricing-free {display:flex;flex-direction:column;justify-content:space-between;gap:24px;}
 .pricing-free-summary {font-size:16px;line-height:1.7;color:var(--muted);}
+/* The Chinese summary has no punctuation, only spaces between phrases: break at those spaces, never inside 小工具 or 手工 */
+.pricing-free-summary:lang(zh) {word-break:keep-all;}
 .pricing-compare-link {display:inline-flex;align-items:center;align-self:flex-start;gap:8px;font-size:14px;color:var(--green);text-decoration:underline;text-underline-offset:4px;}
 .pricing-compare-link .icon {width:16px;height:16px;transform:rotate(90deg);}
 .pricing-free>.button {width:100%;}

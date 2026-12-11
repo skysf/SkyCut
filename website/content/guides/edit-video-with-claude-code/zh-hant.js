@@ -50,7 +50,7 @@ export default {
     ]},
     {heading:'要花多少錢',blocks:[
       {table:{head:['項目','價格（美元）','說明'],rows:[
-        ['SkyCut 免費版','{{free.price}}','完整的剪輯功能和 AI 剪輯，不需要帳號。輸出帶浮水印。'],
+        ['SkyCut 免費版','{{free.price}}','完整的傳統手動剪輯功能和 AI 自動剪輯，不需要帳號。輸出帶浮水印。'],
         ['SkyCut Pro','每月 {{pro.monthly}} 或每年 {{pro.yearly}}','輸出無浮水印，還能讓 Claude 照 Sky Studio 的剪輯風格和工藝卡來剪。'],
         ['Claude Code','你自己的 Claude 方案','付給 Anthropic，不包含在 SkyCut 裡。'],
         ['雲端生成','選用','生成圖片、影片、音樂和聲音需要 Sky Studio 帳號，會用掉 Sky Studio 點數，點數另外購買。'],

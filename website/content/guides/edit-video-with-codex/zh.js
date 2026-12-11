@@ -50,7 +50,7 @@ export default {
     ]},
     {heading:'要花多少钱',blocks:[
       {table:{head:['项目','价格','说明'],rows:[
-        ['SkyCut 免费版','{{free.price}}','完整的剪辑功能和 AI 剪辑，不需要账号。导出带水印。'],
+        ['SkyCut 免费版','{{free.price}}','完整的传统手工剪辑功能和 AI 自动剪辑，不需要账号。导出带水印。'],
         ['SkyCut Pro','每月 {{pro.monthly}} 或每年 {{pro.yearly}}','导出无水印，还可以让 Codex 照 Sky Studio 的剪辑风格和工艺卡来剪。'],
         ['Codex','你自己的 ChatGPT 套餐','付给 OpenAI，不包含在 SkyCut 里。'],
         ['云端生成','可选','生成图片、视频、音乐和声音需要 Sky Studio 账号，消耗 Sky Studio 积分，积分另外购买。'],
