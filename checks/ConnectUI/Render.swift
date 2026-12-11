@@ -65,11 +65,13 @@ enum ConnectRenderStates {
 
     /// Every state without a key, each reached through the runner the way the user reaches it.
     static func disconnected(to out: URL, suffix: String, port: ConnectRenderAccount, fakes: ConnectRenderFakes) async throws {
-        // A quiet Disconnect first (a Connect key revoked and removed says nothing): the previous language's last line goes.
+        // A quiet Disconnect first (a Connect key revoked and removed says nothing): the previous language's last lines go.
         fakes.origin = .origin(.connect)
         port.removeAnswer = .removed
+        connect.services.intents.setRevokeUnconfirmed(false)
+        connect.settingsOpened()
         connect.disconnect()
-        try await until { !connect.disconnecting && connect.note == nil && connect.outcome == nil }
+        try await until { !connect.disconnecting && connect.note == nil && connect.outcome == nil && !connect.revokeUnconfirmed }
         try await shot("01-not-connected", out, suffix)
         connect.pasteOpen = true
         try await shot("02-paste-key", out, suffix)
@@ -83,10 +85,14 @@ enum ConnectRenderStates {
         try await shot("03b-waiting-no-connection", out, suffix)
         connect.cancel()
         for (name, poll) in [("05-expired", ConnectRenderHTTP.Poll.expired), ("06-denied", .denied), ("11-locked", .locked),
-                             ("10-too-many-keys", .tooManyKeys), ("14-did-not-finish", .used)] {
+                             ("14-did-not-finish", .used)] {
             try await attempt(poll)
             try await shot(name, out, suffix)
         }
+        ConnectRenderHTTP.confirm = .tooManyKeys   // 10 keys at activation (the confirm's 409; never a poll answer)
+        try await attempt(.approved)
+        try await shot("10-too-many-keys", out, suffix)
+        ConnectRenderHTTP.confirm = .confirmed
         for (name, start) in [("07-offline", ConnectRenderHTTP.Start.offline), ("23-too-many-tries", .tooManyAttempts),
                               ("12-not-available-paste", .oldServer)] {
             ConnectRenderHTTP.start = start
@@ -123,18 +129,36 @@ enum ConnectRenderStates {
         fakes.origin = .origin(.connect)
         ConnectRenderHTTP.revokeReachable = false
         connect.disconnect()
-        try await until { connect.note == .revokeNotConfirmed }
+        try await until { !connect.disconnecting && connect.revokeUnconfirmed }
         try await shot("16-disconnected-not-confirmed", out, suffix)
         ConnectRenderHTTP.revokeReachable = true
+        // A candidate left from before, confirmed at Connect, whose promote the keychain asks about: Allow… stays (Codex on PR #604
+        // round 2, finding 6); Allow… then promotes it.
+        connect.services.intents.clearAll()   // the Disconnects above asked nothing of this leftover
+        fakes.candidate = ConnectRenderFakes.leftover()
+        port.promoteAnswers = [.needsPermission, .promoted(candidateLeft: false)]
+        connect.connect()
+        try await until { connect.phase == .needsPermission(.promote) }
+        try await shot("09b-needs-permission-promote", out, suffix)
+        connect.allowSavingKey()
+        try await until { connect.phase == .idle && fakes.candidate == nil }
     }
 
     /// A delete the keychain refused: the key leaves daily use at once (the account forgets it, so the not-connected rows), the line
     /// says so. After every language's other states, so the line never stays into the next language's first pictures.
     static func refusedDelete(to out: URL, port: ConnectRenderAccount) async throws {
         port.removeAnswer = .refused(-25244)
+        connect.services.intents.setRevokeUnconfirmed(false)
+        connect.settingsOpened()
         connect.disconnect()
-        try await until { connect.note == .removeRefused(-25244) }
+        try await until { !connect.disconnecting && connect.note == .removeRefused(-25244) && !connect.revokeUnconfirmed }
         try await everyLanguage("19-disconnect-refused", out)
+        // Refused here and not confirmed in Sky Studio: both lines, so Open Sky Studio is never lost (round 2, note 1).
+        ConnectRenderHTTP.revokeReachable = false
+        connect.disconnect()
+        try await until { !connect.disconnecting && connect.note == .removeRefused(-25244) && connect.revokeUnconfirmed }
+        try await everyLanguage("19b-disconnect-refused-not-confirmed", out)
+        ConnectRenderHTTP.revokeReachable = true
         port.removeAnswer = .removed
     }
 
@@ -187,16 +211,19 @@ enum ConnectRenderStates {
     }
 }
 
-/// The runner's account port: promote answers promoted (never used by these states), Disconnect's local half as set.
+/// The runner's account port: promote answers from `promoteAnswers` (then promoted), Disconnect's local half as set.
 @MainActor
 final class ConnectRenderAccount: SkyStudioConnectAccount {
     var removeAnswer = SkyStudioConnectRemove.removed
-    var keyGeneration: Int { 0 }
+    var promoteAnswers: [SkyStudioConnectPromote] = []
     var isBusy: Bool { false }
     func connectActivity(_ activity: SkyStudioConnectActivity) {}
-    func promote(_ key: String, expected: Int, access: KeychainSecret.Access) async -> SkyStudioConnectPromote { .promoted }
+    func promote(_ candidate: SkyStudioConnectCandidate, item: KeychainSecret.Content,
+                 access: KeychainSecret.Access) async -> SkyStudioConnectPromote {
+        promoteAnswers.isEmpty ? .promoted(candidateLeft: false) : promoteAnswers.removeFirst()
+    }
     func connectionEnded() async {}
-    func removeStoredKey(expected: Int, mark: String?) async -> SkyStudioConnectRemove { removeAnswer }
+    func removeStoredKey(expected: KeychainSecret.Content?, mark: String?) async -> SkyStudioConnectRemove { removeAnswer }
 }
 
 /// The runner's services for the render: the fake Sky Studio, an in-memory candidate item, no browser, no keychain, short pauses.
@@ -212,20 +239,29 @@ final class ConnectRenderFakes: @unchecked Sendable {
         let api = SkyStudioAPI(session: URLSession(configuration: configuration), base: URL(string: ConnectRenderHTTP.base)!,
                                version: "0.18.90", machine: String(repeating: "a", count: 64))
         let store = SkyStudioConnectCandidateStore(
-            read: { [self] _ in candidate.map { .candidate($0) } ?? .none },
-            write: { [self] value, _ in
+            read: { [self] _ in candidate.map { .candidate($0, $0.itemContent) } ?? .none },
+            store: { [self] value, _ in
                 let answer = candidateWrites.isEmpty ? .saved : candidateWrites.removeFirst()
                 if answer == .saved { candidate = value }
                 return answer
             },
-            delete: { [self] in candidate = nil; return true })
+            delete: { [self] _ in candidate = nil; return .removed })
         return SkyStudioConnectServices(
             api: api, installProof: { .proof("I" + String(repeating: "p", count: 42)) }, deviceName: { "Lu's MacBook Pro" },
             app: "release", machineHash: String(repeating: "a", count: 64), open: { _ in true },
             pause: { seconds in try? await Task.sleep(nanoseconds: seconds >= 100 ? 60_000_000_000 : 30_000_000) }, now: Date.init,
-            keyOrigin: { [self] in origin }, readKey: { .key(ConnectRenderHTTP.key) }, candidate: store,
-            exits: .memory()
+            keyOrigin: { [self] in origin }, dailyContent: { _ in .content(.of(ConnectRenderHTTP.key)) },
+            readKeyAndOrigin: { [self] in (.key(ConnectRenderHTTP.key), origin) }, candidate: store,
+            intents: .memory()
         )
+    }
+
+    /// A candidate left from before (its attempt began on the render's daily key).
+    static func leftover() -> SkyStudioConnectCandidate {
+        SkyStudioConnectCandidate(key: "sk-" + String(repeating: "C", count: 43), requestID: "q8Jx" + String(repeating: "R", count: 39),
+                                  codeVerifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", attempt: "left-from-before",
+                                  machineHash: String(repeating: "a", count: 64), confirmBy: Date().addingTimeInterval(600),
+                                  dailyBefore: KeychainSecret.digest(ConnectRenderHTTP.key))
     }
 }
 
@@ -233,7 +269,7 @@ final class ConnectRenderFakes: @unchecked Sendable {
 final class ConnectRenderHTTP: URLProtocol, @unchecked Sendable {
     enum Start { case normal, offline, tooManyAttempts, oldServer }
     enum Poll { case pending, unreachable, expired, denied, locked, tooManyKeys, used, approved }
-    enum Confirm { case confirmed, hold, retryLater, revoked, expired }
+    enum Confirm { case confirmed, hold, retryLater, revoked, expired, tooManyKeys }
     static let base = "http://127.0.0.1/connect-render/api/skycut/v1"
     static let key = "sk-" + String(repeating: "R", count: 43)
     private static let lock = NSLock()
@@ -309,6 +345,7 @@ final class ConnectRenderHTTP: URLProtocol, @unchecked Sendable {
             case .retryLater: return refusal(503, "retry_later", #", "retry_after": 2"#)
             case .revoked: return refusal(410, "connect_revoked")
             case .expired: return refusal(410, "connect_expired")
+            case .tooManyKeys: return refusal(409, "too_many_keys", #", "limit": 10"#)
             }
         case "connect/cancel": return (200, #"{"cancelled": true, "status": "cancelled"}"#)
         case "key/revoke": return Self.revokeReachable ? (200, #"{"revoked": true}"#) : nil

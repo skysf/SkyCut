@@ -4,7 +4,8 @@ import Foundation
 //
 // What this owns (CONNECT0 Revision 2 §2, §5): the answers the runner acts on — the line an attempt ends with
 // (`SkyStudioConnectOutcome`), a poll, a confirm, a cancel, a revoke, a promote, Disconnect's local half and the note after it.
-// Not this file: how an HTTP answer becomes one of these (SkyStudioConnectFlow, SkyStudioConnectAPI), acting on them (SkyStudioConnect).
+// Not this file: how an HTTP answer becomes one of these (SkyStudioConnectMatrix, SkyStudioConnectFlow.startOutcome), acting on
+// them (SkyStudioConnect, SkyStudioConnectResolver).
 
 /// Why an attempt ended without a connection: the orange line over the not-connected layout. Connect Sky Studio… stays the way out.
 enum SkyStudioConnectOutcome: Equatable, Sendable {
@@ -51,7 +52,7 @@ enum SkyStudioConnectPoll: Equatable, Sendable {
 
 /// connect/confirm's answer for the candidate.
 enum SkyStudioConnectConfirm: Equatable, Sendable {
-    /// Committed now, or earlier and still active (`repeat`): promote.
+    /// Committed now (200 `{confirmed: true, revoked: n}`), or earlier and still active (`repeat: true`): promote.
     case confirmed
     /// Committed earlier but revoked since (410 connect_revoked): delete the candidate; the connection ended.
     case revoked
@@ -61,7 +62,8 @@ enum SkyStudioConnectConfirm: Equatable, Sendable {
     /// 426: this version may not activate it now. Whether an earlier confirm committed (its answer lost) is not known from this:
     /// the cancel's answer decides (SkyStudioConnectStep.cancelInstead).
     case upgradeRequired(String, URL?)
-    /// No definite answer (the network, a 5xx, 503 retry_later, 429 rate_limited): the same candidate again, after `after` if given.
+    /// No definite answer (anything but the contract's exact pairs; 503 retry_later, 429 rate_limited): the same candidate again,
+    /// after `after` if given.
     case retry(after: TimeInterval?)
 }
 
@@ -96,11 +98,13 @@ enum SkyStudioConnectRevoke: Equatable, Sendable {
 
 /// What promoting a confirmed candidate came to (SkyStudioConnectAccount.promote).
 enum SkyStudioConnectPromote: Equatable, Sendable {
-    /// The daily key is the confirmed one now (origin connect), the candidate item gone, a new generation, /me asked.
-    case promoted
+    /// The daily key is the confirmed one now (origin connect; also when this attempt's own promote had stored it already), a new
+    /// generation, /me asked. `candidateLeft`: the candidate item would not go (the attempt is done: a leftover item of it is
+    /// deleted later, never confirmed again).
+    case promoted(candidateLeft: Bool)
     /// The keychain asks before it can write the daily key: Allow… (the candidate item stays and holds the key).
     case needsPermission
-    /// The account moved on (a Disconnect or a paste since the attempt started): the attempt is superseded.
+    /// The daily item no longer holds what it held when the attempt began (a paste or a Disconnect since): never promoted.
     case stale
     case failed(Int32)
 }
@@ -114,26 +118,20 @@ enum SkyStudioConnectRemove: Equatable, Sendable {
     case superseded
 }
 
-/// The line after Disconnect: what happened in Sky Studio and on this Mac, said apart.
+/// The line after Disconnect about this Mac's key. A revoke Sky Studio did not confirm (the daily key's or a committed
+/// candidate's) is its own line, kept until a later connection revokes that key (SkyStudioConnectIntents.revokeUnconfirmed), so
+/// both are said when both happened (Codex on PR #604 round 2, note 1).
 enum SkyStudioDisconnectNote: Equatable, Sendable {
     /// A pasted or legacy key (or one the web window made): removed here, still works in Sky Studio.
     case stillWorksInSkyStudio
-    /// A Connect key Sky Studio did not confirm revoking (timeout, network, 5xx): removed here, may still work there.
-    case revokeNotConfirmed
     /// The keychain refused the delete: SkyCut no longer uses the key and tries again (a revoke that happened is not undone).
     case removeRefused(Int32)
 
-    /// nil: nothing to say (a Connect key revoked in Sky Studio and removed here).
-    /// `candidateRevoke`: a committed candidate's own revoke (Disconnect while it was pending): unconfirmed, it is said too
-    /// (Codex on PR #604, finding 5).
-    init?(origin: KeychainSecret.StoredOrigin, revoke: SkyStudioConnectRevoke?, removed: SkyStudioConnectRemove,
-          candidateRevoke: SkyStudioConnectRevoke? = nil) {
+    /// nil: nothing to say here (a Connect key revoked in Sky Studio, or not confirmed: that line is the unconfirmed revoke's; a
+    /// key stored since Disconnect began stays and says nothing).
+    init?(origin: KeychainSecret.StoredOrigin, revoke: SkyStudioConnectRevoke?, removed: SkyStudioConnectRemove) {
         if case .refused(let status) = removed {
             self = .removeRefused(status)
-            return
-        }
-        if let candidateRevoke, !candidateRevoke.stopped {
-            self = .revokeNotConfirmed
             return
         }
         if removed == .superseded { return nil }
@@ -141,17 +139,20 @@ enum SkyStudioDisconnectNote: Equatable, Sendable {
             self = .stillWorksInSkyStudio
             return
         }
-        switch revoke {
-        case .revoked?, .alreadyRevoked?: return nil
-        case .notConnectKey?: self = .stillWorksInSkyStudio
-        case .unreachable?, nil: self = .revokeNotConfirmed
-        }
+        guard revoke == .notConnectKey else { return nil }
+        self = .stillWorksInSkyStudio
+    }
+
+    /// A revoke that leaves the key possibly still working in Sky Studio: said by its own line (with Open Sky Studio).
+    static func unconfirmed(_ revoke: SkyStudioConnectRevoke?) -> Bool {
+        guard let revoke else { return false }
+        return !revoke.stopped && revoke != .notConnectKey
     }
 }
 
 /// What the runner does with a candidate's confirm or cancel answer (CONNECT0 Revision 2 §5's table), by the candidate's intent.
 enum SkyStudioConnectStep: Equatable, Sendable {
-    /// Confirmed: into the daily key (generation-checked).
+    /// Confirmed: into the daily key (only while it still holds what it held when the attempt began).
     case promote
     /// A committed key nobody wants any more (Disconnect, a paste): key/revoke with it, then the item deleted.
     case revokeAndDelete
@@ -160,13 +161,13 @@ enum SkyStudioConnectStep: Equatable, Sendable {
     /// connect_revoked: the item deleted; the daily key ended with that commit too.
     case connectionEnded
     /// 426 on confirm: never a delete on its own (an earlier confirm may have committed, its answer lost, the old key revoked). The
-    /// intent turns to cancel (written first) and the cancel (exempt from the version gate) decides: cancelled or ended → the item
-    /// deleted, the old key kept, this line; too late (committed) → promoted; no answer → the item kept and asked again (Not sure yet).
+    /// intent turns to cancel (recorded first) and the cancel (exempt from the version gate) decides at once: cancelled or ended →
+    /// the item deleted, the old key kept, this line; too late (committed) → promoted; no answer → kept and asked again (Not sure yet).
     case cancelInstead(SkyStudioConnectOutcome)
     /// No definite answer: the same candidate again (after `after` when Sky Studio said so).
     case askAgain(after: TimeInterval?)
 
-    static func after(confirm answer: SkyStudioConnectConfirm, intent: SkyStudioConnectCandidate.Intent) -> Self {
+    static func after(confirm answer: SkyStudioConnectConfirm, intent: SkyStudioConnectIntent) -> Self {
         switch answer {
         case .confirmed: return intent == .disconnect ? .revokeAndDelete : .promote
         case .revoked: return .connectionEnded
@@ -177,7 +178,7 @@ enum SkyStudioConnectStep: Equatable, Sendable {
     }
 
     /// Too late to cancel (confirmed): Disconnect and a paste revoke that key; a Cancel promotes it (Connected, with Disconnect).
-    static func after(cancel answer: SkyStudioConnectCancel, intent: SkyStudioConnectCandidate.Intent) -> Self {
+    static func after(cancel answer: SkyStudioConnectCancel, intent: SkyStudioConnectIntent) -> Self {
         switch answer {
         case .cancelled, .ended: return .delete(nil)
         case .revoked: return .connectionEnded

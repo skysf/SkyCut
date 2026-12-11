@@ -23,6 +23,7 @@ xcrun swiftc \
   -o "$OUT" \
   Sources/SrtFlow/KeychainSecretExecutor.swift \
   Sources/SrtFlow/KeychainNative.swift \
+  Sources/SrtFlow/KeychainDialogs.swift \
   Sources/SrtFlow/KeychainSecret.swift \
   Sources/SrtFlow/KeychainSecretCache.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioKey.swift \

@@ -4,10 +4,10 @@ import Foundation
 // answer (now, `repeat`, connect_revoked, expired / cancelled / denied / locked / too_many_keys / not_found, 426, 503 and the network
 // asked again with backoff, "Not sure yet" after 3 tries and its later resolution when Settings opens); a 426 after a commit whose
 // answer was lost (the cancel's answer decides: promoted, or kept until it answers; never deleted on the 426); Cancel while finishing
-// (cancelled, too late → promote, no answer → "Not sure yet" with the intent written first); the promote's answers (Allow…, a
-// refusal that keeps the candidate, stale → key/revoke); a candidate left from before at launch (confirm, cancel, disconnect, a read
-// that needs Allow…) and at the next Connect click (confirmed → Connected with no new attempt; ended → a new attempt; no answer →
-// the offline line). No network, no keychain.
+// (cancelled, too late → promote, no answer → "Not sure yet" with the intent recorded first); the promote's answers (Allow…, a
+// refusal that keeps the candidate, stale → key/revoke); a candidate left from before at launch (confirm, cancel, disconnect recorded
+// for it, a read that needs Allow…) and at the next Connect click (confirmed → Connected with no new attempt; ended → a new attempt;
+// no answer → the offline line). No network, no keychain.
 
 @MainActor
 func runConnectCandidateChecks() async {
@@ -71,15 +71,16 @@ private func upgradeAfterLostCommit() async {
         let promoted = await connectEventually { account.committedKey == connectKey && runner.phase == .idle }
         check(promoted && fakes.candidate.stored == nil && script.count("connect/confirm") == 2,
               "committed, answer lost, then 426: the cancel says committed, so the key is promoted, never deleted: \(script.log)")
-        let wrote = script.log.firstIndex { $0.hasPrefix("candidate cancel") }
+        let wrote = script.log.firstIndex { $0.hasPrefix("intent cancel") }
         let sent = script.log.firstIndex { $0.hasPrefix("connect/cancel") }
-        check(wrote != nil && sent != nil && wrote! < sent!, "426: the cancel intent is written before the cancel is sent")
+        check(wrote != nil && sent != nil && wrote! < sent!, "426: cancel is recorded before the cancel is sent: \(script.log)")
     }
     do {
         let (runner, fakes, account, script) = await finished([lost, newer], cancels: [lost])
         let kept = await connectEventually { script.count("connect/cancel") >= 3 && runner.notSure && runner.phase == .idle }
-        check(kept && fakes.candidate.stored?.intent == .cancel && fakes.candidate.deletes == 0 && account.promoted.isEmpty,
-              "426 and no answer to the cancel: the candidate kept with the cancel intent, Not sure yet, nothing deleted")
+        let attempt = fakes.candidate.stored?.attempt ?? ""
+        check(kept && fakes.intents.intent(for: attempt) == .cancel && fakes.candidate.deletes == 0 && account.promoted.isEmpty,
+              "426 and no answer to the cancel: the candidate kept, cancel recorded for it, Not sure yet, nothing deleted")
         checkEqual(account.committedKey, connectDailyKey, "426 and no answer: the old key is not touched either")
         checkEqual(runner.outcome, .updateRequired("Sky Studio says upgrade_required.", nil), "426 and no answer: the update line meanwhile")
         script.setCancels([tooLate])
@@ -132,9 +133,9 @@ private func cancelWhileFinishing() async {
         checkEqual(account.committedKey, promotes ? connectKey : connectDailyKey, "Cancel while finishing \(name): promoted only when it was too late")
         checkEqual(runner.notSure, unsure, "Cancel while finishing \(name): Not sure yet only without an answer")
         if unsure {
-            check(fakes.candidate.stored?.intent == .cancel, "no answer: the item keeps the cancel intent for later")
-            let first = script.log.firstIndex { $0 == "candidate cancel silent" }, cancelAt = script.log.firstIndex { $0.hasPrefix("connect/cancel") }
-            check(first != nil && cancelAt != nil && first! < cancelAt!, "the intent is written before the cancel is sent")
+            check(fakes.intents.intent(for: fakes.candidate.stored?.attempt ?? "") == .cancel, "no answer: cancel stays recorded for later")
+            let first = script.log.firstIndex { $0.hasPrefix("intent cancel") }, cancelAt = script.log.firstIndex { $0.hasPrefix("connect/cancel") }
+            check(first != nil && cancelAt != nil && first! < cancelAt!, "cancel is recorded before the cancel is sent")
         } else {
             check(fakes.candidate.stored == nil, "Cancel while finishing \(name): the candidate item is gone")
         }
@@ -162,7 +163,6 @@ private func promoteAnswers() async {
     }
     do {
         let (runner, fakes, account, script) = await finished([connectConfirmed])
-        account.generation = 0
         account.promotes = [.stale]
         let revoked = await connectEventually { script.log.contains("key/revoke  Bearer \(connectKey)") && fakes.candidate.stored == nil }
         check(revoked && runner.phase == .idle && account.committedKey == connectDailyKey,
@@ -172,7 +172,7 @@ private func promoteAnswers() async {
 
 @MainActor
 private func leftoverAtLaunch() async {
-    let cases: [(String, SkyStudioConnectCandidate.Intent, SkyStudioStub.Reply, SkyStudioStub.Reply, Bool, Bool)] = [
+    let cases: [(String, SkyStudioConnectIntent, SkyStudioStub.Reply, SkyStudioStub.Reply, Bool, Bool)] = [
         // name, intent, confirm answer, cancel answer, promoted, revoked
         ("confirm, committed", .confirm, .http(200, #"{"confirmed": true, "repeat": true}"#), .http(200, "{}"), true, false),
         ("confirm, never committed", .confirm, connectRefusal(410, "connect_expired"), .http(200, "{}"), false, false),
@@ -183,7 +183,13 @@ private func leftoverAtLaunch() async {
     for (name, intent, confirm, cancel, promotes, revokes) in cases {
         let script = ConnectScript(confirms: [confirm], cancels: [cancel])
         let (runner, fakes, account) = await makeConnectRunner(script)
-        fakes.candidate.stored = connectCandidate(intent)
+        let leftover = connectCandidate()
+        fakes.candidate.stored = leftover
+        switch intent {
+        case .cancel: fakes.intents.record(leftover.attempt, .cancel)
+        case .disconnect: fakes.intents.record(leftover.attempt, .disconnect)
+        case .confirm, .done: break
+        }
         await runner.resolveAfterLaunch()
         let done = await connectEventually { fakes.candidate.stored == nil }
         check(done, "launch, \(name): resolved by its intent (\(script.log))")
@@ -194,7 +200,7 @@ private func leftoverAtLaunch() async {
     }
     let script = ConnectScript(confirms: [connectConfirmed])
     let (runner, fakes, account) = await makeConnectRunner(script)
-    fakes.candidate.stored = connectCandidate(.confirm)
+    fakes.candidate.stored = connectCandidate()
     fakes.candidate.answerSilentRead(.needsPermission)
     await runner.resolveAfterLaunch()
     check(runner.candidateNeedsPermission && runner.notSure && script.log.isEmpty, "launch: a candidate the keychain will not give silently waits for Allow…")
@@ -208,7 +214,7 @@ private func leftoverAtConnect() async {
     do {
         let script = ConnectScript(polls: [connectPending], confirms: [.http(200, #"{"confirmed": true, "repeat": true}"#)])
         let (runner, fakes, account) = await makeConnectRunner(script)
-        fakes.candidate.stored = connectCandidate(.confirm)
+        fakes.candidate.stored = connectCandidate()
         runner.connect()
         let connected = await connectEventually { account.committedKey == connectKey && runner.phase == .idle }
         check(connected && script.count("connect/start") == 0, "Connect with a committed leftover: Connected, no new attempt")
@@ -216,7 +222,7 @@ private func leftoverAtConnect() async {
     do {
         let script = ConnectScript(polls: [connectPending], confirms: [connectRefusal(410, "connect_expired")])
         let (runner, fakes, _) = await makeConnectRunner(script)
-        fakes.candidate.stored = connectCandidate(.confirm)
+        fakes.candidate.stored = connectCandidate()
         runner.connect()
         let waiting = await connectEventually { if case .waiting = runner.phase { return true }; return false }
         check(waiting && fakes.candidate.stored == nil && script.count("connect/start") == 1 && runner.outcome == nil,
@@ -225,7 +231,7 @@ private func leftoverAtConnect() async {
     }
     let script = ConnectScript(polls: [connectPending], confirms: [.failure(.notConnectedToInternet)])
     let (runner, fakes, account) = await makeConnectRunner(script)
-    fakes.candidate.stored = connectCandidate(.confirm)
+    fakes.candidate.stored = connectCandidate()
     runner.connect()
     let offline = await connectEventually { runner.outcome == .offline }
     check(offline && runner.notSure && script.count("connect/start") == 0 && fakes.candidate.stored != nil && account.promoted.isEmpty,

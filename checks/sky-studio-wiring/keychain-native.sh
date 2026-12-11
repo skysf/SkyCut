@@ -1,8 +1,8 @@
 # One part of checks/sky-studio-wiring.sh (sourced; uses its KEYCHAIN, code_files_with, count and fail): the macOS keychain's native
 # calls (Codex on PR #604, the guard finding and finding 6, 2026-12-12) — only in Sources/SrtFlow/KeychainNative.swift (so a check's
 # lock or stand-in sits at one boundary: checks/keychain-unreachable-from-checks.sh); KeychainSecret reaches them only through its
-# layer; the silent read and every write and delete run inside withInteraction, which turns the process's interaction off for
-# `.silent` and puts it back after (a promote's candidate delete inside the same window).
+# layer (the lock a check took always wins); every native call runs inside withInteraction, which turns the process's interaction
+# off for `.silent`, puts it back after, and counts an interactive call in KeychainDialogs while it runs.
 NATIVE="Sources/SrtFlow/KeychainNative.swift"
 others="$(code_files_with 'SecItem(Add|Update|Delete|CopyMatching)\(|SecKeychain(Set|Get)UserInteractionAllowed\(' | grep -v "^${NATIVE}\$" || true)"
 [ -z "${others}" ] || fail "原生钥匙串读写只能在 KeychainNative（KeychainSecret 的执行器经它调用）：${others}"
@@ -14,15 +14,24 @@ grep -qF 'let changed = layer.setInteractionAllowed(access == .interactive)' "${
   && grep -qF 'SecKeychainGetUserInteractionAllowed(&allowed)' "${NATIVE}" \
   && grep -qF 'setInteractionAllowed: { SecKeychainSetUserInteractionAllowed($0) })' "${NATIVE}" \
   || fail "静默读必须关闭进程交互、保存并恢复原状态，不能只靠查询标记"
-python3 - "${KEYCHAIN}" <<'PY' || fail "${KEYCHAIN}: every write and delete runs inside withInteraction (deletes in the silent tier like writes)"
+python3 - "${KEYCHAIN}" <<'PY' || fail "${KEYCHAIN}: every native call runs inside withInteraction (deletes in the silent tier like writes)"
 import re, sys
 from pathlib import Path
 source = Path(sys.argv[1]).read_text()
 for call in ["layer.add(", "layer.update(", "layer.delete(", "layer.copyMatching("]:
     for at in [m.start() for m in re.finditer(re.escape(call), source)]:
-        before = source[:at]
-        window = before.rfind("withInteraction(")
-        fn = max(before.rfind("private func writeFields("), -1)
-        assert window != -1 or fn != -1, call
-assert "candidate.layer.delete(candidate.baseQuery)" in source.split("func promote(", 1)[1].split("\n    }\n", 1)[0]
+        line = source[source.rfind("\n", 0, at):source.find("\n", at)]
+        inside = "withInteraction(" in line or source.rfind("private func writeFields(", 0, at) > source.rfind("\n    }\n", 0, at)
+        assert inside, call
 PY
+# The lock wins (Codex on PR #604 round 2, finding 7): the real keychain is private to KeychainNative, handed out only by layer(_:),
+# never once a check process locked it (an explicit native: cannot select it); KeychainSecret's calls go through that rule.
+grep -qF 'private static let system: KeychainNative = {' "${NATIVE}" \
+  && grep -qF 'guard let own, !own.reachesKeychain else { return locked }' "${NATIVE}" \
+  && grep -qF 'private var layer: KeychainNative { KeychainNative.layer(native) }' "${KEYCHAIN}" \
+  && [ -z "$(code_files_with 'KeychainNative\.system' | grep -v "^${NATIVE}\$" || true)" ] \
+  || fail "${NATIVE}: once a check locked the keychain nothing can select the real one (private system, layer(_:) answers the lock)"
+# Every interactive native call counts in KeychainDialogs while it runs (finding 8): account-dependent AI calls hear the keychain
+# reason for as long as macOS's dialog may wait, whoever asked.
+grep -qF 'let (status, result) = access == .interactive ? KeychainDialogs.during(call) : call()' "${KEYCHAIN}" \
+  || fail "${KEYCHAIN}: every interactive native call is counted in KeychainDialogs while it runs"

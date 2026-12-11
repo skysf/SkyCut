@@ -136,8 +136,14 @@ enum PlanKeychain {
     /// Whether the keychain holds the fake key (false: SkyCut finds no key).
     static func store(_ value: Bool) { lock.withLock { stored = value } }
 
+    /// An interactive read is counted in KeychainDialogs while it runs (as the real native call is: macOS's dialog may be waiting).
     @Sendable static func read(_ access: KeychainSecret.Access) async -> KeychainSecret.ReadResult {
         lock.withLock { count += 1 }
+        if access == .interactive { return await KeychainDialogs.during { await answer() } }
+        return await answer()
+    }
+
+    private static func answer() async -> KeychainSecret.ReadResult {
         while lock.withLock({ held }) { try? await Task.sleep(for: .milliseconds(10)) }
         return lock.withLock { stored } ? .key(PlanSkyStudio.key) : .missing
     }

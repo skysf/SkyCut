@@ -9,15 +9,16 @@ import SrtFlowMCPKit
 //    runner: the account itself is not `checking`), a cloud call answers account_checking with retry_after 2 at once and asks
 //    nothing, get_status says `checking: true`, an edit and skycut_guide answer as usual; a candidate waiting for Allow… gives
 //    cloud calls the keychain reason instead (the user's to click, never retried); after the promote the same call goes through;
-// 2. the promote through the real account: one write with the generation the attempt started with, then a new generation and /me
-//    asked; never the voice standing-grant migration (full access on, no migration mark), which a legacy key's silent and
-//    interactive reads do start and a Connect key's reads or a new paste never do; a delete the keychain refuses takes the key out
-//    of daily use at once and is remembered for the next launch;
+// 2. the promote through the real account: one write expecting what the daily key held when the attempt began, then a new
+//    generation and /me asked; never the voice standing-grant migration (full access on, no migration mark), which a legacy key's
+//    silent and interactive reads do start and a Connect key's reads or a new paste never do; a delete the keychain refuses takes
+//    the key out of daily use at once and is remembered for the next launch;
 // 3. late answers for an older generation are dropped: /me (connect_revoked ended the daily key while it was on its way) and the
 //    legacy key's grant read (nothing more is asked or recorded for it);
-// 4. review round 1 of PR #604: macOS's dialog waiting during Connect's interactive promote and during Allow…'s read gives AI calls
-//    the keychain reason, never account_checking; a Disconnect's delete and the launch's retry of a refused delete, bound to the
-//    generation they began with, never delete a key pasted since.
+// 4. review rounds 1 and 2 of PR #604: macOS's dialog waiting (any interactive keychain call: Connect's promote, Allow…'s read)
+//    gives AI calls the keychain reason, never account_checking, also over `checking` from work it blocks, and get_status reports
+//    the same reason; a Disconnect's delete and the launch's retry of a refused delete name the very key they meant (checked in the
+//    delete's own job) and never delete a key stored since.
 // Runs right after PlanChecks (the account started, on PlanSkyStudio's key and a free answer) and leaves it as it found it.
 // PlanSkyStudio logs every request ("METHOD /path" below the API base, /me included).
 // Never the user's keychain, never the network.
@@ -49,7 +50,7 @@ import SrtFlowMCPKit
         await lateAnswerDropped(require: require)
         await keychainDialogReadiness(writes: writes, require: require)
         await disconnectBoundToItsKey(writes: writes, require: require)
-        await deadKeyRetryBoundToItsKey(writes: writes, require: require)
+        await deadKeyRetryNamesItsKey(writes: writes, require: require)
 
         await SkyStudioKey.cache.useReaderForChecks(PlanKeychain.read)
         PlanSkyStudio.answer = .me(plan: "free", watermark: true)
@@ -105,7 +106,7 @@ import SrtFlowMCPKit
         let account = SkyStudioAccount.shared
         writes.removeAnswer = .failed(-25244)
         let mark = SkyStudioConnectFlow.keyMark(PlanSkyStudio.key)
-        let removed = await account.removeStoredKey(expected: account.keyGeneration, mark: mark)
+        let removed = await account.removeStoredKey(expected: .of(PlanSkyStudio.key), mark: mark)
         let read = await SkyStudioKey.keyWithoutPrompt()
         require(removed == .refused(-25244) && !account.hasKey && read == .missing
                     && SkyStudioAccount.sharedDefaults.string(forKey: SkyStudioAccount.deadKeyPendingKey) == mark,
@@ -127,6 +128,7 @@ import SrtFlowMCPKit
         ConnectAccountHTTP.approved = false
         let runner = SkyStudioConnect(account: account, services: ConnectAccountHTTP.services())
         let generation = account.keyGeneration
+        writes.daily = PlanSkyStudio.key
         require(account.aiReadiness() == .ready, "before the Connect the account is ready (the key, a free answer in force)")
         runner.connect()
         let waiting = await PlanRouter.until(seconds: 5) { if case .waiting = runner.phase { return true }; return false }
@@ -152,8 +154,8 @@ import SrtFlowMCPKit
         ConnectAccountHTTP.approved = true
         let promoted = await PlanRouter.until(seconds: 10) { runner.phase == .idle && runner.keyOrigin == .origin(.connect) }
         require(promoted && writes.promotes.count == 1, "the confirmed candidate is promoted once through the account: \(runner.phase), \(writes.promotes)")
-        require(writes.promotes.first?.expected == generation && writes.promotes.first?.silent == true,
-                "the promote expects the generation the attempt started with, and writes silently")
+        require(writes.promotes.first?.daily == .of(PlanSkyStudio.key) && writes.promotes.first?.silent == true,
+                "the promote expects what the daily key held when the attempt began, and writes silently")
         require(account.keyGeneration > generation, "a new key generation after the promote")
         require(await PlanRouter.until(seconds: 5) { PlanSkyStudio.meAsked > asked && account.aiReadiness() == .ready },
                 "the promote asks /me under the new generation, and the account is ready again")
@@ -191,23 +193,30 @@ import SrtFlowMCPKit
         await SkyStudioKey.cache.useReaderForChecks(PlanKeychain.read, origin: { .origin(.connect) })
         PlanSkyStudio.answer = .me(plan: "free", watermark: true)
         writes.holdInteractive = true
-        let generation = account.keyGeneration
-        let promoting = Task { @MainActor in await account.promote(PlanSkyStudio.key, expected: generation, access: .interactive) }
+        writes.daily = PlanSkyStudio.key
+        let candidate = SkyStudioConnectCandidate(key: PlanSkyStudio.key, requestID: "c0nn3ct" + String(repeating: "A", count: 36),
+                                                  codeVerifier: "v", attempt: "dialog", machineHash: String(repeating: "c", count: 64),
+                                                  confirmBy: Date().addingTimeInterval(600),
+                                                  dailyBefore: KeychainSecret.digest(PlanSkyStudio.key))
+        let promoting = Task { @MainActor in await account.promote(candidate, item: .absent, access: .interactive) }
         let entered = await PlanRouter.until(seconds: 5) { writes.interactiveWaiting }
         let duringPromote = account.aiReadiness()
         let voices = await PlanRouter.call(.listVoices, ["include": "mine"], session: "connect-dialog")
+        let status = await PlanRouter.call(.getStatus, [:], session: "connect-dialog")
         writes.holdInteractive = false
         _ = await promoting.value
         require(entered && duringPromote == .failed(.needsKeychainPermission) && voices.failed && voices.payload?["code"] != "account_checking"
                     && voices.text.contains("Allow…"),
-                "an interactive promote waiting on the dialog: the keychain reason, not account_checking: \(voices.text.prefix(160))")
+                "an interactive promote waiting on the dialog (account checking meanwhile): the keychain reason wins: \(voices.text.prefix(160))")
+        require(status.payload?["skycut_plan"]?["keychain_permission"] == "required",
+                "get_status reports the same reason as the refusal: \(status.payload?["skycut_plan"]?.encodedString().prefix(160) ?? "none")")
         require(await PlanRouter.until(seconds: 5) { account.aiReadiness() == .ready }, "the dialog answered: ready after its /me")
-        // Allow…: its interactive read held (the cache emptied first, so the read really goes to the keychain's stand-in).
+        // Allow…: its interactive read held (the cache emptied first, so the read really goes to the keychain's stand-in). Its silent
+        // read first (bounded: no dialog can show there, so checking), then the interactive one, where macOS's dialog may wait.
         await SkyStudioKey.cache.remember(nil)
         PlanKeychain.hold(true)
-        let reads = PlanKeychain.reads
         let allowing = Task { @MainActor in await account.allowKeychain() }
-        let reading = await PlanRouter.until(seconds: 5) { PlanKeychain.reads > reads }
+        let reading = await PlanRouter.until(seconds: 8) { KeychainDialogs.mayBeOpen }
         let duringAllow = account.aiReadiness()
         PlanKeychain.hold(false)
         await allowing.value
@@ -215,37 +224,41 @@ import SrtFlowMCPKit
         require(await PlanRouter.until(seconds: 5) { account.aiReadiness() == .ready }, "Allow… answered: ready again")
     }
 
-    /// An old Disconnect's delete is bound to the key it began with (Codex on PR #604, finding 3): a key stored since stays.
+    /// An old Disconnect's delete names the key it read (Codex on PR #604, finding 3): a key stored since stays.
     private static func disconnectBoundToItsKey(writes: ConnectAccountWrites, require: (Bool, String) -> Void) async {
         let account = SkyStudioAccount.shared
-        let began = account.keyGeneration
-        await account.saveKey(PlanSkyStudio.key)   // a paste after the Disconnect began
-        let removed = await account.removeStoredKey(expected: began, mark: SkyStudioConnectFlow.keyMark(PlanSkyStudio.key))
+        let began = "sk-" + String(repeating: "O", count: 43)   // what Disconnect read; a paste landed after
+        await account.saveKey(PlanSkyStudio.key)
+        let removed = await account.removeStoredKey(expected: .of(began), mark: SkyStudioConnectFlow.keyMark(began))
         let read = await SkyStudioKey.keyWithoutPrompt()
         require(removed == .superseded && account.hasKey && read == .key(PlanSkyStudio.key)
                     && SkyStudioAccount.sharedDefaults.string(forKey: SkyStudioAccount.deadKeyPendingKey) == nil,
                 "a key pasted after Disconnect began is never deleted by it: \(removed), \(read)")
     }
 
-    /// The launch's retry of a delete the keychain refused is bound to the generation it began with (Codex on PR #604, finding 3):
-    /// the same key pasted again while the retry's read is out is the user's newest key, never deleted, never kept out of use.
-    private static func deadKeyRetryBoundToItsKey(writes: ConnectAccountWrites, require: (Bool, String) -> Void) async {
+    /// The launch's retry of a delete the keychain refused names the marked key, checked in the delete's own job (Codex on PR #604,
+    /// round 2 finding 3): a key stored since (whenever it landed) is never deleted and, the mark gone, never kept out of use; the
+    /// marked key still there goes.
+    private static func deadKeyRetryNamesItsKey(writes: ConnectAccountWrites, require: (Bool, String) -> Void) async {
         let account = SkyStudioAccount.shared, defaults = SkyStudioAccount.sharedDefaults
+        let dead = "sk-" + String(repeating: "X", count: 43)
         writes.removeAnswer = .removed
-        defaults.set(SkyStudioConnectFlow.keyMark(PlanSkyStudio.key), forKey: SkyStudioAccount.deadKeyPendingKey)
-        let removals = writes.removals.count, reads = PlanKeychain.reads
-        PlanKeychain.hold(true)
-        let retry = Task { @MainActor in await account.retryDeadKeyDelete() }
-        let reading = await PlanRouter.until(seconds: 5) { PlanKeychain.reads > reads }
-        await account.saveKey(PlanSkyStudio.key)   // pasted again while the retry's read is out
-        let pasted = account.keyGeneration
-        PlanKeychain.hold(false)
-        await retry.value
+        writes.daily = PlanSkyStudio.key   // a key stored since the refused delete
+        defaults.set(SkyStudioConnectFlow.keyMark(dead), forKey: SkyStudioAccount.deadKeyPendingKey)
+        let removals = writes.removals.count
+        await account.retryDeadKeyDelete()
         let made = Array(writes.removals.dropFirst(removals))
         let read = await SkyStudioKey.keyWithoutPrompt()
-        require(reading && made.count == 1 && made.allSatisfy { !$0.holds } && account.keyGeneration == pasted && account.hasKey
+        require(made.map(\.expected) == [.of(dead)] && !made.contains { $0.matched } && writes.daily == PlanSkyStudio.key
                     && read == .key(PlanSkyStudio.key) && defaults.string(forKey: SkyStudioAccount.deadKeyPendingKey) == nil,
-                "the launch's retry never deletes a key pasted while its read is out, nor keeps it out of use: \(made), \(read)")
+                "the launch's retry names the marked key: a key stored since is never deleted nor kept out of use: \(made), \(read)")
+        writes.daily = dead
+        defaults.set(SkyStudioConnectFlow.keyMark(dead), forKey: SkyStudioAccount.deadKeyPendingKey)
+        await account.retryDeadKeyDelete()
+        require(writes.daily == nil && defaults.string(forKey: SkyStudioAccount.deadKeyPendingKey) == nil,
+                "the marked key still there is deleted, the mark cleared")
+        writes.daily = PlanSkyStudio.key
+        await SkyStudioKey.cache.remember(PlanSkyStudio.key)
     }
 
     /// connect_revoked ends the daily key's generation: a /me answer still on its way for it is not adopted.
@@ -264,16 +277,24 @@ import SrtFlowMCPKit
     }
 }
 
-/// The daily key's writes, replaced: every promote recorded (its expectation and access), answered saved; saves and removes too.
+/// The daily key's writes, replaced, over a faked daily item: each checks the content it names the way the real keychain job does
+/// (and advances SkyStudioKey.generation as that job does); every promote and remove recorded. An interactive promote can be held
+/// (macOS's dialog waiting: counted in KeychainDialogs meanwhile, as the real native call is).
 final class ConnectAccountWrites: @unchecked Sendable {
     private let lock = NSLock()
-    private var recorded: [(expected: Int, silent: Bool)] = []
-    private var removed: [(expected: Int, holds: Bool)] = []
+    private var held: String? = PlanSkyStudio.key
+    private var recorded: [(daily: KeychainSecret.Content, silent: Bool)] = []
+    private var removed: [(expected: KeychainSecret.Content, matched: Bool)] = []
     private var removing = KeychainSecret.RemoveResult.removed
     private var holding = false, waiting = false
-    var promotes: [(expected: Int, silent: Bool)] { lock.withLock { recorded } }
-    /// Every remove asked for: the generation it expected and whether that still held (a delete really made).
-    var removals: [(expected: Int, holds: Bool)] { lock.withLock { removed } }
+    var promotes: [(daily: KeychainSecret.Content, silent: Bool)] { lock.withLock { recorded } }
+    /// Every remove asked for: the content it named and whether the item held it.
+    var removals: [(expected: KeychainSecret.Content, matched: Bool)] { lock.withLock { removed } }
+    /// What the faked daily item holds.
+    var daily: String? {
+        get { lock.withLock { held } }
+        set { lock.withLock { held = newValue } }
+    }
     /// An interactive promote waits while set (macOS's dialog waiting for the user); `interactiveWaiting` once it does.
     var holdInteractive: Bool {
         get { lock.withLock { holding } }
@@ -285,22 +306,48 @@ final class ConnectAccountWrites: @unchecked Sendable {
         set { lock.withLock { removing = newValue } }
     }
 
+    private var content: KeychainSecret.Content { held.map(KeychainSecret.Content.of) ?? .absent }
+
     var fake: SkyStudioKeyWrites {
         SkyStudioKeyWrites(
-            save: { _, _, _, expecting in expecting.holds ? .saved : .stale },
-            promote: { [self] _, access, expecting in
-                lock.withLock { recorded.append((expecting.value, access == .silent)) }
-                while access == .interactive, holdInteractive {
-                    lock.withLock { waiting = true }
-                    try? await Task.sleep(for: .milliseconds(10))
+            save: { [self] key, _, _, expecting in
+                lock.withLock {
+                    guard expecting == .anything || content == expecting else { return .stale }
+                    held = key
+                    SkyStudioKey.generation.bump()
+                    return .saved
                 }
-                lock.withLock { waiting = false }
-                return expecting.holds ? .saved : .stale
+            },
+            promote: { [self] key, daily, _, access in
+                lock.withLock { recorded.append((daily, access == .silent)) }
+                if access == .interactive {
+                    await KeychainDialogs.during {
+                        while holdInteractive {
+                            lock.withLock { waiting = true }
+                            try? await Task.sleep(for: .milliseconds(10))
+                        }
+                    }
+                }
+                return lock.withLock {
+                    waiting = false
+                    guard held == key || content == daily else { return .stale }
+                    held = key
+                    SkyStudioKey.generation.bump()
+                    return .promoted(candidateLeft: false)
+                }
             },
             remove: { [self] expecting, _ in
-                lock.withLock { removed.append((expecting.value, expecting.holds)) }
-                return expecting.holds ? removeAnswer : .stale
-            })
+                lock.withLock {
+                    let matched = expecting != .anything && content == expecting
+                    removed.append((expecting, matched))
+                    guard matched else { return .stale }
+                    if case .failed = removing { return removing }
+                    held = nil
+                    SkyStudioKey.generation.bump()
+                    return .removed
+                }
+            },
+            content: { [self] _ in lock.withLock { .content(content) } })
     }
 }
 
@@ -327,14 +374,15 @@ final class ConnectAccountHTTP: URLProtocol, @unchecked Sendable {
             machineHash: String(repeating: "c", count: 64), open: { _ in true },
             // Short pauses quick; a confirm window (Allow… pending) long enough to be looked at.
             pause: { try? await Task.sleep(for: .milliseconds($0 >= 100 ? 10_000 : min(50, $0 * 10))) }, now: Date.init,
-            keyOrigin: { .origin(.connect) }, readKey: { .key(PlanSkyStudio.key) },
-            candidate: SkyStudioConnectCandidateStore(read: { _ in item.candidate.map { .candidate($0) } ?? .none },
-                                                      write: { value, _ in
+            keyOrigin: { .origin(.connect) }, dailyContent: { await SkyStudioKey.writes.content($0) },
+            readKeyAndOrigin: { (.key(PlanSkyStudio.key), .origin(.connect)) },
+            candidate: SkyStudioConnectCandidateStore(read: { _ in item.candidate.map { .candidate($0, $0.itemContent) } ?? .none },
+                                                      store: { value, _ in
                                                           if candidateWrite == .saved { item.candidate = value }
                                                           return candidateWrite
                                                       },
-                                                      delete: { item.candidate = nil; return true }),
-            exits: .memory())
+                                                      delete: { _ in item.candidate = nil; return .removed }),
+            intents: .memory())
     }
 
     override class func canInit(with request: URLRequest) -> Bool {

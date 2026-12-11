@@ -1,9 +1,10 @@
 import Foundation
 
-// The runner checks' fakes (ConnectRunnerChecks, ConnectCandidateChecks, ConnectInstallChecks): a scripted fake Sky Studio on
-// SkyStudioStub, a fake candidate item, a fake account (generations, promote, Disconnect's local half) and fake services (a clock that
-// moves only when the runner pauses, no browser, no keychain). Every request and every fake event goes into one ordered log, so
-// orders ("candidate stored, then confirmed, then promoted") can be checked. No network, no keychain, nothing of the user's.
+// The runner checks' fakes (ConnectRunnerChecks, ConnectCandidateChecks, ConnectInstallChecks, ConnectLeftoverChecks): a scripted
+// fake Sky Studio on SkyStudioStub, a fake candidate item and a fake daily item that check the content a write or delete names (as
+// the real keychain jobs do), a fake account (promote, Disconnect's local half) and fake services (a clock that moves only when the
+// runner pauses, no browser, no keychain). Every request and every fake event goes into one ordered log, so orders ("candidate
+// stored, then confirmed, then promoted") can be checked. No network, no keychain, nothing of the user's.
 
 final class ConnectScript: @unchecked Sendable {
     private let lock = NSLock()
@@ -36,6 +37,7 @@ final class ConnectScript: @unchecked Sendable {
     func setPolls(_ replies: [SkyStudioStub.Reply]) { lock.withLock { pollReplies = replies } }
     func setConfirms(_ replies: [SkyStudioStub.Reply]) { lock.withLock { confirmReplies = replies } }
     func setCancels(_ replies: [SkyStudioStub.Reply]) { lock.withLock { cancelReplies = replies } }
+    func setRevoke(_ reply: SkyStudioStub.Reply) { lock.withLock { revokeReply = reply } }
     func note(_ event: String) { lock.withLock { events.append(event) } }
     var log: [String] { lock.withLock { events } }
     var polls: Int { lock.withLock { polled } }
@@ -82,6 +84,7 @@ func connectStartReply(_ id: String, address: String? = nil) -> SkyStudioStub.Re
 /// A pending answer that keeps the deadline 500 s away (so a long gated wait never runs out).
 let connectPending = SkyStudioStub.Reply.http(200, #"{"status": "pending", "interval": 2, "expires_in": 500}"#)
 let connectConfirmed = SkyStudioStub.Reply.http(200, #"{"confirmed": true, "revoked": 1}"#)
+let connectConfirmedRepeat = SkyStudioStub.Reply.http(200, #"{"confirmed": true, "repeat": true}"#)
 
 func connectApproved(_ key: String = connectKey) -> SkyStudioStub.Reply {
     .http(200, #"{"status": "approved", "key": "\#(key)", "confirm_within": 600}"#)
@@ -91,7 +94,17 @@ func connectRefusal(_ status: Int, _ code: String, _ extra: String = "") -> SkyS
     .http(status, #"{"error": {"code": "\#(code)", "message": "Sky Studio says \#(code)."\#(extra)}}"#)
 }
 
-/// The candidate item, faked: what it holds, every write (and its access), scripted write answers, deletes.
+/// The daily `api-key` item, faked (the fake account writes it, the services read it): the key it holds and its origin.
+final class ConnectDailyItem: @unchecked Sendable {
+    var key: String? = connectDailyKey
+    var origin: KeychainSecret.StoredOrigin = .origin(.connect)
+    /// What Disconnect's read answers instead of the key (the keychain asking, refusing).
+    var readOverride: KeychainSecret.ReadResult?
+    var content: KeychainSecret.Content { key.map(KeychainSecret.Content.of) ?? .absent }
+}
+
+/// The candidate item, faked: what it holds, every write (and its access), scripted write and delete answers; a write lands only
+/// where none is and a delete only while it holds the content named, as the real keychain jobs check.
 final class ConnectCandidateFake: @unchecked Sendable {
     private let lock = NSLock()
     private var held: SkyStudioConnectCandidate?
@@ -100,7 +113,7 @@ final class ConnectCandidateFake: @unchecked Sendable {
     private var silentRead: SkyStudioConnectCandidateItem.Read?
     private var deleted = 0
     private var deleteAnswers: [Bool] = []
-    /// Holds an interactive write until released (macOS's dialog waiting for the user).
+    /// Holds an interactive write until released (macOS's dialog waiting for the user: counted in KeychainDialogs meanwhile).
     var interactiveWriteHold: ConnectHold?
     let script: ConnectScript
 
@@ -118,56 +131,87 @@ final class ConnectCandidateFake: @unchecked Sendable {
     /// What a silent read answers instead of the item (`.needsPermission`: only Allow…'s interactive read gets it).
     func answerSilentRead(_ read: SkyStudioConnectCandidateItem.Read?) { lock.withLock { silentRead = read } }
 
+    /// The item's delete, as the real one checks it: only while it holds `expecting`.
+    func remove(_ expecting: KeychainSecret.Content) -> KeychainSecret.RemoveResult {
+        lock.withLock {
+            let content = held.map(\.itemContent) ?? .absent
+            guard content == expecting else { return .stale }
+            if content == .absent { return .removed }
+            let removes = deleteAnswers.isEmpty ? true : deleteAnswers.removeFirst()
+            script.note(removes ? "candidate deleted" : "candidate delete refused")
+            guard removes else { return .failed(-25244) }
+            deleted += 1
+            held = nil
+            return .removed
+        }
+    }
+
     func store() -> SkyStudioConnectCandidateStore {
         SkyStudioConnectCandidateStore(
             read: { [self] interactive in
                 lock.withLock {
                     if !interactive, let silentRead { return silentRead }
-                    return held.map { .candidate($0) } ?? .none
+                    return held.map { .candidate($0, $0.itemContent) } ?? .none
                 }
             },
-            write: { [self] candidate, access in
-                script.note("candidate \(candidate.intent.rawValue) \(access == .silent ? "silent" : "interactive")")
+            store: { [self] candidate, access in
+                script.note("candidate stored \(access == .silent ? "silent" : "interactive")")
                 if access == .interactive, let hold = interactiveWriteHold {
-                    await Task.detached { hold.wait() }.value
+                    await KeychainDialogs.during { await Task.detached { hold.wait() }.value }
                 }
                 return lock.withLock {
                     written.append((candidate, access))
-                    let answer = answers.isEmpty ? .saved : answers.removeFirst()
+                    let answer = answers.isEmpty ? (held == nil ? .saved : .stale) : answers.removeFirst()
                     if answer == .saved { held = candidate }
                     return answer
                 }
             },
-            delete: { [self] in
-                lock.withLock {
-                    let removes = deleteAnswers.isEmpty ? true : deleteAnswers.removeFirst()
-                    script.note(removes ? "candidate deleted" : "candidate delete refused")
-                    if removes { deleted += 1; held = nil }
-                    return removes
-                }
-            }
+            delete: { [self] expecting in remove(expecting) }
         )
     }
 }
 
-/// The runner's services, faked: the clock moves only by the runner's pauses (long ones wait while `holdingLong`), the browser is
-/// a list of opened addresses, the daily key's origin and read are settable.
+/// The runner's services, faked: the clock moves only by the runner's pauses (long ones wait while `holdingLong`; a pause cut short
+/// moves nothing), the browser is a list of opened addresses, the daily item is shared with the fake account.
 final class ConnectFakes: @unchecked Sendable {
     private let lock = NSLock()
     private var clock = moment()
     private var paused: [TimeInterval] = []
     private var holding = false
-    var origin: KeychainSecret.StoredOrigin = .origin(.connect)
-    var dailyKey: KeychainSecret.ReadResult = .key(connectDailyKey)
+    let daily = ConnectDailyItem()
+    /// What the attempt's start reads of the daily item instead of its content (the keychain asking, refusing).
+    var dailyContentAnswer: KeychainSecret.ContentRead?
+    private(set) var dailyContentReads: [KeychainSecret.Access] = []
     var proof: SkyStudioConnectInstall.Answer = .proof("I" + String(repeating: "p", count: 42))
     var proofsAsked = 0
     var opened: [URL] = []
     let candidate: ConnectCandidateFake
-    /// The exits made durable (in memory, shared by every runner built on these fakes: a restart keeps them).
-    let exits = SkyStudioConnectExits.memory()
+    /// What the user asked (in memory, shared by every runner built on these fakes: a restart keeps them); each new record is
+    /// noted in the script's log ("intent cancel <attempt>"), so "recorded before acting" can be checked.
+    let intents: SkyStudioConnectIntents
 
-    init(script: ConnectScript) { candidate = ConnectCandidateFake(script: script) }
+    init(script: ConnectScript) {
+        candidate = ConnectCandidateFake(script: script)
+        final class Store { var records: [SkyStudioConnectIntents.Record] = []; var revoke = false }
+        let store = Store()
+        intents = SkyStudioConnectIntents(
+            load: { store.records },
+            save: { records in
+                for record in records where !store.records.contains(record) { script.note("intent \(record.kind.rawValue) \(record.attempt)") }
+                store.records = records
+            },
+            revokeUnconfirmed: { store.revoke }, setRevokeUnconfirmed: { store.revoke = $0 })
+    }
 
+    var origin: KeychainSecret.StoredOrigin {
+        get { daily.origin }
+        set { daily.origin = newValue }
+    }
+    /// Disconnect's read of the daily key (nil: the key the item holds).
+    var dailyKey: KeychainSecret.ReadResult? {
+        get { daily.readOverride }
+        set { daily.readOverride = newValue }
+    }
     var now: Date { lock.withLock { clock } }
     var pauses: [TimeInterval] { lock.withLock { paused } }
     var holdingLong: Bool {
@@ -179,12 +223,14 @@ final class ConnectFakes: @unchecked Sendable {
         lock.withLock { paused.append(seconds) }
         if seconds >= 100 {
             let end = Date().addingTimeInterval(5)
-            while holdingLong, Date() < end { try? await Task.sleep(for: .milliseconds(5)) }
+            while holdingLong, Date() < end, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
         }
+        guard !Task.isCancelled else { return }
         lock.withLock { clock = clock.addingTimeInterval(seconds) }
         try? await Task.sleep(for: .milliseconds(1))
     }
 
+    @MainActor
     func services() -> SkyStudioConnectServices {
         SkyStudioConnectServices(
             api: connectAPI(),
@@ -195,10 +241,17 @@ final class ConnectFakes: @unchecked Sendable {
             open: { [self] url in opened.append(url); return true },
             pause: { [self] seconds in await pause(seconds) },
             now: { [self] in now },
-            keyOrigin: { [self] in origin },
-            readKey: { [self] in dailyKey },
+            keyOrigin: { [self] in daily.origin },
+            dailyContent: { [self] access in
+                dailyContentReads.append(access)
+                if let answer = dailyContentAnswer, access == .silent || answer != .needsPermission { return answer }
+                return .content(daily.content)
+            },
+            readKeyAndOrigin: { [self] in
+                (daily.readOverride ?? daily.key.map(KeychainSecret.ReadResult.key) ?? .missing, daily.key == nil ? .none : daily.origin)
+            },
             candidate: candidate.store(),
-            exits: exits
+            intents: intents
         )
     }
 }
@@ -206,17 +259,17 @@ final class ConnectFakes: @unchecked Sendable {
 /// The daily key before Connect (the old connection) in these checks.
 let connectDailyKey = "sk-" + String(repeating: "D", count: 43)
 
-/// The account as the runner sees it: a generation; promote answers from `promotes` (else promoted while `expected` holds, stale
-/// otherwise) and, when promoted, holds the key and drops the candidate item as the real one-job promote does.
+/// The account as the runner sees it: promote answers from `promotes` (else as the real job checks: promoted while the daily item
+/// still holds the candidate's `daily_before`, or this very key; stale otherwise) and, when promoted, holds the key and drops the
+/// candidate item while it holds what was named, as the real one-job promote does.
 @MainActor
 final class ConnectFakeAccount: SkyStudioConnectAccount {
     let script: ConnectScript
     let candidate: ConnectCandidateFake
-    var generation = 0
+    let daily: ConnectDailyItem
     var promotes: [SkyStudioConnectPromote] = []
     var removeAnswer = SkyStudioConnectRemove.removed
-    private(set) var promoted: [(key: String, expected: Int, access: KeychainSecret.Access)] = []
-    private(set) var committedKey: String? = connectDailyKey
+    private(set) var promoted: [(key: String, dailyBefore: String, access: KeychainSecret.Access)] = []
     private(set) var ended = 0
     private(set) var removed = 0
     /// Other account work in flight (an ask, Allow) for the next `busyReads` reads of isBusy, then free: the runner must wait it out
@@ -233,51 +286,55 @@ final class ConnectFakeAccount: SkyStudioConnectAccount {
         return true
     }
 
-    init(script: ConnectScript, candidate: ConnectCandidateFake) {
+    init(script: ConnectScript, candidate: ConnectCandidateFake, daily: ConnectDailyItem) {
         self.script = script
         self.candidate = candidate
+        self.daily = daily
     }
 
-    var keyGeneration: Int { generation }
+    var committedKey: String? { daily.key }
 
     /// The one-job promote wrote the daily key but the keychain refused deleting the candidate item.
     var promoteLeavesCandidate = false
+    /// Holds the promote (its keychain job) until released.
+    var promoteHold: ConnectHold?
 
-    func promote(_ key: String, expected: Int, access: KeychainSecret.Access) async -> SkyStudioConnectPromote {
+    func promote(_ candidate: SkyStudioConnectCandidate, item: KeychainSecret.Content,
+                 access: KeychainSecret.Access) async -> SkyStudioConnectPromote {
         if busyReads > 0 { promotedWhileBusy = true }
-        promoted.append((key, expected, access))
-        script.note("promote \(key) \(access == .silent ? "silent" : "interactive")")
-        let answer = promotes.isEmpty ? (expected == generation ? .promoted : .stale) : promotes.removeFirst()
-        if answer == .promoted {
-            committedKey = key
-            if !promoteLeavesCandidate { candidate.stored = nil }
-            generation += 1
-        }
-        return answer
+        promoted.append((candidate.key, candidate.dailyBefore, access))
+        script.note("promote \(candidate.key) \(access == .silent ? "silent" : "interactive")")
+        if let promoteHold { await Task.detached { promoteHold.wait() }.value }
+        if !promotes.isEmpty { return promotes.removeFirst() }
+        guard daily.key == candidate.key || daily.content == candidate.dailyBeforeContent else { return .stale }
+        daily.key = candidate.key
+        daily.origin = .origin(.connect)
+        let left = promoteLeavesCandidate || self.candidate.remove(item) != .removed
+        return .promoted(candidateLeft: left)
     }
 
     func connectionEnded() async {
         ended += 1
-        generation += 1
     }
 
-    /// A paste in Settings (outside the runner): the daily key replaced, a new generation.
+    /// A paste in Settings (outside the runner): the daily key replaced.
     func paste(_ key: String) {
-        committedKey = key
-        generation += 1
+        daily.key = key
+        daily.origin = .origin(.paste)
     }
 
-    /// Every delete asked: the generation it was bound to and the key's mark.
-    private(set) var removals: [(expected: Int, mark: String?)] = []
+    /// Every delete asked: the content it named and the key's mark.
+    private(set) var removals: [(expected: KeychainSecret.Content?, mark: String?)] = []
 
-    func removeStoredKey(expected: Int, mark: String?) async -> SkyStudioConnectRemove {
+    func removeStoredKey(expected: KeychainSecret.Content?, mark: String?) async -> SkyStudioConnectRemove {
         if busyReads > 0 { removedWhileBusy = true }
         removals.append((expected, mark))
-        guard expected == generation else { return .superseded }   // a key stored since: untouched
+        guard let expected else { return .refused(-25308) }   // never deleted unverified
+        guard daily.content == expected else { return .superseded }   // a key stored since: untouched
+        if case .refused = removeAnswer { return removeAnswer }
         removed += 1
         script.note("daily key removed")
-        committedKey = nil
-        generation += 1
+        daily.key = nil
         return removeAnswer
     }
 
@@ -311,12 +368,13 @@ func makeConnectRunner(_ script: ConnectScript) async -> (SkyStudioConnect, Conn
     try? await Task.sleep(for: .milliseconds(40))
     SkyStudioStub.reset { script.reply($0) }
     let fakes = ConnectFakes(script: script)
-    let account = ConnectFakeAccount(script: script, candidate: fakes.candidate)
+    let account = ConnectFakeAccount(script: script, candidate: fakes.candidate, daily: fakes.daily)
     return (SkyStudioConnect(account: account, services: fakes.services()), fakes, account)
 }
 
-/// A candidate as the item would hold it, for launch and leftover checks.
-func connectCandidate(_ intent: SkyStudioConnectCandidate.Intent, confirmBy: Date = moment(600)) -> SkyStudioConnectCandidate {
-    SkyStudioConnectCandidate(key: connectKey, requestID: connectRequestID, codeVerifier: connectVerifier, attempt: "left-from-before",
-                              machineHash: connectMachine, confirmBy: confirmBy, intent: intent)
+/// A candidate as the item would hold it, for launch and leftover checks: its attempt began while the daily key was the old one.
+func connectCandidate(confirmBy: Date = moment(600), attempt: String = "left-from-before",
+                      dailyBefore: String = KeychainSecret.digest(connectDailyKey)) -> SkyStudioConnectCandidate {
+    SkyStudioConnectCandidate(key: connectKey, requestID: connectRequestID, codeVerifier: connectVerifier, attempt: attempt,
+                              machineHash: connectMachine, confirmBy: confirmBy, dailyBefore: dailyBefore)
 }

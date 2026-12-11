@@ -50,6 +50,7 @@ struct SkyStudioConnectRows: View {
             if connect.notSure { SkyStudioNotSureLine(connect: connect, reconnecting: false) }
             if let outcome = connect.outcome { SkyStudioConnectOutcomeLine(outcome: outcome) }
             if let note = connect.note { SkyStudioDisconnectNoteLine(note: note) }
+            if connect.revokeUnconfirmed { SkyStudioRevokeUnconfirmedLine() }
             if connect.pasteOpen {
                 SkyStudioConnectCaption()
                 SkyStudioPasteKeyRows()
@@ -293,15 +294,6 @@ struct SkyStudioDisconnectNoteLine: View {
             case .stillWorksInSkyStudio:
                 Text("The key was removed from this Mac. It still works in Sky Studio: revoke it there if you no longer use it.")
                     .foregroundStyle(.secondary)
-            case .revokeNotConfirmed:
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("Sky Studio did not confirm that the key was revoked. It may still work: revoke it in Sky Studio (your avatar → SkyCut). It is also revoked after this Mac connects again.")
-                    Spacer(minLength: 8)
-                    Link("Open Sky Studio", destination: SkyStudioLinks.keysPage)
-                        .controlSize(.small)
-                        .instantHelp("Open the page in Sky Studio where you create SkyCut keys")
-                }
-                .foregroundStyle(.orange)
             case .removeRefused(let status):
                 Text("macOS did not let SkyCut remove the key (error \(String(status))). SkyCut no longer uses it and will try again.")
                     .foregroundStyle(.orange)
@@ -311,5 +303,25 @@ struct SkyStudioDisconnectNoteLine: View {
         .fixedSize(horizontal: false, vertical: true)
         .textSelection(.enabled)
         .accessibilityIdentifier("skystudio-disconnect-note")
+    }
+}
+
+/// A revoke Sky Studio did not confirm (Disconnect's, or a committed candidate's): kept until a later connection revokes that key,
+/// beside any other line (Codex on PR #604 round 2, note 1), with the way to stop the key in Sky Studio.
+struct SkyStudioRevokeUnconfirmedLine: View {
+    var body: some View {
+        let _ = PerfCounters.body(Self.self)
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("Sky Studio did not confirm that the key was revoked. It may still work: revoke it in Sky Studio (your avatar → SkyCut). It is also revoked after this Mac connects again.")
+            Spacer(minLength: 8)
+            Link("Open Sky Studio", destination: SkyStudioLinks.keysPage)
+                .controlSize(.small)
+                .instantHelp("Open the page in Sky Studio where you create SkyCut keys")
+        }
+        .foregroundStyle(.orange)
+        .font(.caption)
+        .fixedSize(horizontal: false, vertical: true)
+        .textSelection(.enabled)
+        .accessibilityIdentifier("skystudio-revoke-unconfirmed")
     }
 }

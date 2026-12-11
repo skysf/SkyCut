@@ -1,79 +1,157 @@
 #!/bin/bash
-# Scan guard (Codex on PR #604, the guard finding, 2026-12-12): no check can reach the user's real keychain, even when it fails.
-#  1. Every in-process check or render binary whose swiftc command compiles KeychainSecret or links the App calls
-#     KeychainNative.lockForChecks() in its main before its first await: from then on the whole process refuses the real
-#     keychain (reads find nothing, writes and deletes fail), so a forgotten injection or a regressed guard under test writes
-#     nothing. The one exception is scripts/check-keychain.sh, run by hand against its own dedicated item.
-#  2. Check sources never call SecItem* / SecKeychain* themselves, and never build a KeychainSecret without their own stand-in
-#     (`native:`), checks/Keychain/ (that manual check) excepted.
-#  3. Only Sources/SrtFlow/KeychainNative.swift calls the native keychain (checks/sky-studio-wiring.sh pins the same in Sources).
+# Scan guard (Codex on PR #604, the guard finding and round 2 finding 7): no check can reach the user's real keychain, even when
+# it fails.
+#  1. Every swiftc command in scripts/ is read for its real compile list (literal paths, `dir/*.swift`, `$HERE`-style script
+#     directories, the App's object list); a source it cannot resolve fails here. A binary that contains the keychain boundary
+#     (KeychainNative / KeychainSecret, or the whole App) must have, as the first executable statement of its entry (main.swift's
+#     first statement after imports, or an @main type's main()), KeychainNative.lockForChecks(): from then on the process cannot
+#     select the real keychain at all (KeychainNative.layer answers the lock whatever is passed). The one exception is
+#     scripts/check-keychain.sh, run by hand against its own dedicated item: it must never lock.
+#  2. Every Swift entry under checks/ and scripts/ is built by a script read here (a hand-run one-off is named below, and must not
+#     touch the keychain code).
+#  3. Check sources never call SecItem* / SecKeychain* themselves, and never build a KeychainSecret without their own stand-in
+#     (`native:`, not nil; the one lock proof in checks/SkyStudio/ConnectKeychainChecks.swift excepted), checks/Keychain/ (the
+#     manual check) excepted.
+#  4. Only Sources/SrtFlow/KeychainNative.swift calls the native keychain (checks/sky-studio-wiring.sh pins the same in Sources).
+# check-e2e's App is a separate process (not an in-process check): under its scratch bundle id it does one silent launch query of
+# its own scratch service (no dialog, never the installed SkyCut's service); docs/architecture/sky-studio-account.md says so.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 python3 - <<'PY'
-import glob, re, sys
+import glob, re, shlex, sys
 from pathlib import Path
 
 problems = []
 MANUAL = "scripts/check-keychain.sh"
 # A binary that links the whole App (spelled in two parts: this scan guard itself links nothing, checks/check-all-shards.sh).
 LINKS_APP = "Objects." + "LinkFileList"
+BOUNDARY = {"Sources/SrtFlow/KeychainNative.swift", "Sources/SrtFlow/KeychainSecret.swift"}
+LOCK = "KeychainNative.lockForChecks()"
+# Entries no script builds: hand-run one-offs, allowed only while they reach no keychain code.
+HAND_RUN = {"checks/SubtitleGenSpike/main.swift"}
+LOCK_PROOF = "checks/SkyStudio/ConnectKeychainChecks.swift"
 
-def commands(text):
-    """The script's logical lines (backslash continuations joined)."""
-    return re.sub(r"\\\n", " ", text).splitlines()
+def strip_comments(text):
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    return "\n".join(line.split("//", 1)[0] for line in text.splitlines())
 
+def is_entry(path):
+    return path.endswith("/main.swift") or re.search(r"^\s*@main\b", Path(path).read_text(), re.M) is not None
+
+def first_statement(path):
+    """The entry's first executable statement: in main.swift the first line after imports, in an @main type main()'s first."""
+    code = strip_comments(Path(path).read_text())
+    if not path.endswith("/main.swift"):
+        found = re.search(r"static\s+func\s+main\s*\(\s*\)[^{]*\{", code)
+        if not found:
+            return None
+        code = code[found.end():]
+    for line in code.splitlines():
+        line = line.strip()
+        if not line or re.match(r"(@testable\s+)?import\s", line):
+            continue
+        return line
+    return None
+
+def directories(script, text):
+    """`NAME="$(cd "$(dirname "$0")" && pwd)"`-style assignments: the script's own directory."""
+    here = str(Path(script).parent)
+    names = re.findall(r'^\s*([A-Za-z_][A-Za-z0-9_]*)="?\$\((?:cd "\$\(dirname "\$0"\)" && pwd|dirname "\$0")\)"?\s*$', text, re.M)
+    return {name: here for name in names}
+
+built = set()
 checked = 0
-for script in sorted(glob.glob("scripts/check-*.sh") + glob.glob("scripts/render-*.sh")):
-    if script == MANUAL:
-        continue
-    for line in commands(Path(script).read_text()):
-        if "swiftc" not in line or line.lstrip().startswith("#"):
+scripts = sorted(set(glob.glob("scripts/**/*.sh", recursive=True)))
+for script in scripts:
+    text = Path(script).read_text()
+    dirs = directories(script, text)
+    for line in re.sub(r"\\\n", " ", text).splitlines():
+        if not re.search(r"(^|[\s;&|(])(xcrun\s+)?swiftc\s", line) or line.lstrip().startswith("#"):
             continue
-        if "Sources/SrtFlow/KeychainSecret.swift" not in line and LINKS_APP not in line:
+        try:
+            tokens = shlex.split(line, comments=True)
+        except ValueError:
+            problems.append(f"{script}: a swiftc command this guard cannot read: {line.strip()[:120]}")
             continue
-        files = set(re.findall(r"checks/[A-Za-z0-9_./-]+\.swift", line))
-        for directory in re.findall(r"(checks/[A-Za-z0-9_/-]+)/\*\.swift", line):
-            files |= set(glob.glob(directory + "/*.swift"))
-        mains = [f for f in sorted(files) if Path(f).is_file()
-                 and ("@main" in Path(f).read_text() or f.endswith("/main.swift"))]
-        if not mains:
-            problems.append(f"{script}: a binary that can reach the keychain code, but no main file found to check")
-        for main in mains:
+        sources, links_app, unresolved = [], False, []
+        for token in tokens:
+            if token.startswith("@"):
+                if LINKS_APP in token:
+                    links_app = True
+                else:
+                    unresolved.append(token)
+                continue
+            if not (token.endswith(".swift") or "*.swift" in token):
+                continue
+            for name, value in dirs.items():
+                token = token.replace("${" + name + "}", value).replace("$" + name, value)
+            if "$" in token or "`" in token:
+                unresolved.append(token)
+            elif "*" in token:
+                sources += sorted(glob.glob(token))
+            else:
+                sources.append(token)
+        if unresolved:
+            problems.append(f"{script}: a compile list this guard cannot resolve ({', '.join(unresolved)}): list the sources literally")
+            continue
+        missing = [s for s in sources if not Path(s).is_file()]
+        if missing:
+            problems.append(f"{script}: compiles files that are not there: {missing}")
+            continue
+        entries = [s for s in sources if is_entry(s)]
+        built.update(entries)
+        reaches = links_app or any(s in BOUNDARY for s in sources)
+        if script == MANUAL:
+            for entry in entries:
+                if LOCK in Path(entry).read_text():
+                    problems.append(f"{entry}: the manual check uses the real keychain on purpose (its dedicated item): it never locks")
+            continue
+        if not reaches:
+            continue
+        if not entries:
+            problems.append(f"{script}: a binary that contains the keychain code, but no entry found to check")
+        for entry in entries:
             checked += 1
-            source = Path(main).read_text()
-            lock = source.find("KeychainNative.lockForChecks()")
-            start = source.find("func main(")
-            first_await = source.find("await ", start if start != -1 else 0)
-            if lock == -1:
-                problems.append(f"{main} ({script}): main never calls KeychainNative.lockForChecks(): this check could reach the real keychain")
-            elif first_await != -1 and lock > first_await:
-                problems.append(f"{main} ({script}): KeychainNative.lockForChecks() comes after the first await: lock first")
+            first = first_statement(entry)
+            if first is None or not first.startswith(LOCK):
+                problems.append(f"{entry} ({script}): its first executable statement must be {LOCK} (found: {first!r})")
+
+for path in sorted(glob.glob("checks/**/*.swift", recursive=True) + glob.glob("scripts/**/*.swift", recursive=True)):
+    if not is_entry(path) or path in built:
+        continue
+    if path in HAND_RUN:
+        if re.search(r"Keychain(Secret|Native)|SkyStudioKey|SecItem|SecKeychain", Path(path).read_text()):
+            problems.append(f"{path}: a hand-run one-off must not reach the keychain code")
+        continue
+    problems.append(f"{path}: an entry no script here builds: its compile list can't be resolved (build it from a script in scripts/)")
 
 for path in sorted(glob.glob("checks/**/*.swift", recursive=True)):
     if path.startswith("checks/Keychain/"):
         continue
-    source = Path(path).read_text()
-    code = "\n".join(line.split("//", 1)[0] for line in source.splitlines())
+    code = strip_comments(Path(path).read_text())
     if re.search(r"\bSec(Item|Keychain)[A-Za-z]+\(", code):
         problems.append(f"{path}: a check calls the native keychain itself")
     for match in re.finditer(r"\bKeychainSecret\(", code):
         call = code[match.start():code.find(")", match.start()) + 1]
         if "native:" not in call:
             problems.append(f"{path}: a KeychainSecret without its own stand-in (native:): {call[:90]}")
+        elif re.search(r"native:\s*nil\b", call) and path != LOCK_PROOF:
+            problems.append(f"{path}: native: nil is the process's own keychain (the lock in a check): only the lock proof does that")
+    if re.search(r"KeychainNative\.system\b", code):
+        problems.append(f"{path}: a check names the real keychain (KeychainNative.system is private to its file)")
 
 natives = [p for p in glob.glob("Sources/**/*.swift", recursive=True)
            if re.search(r"\bSec(Item(Add|Update|Delete|CopyMatching)|Keychain(Set|Get)UserInteractionAllowed)\(",
-                        "\n".join(l.split("//", 1)[0] for l in Path(p).read_text().splitlines()))]
+                        strip_comments(Path(p).read_text()))]
 if natives != ["Sources/SrtFlow/KeychainNative.swift"]:
     problems.append(f"only Sources/SrtFlow/KeychainNative.swift calls the native keychain: {natives}")
-if "lockForChecks" in Path(MANUAL).read_text():
-    problems.append(f"{MANUAL}: the manual check is the one that uses the real keychain on purpose (dedicated item)")
 
 if problems:
     for problem in problems:
         print("✗ " + problem, file=sys.stderr)
     sys.exit(1)
-print(f"✓ keychain-unreachable-from-checks: {checked} check / render mains lock the keychain first; no check calls it or builds "
-      "a KeychainSecret without a stand-in; only KeychainNative calls the native keychain")
+print(f"✓ keychain-unreachable-from-checks: {checked} check / render entries lock the keychain as their first statement; every "
+      "compile list resolved and every entry built by a script; no check calls the keychain or builds a KeychainSecret without a "
+      "stand-in; only KeychainNative calls the native keychain")
 PY

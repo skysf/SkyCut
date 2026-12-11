@@ -3,16 +3,16 @@ import Foundation
 // One-click «Connect Sky Studio», review round 1 of PR #604 (Codex CXCONNECT1), on the fakes (ConnectFakes):
 // 1. a candidate left over whose item can't be read (needs permission, or unavailable) is never overwritten: Connect starts
 //    nothing and opens nothing, the item stays as it was, Settings says Not sure yet (Allow… when it needs the user);
-// 2. exits are durable before acting: a Disconnect whose intent write the keychain refuses, then a restart, never confirms that
-//    candidate again; a candidate promoted whose item would not go is deleted after a restart, never promoted again, also after
-//    an offline Disconnect;
+// 2. what the user asked is recorded before acting: a Disconnect while the candidate has no answer, then a restart, never
+//    confirms that candidate again; a candidate promoted whose item would not go is deleted after a restart, never promoted
+//    again, also after an offline Disconnect;
 // 3. an old Disconnect never deletes a key stored since: a paste while its revoke is on its way leaves the new key alone;
 // 4. an answer SkyCut can't tell (a confirm 2xx without `confirmed: true`) keeps the candidate (Not sure yet), and a later real
-//    answer promotes it; a cancel that says `revoked` ends the connection (the daily key's generation too);
-// 5. a committed candidate's revoke that Sky Studio does not confirm is remembered and said, also in a new runner;
-// 7. while macOS's dialog waits after Allow… AI calls get the keychain reason (needsPermission), never connecting for as long as
-//    it waits; a confirm on its way from the background resolver is unsettled (connecting), then settled again.
-// No network, no keychain, nothing of the user's.
+//    answer promotes it; a cancel that says `revoked` ends the connection;
+// 5. a committed candidate's revoke that Sky Studio does not confirm is remembered and has its own line, also in a new runner,
+//    beside the pasted key's line;
+// 7. a confirm on its way from the background resolver is unsettled for AI calls (connecting), then settled again.
+// Round 2's findings: ConnectRaceChecks. No network, no keychain, nothing of the user's.
 
 @MainActor
 func runConnectLeftoverChecks() async {
@@ -22,7 +22,7 @@ func runConnectLeftoverChecks() async {
     await disconnectBoundToItsKey()
     await unknownAnswersKeepTheCandidate()
     await unconfirmedRevokeIsSaid()
-    await keychainDialogActivity()
+    await backgroundConfirmActivity()
 }
 
 @MainActor
@@ -30,7 +30,7 @@ private func unreadableLeftover() async {
     for read in [SkyStudioConnectCandidateItem.Read.needsPermission, .unavailable] {
         let script = ConnectScript()
         let (runner, fakes, account) = await makeConnectRunner(script)
-        let left = connectCandidate(.confirm)
+        let left = connectCandidate()
         fakes.candidate.stored = left
         fakes.candidate.answerSilentRead(read)
         runner.connect()
@@ -52,15 +52,16 @@ private func durableExits() async {
     let lost = SkyStudioStub.Reply.failure(.timedOut)
     let script = ConnectScript(confirms: [lost], cancels: [lost])
     let (runner, fakes, account) = await makeConnectRunner(script)
-    fakes.candidate.stored = connectCandidate(.confirm)
+    fakes.candidate.stored = connectCandidate()
     await runner.resolveAfterLaunch()
     _ = await connectEventually { script.count("connect/confirm") >= 1 }
-    fakes.candidate.answerWrites([.needsPermission, .needsPermission, .needsPermission, .needsPermission])
     fakes.origin = .origin(.paste)
     runner.disconnect()
     _ = await connectEventually { !runner.disconnecting && script.count("connect/cancel") >= 1 }
-    check(fakes.candidate.stored?.intent == .confirm && fakes.exits.exit(for: "left-from-before") == .disconnect,
-          "the intent write refused: the item still says confirm, the exit recorded before acting says disconnect")
+    let recorded = script.log.firstIndex { $0 == "intent disconnect left-from-before" }
+    let cancelled = script.log.firstIndex { $0.hasPrefix("connect/cancel") }
+    check(fakes.intents.intent(for: "left-from-before") == .disconnect && recorded != nil && cancelled != nil && recorded! < cancelled!,
+          "Disconnect is recorded for the candidate before anything is sent: \(script.log)")
     // A restart: a new runner on the same item and exits; Sky Studio now says the candidate was committed.
     script.setCancels([.http(200, #"{"cancelled": false, "status": "confirmed"}"#)])
     script.setConfirms([connectConfirmed])
@@ -71,7 +72,7 @@ private func durableExits() async {
     check(resolved && script.count("connect/confirm") == confirmsBefore && account.promoted.count == promotesBefore
               && script.log.contains("key/revoke  Bearer \(connectKey)"),
           "after a restart the recorded Disconnect wins: cancelled, the committed key revoked, never confirmed or promoted: \(script.log)")
-    check(fakes.exits.exit(for: "left-from-before") == nil, "the exit goes with the item")
+    check(!fakes.intents.load().contains { $0.attempt == "left-from-before" }, "its records go with the item")
     _ = runner
 }
 
@@ -83,7 +84,6 @@ private func promotedLeftover() async {
         let script = ConnectScript()
         let (runner, fakes, account) = await makeConnectRunner(script)
         account.promoteLeavesCandidate = true
-        fakes.candidate.answerDeletes([false])
         runner.connect()
         let promoted = await connectEventually { account.committedKey == connectKey && runner.phase == .idle }
         check(promoted && fakes.candidate.stored != nil, "promoted, and the candidate item stayed (its delete refused)")
@@ -102,7 +102,6 @@ private func promotedLeftover() async {
         let script = ConnectScript(cancels: [.failure(.timedOut)], revoke: .failure(.timedOut))
         let (runner, fakes, account) = await makeConnectRunner(script)
         account.promoteLeavesCandidate = true
-        fakes.candidate.answerDeletes([false])
         runner.connect()
         _ = await connectEventually { account.committedKey == connectKey && runner.phase == .idle }
         runner.disconnect()
@@ -125,14 +124,14 @@ private func disconnectBoundToItsKey() async {
     let (runner, fakes, account) = await makeConnectRunner(script)
     fakes.origin = .origin(.connect)
     await runner.refreshOrigin()
-    let started = account.generation
-    script.onRevoke = { DispatchQueue.main.sync { MainActor.assumeIsolated { account.generation += 1 } } }
+    let pasted = "sk-" + String(repeating: "P", count: 43)
+    script.onRevoke = { DispatchQueue.main.sync { MainActor.assumeIsolated { account.paste(pasted) } } }
     runner.disconnect()
     _ = await connectEventually { !runner.disconnecting }
-    check(account.removed == 0 && account.removals.first?.expected == started && account.committedKey == connectDailyKey,
-          "an old Disconnect never deletes a key stored since: bound to its generation (\(started)): \(account.removals)")
-    checkEqual(account.removals.first?.mark, SkyStudioConnectFlow.keyMark(connectDailyKey), "the delete names its key by SHA-256")
-    check(runner.note == nil && runner.keyOrigin == .origin(.connect), "nothing said, the new key still in use")
+    check(account.removed == 0 && account.removals.first?.expected == .of(connectDailyKey) && account.committedKey == pasted,
+          "an old Disconnect never deletes a key stored since: its delete names the key it began with: \(account.removals)")
+    checkEqual(account.removals.first?.mark, SkyStudioConnectFlow.keyMark(connectDailyKey), "the dead-key mark is that key's SHA-256")
+    check(runner.note == nil, "nothing said, the new key still in use")
 }
 
 @MainActor
@@ -164,53 +163,36 @@ private func unconfirmedRevokeIsSaid() async {
                                revoke: .failure(.timedOut))
     let (runner, fakes, _) = await makeConnectRunner(script)
     fakes.origin = .origin(.paste)
-    fakes.candidate.stored = connectCandidate(.confirm)
+    fakes.candidate.stored = connectCandidate()
     await runner.resolveAfterLaunch()
     _ = await connectEventually { script.count("connect/confirm") >= 1 }
     runner.disconnect()
     _ = await connectEventually { !runner.disconnecting && fakes.candidate.stored == nil }
-    check(runner.note == .revokeNotConfirmed && fakes.exits.revokeUnconfirmed(),
-          "the committed candidate's revoke unconfirmed: said (with Open Sky Studio) and remembered, over the pasted key's line")
-    let later = SkyStudioConnect(account: ConnectFakeAccount(script: script, candidate: fakes.candidate), services: fakes.services())
+    check(runner.revokeUnconfirmed && runner.note == .stillWorksInSkyStudio && fakes.intents.revokeUnconfirmed(),
+          "the committed candidate's revoke unconfirmed: its own line (Open Sky Studio) and remembered, beside the pasted key's line")
+    let later = SkyStudioConnect(account: ConnectFakeAccount(script: script, candidate: fakes.candidate, daily: fakes.daily),
+                                 services: fakes.services())
     later.settingsOpened()
-    checkEqual(later.note, .revokeNotConfirmed, "Settings says it again in a new runner (after a restart)")
+    check(later.revokeUnconfirmed, "Settings says it again in a new runner (after a restart)")
     // A paste supersedes a pending candidate that turns out committed; its revoke gets no answer: said and remembered too.
     let pasting = ConnectScript(confirms: [.failure(.timedOut)], cancels: [.http(200, #"{"cancelled": false, "status": "confirmed"}"#)],
                                 revoke: .failure(.timedOut))
     let (other, otherFakes, _) = await makeConnectRunner(pasting)
-    otherFakes.candidate.stored = connectCandidate(.confirm)
+    otherFakes.candidate.stored = connectCandidate()
     await other.resolveAfterLaunch()
     _ = await connectEventually { pasting.count("connect/confirm") >= 1 }
     other.pasteWillReplaceKey()
     let revoked = await connectEventually { pasting.log.contains("key/revoke  Bearer \(connectKey)") && otherFakes.candidate.stored == nil }
-    check(revoked && other.note == .revokeNotConfirmed && otherFakes.exits.revokeUnconfirmed(),
-          "a paste over a committed candidate whose revoke is unconfirmed: said and remembered")
+    check(revoked && other.revokeUnconfirmed && otherFakes.intents.revokeUnconfirmed(),
+          "a paste over a committed candidate whose revoke is unconfirmed: its line, remembered")
 }
 
 @MainActor
-private func keychainDialogActivity() async {
-    // Allow…: the interactive write waits on macOS's dialog.
-    let script = ConnectScript()
-    let (runner, fakes, account) = await makeConnectRunner(script)
-    fakes.candidate.answerWrites([.needsPermission])
-    fakes.holdingLong = true
-    defer { fakes.holdingLong = false }
-    let dialog = ConnectHold()
-    fakes.candidate.interactiveWriteHold = dialog
-    runner.connect()
-    _ = await connectEventually { runner.phase == .needsPermission(.saveCandidate) }
-    runner.allowSavingKey()
-    let waiting = await connectEventually { fakes.candidate.writes.count == 2 || script.log.contains("candidate confirm interactive") }
-    try? await Task.sleep(for: .milliseconds(50))
-    check(waiting && account.activities.last == .needsPermission,
-          "macOS's dialog waits after Allow…: AI calls get the keychain reason, not checking: \(account.activities)")
-    dialog.release()
-    let connected = await connectEventually { account.committedKey == connectKey && account.activities.last == SkyStudioConnectActivity.none }
-    check(connected, "the dialog answered: connected, settled")
+private func backgroundConfirmActivity() async {
     // The background resolver (a leftover at launch, the layout idle): connecting while its confirm is on its way.
     let resolving = ConnectScript()
     let (quiet, quietFakes, quietAccount) = await makeConnectRunner(resolving)
-    quietFakes.candidate.stored = connectCandidate(.confirm)
+    quietFakes.candidate.stored = connectCandidate()
     let held = ConnectHold()
     resolving.onConfirm = { held.wait() }
     await quiet.resolveAfterLaunch()

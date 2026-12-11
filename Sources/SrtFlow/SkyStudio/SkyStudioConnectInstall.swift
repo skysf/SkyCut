@@ -54,12 +54,13 @@ enum SkyStudioConnectInstall {
         }
     }
 
-    /// How the record is written: `add` for a new one (the first writer wins), a replacing save for a damaged or foreign one.
+    /// How the record is written: `add` for a new one (the first writer wins), a replacing save for a damaged or foreign one —
+    /// only while the item still holds the record that was read (checked in the write's own keychain job).
     struct Store: Sendable {
         var add: @Sendable (String, KeychainSecret.Access) async -> KeychainSecret.AddResult
-        var replace: @Sendable (String, KeychainSecret.Access) async -> KeychainSecret.SaveResult
+        var replace: @Sendable (String, KeychainSecret.Content, KeychainSecret.Access) async -> KeychainSecret.SaveResult
         static let keychain = Store(add: { await secret.add($0, access: $1) },
-                                    replace: { await secret.save($0, origin: nil, access: $1) })
+                                    replace: { await secret.save($0, origin: nil, access: $2, expecting: $1) })
     }
 
     /// The proof: the stored one, or a new one the first time. Silent first; the keychain may ask only because the user clicked.
@@ -69,7 +70,7 @@ enum SkyStudioConnectInstall {
         switch read {
         case .key(let text):
             if let proof = proof(in: text, owner: owner) { return .proof(proof) }
-            return await make(cache: cache, owner: owner, now: now) { added(await store.replace($0, $1)) }
+            return await make(cache: cache, owner: owner, now: now) { added(await store.replace($0, .of(text), $1)) }
         case .missing:
             return await make(cache: cache, owner: owner, now: now) { await store.add($0, $1) }
         case .slow:

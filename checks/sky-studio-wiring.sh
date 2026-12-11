@@ -106,7 +106,7 @@ for file in "${EXECUTOR}" "${CACHE}" "${KEY_NOTICE}"; do
 done
 others="$(code_files_with '\.read\(\.interactive\)' || true)"
 [ -z "${others}" ] || fail "不许绕过缓存直接选择交互读，交互档只能由缓存的用户入口选择：${others}"
-[ "$(count 'await KeychainSecretExecutor.run' "${KEYCHAIN}")" -eq 7 ] \
+[ "$(count 'await KeychainSecretExecutor.run' "${KEYCHAIN}")" -eq 10 ] \
   && [ "$(count 'KeychainSecretExecutor.preconditionIsolated()' "${KEYCHAIN}")" -eq 5 ] \
   && grep -qF 'queue.maxConcurrentOperationCount = 1' "${EXECUTOR}" \
   && grep -qF 'queue.addOperation { continuation.resume(returning: work()) }' "${EXECUTOR}" \

@@ -20,13 +20,13 @@ func runConnectRunnerChecks() async {
     await runConnectCandidateChecks()
     await runConnectDisconnectChecks()
     await runConnectLeftoverChecks()
+    await runConnectRaceChecks()
 }
 
 @MainActor
 private func connectHappyPath() async {
     let script = ConnectScript(polls: [connectPending])
     let (runner, fakes, account) = await makeConnectRunner(script)
-    account.generation = 7
     runner.connect()
     let waited = await connectEventually { if case .waiting = runner.phase { return true }; return false }
     check(waited && runner.phase == .waiting(.init(code: "048 213", minutes: 10, offline: false)), "waiting shows 048 213 (leading zero kept): \(runner.phase)")
@@ -38,18 +38,20 @@ private func connectHappyPath() async {
     let connected = await connectEventually { account.committedKey == connectKey && runner.phase == .idle }
     check(connected && runner.outcome == nil && runner.keyOrigin == .origin(.connect) && !runner.notSure, "promoted and connected: \(runner.phase)")
     let candidate = fakes.candidate.writes.first?.0
-    check(candidate?.key == connectKey && candidate?.intent == .confirm && candidate?.requestID == connectRequestID
-          && candidate?.machineHash == connectMachine && fakes.candidate.writes.first?.1 == .silent,
-          "the candidate went into its own item, silently, with its request, verifier and intent")
+    check(candidate?.key == connectKey && candidate?.requestID == connectRequestID && candidate?.machineHash == connectMachine
+          && candidate?.dailyBefore == KeychainSecret.digest(connectDailyKey) && fakes.candidate.writes.first?.1 == .silent,
+          "the candidate went into its own item, silently, with its request, verifier and what the daily key held at the start")
+    checkEqual(fakes.dailyContentReads, [.silent], "the start reads what the daily key holds, silently (it could)")
     check(candidate.map { $0.confirmBy.timeIntervalSince(moment()) > 500 } == true, "its local confirm deadline comes from confirm_within")
     let log = script.log
-    let stored = log.firstIndex { $0.hasPrefix("candidate confirm") }, confirmed = log.firstIndex { $0.hasPrefix("connect/confirm") }
+    let stored = log.firstIndex { $0.hasPrefix("candidate stored") }, confirmed = log.firstIndex { $0.hasPrefix("connect/confirm") }
     let promotedAt = log.firstIndex { $0.hasPrefix("promote ") }
     check(stored != nil && confirmed != nil && promotedAt != nil && stored! < confirmed! && confirmed! < promotedAt!,
           "the order is candidate stored → confirmed → promoted: \(log)")
     checkEqual(log.first { $0.hasPrefix("connect/confirm") }, "connect/confirm \(connectRequestID) Bearer \(connectKey)",
                "confirm sends the candidate as its Bearer and the request in its body")
-    checkEqual(account.promoted.first?.expected, 7, "promote expects the generation the attempt started with")
+    checkEqual(account.promoted.first?.dailyBefore, KeychainSecret.digest(connectDailyKey),
+               "promote expects what the daily key held when the attempt began")
     checkEqual(account.promoted.first?.access, .silent, "promote is silent (no dialog while the user is in the browser)")
     check(fakes.candidate.stored == nil, "the candidate item is gone after the promote")
     for seen in SkyStudioStub.log {
@@ -74,7 +76,6 @@ private func connectEndings() async {
         ("expired", ConnectScript(polls: [connectRefusal(410, "connect_expired")]), .expired, false),
         ("denied", ConnectScript(polls: [connectRefusal(403, "connect_denied")]), .denied, false),
         ("wrong code ×5", ConnectScript(polls: [connectRefusal(403, "connect_locked")]), .locked, false),
-        ("10 keys", ConnectScript(polls: [connectRefusal(409, "too_many_keys", #", "limit": 10"#)]), .tooManyKeys(10), false),
         ("a lost answer", ConnectScript(polls: [.failure(.networkConnectionLost), connectRefusal(409, "connect_used")]), .didNotFinish, true),
         ("426 while waiting", ConnectScript(polls: [connectRefusal(426, "upgrade_required")]), .updateRequired("Sky Studio says upgrade_required.", nil), true),
         ("old server 401", ConnectScript(start: connectRefusal(401, "invalid_key")), .unavailable, false),

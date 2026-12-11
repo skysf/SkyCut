@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Security
 
@@ -9,9 +10,13 @@ import Security
 // keychain interaction off for the call and back on after it, like a silent read, so a write the keychain would ask about answers
 // `.needsPermission` instead of a dialog. Where the daily key came from (Connect or a paste) is written into the same item
 // (`kSecAttrGeneric`) in the same call; reading it back reads attributes only (never the secret, never a dialog); an item without
-// it is a legacy item, stored before Connect. A write or delete of the daily key may carry the account generation it expects and
-// is refused (`.stale`) in the executor when the account has moved on; promote writes the confirmed key and deletes the candidate in
-// one executor job; `add` never updates (the install proof: the first writer wins).
+// it is a legacy item, stored before Connect.
+// Every write and delete names what it expects the item to hold (`Content`: a SHA-256 of the stored secret, or no item) and is
+// refused (`.stale`) unless the item holds exactly that **in the same executor job** that writes or deletes; a generation given
+// (`advancing`) moves on inside that job too (Codex on PR #604 round 2, findings 1, 3 and 4): nothing can change the item, and no
+// main-actor step can sit, between the check and the act. Promote writes the confirmed key and deletes the candidate in one job,
+// only while the daily item still holds what it held when the attempt began; `add` never updates (the install proof: the first
+// writer wins). Every interactive native call is counted in KeychainDialogs while it runs (macOS may be showing its dialog).
 // 不管什么：哪把 Key 用哪个服务名、粘进来的话怎么整理（各自的文件）、何时读（调用方）、缓存和期限（KeychainSecretCache）。
 //
 // 2026-11-07 探针：固定自签名证书没有 Team ID，分区名单按 cdhash 记，每个新构建仍需「始终允许」。
@@ -20,9 +25,9 @@ import Security
 // 详见 docs/bugfixes/2026-11-07-keychain-prompt-blocks-ai-calls.md。
 // - 不用 data-protection 钥匙串：它要 entitlement，ad-hoc 签名的 App 用不了。
 
-/// The account's key generation as the keychain executor sees it (CONNECT0 Revision 2 R3): bumped by promote, paste, delete and
-/// disconnect; a write or delete of the daily key that expects an older value is refused there, so a late job never overwrites
-/// or removes a newer key.
+/// The account's key generation (CONNECT0 Revision 2 R3): what in-memory answers (/me, the voice grant's result) are checked
+/// against. A write or delete of the daily key advances it inside its own executor job; forgetting or ending a connection
+/// advances it on the main actor (no keychain change). Thread-safe.
 final class KeychainGeneration: @unchecked Sendable {
     private let lock = NSLock()
     private var value = 0
@@ -31,8 +36,6 @@ final class KeychainGeneration: @unchecked Sendable {
 
     @discardableResult
     func bump() -> Int { lock.withLock { value += 1; return value } }
-
-    func expecting(_ expected: Int) -> KeychainSecret.Expectation { KeychainSecret.Expectation(generation: self, value: expected) }
 }
 
 struct KeychainSecret: Sendable {
@@ -49,8 +52,28 @@ struct KeychainSecret: Sendable {
         case failed(OSStatus)
     }
 
+    /// What a write or delete expects the item to hold when the executor runs it.
+    enum Content: Equatable, Sendable {
+        /// No item at all.
+        case absent
+        /// An item whose secret has this SHA-256 (lowercase hex: `KeychainSecret.digest`).
+        case digest(String)
+        /// Whatever is stored: only the user's own paste (their newest action wins); never a background write or a delete.
+        case anything
+
+        static func of(_ secret: String) -> Content { .digest(KeychainSecret.digest(secret)) }
+    }
+
+    /// The item's content as one executor job saw it.
+    enum ContentRead: Equatable, Sendable {
+        case content(Content)
+        case needsPermission
+        case failed(OSStatus)
+    }
+
     /// A write's definite result (never a silent early return): stored; refused because the keychain would have asked (a silent
-    /// write; an interactive one the user cancelled); refused because the account generation moved on; or the keychain's status.
+    /// write; an interactive one the user cancelled); refused because the item did not hold what the write expected; or the
+    /// keychain's status.
     enum SaveResult: Equatable, Sendable {
         case saved
         case needsPermission
@@ -67,8 +90,18 @@ struct KeychainSecret: Sendable {
     }
 
     enum RemoveResult: Equatable, Sendable {
-        /// Gone (or there was none).
+        /// Gone (it held what was expected, or it was expected absent and is).
         case removed
+        /// It held something else: untouched.
+        case stale
+        case failed(OSStatus)
+    }
+
+    /// Promote's result: the key is in the daily item (`candidateLeft`: the candidate item would not go, or held another
+    /// candidate, and stays); the keychain asks first; the daily item no longer holds what the attempt began with; the status.
+    enum PromoteResult: Equatable, Sendable {
+        case promoted(candidateLeft: Bool)
+        case needsPermission
         case stale
         case failed(OSStatus)
     }
@@ -88,13 +121,6 @@ struct KeychainSecret: Sendable {
         case unreadable
     }
 
-    /// The generation a write or delete expects (KeychainGeneration).
-    struct Expectation: Sendable {
-        let generation: KeychainGeneration
-        let value: Int
-        var holds: Bool { generation.current == value }
-    }
-
     struct StoreError: Error, Equatable {
         let status: OSStatus
         var message: String {
@@ -106,11 +132,16 @@ struct KeychainSecret: Sendable {
     let account: String
     /// 「钥匙串访问」里看到的名字（不是界面文案，不翻译）。
     let keychainName: String
-    /// The native calls: nil = `KeychainNative.active` (the real keychain, or the lock an in-process check took); a check's own
-    /// stand-in otherwise (never the real keychain).
+    /// A check's own stand-in for the native calls (never the real keychain: only KeychainNative.swift can reach that, and the
+    /// lock a check process takes wins over everything else); nil = KeychainNative.active.
     var native: KeychainNative? = nil
 
-    private var layer: KeychainNative { native ?? KeychainNative.active }
+    private var layer: KeychainNative { KeychainNative.layer(native) }
+
+    /// A secret's identity without the secret (SHA-256, lowercase hex).
+    static func digest(_ secret: String) -> String {
+        SHA256.hash(data: Data(secret.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
 
     /// 存过没有。**只查属性，不读密钥、不弹授权框**。
     func exists() async -> Bool {
@@ -119,6 +150,22 @@ struct KeychainSecret: Sendable {
 
     func read(_ access: Access) async -> ReadResult {
         await KeychainSecretExecutor.run { readOnExecutor(access) }
+    }
+
+    /// The key and its origin from one executor job (Disconnect: the origin decides the revoke, so both describe one item).
+    func readWithOrigin(_ access: Access) async -> (ReadResult, StoredOrigin) {
+        await KeychainSecretExecutor.run {
+            let read = readOnExecutor(access)
+            guard case .key = read else { return (read, read == .missing ? .none : .unreadable) }
+            let (status, result) = copyMatching(data: false, access: .silent)
+            guard status == errSecSuccess, let attributes = result as? [String: Any] else { return (read, .unreadable) }
+            return (read, Self.origin(from: attributes[kSecAttrGeneric as String] as? Data))
+        }
+    }
+
+    /// What the item holds now, as a write or delete would name it (Connect records the daily item's at the start of an attempt).
+    func content(_ access: Access) async -> ContentRead {
+        await KeychainSecretExecutor.run { contentOnExecutor(access) }
     }
 
     private func readOnExecutor(_ access: Access) -> ReadResult {
@@ -146,9 +193,9 @@ struct KeychainSecret: Sendable {
         }
     }
 
-    /// A paste (Settings' Save Key, from the user's click): stored with the origin `paste`. Throws the keychain's refusal.
+    /// A paste (the manual keychain check): stored with the origin `paste` over whatever is there. Throws the keychain's refusal.
     func save(_ value: String) async throws {
-        switch await save(value, origin: .paste, access: .interactive) {
+        switch await save(value, origin: .paste, access: .interactive, expecting: .anything) {
         case .saved: return
         case .needsPermission: throw StoreError(status: errSecAuthFailed)
         case .stale: throw StoreError(status: errSecInvalidOwnerEdit)
@@ -156,31 +203,46 @@ struct KeychainSecret: Sendable {
         }
     }
 
-    /// 存（已经有就换掉），with `origin` in the same call when given. `.silent` never shows a dialog (a background write: Connect's
-    /// key arrives while the user may be in the browser); `.interactive` only from the user's own click. `expecting`: refused
-    /// (`.stale`) unless the account generation still has that value when the executor runs it.
-    func save(_ value: String, origin: Origin?, access: Access, expecting: Expectation? = nil) async -> SaveResult {
+    /// 存（已经有就换掉），with `origin` in the same call when given, only while the item holds `expecting` (checked in this
+    /// job). `.silent` never shows a dialog (a background write: Connect's key arrives while the user may be in the browser);
+    /// `.interactive` only from the user's own click. `advancing` moves on in this job once the item is written.
+    func save(_ value: String, origin: Origin?, access: Access, expecting: Content,
+              advancing: KeychainGeneration? = nil) async -> SaveResult {
         await KeychainSecretExecutor.run {
             KeychainSecretExecutor.preconditionIsolated()
-            if let expecting, !expecting.holds { return .stale }
-            return Self.saved(writeOnExecutor(value, origin: origin, access: access))
+            if let refused = refusal(expecting, access) { return refused }
+            let status = withInteraction(access) { (writeFields(value, origin: origin), nil) }.0
+            if status == errSecSuccess { advancing?.bump() }
+            return Self.saved(status)
         }
     }
 
-    /// Promote (CONNECT0 Revision 2 §5): the confirmed key into this item with the origin `connect`, then `candidate` deleted, in
-    /// one executor job and only while `expecting` holds. `.saved` once the key is in (a candidate item that would not go is
-    /// resolved again later: its confirm answers `repeat` and promotes the same key).
-    func promote(_ value: String, removing candidate: KeychainSecret, access: Access, expecting: Expectation) async -> SaveResult {
+    /// Promote (CONNECT0 Revision 2 §5): the confirmed key into this item with the origin `connect`, then `candidate` deleted if it
+    /// still holds `candidateHolds`, in one executor job, only while this item still holds `expecting` (what it held when the
+    /// attempt began). An item that already holds this very key was promoted by this attempt before (a repeated answer): promoted
+    /// again, never stale (so a repeated confirm can never revoke the key its own promote stored).
+    func promote(_ value: String, expecting: Content, removing candidate: KeychainSecret, candidateHolds: Content, access: Access,
+                 advancing: KeychainGeneration? = nil) async -> PromoteResult {
         await KeychainSecretExecutor.run {
             KeychainSecretExecutor.preconditionIsolated()
-            guard expecting.holds else { return .stale }
-            // The candidate goes in the same silent (or interactive) window as the write: a background promote never asks for it.
-            let status = withInteraction(access) {
-                let written = writeFields(value, origin: .connect)
-                if written == errSecSuccess { _ = candidate.layer.delete(candidate.baseQuery) }
-                return (written, nil)
-            }.0
-            return Self.saved(status)
+            switch contentOnExecutor(access) {
+            case .needsPermission: return .needsPermission
+            case .failed(let status): return .failed(status)
+            case .content(let found) where found == .of(value):
+                advancing?.bump()
+                return .promoted(candidateLeft: !candidate.goneOnExecutor(expecting: candidateHolds, access: access))
+            case .content(let found):
+                guard found == expecting else { return .stale }
+            }
+            let status = withInteraction(access) { (writeFields(value, origin: .connect), nil) }.0
+            switch Self.saved(status) {
+            case .saved:
+                advancing?.bump()
+                return .promoted(candidateLeft: !candidate.goneOnExecutor(expecting: candidateHolds, access: access))
+            case .needsPermission: return .needsPermission
+            case .stale: return .stale
+            case .failed(let status): return .failed(status)
+            }
         }
     }
 
@@ -199,20 +261,30 @@ struct KeychainSecret: Sendable {
         }
     }
 
-    /// 从钥匙串里抹掉。本来就没有也算成功。The user's own click (the manual keychain check): the keychain may ask.
+    /// 从钥匙串里抹掉。本来就没有也算成功。The user's own click (the manual keychain check): whatever it holds; the keychain may ask.
     func delete() async throws {
-        if case .failed(let status) = await remove(access: .interactive) { throw StoreError(status: status) }
+        let status = await KeychainSecretExecutor.run { withInteraction(.interactive) { (layer.delete(baseQuery), nil) }.0 }
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw StoreError(status: status) }
     }
 
-    /// Deletes the item (none is fine) in `access`'s tier like a write: `.silent` (background: a candidate, the launch's retry)
-    /// never asks. `expecting`: refused (`.stale`) once the account generation moved on.
-    func remove(expecting: Expectation? = nil, access: Access = .silent) async -> RemoveResult {
+    /// Deletes the item only while it holds `expecting` (checked in this job), in `access`'s tier like a write: `.silent`
+    /// (background: a candidate, the launch's retry) never asks. `advancing` moves on in this job once it is gone.
+    func remove(expecting: Content, access: Access = .silent, advancing: KeychainGeneration? = nil) async -> RemoveResult {
         await KeychainSecretExecutor.run {
             KeychainSecretExecutor.preconditionIsolated()
-            if let expecting, !expecting.holds { return .stale }
+            guard expecting != .anything else { return .stale }   // a delete always names what it deletes
+            switch refusal(expecting, access) {
+            case .stale?: return .stale
+            case .needsPermission?: return .failed(errSecInteractionNotAllowed)
+            case .failed(let status)?: return .failed(status)
+            case .saved?, nil: break
+            }
+            if expecting == .absent { return .removed }
             let status = withInteraction(access) { (layer.delete(baseQuery), nil) }.0
             switch status {
-            case errSecSuccess, errSecItemNotFound: return .removed
+            case errSecSuccess, errSecItemNotFound:
+                advancing?.bump()
+                return .removed
             case errSecInteractionNotAllowed, errSecAuthFailed, errSecUserCanceled: return .failed(errSecInteractionNotAllowed)
             default: return .failed(status)
             }
@@ -259,9 +331,34 @@ struct KeychainSecret: Sendable {
         }
     }
 
-    /// 整理用户粘的话是调用方的事，这里原样存. On the executor only (save, promote).
-    private func writeOnExecutor(_ value: String, origin: Origin?, access: Access) -> OSStatus {
-        withInteraction(access) { (writeFields(value, origin: origin), nil) }.0
+    /// On the executor: the item's content now (its secret's SHA-256, or none).
+    private func contentOnExecutor(_ access: Access) -> ContentRead {
+        let (status, result) = copyMatching(data: true, access: access)
+        switch status {
+        case errSecSuccess: return .content(.digest(Self.digest(String(decoding: (result as? Data) ?? Data(), as: UTF8.self))))
+        case errSecItemNotFound: return .content(.absent)
+        case errSecInteractionNotAllowed, errSecAuthFailed, errSecUserCanceled: return .needsPermission
+        default: return .failed(status)
+        }
+    }
+
+    /// On the executor: why a write expecting `expected` may not go on (nil: it may).
+    private func refusal(_ expected: Content, _ access: Access) -> SaveResult? {
+        guard expected != .anything else { return nil }
+        switch contentOnExecutor(access) {
+        case .content(let found): return found == expected ? nil : .stale
+        case .needsPermission: return .needsPermission
+        case .failed(let status): return .failed(status)
+        }
+    }
+
+    /// On the executor (promote's candidate): gone afterwards — absent already, or it held `expecting` and was deleted.
+    private func goneOnExecutor(expecting: Content, access: Access) -> Bool {
+        guard case .content(let found) = contentOnExecutor(access) else { return false }
+        if found == .absent { return true }
+        guard found == expecting else { return false }
+        let status = withInteraction(access) { (layer.delete(baseQuery), nil) }.0
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 
     /// The update-or-add itself, inside a caller's interaction window.
@@ -286,14 +383,15 @@ struct KeychainSecret: Sendable {
         return withInteraction(access) { layer.copyMatching(query) }
     }
 
-    /// One native call with the process's keychain interaction set for `access` (off for `.silent`), restored after it.
+    /// One native call with the process's keychain interaction set for `access` (off for `.silent`), restored after it; an
+    /// interactive call is counted in KeychainDialogs while it runs (macOS may be showing its dialog).
     /// 执行器串行保证关闭交互期间不会有另一档读写。原生调用结束才恢复，不能在超时那边恢复。
     private func withInteraction(_ access: Access, _ call: () -> (OSStatus, CFTypeRef?)) -> (OSStatus, CFTypeRef?) {
         let (saved, original) = layer.interactionAllowed()
         guard saved == errSecSuccess else { return (saved, nil) }
         let changed = layer.setInteractionAllowed(access == .interactive)
         guard changed == errSecSuccess else { return (changed, nil) }
-        let (status, result) = call()
+        let (status, result) = access == .interactive ? KeychainDialogs.during(call) : call()
         let restored = layer.setInteractionAllowed(original)
         return restored == errSecSuccess ? (status, result) : (restored, nil)
     }

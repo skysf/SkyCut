@@ -46,6 +46,7 @@ struct SkyStudioSettingsSection: View {
             if idle, account.hasKey, let note = connect.note {
                 SkyStudioDisconnectNoteLine(note: note)
             }
+            if idle, account.hasKey, connect.revokeUnconfirmed { SkyStudioRevokeUnconfirmedLine() }
             if idle {
                 if license.plan != .pro || license.isMachineLimited {
                     SkyStudioContactRow(license: license)
