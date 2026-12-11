@@ -1175,8 +1175,9 @@
   revoke, 10 s, no route following a 307), `ConnectRunnerChecks` (the runner with a fake account, candidate item and clock: candidate
   stored → confirmed → promoted in that order, every ending with or without a cancel, Cancel while waiting, a superseded attempt's late
   key never kept, the candidate's write refused or asking, the deadline + grace, slow_down), `ConnectCandidateChecks` (every confirm
-  answer, asked again with backoff and Not sure yet, Settings opening, Cancel while finishing, the promote's four answers, a candidate
-  left at launch and at the next Connect click) and `ConnectInstallChecks` (Disconnect for every origin and answer and with a
+  answer, a 426 after a commit whose answer was lost — the cancel's answer promotes it, or it is kept until the cancel answers, never
+  deleted on the 426 —, asked again with backoff and Not sure yet, Settings opening, Cancel while finishing, the promote's four answers,
+  a candidate left at launch and at the next Connect click) and `ConnectInstallChecks` (Disconnect for every origin and answer and with a
   candidate, the install proof made once / raced / replaced / slow, stale writes refused on a never-written service);
   `scripts/check-export-profile.sh` → `ConnectAccountChecks` (the real account and router: the browser wait never sets `checking`, an
   edit / skycut_guide / get_status answer during it; the promote is one silent write with the attempt's generation, then a new
@@ -1196,7 +1197,8 @@
   a refused delete that left the key in use turned "out of daily use at once" red. The account's late-result check removed first
   stayed green: the fake held the grant answer on the one loading thread custom protocols share, so the generation moved on only
   after it; the fake now moves the generation on in a hook just before answering, and that sabotage alone turns "a legacy key's late
-  grant answer … nothing more asked" red (a catalog read and a second grant request).
+  grant answer … nothing more asked" red (a catalog read and a second grant request). The 426 fix (Codex on Sky Studio #293, finding
+  1): the old handling put back (cancel, its answer ignored, the candidate deleted) turned all four lost-commit assertions red.
 - The film's editing style (`TimelineState.editingStyle`, v40, SS-5): `scripts/check-project-file.sh` group 53 (`EditingStyle.swift`: gate,
   key only with a record, round trips, a broken record dropped), `scripts/check-parameter-limits.sh` → `EditingStyleAppChecks` (a real
   edit_clip records it in the same undo step; another session, a user edit or a no-op records nothing; get_timeline reports it) and
