@@ -81,25 +81,41 @@ private func runEveryPlanStatusChecks(_ licences: [String: SkyCutLicense], now: 
     }
 }
 
-/// An export's watermark note: why, and how to export without it, per licence.
+/// An export's watermark note: why, and how to export without it, per licence; with something for the user to fix first (a
+/// refused key, an old SkyCut, the keychain, no answer in force), the action skycut_plan's next_step gives (PR #603 review).
 private func runWatermarkNoteChecks(_ licences: [String: SkyCutLicense]) {
     let email = SkyStudioLinks.supportEmail
+    let problems: [SkyStudioProblem?] = [nil, .keyRejected("This API key was revoked."), .updateRequired("Update SkyCut.", nil),
+                                         .unreachable("Could not reach Sky Studio."), .needsKeychainPermission]
     for (name, license) in licences {
-        let note = SkyCutGates.watermarkNote(license: license)
-        check(note.hasPrefix("This video carries the Sky Studio watermark"), "\(name): the note says the video carries the watermark")
-        check(soundsBlocked(note) == nil, "\(name): the note never says AI is blocked: \(note)")
+        for problem in problems {
+            let note = SkyCutGates.watermarkNote(license: license, problem: problem)
+            check(note.hasPrefix("This video carries the Sky Studio watermark"), "\(name): the note says the video carries the watermark")
+            check(soundsBlocked(note) == nil, "\(name), \(String(describing: problem)): the note never says AI is blocked: \(note)")
+        }
     }
-    let free = SkyCutGates.watermarkNote(license: licences["free"]!)
+    let free = SkyCutGates.watermarkNote(license: licences["free"]!, problem: nil)
     check(free.contains("SkyCut Pro exports without it.") && free.contains(email), "free: Pro exports without it, and how (email)")
-    let noKey = SkyCutGates.watermarkNote(license: licences["no key"]!)
+    let offline = SkyCutGates.watermarkNote(license: licences["free"]!, problem: .unreachable("Could not reach Sky Studio."))
+    checkEqual(offline, free, "free answer in force, Sky Studio unreachable just now: the plan is known, the note is the free one")
+    let noKey = SkyCutGates.watermarkNote(license: licences["no key"]!, problem: nil)
     check(noKey.contains("SkyCut Pro comes with a Sky Studio account") && noKey.contains("paste it in SkyCut Settings → Sky Studio")
           && !noKey.contains(email), "no key: Pro starts with connecting a Sky Studio account: \(noKey)")
     for name in ["not checked", "expired"] {
-        let stale = SkyCutGates.watermarkNote(license: licences[name]!)
+        let stale = SkyCutGates.watermarkNote(license: licences[name]!, problem: nil)
         check(stale.contains("could not check the plan") && stale.contains("Check Again") && !stale.contains("SkyCut Pro exports without it"),
               "\(name): the note says the plan could not be checked and how to check again: \(stale)")
+        let rejected = SkyCutGates.watermarkNote(license: licences[name]!, problem: .keyRejected("This API key was revoked."))
+        check(rejected.contains("did not accept the API key") && rejected.contains("paste it in SkyCut Settings → Sky Studio")
+              && !rejected.contains("Check Again"), "\(name), a refused key: paste a new key, not Check Again: \(rejected)")
+        let old = SkyCutGates.watermarkNote(license: licences[name]!, problem: .updateRequired("Update SkyCut.", nil))
+        check(old.contains("needs a newer SkyCut") && old.contains("update SkyCut") && !old.contains("Check Again"),
+              "\(name), an old SkyCut: update SkyCut, not Check Again: \(old)")
+        let keychain = SkyCutGates.watermarkNote(license: licences[name]!, problem: .needsKeychainPermission)
+        check(keychain.contains(SkyStudioKeychainNoticePolicy.aiNextStep) && !keychain.contains("Check Again"),
+              "\(name), the keychain: the Allow step, not Check Again: \(keychain)")
     }
-    let limited = SkyCutGates.watermarkNote(license: licences["machine-limited"]!)
+    let limited = SkyCutGates.watermarkNote(license: licences["machine-limited"]!, problem: nil)
     check(limited.contains("on 2 Macs") && !limited.contains("SkyCut Pro exports without it") && !limited.contains("activate SkyCut Pro"),
           "the Mac limit: manage the Macs, never buy Pro again: \(limited)")
 }

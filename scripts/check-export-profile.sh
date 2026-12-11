@@ -13,8 +13,10 @@
 # was pressed for, unedited (docs/bugfixes/2026-11-28-subtitle-replace-writes-another-subtitle.md).
 # A normal Quit stops every ffmpeg and removes only the jobs' own unfinished files, and the launch sweep ends only orphaned
 # SkyCut ffmpeg, on processes the check starts itself (docs/bugfixes/2026-12-05-ffmpeg-outlives-skycut.md).
-# AI editing on every plan (2026-12-11, checks/ExportProfile/PlanChecks.swift): every tool gets past the router under every licence,
-# and the first export_video after launch decides its watermark from a settled licence (a fake Sky Studio on a loopback address).
+# AI editing on every plan and the account step (2026-12-11, checks/ExportProfile/PlanChecks.swift): every tool gets past the
+# router under every licence; calls that need the account wait for it before their line (edits and the guide do not), a Stop or a
+# replaced project then refuses them, and the first exports after launch or after buying Pro carry no watermark (a fake Sky Studio
+# on a loopback address and a fake keychain read; the account writes nothing under the login home).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/swiftpm.sh
@@ -52,7 +54,8 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/M
   checks/ExportProfile/EncodeOffMainChecks.swift checks/ExportProfile/EncodeInputsOffMainChecks.swift \
   checks/Shared/SubtitleEditsBench.swift checks/ExportProfile/SubtitleEditsChecks.swift \
   checks/ExportProfile/SubtitleExportChecks.swift \
-  checks/ExportProfile/PlanChecks.swift \
+  checks/ExportProfile/PlanChecks.swift checks/ExportProfile/PlanLaunchChecks.swift checks/ExportProfile/PlanHoldChecks.swift \
+  checks/ExportProfile/PlanSkyStudio.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/ExportProfileCheck"
 FFMPEG="${SRTFLOW_FFMPEG:-${PWD}/vendor/ffmpeg}"
 "${FFMPEG}" -hide_banner -loglevel error -nostdin -f lavfi -i color=c=blue:s=320x180:r=30 \

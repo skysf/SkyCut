@@ -209,10 +209,16 @@ others="$(code_files_with 'SkyCutGates\.enforced\(' | grep -v "^${ACCOUNT}\$" | 
 [ "$(count 'ExportWatermarkNotice(isAudioOnly: isAudioOnly)' "${SHEET}")" -eq 1 ] \
   && grep -qF 'if !isAudioOnly, WatermarkPolicy.required(byLicence: account.exportsWithWatermark) {' "${HINTS}" \
   || fail "${SHEET}：底栏要挂授权提醒，只出声音时只隐藏水印说明"
-[ "$(count 'result["watermark"] = .string(SkyCutGates.watermarkNote(license: SkyStudioAccount.shared.license))' "${EXPORT_TOOLS}")" -eq 1 ] \
-  && [ "$(count 'detail["watermark"] = .string(SkyCutGates.watermarkNote(license: SkyStudioAccount.shared.license))' "${EXPORT_TOOLS}")" -eq 1 ] \
-  && [ "$(count 'watermarked: exporter.watermarked' "${EXPORT_TOOLS}")" -eq 1 ] \
-  || fail "${EXPORT_TOOLS}：export_video 开始时（会带）和做完时（带了）都要按此刻授权告诉 AI 水印的事"
+# The watermark is decided when an export starts and kept for its job (WatermarkDecision, PR #603 review): the start answer, get_job
+# while it runs and the finished job all say what the file got, with the reason of that moment; a queued one says when it decides.
+[ "$(count 'if exporter.isExporting { watermark.decide(exporter.watermarked) }' "${EXPORT_TOOLS}")" -eq 1 ] \
+  && [ "$(count 'note = watermarked ? SkyCutGates.watermarkNote(license: account.license, problem: account.problem) : nil' "${EXPORT_TOOLS}")" -eq 1 ] \
+  && [ "$(count 'if let note = watermark.note {' "${EXPORT_TOOLS}")" -eq 1 ] \
+  && [ "$(count 'result["watermark"] = .string(WatermarkDecision.decidedAtStart)' "${EXPORT_TOOLS}")" -eq 1 ] \
+  && [ "$(count 'watermark: watermark.note)' "${EXPORT_TOOLS}")" -eq 1 ] \
+  && [ "$(count 'if let watermark { detail["watermark"] = .string(watermark) }' "${EXPORT_TOOLS}")" -eq 1 ] \
+  && [ "$(count 'SkyStudioAccount.shared.license' "${EXPORT_TOOLS}")" -eq 0 ] \
+  || fail "${EXPORT_TOOLS}：export_video 的水印在开始导时定、记在这个任务上（开始、进行中、做完都照它说；排队的说开始时才定），不许做完时按后来的授权重算"
 [ "$(count 'result["skycut_plan"] = SkyCutGates.statusJSON(' "${STATUS_TOOLS}")" -eq 1 ] \
   || fail "${STATUS_TOOLS}：get_status 要报 skycut_plan (what the plan includes; every plan runs every tool)"
 

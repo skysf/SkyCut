@@ -113,7 +113,7 @@ private func runPurchaseDestinationChecks(_ fixture: SkyStudioMe) {
             let refusal = SkyCutGates.styleRefusal(license: license, problem: nil)
             check(refusal.contains(purchase) && !refusal.contains(email), "\(plan): a Sky Studio style refusal gives the purchase URL")
         }
-        let note = SkyCutGates.watermarkNote(license: license)
+        let note = SkyCutGates.watermarkNote(license: license, problem: nil)
         check(note.contains(purchase) && !note.contains(email), "\(plan): the watermark note uses this license's purchase link")
         for badURL in [nil, "", "   ", "javascript:alert(1)", "file:///tmp/pro", "http://skystudioai.com/app/skycut/pro"] as [String?] {
             me.skycut.upgradeUrl = badURL
@@ -121,7 +121,7 @@ private func runPurchaseDestinationChecks(_ fixture: SkyStudioMe) {
             check(fallback.proActivationURL == nil, "\(plan): absent/unsafe purchase URL gives no link")
             let fallbackPro = SkyCutGates.statusJSON(license: fallback, problem: nil, now: stored.receivedAt).objectValue?["pro"]?.stringValue
             check(fallbackPro?.contains(email) == true, "\(plan): absent/unsafe purchase URL keeps the email")
-            check(SkyCutGates.watermarkNote(license: fallback).contains(email), "\(plan): watermark note falls back to email")
+            check(SkyCutGates.watermarkNote(license: fallback, problem: nil).contains(email), "\(plan): watermark note falls back to email")
         }
         check(SkyCutLicense.evaluate(stored, hasKey: false, now: stored.receivedAt).upgradeURL == nil, "no key: no cached purchase link")
         check(SkyCutLicense.evaluate(stored, hasKey: true, now: stored.local(me.skycut.validUntil)).upgradeURL == nil, "expired answer: no stale purchase link")
@@ -155,7 +155,7 @@ private func runMachineLimitChecks(_ fixture: SkyStudioMe) {
             check(license.proActivationURL == nil, "a limited Mac must never be offered a purchase URL")
             check(license.unrecognizedPlanMessage == nil, "known reasons use the client's localized text")
             let next = SkyCutGates.statusJSON(license: license, problem: nil, now: received).objectValue?["next_step"]?.stringValue ?? ""
-            let messages = [SkyCutGates.styleRefusal(license: license, problem: nil), next, SkyCutGates.watermarkNote(license: license)]
+            let messages = [SkyCutGates.styleRefusal(license: license, problem: nil), next, SkyCutGates.watermarkNote(license: license, problem: nil)]
             for message in messages {
                 check(message.contains("This Mac is using the free plan."), "every AI hint distinguishes the current Mac from the account")
                 if let limit {
