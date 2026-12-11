@@ -114,7 +114,7 @@ final class SkyStudioConnect: ObservableObject {
             self.attempt = nil
             phase = .idle
             outcome = nil
-            Task { await cancelRequest(attempt.requestID, attempt.verifier) }
+            Task { await cancelRequest(attempt.requestID, attempt.verifier, candidate: nil) }
         case .finishing, .needsPermission(.saveCandidate):
             guard pending != nil else { return }
             counter += 1
@@ -258,10 +258,10 @@ final class SkyStudioConnect: ObservableObject {
             if outcome == .unavailable, current == counter { pasteOpen = true }
             return end(current, outcome)
         }
-        guard current == counter else { return await cancelRequest(started.requestID, secret.verifier) }
+        guard current == counter else { return await cancelRequest(started.requestID, secret.verifier, candidate: nil) }
         guard let url = SkyStudioConnectFlow.verificationURL(started.verificationURL, requestID: started.requestID, base: services.api.base)
         else {
-            await cancelRequest(started.requestID, secret.verifier)
+            await cancelRequest(started.requestID, secret.verifier, candidate: nil)
             return end(current, .didNotFinish)
         }
         let attempt = Attempt(counter: current, requestID: started.requestID, verifier: secret.verifier, url: url,
@@ -291,12 +291,12 @@ final class SkyStudioConnect: ObservableObject {
             case .wait(let seconds): hold = seconds
             case .unreachable: wait.failed()
             case .ended(let outcome, let cancel):
-                if cancel { await cancelRequest(attempt.requestID, attempt.verifier) }
+                if cancel { await cancelRequest(attempt.requestID, attempt.verifier, candidate: nil) }
                 return end(attempt.counter, outcome)
             }
             showOffline(wait.offline, for: attempt)
             if last {
-                await cancelRequest(attempt.requestID, attempt.verifier)
+                await cancelRequest(attempt.requestID, attempt.verifier, candidate: nil)
                 return end(attempt.counter, wait.failuresInARow > 0 ? .offline : .expired)
             }
         }
@@ -305,7 +305,7 @@ final class SkyStudioConnect: ObservableObject {
     /// The poll delivered a candidate: into its own item (never the daily key), then confirmed. A superseded attempt's late key is
     /// never stored: cancel discards it in Sky Studio.
     private func picked(_ attempt: Attempt, key: String, confirmWithin: TimeInterval) async {
-        guard attempt.counter == counter else { return await cancelRequest(attempt.requestID, attempt.verifier) }
+        guard attempt.counter == counter else { return await cancelRequest(attempt.requestID, attempt.verifier, candidate: key) }
         let candidate = SkyStudioConnectCandidate(
             key: key, requestID: attempt.requestID, codeVerifier: attempt.verifier, attempt: attempt.identity,
             machineHash: services.machineHash, confirmBy: services.now().addingTimeInterval(confirmWithin), intent: .confirm)
@@ -332,7 +332,7 @@ final class SkyStudioConnect: ObservableObject {
             phase = .needsPermission(.saveCandidate)
             expire(candidate)
         case .failed(let status):
-            await cancelRequest(candidate.requestID, candidate.codeVerifier)
+            await cancelRequest(candidate.requestID, candidate.codeVerifier, candidate: candidate.key)
             pending = nil
             end(counter, .keychainRefused(status))
         case .stale:
@@ -353,7 +353,7 @@ final class SkyStudioConnect: ObservableObject {
     }
 
     private func giveUp(_ candidate: SkyStudioConnectCandidate) async {
-        await cancelRequest(candidate.requestID, candidate.codeVerifier)
+        await cancelRequest(candidate.requestID, candidate.codeVerifier, candidate: candidate.key)
         pending = nil
         end(counter, .didNotFinish)
     }
@@ -404,7 +404,8 @@ final class SkyStudioConnect: ObservableObject {
             let answer = await services.api.connectConfirm(key: candidate.key, requestID: candidate.requestID, verifier: candidate.codeVerifier)
             step = .after(confirm: answer, intent: pending?.intent ?? candidate.intent)
         } else {
-            let answer = await services.api.connectCancel(requestID: candidate.requestID, verifier: candidate.codeVerifier)
+            let answer = await services.api.connectCancel(requestID: candidate.requestID, verifier: candidate.codeVerifier,
+                                                          candidate: candidate.key)
             step = .after(cancel: answer, intent: pending?.intent ?? candidate.intent)
         }
         guard pending?.attempt == candidate.attempt else { return true }
@@ -516,7 +517,8 @@ final class SkyStudioConnect: ObservableObject {
         }
     }
 
-    private func cancelRequest(_ requestID: String, _ verifier: String) async {
-        await services.api.connectCancel(requestID: requestID, verifier: verifier)
+    /// A cancel whose answer changes nothing here. `candidate`: the candidate key when one was delivered (its own Bearer), else nil.
+    private func cancelRequest(_ requestID: String, _ verifier: String, candidate: String?) async {
+        await services.api.connectCancel(requestID: requestID, verifier: verifier, candidate: candidate)
     }
 }

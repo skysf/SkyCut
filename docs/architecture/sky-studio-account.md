@@ -108,8 +108,9 @@ into an address (`SkyStudioContentRules`).
 ### One-click Connect (2026-12-11, CONNECT0)
 
 The user's one click instead of making and pasting a key (paid-plans plan item 45). The contract is in the Sky Studio repo's
-`docs/agents/skycut-api.md` «Connect» (from the plan `impl-briefs` CONNECT0, Revision 2 §2): `POST connect/start`, `connect/poll`,
-`connect/cancel` (no key), `connect/confirm` (the candidate key) and `key/revoke` (the committed key).
+`docs/agents/skycut-api.md` «Connect» (from the plan `impl-briefs` CONNECT0, Revision 2 §2): `POST connect/start`, `connect/poll`
+(no key), `connect/cancel` (no key, or the candidate's own Bearer whenever SkyCut holds one, so Sky Studio can tell its real state
+after its daily purge; never the daily key), `connect/confirm` (the candidate key) and `key/revoke` (the committed key).
 
 | Rule | How |
 | --- | --- |

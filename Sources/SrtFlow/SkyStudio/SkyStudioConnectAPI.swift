@@ -87,10 +87,12 @@ extension SkyStudioAPI {
     /// `POST connect/cancel` (no key, no version gate): ends the request and discards a candidate it delivered; too late once
     /// confirmed (`status: "confirmed"`: SkyCut promotes, or for Disconnect revokes that key).
     @discardableResult
-    func connectCancel(requestID: String, verifier: String) async -> SkyStudioConnectCancel {
+    /// `candidate`: the candidate key when SkyCut holds one (its own Bearer, so Sky Studio can tell its real state even after the
+    /// request was purged: Sky Studio #293 round 2); nil before the poll delivered one. Never the daily key.
+    func connectCancel(requestID: String, verifier: String, candidate: String?) async -> SkyStudioConnectCancel {
         let data: Data
         do {
-            data = try await connectSend("connect/cancel", key: nil, body: Self.requestBody(requestID, verifier))
+            data = try await connectSend("connect/cancel", key: candidate, body: Self.requestBody(requestID, verifier))
         } catch let failure as SkyStudioFailure {
             return SkyStudioConnectFlow.cancel(failure)
         } catch {

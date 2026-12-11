@@ -53,8 +53,8 @@ private func connectHappyPath() async {
     check(fakes.candidate.stored == nil, "the candidate item is gone after the promote")
     for seen in SkyStudioStub.log {
         check(!seen.url.contains("sk-"), "no address carries a key: \(seen.url)")
-        if seen.url.hasSuffix("/connect/start") || seen.url.hasSuffix("/connect/poll") || seen.url.hasSuffix("/connect/cancel") {
-            check(seen.headers["Authorization"] == nil, "start, poll and cancel send no key")
+        if seen.url.hasSuffix("/connect/start") || seen.url.hasSuffix("/connect/poll") {
+            check(seen.headers["Authorization"] == nil, "start and poll send no key")
         }
     }
     let confirmBody = SkyStudioStub.log.first { $0.url.hasSuffix("/connect/confirm") }.map { connectJSON($0.body) } ?? [:]
@@ -117,7 +117,7 @@ private func connectCancelWaiting() async {
     check(runner.phase == .idle && runner.outcome == nil, "Cancel while waiting: back to Connect, no line")
     script.setPolls([connectApproved()])
     let cancelled = await connectEventually { script.log.contains("connect/cancel \(connectRequestID)") }
-    check(cancelled, "Cancel ends the request in Sky Studio")
+    check(cancelled, "Cancel ends the request in Sky Studio, with no Authorization (no candidate yet)")
     try? await Task.sleep(for: .milliseconds(150))
     check(fakes.candidate.writes.isEmpty && account.promoted.isEmpty, "after Cancel nothing is stored, whatever a poll on its way says")
 }
@@ -139,7 +139,9 @@ private func connectSuperseded() async {
     check(connected, "the newer attempt connects with its own key")
     check(!fakes.candidate.writes.contains { $0.0.key == late } && !account.promoted.contains { $0.key == late },
           "a superseded attempt's late key is never stored or promoted")
-    check(script.log.filter { $0 == "connect/cancel \(first)" }.count >= 2, "the late key's request is cancelled after its answer: \(script.log)")
+    check(script.log.contains("connect/cancel \(first)"), "Cancel while waiting: no candidate, no Authorization: \(script.log)")
+    check(script.log.contains("connect/cancel \(first) Bearer \(late)"),
+          "the late key's request is cancelled after its answer, the late key as its Bearer (never the daily key): \(script.log)")
     check(!script.log.contains { $0.hasPrefix("connect/confirm \(first)") }, "and never confirmed")
 }
 
@@ -152,8 +154,8 @@ private func connectCandidateWrites() async {
         runner.connect()
         let ended = await connectEventually { runner.outcome != nil }
         check(ended && runner.outcome == .keychainRefused(-25293), "the keychain refused the candidate: the line with its status")
-        check(script.log.contains("connect/cancel \(connectRequestID)") && account.promoted.isEmpty && script.count("connect/confirm") == 0,
-              "and the delivered candidate is cancelled, never confirmed")
+        check(script.log.contains("connect/cancel \(connectRequestID) Bearer \(connectKey)") && account.promoted.isEmpty
+                  && script.count("connect/confirm") == 0, "and the delivered candidate is cancelled (as its Bearer), never confirmed")
     }
     do {
         let script = ConnectScript()
@@ -175,8 +177,8 @@ private func connectCandidateWrites() async {
         fakes.candidate.answerWrites([.needsPermission])
         runner.connect()
         let dropped = await connectEventually { runner.outcome == .didNotFinish }
-        check(dropped && runner.phase == .idle && script.log.contains("connect/cancel \(connectRequestID)"),
-              "never allowed: when the confirm window ends the candidate is given up and cancelled")
+        check(dropped && runner.phase == .idle && script.log.contains("connect/cancel \(connectRequestID) Bearer \(connectKey)"),
+              "never allowed: when the confirm window ends the candidate is given up and cancelled (as its Bearer)")
     }
 }
 

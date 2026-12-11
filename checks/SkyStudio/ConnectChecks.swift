@@ -258,12 +258,17 @@ func runConnectAPIChecks() async {
 
     for (reply, expected, name) in [(#"{"cancelled": true, "status": "cancelled"}"#, SkyStudioConnectCancel.cancelled, "cancelled now"),
                                     (#"{"cancelled": false, "status": "confirmed"}"#, .confirmed, "too late: confirmed"),
-                                    (#"{"cancelled": false, "status": "denied"}"#, .ended, "already ended")] {
-        SkyStudioStub.reset { seen in
-            seen.headers["Authorization"] == nil && connectJSON(seen.body)["code_verifier"] as? String == connectVerifier
-                ? .http(200, reply) : .http(400, "{}")
+                                    (#"{"cancelled": false, "status": "denied"}"#, .ended, "already ended"),
+                                    (#"{"cancelled": false, "status": "revoked"}"#, .ended, "revoked since (told after a purge)")] {
+        for candidate in [nil, connectKey] as [String?] {
+            // A wrong header or body answers "no answer", which no case expects.
+            SkyStudioStub.reset { seen in
+                seen.headers["Authorization"] == candidate.map { "Bearer \($0)" } && connectJSON(seen.body)["code_verifier"] as? String == connectVerifier
+                    ? .http(200, reply) : .failure(.timedOut)
+            }
+            checkEqual(await api.connectCancel(requestID: connectRequestID, verifier: connectVerifier, candidate: candidate), expected,
+                       "cancel (\(candidate == nil ? "no candidate: no Authorization" : "the candidate as its Bearer"), the verifier): \(name)")
         }
-        checkEqual(await api.connectCancel(requestID: connectRequestID, verifier: connectVerifier), expected, "cancel (no key, the verifier): \(name)")
     }
 
     SkyStudioStub.reset { seen in
@@ -289,7 +294,8 @@ private func runConnectRedirectChecks(_ api: SkyStudioAPI) async {
     checkEqual(await api.connectPoll(requestID: connectRequestID, verifier: connectVerifier), .ended(.didNotFinish, cancel: true), "a redirected poll ends")
     checkEqual(await api.connectConfirm(key: connectKey, requestID: connectRequestID, verifier: connectVerifier), .ended(.didNotFinish),
                "a redirected confirm is not confirmed")
-    checkEqual(await api.connectCancel(requestID: connectRequestID, verifier: connectVerifier), .ended, "a redirected cancel did not cancel")
+    checkEqual(await api.connectCancel(requestID: connectRequestID, verifier: connectVerifier, candidate: connectKey), .ended,
+               "a redirected cancel did not cancel (and its candidate never went elsewhere)")
     checkEqual(await api.revokeConnectKey(connectKey), .unreachable, "a redirected revoke did not revoke")
     let followed = SkyStudioStub.log.filter { $0.url.hasPrefix(elsewhere) }
     check(followed.isEmpty, "no Connect route followed a redirect (the verifier and the key never went to \(elsewhere)): \(followed.count)")

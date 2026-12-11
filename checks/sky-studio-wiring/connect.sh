@@ -18,6 +18,7 @@
 #   - the voice standing-grant migration only behind the legacy-origin check (CONNECT0 R6): never for Connect or a new paste;
 #   - the launch retries a delete Disconnect could not do (deadKeyPending) before its first keychain look;
 #   - nothing Connect keeps goes into UserDefaults (the verifier lives in memory and the candidate item only);
+#   - cancel carries only a candidate (its own Bearer); the daily key goes only to Disconnect's key/revoke;
 #   - AI calls see a Connect or Disconnect in progress as unsettled (aiReadiness via the runner's activity), Allow… pending as the
 #     keychain reason; a promote or a delete waits for account work in the runner, never in the account (FREE1 round 5).
 # Long-term rules: docs/architecture/sky-studio-account.md "Connect".
@@ -37,9 +38,16 @@ for route in connect/start connect/poll connect/confirm connect/cancel key/revok
   [ -z "${others}" ] || fail "these files write Connect's route ${route}: $(tr '\n' ' ' <<<"${others}")— only SkyStudioConnectAPI does"
   [ "$(count "connectSend(\"${route}\"" "${CONNECT_API}")" -eq 1 ] || fail "${CONNECT_API}: ${route} goes out through connectSend, once"
 done
-for route in connect/start connect/poll connect/cancel; do
+for route in connect/start connect/poll; do
   grep -qF "connectSend(\"${route}\", key: nil," "${CONNECT_API}" || fail "${CONNECT_API}: ${route} takes no key (key: nil, so no Authorization at all)"
 done
+# cancel: the candidate as its Bearer when SkyCut holds one (Sky Studio #293 round 2), nil before the poll delivered one; never the
+# daily key: the daily key is read only for Disconnect's revoke.
+grep -qF 'connectSend("connect/cancel", key: candidate,' "${CONNECT_API}" \
+  || fail "${CONNECT_API}: connect/cancel sends the candidate it is given (its own Bearer) or nothing"
+[ "$(count 'services.readKey()' "${CONNECT_RUNNER}")" -eq 1 ] \
+  && grep -qF 'if case .key(let key) = await services.readKey() { revoke = await services.api.revokeConnectKey(key) }' "${CONNECT_RUNNER}" \
+  || fail "${CONNECT_RUNNER}: the daily key is read only for Disconnect's key/revoke (never sent with a cancel)"
 [ "$(count 'var post = request(path, key: key, method: "POST", body: try body.encodedData())' "${CONNECT_API}")" -eq 1 ] \
   && [ "$(count 'session.data(for: post, delegate: SkyStudioConnectRedirects())' "${CONNECT_API}")" -eq 1 ] \
   && [ "$(count 'session.data(' "${CONNECT_API}")" -eq 1 ] \

@@ -127,6 +127,8 @@ private func cancelWhileFinishing() async {
             script.count("connect/cancel") >= (unsure ? 3 : 1) && promotes == !account.promoted.isEmpty && (!unsure || runner.notSure)
         }
         check(done, "Cancel while finishing \(name): \(script.log)")
+        check(script.log.contains("connect/cancel \(connectRequestID) Bearer \(connectKey)"),
+              "Cancel while finishing \(name): the cancel carries the candidate as its Bearer (never the daily key)")
         checkEqual(account.committedKey, promotes ? connectKey : connectDailyKey, "Cancel while finishing \(name): promoted only when it was too late")
         checkEqual(runner.notSure, unsure, "Cancel while finishing \(name): Not sure yet only without an answer")
         if unsure {
