@@ -100,4 +100,3 @@ private struct OlderStoredAnswer: Decodable {
     }
     var me: Me
 }
-

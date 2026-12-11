@@ -15,8 +15,11 @@ import SrtFlowMCPKit
 // 3. holds (PlanHoldChecks): a free answer in force while Pro is on its way: the first export_video and quick_review wait for it
 //    (no watermark); a job keeps the watermark it was started with, and a queued one says it is decided when it starts; Stop
 //    pressed, or the main window's project replaced, while a call waits: refused, nothing asked of Sky Studio, nothing landed;
+//    the arrival (PlanArrivalChecks): an unclaimed main window replaced, the session's project closed while it keeps another, a
+//    Stop older than the quiet window: a paid voiceover, export_video and quick_review refused, nothing asked, written or landed;
+//    a voice download and a sound-only export take no account step; manage_characters' restores never wait inside the line;
 // 4. every licence (Pro, a trial, free, the Mac limit, run out, a refused key): every tool gets past the router;
-// 5. the account wrote nothing under the login home (isolateAccount: scratch defaults, this run's providers marker).
+// 5. the account wrote nothing under the login home (isolateAccount: scratch defaults, this run's providers marker, no URL cache).
 // A fake Sky Studio on a loopback address and a fake keychain read (PlanSkyStudio, PlanKeychain): the user's keychain is never
 // read and nothing leaves the Mac. Runs first in this binary, and leaves the account on a free answer valid for a day with the
 // fake still answering (the other checks' exports carry the watermark, as before).
@@ -28,6 +31,9 @@ import SrtFlowMCPKit
     /// Main, before anything uses the account: its /me answer goes to scratch defaults and its providers marker to this run's
     /// folder (the App's marker is under the login home whatever HOME says: MCPBridge.realHomeDirectory).
     static func isolateAccount(root: URL) {
+        // CFNetwork opens the shared URL cache's database under the login home's Library/Caches when the shared session starts,
+        // whatever the fake's answers say: this run's folder instead, with no disk cache, before anything uses the session.
+        URLCache.shared = URLCache(memoryCapacity: 1_000_000, diskCapacity: 0, directory: root.appendingPathComponent("url-cache", isDirectory: true))
         let scratch = ScratchDefaults("exportprofilecheck-account")
         accountDefaults = scratch
         let marker = root.appendingPathComponent("account", isDirectory: true).appendingPathComponent("mcp-providers.json")
@@ -64,6 +70,7 @@ import SrtFlowMCPKit
         _ = await PlanRouter.until(seconds: 20) { !account.checking }
         await everyToolGetsThrough("pro", require: require)
         await PlanHoldChecks.run(root: root, primary: project, stopping: stopping, require: require)
+        await PlanArrivalChecks.run(root: root, primary: project, require: require)
 
         let states: [(String, PlanSkyStudio.Answer, (SkyCutLicense) -> Bool)] = [
             ("trial", .me(plan: "trial", watermark: true), { $0.basis == .server && $0.plan == .trial }),
@@ -111,6 +118,9 @@ import SrtFlowMCPKit
         require(accountDefaults?.defaults.data(forKey: SkyStudioAccount.storedAnswerKey) != nil
                     && UserDefaults.standard.data(forKey: SkyStudioAccount.storedAnswerKey) == nil,
                 "the account kept its /me answer in the scratch defaults, not in the check app's own domain")
+        let caches = AppDataFolder.current.bases.caches?.appendingPathComponent(identity, isDirectory: true)
+        require(caches.map { !FileManager.default.fileExists(atPath: $0.path) } ?? true,
+                "nothing under the login home's Library/Caches for this run (the URL cache included): \(caches?.path ?? "none")")
     }
 }
 
@@ -123,10 +133,10 @@ import SrtFlowMCPKit
     }
 
     static func call(_ tool: MCPToolName, _ arguments: [String: JSONValue] = [:], session: String,
-                     remembered: MCPBridge.ProjectStamp? = nil) async -> Reply {
+                     remembered: MCPBridge.ProjectStamp? = nil, begins: Bool = true, router: AIToolRouter? = nil) async -> Reply {
         let request = MCPBridge.Request(tool: tool.rawValue, arguments: .object(arguments), client: "PlanCheck",
                                         project: remembered, session: session)
-        let result = await AIToolRouter.shared.handle(request, begin: { true }).result
+        let result = await (router ?? AIToolRouter.shared).handle(request, begin: { begins }).result
         let text = text(result)
         return Reply(text: text, payload: try? JSONValue.decode(Data(text.utf8)), failed: result["isError"]?.boolValue ?? false)
     }

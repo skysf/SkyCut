@@ -180,7 +180,7 @@ def body(text, start):
 
 handle = body(router, "private func handleRequest(")
 assert "SkyStudioAccount" not in handle and "aiRefusal" not in handle, "no licence gate before routing (every plan runs every tool, 2026-12-11)"
-assert handle.index("MCPArgumentCheck.problem(tool: tool") < handle.index("return await routeValidated(request, tool: tool, begin: begin)"), "routing stays after the argument check"
+assert handle.index("MCPArgumentCheck.problem(tool: tool") < handle.index("return await routeValidated(request, tool: tool, begin: begin, arrival: arrival)"), "routing stays after the argument check (with the call's arrival, AICallArrival)"
 route = body(router, "func routeValidated(")
 look_at = route.index("if call.tool == .look {")
 timed_at = route.find("return await AILookCall.run(in: lines,")

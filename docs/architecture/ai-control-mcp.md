@@ -1320,7 +1320,9 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
     user's library) answers its own missing-key error there, before any window moves. A video export also waits for an ask already
     on its way while the answer in force still says watermark (a Pro just bought). `skycut_plan` has no `ai_tools`; its `next_step`
     appears only when the user must fix something, and on a plain free plan or a trial how to get Pro is in `pro`, to mention when
-    the user asks. The watermark is decided when the export starts and kept for its job: `export_video` says it then (a queued one
+    the user asks. Which branch decides the need: a voice download (download_voices) and a sound-only export take no step; get_job
+    prepares the account only on its Character receipt path, after reading the receipt (manage_characters' restores use the step
+    before their line). The watermark is decided when the export starts and kept for its job: `export_video` says it then (a queued one
     says it is decided when it starts), `get_job` says what the file got, with the action that fits a refused key, an old SkyCut or
     no answer (as `skycut_plan.next_step`); the AI's quick_review exports keep it too (plan item 41). Sky Studio's styles and
     craft cards still need SkyCut Pro and say so.
@@ -1570,6 +1572,15 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
   会话起的、不碰工程的任务里记在它身上的 —— 起任务时这个会话最后打开的那个，`AICallContext.stopsWith`），它们挂着的问题算「不要」；之后 AI 落在
   **这个工程**上的调用一律回「用户按了停止」，直到它安静 10 秒 —— AI 收到拒绝会停下来问用户，用户再说话时新的一轮照常开。排在队里、还没轮到的
   也不做。查停止在路由定了工程之后、摆窗口之前（`checks/MCP/router-wiring.sh` 钉着），没有全 App 一份的停止。`cancel_job` 只能取消自己会话起的任务。
+  **The arrival** (`AICallArrival`, PR #603 review round 2): a call notes AISession's Stop count when it arrives and, once the
+  session's earlier opens / closes are done, the project it addresses (short id, document generation, window). After every wait
+  before its tool (the account step, its line, the editor's window) it is refused if a Stop on that project came after its arrival,
+  however long it waited (the 10 s rule above is for calls that arrive after a Stop), or if another project is in its place (the
+  main window's replaced, claimed or not; the session's project closed and another one picked). A paid call that addresses no
+  project (generate_media, manage_voices, manage_characters) is refused by a Stop since its arrival on the project it would stop
+  with. All before it claims a project, starts a round, moves a window, quotes, reserves, starts a job or lands. A Stop pressed
+  after a tool has started (its quote stage) is still main's gap. Pinned by `checks/sky-studio-wiring/ai-for-everyone.sh` (the
+  three checks and their order) and `checks/ExportProfile/PlanArrivalChecks.swift`.
 - 工具栏的 AI 状态（`AIActivityBanner`）只订阅 `AISession` 和这个工程的 `AIRound`；每个剪辑页各一份。2026-10-31 用户确认改为单排顶部工作台：状态 / 停止不再占预览高度；详情可反复开关，工作时不能隐藏。百分比只报真实的单任务进度，不估整轮。布局与回归见 [顶部工作台与统一设置](workbench-and-settings.md)。
 
 全 App 的偏好由 `get_settings` / `set_settings` 提供：五类快照、语言 / 缓存 / AI 每日额度的白名单写入，与原生设置窗口共用 Store。参数全部验证后再写；不切工程、不开一轮，密钥与新权限不开放。打开全部权限的问句后面接那段说明（不再先问的事、声音的一次性费用价目、额度、长期授权那句），点过头记长期授权、关掉撤掉，结果报 `voice_standing_consent`（声音 PR 7，[声音库](voice-library.md)第八节第 9 条）。合同见 [顶部工作台与统一设置](workbench-and-settings.md)「MCP 合同」。

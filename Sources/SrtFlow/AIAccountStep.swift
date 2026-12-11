@@ -32,9 +32,9 @@ enum AIAccountStep {
         var isEmpty: Bool { !licence && !key && !exportWatermark && withoutKey == nil }
     }
 
-    /// The class (swept 2026-12-11): every tool whose code reads the licence, the key or /me. Exhaustive on purpose: a new tool
-    /// does not compile until it is placed here.
-    static func need(_ tool: MCPToolName, _ args: AIToolArguments) -> Need {
+    /// The class (swept 2026-12-11): every tool whose code reads the licence, the key or /me, by the branch the call takes
+    /// (`project`: the one it addresses, AICallArrival). Exhaustive on purpose: a new tool does not compile until it is placed here.
+    static func need(_ tool: MCPToolName, _ args: AIToolArguments, project: VideoEditProject? = nil) -> Need {
         switch tool {
         // skycut_plan and Sky Studio's models (get_status); the plan in every section (set_settings' answer) and the voice
         // standing consent with the key (its ai_access_mode).
@@ -48,8 +48,9 @@ enum AIAccountStep {
             return Need(licence: true, key: true)
         case .saveRecipe:
             return Need(key: true)
-        // The watermark is decided from the licence when the export starts.
+        // The watermark is decided from the licence when the export starts; a sound-only export has none to decide.
         case .exportVideo:
+            guard let project, !VideoEditExportGraph.isAudioOnly(project.stateForExport(selectionOnly: false)) else { return Need() }
             return Need(licence: true, exportWatermark: true)
         // Paid, and nothing to do without a key.
         case .generateMedia, .upscaleClip, .changeVoice:
@@ -58,8 +59,9 @@ enum AIAccountStep {
         case .listVoices, .manageVoices, .listCharacters, .getCharacter, .manageCharacters:
             return Need(licence: true, key: true)
         case .addVoiceover:
-            // A recovery, or any voice but a Kokoro one by name, asks Sky Studio when there is a key (without one, a stand-in on
-            // this Mac); a voice from the user's library has no stand-in.
+            // Installing this Mac's own voices (download_voices) asks no one. A recovery, or any voice but a Kokoro one by name,
+            // asks Sky Studio when there is a key (without one, a stand-in on this Mac); a library voice has no stand-in.
+            if (try? args.bool("download_voices")) == true { return Need() }
             if args.has("resume") { return Need(licence: true, key: true) }
             switch SkyStudioVoicePick.ask(try? args.string("voice")) {
             case nil: return Need()
@@ -79,8 +81,8 @@ enum AIAccountStep {
 
     /// The step (AIToolRouter.handleRequest, before routing): nil when the call goes on, or the tool's own answer when it cannot
     /// run without a key.
-    static func prepare(_ tool: MCPToolName, _ args: AIToolArguments) async -> AIToolError? {
-        let need = need(tool, args)
+    static func prepare(_ tool: MCPToolName, _ args: AIToolArguments, project: VideoEditProject?) async -> AIToolError? {
+        let need = need(tool, args, project: project)
         guard !need.isEmpty else { return nil }
         let account = SkyStudioAccount.shared
         let deadline = Date().addingTimeInterval(SkyStudioAPI.requestTimeout)
@@ -89,8 +91,8 @@ enum AIAccountStep {
         return nil
     }
 
-    /// get_job's Character receipt path (SkyStudioCharacterJobs.restore): the job's account is known only from its receipt, so the
-    /// wait for the account (the launch's look, /me) comes after the receipt is found and before the accounts are compared.
+    /// get_job's Character receipt path (AIExportTools.job, which takes no line): the job's account is known only from its receipt,
+    /// so the wait for the account (the launch's look, /me) comes after the receipt is read and before restore compares them.
     static func prepareAccount() async {
         let deadline = Date().addingTimeInterval(SkyStudioAPI.requestTimeout)
         await SkyStudioAccount.shared.prepareForAI(licence: true, exportWatermark: false, until: deadline)
