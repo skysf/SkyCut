@@ -72,8 +72,8 @@ grep -qF 'reserved[key($0)] != nil' <<<"${AFTER_PROBE}" || PICKS_AFTER_LISTING=0
 grep -qF 'reserved[chosen.key] = chosen.id' <<<"${AFTER_PROBE}" || PICKS_AFTER_LISTING=0
 [ "${PICKS_AFTER_LISTING}" = 1 ] \
   || fail "${DESTINATION}: output must pick the name against the reservations as they are once the listing is back and reserve it in the same step (no await in between); otherwise two projects exporting at once pick the same name"
-[ "$(count 'AIExportDestination.release(chosen)' "${EXPORT}")" -eq 3 ] \
-  || fail "${EXPORT}: the reservation must be given back in three places (withdrawn while queued, failed to start, finished)"
+[ "$(count 'AIExportDestination.release(chosen)' "${EXPORT}")" -eq 4 ] \
+  || fail "${EXPORT}: the reservation must be given back in four places (withdrawn while queued, the account being checked when the encode starts (PR #603 review round 3), failed to start, finished)"
 grep -q 'ExportTarget.newFile(folder: folder' "${DESTINATION}" && ! grep -n '\.replacing(' "${EXPORT}" "${DESTINATION}" \
   || fail "${EXPORT} / ${DESTINATION}: the AI's video is delivered only as a new file (ExportTarget.newFile: a taken name moves on to the next number), never .replacing"
 

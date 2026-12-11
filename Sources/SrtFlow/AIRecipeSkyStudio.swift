@@ -22,8 +22,11 @@ enum SkyStudioStyles {
 @MainActor
 enum AIRecipeSkyStudio {
     static func recipes(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
+        // Which Sky Studio styles can be read depends on the key and the licence, read from memory (no AI call waits for the
+        // account): while the account is being checked the list is the one on this Mac, and reading one answers account_checking.
         let library = SkyStudioStyles.shared
-        let listing = await library.refreshedListing()
+        let checking = SkyStudioAccount.shared.aiReadiness() == .checking
+        let listing = checking ? library.listing : await library.refreshedListing()
         var sky = part(listing, entitled: SkyStudioAccount.shared.license.recipes)
         let builtIn = AIBuiltInRecipes.load()
         let catalog = AIRecipeCatalog(builtIn: builtIn, user: AIRecipeStore.shared.userRecipes(), skyStudio: sky.styles.map(\.recipe))
@@ -35,6 +38,7 @@ enum AIRecipeSkyStudio {
             found = AIRecipe(id: record.id, title: record.id, useFor: "", body: "", source: .skyStudio, version: record.version)
         }
         if let style = found, style.source == .skyStudio {
+            if let unready = AIAccountStep.unready(nothingDone: "Nothing was read") { throw unready }
             if let refusal = SkyStudioAccount.shared.styleRefusal { throw AIToolError(refusal) }
             let asked = try args.string("version")
             // The film keeps the version it was cut with (D8, FL-15): no version asked = the one it records, matched on id + version

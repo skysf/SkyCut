@@ -158,7 +158,7 @@ private func routeChecks() async {
           && SkyStudioStyleLibrary.notEntitledWords(limit).contains("https://skystudioai.com/app?machines=1"),
           "machine_limit_reached in plain words, with where to remove a Mac")
     let plan = SkyStudioServerError(status: 403, code: "not_entitled", message: "Needs Pro.", fields: ["plan_reason": .null])
-    check(SkyStudioStyleLibrary.notEntitledWords(plan).contains("SkyCut Pro and the SkyCut trial include them"),
+    check(SkyStudioStyleLibrary.notEntitledWords(plan).contains("SkyCut Pro includes them") && !SkyStudioStyleLibrary.notEntitledWords(plan).contains("trial"),
           "a plan without recipes in plain words")
     for words in [limit, plan].map(SkyStudioStyleLibrary.notEntitledWords) {
         check(words.hasSuffix("The preset styles and the user's own styles still work."), "every refusal says what still works")
@@ -246,15 +246,15 @@ private func licenceAndRefusalChecks() {
     checkEqual(roundTrip?.me.skycut.features.recipes, true, "the stored answer keeps recipes")
 
     // What the AI is told: not done, why, what the user can do, and that presets and the user's own still work.
-    let free = SkyCutLicense(plan: .free, mcp: false, watermark: true, basis: .server, validUntil: moment(86_400))
-    let trialOff = SkyCutLicense(plan: .trial, mcp: true, watermark: true, basis: .server, validUntil: moment(86_400))
+    let free = SkyCutLicense(plan: .free, watermark: true, basis: .server, validUntil: moment(86_400))
+    let trialOff = SkyCutLicense(plan: .trial, watermark: true, basis: .server, validUntil: moment(86_400))
     var limited = free
     limited.planReason = "machine_limit_reached"
     limited.machineLimit = 2
     for (name, license) in [("free", free), ("trial without recipes", trialOff), ("no key", SkyCutLicense.free(.noKey)),
                             ("expired", SkyCutLicense.free(.expired)), ("machine limit", limited)] {
         let text = SkyCutGates.styleRefusal(license: license, problem: nil)
-        check(text.hasPrefix("Not done: Sky Studio's editing styles need SkyCut Pro or a SkyCut trial, and "), "\(name): says what was not done")
+        check(text.hasPrefix("Not done: Sky Studio's editing styles need SkyCut Pro") && !text.contains("trial"), "\(name): says what was not done")
         check(text.hasSuffix("The preset styles and the user's own styles still work: pick one of them from recipes."),
               "\(name): says the presets and the user's own still work")
     }

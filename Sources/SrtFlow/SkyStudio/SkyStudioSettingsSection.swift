@@ -5,6 +5,9 @@ import SwiftUI
 // 管什么：收费方案第 5 刀第一步的界面 —— 粘 Key（存进钥匙串、马上问一次）、是哪个账号、免费 / 体验还剩几天 / 正式到哪天、积分余额、
 // 问不成时为什么；不是正式版就写一句怎么开通（SkyStudioContactRow，和导出面板共用：SkyStudioProHints.swift，
 // 台数满了先给管理 Mac，其余有 /me 的购买地址就给链接，否则照旧给邮箱）；正式版按共享 proNotice 提醒续约。
+// The intro says what the account is for since 2026-12-11: AI editing works on every plan without one; SkyCut Pro removes the
+// export watermark and adds Sky Studio's styles and craft cards; paid making uses credits. A trial an account still holds (granted
+// by hand in Sky Studio's admin console) is still shown.
 // 只订阅 SkyStudioAccount（一个小对象），不读工程。
 // 不管什么：Key 怎么存、什么时候问（SkyStudioAccount）、授权怎么算（SkyCutLicense）。
 
@@ -16,7 +19,7 @@ struct SkyStudioSettingsSection: View {
         let _ = PerfCounters.body(Self.self)
         let license = account.license
         Section("Sky Studio") {
-            Text("Connect your Sky Studio account with an API key. Your plan decides whether AI apps can edit in SkyCut and whether exports carry a watermark; making images, video and upscales uses your Sky Studio credits.")
+            Text("AI editing works on every plan — no account needed. SkyCut Pro removes the export watermark and adds Sky Studio's editing styles and craft cards. Making images, video, upscales and Sky Studio voices uses Sky Studio credits. For these, connect your Sky Studio account with an API key.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -119,12 +122,6 @@ private struct SkyStudioAccountRows: View {
             .controlSize(.small)
         } label: {
             Text("Plan")
-        }
-        if license.basis == .server, license.plan == .free, license.trialUnavailable == "machine_used" {
-            Text("This Mac has already had a SkyCut trial, so this account has no trial on it.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
         if let me {
             LabeledContent {

@@ -2,8 +2,8 @@ import Foundation
 
 // MARK: - 问不成 / 存不了 Key 时为什么
 //
-// 管什么：SkyStudioAccount 记下的「上一次出了什么事」。设置里「Sky Studio」一节最后那一行照它说，AI 被挡住时回给它的话也照它说
-// （SkyCutGates.aiRefusal）。纯值，自检能单独编。
+// 管什么：SkyStudioAccount 记下的「上一次出了什么事」。设置里「Sky Studio」一节最后那一行照它说, and so do the AI's plan status and
+// Sky Studio content refusals (SkyCutGates). 纯值，自检能单独编。
 // 不管什么：一次失败怎么换成它（SkyStudioAccount.problem(for:)：没连上、回的不像话那两种要按界面语言写话）。
 
 enum SkyStudioProblem: Equatable {

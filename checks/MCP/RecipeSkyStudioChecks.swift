@@ -60,7 +60,8 @@ private func craftCardsCatalogChecks() {
     checkEqual(MCPArgumentCheck.problem(tool: tool, arguments: ["group": "sound"]), nil, "group is accepted")
     check(MCPArgumentCheck.problem(tool: tool, arguments: ["card": "512"]) != nil, "a wrong argument name is refused")
     let topic = MCPGuide.answer(topic: "craft_cards", section: nil)["text"]?.stringValue ?? ""
-    check(topic.contains("SkyCut Pro or the SkyCut trial") && topic.contains("entry page"), "the guide topic explains the pages and the licence")
+    check(topic.contains("Reading needs SkyCut Pro") && !topic.contains("trial") && topic.contains("entry page"),
+          "the guide topic explains the pages and the licence (SkyCut Pro; no trial since 2026-12-11)")
 }
 
 private let presets = [
@@ -120,7 +121,7 @@ private func skyListChecks(_ store: AIRecipeStore) {
 
     let locked = list(part(entitled: false))
     checkEqual(trailerEntry(locked)?["available"], .bool(false), "not entitled: available false")
-    checkEqual(trailerEntry(locked)?["why"]?.stringValue, "needs SkyCut Pro or the SkyCut trial", "and why")
+    checkEqual(trailerEntry(locked)?["why"]?.stringValue, "needs SkyCut Pro", "and why")
     check(locked?["next_step"]?.stringValue?.contains("available false cannot be read now") == true, "next_step says to pick another")
 
     let fetched = Date(timeIntervalSince1970: 1_795_000_000)

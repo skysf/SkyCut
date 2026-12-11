@@ -13,7 +13,25 @@ func runMeChecks() {
     checkEqual(me.account.email, "someone@example.com", "email")
     checkEqual(me.credits.balance, 30, "balance")
     checkEqual(me.skycut.plan, "trial", "plan")
-    checkEqual(me.skycut.features, SkyStudioMe.Features(mcp: true, watermark: true), "features")
+    checkEqual(me.skycut.features, SkyStudioMe.Features(watermark: true, mcp: true), "features")
+    // `mcp` is read by nothing in this SkyCut (AI editing works on every plan, 2026-12-11): an answer with it, with it false or
+    // without it gives the same licence. The stored answer keeps it as sent, `true` when missing, so a SkyCut from before
+    // 2026-12-11 with the same identity still reads that answer offline (PR #603 review).
+    let received = moment()
+    let licence = SkyCutLicense.evaluate(SkyStudioStoredAnswer(me: me, receivedAt: received), hasKey: true, now: received)
+    for (features, kept) in [(#""features": {"mcp": true, "watermark": true}"#, true), (#""features": {"mcp": false, "watermark": true}"#, false),
+                             (#""features": {"watermark": true}"#, true)] {
+        let variant = sampleMe.replacingOccurrences(of: #""features": {"mcp": true, "watermark": true}"#, with: features)
+        guard let other = try? decoder.decode(SkyStudioMe.self, from: Data(variant.utf8)) else {
+            check(false, "the sample decodes with \(features)")
+            continue
+        }
+        checkEqual(SkyCutLicense.evaluate(SkyStudioStoredAnswer(me: other, receivedAt: received), hasKey: true, now: received), licence,
+                   "the licence reads the same with \(features)")
+        let stored = try? SkyStudioJSON.encoder().encode(SkyStudioStoredAnswer(me: other, receivedAt: received))
+        let older = stored.flatMap { try? decoder.decode(OlderStoredAnswer.self, from: $0) }
+        checkEqual(older?.me.skycut.features.mcp, kept, "the stored answer keeps mcp for an older SkyCut that needs it (\(features))")
+    }
     checkEqual(me.skycut.trialStartedAt, moment(), "trial_started_at")
     checkEqual(me.skycut.trialEndsAt, moment(7 * 86_400), "trial_ends_at")
     checkEqual(me.skycut.validUntil, moment(3 * 86_400), "valid_until")
@@ -66,4 +84,19 @@ func runMeChecks() {
 
     // 服务器的时间换成本机时间：本机的钟比服务器慢 3 小时，到期时刻也跟着早 3 小时。
     checkEqual(stored.local(moment(7 * 86_400)), moment(7 * 86_400 - 3 * 3600), "server time to local time")
+}
+
+/// The stored answer as a SkyCut from before 2026-12-11 read it: `features.mcp` was required (a missing one dropped the answer).
+private struct OlderStoredAnswer: Decodable {
+    struct Me: Decodable {
+        struct Skycut: Decodable {
+            struct Features: Decodable {
+                var mcp: Bool
+                var watermark: Bool
+            }
+            var features: Features
+        }
+        var skycut: Skycut
+    }
+    var me: Me
 }

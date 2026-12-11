@@ -72,7 +72,7 @@ struct AIRecipeStore: Sendable {
         let existing = catalog.find(name)
         // A Sky Studio style's id or title is never saved as the user's own (SS5 plan 5.2): it would be hidden by the style anyway.
         if let existing, existing.source == .skyStudio {
-            throw AIToolError("\(existing.title) is an editing style from Sky Studio (read with SkyCut Pro or the SkyCut trial); it "
+            throw AIToolError("\(existing.title) is an editing style from Sky Studio (read with SkyCut Pro); it "
                 + "is not saved as the user's own. Save the user's style under another name.")
         }
         guard let id = existing?.id ?? AIRecipe.slug(name) else {

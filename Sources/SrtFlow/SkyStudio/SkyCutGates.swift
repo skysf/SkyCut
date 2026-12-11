@@ -1,40 +1,28 @@
 import Foundation
 import SrtFlowMCPKit
 
-// MARK: - 照授权拦：AI 的工具让不让用、导出带不带水印，被挡住时跟 AI 怎么说（纯值）
+// MARK: - What SkyCut's plan decides, and what the AI is told about it (pure)
 //
-// 管什么：收费方案第 5 刀第二步的规矩。
-// - 此刻的授权（SkyCutLicense）不让用 MCP：AI 的工具一个都不做，只有 get_status（AI 靠它看授权、跟用户说清楚）和说明书 skycut_guide 照常回；
-// - 导出带不带水印听服务器的 `watermark`（免费版、体验期带，正式版不带，都是服务器说了算）；
-// - 回给 AI 的几句话（英文）：没做、为什么、请用户做什么；导出带了水印时为什么、怎么去掉；get_status 里的 `skycut_plan`。
-// **照授权拦 2026-10-28 起默认打开**（`enforcedByDefault`）。合进来时先关着：Sky Studio 的接口上线、用户在后台给自己开了正式版之前
-// 谁都问不到授权，一打开连用户自己的 AI 剪辑也挡住了。10-28 接口上线、用户的账号开了正式版、测试版对着真服务器走完回归之后打开。
-// 测试开关只能打开、不能用它关掉；默认开着之后它不起作用，留着给哪天又得先关上时用：
-//   defaults write com.srtflow.SrtFlow.beta skystudio.testGates -bool true（正式版把 .beta 去掉）
-// 不管什么：授权怎么算（SkyCutLicense）、去问 / 等问完（SkyStudioAccount）、拦在哪（AIToolRouter、VideoEditExporter + WatermarkPolicy、
-// 导出面板的 ExportWatermarkNotice、export_video、get_status）。
+// What this owns (AI editing for everyone, 2026-12-11: docs/plans/2026-10-27-paid-plans-and-sky-studio-key.md items 39–44):
+// - no AI tool is ever refused for the plan, the key or the licence: every plan runs every MCP tool, with or without a Sky Studio
+//   key, so there is no AI gate here or anywhere (checks/sky-studio-wiring/ai-for-everyone.sh pins its absence);
+// - whether an export carries the watermark: the server's `watermark` (the free plan and a trial carry it, Pro does not: the
+//   server decides). On since 2026-10-28 (`enforcedByDefault`); the testing switch can only turn it on, never off:
+//   defaults write com.srtflow.SrtFlow.beta skystudio.testGates -bool true (the release without .beta);
+// - Sky Studio's editing styles and craft cards need `features.recipes` (SkyCut Pro): what the AI is told without it;
+// - the sentences for the AI (English): an export's watermark note and get_status' `skycut_plan`.
+// Not this file: working out the licence (SkyCutLicense), asking and settling it (SkyStudioAccount), where the watermark goes
+// (VideoEditExporter + WatermarkPolicy), the export panel's line (ExportWatermarkNotice), export_video, get_status.
 
 enum SkyCutGates {
-    /// 照授权拦生不生效：2026-10-28 起打开（接口上线、用户给自己开了正式版、真服务器回归走完；checks/SkyStudio/GateChecks.swift 钉着）。
+    /// The watermark rule is on (since 2026-10-28: Sky Studio's API live, the owner on Pro, a real-server regression run;
+    /// checks/SkyStudio/GateChecks.swift pins it).
     static let enforcedByDefault = true
-    /// 测试开关的 UserDefaults 键（只能打开；默认开着之后不起作用）。
+    /// The testing switch's UserDefaults key (it can only turn the rule on; no effect while it is on by default).
     static let testingKey = "skystudio.testGates"
 
     static func enforced(_ defaults: UserDefaults = .standard) -> Bool {
         enforcedByDefault || defaults.bool(forKey: testingKey)
-    }
-
-    /// 没开通也照答的工具。get_status：没开通时 AI 靠它看授权、跟用户说清楚。skycut_guide（说明书）：只读、免费、不碰工程、
-    /// 不含凭据和私有配方，没开通时 AI 也能把 SkyCut 能做什么说清楚（docs/plans/2026-11-09-mcp-guide.md 第八节第 5 条，2026-11-09 用户定）。
-    static let alwaysAnswered: Set<MCPToolName> = [.getStatus, .skycutGuide]
-
-    /// 连授权都不用等的：说明书的回答不看授权，等授权问完（读钥匙串、问 `/me`，最长 20 秒）只会让这个「START HERE」的调用卡住
-    /// （docs/bugfixes/2026-11-10-guide-waits-for-license.md）。get_status 不在这里：它的 skycut_plan 要等授权问完。
-    static let answeredBeforeLicenseCheck: Set<MCPToolName> = [.skycutGuide]
-
-    /// AI 调这个工具让不让做。`alwaysAnswered` 里的永远让。
-    static func aiAllows(_ tool: MCPToolName, license: SkyCutLicense, enforced: Bool) -> Bool {
-        !enforced || alwaysAnswered.contains(tool) || license.mcp
     }
 
     /// 导出要不要因为授权带水印（测试开关另算，在 WatermarkPolicy）。
@@ -42,9 +30,10 @@ enum SkyCutGates {
         enforced && license.watermark
     }
 
-    // MARK: 跟 AI 说的话（英文）
+    // MARK: What the AI is told (English)
 
-    /// 下一步：台数满了先管理 Mac；其余和界面一样用购买地址 / 邮箱。只说英文。
+    /// How the user gets SkyCut Pro on this Mac: managing the account's Macs when it reached its Mac limit; with no key, a Sky
+    /// Studio account first (Settings then shows how to get Pro); otherwise the server's purchase page, or the support email.
     static func activatePro(license: SkyCutLicense) -> String {
         if license.isMachineLimited {
             let usage: String
@@ -58,6 +47,9 @@ enum SkyCutGates {
             } ?? "Ask the user to email \(SkyStudioLinks.supportEmail) to use this account on this Mac."
             return usage + " This Mac is using the free plan. " + action
         }
+        if license.basis == .noKey {
+            return "SkyCut Pro comes with a Sky Studio account: ask the user to \(pasteKey); Settings then shows how to get Pro."
+        }
         let explanation = license.unrecognizedPlanMessage.map { $0 + " " } ?? ""
         if let url = license.proActivationURL {
             return explanation + "To activate SkyCut Pro, ask the user to open \(url.absoluteString) and buy Pro for their Sky Studio account."
@@ -65,24 +57,38 @@ enum SkyCutGates {
         return explanation + "To activate SkyCut Pro, the user emails \(SkyStudioLinks.supportEmail) with the email address of their Sky Studio account."
     }
 
-    /// 导出带了水印时告诉 AI：AI 用 look 看成片会看到它，要能跟用户说清楚为什么、怎么去掉。
-    static func watermarkNote(license: SkyCutLicense) -> String {
-        "This video carries the Sky Studio watermark (the logo moves between the corners and the center every "
-            + "4 seconds). " + activatePro(license: license)
+    /// An export's watermark, from the licence and the problem of the moment the export started (export_video says it then, and
+    /// get_job from what the job kept): the AI sees the logo when it looks at the video, so it can say why it is there and how to
+    /// export without it. When the user has something to fix first (no answer from Sky Studio in force, a refused key, an old
+    /// SkyCut, the keychain, the Mac limit), what to do comes from the same place as skycut_plan's `next_step`.
+    static func watermarkNote(license: SkyCutLicense, problem: SkyStudioProblem?) -> String {
+        let note = "This video carries the Sky Studio watermark (the logo moves between the corners and the center every 4 seconds). "
+        guard problem == .needsKeychainPermission || needsUser(license, problem: problem) else {
+            return note + "SkyCut Pro exports without it. " + activatePro(license: license)
+        }
+        let unchecked = license.basis == .notChecked || license.basis == .expired
+        return note + (unchecked ? "SkyCut could not check the plan with Sky Studio for this export. " : "")
+            + (snag(problem).map { $0 + " " } ?? "") + nextStep(license, problem: problem)
     }
 
-    /// AI 被挡住时回的话：没做、为什么、请用户做什么。
-    static func aiRefusal(license: SkyCutLicense, problem: SkyStudioProblem?, now: Date) -> String {
-        var sentences = ["Not done: SkyCut's AI tools need SkyCut Pro or a SkyCut trial, and \(reason(license))."]
-        if let snag = snag(problem) { sentences.append(snag) }
-        sentences.append(nextStep(license, problem: problem))
-        // 说明书照常能用（没开通也照答）：AI 被挡住时也能读它、把 SkyCut 能做什么说清楚（review-344 第 9 条，方案第八节第 5 条）。
-        sentences.append("Nothing was changed; get_status shows the plan, and skycut_guide (the manual) still answers.")
-        return sentences.joined(separator: " ")
+    /// An AI call that needs the account while its check failed (a key, no answer in force, the last ask failed): not done, what
+    /// happened and what the user does, as skycut_plan's `next_step` says it (AIAccountStep).
+    static func accountFailure(license: SkyCutLicense, problem: SkyStudioProblem) -> String {
+        "Not done: " + (snag(problem).map { $0 + " " } ?? "") + nextStep(license, problem: problem)
+    }
+
+    /// How many seconds after `account_checking` the AI calls again: the call did nothing, so the retry is a new call (no token).
+    static let checkingRetryAfter = 2
+
+    /// While the account is being checked (AIAccountStep: the key not read yet, an ask, Allow or a key change in flight):
+    /// skycut_plan / get_settings say only that; the plan and the key stay unknown until the check is done.
+    static func checkingJSON() -> JSONValue {
+        ["checking": true, "retry_after": .number(Double(checkingRetryAfter)),
+         "note": "SkyCut is checking the Sky Studio account: the plan, the key and the export watermark are known in a few seconds. Ask again then."]
     }
 
     /// Reading one of Sky Studio's editing styles when the licence leaves out `features.recipes` (SS5 plan 5.1): not done,
-    /// why, what the user can do, and that the presets and the user's own styles still work. English, like aiRefusal.
+    /// why, what the user can do, and that the presets and the user's own styles still work.
     static func styleRefusal(license: SkyCutLicense, problem: SkyStudioProblem?) -> String {
         contentRefusal("Sky Studio's editing styles", license: license, problem: problem,
                        still: "The preset styles and the user's own styles still work: pick one of them from recipes.")
@@ -95,9 +101,16 @@ enum SkyCutGates {
 
     /// Sky Studio's content for SkyCut (`what`) needs `features.recipes`: not done, why, what the user can do, what still works.
     private static func contentRefusal(_ what: String, license: SkyCutLicense, problem: SkyStudioProblem?, still: String) -> String {
-        let planLacksThem = license.basis == .server && !license.isMachineLimited && (license.plan == .pro || license.plan == .trial)
-        var sentences = ["Not done: \(what) need SkyCut Pro or a SkyCut trial, and "
-            + (planLacksThem ? "this Sky Studio account's SkyCut plan does not include them." : reason(license) + ".")]
+        // A trial, Pro or a plan SkyCut does not know whose answer leaves `recipes` out: buying Pro is not the answer.
+        let planLacksThem = license.basis == .server && !license.isMachineLimited && license.plan != .free
+        var sentences: [String]
+        if license.isMachineLimited {
+            sentences = ["Not done: \(what) need SkyCut Pro on this Mac."]
+        } else if planLacksThem {
+            sentences = ["Not done: \(what) need SkyCut Pro, and this Sky Studio account's SkyCut plan does not include them."]
+        } else {
+            sentences = ["Not done: \(what) need SkyCut Pro, and \(reason(license))."]
+        }
         if let snag = snag(problem) { sentences.append(snag) }
         sentences.append(planLacksThem
             ? "If the user's plan should include them, they email \(SkyStudioLinks.supportEmail)."
@@ -106,27 +119,29 @@ enum SkyCutGates {
         return sentences.joined(separator: " ")
     }
 
-    /// get_status 里的 `skycut_plan`（照授权拦生效时才报；关着时什么都不拦，报了反倒让 AI 以为要开通）。
+    /// get_status' (and get_settings') `skycut_plan`: what this Mac's plan includes now. It never says an AI tool is refused (none
+    /// is). `next_step` only when the user has something to fix (the keychain, the key, an old SkyCut, no answer from Sky Studio,
+    /// the Mac limit) or a Pro renewal to see to; on a plain free plan or a trial, how to get Pro is in `pro`, to tell the user when
+    /// they ask: as a `next_step` the AI would pitch Pro at the start of every session.
     static func statusJSON(license: SkyCutLicense, problem: SkyStudioProblem?, now: Date) -> JSONValue {
         var plan: [String: JSONValue] = [
             "plan": license.plan.map { .string($0.rawValue) } ?? .null,
             "source": .string(source(license.basis)),
-            "ai_tools": .bool(license.mcp),
             "export_watermark": .bool(license.watermark)
         ]
         if let days = license.trialDaysLeft(now: now) { plan["trial_days_left"] = .number(Double(days)) }
         if license.plan == .pro, let until = license.paidUntil { plan["pro_until"] = .string(day(until)) }
         if let snag = snag(problem) { plan["problem"] = .string(snag) }
+        if let message = license.unrecognizedPlanMessage { plan["plan_message"] = .string(message) }
         if problem == .needsKeychainPermission {
             plan["keychain_permission"] = .string("required")
             plan["next_step"] = .string(nextStep(license, problem: problem))
-        }
-        if let message = license.unrecognizedPlanMessage { plan["plan_message"] = .string(message) }
-        if problem != .needsKeychainPermission {
-            if !license.mcp {
-                plan["next_step"] = .string(nextStep(license, problem: problem))
-            } else if license.watermark {
-                plan["next_step"] = .string("Exports carry the Sky Studio watermark until SkyCut Pro. " + activatePro(license: license))
+        } else if license.watermark {
+            if needsUser(license, problem: problem) {
+                plan["next_step"] = .string("Exports carry the Sky Studio watermark for now. " + nextStep(license, problem: problem))
+            } else {
+                plan["pro"] = .string("SkyCut Pro removes the export watermark and adds Sky Studio's editing styles and craft cards. "
+                    + activatePro(license: license) + " Mention it only when the user asks about the watermark or SkyCut Pro.")
             }
         }
         if let notice = license.proNotice {
@@ -139,7 +154,7 @@ enum SkyCutGates {
 
     // MARK: 几句话的零件
 
-    /// 设置 / 导出同一份提醒，给 AI 的内容固定英文；只补说明，不参与 aiAllows / watermark。
+    /// The same notice as Settings and the export panel, in English for the AI; it only explains and never changes the watermark.
     private static func proNoticeJSON(_ notice: SkyCutProNotice) -> [String: JSONValue] {
         var details: [String: JSONValue]
         let purpose: String
@@ -164,18 +179,25 @@ enum SkyCutGates {
         return details
     }
 
-    /// 为什么不让用（接在「需要正式版或体验，而」后面）。
+    /// Why Sky Studio's content cannot be read (after "need SkyCut Pro, and"); the Mac limit and a plan without it are said apart.
     private static func reason(_ license: SkyCutLicense) -> String {
         switch license.basis {
         case .noKey: return "no Sky Studio API key is set in SkyCut"
         case .notChecked: return "SkyCut has not been able to check the plan with Sky Studio yet"
         case .expired: return "SkyCut's last plan check with Sky Studio has run out"
-        case .server:
-            if license.isMachineLimited { return "this Mac is using the free plan" }
-            guard license.plan == .free else { return "this Sky Studio account's SkyCut plan does not include AI editing" }
-            return license.trialUnavailable == "machine_used"
-                ? "this Sky Studio account is on the free plan: this Mac already had a SkyCut trial, so the account gets no trial on it"
-                : "this Sky Studio account is on the free plan"
+        case .server: return "this Sky Studio account is on the free plan"
+        }
+    }
+
+    /// The watermark is there although the user may expect none, or stays until they fix something: no answer from Sky Studio in
+    /// force (not asked yet, run out, a refused key), an old SkyCut, the Mac limit. Then `skycut_plan` says what to do in
+    /// `next_step`. A failed ask while a free answer is still in force is not one: the plan is known.
+    private static func needsUser(_ license: SkyCutLicense, problem: SkyStudioProblem?) -> Bool {
+        if license.isMachineLimited { return true }
+        if case .updateRequired? = problem { return true }
+        switch license.basis {
+        case .notChecked, .expired: return true
+        case .noKey, .server: return false
         }
     }
 
@@ -191,23 +213,26 @@ enum SkyCutGates {
         }
     }
 
+    /// Where the user makes a key and puts it (after "ask the user to").
+    private static var pasteKey: String {
+        "create an API key in Sky Studio (\(SkyStudioLinks.keysPage.absoluteString), or the avatar at the top right → SkyCut) and paste "
+            + "it in SkyCut Settings → Sky Studio"
+    }
+
     /// 请用户做什么。按钮的名字照设置里「Sky Studio」一节写（Allow…、Check Again）。
     private static func nextStep(_ license: SkyCutLicense, problem: SkyStudioProblem?) -> String {
         let activatePro = Self.activatePro(license: license)
-        let pasteKey = "Ask the user to create an API key in Sky Studio (\(SkyStudioLinks.keysPage.absoluteString), or the avatar at the top "
-            + "right → SkyCut) and paste it in SkyCut Settings → Sky Studio. "
         let machineAdvice = license.isMachineLimited ? " " + activatePro : ""
         switch problem {
         case .needsKeychainPermission?: return SkyStudioKeychainNoticePolicy.aiNextStep + machineAdvice
         case .updateRequired?: return "Ask the user to update SkyCut, then try again." + machineAdvice
-        case .keyRejected?: return pasteKey + activatePro
+        case .keyRejected?: return "Ask the user to \(pasteKey)."
         case .unreachable?, .keychain?, .notAKey?, nil: break
         }
         switch license.basis {
-        case .noKey: return pasteKey + activatePro
+        case .noKey, .server: return activatePro
         case .notChecked, .expired:
             return "Ask the user to check the internet connection and click Check Again in SkyCut Settings → Sky Studio, then try again."
-        case .server: return activatePro
         }
     }
 

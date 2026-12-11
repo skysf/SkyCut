@@ -14,7 +14,7 @@ enum SkyStudioCardWords {
     /// What keeps working without the cards (appended to every refusal).
     static let still = " Editing works without them."
 
-    static let needsPlan = "Sky Studio's craft cards need SkyCut Pro or the SkyCut trial." + still
+    static let needsPlan = "Sky Studio's craft cards need SkyCut Pro." + still
 
     static let nonePublished = "Sky Studio has not published any craft cards yet." + still
 

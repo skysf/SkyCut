@@ -1036,7 +1036,7 @@
 "Preset style" = "预设风格";
 "Sky Studio · %@" = "Sky Studio · %@";
 "Sky Studio · needs SkyCut Pro" = "Sky Studio · 需要 SkyCut Pro";
-"Sky Studio's editing styles come with SkyCut Pro or the SkyCut trial" = "Sky Studio 的剪辑风格随 SkyCut Pro 或 SkyCut 体验期提供";
+"Sky Studio's editing styles come with SkyCut Pro" = "Sky Studio 的剪辑风格随 SkyCut Pro 提供";
 "Your style" = "你的风格";
 "A Sky Studio style has this name, so AI follows that one. Rename this file to use yours." = "Sky Studio 有同名的剪辑风格，AI 会照那一个剪。把这个文件改个名字，才会用你的。";
 "Replaces the preset style" = "替换了同名的预设风格";
@@ -1240,7 +1240,7 @@
 
 // Sky Studio 账号（设置里的「Sky Studio」一节：Key、授权、积分、联系开通；2026-10-27 收费方案第 5 刀）
 "Sky Studio" = "Sky Studio";
-"Connect your Sky Studio account with an API key. Your plan decides whether AI apps can edit in SkyCut and whether exports carry a watermark; making images, video and upscales uses your Sky Studio credits." = "用 API 密钥连上你的 Sky Studio 账号。你的套餐决定 AI 应用能不能在 SkyCut 里剪辑、导出的视频带不带水印；生成图片、视频和 upscale 用的是你的 Sky Studio 积分。";
+"AI editing works on every plan — no account needed. SkyCut Pro removes the export watermark and adds Sky Studio's editing styles and craft cards. Making images, video, upscales and Sky Studio voices uses Sky Studio credits. For these, connect your Sky Studio account with an API key." = "AI 剪辑免费用，不需要账号。SkyCut Pro 去掉导出水印，并可以用 Sky Studio 的剪辑风格和工艺卡。生成图片、视频、放大画质和 Sky Studio 的声音消耗 Sky Studio 积分。要用这些，用 API 密钥接上你的 Sky Studio 账号。";
 "Create a key in Sky Studio (your avatar at the top right → SkyCut), then paste it here." = "在 Sky Studio 建一把 Key（右上角头像 → SkyCut），再粘到这里。";
 "Create a Key in Sky Studio" = "去 Sky Studio 建 Key";
 "Open the page in Sky Studio where you create SkyCut keys" = "打开 Sky Studio 里建 SkyCut Key 的那一页";
@@ -1252,7 +1252,6 @@
 "Check Again" = "再查一次";
 "Ask Sky Studio again about this account" = "再问一次 Sky Studio 这个账号的情况";
 "Plan" = "套餐";
-"This Mac has already had a SkyCut trial, so this account has no trial on it." = "这台 Mac 已经体验过 SkyCut，所以这个账号在这台 Mac 上没有体验期。";
 "Add Credits" = "充值积分";
 "Open Sky Studio to add credits" = "打开 Sky Studio 充值积分";
 "Sky Studio credits" = "积分";
@@ -1260,8 +1259,8 @@
 "Checking…" = "正在查…";
 "Not checked yet" = "还没查过";
 "Free plan · could not check with Sky Studio" = "免费版 · 没能找 Sky Studio 核对";
-"Pro · until %@" = "正式版 · 到 %@";
-"Pro" = "正式版";
+"Pro · until %@" = "Pro · 到 %@";
+"Pro" = "Pro";
 "Trial · 1 day left" = "体验 · 还剩 1 天";
 "Trial · %lld days left" = "体验 · 还剩 %lld 天";
 "Trial" = "体验";
@@ -1274,7 +1273,8 @@
 "That does not look like a Sky Studio key: it starts with sk-." = "这不像 Sky Studio 的密钥：它以 sk- 开头。";
 "Could not reach Sky Studio (%@)." = "连不上 Sky Studio（%@）。";
 "Sky Studio sent an answer SkyCut does not understand (HTTP %d)." = "Sky Studio 回的内容 SkyCut 看不懂（HTTP %d）。";
-"To activate SkyCut Pro, email %@ with the email address of your Sky Studio account." = "开通正式版请发邮件到 %@，写上你的 Sky Studio 账号邮箱。";
+"Sky Studio's answer had already run out when it arrived. Click Check Again in a few minutes." = "Sky Studio 的答复到达时就已经过期了。过几分钟再点「再查一次」。";
+"To activate SkyCut Pro, email %@ with the email address of your Sky Studio account." = "开通 SkyCut Pro 请发邮件到 %@，写上你的 Sky Studio 账号邮箱。";
 "Copy Address" = "复制邮箱";
 "Copied" = "已复制";
 "Copy the support email address" = "复制客服邮箱";
@@ -1289,9 +1289,13 @@
 "The video will carry a Sky Studio watermark." = "导出的视频会带 Sky Studio 水印。";
 "Get SkyCut Pro" = "购买 SkyCut Pro";
 "Open Sky Studio to buy SkyCut Pro" = "打开 Sky Studio 购买 SkyCut Pro";
-"Activate SkyCut Pro to use AI editing and export without a watermark." = "开通 SkyCut Pro，即可使用 AI 剪辑并导出无水印视频。";
-"The video will carry a Sky Studio watermark. Activate SkyCut Pro to export without it." = "导出的视频会带 Sky Studio 水印。开通 SkyCut Pro 即可去掉水印。";
-"The video will carry a Sky Studio watermark. To export without it, activate SkyCut Pro: email %@ with the email address of your Sky Studio account." = "导出的视频会带 Sky Studio 水印。开通正式版就不带了：请发邮件到 %@，写上你的 Sky Studio 账号邮箱。";
+"Activate SkyCut Pro to export without the watermark and use Sky Studio's editing styles and craft cards." = "开通 SkyCut Pro，导出的视频就不带水印，还能用 Sky Studio 的剪辑风格和工艺卡。";
+"SkyCut Pro comes with a Sky Studio account: connect yours above to get it." = "SkyCut Pro 要用 Sky Studio 账号开通：先在上面接上你的账号。";
+// The export panel is 420 pt wide: \U00A0 (no-break space) keeps 「设置 > Sky Studio」 on one line and \U2060 (word joiner) keeps 即可
+// together, so these two lines never break inside a word (2026-12-11 mockup).
+"The video will carry a Sky Studio watermark. SkyCut Pro exports without it: connect your Sky Studio account in Settings > Sky Studio to get it." = "导出的视频会带 Sky Studio 水印。SkyCut Pro 导出不带水印：去「设置\U00A0>\U00A0Sky\U00A0Studio」接上你的 Sky Studio 账号就能开通。";
+"The video will carry a Sky Studio watermark. Activate SkyCut Pro to export without it." = "导出的视频会带 Sky Studio 水印。开通 SkyCut Pro 即\U2060可去掉水印。";
+"The video will carry a Sky Studio watermark. To export without it, activate SkyCut Pro: email %@ with the email address of your Sky Studio account." = "导出的视频会带 Sky Studio 水印。开通 SkyCut Pro 就不带了：请发邮件到 %@，写上你的 Sky Studio 账号邮箱。";
 "SkyCut could not read its watermark logo, so it did not export. Reinstall SkyCut." = "SkyCut 读不出水印的 logo，没有导出。请重新安装 SkyCut。";
 
 "Voiceover" = "旁白";

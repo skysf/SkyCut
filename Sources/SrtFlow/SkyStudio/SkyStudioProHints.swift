@@ -4,6 +4,8 @@ import SwiftUI
 // MARK: - 开通正式版怎么说：设置里那一行、导出面板上那一行
 //
 // 管什么：台数满了先管理 Mac，其余不是正式版时告诉用户怎么开通；链接不可用时给客服邮箱和「复制邮箱」。
+// Pro is about the export watermark and Sky Studio's styles and craft cards, never AI editing (every plan has it, 2026-12-11).
+// With no key, Pro starts with connecting a Sky Studio account (Settings then gives the purchase link): no email button.
 // 两处共用 SkyStudioContactRow：设置里「Sky Studio」一节的最后一行；导出面板底栏上「会带水印」那一行
 //（ExportWatermarkNotice，**不拦导出**）。链接只来自服务器，不拼接购买页。
 // 不管什么：带不带水印（WatermarkPolicy + SkyStudioAccount.exportsWithWatermark）、授权怎么算（SkyCutLicense）。
@@ -32,7 +34,7 @@ struct SkyStudioContactRow: View {
                     .controlSize(.small)
                     .accessibilityIdentifier(isExport ? "export-open-pro-purchase" : "skystudio-open-pro-purchase")
                     .instantHelp("Open Sky Studio to buy SkyCut Pro")
-            } else {
+            } else if license.basis != .noKey {
                 SkyStudioCopyEmailButton(identifier: isExport ? "export-copy-support-email" : "skystudio-copy-support-email")
             }
         }
@@ -71,11 +73,17 @@ struct SkyStudioContactRow: View {
 
     @ViewBuilder
     private var activationMessage: some View {
-        if license.proActivationURL != nil {
+        if license.basis == .noKey {
+            if isExport {
+                Text("The video will carry a Sky Studio watermark. SkyCut Pro exports without it: connect your Sky Studio account in Settings > Sky Studio to get it.")
+            } else {
+                Text("SkyCut Pro comes with a Sky Studio account: connect yours above to get it.")
+            }
+        } else if license.proActivationURL != nil {
             if isExport {
                 Text("The video will carry a Sky Studio watermark. Activate SkyCut Pro to export without it.")
             } else {
-                Text("Activate SkyCut Pro to use AI editing and export without a watermark.")
+                Text("Activate SkyCut Pro to export without the watermark and use Sky Studio's editing styles and craft cards.")
             }
         } else if isExport {
             Text("The video will carry a Sky Studio watermark. To export without it, activate SkyCut Pro: email \(SkyStudioLinks.supportEmail) with the email address of your Sky Studio account.")

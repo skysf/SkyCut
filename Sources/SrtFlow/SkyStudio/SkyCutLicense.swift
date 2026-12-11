@@ -1,15 +1,19 @@
 import Foundation
 
-// MARK: - 此刻 SkyCut 的授权：免费 / 体验 / 正式，MCP 开不开、导出加不加水印（纯值）
+// MARK: - SkyCut's licence right now: free / trial / Pro, the export watermark, Sky Studio's styles (pure)
 //
 // 管什么：从「上一次 /me 的回答 + 拿到它的那一刻」和「现在」算出此刻作数的授权。
 // 规矩（Sky Studio 仓库 docs/agents/skycut-api.md「GET /me」，收费方案第 5 条）：
 // - **规则全在服务器**：plan、features、valid_until 照它给的用，SkyCut 不写死天数、不自己算体验还剩没剩；
-// - 没有 Key、还没问到过、或者过了 valid_until 还没问到新的 → **按免费版**（MCP 关、导出带水印）。这是「没有授权」本身的定义，
-//   不是一条规则；服务器那边免费版的默认开关也是这一组；
+// - No key, never asked yet, or past valid_until without a new answer → **the free plan** (exports carry the watermark, Sky
+//   Studio's editing styles and craft cards cannot be read). That is what "no licence" means, not a rule; the server's free
+//   plan has the same switches;
+// - the licence never decides whether AI editing works (2026-12-11, paid-plans plan item 39): every plan runs every AI tool,
+//   so `/me`'s `features.mcp` is not read at all (older SkyCut builds still read it);
 // - valid_until 是服务器的钟：换成「拿到回答那一刻的本机时间 + (valid_until − server_time)」，本机的钟和服务器差多少都不影响；
 //   本机的钟比拿到回答那一刻还早 5 分钟以上（钟被往回拨了），这份回答也不再作数，要重新问。
-// 不管什么：去问（SkyStudioAccount / SkyStudioAPI）、照着拦（收费方案第 5 刀第二步：WatermarkPolicy、MCP 的门）。
+// Not this file: asking (SkyStudioAccount / SkyStudioAPI), acting on it (WatermarkPolicy; Sky Studio's styles and craft cards:
+// SkyStudioStyleLibrary).
 
 struct SkyCutLicense: Equatable, Sendable {
     enum Plan: String, Sendable {
@@ -28,9 +32,8 @@ struct SkyCutLicense: Equatable, Sendable {
         case expired
     }
 
-    /// 服务器说的 plan；认不出的名字是 nil（能用什么只看 `mcp` / `watermark`）。
+    /// The server's plan; nil for a name SkyCut does not know (what it includes is only `watermark` / `recipes`).
     var plan: Plan?
-    var mcp: Bool
     var watermark: Bool
     /// Sky Studio's editing styles may be read (and their copies on this Mac served): the server's `features.recipes`, false
     /// whenever there is no licence (no key, not checked, expired).
@@ -71,7 +74,7 @@ struct SkyCutLicense: Equatable, Sendable {
 
     /// 没有授权：免费版的那一组。
     static func free(_ basis: Basis) -> SkyCutLicense {
-        SkyCutLicense(plan: .free, mcp: false, watermark: true, basis: basis)
+        SkyCutLicense(plan: .free, watermark: true, basis: basis)
     }
 
     /// 能和本机的钟差多少：钟往回拨超过这么多，上一次的回答就不作数了。
@@ -89,7 +92,6 @@ struct SkyCutLicense: Equatable, Sendable {
         }
         return SkyCutLicense(
             plan: Plan(rawValue: license.plan),
-            mcp: license.features.mcp,
             watermark: license.features.watermark,
             recipes: license.features.recipes ?? false,
             basis: .server,

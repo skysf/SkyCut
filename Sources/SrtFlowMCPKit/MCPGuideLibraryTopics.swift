@@ -109,10 +109,10 @@ enum MCPGuideLibraryTopics {
             talking to the user (the built-in ones are preset styles). If they want a style again later, offer save_recipe.
             """),
             // SS5 plan 5.1 / 5.2 (2026-11-19): styles published on Sky Studio, AIRecipeTools / SkyStudioStyleLibrary.
-            MCPGuideSection(name: "sky_studio", about: "styles published on Sky Studio: Pro or trial, versions, this Mac's copy", text: """
-            Sky Studio's styles. Some styles come from Sky Studio (source sky_studio, with a version). Reading one needs SkyCut Pro \
-            or the SkyCut trial. available false with why means it cannot be read now (needs Pro or the trial, or Sky Studio cannot \
-            be reached and this Mac has no copy): pick another. sky_studio in the list says where the list came from. Reading one \
+            MCPGuideSection(name: "sky_studio", about: "styles published on Sky Studio: SkyCut Pro, versions, this Mac's copy", text: """
+            Sky Studio's styles. Some styles come from Sky Studio (source sky_studio, with a version). Reading one needs SkyCut \
+            Pro. available false with why means it cannot be read now (needs SkyCut Pro, or Sky Studio cannot be reached and this \
+            Mac has no copy): pick another. sky_studio in the list says where the list came from. Reading one \
             returns its version and sha256; from this Mac's copy it also says cached and fetched_at. version reads an older \
             published version; latest or none reads the current one. When the style and the shared rules do not fit one answer, \
             the style comes alone and next_step says to read recipes id=shared-rules before cutting. A Sky Studio style is not \

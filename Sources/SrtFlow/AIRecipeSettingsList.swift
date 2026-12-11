@@ -134,7 +134,7 @@ private struct AIRecipeSourceTag: View {
                 Text("Preset style")
             case .skyStudio(_, true):
                 Text("Sky Studio · needs SkyCut Pro")
-                    .instantHelp("Sky Studio's editing styles come with SkyCut Pro or the SkyCut trial")
+                    .instantHelp("Sky Studio's editing styles come with SkyCut Pro")
             case .skyStudio(let version, false):
                 Text("Sky Studio · \(version)")
             case .yours(true):

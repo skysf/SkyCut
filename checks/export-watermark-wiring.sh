@@ -17,9 +17,17 @@ if [ "${ASKERS}" != "${EXPORTER} " ]; then
   echo "✗ 只有 ${EXPORTER} 许问 WatermarkPolicy.mark()（别处不许自己判断加不加水印），现在是：${ASKERS:-（没有）}" >&2
   exit 1
 fi
-if [ "$(grep -cF 'try WatermarkPolicy.mark(byLicence: SkyStudioAccount.shared.exportsWithWatermark)' "${EXPORTER}" || true)" -ne 1 ] \
+if [ "$(grep -cF 'try WatermarkPolicy.mark(byLicence: licensedWatermark ?? SkyStudioAccount.shared.exportsWithWatermark)' "${EXPORTER}" || true)" -ne 1 ] \
    || [ "$(grep -cF 'watermark: watermark,' "${EXPORTER}" || true)" -ne 1 ]; then
   echo "✗ ${EXPORTER} 没拿授权（SkyStudioAccount.shared.exportsWithWatermark）问 WatermarkPolicy、再把问到的水印传给 plan()" >&2
+  exit 1
+fi
+# The licence's half handed in (licensedWatermark) comes only from the AI export's one licence result at its encode start
+# (SkyStudioAccount.licenceMoment, PR #603 review round 4); the panel passes none and the exporter asks the licence of that moment.
+PASSERS="$(grep -rlF 'licensedWatermark:' Sources | grep -v "^${EXPORTER}\$" | LC_ALL=C sort | tr '\n' ' ' || true)"
+if [ "${PASSERS}" != "Sources/SrtFlow/AIExportTools.swift " ] \
+   || [ "$(grep -cF 'licensedWatermark: licence.watermark)' Sources/SrtFlow/AIExportTools.swift || true)" -ne 1 ]; then
+  echo "✗ licensedWatermark 只许 AIExportTools 传、而且只传编码开始那一刻的授权结果（licence.watermark）；现在是：${PASSERS:-（没有）}" >&2
   exit 1
 fi
 # 要带却读不出 logo：不导（删掉包里的 logo 换不来没水印的成片）。

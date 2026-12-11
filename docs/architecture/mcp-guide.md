@@ -25,10 +25,11 @@
 
 1. **App 来答**（`Sources/SrtFlow/AIGuideTools.swift`），照 `recipes` 的路子：路由的 Policy 和 `recipes` 同一行 —— 不排队、不摆窗口、
    不算这一轮。说明永远和正在跑的 App 一致。内容和挑法在库里（`SrtFlowMCPKit`），App 只转一手。
-2. **没开通也照答**，和 `get_status` 一样（`SkyCutGates.alwaysAnswered = [.getStatus, .skycutGuide]`，方案第八节第 5 条）：
-   没开通时 AI 也能把 SkyCut 能做什么说清楚。所以说明书里**不许有凭据、账号信息、私有配方**（同 `MCPProductionSchema` 注释的约定；
-   守卫查 `sk-` 的 Key、邮箱、http(s) 链接、Bearer）。**连授权都不等**（`SkyCutGates.answeredBeforeLicenseCheck`）：说明书的回答不看授权，
-   路由的门在等授权问完（读钥匙串、问 `/me`，最长 20 秒）**之前**就放行它；`get_status` 照旧等，它报的 `skycut_plan` 就是问完的授权
+2. **Answers on every plan without waiting for the licence** (方案第八节第 5 条, 2026-11-09; since 2026-12-11 every tool runs on
+   every plan, [AI interface](ai-control-mcp.md) section 4, item 53): anyone can read what SkyCut does, so the guide holds
+   **no credentials, account information or private recipes** (同 `MCPProductionSchema` 注释的约定；守卫查 `sk-` 的 Key、邮箱、http(s) 链接、
+   Bearer). It reads no licence and never waits for the keychain or `/me` (`AIGuideTools` is outside the class that settles the
+   licence, `checks/sky-studio-wiring/ai-for-everyone.sh`); `get_status` does wait, its `skycut_plan` is the settled licence
    （[案例](../bugfixes/2026-11-10-guide-waits-for-license.md)）。
 3. **在清单里**：排**第一个**（按清单顺序展示的客户端最先看到；顺序稳定，有利于提示缓存）；只读、不删、不联网；**不收 `project`**；
    条目带 `_meta: {"anthropic/alwaysLoad": true}` —— Claude Code 把它预先加载、省掉一次工具搜索（官方：这个标记适合「每轮都要的少数工具」，
@@ -63,7 +64,7 @@
 12. **总说明**（`MCPInstructions`）≤ 1,200：入口 + 主动规矩 + 什么时候先读说明书，前 512 字点到 `skycut_guide`（[AI 接口](ai-control-mcp.md)第一节第 6 条）。
 13. **报错指路**（方案 3.3）：参数名写错的那句末尾 `Fields: skycut_guide topic=<工具名>.`（`MCPArgumentCheck`）；别的工具报错只在路由 catch `AIToolError`
     那一处统一加 `Guide: skycut_guide topic=<工具名>.`（结构化的报错多一个 `guide` 字段），抛出的地方一个都不改、别处也不许自己再加一份；
-    被授权挡住的那句末尾说「说明书照常能用」（`SkyCutGates.aiRefusal`）。
+    (Until 2026-12-11 the licence gate's refusal ended by saying the guide still answers; there is no such refusal any more.)
 14. **迁移过的工具**（`MCPGuideWrittenTopics.migrated`；2026-11-10 试点 5 个：`edit_clip`、`generate_media`、`set_text`、`add_clips`、`look`，
     同一天 `add_voiceover` 随声音 PR 3 加进来（`MCPGuideVoiceTopics`）、新工具 `list_voices` / `manage_voices` 随声音 PR 6 从第一天起就这么写
     （`MCPGuideVoiceLibraryTopics`），方案 PR 4 的第一批 25 个（时间线、字幕、声音、录屏、导出等：`MCPGuideSubtitleTopics` / `SpeechTopics` /
@@ -132,8 +133,8 @@
 19. **craft_cards** (2026-11-20, SS5 plan 5.6): a new read-only tool, written card + guide from its first version
     (`MCPCraftCardsTool`, `MCPGuideCraftCardsTopic`; no pre-migration card, listed in `pilotToolsWithoutPreviousCard`). The card
     keeps only the three pages, the licence and "the user's words and the editing style win" (two optional parameters, `id` and
-    `group`); the topic has `using` (when to read cards, how many, what comes first, never save them) and `availability` (Pro or the
-    trial, this Mac's copy, nothing published yet, refusals); the map lists it on the "Whole video" line beside recipes. Card text
+    `group`); the topic has `using` (when to read cards, how many, what comes first, never save them) and `availability` (SkyCut Pro since
+    2026-12-11, no trial; this Mac's copy, nothing published yet, refusals); the map lists it on the "Whole video" line beside recipes. Card text
     itself is never in the guide (item 2: the guide answers without a licence). No limit was raised.
 20. **The paid steps the editing rules point at** (2026-12-02, MCP-41): shared rules 11 and 13 keep only the editing
     judgment and send the AI to `topic=paid` before the first paid call and to add_voiceover's `paid_confirmation` before the
@@ -213,7 +214,7 @@
   `ProtocolChecks` / `ProviderChecks` / `SoundEffectChecks` / `UpscaleToolChecks`：原来要求写在总说明目录里的（不用工程的文件工具、智能剪、`save_recipe`、
   `add_voiceover`、花积分的那一行、`add_clips sound_effect`）改查地图，要 AI 主动做的（只用 SkyCut、`find_audio`、剪整片先挑剪辑风格）还查总说明。
 - 报错指路：`ArgumentCheckChecks`（参数名写错的那句指到 `skycut_guide topic=<工具名>`）、`checks/MCP/router-wiring.sh`（路由 catch 那一处用
-  `error.result(guide: call.tool)`，别处不许自己调 `result(guide:)`）、`GateChecks`（被挡住的那句以「skycut_guide (the manual) still answers.」结尾）。
+  `error.result(guide: call.tool)`，别处不许自己调 `result(guide:)`）。
 - `checks/MCP/GuideContentChecks.swift`：自己走一遍真实清单，每个参数的每一样事实（可选的值、范围、条数、长度、类型并集、`anyOf` 的写法、能不能带别的字段）
   都在它自己那一行，走空了算红；例子过参数定义、只挂在工具主题上，`related` 是真主题，不含 Key / 邮箱 / 链接 / Bearer —— 每条都拿手造的坏样本证明真会红。
 - `checks/MCP/GuidePilotChecks.swift`（迁移过的工具，第 14、15 条）：按性质该写的固定说法（只读的、收 `confirm_token` 的从参数定义认，
@@ -224,9 +225,11 @@
 - `ProviderChecks`（generate_media）：名片必含 Sky Studio / credits / get_job / needs_confirmation / confirm_token / daily credit limit / add_clips / upscale_clip，
   前 512 字点到 upscale / upscale_clip / get_job / add_clips；说明书必含 camera_angle / MiniMax H3 / image_to_video / library / generate_subtitles / add_voiceover。
 - `checks/MCP/router-wiring.sh`（扫描）：`skycut_guide` 交给 `AIGuideTools`，和 `recipes` 同一行 Policy、三个都是 false。
-- `checks/SkyStudio/GateChecks.swift`（`scripts/check-sky-studio.sh`）：`alwaysAnswered` 正好是 `get_status` 和 `skycut_guide`，没 Key / 免费版时只有这两个让用；
-  `answeredBeforeLicenseCheck` 正好是 `skycut_guide`、是 `alwaysAnswered` 的子集；`ProNoticeChecks` 同一口径。
-- `checks/sky-studio-wiring.sh` 第 5 节：`aiRefusal` 放行 `answeredBeforeLicenseCheck` 的那一句在 `await settledLicense(` 之前。
+- Every plan (2026-12-11): `checks/ExportProfile/PlanChecks.swift` sends every tool, skycut_guide included, through the real router
+  under every licence, and answers skycut_guide at once while the account is being checked; `checks/sky-studio-wiring/ai-for-everyone.sh`
+  pins that skycut_guide takes no account check and `AIGuideTools` never reads the account (`AIAccountStep`, PR #603 review).
+  (Until then `GateChecks` pinned `alwaysAnswered` = get_status + skycut_guide and `answeredBeforeLicenseCheck` = skycut_guide, and
+  section 5 of `checks/sky-studio-wiring.sh` the early return before `settledLicense`; the rows about them in the tables below are history.)
 - `SkyStudioVoiceChecks`（add_voiceover，和 `ProviderChecks` 同一个做法）：名片必含 recordings: add_clips / default gemini:Charon / Returns job_id; wait with get_job /
   relay voice.note / The daily credit limit always applies / resume=recovery_file, never resend lines / 先读说明书那一句，不再有 Rachel、`clone_from`；`speed` 的说明写着
   「0.5 to 2」；地图「Paid」那一行带着它；主题正好是声音方案 4.10 的那几节、`fields` 在最后，说明书必含 gemini:Charon / eleven:Name / en_male_british / voice_plan /

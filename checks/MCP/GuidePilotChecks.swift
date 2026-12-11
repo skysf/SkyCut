@@ -111,7 +111,7 @@ private let pilotNature: [MCPToolName: [String]] = [
     .recipes: ["Read-only", "which one you follow"],
     .saveRecipe: ["only when they ask", "Trash"],
     // craft_cards (2026-11-20, SS5 plan 5.6): read-only like recipes; the licence it needs and the order of authority.
-    .craftCards: ["Read-only", "SkyCut Pro or trial", "The user's words"],
+    .craftCards: ["Read-only", "SkyCut Pro", "The user's words"],
     .listCharacters: ["Read-only", "compact summaries", "1 KiB"],
     .getCharacter: ["Read-only"]
 ]

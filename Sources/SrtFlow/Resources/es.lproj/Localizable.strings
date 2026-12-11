@@ -1036,7 +1036,7 @@
 "Preset style" = "Estilo predefinido";
 "Sky Studio · %@" = "Sky Studio · %@";
 "Sky Studio · needs SkyCut Pro" = "Sky Studio · requiere SkyCut Pro";
-"Sky Studio's editing styles come with SkyCut Pro or the SkyCut trial" = "Los estilos de edición de Sky Studio vienen con SkyCut Pro o la prueba de SkyCut";
+"Sky Studio's editing styles come with SkyCut Pro" = "Los estilos de edición de Sky Studio vienen con SkyCut Pro";
 "Your style" = "Tu estilo";
 "A Sky Studio style has this name, so AI follows that one. Rename this file to use yours." = "Un estilo de Sky Studio tiene este nombre, así que la IA sigue ese. Cambia el nombre de este archivo para usar el tuyo.";
 "Replaces the preset style" = "Reemplaza el estilo predefinido";
@@ -1240,7 +1240,7 @@
 
 // Sky Studio 账号（设置里的「Sky Studio」一节：Key、授权、积分、联系开通；2026-10-27 收费方案第 5 刀）
 "Sky Studio" = "Sky Studio";
-"Connect your Sky Studio account with an API key. Your plan decides whether AI apps can edit in SkyCut and whether exports carry a watermark; making images, video and upscales uses your Sky Studio credits." = "Conecta tu cuenta de Sky Studio con una clave API. Tu plan decide si las apps de IA pueden editar en SkyCut y si las exportaciones llevan marca de agua; crear imágenes, vídeos y escalados usa tus créditos de Sky Studio.";
+"AI editing works on every plan — no account needed. SkyCut Pro removes the export watermark and adds Sky Studio's editing styles and craft cards. Making images, video, upscales and Sky Studio voices uses Sky Studio credits. For these, connect your Sky Studio account with an API key." = "La edición con IA funciona en todos los planes, sin necesidad de cuenta. SkyCut Pro quita la marca de agua de las exportaciones y añade los estilos de edición y las fichas de oficio de Sky Studio. Crear imágenes, vídeos, escalados y voces de Sky Studio usa créditos de Sky Studio. Para ello, conecta tu cuenta de Sky Studio con una clave API.";
 "Create a key in Sky Studio (your avatar at the top right → SkyCut), then paste it here." = "Crea una clave en Sky Studio (tu avatar arriba a la derecha → SkyCut) y pégala aquí.";
 "Create a Key in Sky Studio" = "Crear una clave en Sky Studio";
 "Open the page in Sky Studio where you create SkyCut keys" = "Abrir la página de Sky Studio donde se crean las claves de SkyCut";
@@ -1252,7 +1252,6 @@
 "Check Again" = "Volver a comprobar";
 "Ask Sky Studio again about this account" = "Volver a preguntar a Sky Studio por esta cuenta";
 "Plan" = "Plan";
-"This Mac has already had a SkyCut trial, so this account has no trial on it." = "Este Mac ya tuvo una prueba de SkyCut, así que esta cuenta no tiene prueba en él.";
 "Add Credits" = "Añadir créditos";
 "Open Sky Studio to add credits" = "Abrir Sky Studio para añadir créditos";
 "Sky Studio credits" = "Créditos";
@@ -1274,6 +1273,7 @@
 "That does not look like a Sky Studio key: it starts with sk-." = "Eso no parece una clave de Sky Studio: empieza por sk-.";
 "Could not reach Sky Studio (%@)." = "No se pudo conectar con Sky Studio (%@).";
 "Sky Studio sent an answer SkyCut does not understand (HTTP %d)." = "Sky Studio envió una respuesta que SkyCut no entiende (HTTP %d).";
+"Sky Studio's answer had already run out when it arrived. Click Check Again in a few minutes." = "La respuesta de Sky Studio ya había caducado al llegar. Pulsa «Volver a comprobar» dentro de unos minutos.";
 "To activate SkyCut Pro, email %@ with the email address of your Sky Studio account." = "Para activar SkyCut Pro, escribe a %@ con el correo de tu cuenta de Sky Studio.";
 "Copy Address" = "Copiar dirección";
 "Copied" = "Copiado";
@@ -1289,7 +1289,9 @@
 "The video will carry a Sky Studio watermark." = "El vídeo llevará una marca de agua de Sky Studio.";
 "Get SkyCut Pro" = "Obtener SkyCut Pro";
 "Open Sky Studio to buy SkyCut Pro" = "Abrir Sky Studio para comprar SkyCut Pro";
-"Activate SkyCut Pro to use AI editing and export without a watermark." = "Activa SkyCut Pro para editar con IA y exportar sin marca de agua.";
+"Activate SkyCut Pro to export without the watermark and use Sky Studio's editing styles and craft cards." = "Activa SkyCut Pro para exportar sin la marca de agua y usar los estilos de edición y las fichas de oficio de Sky Studio.";
+"SkyCut Pro comes with a Sky Studio account: connect yours above to get it." = "SkyCut Pro viene con una cuenta de Sky Studio: conecta la tuya arriba para obtenerlo.";
+"The video will carry a Sky Studio watermark. SkyCut Pro exports without it: connect your Sky Studio account in Settings > Sky Studio to get it." = "El vídeo llevará una marca de agua de Sky Studio. SkyCut Pro exporta sin ella: conecta tu cuenta de Sky Studio en Ajustes > Sky Studio para obtenerlo.";
 "The video will carry a Sky Studio watermark. Activate SkyCut Pro to export without it." = "El vídeo llevará una marca de agua de Sky Studio. Activa SkyCut Pro para exportar sin ella.";
 "The video will carry a Sky Studio watermark. To export without it, activate SkyCut Pro: email %@ with the email address of your Sky Studio account." = "El video llevará una marca de agua de Sky Studio. Para exportar sin ella, activa SkyCut Pro: escribe a %@ con el correo de tu cuenta de Sky Studio.";
 "SkyCut could not read its watermark logo, so it did not export. Reinstall SkyCut." = "SkyCut no pudo leer el logotipo de la marca de agua, así que no exportó. Vuelve a instalar SkyCut.";

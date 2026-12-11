@@ -59,7 +59,7 @@ private func runProExpiryBoundaries(_ fixture: SkyStudioMe) {
             let license = noticeLicense(me, skew: skew)
             checkEqual(license.proNotice?.kind, expected.map { .expiring(days: $0) }, "\(remaining)s left with \(skew)s clock offset")
             checkEqual(license.paidUntil, me.skycut.paidUntil, "displayed paid date stays the server's moment")
-            check(license.mcp && !license.watermark && license.plan == .pro, "expiry metadata never overrides a valid server Pro")
+            check(!license.watermark && license.plan == .pro, "expiry metadata never overrides a valid server Pro")
         }
     }
     var me = fixture
@@ -140,7 +140,7 @@ private func runProGraceChecks(_ fixture: SkyStudioMe) {
         check(action.contains(me.skycut.upgradeURL?.absoluteString ?? SkyStudioLinks.supportEmail), "payment recovery shares the UI's link / email fallback")
         check(action.contains("update the payment method for the existing subscription") && !action.contains("buy"), "grace never suggests buying another subscription")
     }
-    check(noticeLicense(fixture).mcp && !noticeLicense(fixture).watermark, "past paid_until during grace does not revoke Pro")
+    check(!noticeLicense(fixture).watermark && noticeLicense(fixture).plan == .pro, "past paid_until during grace does not revoke Pro")
 }
 
 private func runProNoticePrecedence(_ fixture: SkyStudioMe) {
@@ -150,7 +150,7 @@ private func runProNoticePrecedence(_ fixture: SkyStudioMe) {
             me.skycut.plan = plan
             me.skycut.planReason = "machine_limit_reached"
             me.skycut.graceUntil = grace
-            me.skycut.features = .init(mcp: false, watermark: true)
+            me.skycut.features = .init(watermark: true)
             let license = noticeLicense(me)
             check(license.proNotice == nil, "machine limit suppresses both renewal notices")
             let status = noticeStatus(license)
@@ -175,24 +175,23 @@ private func runProNoticePrecedence(_ fixture: SkyStudioMe) {
     check(license.proNotice == nil && noticeStatus(license)["next_step"] == nil, "old servers keep ordinary Pro behavior without guessing renewal state")
 }
 
+/// Renewal metadata only explains: it never changes the watermark, Sky Studio's styles or the plan; and no combination ever makes
+/// the AI's plan status speak of AI access (every plan runs every tool since 2026-12-11).
 private func runProNoticeAuthorizationChecks(_ fixture: SkyStudioMe) {
     for grace in [nil, fixture.serverTime.addingTimeInterval(5 * 86_400)] as [Date?] {
         for plan in ["pro", "trial", "free", "future_plan"] {
-            for mcp in [false, true] {
+            for recipes in [false, true] {
                 for watermark in [false, true] {
                     var me = fixture
                     me.skycut.plan = plan
                     me.skycut.graceUntil = grace
-                    me.skycut.features = .init(mcp: mcp, watermark: watermark)
+                    me.skycut.features = .init(watermark: watermark, recipes: recipes)
                     let license = noticeLicense(me)
-                    checkEqual(license.mcp, mcp, "renewal metadata cannot change MCP")
+                    checkEqual(license.recipes, recipes, "renewal metadata cannot change Sky Studio's styles")
                     checkEqual(license.watermark, watermark, "renewal metadata cannot change watermark")
                     checkEqual(license.plan?.rawValue, plan == "future_plan" ? nil : plan, "renewal metadata cannot change plan")
                     if plan != "pro" { check(license.proNotice == nil, "only the current Mac's Pro gets Pro renewal notices") }
-                    for tool in MCPToolName.allCases {
-                        checkEqual(SkyCutGates.aiAllows(tool, license: license, enforced: true), [.getStatus, .skycutGuide].contains(tool) || mcp,
-                                   "renewal notices cannot change AI access to \(tool.rawValue)")
-                    }
+                    check(noticeStatus(license)["ai_tools"] == nil, "no plan status speaks of AI access (\(plan), watermark \(watermark))")
                 }
             }
         }
