@@ -17,9 +17,7 @@ import SrtFlowMCPKit
 enum SkyStudioGenerateTool {
     static func generate(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
         try SkyStudioImageOperation.validateRoute(args)
-        // The key, the account and its job slots, settled first: the router no longer waits for every call
-        // (SkyStudioAccount.settledForAI).
-        await SkyStudioAccount.shared.settledForAI()
+        // The key, the account and its job slots were prepared before this call took its place (AIAccountStep).
         if SkyStudioOfficialGenerateTool.applies(args) { return try await SkyStudioOfficialGenerateTool.generate(args, project) }
         // 工具始终可发现；Key、授权和积分必须在调用时核对，不能把列清单当成已经获准消费。
         guard SkyStudioAccount.shared.hasKey else { throw AIToolError(SkyStudioJobKey.Problem.noKey.message) }

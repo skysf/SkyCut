@@ -41,10 +41,8 @@ enum AIExportTools {
         let chosen = try await AIExportDestination.output(
             args, project: project, fileExtension: audioOnly ? "m4a" : "mp4", probe: destination, deadline: deadline
         )
-        // The watermark is decided from a settled licence (the exporter asks when it starts, the note below says so): the first
-        // export after launch must not carry it only because Sky Studio had not answered yet. The router no longer waits for
-        // every call (SkyStudioAccount.settledForAI); a sound-only export has no watermark and does not wait.
-        if !audioOnly { await SkyStudioAccount.shared.settledForAI() }
+        // The watermark is decided when the export starts, from the licence the account step settled before this call took its
+        // place (AIAccountStep: a first export after launch, or after buying Pro, waits for Sky Studio's answer there).
         options.applyBurnChoice(to: &state)
         if audioOnly {
             state.subtitle = nil
@@ -54,7 +52,10 @@ enum AIExportTools {
         let style = state.subtitleStyle(appWide: EncodeQueue.burnIn.burnInStyle)
         let fontURL = fonts.first { $0.familyName == style.fontName }?.fileURL
         let reported = AIExportOptions.describe(choice, frameRate: state.frameRate)
-        let live = { timing.detail.merging(["export_settings": reported]) { current, _ in current } }
+        // What the file gets is decided when the export starts (VideoEditExporter), and kept for this job: get_job says what the
+        // file got, never something worked out again from a later licence.
+        let watermark = WatermarkDecision()
+        let live = { timing.detail.merging(["export_settings": reported]) { current, _ in current }.merging(watermark.detail) { current, _ in current } }
 
         // 成片多大、几帧（AI 不报这个就会拿 look 回的缩略图尺寸当成片尺寸，盲测里三条都以为是 720p）。
         let video: JSONValue? = audioOnly ? nil : AIVideoSize.output(
@@ -84,6 +85,8 @@ enum AIExportTools {
             work.started = true
             timing.begin("preparation")
             exporter.export(for: project, state: state, to: chosen.target, subtitleStyle: style, subtitleFontURL: fontURL, settingsOverride: settings, timing: timing)
+            // The exporter decided the watermark just now (no await since): its reason is the licence of this moment.
+            if exporter.isExporting { watermark.decide(exporter.watermarked) }
             guard exporter.isExporting else {
                 AIExportDestination.release(chosen)
                 timing.finish()
@@ -95,7 +98,7 @@ enum AIExportTools {
                 MainActor.assumeIsolated {
                     AIExportDestination.release(chosen)
                     if exporter.finishedTarget == chosen.target, let output = exporter.finishedURL {
-                        var detail = finishedDetail(output, video: video, levels: exporter.finishedAudioLevels, watermarked: exporter.watermarked)
+                        var detail = finishedDetail(output, video: video, levels: exporter.finishedAudioLevels, watermark: watermark.note)
                         detail["resolution_report"] = resolutionReport
                         if output.standardizedFileURL.path != chosen.target.url.standardizedFileURL.path {
                             detail["path_note"] = .string(
@@ -125,22 +128,24 @@ enum AIExportTools {
         ]
         if let position { result["queue_position"] = .number(Double(position)) }
         if let video { result["video"] = video }
-        // It will carry the watermark (the free plan, a trial): said now, so the AI can stop and explain when the user wants a
-        // video without it (get_job says it again when it is done).
-        if !audioOnly, WatermarkPolicy.required(byLicence: SkyStudioAccount.shared.exportsWithWatermark) {
-            result["watermark"] = .string(SkyCutGates.watermarkNote(license: SkyStudioAccount.shared.license))
+        // It carries the watermark (the free plan, a trial): said now, so the AI can stop and explain when the user wants a video
+        // without it (get_job says it again when it is done). A queued export has not decided yet: it says when it will.
+        if let note = watermark.note {
+            result["watermark"] = .string(note)
+        } else if !audioOnly, position != nil {
+            result["watermark"] = .string(WatermarkDecision.decidedAtStart)
         }
         return .ok(.object(result))
     }
 
-    /// 成品的路径和画面（宽、高、帧率），带了水印的说为什么、怎么去掉，加混音的电平和响度（ExportAudioReport：成片自己的真峰值、
-    /// 限幅器干的活单独标出来，docs/architecture/export-audio-mixdown.md 第二节第 3 条）。
+    /// 成品的路径和画面（宽、高、帧率），带了水印的说为什么、怎么去掉（`watermark`: the note kept when the export started），加混音的电平和
+    /// 响度（ExportAudioReport：成片自己的真峰值、限幅器干的活单独标出来，docs/architecture/export-audio-mixdown.md 第二节第 3 条）。
     static func finishedDetail(
-        _ output: URL, video: JSONValue?, levels: ExportAudioMixdown.Levels?, watermarked: Bool
+        _ output: URL, video: JSONValue?, levels: ExportAudioMixdown.Levels?, watermark: String?
     ) -> [String: JSONValue] {
         var detail: [String: JSONValue] = ["path": .string(output.path)]
         if let video { detail["video"] = video }
-        if watermarked { detail["watermark"] = .string(SkyCutGates.watermarkNote(license: SkyStudioAccount.shared.license)) }
+        if let watermark { detail["watermark"] = .string(watermark) }
         guard let levels else { return detail }
         detail.merge(ExportAudioReport.detail(levels)) { _, audio in audio }
         return detail
@@ -184,3 +189,21 @@ enum AIExportTools {
         return job
     }
 }
+
+/// One export's watermark, decided when the export starts (VideoEditExporter asks the licence then) and kept for its job: the start
+/// reply, get_job while it runs and when it is done all say what the file got, with the reason of that moment (PR #603 review).
+@MainActor
+final class WatermarkDecision {
+    static let decidedAtStart = "Whether this video carries the Sky Studio watermark is decided when it starts, from SkyCut's plan "
+        + "at that moment; get_job says so once it has started."
+    private(set) var note: String?
+
+    /// The exporter has just decided: the note, from the licence and the problem of this moment, or none without the watermark.
+    func decide(_ watermarked: Bool) {
+        let account = SkyStudioAccount.shared
+        note = watermarked ? SkyCutGates.watermarkNote(license: account.license, problem: account.problem) : nil
+    }
+
+    var detail: [String: JSONValue] { note.map { ["watermark": .string($0)] } ?? [:] }
+}
+

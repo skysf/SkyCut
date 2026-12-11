@@ -36,7 +36,7 @@ struct AIVoiceoverInput {
     var speechLanguage: String { AITextLanguage.speechLanguage(language, texts: lines.map(\.text)) }
 
     @MainActor
-    static func read(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIVoiceoverInput {
+    static func read(_ args: AIToolArguments, _ project: VideoEditProject) throws -> AIVoiceoverInput {
         guard let values = try args.array("lines"), !values.isEmpty, values.count <= 50 else {
             throw AIToolError("lines is required: give 1–50 voiceover lines.")
         }
@@ -51,9 +51,8 @@ struct AIVoiceoverInput {
         let model = try args.string("model").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .flatMap { $0.isEmpty || $0.lowercased() == SkyStudioVoiceRequests.autoModel ? nil : $0 }
         let ask = SkyStudioVoicePick.ask(requested)
-        // Whether a Sky Studio voice is used depends on the key: settled first when it may be (the router no longer waits for
-        // every call, SkyStudioAccount.settledForAI); a Kokoro voice by name never waits for the keychain or Sky Studio.
-        if ask != nil { await SkyStudioAccount.shared.settledForAI() }
+        // Whether a Sky Studio voice is used depends on the key: prepared before this call took its place when it may be
+        // (AIAccountStep); a Kokoro voice by name never waits for the keychain or Sky Studio.
         let hasKey = SkyStudioAccount.shared.hasKey
         var cloud: SkyStudioVoiceAsk?
         var choice: AIVoiceChoice
@@ -65,9 +64,8 @@ struct AIVoiceoverInput {
             // 没有 Sky Studio：不带前缀的名字只能是这台 Mac 的声音（找不到就报错，和以前一样）。
             choice = try local(name, language: language)
         case .library(let id)? where !hasKey:
-            // 声音库的声音没有本机退档（4.3）。
-            throw AIToolError("\(id) is a voice from the user's Sky Studio voice library, which needs a Sky Studio key "
-                + "(SkyCut Settings > Sky Studio). Nothing was charged.")
+            // 声音库的声音没有本机退档（4.3）。The same answer comes from the account step when there is no key (AIAccountStep).
+            throw AIToolError(libraryNeedsKey(id))
         case let wanted? where hasKey:
             cloud = wanted
             choice = AIVoiceChoice(engine: .skyStudio(voice: ""))
@@ -100,6 +98,12 @@ struct AIVoiceoverInput {
     }
 
     static let noKeyNote = "The Sky Studio voice was not used because no Sky Studio key is configured."
+
+    /// A voice from the user's library without a key: it has no stand-in on this Mac, so nothing is done.
+    static func libraryNeedsKey(_ id: String) -> String {
+        "\(id) is a voice from the user's Sky Studio voice library, which needs a Sky Studio key (SkyCut Settings > Sky Studio). "
+            + "Nothing was charged."
+    }
 
     /// Sky Studio 这次用不了（读不到 Key / 目录、报价时服务不答）：在付费请求之前当场退本机（决定第七节第 4 条），
     /// 角色照旧用它本机的声音、预设按它在这种语言里的性别挑角色（4.3），`note` 说为什么。

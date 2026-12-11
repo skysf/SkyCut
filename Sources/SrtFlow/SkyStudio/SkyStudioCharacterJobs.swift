@@ -25,6 +25,9 @@ enum SkyStudioCharacterJobs {
 
     static func restore(_ id: String, project: VideoEditProject?, explicitFreeImport: Bool = false) async throws -> AIJobs.Job? {
         guard id.hasPrefix("character-"), let receipt = try await read(id) else { return nil }
+        // The receipt names its account: the account prepared (the launch's look, /me; bounded) before they are compared, so a
+        // get_job right after a launch or a key change finds it (AIAccountStep.prepareAccount).
+        await AIAccountStep.prepareAccount()
         guard receipt.accountID == (try account()) else { throw AIToolError("This Character job belongs to another Sky Studio account. No upload, reservation or submission was repeated.") }
         let key = try await SkyStudioOfficialGenerateTool.readKey()
         if let job = AIJobs.shared.job(id), job.status == .running { return job }

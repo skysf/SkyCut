@@ -57,18 +57,18 @@ enum SkyCutGates {
         return explanation + "To activate SkyCut Pro, the user emails \(SkyStudioLinks.supportEmail) with the email address of their Sky Studio account."
     }
 
-    /// An export's watermark (export_video when it starts, get_job when it is done): the AI sees the logo when it looks at the
-    /// video, so it can say why it is there and how to export without it. With no answer from Sky Studio in force the watermark
-    /// may be a surprise to a Pro user, so that case says how to check the plan again.
-    static func watermarkNote(license: SkyCutLicense) -> String {
+    /// An export's watermark, from the licence and the problem of the moment the export started (export_video says it then, and
+    /// get_job from what the job kept): the AI sees the logo when it looks at the video, so it can say why it is there and how to
+    /// export without it. When the user has something to fix first (no answer from Sky Studio in force, a refused key, an old
+    /// SkyCut, the keychain, the Mac limit), what to do comes from the same place as skycut_plan's `next_step`.
+    static func watermarkNote(license: SkyCutLicense, problem: SkyStudioProblem?) -> String {
         let note = "This video carries the Sky Studio watermark (the logo moves between the corners and the center every 4 seconds). "
-        switch license.basis {
-        case .notChecked, .expired:
-            return note + "SkyCut could not check the plan with Sky Studio for this export. If the user has SkyCut Pro, ask them to "
-                + "check the internet connection and click Check Again in SkyCut Settings → Sky Studio, then export again."
-        case .noKey, .server:
-            return note + (license.isMachineLimited ? "" : "SkyCut Pro exports without it. ") + activatePro(license: license)
+        guard problem == .needsKeychainPermission || needsUser(license, problem: problem) else {
+            return note + "SkyCut Pro exports without it. " + activatePro(license: license)
         }
+        let unchecked = license.basis == .notChecked || license.basis == .expired
+        return note + (unchecked ? "SkyCut could not check the plan with Sky Studio for this export. " : "")
+            + (snag(problem).map { $0 + " " } ?? "") + nextStep(license, problem: problem)
     }
 
     /// Reading one of Sky Studio's editing styles when the licence leaves out `features.recipes` (SS5 plan 5.1): not done,

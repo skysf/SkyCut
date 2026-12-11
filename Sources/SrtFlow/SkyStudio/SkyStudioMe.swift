@@ -17,13 +17,22 @@ struct SkyStudioMe: Codable, Equatable, Sendable {
         var balance: Double
     }
 
-    /// Sky Studio still sends `mcp` for SkyCut builds before 2026-12-11; this SkyCut reads nothing from it (every plan runs every
-    /// AI tool), so it is not decoded: an answer with or without it reads the same.
     struct Features: Codable, Equatable, Sendable {
         var watermark: Bool
         /// Sky Studio's editing styles (and later craft cards) for SkyCut (2026-11-19, SS5 plan 2 "Entitlement"): free false,
         /// trial and pro true, overridable per account. Missing (an older server) = false.
         var recipes: Bool?
+        /// `mcp`, as Sky Studio sent it: nothing in this SkyCut reads it (every plan runs every AI tool, 2026-12-11), so an answer
+        /// with it, with it false or without it gives the same licence. It is only kept in the stored answer, written as sent or
+        /// `true` when missing: a SkyCut from before 2026-12-11 with the same identity needs it to read that answer offline.
+        var mcp: Bool?
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(watermark, forKey: .watermark)
+            try container.encodeIfPresent(recipes, forKey: .recipes)
+            try container.encode(mcp ?? true, forKey: .mcp)
+        }
     }
 
     /// 账号的 Mac 占位信息，仅作说明；缺字段不能影响既有授权的读取。

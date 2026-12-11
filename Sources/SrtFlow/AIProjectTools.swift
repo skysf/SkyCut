@@ -15,8 +15,6 @@ import SrtFlowMCPKit
 @MainActor
 enum AIProjectTools {
     static func status(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
-        // The plan and the key first, so the rest is read after any wait: the router no longer waits (SkyStudioAccount.settledForAI).
-        await SkyStudioAccount.shared.settledForAI()
         let workspace = AIWorkspace.shared
         let session = AISession.shared
         let cloudTasks = CloudTaskStatusSnapshot.read()

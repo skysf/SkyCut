@@ -21,7 +21,7 @@ import SrtFlowMCPKit
 struct SkyStudioAPI: Sendable {
     static let productionBase = URL(string: "https://skystudioai.com/api/skycut/v1")!
     static let baseEnvironmentKey = "SRTFLOW_SKYSTUDIO_API_BASE"
-    /// 一次请求最多等多久 (also the longest an AI call that depends on the licence waits for it: SkyStudioAccount.settledForAI).
+    /// 一次请求最多等多久 (also the longest the account step makes an AI call wait for the licence, the key or /me: AIAccountStep).
     static let requestTimeout: TimeInterval = 20
     /// 交任务那一个请求等多久（见 `submit`）。
     static let submitTimeout: TimeInterval = 120

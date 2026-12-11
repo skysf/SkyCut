@@ -4,7 +4,7 @@ import SrtFlowMCPKit
 // MARK: - craft_cards: the async steps (SS5 plan 5.6, decision D10; 2026-11-20)
 //
 // What this owns: the order of one call. The router has already checked the argument names (no plan check: every plan runs
-// every tool, 2026-12-11); then: the licence settled (SkyStudioAccount.settledForAI), the craft cards need `features.recipes`
+// every tool, 2026-12-11) and prepared the licence and the key (AIAccountStep); then: the craft cards need `features.recipes`
 // (SkyStudioAccount.cardRefusal: not done, why, what the user can do; nothing asked), the request's shape (no network for a
 // malformed id or group), the list asked first (the shared manifest, 10 minutes old = asked again with its ETag), the page read
 // through the App's one content library (SkyStudioStyles.shared.readCard: this Mac's copy, ETag, licence, plain words), and the
@@ -16,7 +16,6 @@ import SrtFlowMCPKit
 @MainActor
 enum AICraftCardsTool {
     static func read(_ args: AIToolArguments) async throws -> AIToolResult {
-        await SkyStudioAccount.shared.settledForAI()
         if let refusal = SkyStudioAccount.shared.cardRefusal { throw AIToolError(refusal) }
         let page: SkyStudioCardRequest
         do {

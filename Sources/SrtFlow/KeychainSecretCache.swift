@@ -6,7 +6,7 @@ import Foundation
 // 说过一次「慢」之后它还没回来又有人问 = `.needsPermission`（再等也没用，叫用户点 Allow…）。交互读在跑 = 照旧要授权。
 actor KeychainSecretCache {
     typealias Reader = @Sendable (KeychainSecret.Access) async -> KeychainSecret.ReadResult
-    private let reader: Reader
+    private var reader: Reader
     private let timeout: Duration
     private var cached: String?
     private var generation = 0
@@ -27,6 +27,12 @@ actor KeychainSecretCache {
     init(timeout: Duration, reader: @escaping Reader) {
         self.reader = reader
         self.timeout = timeout
+    }
+
+    /// Checks only (checks/ExportProfile/PlanChecks.swift): the shared cache reads through `reader` instead of the keychain, set
+    /// before its first read, so a check can hold the launch's read without touching the user's keychain.
+    func useReaderForChecks(_ reader: @escaping Reader) {
+        self.reader = reader
     }
 
     func keyWithoutPrompt() async -> KeychainSecret.ReadResult {
