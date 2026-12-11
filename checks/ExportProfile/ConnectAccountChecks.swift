@@ -9,7 +9,8 @@ import SrtFlowMCPKit
 //    committed account (#603's account step never waits for the browser);
 // 2. the promote through the real account: one write with the generation the attempt started with, then a new generation and /me
 //    asked; never the voice standing-grant migration (full access on, no migration mark), which a legacy key's silent and
-//    interactive reads do start and a Connect key's read or a new paste never does;
+//    interactive reads do start and a Connect key's reads or a new paste never do; a delete the keychain refuses takes the key out
+//    of daily use at once and is remembered for the next launch;
 // 3. late answers for an older generation are dropped: /me (connect_revoked ended the daily key while it was on its way) and the
 //    legacy key's grant read (nothing more is asked or recorded for it).
 // Runs right after PlanChecks (the account started, on PlanSkyStudio's key and a free answer) and leaves it as it found it.
@@ -26,18 +27,14 @@ import SrtFlowMCPKit
 
         // A legacy key (no origin attribute) starts the migration: it asks Sky Studio for the account's standing grant.
         await SkyStudioKey.cache.useReaderForChecks(PlanKeychain.read, origin: { .legacy })
-        let before = PlanSkyStudio.others.count
-        await account.refresh()
-        require(await PlanRouter.until(seconds: 5) { PlanSkyStudio.others.dropFirst(before).contains { $0.hasSuffix("/voices/consent-grant") } },
-                "a legacy key (stored before Connect) starts the voice standing-grant migration: \(PlanSkyStudio.others.dropFirst(before))")
-        _ = await PlanRouter.until(seconds: 5) { !account.checking }
-        try? await Task.sleep(for: .milliseconds(200))   // that migration's own requests settle
-
+        await migrates("a silent read of a legacy key (stored before Connect)", true, require) { await account.refresh() }
         await migrates("an interactive read (Allow…) of a legacy key", true, require) { await account.allowKeychain() }
         await migrates("a new paste, even over a legacy item", false, require) { await account.saveKey(PlanSkyStudio.key) }
         await lateGrantDropped(require: require)
         await SkyStudioKey.cache.useReaderForChecks(PlanKeychain.read, origin: { .origin(.connect) })
         await migrates("a Connect key's read", false, require) { await account.refresh() }
+        await migrates("an interactive read (Allow…) of a Connect key", false, require) { await account.allowKeychain() }
+        await refusedDelete(writes: writes, require: require)
 
         await waitAndPromote(root: root, project: project, writes: writes, require: require)
         await lateAnswerDropped(require: require)
@@ -51,7 +48,7 @@ import SrtFlowMCPKit
     /// Whether `action` starts the voice standing-grant migration (its first step reads the account's grant), the once-per-Mac
     /// mark cleared first and an earlier migration finished.
     private static func migrates(_ name: String, _ expected: Bool, _ require: (Bool, String) -> Void, _ action: () async -> Void) async {
-        try? await Task.sleep(for: .milliseconds(200))
+        await quiet()
         UserDefaults.standard.removeObject(forKey: SkyStudioVoiceStanding.migratedKey)
         let before = PlanSkyStudio.others.count
         await action()
@@ -61,11 +58,21 @@ import SrtFlowMCPKit
         require(started == expected, "\(name) \(expected ? "starts" : "never starts") the voice standing-grant migration")
     }
 
+    /// An earlier migration has finished: no request to the fake for 300 ms (at most 5 s).
+    private static func quiet() async {
+        var count = PlanSkyStudio.others.count, still = Date()
+        let end = Date().addingTimeInterval(5)
+        while Date() < end, Date().timeIntervalSince(still) < 0.3 {
+            try? await Task.sleep(for: .milliseconds(20))
+            if PlanSkyStudio.others.count != count { count = PlanSkyStudio.others.count; still = Date() }
+        }
+    }
+
     /// A legacy key's grant read still on its way when the account changes (a paste: a new generation, and no read that could start
     /// another migration): nothing more is asked or recorded for the old key.
     private static func lateGrantDropped(require: (Bool, String) -> Void) async {
         let account = SkyStudioAccount.shared
-        try? await Task.sleep(for: .milliseconds(200))
+        await quiet()
         UserDefaults.standard.removeObject(forKey: SkyStudioVoiceStanding.migratedKey)
         PlanSkyStudio.holdGrant(true)
         let before = PlanSkyStudio.others.count
@@ -78,6 +85,23 @@ import SrtFlowMCPKit
         try? await Task.sleep(for: .milliseconds(400))
         require(asked && account.keyGeneration > generation && PlanSkyStudio.others.count == held,
                 "a legacy key's late grant answer after the account changed: nothing more asked or recorded: \(PlanSkyStudio.others.dropFirst(held))")
+    }
+
+    /// Disconnect's local half when the keychain refuses the delete: the key leaves daily use at once (no key, every read answers
+    /// missing although the item still reads), remembered for the next launch's retry; a paste brings a key back and clears both.
+    private static func refusedDelete(writes: ConnectAccountWrites, require: (Bool, String) -> Void) async {
+        let account = SkyStudioAccount.shared
+        writes.removeAnswer = .failed(-25244)
+        let removed = await account.removeStoredKey()
+        let read = await SkyStudioKey.keyWithoutPrompt()
+        require(removed == .refused(-25244) && !account.hasKey && read == .missing
+                    && SkyStudioAccount.sharedDefaults.bool(forKey: SkyStudioAccount.deadKeyPendingKey),
+                "a refused delete takes the key out of daily use at once and remembers it for the next launch: \(removed), \(read)")
+        writes.removeAnswer = .removed
+        await account.saveKey(PlanSkyStudio.key)
+        let back = await SkyStudioKey.keyWithoutPrompt()
+        require(account.hasKey && back == .key(PlanSkyStudio.key) && !SkyStudioAccount.sharedDefaults.bool(forKey: SkyStudioAccount.deadKeyPendingKey),
+                "a paste afterwards brings a key back and clears the pending delete: \(back)")
     }
 
     /// The browser wait never holds the account; the promote is one generation-checked write, a new generation, /me asked, no migration.
@@ -137,7 +161,12 @@ import SrtFlowMCPKit
 final class ConnectAccountWrites: @unchecked Sendable {
     private let lock = NSLock()
     private var recorded: [(expected: Int, silent: Bool)] = []
+    private var removing = KeychainSecret.RemoveResult.removed
     var promotes: [(expected: Int, silent: Bool)] { lock.withLock { recorded } }
+    var removeAnswer: KeychainSecret.RemoveResult {
+        get { lock.withLock { removing } }
+        set { lock.withLock { removing = newValue } }
+    }
 
     var fake: SkyStudioKeyWrites {
         SkyStudioKeyWrites(
@@ -146,7 +175,7 @@ final class ConnectAccountWrites: @unchecked Sendable {
                 lock.withLock { recorded.append((expecting.value, access == .silent)) }
                 return expecting.holds ? .saved : .stale
             },
-            remove: { expecting in expecting.holds ? .removed : .stale })
+            remove: { [self] expecting in expecting.holds ? removeAnswer : .stale })
     }
 }
 

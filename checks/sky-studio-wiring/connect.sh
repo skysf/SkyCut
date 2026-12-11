@@ -16,6 +16,7 @@
 #   - the key's origin (kSecAttrGeneric) is written and read only in KeychainSecret;
 #   - the account writes and deletes the daily key only through SkyStudioKey.writes (generation-checked); the runner never does;
 #   - the voice standing-grant migration only behind the legacy-origin check (CONNECT0 R6): never for Connect or a new paste;
+#   - the launch retries a delete Disconnect could not do (deadKeyPending) before its first keychain look;
 #   - nothing Connect keeps goes into UserDefaults (the verifier lives in memory and the candidate item only).
 # Long-term rules: docs/architecture/sky-studio-account.md "Connect".
 
@@ -90,6 +91,12 @@ for file in "${CONNECT_API}" "${CONNECT_FLOW}" "${CONNECT_RUNNER}" "${CONNECT_IN
   stripped="$(sed 's,//.*,,' "${file}")"
   ! grep -qE 'UserDefaults|defaults\.set\(' <<<"${stripped}" || fail "${file}: nothing Connect keeps goes into UserDefaults (the verifier and the key never)"
 done
+python3 - "${ACCOUNT}" <<'PY' || fail "${ACCOUNT}: the launch retries a delete Disconnect could not do before its first keychain look"
+import sys
+from pathlib import Path
+start = Path(sys.argv[1]).read_text().split("    func start() {", 1)[1].split("\n    }\n", 1)[0]
+assert start.index("await retryDeadKeyDelete()") < start.index("await prepareKeychain()")
+PY
 python3 - "${ACCOUNT}" <<'PY' || fail "${ACCOUNT}: migrateIfNeeded runs only behind the legacy-origin check (CONNECT0 R6), once"
 import sys
 from pathlib import Path

@@ -228,6 +228,17 @@ final class ConnectFakeAccount: SkyStudioConnectAccount {
     }
 }
 
+/// Holds a fake answer on its loading thread until the check has seen the state before it (at most 5 s).
+final class ConnectHold: @unchecked Sendable {
+    private let lock = NSLock()
+    private var released = false
+    func release() { lock.withLock { released = true } }
+    func wait() {
+        let end = Date().addingTimeInterval(5)
+        while !lock.withLock({ released }), Date() < end { Thread.sleep(forTimeInterval: 0.002) }
+    }
+}
+
 @MainActor
 func connectEventually(_ seconds: Double = 5, _ predicate: () -> Bool) async -> Bool {
     let end = Date().addingTimeInterval(seconds)

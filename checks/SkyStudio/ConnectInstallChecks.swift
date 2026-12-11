@@ -151,4 +151,9 @@ private func runConnectStaleWriteChecks() async {
     checkEqual(await never.remove(expecting: generation.expecting(old)), .stale, "a delete that expects an older generation is refused")
     checkEqual(await never.promote("sk-x", removing: never, access: .silent, expecting: generation.expecting(old)), .stale,
                "a promote that expects an older generation is refused")
+    // The install proof is never synchronised to other Macs (CONNECT0 R9): what `add` asks the keychain for, read as a value.
+    let item = SkyStudioConnectInstall.secret.newItem("proof")
+    check((item[kSecAttrSynchronizable as String] as? Bool) == false && item[kSecAttrService as String] as? String == SkyStudioKey.defaultService
+          && item[kSecAttrAccount as String] as? String == "connect-install" && item[kSecValueData as String] as? Data == Data("proof".utf8),
+          "the install proof is added under the key's own service as connect-install, never synchronised")
 }

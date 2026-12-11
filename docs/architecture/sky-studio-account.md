@@ -245,7 +245,7 @@ does what the user last asked.
   `ConnectInstallChecks` (Disconnect for each origin and answer and with a candidate, the install proof made once / raced / replaced /
   slow, stale writes refused). In `scripts/check-export-profile.sh`, `ConnectAccountChecks` on the real account and router: the wait
   never holds it, the promote (one generation-checked write, a new generation, `/me`), the voice migration only for a legacy key, late
-  `/me` and grant answers dropped. `checks/sky-studio-wiring/connect.sh` pins the routes in `SkyStudioConnectAPI` through the
+  `/me` and grant answers dropped, a refused delete out of daily use at once. `checks/sky-studio-wiring/connect.sh` pins the routes in `SkyStudioConnectAPI` through the
   redirect-refusing sender, the browser only after the address check and only from the Settings rows, no AI or MCP file naming the
   runner, the install proof and candidate items and the origin attribute each in their files, the daily key written only through
   `SkyStudioKey.writes`, `migrateIfNeeded` only behind the legacy check, and nothing Connect keeps in UserDefaults.

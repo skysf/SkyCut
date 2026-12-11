@@ -183,9 +183,13 @@ private func connectWaitEdges() async {
     do {
         let lost = SkyStudioStub.Reply.failure(.timedOut)
         let script = ConnectScript(polls: [lost, lost, lost, connectPending])
+        // The fourth poll's answer waits until the line was seen: between two quick polls it would show for a moment only.
+        let hold = ConnectHold()
+        script.onPoll = { number in if number == 4 { hold.wait() } }
         let (runner, _, _) = await makeConnectRunner(script)
         runner.connect()
         let offline = await connectEventually { if case .waiting(let waiting) = runner.phase { return waiting.offline }; return false }
+        hold.release()
         check(offline, "three polls without an answer: the quiet no-connection line (still waiting)")
         let back = await connectEventually { if case .waiting(let waiting) = runner.phase { return !waiting.offline }; return false }
         check(back, "an answer clears it")

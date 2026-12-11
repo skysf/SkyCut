@@ -179,10 +179,7 @@ struct KeychainSecret: Sendable {
     func add(_ value: String, access: Access) async -> AddResult {
         await KeychainSecretExecutor.run {
             KeychainSecretExecutor.preconditionIsolated()
-            var add = baseQuery
-            add[kSecValueData as String] = Data(value.utf8)
-            add[kSecAttrLabel as String] = keychainName
-            add[kSecAttrSynchronizable as String] = kCFBooleanFalse
+            let add = newItem(value)
             let status = Self.withInteraction(access) { (SecItemAdd(add as CFDictionary, nil), nil) }.0
             switch status {
             case errSecSuccess: return .added
@@ -224,6 +221,16 @@ struct KeychainSecret: Sendable {
     /// 文件钥匙串保留旧查询标记，并用进程开关挡住它拦不住的分区授权框，不换 LAContext。
     private static var neverPrompt: [String: Any] {
         [kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail]
+    }
+
+    /// What `add` asks the keychain to create: this item with its label, never synchronised to other Macs (the install proof:
+    /// CONNECT0 R9). A value, so checks read it without a keychain.
+    func newItem(_ value: String) -> [String: Any] {
+        var add = baseQuery
+        add[kSecValueData as String] = Data(value.utf8)
+        add[kSecAttrLabel as String] = keychainName
+        add[kSecAttrSynchronizable as String] = kCFBooleanFalse
+        return add
     }
 
     private var baseQuery: [String: Any] {
