@@ -189,6 +189,13 @@
     first; upscale_clip's card says it cannot be priced without starting it; add_voiceover's card scopes `resume=recovery_file` to a
     failed narration (a first voice build has no recovery file) and says `topic=add_voiceover first`; list_voices' and
     manage_voices' pitfalls no longer send the AI to narrate with a preset. Both cards stay within 450 (434, 441).
+21. **set_view `focus`** (2026-12-11, [open projects](open-projects.md) "Focus"): one boolean parameter (71 characters of
+    description) instead of a new tool. The card adds when to use it (only when the user asks to switch to or see a
+    project, never to check the AI's own work: pinned in `GuidePilotChecks`) and the guide pointer (328 of 450). The
+    set_view topic gains a `focus` section (the answer's fields and every reason) and an example; get_status's topic a
+    `front` section (`editing_target`, `frontmost`); the map's Projects line names it. The new result names and reason codes
+    are in `CatalogNames.swift`. No limit was raised: the catalog went from 98,081 to 98,420 of 100,000, the instructions
+    stay at 1,115 of 1,200.
 
 ## 四、守卫
 

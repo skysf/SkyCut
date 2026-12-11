@@ -84,13 +84,17 @@ enum AIEditorPresenter {
     /// 带编号）；认不出来时退回第一个能当主窗口、不是设置窗口的。
     static func mainWindow() -> NSWindow? {
         let candidates = NSApp.windows.filter { $0.canBecomeMain && $0.contentView != nil }
-        if let match = candidates.first(where: {
-            let id = $0.identifier?.rawValue ?? ""
-            return id == WindowID.main || id.hasPrefix(WindowID.main + "-")
-        }) {
+        if let match = candidates.first(where: isMainWindow) {
             return match
         }
         return candidates.first { !($0.identifier?.rawValue ?? "").lowercased().contains("settings") }
+    }
+
+    /// The main window by its own identity (the scene's id, on some systems with a number after it). set_view focus=true
+    /// takes only this, never the fallback above (ProjectFront).
+    static func isMainWindow(_ window: NSWindow) -> Bool {
+        let id = window.identifier?.rawValue ?? ""
+        return id == WindowID.main || id.hasPrefix(WindowID.main + "-")
     }
 
     /// 每一步之后给用户看的：选中哪些、播放头去哪。

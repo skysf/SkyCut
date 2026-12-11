@@ -249,6 +249,7 @@ echo "   ✓ 导出开始和做完都报宽高帧率；look 看文件报文件�
 source checks/MCP/sound-effect-wiring.sh
 
 source checks/MCP/motion-wiring.sh
+source checks/MCP/focus-wiring.sh
 
 # 上面全是扫描（不编译）。check-guards 推之前只跑到这儿：这些扫描以前只在 CI 上跑得到，本地挑着跑漏掉的那一条首跑就红
 #（docs/bugfixes/2026-10-18-cut-check-disagrees-with-cut-speech.md，同 PR #71、#84、#132）。
@@ -350,6 +351,7 @@ xcrun swiftc \
   Sources/SrtFlow/AIJobResult.swift \
   Sources/SrtFlow/AIProjectBinding.swift \
   Sources/SrtFlow/AIProjectTargeting.swift \
+  Sources/SrtFlow/AIProjectFocusReport.swift \
   Sources/SrtFlow/AIVersionName.swift \
   Sources/SrtFlow/AIPathResolution.swift \
   Sources/SrtFlow/AIVideoSize.swift \

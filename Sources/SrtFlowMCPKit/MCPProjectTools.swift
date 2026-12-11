@@ -24,14 +24,19 @@ public enum MCPProjectTools {
                 ]),
                 readOnly: true, openWorld: true
             )
+        // focus (2026-12-11, user): the one call that takes the front, only on the user's request (open-projects.md "Focus").
         case .setView:
             return MCPToolDefinition(
                 .setView, title: "View mode",
                 description: """
-                Ask the user once per conversation: visible (default) shows edits; background leaves SkyCut where it is.
+                Ask the user once per conversation: visible (default) shows edits; background leaves SkyCut where it is. \
+                focus=true with project brings that project's window to the front with the keyboard: only when the user asks \
+                to switch to or see a project, never to check your work. Check focused in the result. \
+                skycut_guide topic=set_view.
                 """,
                 input: MCPSchema.object([
-                    "mode": MCPSchema.string("How the user follows your edits.", oneOf: ["visible", "background"])
+                    "mode": MCPSchema.string("How the user follows your edits.", oneOf: ["visible", "background"]),
+                    "focus": MCPSchema.boolean("With mode=visible and project: its window to the front, keyboard in it.")
                 ], required: ["mode"])
             )
         case .openFolder:
