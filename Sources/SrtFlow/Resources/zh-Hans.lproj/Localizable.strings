@@ -1240,7 +1240,7 @@
 
 // Sky Studio 账号（设置里的「Sky Studio」一节：Key、授权、积分、联系开通；2026-10-27 收费方案第 5 刀）
 "Sky Studio" = "Sky Studio";
-"AI editing works on every plan — no account needed. SkyCut Pro removes the export watermark and adds Sky Studio's editing styles and craft cards. Making images, video, upscales and Sky Studio voices uses Sky Studio credits. For these, connect your Sky Studio account with an API key." = "AI 剪辑所有版本都能用，不需要账号。SkyCut Pro 去掉导出水印，并可以用 Sky Studio 的剪辑风格和工艺卡。生成图片、视频、放大画质和 Sky Studio 的声音消耗 Sky Studio 积分。要用这些，用 API 密钥接上你的 Sky Studio 账号。";
+"AI editing works on every plan — no account needed. SkyCut Pro removes the export watermark and adds Sky Studio's editing styles and craft cards. Making images, video, upscales and Sky Studio voices uses Sky Studio credits. For these, connect your Sky Studio account with an API key." = "AI 剪辑免费用，不需要账号。SkyCut Pro 去掉导出水印，并可以用 Sky Studio 的剪辑风格和工艺卡。生成图片、视频、放大画质和 Sky Studio 的声音消耗 Sky Studio 积分。要用这些，用 API 密钥接上你的 Sky Studio 账号。";
 "Create a key in Sky Studio (your avatar at the top right → SkyCut), then paste it here." = "在 Sky Studio 建一把 Key（右上角头像 → SkyCut），再粘到这里。";
 "Create a Key in Sky Studio" = "去 Sky Studio 建 Key";
 "Open the page in Sky Studio where you create SkyCut keys" = "打开 Sky Studio 里建 SkyCut Key 的那一页";
