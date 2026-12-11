@@ -67,6 +67,7 @@ final class SkyStudioConnect: ObservableObject {
         let requestID: String
         let verifier: String
         let url: URL
+        let userCode: String
     }
 
     init(account: any SkyStudioConnectAccount, services: SkyStudioConnectServices) {
@@ -95,7 +96,7 @@ final class SkyStudioConnect: ObservableObject {
     /// Open the Browser Again: the same request's address, nothing else.
     func openBrowserAgain() {
         guard case .waiting = phase, let attempt else { return }
-        _ = services.open(attempt.url)
+        _ = services.open(attempt.url, attempt.userCode)
     }
 
     /// Cancel while waiting: the request ends in Sky Studio. While finishing (or while the keychain asks to save the candidate):
@@ -243,12 +244,12 @@ final class SkyStudioConnect: ObservableObject {
             return end(current, .didNotFinish)
         }
         let attempt = Attempt(counter: current, identity: identity, dailyBefore: dailyBefore, requestID: started.requestID,
-                              verifier: secret.verifier, url: url)
+                              verifier: secret.verifier, url: url, userCode: started.userCode)
         self.attempt = attempt
         services.intents.record(identity, .began)   // what the user asks of "whatever is left" from now on applies to it
         phase = .waiting(Waiting(code: SkyStudioConnectFlow.displayCode(started.userCode),
                                  minutes: SkyStudioConnectFlow.minutes(started.expiresIn), offline: false))
-        _ = services.open(url)
+        _ = services.open(url, started.userCode)
         await poll(attempt, SkyStudioConnectWait(started: services.now(), expiresIn: started.expiresIn, interval: started.interval))
     }
 

@@ -471,6 +471,7 @@ take only such a folder (`smoke_session.py`). A session's commands run one at a 
 （`voice_max_characters`）App 一启动就读、之后缓存着，只能在起服务时给。
 
 1. `scripts/gui-smoke/sky-studio/run.sh` 组装独立 `.skystudiosmoke` App、回环假服务和假 Key；不读取生产 Key，也不发真实收费请求。`SRTFLOW_SMOKE_CACHE_DIR` 只被 `.skystudiosmoke` 身份识别，启动监听和过期扫描前先隔离优化媒体缓存，改上限 / 清空均不动正式版共享缓存。
+   Connect without a browser: with `SRTFLOW_SMOKE_CONNECT_URL_FILE=<absolute path>` the `.skystudiosmoke` identity writes `{"verification_url", "user_code"}` there instead of opening the Allow page (SkyStudioConnectBrowser; every other bundle id ignores it), so the smoke opens the page itself and nothing comes forward.
    Since 2026-12-03 every store of the test App is its own (`AppDataFolder`): `Application Support/<bundle id>/SrtFlow/…` and
    `Caches/<bundle id>/SrtFlow/…`. `recipes` lists none of the user's saved styles, and the fake `/me` (no `features.recipes`)
    deletes only the test App's Sky Studio copies. `run.sh stop` deletes that identity's Application Support, Caches and

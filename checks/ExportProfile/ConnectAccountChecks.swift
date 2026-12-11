@@ -371,7 +371,7 @@ final class ConnectAccountHTTP: URLProtocol, @unchecked Sendable {
         return SkyStudioConnectServices(
             api: SkyStudioAPI(base: URL(string: base)!, machine: String(repeating: "c", count: 64)),
             installProof: { .proof("I" + String(repeating: "p", count: 42)) }, deviceName: { "Check Mac" }, app: "release",
-            machineHash: String(repeating: "c", count: 64), open: { _ in true },
+            machineHash: String(repeating: "c", count: 64), open: { _, _ in true },
             // Short pauses quick; a confirm window (Allow… pending) long enough to be looked at.
             pause: { try? await Task.sleep(for: .milliseconds($0 >= 100 ? 10_000 : min(50, $0 * 10))) }, now: Date.init,
             keyOrigin: { .origin(.connect) }, dailyContent: { await SkyStudioKey.writes.content($0) },

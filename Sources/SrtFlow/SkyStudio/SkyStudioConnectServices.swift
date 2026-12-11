@@ -73,7 +73,8 @@ struct SkyStudioConnectServices {
     var deviceName: () -> String
     var app: String
     var machineHash: String
-    var open: @MainActor (URL) -> Bool
+    /// The Allow page and the code: the default browser (SkyStudioConnectBrowser; a smoke identity's file instead).
+    var open: @MainActor (URL, String) -> Bool
     var pause: (TimeInterval) async -> Void
     var now: () -> Date
     /// The daily key's origin (attributes only: no secret, no dialog), for the Disconnect tooltip.
@@ -94,7 +95,8 @@ struct SkyStudioConnectServices {
             deviceName: { SkyStudioConnectFlow.deviceName(SCDynamicStoreCopyComputerName(nil, nil) as String?) },
             app: SkyStudioConnectFlow.app(bundleIdentifier: Bundle.main.bundleIdentifier),
             machineHash: SkyStudioMachine.current ?? "",
-            open: { NSWorkspace.shared.open($0) },
+            open: SkyStudioConnectBrowser.opener(environment: ProcessInfo.processInfo.environment,
+                                                 bundleIdentifier: Bundle.main.bundleIdentifier),
             pause: { try? await Task.sleep(for: .seconds($0)) },
             now: Date.init,
             keyOrigin: { await SkyStudioKey.cache.storedOrigin() },

@@ -248,7 +248,7 @@ final class ConnectRenderFakes: @unchecked Sendable {
             delete: { [self] _ in candidate = nil; return .removed })
         return SkyStudioConnectServices(
             api: api, installProof: { .proof("I" + String(repeating: "p", count: 42)) }, deviceName: { "Lu's MacBook Pro" },
-            app: "release", machineHash: String(repeating: "a", count: 64), open: { _ in true },
+            app: "release", machineHash: String(repeating: "a", count: 64), open: { _, _ in true },
             pause: { seconds in try? await Task.sleep(nanoseconds: seconds >= 100 ? 60_000_000_000 : 30_000_000) }, now: Date.init,
             keyOrigin: { [self] in origin }, dailyContent: { _ in .content(.of(ConnectRenderHTTP.key)) },
             readKeyAndOrigin: { [self] in (.key(ConnectRenderHTTP.key), origin) }, candidate: store,

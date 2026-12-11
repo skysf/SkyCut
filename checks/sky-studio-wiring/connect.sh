@@ -81,18 +81,21 @@ PY
   || fail "${CONNECT_API}: makes no session of its own (it uses SkyStudioAPI's session; URLSession only for the delegate's type)"
 
 # 2. The browser: the checked address only, from the user's clicks only.
-others="$(code_files_with 'NSWorkspace\.shared\.open' | grep -E 'SkyStudioConnect' | grep -v "^${CONNECT_SERVICES}\$" || true)"
-[ -z "${others}" ] && grep -qF 'open: { NSWorkspace.shared.open($0) },' "${CONNECT_SERVICES}" \
-  || fail "the browser opens only through services.open (NSWorkspace once, in the production services): ${others}"
+CONNECT_BROWSER="Sources/SrtFlow/SkyStudio/SkyStudioConnectBrowser.swift"
+others="$(code_files_with 'NSWorkspace\.shared\.open' | grep -E 'SkyStudioConnect' | grep -v "^${CONNECT_BROWSER}\$" || true)"
+[ -z "${others}" ] && [ "$(count 'NSWorkspace.shared.open(url)' "${CONNECT_BROWSER}")" -eq 1 ] \
+  && grep -qF 'open: SkyStudioConnectBrowser.opener(environment: ProcessInfo.processInfo.environment,' "${CONNECT_SERVICES}" \
+  && grep -qF 'guard bundleIdentifier?.hasSuffix(".skystudiosmoke") == true, let path = environment[urlFileKey], path.hasPrefix("/") else {' "${CONNECT_BROWSER}" \
+  || fail "the browser opens only through services.open (NSWorkspace once, in SkyStudioConnectBrowser; a file instead only for the .skystudiosmoke identity): ${others}"
 [ "$(count 'services.open(' "${CONNECT_RUNNER}")" -eq 2 ] || fail "${CONNECT_RUNNER}: services.open only in begin and openBrowserAgain"
 python3 - "${CONNECT_RUNNER}" <<'PY' || fail "${CONNECT_RUNNER}: the browser opens only after SkyStudioConnectFlow.verificationURL accepted the address"
 import sys
 from pathlib import Path
 source = Path(sys.argv[1]).read_text()
-begin = source.split("private func begin(", 1)[1].split("private func poll(", 1)[0]
-assert begin.index("SkyStudioConnectFlow.verificationURL(") < begin.index("services.open(url)")
+start = source.split("private func start(", 1)[1].split("private func poll(", 1)[0]
+assert start.index("SkyStudioConnectFlow.verificationURL(") < start.index("services.open(url, started.userCode)")
 again = source.split("func openBrowserAgain()", 1)[1].split("func cancel()", 1)[0]
-assert "services.open(attempt.url)" in again
+assert "services.open(attempt.url, attempt.userCode)" in again
 PY
 starters="$(code_files_with 'SkyStudioConnect\.shared\.connect\(\)|connect\.connect\(\)' | LC_ALL=C sort | tr '\n' ' ')"
 [ "${starters}" = "${CONNECT_ROWS} Sources/SrtFlow/SkyStudio/SkyStudioSettingsSection.swift " ] \

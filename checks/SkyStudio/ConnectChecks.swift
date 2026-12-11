@@ -94,6 +94,7 @@ func runConnectFlowChecks() {
     check(!wait.offline, "an answer clears it")
 
     runConnectOutcomeChecks()
+    runConnectBrowserSinkChecks()
 
     let mark = SkyStudioConnectFlow.keyMark(connectKey)
     check(mark.count == 64 && !mark.contains("CCCC") && mark != connectKey, "a key's mark is a SHA-256, never the key")
@@ -282,4 +283,27 @@ private func runConnectRedirectChecks(_ api: SkyStudioAPI) async {
     let followed = SkyStudioStub.log.filter { $0.url.hasPrefix(elsewhere) }
     check(followed.isEmpty, "no Connect route followed a redirect (the verifier and the key never went to \(elsewhere)): \(followed.count)")
     checkEqual(SkyStudioStub.log.count, 5, "five requests, none followed")
+}
+
+/// The Allow page goes to a file instead of the browser only in the isolated smoke identity (`.skystudiosmoke`), only with an
+/// absolute SRTFLOW_SMOKE_CONNECT_URL_FILE; release, Beta and any other bundle id ignore it.
+private func runConnectBrowserSinkChecks() {
+    let sink = SkyStudioConnectBrowser.sinkFile
+    let set = [SkyStudioConnectBrowser.urlFileKey: "/tmp/skycut-connect-url.json"]
+    for bundle in ["com.srtflow.SrtFlow", "com.srtflow.SrtFlow.beta", "com.srtflow.SrtFlow.e2e", "com.example.skystudiosmoke.other", nil] as [String?] {
+        check(sink(set, bundle) == nil, "\(bundle ?? "no bundle id") ignores SRTFLOW_SMOKE_CONNECT_URL_FILE: it opens the browser")
+    }
+    checkEqual(sink(set, "com.srtflow.SrtFlow.prb.skystudiosmoke")?.path, "/tmp/skycut-connect-url.json", "the smoke identity writes the file")
+    check(sink([:], "com.srtflow.SrtFlow.prb.skystudiosmoke") == nil, "the smoke identity without the variable opens the browser")
+    check(sink([SkyStudioConnectBrowser.urlFileKey: "relative.json"], "com.srtflow.SrtFlow.prb.skystudiosmoke") == nil, "only an absolute path")
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("connect-sink-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = folder.appendingPathComponent("url.json")
+    let page = URL(string: "http://127.0.0.1:9/app/skycut/connect#\(connectRequestID)")!
+    check(SkyStudioConnectBrowser.write(page, code: "048213", to: file), "the page and the code are written")
+    let written = (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
+    checkEqual(written, ["verification_url": page.absoluteString, "user_code": "048213"], "as {verification_url, user_code}")
+    let mode = (try? FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int) ?? 0
+    checkEqual(mode, 0o600, "readable by this user only")
 }

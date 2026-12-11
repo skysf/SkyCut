@@ -117,6 +117,7 @@ xcrun swiftc \
   Sources/SrtFlow/SkyStudio/SkyStudioConnectInstall.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioConnectCandidate.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioConnectServices.swift \
+  Sources/SrtFlow/SkyStudio/SkyStudioConnectBrowser.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioConnectIntents.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioConnectMatrix.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioConnectResolver.swift \

@@ -238,7 +238,7 @@ final class ConnectFakes: @unchecked Sendable {
             deviceName: { "Lu's MacBook Pro" },
             app: "release",
             machineHash: connectMachine,
-            open: { [self] url in opened.append(url); return true },
+            open: { [self] url, _ in opened.append(url); return true },
             pause: { [self] seconds in await pause(seconds) },
             now: { [self] in now },
             keyOrigin: { [self] in daily.origin },
