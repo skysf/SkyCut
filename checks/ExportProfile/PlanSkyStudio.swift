@@ -3,16 +3,19 @@ import Foundation
 
 // The plan checks' fakes (PlanChecks): Sky Studio on a loopback address and the keychain's read, so nothing leaves the Mac, the
 // user's keychain is never read and no credit can be spent.
-// - PlanSkyStudio (a URLProtocol): `/me` answers what the check sets (held until released when asked to); `/voices` an empty
-//   library; `/characters/<id>` one ready character. Any other path (a model list, a quote, a job) is refused and remembered:
-//   the Stop and swapped-project checks require that none was asked.
-// - PlanKeychain: the reader of SkyCut's in-memory key cache (KeychainSecretCache.useReaderForChecks): answers the fake key,
+// - PlanSkyStudio (a URLProtocol), installed before the first call so every request SkyCut makes is counted (`requests`):
+//   `/me` answers what the check sets (held until released when asked to; 503 for an unreachable Sky Studio); `/voices` an
+//   empty library; `/characters/<id>` one ready character; `/models` the image catalogue fixture and `/quote` a price, so a
+//   generate_media quote that is let through really succeeds (the positive control of the "nothing asked" checks). `/jobs`
+//   (a paid send) and any other path are refused, and counted like everything else.
+// - PlanKeychain: the reader of SkyCut's in-memory key cache (KeychainSecretCache.useReaderForChecks): no key, or the fake key;
 //   held until released (the launch's read still on its way).
 
 final class PlanSkyStudio: URLProtocol, @unchecked Sendable {
     enum Answer {
         case me(Data)
         case refused
+        case unreachable
 
         static func me(plan: String, watermark: Bool, machineLimited: Bool = false, validFor: TimeInterval = 86_400) -> Answer {
             let now = Date()
@@ -46,23 +49,31 @@ final class PlanSkyStudio: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) private static var held = false
     nonisolated(unsafe) private static var asked = 0
     nonisolated(unsafe) private static var current = Answer.refused
-    nonisolated(unsafe) private static var otherPaths: [String] = []
+    nonisolated(unsafe) private static var log: [String] = []
+    nonisolated(unsafe) private static var catalogue: Data?
 
     static var meAsked: Int { lock.withLock { asked } }
-    /// Every request that was neither /me, /voices nor a character (a model list, a quote, a job…).
-    static var others: [String] { lock.withLock { otherPaths } }
+    /// Every request SkyCut sent, as "METHOD /path" below the API base (/me included), in order.
+    static var requests: [String] { lock.withLock { log } }
     /// What `/me` answers next (set by the check on the main thread, read on the loading thread: under the lock).
     static var answer: Answer {
         get { lock.withLock { current } }
         set { lock.withLock { current = newValue } }
     }
 
+    /// Before the first call of the binary: nothing SkyCut asks can reach a real server, and every request is counted.
     static func install() {
-        lock.withLock { asked = 0 }
+        lock.withLock {
+            asked = 0
+            catalogue = try? Data(contentsOf: URL(fileURLWithPath: "checks/SkyStudio/Fixtures/models-image-2026-11-07.json"))
+        }
         URLProtocol.registerClass(PlanSkyStudio.self)
     }
 
     static func hold(_ value: Bool) { lock.withLock { held = value } }
+
+    /// The requests sent since `count` (a count of `requests` taken before).
+    static func since(_ count: Int) -> [String] { Array(requests.dropFirst(count)) }
 
     override class func canInit(with request: URLRequest) -> Bool {
         request.url?.host == "127.0.0.1" && (request.url?.path.hasPrefix("/plan-check/") ?? false)
@@ -72,16 +83,17 @@ final class PlanSkyStudio: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         let path = request.url?.path ?? ""
+        let below = path.hasPrefix("/plan-check/api/skycut/v1") ? String(path.dropFirst("/plan-check/api/skycut/v1".count)) : path
+        Self.lock.withLock { Self.log.append((request.httpMethod ?? "GET") + " " + below) }
         guard request.value(forHTTPHeaderField: "Authorization") == "Bearer \(Self.key)" else { return notHere() }
-        if path.hasSuffix("/voices") { return reply(200, Data(#"{"voices": [], "next_cursor": null}"#.utf8)) }
-        if path.hasSuffix("/characters/" + Self.characterID) {
+        if below == "/voices" { return reply(200, Data(#"{"voices": [], "next_cursor": null}"#.utf8)) }
+        if below == "/characters/" + Self.characterID {
             let revision = String(repeating: "a", count: 64)
             return reply(200, Data(#"{"character": {"id": "\#(Self.characterID)", "revision": "\#(revision)", "status": "ready", "images": {}}}"#.utf8))
         }
-        guard path.hasSuffix("/me") else {
-            Self.lock.withLock { Self.otherPaths.append(path) }
-            return notHere()
-        }
+        if below == "/models", let catalogue = Self.lock.withLock({ Self.catalogue }) { return reply(200, catalogue) }
+        if below == "/quote" { return reply(200, Data(#"{"credits": 8, "typical_seconds": 20}"#.utf8)) }
+        guard below == "/me" else { return notHere() }
         Self.lock.withLock { Self.asked += 1 }
         // Held: this loading thread waits (at most 20 s) until the check releases the answer, then answers on its own thread.
         let deadline = Date().addingTimeInterval(20)
@@ -89,6 +101,7 @@ final class PlanSkyStudio: URLProtocol, @unchecked Sendable {
         switch Self.answer {
         case .me(let data): reply(200, data)
         case .refused: reply(401, Data(#"{"error": {"code": "invalid_key", "message": "This API key was revoked."}}"#.utf8))
+        case .unreachable: reply(503, Data(#"{"error": {"code": "unavailable", "message": "Sky Studio is down for a moment."}}"#.utf8))
         }
     }
 
@@ -105,18 +118,21 @@ final class PlanSkyStudio: URLProtocol, @unchecked Sendable {
     }
 }
 
-/// The keychain's silent read as the plan checks give it to SkyCut's key cache: the fake key, held until released.
+/// The keychain's silent read as the plan checks give it to SkyCut's key cache: no key, or the fake key; held until released.
 enum PlanKeychain {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var held = false
+    nonisolated(unsafe) private static var stored = false
     nonisolated(unsafe) private static var count = 0
 
     static var reads: Int { lock.withLock { count } }
     static func hold(_ value: Bool) { lock.withLock { held = value } }
+    /// Whether the keychain holds the fake key (false: SkyCut finds no key).
+    static func store(_ value: Bool) { lock.withLock { stored = value } }
 
     @Sendable static func read(_ access: KeychainSecret.Access) async -> KeychainSecret.ReadResult {
         lock.withLock { count += 1 }
         while lock.withLock({ held }) { try? await Task.sleep(for: .milliseconds(10)) }
-        return .key(PlanSkyStudio.key)
+        return lock.withLock { stored } ? .key(PlanSkyStudio.key) : .missing
     }
 }
