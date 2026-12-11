@@ -64,6 +64,9 @@ final class SkyStudioAccount: ObservableObject {
     private var asking: Task<Void, Never>?
     /// What the Connect runner in Settings is doing (connectActivity): a Connect or Disconnect in progress is unsettled for AI calls.
     private var runnerActivity = SkyStudioConnectActivity.none
+    /// An interactive keychain call that may be showing macOS's dialog (Allow…'s read, Connect's interactive promote): AI calls hear
+    /// the keychain reason meanwhile, never account_checking for as long as the dialog waits (Codex on PR #604, finding 7).
+    private var keychainDialogOpen = false
 
     init(defaults: UserDefaults = .standard, providerMarker: URL = AIBridgeLocation.providerMarker) {
         self.defaults = defaults
@@ -134,6 +137,7 @@ final class SkyStudioAccount: ObservableObject {
 
     private func aiReadiness(_ license: SkyCutLicense) -> Readiness {
         guard started else { return .ready }
+        if keychainDialogOpen { return .failed(.needsKeychainPermission) }
         if launching != nil || checking || asking != nil || authorizingKeychain { return .checking }
         // One-click Connect: in progress = unsettled (the browser wait stays in the Settings runner); Allow… is the user's to click.
         switch runnerActivity {
@@ -204,16 +208,24 @@ final class SkyStudioAccount: ObservableObject {
         await launching?.value
     }
 
-    /// A key Disconnect could not delete stays out of daily use (every read answers missing) until the keychain lets SkyCut delete it.
+    /// A key Disconnect could not delete stays out of daily use (every read answers missing) until the keychain lets SkyCut delete
+    /// it — that key only: the mark is its SHA-256, so a key stored since (a paste that landed before the mark was cleared) is never
+    /// deleted (Codex on PR #604, finding 3). Unreadable, or a key Disconnect could not read: it stays out of use, next launch again.
     private func retryDeadKeyDelete() async {
-        guard defaults.bool(forKey: Self.deadKeyPendingKey) else { return }
+        guard let mark = defaults.string(forKey: Self.deadKeyPendingKey) else { return }
         await SkyStudioKey.cache.refuseStoredKey(true)
-        let generation = SkyStudioKey.generation
-        if await SkyStudioKey.writes.remove(generation.expecting(generation.current)) == .removed {
+        switch SkyStudioConnectFlow.deadKeyStep(mark: mark, stored: await SkyStudioKey.cache.storedKeyForDeadKeyCheck()) {
+        case .delete:
+            let generation = SkyStudioKey.generation
+            guard await SkyStudioKey.writes.remove(generation.expecting(generation.current), .silent) == .removed else { return }
             generation.bump()
-            defaults.removeObject(forKey: Self.deadKeyPendingKey)
-            await SkyStudioKey.cache.refuseStoredKey(false)
+        case .forget:
+            break
+        case .keep:
+            return
         }
+        defaults.removeObject(forKey: Self.deadKeyPendingKey)
+        await SkyStudioKey.cache.refuseStoredKey(false)
     }
 
     /// 启动与 Key 变化时同步工具提供方标记：只有名字，没有密钥；保持既有目录与文件身份。
@@ -252,7 +264,9 @@ final class SkyStudioAccount: ObservableObject {
         guard !authorizingKeychain else { return }
         authorizingKeychain = true
         defer { authorizingKeychain = false }
+        keychainDialogOpen = true
         let read = await SkyStudioKey.cache.key()
+        keychainDialogOpen = false
         await handleKeychainRead(read, checkPlan: true)
     }
 
@@ -329,7 +343,7 @@ final class SkyStudioAccount: ObservableObject {
             case .failed(let status): return problem = .keychain(KeychainSecret.StoreError(status: status).message)
             }
         }
-        SkyStudioKey.generation.bump()
+        let pasted = SkyStudioKey.generation.bump()
         defaults.removeObject(forKey: Self.deadKeyPendingKey)
         await SkyStudioKey.cache.remember(key)
         keychainChecked = true
@@ -345,7 +359,8 @@ final class SkyStudioAccount: ObservableObject {
         await ask(with: key)
         if case .keyRejected? = problem {
             let generation = SkyStudioKey.generation
-            if secret != nil { _ = await SkyStudioKey.writes.remove(generation.expecting(generation.current)) }
+            // This paste's key only (its generation): never one stored since.
+            if secret != nil { _ = await SkyStudioKey.writes.remove(generation.expecting(pasted), .silent) }
             generation.bump()
             await SkyStudioKey.cache.remember(nil)
             hasKey = false
@@ -463,11 +478,14 @@ extension SkyStudioAccount: SkyStudioConnectAccount {
     /// no other account work is in flight (isBusy). Never the voice standing-grant migration: a Connect account's grant is read per
     /// account and first use asks as today.
     func promote(_ key: String, expected: Int, access: KeychainSecret.Access) async -> SkyStudioConnectPromote {
-        checking = true
+        // An interactive write may wait on macOS's dialog: the keychain reason meanwhile, `checking` only for the bounded /me after.
+        if access == .interactive { keychainDialogOpen = true } else { checking = true }
         defer { checking = false }
         let generation = SkyStudioKey.generation
-        switch await SkyStudioKey.writes.promote(key, access, generation.expecting(expected)) {
-        case .saved: break
+        let written = await SkyStudioKey.writes.promote(key, access, generation.expecting(expected))
+        keychainDialogOpen = false
+        switch written {
+        case .saved: checking = true
         case .needsPermission: return .needsPermission
         case .stale: return .stale
         case .failed(let status): return .failed(status)
@@ -504,20 +522,23 @@ extension SkyStudioAccount: SkyStudioConnectAccount {
     /// Disconnect's local half: the daily item deleted (generation-checked). A delete the keychain refuses still takes the key out
     /// of daily use at once (every read answers missing, hasKey false, caches dropped) and is tried again at the next launch. The
     /// runner calls it once no other account work is in flight (a read on its way could bring the key back).
-    func removeStoredKey() async -> SkyStudioConnectRemove {
+    func removeStoredKey(expected: Int, mark: String?) async -> SkyStudioConnectRemove {
         checking = true
         defer { checking = false }
         let generation = SkyStudioKey.generation
-        let removed = await SkyStudioKey.writes.remove(generation.expecting(generation.current))
-        if removed == .removed {
+        let removed = await SkyStudioKey.writes.remove(generation.expecting(expected), .interactive)
+        switch removed {
+        case .removed:
             defaults.removeObject(forKey: Self.deadKeyPendingKey)
             await SkyStudioKey.cache.remember(nil)
-        } else {
-            defaults.set(true, forKey: Self.deadKeyPendingKey)
+        case .stale:
+            return .superseded   // a key stored since Disconnect started: untouched, still the one in use
+        case .failed:
+            defaults.set(mark ?? SkyStudioConnectFlow.unknownMark, forKey: Self.deadKeyPendingKey)
             await SkyStudioKey.cache.refuseStoredKey(true)
         }
         forget()
         if case .failed(let status) = removed { return .refused(status) }
-        return removed == .removed ? .removed : .refused(errSecInvalidOwnerEdit)
+        return .removed
     }
 }

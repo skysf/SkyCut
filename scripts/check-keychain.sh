@@ -22,6 +22,7 @@ xcrun swiftc \
   -target "$TRIPLE" \
   -o "$OUT" \
   Sources/SrtFlow/KeychainSecretExecutor.swift \
+  Sources/SrtFlow/KeychainNative.swift \
   Sources/SrtFlow/KeychainSecret.swift \
   Sources/SrtFlow/KeychainSecretCache.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioKey.swift \

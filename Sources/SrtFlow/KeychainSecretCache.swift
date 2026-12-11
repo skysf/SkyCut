@@ -110,6 +110,12 @@ actor KeychainSecretCache {
         finish(key.map(KeychainSecret.ReadResult.key) ?? .missing)
     }
 
+    /// The stored key itself, read silently past a refusal, only to tell whether the dead key is still the one stored (the
+    /// launch's retry deletes it only then: never a key stored since). Never cached, never handed to a caller as the key in use.
+    func storedKeyForDeadKeyCheck() async -> KeychainSecret.ReadResult {
+        await reader(.silent)
+    }
+
     /// Disconnect's dead key: `true` until its delete succeeds (or a new key is remembered); reads already on their way are void.
     func refuseStoredKey(_ refuse: Bool) {
         refusing = refuse

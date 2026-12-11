@@ -17,6 +17,10 @@ final class ConnectScript: @unchecked Sendable {
     private var events: [String] = []
     /// Called on the loading thread before a poll is answered (its 1-based number).
     var onPoll: ((Int) -> Void)?
+    /// Called on the loading thread before a confirm, a cancel or a revoke is answered (to hold it, or change the account meanwhile).
+    var onConfirm: (() -> Void)?
+    var onCancel: (() -> Void)?
+    var onRevoke: (() -> Void)?
 
     init(ids: [String] = [connectRequestID], start: SkyStudioStub.Reply? = nil, polls: [SkyStudioStub.Reply] = [connectApproved()],
          confirms: [SkyStudioStub.Reply] = [connectConfirmed], cancels: [SkyStudioStub.Reply] = [.http(200, #"{"cancelled": true, "status": "cancelled"}"#)],
@@ -56,9 +60,15 @@ final class ConnectScript: @unchecked Sendable {
             }
             onPoll?(number)
             return reply
-        case "connect/confirm": return lock.withLock { next(&confirmReplies) }
-        case "connect/cancel": return lock.withLock { next(&cancelReplies) }
-        case "key/revoke": return lock.withLock { revokeReply }
+        case "connect/confirm":
+            onConfirm?()
+            return lock.withLock { next(&confirmReplies) }
+        case "connect/cancel":
+            onCancel?()
+            return lock.withLock { next(&cancelReplies) }
+        case "key/revoke":
+            onRevoke?()
+            return lock.withLock { revokeReply }
         default: return .http(404, #"{"error": {"code": "not_found", "message": "Not here."}}"#)
         }
     }
@@ -89,6 +99,9 @@ final class ConnectCandidateFake: @unchecked Sendable {
     private var answers: [KeychainSecret.SaveResult] = []
     private var silentRead: SkyStudioConnectCandidateItem.Read?
     private var deleted = 0
+    private var deleteAnswers: [Bool] = []
+    /// Holds an interactive write until released (macOS's dialog waiting for the user).
+    var interactiveWriteHold: ConnectHold?
     let script: ConnectScript
 
     init(script: ConnectScript) { self.script = script }
@@ -100,6 +113,8 @@ final class ConnectCandidateFake: @unchecked Sendable {
     var writes: [(SkyStudioConnectCandidate, KeychainSecret.Access)] { lock.withLock { written } }
     var deletes: Int { lock.withLock { deleted } }
     func answerWrites(_ results: [KeychainSecret.SaveResult]) { lock.withLock { answers = results } }
+    /// What the next deletes answer (false: the keychain refused, the item stays); then they succeed.
+    func answerDeletes(_ results: [Bool]) { lock.withLock { deleteAnswers = results } }
     /// What a silent read answers instead of the item (`.needsPermission`: only Allow…'s interactive read gets it).
     func answerSilentRead(_ read: SkyStudioConnectCandidateItem.Read?) { lock.withLock { silentRead = read } }
 
@@ -113,6 +128,9 @@ final class ConnectCandidateFake: @unchecked Sendable {
             },
             write: { [self] candidate, access in
                 script.note("candidate \(candidate.intent.rawValue) \(access == .silent ? "silent" : "interactive")")
+                if access == .interactive, let hold = interactiveWriteHold {
+                    await Task.detached { hold.wait() }.value
+                }
                 return lock.withLock {
                     written.append((candidate, access))
                     let answer = answers.isEmpty ? .saved : answers.removeFirst()
@@ -121,8 +139,12 @@ final class ConnectCandidateFake: @unchecked Sendable {
                 }
             },
             delete: { [self] in
-                script.note("candidate deleted")
-                return lock.withLock { deleted += 1; held = nil; return true }
+                lock.withLock {
+                    let removes = deleteAnswers.isEmpty ? true : deleteAnswers.removeFirst()
+                    script.note(removes ? "candidate deleted" : "candidate delete refused")
+                    if removes { deleted += 1; held = nil }
+                    return removes
+                }
             }
         )
     }
@@ -141,6 +163,8 @@ final class ConnectFakes: @unchecked Sendable {
     var proofsAsked = 0
     var opened: [URL] = []
     let candidate: ConnectCandidateFake
+    /// The exits made durable (in memory, shared by every runner built on these fakes: a restart keeps them).
+    let exits = SkyStudioConnectExits.memory()
 
     init(script: ConnectScript) { candidate = ConnectCandidateFake(script: script) }
 
@@ -173,7 +197,8 @@ final class ConnectFakes: @unchecked Sendable {
             now: { [self] in now },
             keyOrigin: { [self] in origin },
             readKey: { [self] in dailyKey },
-            candidate: candidate.store()
+            candidate: candidate.store(),
+            exits: exits
         )
     }
 }
@@ -215,6 +240,9 @@ final class ConnectFakeAccount: SkyStudioConnectAccount {
 
     var keyGeneration: Int { generation }
 
+    /// The one-job promote wrote the daily key but the keychain refused deleting the candidate item.
+    var promoteLeavesCandidate = false
+
     func promote(_ key: String, expected: Int, access: KeychainSecret.Access) async -> SkyStudioConnectPromote {
         if busyReads > 0 { promotedWhileBusy = true }
         promoted.append((key, expected, access))
@@ -222,7 +250,7 @@ final class ConnectFakeAccount: SkyStudioConnectAccount {
         let answer = promotes.isEmpty ? (expected == generation ? .promoted : .stale) : promotes.removeFirst()
         if answer == .promoted {
             committedKey = key
-            candidate.stored = nil
+            if !promoteLeavesCandidate { candidate.stored = nil }
             generation += 1
         }
         return answer
@@ -233,8 +261,13 @@ final class ConnectFakeAccount: SkyStudioConnectAccount {
         generation += 1
     }
 
-    func removeStoredKey() async -> SkyStudioConnectRemove {
+    /// Every delete asked: the generation it was bound to and the key's mark.
+    private(set) var removals: [(expected: Int, mark: String?)] = []
+
+    func removeStoredKey(expected: Int, mark: String?) async -> SkyStudioConnectRemove {
         if busyReads > 0 { removedWhileBusy = true }
+        removals.append((expected, mark))
+        guard expected == generation else { return .superseded }   // a key stored since: untouched
         removed += 1
         script.note("daily key removed")
         committedKey = nil

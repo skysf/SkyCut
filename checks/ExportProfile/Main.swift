@@ -8,6 +8,7 @@ import SrtFlowMCPKit
 // 生产子进程收尾、导出计时、设置、排队/取消与 PNG 解码计数；无用户工程、云端请求或硬件编码依赖。
 @main enum ExportProfileChecks {
     @MainActor static func main() async {
+        KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
         _ = isolatedRunDomain("com.srtflow.SrtFlow.exportprofilecheck")
         _ = NSApplication.shared
         let root = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SRTFLOW_EXPORT_PROFILE_CHECK_DIR"]!)

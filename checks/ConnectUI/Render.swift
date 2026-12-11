@@ -15,6 +15,7 @@ import SrtFlowMCPKit
 
 @main enum ConnectRender {
     @MainActor static func main() async {
+        KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
         let domain = isolatedRunDomain("com.srtflow.SrtFlow.connectrender")
         UserDefaults.standard.removePersistentDomain(forName: domain)
         defer { UserDefaults.standard.removePersistentDomain(forName: domain) }
@@ -195,7 +196,7 @@ final class ConnectRenderAccount: SkyStudioConnectAccount {
     func connectActivity(_ activity: SkyStudioConnectActivity) {}
     func promote(_ key: String, expected: Int, access: KeychainSecret.Access) async -> SkyStudioConnectPromote { .promoted }
     func connectionEnded() async {}
-    func removeStoredKey() async -> SkyStudioConnectRemove { removeAnswer }
+    func removeStoredKey(expected: Int, mark: String?) async -> SkyStudioConnectRemove { removeAnswer }
 }
 
 /// The runner's services for the render: the fake Sky Studio, an in-memory candidate item, no browser, no keychain, short pauses.
@@ -222,7 +223,8 @@ final class ConnectRenderFakes: @unchecked Sendable {
             api: api, installProof: { .proof("I" + String(repeating: "p", count: 42)) }, deviceName: { "Lu's MacBook Pro" },
             app: "release", machineHash: String(repeating: "a", count: 64), open: { _ in true },
             pause: { seconds in try? await Task.sleep(nanoseconds: seconds >= 100 ? 60_000_000_000 : 30_000_000) }, now: Date.init,
-            keyOrigin: { [self] in origin }, readKey: { .key(ConnectRenderHTTP.key) }, candidate: store
+            keyOrigin: { [self] in origin }, readKey: { .key(ConnectRenderHTTP.key) }, candidate: store,
+            exits: .memory()
         )
     }
 }

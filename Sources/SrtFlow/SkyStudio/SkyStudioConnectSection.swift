@@ -166,6 +166,7 @@ private struct SkyStudioConnectWaitingRows: View {
 /// The paste fallback: the API key field and where keys are made (manual paste works exactly as before Connect).
 struct SkyStudioPasteKeyRows: View {
     @ObservedObject private var account = SkyStudioAccount.shared
+    @ObservedObject private var connect = SkyStudioConnect.shared
     @State private var keyText = ""
 
     var body: some View {
@@ -180,7 +181,8 @@ struct SkyStudioPasteKeyRows: View {
                     .onSubmit(saveKey)
                 Button("Save Key", action: saveKey)
                     .accessibilityIdentifier("skystudio-save-key")
-                    .disabled(SkyStudioKey.normalized(keyText) == nil || account.checking)
+                    // Not while Disconnect runs (its delete is bound to the key it began with: a paste waits for it).
+                    .disabled(SkyStudioKey.normalized(keyText) == nil || account.checking || connect.disconnecting)
                     .instantHelp("Store the key in the macOS keychain and check it with Sky Studio")
             }
             .controlSize(.small)
@@ -202,8 +204,9 @@ struct SkyStudioPasteKeyRows: View {
     }
 
     private func saveKey() {
+        guard !connect.disconnecting else { return }
         let text = keyText
-        SkyStudioConnect.shared.pasteWillReplaceKey()
+        connect.pasteWillReplaceKey()
         Task {
             await account.saveKey(text)
             if account.hasKey { keyText = "" }

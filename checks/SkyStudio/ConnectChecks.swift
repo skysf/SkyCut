@@ -175,10 +175,28 @@ private func runConnectOutcomeChecks() {
     checkEqual(confirm(SkyStudioFailure.network("offline")), .retry(after: nil), "confirm offline: the same candidate again")
     checkEqual(confirm(connectServerError(502, "bad_gateway")), .retry(after: nil), "confirm 5xx: ask again")
     if case .upgradeRequired = confirm(connectServerError(426, "upgrade_required")) {} else { check(false, "confirm 426: not activated") }
-    let cancel = SkyStudioConnectFlow.cancel
+    // Only the contract's own answers end a candidate; anything SkyCut can't tell is no answer (Codex on PR #604, finding 4).
+    checkEqual(confirm(SkyStudioFailure.badAnswer(status: 307)), .retry(after: nil), "confirm redirected (refused): no answer, kept")
+    checkEqual(confirm(SkyStudioFailure.badAnswer(status: 200)), .retry(after: nil), "confirm: a body that isn't Sky Studio's answer: kept")
+    checkEqual(confirm(connectServerError(400, "invalid_request")), .retry(after: nil), "confirm: a code SkyCut doesn't know: kept")
+    checkEqual(confirm(connectServerError(401, "invalid_key")), .retry(after: nil), "confirm 401 (not in the contract): kept")
+    let cancel: (SkyStudioFailure) -> SkyStudioConnectCancel = SkyStudioConnectFlow.cancel
     checkEqual(cancel(connectServerError(404, "not_found")), .ended, "cancel 404: nothing to cancel")
     checkEqual(cancel(connectServerError(503, "retry_later", ["retry_after": 2])), .unreachable(after: 2), "cancel 503: ask again")
     checkEqual(cancel(SkyStudioFailure.network("offline")), .unreachable(after: nil), "cancel offline: keep the intent")
+    checkEqual(cancel(connectServerError(400, "invalid_request")), .unreachable(after: nil), "cancel: a code SkyCut doesn't know: kept")
+    checkEqual(cancel(SkyStudioFailure.badAnswer(status: 307)), .unreachable(after: nil), "cancel redirected (refused): kept")
+    checkEqual(cancel(SkyStudioFailure.badAnswer(status: 404)), .unreachable(after: nil), "cancel: a bare 404 page (not Sky Studio's): kept")
+    let answered = SkyStudioConnectFlow.cancel(answer:)
+    checkEqual(answered(nil), .unreachable(after: nil), "cancel 200 without a JSON body: no answer")
+    checkEqual(answered(["cancelled": true, "status": "cancelled"]), .cancelled, "cancel 200: this call ended it")
+    checkEqual(answered(["cancelled": false, "status": "confirmed"]), .confirmed, "cancel 200: too late, committed")
+    checkEqual(answered(["cancelled": false, "status": "revoked"]), .revoked, "cancel 200: committed and revoked since")
+    checkEqual(answered(["cancelled": false, "status": "expired"]), .ended, "cancel 200: ended before without a commit")
+    checkEqual(answered(["cancelled": false, "status": "pending"]), .unreachable(after: nil), "cancel 200: a status that ends nothing: no answer")
+    checkEqual(answered([:]), .unreachable(after: nil), "cancel 200: no status: no answer")
+    checkEqual(SkyStudioConnectStep.after(cancel: .revoked, intent: .cancel), .connectionEnded,
+               "cancel revoked: the connection ended (the daily key may be gone)")
 
     let revoke = SkyStudioConnectFlow.revoke
     checkEqual(revoke(connectServerError(409, "not_connect_key")), .notConnectKey, "revoke of a web key")
@@ -255,11 +273,18 @@ func runConnectAPIChecks() async {
     checkEqual(await api.connectConfirm(key: connectKey, requestID: connectRequestID, verifier: connectVerifier), .revoked, "confirm 410 revoked")
     SkyStudioStub.reset { _ in .failure(.notConnectedToInternet) }
     checkEqual(await api.connectConfirm(key: connectKey, requestID: connectRequestID, verifier: connectVerifier), .retry(after: nil), "confirm offline")
+    // A 2xx is confirmed only with `confirmed: true`; any other body is no answer, the candidate kept (Codex on PR #604, finding 4).
+    for (body, name) in [("{}", "an empty object"), (#"{"confirmed": false}"#, "confirmed false"), ("<html>gateway</html>", "a page")] {
+        SkyStudioStub.reset { _ in .http(200, body) }
+        checkEqual(await api.connectConfirm(key: connectKey, requestID: connectRequestID, verifier: connectVerifier), .retry(after: nil),
+                   "confirm 200 with \(name): no answer, never promoted")
+    }
 
     for (reply, expected, name) in [(#"{"cancelled": true, "status": "cancelled"}"#, SkyStudioConnectCancel.cancelled, "cancelled now"),
                                     (#"{"cancelled": false, "status": "confirmed"}"#, .confirmed, "too late: confirmed"),
                                     (#"{"cancelled": false, "status": "denied"}"#, .ended, "already ended"),
-                                    (#"{"cancelled": false, "status": "revoked"}"#, .ended, "revoked since (told after a purge)")] {
+                                    (#"{"cancelled": false, "status": "revoked"}"#, .revoked, "revoked since (told after a purge)"),
+                                    ("{}", .unreachable(after: nil), "no status: no answer")] {
         for candidate in [nil, connectKey] as [String?] {
             // A wrong header or body answers "no answer", which no case expects.
             SkyStudioStub.reset { seen in
@@ -281,6 +306,8 @@ func runConnectAPIChecks() async {
     checkEqual(await api.revokeConnectKey(connectKey), .notConnectKey, "revoke: a web key")
     SkyStudioStub.reset { _ in .http(401, #"{"error": {"code": "invalid_key", "message": "revoked"}}"#) }
     checkEqual(await api.revokeConnectKey(connectKey), .alreadyRevoked, "revoke: already revoked")
+    SkyStudioStub.reset { _ in .http(200, "{}") }
+    checkEqual(await api.revokeConnectKey(connectKey), .unreachable, "revoke 200 without revoked: true: not confirmed (said so)")
 
     await runConnectRedirectChecks(api)
 }
@@ -292,10 +319,10 @@ private func runConnectRedirectChecks(_ api: SkyStudioAPI) async {
     let start = await expectFailure("start redirected") { _ = try await api.connectStart(challenge: "c", installProof: "p", deviceName: "d", app: "release") }
     checkEqual(start.map { SkyStudioConnectFlow.startOutcome($0) }, .didNotFinish, "a redirected start does not connect")
     checkEqual(await api.connectPoll(requestID: connectRequestID, verifier: connectVerifier), .ended(.didNotFinish, cancel: true), "a redirected poll ends")
-    checkEqual(await api.connectConfirm(key: connectKey, requestID: connectRequestID, verifier: connectVerifier), .ended(.didNotFinish),
-               "a redirected confirm is not confirmed")
-    checkEqual(await api.connectCancel(requestID: connectRequestID, verifier: connectVerifier, candidate: connectKey), .ended,
-               "a redirected cancel did not cancel (and its candidate never went elsewhere)")
+    checkEqual(await api.connectConfirm(key: connectKey, requestID: connectRequestID, verifier: connectVerifier), .retry(after: nil),
+               "a redirected confirm is no answer: the candidate is kept and asked again")
+    checkEqual(await api.connectCancel(requestID: connectRequestID, verifier: connectVerifier, candidate: connectKey), .unreachable(after: nil),
+               "a redirected cancel is no answer either (and its candidate never went elsewhere)")
     checkEqual(await api.revokeConnectKey(connectKey), .unreachable, "a redirected revoke did not revoke")
     let followed = SkyStudioStub.log.filter { $0.url.hasPrefix(elsewhere) }
     check(followed.isEmpty, "no Connect route followed a redirect (the verifier and the key never went to \(elsewhere)): \(followed.count)")

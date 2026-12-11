@@ -53,6 +53,8 @@ func runConnectDisconnectChecks() async {
     check(fakes.candidate.stored == nil && account.promoted.isEmpty, "the candidate is gone and never promoted")
     await runConnectInstallChecks()
     await runConnectStaleWriteChecks()
+    await runConnectSilentTierChecks()
+    runConnectDeadKeyChecks()
 }
 
 /// The install proof with an injected reader (the cache) and an injected store: made only when absent (an add, never an update),
@@ -145,15 +147,64 @@ private func runConnectStaleWriteChecks() async {
     let generation = KeychainGeneration()
     let old = generation.current
     generation.bump()
-    let never = KeychainSecret(service: "check.srtflow.never-written", account: "stale", keychainName: "never written")
+    // A counting stand-in at the native boundary: with the generation guard regressed, the native calls are counted here and the
+    // real keychain stays out of reach (the process is locked too: checks/keychain-unreachable-from-checks.sh).
+    let calls = KeychainNativeCalls()
+    let never = KeychainSecret(service: "check.srtflow.never-written", account: "stale", keychainName: "never written",
+                               native: .refusing(calls))
     checkEqual(await never.save("sk-x", origin: .connect, access: .silent, expecting: generation.expecting(old)), .stale,
                "a write that expects an older generation is refused in the executor")
     checkEqual(await never.remove(expecting: generation.expecting(old)), .stale, "a delete that expects an older generation is refused")
     checkEqual(await never.promote("sk-x", removing: never, access: .silent, expecting: generation.expecting(old)), .stale,
                "a promote that expects an older generation is refused")
+    checkEqual(calls.count, 0, "a stale write, delete or promote makes no native keychain call at all")
+    checkEqual(KeychainNative.lockedCalls.count, 0, "and nothing in this process reached the keychain lock either")
     // The install proof is never synchronised to other Macs (CONNECT0 R9): what `add` asks the keychain for, read as a value.
     let item = SkyStudioConnectInstall.secret.newItem("proof")
     check((item[kSecAttrSynchronizable as String] as? Bool) == false && item[kSecAttrService as String] as? String == SkyStudioKey.defaultService
           && item[kSecAttrAccount as String] as? String == "connect-install" && item[kSecValueData as String] as? Data == Data("proof".utf8),
           "the install proof is added under the key's own service as connect-install, never synchronised")
+}
+
+/// Every write and delete runs in its access tier (Codex on PR #604, finding 6): a background delete or promote switches the
+/// process's keychain interaction off around its native call — the candidate's delete inside the promote's own window — and puts
+/// it back after; an interactive delete leaves it on. Recorded by a stand-in at the native boundary, never the keychain.
+@MainActor
+private func runConnectSilentTierChecks() async {
+    final class Recorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var log: [String] = []
+        private var on = true
+        var events: [String] { lock.withLock { log } }
+        var allowed: Bool { lock.withLock { on } }
+        func note(_ call: String) { lock.withLock { log.append("\(call) allowed=\(on)") } }
+        func set(_ value: Bool) { lock.withLock { on = value } }
+    }
+    let recorder = Recorder()
+    let native = KeychainNative(
+        copyMatching: { _ in recorder.note("read"); return (errSecItemNotFound, nil) },
+        add: { _ in recorder.note("add"); return errSecSuccess },
+        update: { _, _ in recorder.note("update"); return errSecItemNotFound },
+        delete: { _ in recorder.note("delete"); return errSecSuccess },
+        interactionAllowed: { (errSecSuccess, recorder.allowed) },
+        setInteractionAllowed: { recorder.set($0); return errSecSuccess })
+    let daily = KeychainSecret(service: "check.srtflow.tier", account: "daily", keychainName: "tier", native: native)
+    let candidate = KeychainSecret(service: "check.srtflow.tier", account: "candidate", keychainName: "tier", native: native)
+    let generation = KeychainGeneration()
+    _ = await daily.remove(expecting: generation.expecting(generation.current))
+    _ = await daily.promote("sk-x", removing: candidate, access: .silent, expecting: generation.expecting(generation.current))
+    _ = await daily.remove(expecting: generation.expecting(generation.current), access: .interactive)
+    checkEqual(recorder.events, ["delete allowed=false", "update allowed=false", "add allowed=false", "delete allowed=false", "delete allowed=true"],
+               "a background delete and a promote's candidate delete run with the interaction off; only the user's delete may ask")
+    check(recorder.allowed, "the process's own setting is put back after every call")
+}
+
+/// The launch's retry of a delete Disconnect could not do deletes only the very key it meant (Codex on PR #604, finding 3).
+private func runConnectDeadKeyChecks() {
+    let mark = SkyStudioConnectFlow.keyMark(connectDailyKey), step = SkyStudioConnectFlow.deadKeyStep
+    checkEqual(step(mark, .key(connectDailyKey)), .delete, "the dead key still stored: deleted at launch")
+    checkEqual(step(mark, .key(connectKey)), .forget, "a key stored since (a paste before the mark was cleared): never deleted")
+    checkEqual(step(mark, .missing), .forget, "gone already: the mark forgotten")
+    checkEqual(step(mark, .needsPermission), .keep, "unreadable: stays out of use, tried at the next launch")
+    checkEqual(step(SkyStudioConnectFlow.unknownMark, .key(connectDailyKey)), .keep, "a key Disconnect could not read: never deleted unverified")
 }

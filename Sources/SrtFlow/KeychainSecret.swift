@@ -106,6 +106,11 @@ struct KeychainSecret: Sendable {
     let account: String
     /// 「钥匙串访问」里看到的名字（不是界面文案，不翻译）。
     let keychainName: String
+    /// The native calls: nil = `KeychainNative.active` (the real keychain, or the lock an in-process check took); a check's own
+    /// stand-in otherwise (never the real keychain).
+    var native: KeychainNative? = nil
+
+    private var layer: KeychainNative { native ?? KeychainNative.active }
 
     /// 存过没有。**只查属性，不读密钥、不弹授权框**。
     func exists() async -> Bool {
@@ -169,9 +174,13 @@ struct KeychainSecret: Sendable {
         await KeychainSecretExecutor.run {
             KeychainSecretExecutor.preconditionIsolated()
             guard expecting.holds else { return .stale }
-            let result = Self.saved(writeOnExecutor(value, origin: .connect, access: access))
-            if result == .saved { _ = SecItemDelete(candidate.baseQuery as CFDictionary) }
-            return result
+            // The candidate goes in the same silent (or interactive) window as the write: a background promote never asks for it.
+            let status = withInteraction(access) {
+                let written = writeFields(value, origin: .connect)
+                if written == errSecSuccess { _ = candidate.layer.delete(candidate.baseQuery) }
+                return (written, nil)
+            }.0
+            return Self.saved(status)
         }
     }
 
@@ -180,7 +189,7 @@ struct KeychainSecret: Sendable {
         await KeychainSecretExecutor.run {
             KeychainSecretExecutor.preconditionIsolated()
             let add = newItem(value)
-            let status = Self.withInteraction(access) { (SecItemAdd(add as CFDictionary, nil), nil) }.0
+            let status = withInteraction(access) { (layer.add(add), nil) }.0
             switch status {
             case errSecSuccess: return .added
             case errSecDuplicateItem: return .duplicate
@@ -190,18 +199,23 @@ struct KeychainSecret: Sendable {
         }
     }
 
-    /// 从钥匙串里抹掉。本来就没有也算成功。
+    /// 从钥匙串里抹掉。本来就没有也算成功。The user's own click (the manual keychain check): the keychain may ask.
     func delete() async throws {
-        if case .failed(let status) = await remove() { throw StoreError(status: status) }
+        if case .failed(let status) = await remove(access: .interactive) { throw StoreError(status: status) }
     }
 
-    /// Deletes the item (none is fine); `expecting`: refused (`.stale`) once the account generation moved on.
-    func remove(expecting: Expectation? = nil) async -> RemoveResult {
+    /// Deletes the item (none is fine) in `access`'s tier like a write: `.silent` (background: a candidate, the launch's retry)
+    /// never asks. `expecting`: refused (`.stale`) once the account generation moved on.
+    func remove(expecting: Expectation? = nil, access: Access = .silent) async -> RemoveResult {
         await KeychainSecretExecutor.run {
             KeychainSecretExecutor.preconditionIsolated()
             if let expecting, !expecting.holds { return .stale }
-            let status = SecItemDelete(baseQuery as CFDictionary)
-            return status == errSecSuccess || status == errSecItemNotFound ? .removed : .failed(status)
+            let status = withInteraction(access) { (layer.delete(baseQuery), nil) }.0
+            switch status {
+            case errSecSuccess, errSecItemNotFound: return .removed
+            case errSecInteractionNotAllowed, errSecAuthFailed, errSecUserCanceled: return .failed(errSecInteractionNotAllowed)
+            default: return .failed(status)
+            }
         }
     }
 
@@ -247,18 +261,21 @@ struct KeychainSecret: Sendable {
 
     /// 整理用户粘的话是调用方的事，这里原样存. On the executor only (save, promote).
     private func writeOnExecutor(_ value: String, origin: Origin?, access: Access) -> OSStatus {
+        withInteraction(access) { (writeFields(value, origin: origin), nil) }.0
+    }
+
+    /// The update-or-add itself, inside a caller's interaction window.
+    private func writeFields(_ value: String, origin: Origin?) -> OSStatus {
         var fields: [String: Any] = [kSecValueData as String: Data(value.utf8)]
         if let origin { fields[kSecAttrGeneric as String] = Self.attribute(origin) }
-        return Self.withInteraction(access) {
-            var status = SecItemUpdate(baseQuery as CFDictionary, fields as CFDictionary)
-            if status == errSecItemNotFound {
-                var add = baseQuery
-                add.merge(fields) { _, new in new }
-                add[kSecAttrLabel as String] = keychainName
-                status = SecItemAdd(add as CFDictionary, nil)
-            }
-            return (status, nil)
-        }.0
+        var status = layer.update(baseQuery, fields)
+        if status == errSecItemNotFound {
+            var add = baseQuery
+            add.merge(fields) { _, new in new }
+            add[kSecAttrLabel as String] = keychainName
+            status = layer.add(add)
+        }
+        return status
     }
 
     private func copyMatching(data: Bool, access: Access) -> (OSStatus, CFTypeRef?) {
@@ -266,23 +283,18 @@ struct KeychainSecret: Sendable {
         var query = baseQuery
         query[(data ? kSecReturnData : kSecReturnAttributes) as String] = true
         if access == .silent { query.merge(Self.neverPrompt) { _, new in new } }
-        return Self.withInteraction(access) {
-            var result: CFTypeRef?
-            let status = SecItemCopyMatching(query as CFDictionary, &result)
-            return (status, result)
-        }
+        return withInteraction(access) { layer.copyMatching(query) }
     }
 
     /// One native call with the process's keychain interaction set for `access` (off for `.silent`), restored after it.
     /// 执行器串行保证关闭交互期间不会有另一档读写。原生调用结束才恢复，不能在超时那边恢复。
-    private static func withInteraction(_ access: Access, _ call: () -> (OSStatus, CFTypeRef?)) -> (OSStatus, CFTypeRef?) {
-        var original = DarwinBoolean(true)
-        let saved = SecKeychainGetUserInteractionAllowed(&original)
+    private func withInteraction(_ access: Access, _ call: () -> (OSStatus, CFTypeRef?)) -> (OSStatus, CFTypeRef?) {
+        let (saved, original) = layer.interactionAllowed()
         guard saved == errSecSuccess else { return (saved, nil) }
-        let changed = SecKeychainSetUserInteractionAllowed(access == .interactive)
+        let changed = layer.setInteractionAllowed(access == .interactive)
         guard changed == errSecSuccess else { return (changed, nil) }
         let (status, result) = call()
-        let restored = SecKeychainSetUserInteractionAllowed(original.boolValue)
+        let restored = layer.setInteractionAllowed(original)
         return restored == errSecSuccess ? (status, result) : (restored, nil)
     }
 }

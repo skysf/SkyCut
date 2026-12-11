@@ -9,9 +9,12 @@ import Foundation
 // confirmed with backoff (2, 4, 8 … 60 s) for as long as SkyCut runs; after 3 tries without an answer, or past its confirm window,
 // Settings says "Not sure yet" and the old connection keeps working. A definite answer resolves it: confirmed (now or `repeat`) →
 // promoted into the daily key by the account (SkyStudioConnectAccount.promote, generation-checked); any other end → the candidate
-// deleted and the matching line. A candidate left from before is resolved at launch, when Settings opens and before a new attempt.
-// Cancel and Disconnect turn the candidate's intent to cancel first. Every step checks the attempt is still the current one: a
-// superseded attempt's late key is never stored, only cancelled.
+// deleted and the matching line; anything else is no answer (Codex on PR #604, finding 4). A candidate left from before follows one
+// rule at launch, when Settings opens, at Connect and at Disconnect: resolved first; while its item cannot be read nothing new
+// starts (its key may be the only working one: finding 1). Cancel, Disconnect and a paste make their exit durable before acting
+// (SkyStudioConnectExits: a refused intent write can't let a restart confirm it: finding 2); a revoke Sky Studio did not confirm is
+// remembered and said (finding 5). Every step checks the attempt is still the current one: a superseded attempt's late key is
+// never stored, only cancelled.
 // The whole browser wait lives here, never in the account's `checking`: an AI call never waits for the browser.
 // Not this file: what it reaches outside itself (SkyStudioConnectServices: the account port, the services, the candidate store),
 // HTTP (SkyStudioConnectAPI), the rules (SkyStudioConnectFlow, SkyStudioConnectAnswers), the install proof (SkyStudioConnectInstall),
@@ -49,6 +52,10 @@ final class SkyStudioConnect: ObservableObject {
     /// The daily key's origin, for the Disconnect tooltip (`refreshOrigin`).
     @Published private(set) var keyOrigin: KeychainSecret.StoredOrigin = .none
     @Published private(set) var disconnecting = false { didSet { reportActivity() } }
+    /// An interactive keychain call after the user's Allow… (macOS's dialog may be waiting): AI calls hear the keychain reason.
+    private var keychainDialog = false { didSet { reportActivity() } }
+    /// A confirm or cancel on its way (bounded): AI calls see the account unsettled meanwhile, also from the background resolver.
+    private var resolving = false { didSet { reportActivity() } }
     /// A candidate whose answer is unknown (3 tries, or past its window): the grey "Not sure yet" line.
     @Published private(set) var notSure = false
     /// A candidate left from before that the keychain would not let SkyCut read silently: the line offers Allow…
@@ -143,7 +150,12 @@ final class SkyStudioConnect: ObservableObject {
     func allowReadingCandidate() {
         guard candidateNeedsPermission else { return }
         candidateNeedsPermission = false
-        Task { await adoptLeftover(await services.candidate.read(true)) }
+        Task {
+            keychainDialog = true
+            let read = await services.candidate.read(true)
+            keychainDialog = false
+            if adopt(read) == .found { startResolver() }
+        }
     }
 
     /// Disconnect: first a candidate (its intent turns to disconnect: a cancel that comes too late revokes that key), then the daily
@@ -155,23 +167,14 @@ final class SkyStudioConnect: ObservableObject {
         outcome = nil
         Task {
             defer { disconnecting = false }
-            // The attempt first (§5): its intent turns to disconnect; without an answer it stays and is resolved later.
-            if var candidate = pending {
-                candidate.intent = .disconnect
-                pending = candidate
-                resolver?.cancel()
-                if await !resolveOnce(candidate) { startResolver() }
-            }
-            let origin = await services.keyOrigin()
-            var revoke: SkyStudioConnectRevoke?
-            if origin == .origin(.connect) {
-                if case .key(let key) = await services.readKey() { revoke = await services.api.revokeConnectKey(key) }
-                else { revoke = .unreachable }
-            }
-            await accountSettled()
-            let removed = await account.removeStoredKey()
-            note = SkyStudioDisconnectNote(origin: origin, revoke: revoke, removed: removed)
-            if removed == .removed { keyOrigin = .none }
+            // The attempt first (§5), by the same leftover rule, its exit made durable before acting; without an answer it stays
+            // (with that exit) and is resolved later; unreadable, whatever is left is bound to disconnect.
+            candidateRevoke = nil
+            _ = await resolveLeftover(exit: .disconnect)
+            let result = await SkyStudioConnectDisconnect(account: account, services: services).run(candidateRevoke: candidateRevoke)
+            if result.revokeUnconfirmed { services.exits.setRevokeUnconfirmed(true) }
+            note = result.note
+            if result.removed { keyOrigin = .none }
         }
     }
 
@@ -181,62 +184,102 @@ final class SkyStudioConnect: ObservableObject {
         if pending != nil { setIntent(.disconnect) }
     }
 
+    /// The last committed candidate's own revoke (Disconnect or a paste after it turned out committed), for the line.
+    private var candidateRevoke: SkyStudioConnectRevoke?
+
     /// The daily key's origin for the Disconnect tooltip; Settings asks when it shows a key.
     func refreshOrigin() async {
         keyOrigin = await services.keyOrigin()
     }
 
-    /// Settings → Sky Studio opened: a candidate whose answer is unknown is asked again now.
+    /// Settings → Sky Studio opened: a candidate whose answer is unknown is asked again now, one left in its item read again; a
+    /// revoke Sky Studio did not confirm is said again.
     func settingsOpened() {
-        guard pending != nil, phase == .idle else { return }
+        if note == nil, services.exits.revokeUnconfirmed() { note = .revokeNotConfirmed }
+        guard phase == .idle, !disconnecting else { return }
+        Task {
+            if pending == nil, adopt(await services.candidate.read(false)) != .found { return }
+            startResolver()
+        }
+    }
+
+    // MARK: A candidate left over (one rule: the launch, Settings, Connect, Disconnect)
+
+    /// After the account's first look at launch: a candidate left in its item is resolved by its intent (and any exit recorded for
+    /// it), in the background, with silent reads (one the keychain will not give silently waits for Allow…).
+    func resolveAfterLaunch() async {
+        guard pending == nil, adopt(await services.candidate.read(false)) == .found else { return }
         startResolver()
     }
 
-    // MARK: The launch
+    private enum Found { case found, none, unreadable }
 
-    /// After the account's first look at launch: a candidate left in its item is resolved by its intent, in the background, with
-    /// silent reads (one the keychain will not give silently waits for Allow…). The daily key works meanwhile.
-    func resolveAfterLaunch() async {
-        guard pending == nil else { return }
-        await adoptLeftover(await services.candidate.read(false))
-    }
-
-    private func adoptLeftover(_ read: SkyStudioConnectCandidateItem.Read) async {
+    /// The item read: a candidate is taken up with the exit recorded for it (an attempt promoted already is deleted, never
+    /// confirmed); none clears every exit (nothing left to protect); unreadable says Not sure yet (Allow… when it needs the user).
+    private func adopt(_ read: SkyStudioConnectCandidateItem.Read) -> Found {
         switch read {
-        case .candidate(let candidate):
-            pending = candidate
+        case .candidate(let found):
+            let taken = services.exits.adopted(found)
+            pending = taken.candidate
+            leftoverIsGarbage = taken.garbage
             pendingStored = true
+            storedCopy = nil
             expected = account.keyGeneration
             rounds = 0
-            startResolver()
+            candidateNeedsPermission = false
+            return .found
+        case .none:
+            services.exits.clearAll()
+            candidateNeedsPermission = false
+            return .none
         case .needsPermission:
             notSure = true
             candidateNeedsPermission = true
-        case .none, .unavailable:
-            return
+            return .unreadable
+        case .unavailable:
+            notSure = true
+            return .unreadable
         }
     }
+
+    /// The leftover rule for a click (Connect, Disconnect): the candidate in memory or in its item, resolved once now. `exit`
+    /// (Disconnect) is recorded before anything is sent, for this attempt or — when the item can't be read — for whatever is left.
+    /// Returns whether a new attempt may start: nothing left (resolved and gone, or none at all).
+    private func resolveLeftover(exit: SkyStudioConnectExit?) async -> Bool {
+        if pending == nil {
+            let found = adopt(await services.candidate.read(false))
+            if found == .unreadable, let exit { services.exits.record(SkyStudioConnectExits.anyAttempt, exit) }
+            if found != .found { return found == .none }
+        }
+        guard var candidate = pending else { return true }
+        if let exit {
+            services.exits.record(candidate.attempt, exit)
+            candidate.intent = exit.raised(candidate.intent)
+            pending = candidate
+        }
+        resolver?.cancel()
+        guard await resolveOnce(candidate) else {
+            notSure = true
+            startResolver()
+            return false
+        }
+        return pending == nil
+    }
+
+    /// The leftover belongs to an attempt promoted already: its item is deleted, never confirmed again.
+    private var leftoverIsGarbage = false
 
     // MARK: The attempt
 
     private func begin(_ current: Int) async {
-        if pending == nil, case .candidate(let left) = await services.candidate.read(false) {
-            pending = left
-            pendingStored = true
-            expected = account.keyGeneration
+        // A candidate left over first, by its intent: confirmed → promoted and Connected (no new attempt); ended → deleted and a
+        // new attempt; no answer, or an item that can't be read → Not sure yet and nothing new starts (finding 1).
+        let promotedBefore = promotions
+        guard await resolveLeftover(exit: nil) else {
+            return end(current, outcome ?? (pending == nil ? nil : .offline))
         }
-        if let left = pending {
-            // A candidate first, by its intent: confirmed → promoted and Connected (no new attempt); ended → deleted and a new
-            // attempt; no answer → the offline line and nothing changes.
-            resolver?.cancel()
-            guard await resolveOnce(left) else {
-                notSure = true
-                startResolver()
-                return end(current, outcome ?? .offline)
-            }
-            guard current == counter, pending == nil, phase == .starting else { return }
-            outcome = nil
-        }
+        guard current == counter, promotions == promotedBefore, phase == .starting else { return }
+        outcome = nil
         await start(current)
     }
 
@@ -323,9 +366,18 @@ final class SkyStudioConnect: ObservableObject {
         let intent = pending?.intent ?? .confirm
         var toWrite = candidate
         toWrite.intent = intent
-        switch await services.candidate.write(toWrite, access) {
+        if access == .interactive { keychainDialog = true }
+        let written = await services.candidate.write(toWrite, access)
+        keychainDialog = false
+        switch written {
         case .saved:
             pendingStored = true
+            storedCopy = toWrite
+            // The item holds this candidate now: exits bound to anything before it are moot; this one's (a Cancel meanwhile) stays.
+            services.exits.clearAll()
+            if let now = pending, now.attempt == candidate.attempt, let exit = SkyStudioConnectExit(now.intent) {
+                services.exits.record(now.attempt, exit)
+            }
             startResolver()
         case .needsPermission:
             guard services.now() < candidate.confirmBy else { return await giveUp(candidate) }
@@ -360,8 +412,11 @@ final class SkyStudioConnect: ObservableObject {
 
     // MARK: Resolving a candidate (confirm, or cancel)
 
+    /// Cancel while finishing (`cancel`) or a paste (`disconnect`): the exit recorded first, durable whatever the keychain says
+    /// about the candidate's own intent write; then the candidate resolved by it.
     private func setIntent(_ intent: SkyStudioConnectCandidate.Intent) {
         guard var candidate = pending else { return }
+        if let exit = SkyStudioConnectExit(intent) { services.exits.record(candidate.attempt, exit) }
         candidate.intent = intent
         pending = candidate
         rounds = 0
@@ -395,10 +450,18 @@ final class SkyStudioConnect: ObservableObject {
 
     /// One confirm or cancel by the candidate's intent; true when Sky Studio gave a definite answer (acted on), false to ask again.
     private func resolveOnce(_ candidate: SkyStudioConnectCandidate) async -> Bool {
-        if candidate.intent != .confirm, pendingStored, candidate != storedCopy {
-            _ = await services.candidate.write(candidate, .silent)   // the intent first, then the cancel (§5)
-            storedCopy = candidate
+        if leftoverIsGarbage {
+            // An attempt promoted already: its leftover item goes, no network (a refused delete keeps the exit: next time again;
+            // a new candidate may overwrite it).
+            if await services.candidate.delete() { services.exits.clear(candidate.attempt) }
+            finish(candidate)
+            return true
         }
+        if candidate.intent != .confirm, pendingStored, candidate != storedCopy,
+           await services.candidate.write(candidate, .silent) == .saved {
+            storedCopy = candidate   // the intent in the item too (the exit recorded before is what a restart relies on)
+        }
+        resolving = true
         let step: SkyStudioConnectStep
         if candidate.intent == .confirm {
             let answer = await services.api.connectConfirm(key: candidate.key, requestID: candidate.requestID, verifier: candidate.codeVerifier)
@@ -408,12 +471,13 @@ final class SkyStudioConnect: ObservableObject {
                                                           candidate: candidate.key)
             step = .after(cancel: answer, intent: pending?.intent ?? candidate.intent)
         }
+        resolving = false
         guard pending?.attempt == candidate.attempt else { return true }
         switch step {
         case .promote:
             await promote(candidate, access: .silent)
         case .revokeAndDelete:
-            _ = await services.api.revokeConnectKey(candidate.key)
+            await revokeCommitted(candidate)
             await drop(candidate, outcome: nil)
         case .delete(let outcome):
             await drop(candidate, outcome: outcome)
@@ -449,11 +513,18 @@ final class SkyStudioConnect: ObservableObject {
     /// refuses keeps the candidate (it holds the confirmed key) for the next launch.
     private func promote(_ candidate: SkyStudioConnectCandidate, access: KeychainSecret.Access) async {
         guard pending?.attempt == candidate.attempt else { return }
-        await accountSettled()
+        await SkyStudioConnectDisconnect.settled(account, pause: services.pause)
         guard pending?.attempt == candidate.attempt else { return }
-        switch await account.promote(candidate.key, expected: expected, access: access) {
+        if access == .interactive { keychainDialog = true }
+        let promoted = await account.promote(candidate.key, expected: expected, access: access)
+        keychainDialog = false
+        switch promoted {
         case .promoted:
             promotions += 1
+            // Done: a leftover item of this attempt (its delete refused) is deleted later, never confirmed and promoted again.
+            services.exits.record(candidate.attempt, .done)
+            services.exits.setRevokeUnconfirmed(false)   // this commit revoked this install's older keys too
+            if await services.candidate.delete() { services.exits.clear(candidate.attempt) }
             pending = nil
             storedCopy = nil
             notSure = false
@@ -461,10 +532,11 @@ final class SkyStudioConnect: ObservableObject {
             pasteOpen = false
             phase = .idle
             outcome = nil
+            if note == .revokeNotConfirmed { note = nil }
         case .needsPermission:
             phase = .needsPermission(.promote)
         case .stale:
-            _ = await services.api.revokeConnectKey(candidate.key)
+            await revokeCommitted(candidate)
             await drop(candidate, outcome: nil)
         case .failed(let status):
             phase = .idle
@@ -472,14 +544,31 @@ final class SkyStudioConnect: ObservableObject {
         }
     }
 
+    /// A committed candidate nobody wants (Disconnect, a paste, a superseded promote): revoked with its own Bearer; a revoke Sky
+    /// Studio does not confirm is remembered and said in Settings (Open Sky Studio to stop it there).
+    private func revokeCommitted(_ candidate: SkyStudioConnectCandidate) async {
+        candidateRevoke = await SkyStudioConnectDisconnect.revokeCommitted(candidate.key, services: services)
+        if candidateRevoke?.stopped == false { note = .revokeNotConfirmed }
+    }
+
     private func drop(_ candidate: SkyStudioConnectCandidate, outcome: SkyStudioConnectOutcome?) async {
-        _ = await services.candidate.delete()
+        if await services.candidate.delete() {
+            services.exits.clear(candidate.attempt)
+            services.exits.clear(SkyStudioConnectExits.anyAttempt)
+        }
         guard pending?.attempt == candidate.attempt else { return }
+        finish(candidate)
+        if let outcome { self.outcome = outcome }
+    }
+
+    /// The candidate is settled here (promoted earlier, or ended): nothing pending, Settings back to idle.
+    private func finish(_ candidate: SkyStudioConnectCandidate) {
+        guard pending?.attempt == candidate.attempt else { return }
+        leftoverIsGarbage = false
         pending = nil
         storedCopy = nil
         notSure = false
         if phase == .finishing || phase == .needsPermission(.saveCandidate) || phase == .needsPermission(.promote) { phase = .idle }
-        if let outcome { self.outcome = outcome }
     }
 
     private func showOffline(_ offline: Bool, for attempt: Attempt) {
@@ -498,23 +587,7 @@ final class SkyStudioConnect: ObservableObject {
     /// AI calls see the account through this (SkyStudioAccount.aiReadiness): a Connect or Disconnect in progress is unsettled,
     /// Allow… pending is the user's; the browser wait itself stays here.
     private func reportActivity() {
-        let activity: SkyStudioConnectActivity
-        switch phase {
-        case .needsPermission: activity = .needsPermission
-        case .starting, .waiting, .finishing: activity = .connecting
-        case .idle: activity = disconnecting ? .connecting : .none
-        }
-        account.connectActivity(activity)
-    }
-
-    /// Before a promote or a delete: other account work in flight ends first (an ask, Allow, the launch's look), waited for here
-    /// and never in the account (FREE1 round 5), at most a minute.
-    private func accountSettled() async {
-        var waited = 0
-        while account.isBusy, waited < 120 {
-            waited += 1
-            await services.pause(0.5)
-        }
+        account.connectActivity(.of(phase: phase, keychainDialog: keychainDialog, resolving: resolving, disconnecting: disconnecting))
     }
 
     /// A cancel whose answer changes nothing here. `candidate`: the candidate key when one was delivered (its own Bearer), else nil.

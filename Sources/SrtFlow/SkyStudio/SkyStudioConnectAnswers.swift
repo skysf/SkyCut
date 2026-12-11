@@ -71,7 +71,9 @@ enum SkyStudioConnectCancel: Equatable, Sendable {
     case cancelled
     /// Too late: it was confirmed. Promote (or, for Disconnect, revoke that key).
     case confirmed
-    /// It had already ended some other way (or is unknown): nothing to do.
+    /// Committed earlier and revoked since: the candidate is gone, and the daily key may have gone with that commit.
+    case revoked
+    /// It had already ended without a commit (or there is no such request, and none committed for the candidate sent): nothing to do.
     case ended
     /// No definite answer: keep the intent and ask again later.
     case unreachable(after: TimeInterval?)
@@ -87,6 +89,9 @@ enum SkyStudioConnectRevoke: Equatable, Sendable {
     case notConnectKey
     /// No definite answer: the key may still work in Sky Studio (worded as "did not confirm").
     case unreachable
+
+    /// The key no longer works in Sky Studio (revoked now or before).
+    var stopped: Bool { self == .revoked || self == .alreadyRevoked }
 }
 
 /// What promoting a confirmed candidate came to (SkyStudioConnectAccount.promote).
@@ -105,6 +110,8 @@ enum SkyStudioConnectRemove: Equatable, Sendable {
     case removed
     /// The keychain refused the delete: the key left daily use anyway and the delete is retried at the next launch.
     case refused(Int32)
+    /// The key changed since Disconnect started (a paste): the new key is not touched.
+    case superseded
 }
 
 /// The line after Disconnect: what happened in Sky Studio and on this Mac, said apart.
@@ -117,11 +124,19 @@ enum SkyStudioDisconnectNote: Equatable, Sendable {
     case removeRefused(Int32)
 
     /// nil: nothing to say (a Connect key revoked in Sky Studio and removed here).
-    init?(origin: KeychainSecret.StoredOrigin, revoke: SkyStudioConnectRevoke?, removed: SkyStudioConnectRemove) {
+    /// `candidateRevoke`: a committed candidate's own revoke (Disconnect while it was pending): unconfirmed, it is said too
+    /// (Codex on PR #604, finding 5).
+    init?(origin: KeychainSecret.StoredOrigin, revoke: SkyStudioConnectRevoke?, removed: SkyStudioConnectRemove,
+          candidateRevoke: SkyStudioConnectRevoke? = nil) {
         if case .refused(let status) = removed {
             self = .removeRefused(status)
             return
         }
+        if let candidateRevoke, !candidateRevoke.stopped {
+            self = .revokeNotConfirmed
+            return
+        }
+        if removed == .superseded { return nil }
         guard origin == .origin(.connect) else {
             self = .stillWorksInSkyStudio
             return
@@ -165,6 +180,7 @@ enum SkyStudioConnectStep: Equatable, Sendable {
     static func after(cancel answer: SkyStudioConnectCancel, intent: SkyStudioConnectCandidate.Intent) -> Self {
         switch answer {
         case .cancelled, .ended: return .delete(nil)
+        case .revoked: return .connectionEnded
         case .confirmed: return intent == .disconnect ? .revokeAndDelete : .promote
         case .unreachable(let after): return .askAgain(after: after)
         }

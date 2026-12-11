@@ -99,6 +99,7 @@ xcrun swiftc \
   -I "$BUILD_DIR/Modules" \
   -o "$OUT" \
   Sources/SrtFlow/KeychainSecretExecutor.swift \
+  Sources/SrtFlow/KeychainNative.swift \
   Sources/SrtFlow/KeychainSecret.swift \
   Sources/SrtFlow/KeychainSecretCache.swift \
   Sources/SrtFlow/MediaReadQueue.swift \
@@ -114,6 +115,8 @@ xcrun swiftc \
   Sources/SrtFlow/SkyStudio/SkyStudioConnectInstall.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioConnectCandidate.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioConnectServices.swift \
+  Sources/SrtFlow/SkyStudio/SkyStudioConnectExits.swift \
+  Sources/SrtFlow/SkyStudio/SkyStudioConnectDisconnect.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioConnect.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioUploadRetry.swift \
   Sources/SrtFlow/SkyStudio/SkyStudioUploadFailure.swift \
@@ -253,6 +256,7 @@ xcrun swiftc \
   checks/SkyStudio/ConnectRunnerChecks.swift \
   checks/SkyStudio/ConnectCandidateChecks.swift \
   checks/SkyStudio/ConnectInstallChecks.swift \
+  checks/SkyStudio/ConnectLeftoverChecks.swift \
   checks/SkyStudio/LicenseChecks.swift \
   checks/SkyStudio/RefreshChecks.swift \
   checks/SkyStudio/ProPurchaseChecks.swift \

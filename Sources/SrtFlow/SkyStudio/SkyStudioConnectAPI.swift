@@ -73,10 +73,12 @@ extension SkyStudioAPI {
     /// `POST connect/confirm`, Bearer = the candidate, the request and its verifier in the body (the version gate applies): Sky
     /// Studio makes the candidate the account's active key and revokes this install's older Connect keys; a repeat answers the
     /// committed result (`repeat`) and never replaces again.
+    /// Only a contract answer is definite: a 2xx promotes only with `confirmed: true` in its body; any other body (a gateway's page,
+    /// a cut answer) is no answer: the candidate is kept and asked again (Codex on PR #604, finding 4).
     func connectConfirm(key: String, requestID: String, verifier: String) async -> SkyStudioConnectConfirm {
         do {
-            _ = try await connectSend("connect/confirm", key: key, body: Self.requestBody(requestID, verifier))
-            return .confirmed
+            let data = try await connectSend("connect/confirm", key: key, body: Self.requestBody(requestID, verifier))
+            return (try? JSONValue.decode(data))?["confirmed"]?.boolValue == true ? .confirmed : .retry(after: nil)
         } catch let failure as SkyStudioFailure {
             return SkyStudioConnectFlow.confirm(failure)
         } catch {
@@ -98,17 +100,16 @@ extension SkyStudioAPI {
         } catch {
             return .unreachable(after: nil)
         }
-        let answer = try? JSONValue.decode(data)
-        if answer?["cancelled"]?.boolValue == true { return .cancelled }
-        return answer?["status"]?.stringValue == "confirmed" ? .confirmed : .ended
+        return SkyStudioConnectFlow.cancel(answer: try? JSONValue.decode(data))
     }
 
     /// `POST key/revoke` with the committed key itself (no version gate): Sky Studio revokes that key only, and only if Connect made
     /// it (`already` when a race revoked it first: done either way).
     func revokeConnectKey(_ key: String) async -> SkyStudioConnectRevoke {
         do {
-            _ = try await connectSend("key/revoke", key: key, body: .object([:]))
-            return .revoked
+            let data = try await connectSend("key/revoke", key: key, body: .object([:]))
+            // Revoked only when Sky Studio says so (`revoked: true`, `already` too); any other 2xx body is no answer.
+            return (try? JSONValue.decode(data))?["revoked"]?.boolValue == true ? .revoked : .unreachable
         } catch let failure as SkyStudioFailure {
             return SkyStudioConnectFlow.revoke(failure)
         } catch {

@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Security
+import SrtFlowMCPKit
 
 // MARK: - One-click «Connect Sky Studio»: the rules of one attempt (pure)
 //
@@ -130,6 +131,20 @@ enum SkyStudioConnectFlow {
         SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// The launch's retry of a delete Disconnect could not do, by the mark it left (`unknownMark`: the key could not be read then)
+    /// and what the item holds now: delete only the very key Disconnect meant; a key stored since is the one in use (forget the
+    /// mark); unreadable, or a key SkyCut cannot tell apart, stays out of use until the next launch (Codex on PR #604, finding 3).
+    enum DeadKeyStep: Equatable, Sendable { case delete, forget, keep }
+    static let unknownMark = "?"
+
+    static func deadKeyStep(mark: String, stored: KeychainSecret.ReadResult) -> DeadKeyStep {
+        switch stored {
+        case .missing: return .forget
+        case .key(let key) where mark != unknownMark: return keyMark(key) == mark ? .delete : .forget
+        case .key, .needsPermission, .slow, .failed: return .keep
+        }
+    }
+
     // MARK: What SkyCut sends and shows
 
     /// The computer name as Sky Studio names the key with it: whitespace folded, control and bidi characters dropped, at most 40
@@ -251,11 +266,12 @@ enum SkyStudioConnectFlow {
         }
     }
 
-    /// connect/confirm failed (a 2xx is confirmed, now or `repeat`).
+    /// connect/confirm failed (a 2xx is read by the API). Only the contract's own answers end the candidate; everything else —
+    /// the network, a 5xx, a refused redirect, a page that is not Sky Studio's answer, a code SkyCut does not know — is no answer:
+    /// the candidate is kept and asked again (its first confirm may have committed: Codex on PR #604, finding 4).
     static func confirm(_ failure: SkyStudioFailure) -> SkyStudioConnectConfirm {
         switch failure {
-        case .network, .uploadFailed: return .retry(after: nil)
-        case .badAnswer(let status): return status == 0 || status >= 500 ? .retry(after: nil) : .ended(.didNotFinish)
+        case .network, .uploadFailed, .badAnswer: return .retry(after: nil)
         case .server(let refusal):
             switch refusal.code {
             case Code.revoked: return .revoked
@@ -266,21 +282,33 @@ enum SkyStudioConnectFlow {
             case Code.tooManyKeys: return .ended(.tooManyKeys(limit(refusal)))
             case SkyStudioServerError.upgradeRequired: return .upgradeRequired(refusal.message, refusal.downloadURL)
             case Code.retryLater, Code.rateLimited: return .retry(after: retryAfter(refusal))
-            default: return refusal.status >= 500 ? .retry(after: nil) : .ended(.didNotFinish)
+            default: return .retry(after: nil)
             }
         }
     }
 
-    /// connect/cancel failed (a 2xx is read by the API).
+    /// connect/cancel failed. Only Sky Studio's 404 `not_found` is definite (no such request, and none committed for the candidate
+    /// sent along); everything else is no answer and the intent is kept for later.
     static func cancel(_ failure: SkyStudioFailure) -> SkyStudioConnectCancel {
-        switch failure {
-        case .network, .uploadFailed: return .unreachable(after: nil)
-        case .badAnswer(let status): return status == 0 || status >= 500 ? .unreachable(after: nil) : .ended
-        case .server(let refusal):
-            if refusal.code == Code.rateLimited || refusal.code == Code.retryLater || refusal.status >= 500 {
-                return .unreachable(after: retryAfter(refusal))
-            }
-            return .ended
+        if case .server(let refusal) = failure {
+            return refusal.status == 404 && refusal.code == Code.notFound ? .ended : .unreachable(after: retryAfter(refusal))
+        }
+        return .unreachable(after: nil)
+    }
+
+    /// The statuses of a request that ended without a commit: a cancel that finds one of these changes nothing more.
+    static let endedStatuses: Set<String> = ["cancelled", "expired", "denied", "locked", "failed"]
+
+    /// connect/cancel's 200 (`{cancelled, status}`): this call ended it; too late (committed, its key active: `confirmed`); committed
+    /// and revoked since (`revoked`: the daily key may have gone with it); ended before without a commit. Any other body is no answer.
+    static func cancel(answer: JSONValue?) -> SkyStudioConnectCancel {
+        guard let answer else { return .unreachable(after: nil) }
+        if answer["cancelled"]?.boolValue == true { return .cancelled }
+        switch answer["status"]?.stringValue {
+        case "confirmed"?: return .confirmed
+        case "revoked"?: return .revoked
+        case let status? where endedStatuses.contains(status): return .ended
+        default: return .unreachable(after: nil)
         }
     }
 

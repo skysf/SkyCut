@@ -111,6 +111,7 @@ xcrun swiftc \
   Sources/SrtFlow/AIToolIO.swift \
   Sources/SrtFlow/AIShortIDs.swift \
   Sources/SrtFlow/KeychainSecretExecutor.swift \
+  Sources/SrtFlow/KeychainNative.swift \
   Sources/SrtFlow/KeychainSecret.swift \
   Sources/SrtFlow/KeychainSecretCache.swift \
   Sources/SrtFlow/NativeSourceFrameSampler.swift \

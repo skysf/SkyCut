@@ -104,8 +104,6 @@ KEY_NOTICE="Sources/SrtFlow/SkyStudio/SkyStudioKeychainNoticeView.swift"
 for file in "${EXECUTOR}" "${CACHE}" "${KEY_NOTICE}"; do
   [ -f "${file}" ] || { fail "找不到 ${file}"; exit 1; }
 done
-others="$(code_files_with 'SecItem(Add|Update|Delete|CopyMatching)\(|SecKeychain(Set|Get)UserInteractionAllowed\(' | grep -v "^${KEYCHAIN}\$" || true)"
-[ -z "${others}" ] || fail "原生钥匙串读写只能在 KeychainSecret 的执行器入口：${others}"
 others="$(code_files_with '\.read\(\.interactive\)' || true)"
 [ -z "${others}" ] || fail "不许绕过缓存直接选择交互读，交互档只能由缓存的用户入口选择：${others}"
 [ "$(count 'await KeychainSecretExecutor.run' "${KEYCHAIN}")" -eq 7 ] \
@@ -113,10 +111,9 @@ others="$(code_files_with '\.read\(\.interactive\)' || true)"
   && grep -qF 'queue.maxConcurrentOperationCount = 1' "${EXECUTOR}" \
   && grep -qF 'queue.addOperation { continuation.resume(returning: work()) }' "${EXECUTOR}" \
   || fail "钥匙串存在 / 读 / 写 / 删必须只在唯一串行执行器上运行"
-grep -qF 'SecKeychainSetUserInteractionAllowed(access == .interactive)' "${KEYCHAIN}" \
-  && grep -qF 'SecKeychainGetUserInteractionAllowed(&original)' "${KEYCHAIN}" \
-  && grep -qF 'SecKeychainSetUserInteractionAllowed(original.boolValue)' "${KEYCHAIN}" \
-  || fail "静默读必须关闭进程交互、保存并恢复原状态，不能只靠查询标记"
+# The native keychain calls only in KeychainNative, through KeychainSecret's layer, in their access tier (deletes included).
+# shellcheck source=checks/sky-studio-wiring/keychain-native.sh
+source checks/sky-studio-wiring/keychain-native.sh
 grep -qF 'if interactiveRead != nil { return .needsPermission }' "${CACHE}" \
   && grep -qF 'if let pending = silentRead { return pending == lateRead ? .needsPermission : .slow }' "${CACHE}" \
   && grep -qF 'try await Task.sleep(for: timeout)' "${CACHE}" \

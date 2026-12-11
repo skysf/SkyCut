@@ -19,6 +19,7 @@ func runConnectRunnerChecks() async {
     await connectActivityAndBusy()
     await runConnectCandidateChecks()
     await runConnectDisconnectChecks()
+    await runConnectLeftoverChecks()
 }
 
 @MainActor

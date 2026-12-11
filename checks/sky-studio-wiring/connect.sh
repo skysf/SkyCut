@@ -45,9 +45,26 @@ done
 # daily key: the daily key is read only for Disconnect's revoke.
 grep -qF 'connectSend("connect/cancel", key: candidate,' "${CONNECT_API}" \
   || fail "${CONNECT_API}: connect/cancel sends the candidate it is given (its own Bearer) or nothing"
-[ "$(count 'services.readKey()' "${CONNECT_RUNNER}")" -eq 1 ] \
-  && grep -qF 'if case .key(let key) = await services.readKey() { revoke = await services.api.revokeConnectKey(key) }' "${CONNECT_RUNNER}" \
-  || fail "${CONNECT_RUNNER}: the daily key is read only for Disconnect's key/revoke (never sent with a cancel)"
+DISCONNECT="Sources/SrtFlow/SkyStudio/SkyStudioConnectDisconnect.swift"
+others="$(code_files_with 'services\.readKey\(\)' | grep -v "^${DISCONNECT}\$" || true)"
+[ -z "${others}" ] && [ "$(count 'services.readKey()' "${DISCONNECT}")" -eq 1 ] \
+  && grep -qF 'if case .key(let key) = read { revoke = await services.api.revokeConnectKey(key) } else { revoke = .unreachable }' "${DISCONNECT}" \
+  || fail "the daily key is read only by Disconnect (${DISCONNECT}), for its key/revoke and its mark (never sent with a cancel): ${others}"
+# Disconnect's delete is bound to the key it began with: its generation read before the key, checked again after, passed to the
+# delete (Codex on PR #604, finding 3).
+python3 - "${DISCONNECT}" "${ACCOUNT}" <<'PY' || fail "Disconnect's delete is bound to the generation and the key it began with"
+import sys
+from pathlib import Path
+disconnect, account = Path(sys.argv[1]).read_text(), Path(sys.argv[2]).read_text()
+run = disconnect.split("    func run(", 1)[1].split("\n    }\n", 1)[0]
+at = [run.index(n) for n in ["let generation = account.keyGeneration", "await services.readKey()",
+                             "guard account.keyGeneration == generation else {", "await SkyStudioConnectDisconnect.settled(",
+                             "account.removeStoredKey(expected: generation, mark: mark)"]]
+assert at == sorted(at)
+remove = account.split("func removeStoredKey(expected: Int, mark: String?)", 1)[1].split("\n    }\n", 1)[0]
+assert "generation.expecting(expected)" in remove and "generation.current" not in remove
+assert "case .stale:\n            return .superseded" in remove
+PY
 [ "$(count 'var post = request(path, key: key, method: "POST", body: try body.encodedData())' "${CONNECT_API}")" -eq 1 ] \
   && [ "$(count 'session.data(for: post, delegate: SkyStudioConnectRedirects())' "${CONNECT_API}")" -eq 1 ] \
   && [ "$(count 'session.data(' "${CONNECT_API}")" -eq 1 ] \
@@ -101,6 +118,38 @@ for file in "${CONNECT_API}" "${CONNECT_FLOW}" "${CONNECT_RUNNER}" "${CONNECT_IN
   stripped="$(sed 's,//.*,,' "${file}")"
   ! grep -qE 'UserDefaults|defaults\.set\(' <<<"${stripped}" || fail "${file}: nothing Connect keeps goes into UserDefaults (the verifier and the key never)"
 done
+# 6. Review round 1 of PR #604 (Codex CXCONNECT1): only contract answers are terminal (a 2xx promotes only with `confirmed: true`,
+#    a cancel's 200 is read by its status, a revoke counts only with `revoked: true`; anything else keeps the candidate); exits
+#    are recorded before acting, the candidate's intent write counts only when saved; the exits keep no key, verifier or request.
+EXITS="Sources/SrtFlow/SkyStudio/SkyStudioConnectExits.swift"
+grep -qF '?["confirmed"]?.boolValue == true ? .confirmed : .retry(after: nil)' "${CONNECT_API}" \
+  && grep -qF 'return SkyStudioConnectFlow.cancel(answer: try? JSONValue.decode(data))' "${CONNECT_API}" \
+  && grep -qF '?["revoked"]?.boolValue == true ? .revoked : .unreachable' "${CONNECT_API}" \
+  && grep -qF 'case .network, .uploadFailed, .badAnswer: return .retry(after: nil)' "${CONNECT_FLOW}" \
+  && grep -qF "return refusal.status == 404 && refusal.code == Code.notFound ? .ended : .unreachable(after: retryAfter(refusal))" "${CONNECT_FLOW}" \
+  || fail "Connect: only the contract's answers end a candidate (confirm, cancel, revoke): anything SkyCut can't tell keeps it"
+python3 - "${CONNECT_RUNNER}" <<'PY' || fail "${CONNECT_RUNNER}: exits recorded before acting; the intent write counts only when saved"
+import sys
+from pathlib import Path
+runner = Path(sys.argv[1]).read_text()
+def body(name):
+    return runner.split(name, 1)[1].split("\n    }\n", 1)[0]
+set_intent = body("    private func setIntent(")
+assert set_intent.index("services.exits.record(") < set_intent.index("startResolver()")
+leftover = body("    private func resolveLeftover(")
+assert leftover.index("services.exits.record(candidate.attempt, exit)") < leftover.index("await resolveOnce(candidate)")
+assert "services.exits.record(SkyStudioConnectExits.anyAttempt, exit)" in leftover
+resolve = body("    private func resolveOnce(")
+assert "await services.candidate.write(candidate, .silent) == .saved" in resolve
+assert "services.exits.record(candidate.attempt, .done)" in body("    private func promote(")
+assert "resolveLeftover(exit: nil)" in body("    private func begin(") and "resolveLeftover(exit: .disconnect)" in body("    func disconnect(")
+PY
+! sed 's,//.*,,' "${EXITS}" | grep -qE 'codeVerifier|requestID|\.key\b|machineHash' \
+  || fail "${EXITS}: the exits keep attempt ids and words only, never a key, a verifier or the request"
+grep -qF 'if keychainDialogOpen { return .failed(.needsKeychainPermission) }' "${ACCOUNT}" \
+  && grep -qF 'if access == .interactive { keychainDialogOpen = true } else { checking = true }' "${ACCOUNT}" \
+  || fail "${ACCOUNT}: macOS's dialog waiting after Allow… is the keychain reason for AI calls, never account_checking"
+
 # 5. AI calls see a Connect in progress (FREE1 round 5): the runner reports its activity whenever its phase or Disconnect changes,
 #    and aiReadiness answers it after the account's own work in flight and before "no key = ready"; the browser wait stays in the
 #    runner (the account is never `checking` for it), and a promote or delete waits for account work in the runner, not the account.
@@ -122,9 +171,7 @@ for name in ["func promote(", "func removeStoredKey("]:
     body = account.split(name, 1)[1].split("\n    }\n", 1)[0]
     assert "isBusy" not in body and "sleep" not in body and "while " not in body
 promote = runner.split("    private func promote(", 1)[1].split("\n    }\n", 1)[0]
-assert promote.index("await accountSettled()") < promote.index("account.promote(")
-disconnect = runner.split("    func disconnect() {", 1)[1].split("\n    }\n", 1)[0]
-assert disconnect.index("await accountSettled()") < disconnect.index("account.removeStoredKey()")
+assert promote.index("await SkyStudioConnectDisconnect.settled(") < promote.index("account.promote(")
 PY
 python3 - "${ACCOUNT}" <<'PY' || fail "${ACCOUNT}: the launch retries a delete Disconnect could not do before its first keychain look"
 import sys

@@ -11,6 +11,7 @@ import SrtFlowMCPKit
 
 @main enum MotionPresetRender {
     @MainActor static func main() async {
+        KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
         let domain = Bundle.main.bundleIdentifier ?? ""
         guard domain == "com.srtflow.SrtFlow.motionpresetrender" || domain.hasPrefix("com.srtflow.SrtFlow.motionpresetrender.run") else {
             fatalError("Motion preset render requires the isolated bundle")
