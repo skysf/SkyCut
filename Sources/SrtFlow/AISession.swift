@@ -49,17 +49,7 @@ final class AISession: ObservableObject {
     }
 
     static let roundIdleSeconds = 30.0
-    /// How long the AI must be quiet after a Stop before a call that arrives later starts a new round (AIRound). A check shortens
-    /// it (checks/ExportProfile/PlanArrivalChecks.swift) instead of waiting 10 s.
-    static var stopQuietSeconds = 10.0
-    /// Every Stop pressed in SkyCut, counted: a call notes the count when it arrives, and a Stop on its project after that refuses
-    /// it however long it waited (AICallArrival; PR #603 review round 2).
-    private(set) var stopSequence = 0
-
-    func noteStop() -> Int {
-        stopSequence += 1
-        return stopSequence
-    }
+    static let stopQuietSeconds = 10.0
 
     /// 每个工程的「这一轮」（短 id → 那一份）。
     private var rounds: [String: AIRound] = [:]

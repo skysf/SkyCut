@@ -3,14 +3,13 @@ import SrtFlowMCPKit
 
 // MARK: - 一次工具调用怎么走
 //
-// 管什么：从通道上收到的调用 → 核对参数名（MCPArgumentCheck）→ the account step (AIAccountStep) → 查停止、记这一轮 → 排队 → 定下落在哪个工程
+// 管什么：从通道上收到的调用 → 核对参数名（MCPArgumentCheck）→ 查停止、记这一轮 → 排队 → 定下落在哪个工程
 // （几个工程、几个会话时）→ 摆出剪辑页 → 交给对应的工具 → 结果。
-// No plan is asked here: every plan runs every tool (2026-12-11; the AI gate that stood after the argument check is gone). A call
-// that needs the licence, the key or /me has it prepared by the account step before it joins a line, is checked against Stop,
-// starts a round or moves a window; only a paid tool without a key is answered there, with its own missing-key error.
-// **The arrival** (AICallArrival, PR #603 review round 2): a call notes the Stop count when it arrives and, once the session's
-// earlier opens / closes are done, the project it addresses; after every wait (the account step, its line, the editor) a Stop on
-// that project since it arrived, or another project in its place, refuses it before it claims, starts a round or acts.
+// No plan is asked here: every plan runs every tool (2026-12-11; the AI gate that stood after the argument check is gone). No AI
+// call waits for the Sky Studio account either (PR #603 review round 3): right after the argument check one synchronous,
+// memory-only check (AIAccountStep.check) answers a call that needs the account while it is being checked with
+// `account_checking` (retry_after 2), before any line, claim, round, window or quote; export_video decides the same when its
+// project's line reaches it (a video only, before the claim) and when its encode starts (AIExportTools).
 // switch 对 `MCPToolName` 是穷举的：清单里加了工具、这里没接，编译不过。
 // 不管什么：收发（AIBridgeServer）、工具本身（AI*Tools）、落在哪 / 归谁的规矩（AIProjectTargeting / AIProjectSessions）。
 //
@@ -55,8 +54,6 @@ final class AIToolRouter {
     }
 
     private func handleRequest(_ request: MCPBridge.Request, begin: @escaping @Sendable () -> Bool) async -> Answer {
-        // When it arrived: a Stop on its project from now on refuses it, however long it waits (AICallArrival).
-        let arrival = AICallArrival(stopSequence: AISession.shared.stopSequence)
         guard request.bridge == MCPBridge.version else {
             return Answer(result: MCPBridge.textResult(
                 "This SkyCut and its AI helper come from different versions. Ask the user to restart the AI app.",
@@ -72,48 +69,29 @@ final class AIToolRouter {
         if let problem = MCPArgumentCheck.problem(tool: tool, arguments: request.arguments) {
             return Answer(result: MCPBridge.textResult(problem, isError: true))
         }
-        return await routeValidated(request, tool: tool, begin: begin, arrival: arrival)
+        // The account, from memory and at once (AIAccountStep): not ready = answered now, nothing done; never a wait.
+        if let unready = AIAccountStep.check(tool, AIToolArguments(request.arguments)) {
+            return Answer(result: unready.result(guide: tool))
+        }
+        return await routeValidated(request, tool: tool, begin: begin)
     }
 
-    /// Routing after the protocol and argument checks (there is no plan check). Isolated checks exercise the real queue / target
-    /// path here (`arrival` nil: the call arrives now).
-    func routeValidated(_ request: MCPBridge.Request, tool: MCPToolName, begin: @escaping @Sendable () -> Bool,
-                        arrival: AICallArrival? = nil) async -> Answer {
+    /// Routing after the protocol and argument checks (there is no plan check). Isolated checks exercise the real queue / target path here.
+    func routeValidated(_ request: MCPBridge.Request, tool: MCPToolName, begin: @escaping @Sendable () -> Bool) async -> Answer {
         let call = Call(
             tool: tool, arguments: AIToolArguments(request.arguments), policy: Policy(tool), request: request,
-            session: request.session ?? AIProjectSessions.anonymous, client: AISession.displayName(for: request.client ?? "AI"),
-            arrival: arrival ?? AICallArrival(stopSequence: AISession.shared.stopSequence)
+            session: request.session ?? AIProjectSessions.anonymous, client: AISession.displayName(for: request.client ?? "AI")
         )
         AIProjectSessions.shared.noteCall(session: call.session)
-        guard call.policy.serialized else {
-            call.arrival.capture(call.tool, call.arguments, session: call.session)
-            if let answer = await accountStep(call) { return answer }
-            return await execute(call, begin)
-        }
+        guard call.policy.serialized else { return await execute(call, begin) }
         if call.tool == .look {
             return await AILookCall.run(in: lines, session: call.session, client: call.client, begin: begin, prepare: { waiting in
                 let keys = await self.queueKeys(call, awaitingSwitch: waiting)
-                call.arrival.capture(call.tool, call.arguments, session: call.session)
                 return self.lines.join(keys, tool: call.tool.rawValue, session: call.session, client: call.client)
             }) { begin in await self.execute(call, begin) }
         }
         let keys = await queueKeys(call)
-        // What it addresses, once the session's earlier opens / closes are done; then the account, then its line.
-        call.arrival.capture(call.tool, call.arguments, session: call.session)
-        if let answer = await accountStep(call) { return answer }
         return await enqueue(keys, call) { await self.execute(call, begin) }
-    }
-
-    /// The account step (AIAccountStep: ordinary calls pass at once, a paid tool without a key answers here), before the call
-    /// joins its line, is checked against Stop, starts a round or moves a window; then the arrival checked after its wait.
-    private func accountStep(_ call: Call) async -> Answer? {
-        if let missingKey = await AIAccountStep.prepare(call.tool, call.arguments, project: call.arrival.project) {
-            return Answer(result: missingKey.result(guide: call.tool))
-        }
-        if let refusal = call.arrival.refusal(call.tool, call.arguments, session: call.session) {
-            return Answer(result: MCPBridge.textResult(refusal, isError: true))
-        }
-        return nil
     }
 
     /// 一次调用要用的东西，排队、定工程、执行都传它。
@@ -124,8 +102,6 @@ final class AIToolRouter {
         let request: MCPBridge.Request
         let session: String
         let client: String
-        /// When it arrived and what it addresses (AICallArrival): checked after every wait.
-        let arrival: AICallArrival
 
         var explicitProject: String? { try? arguments.string("project") }
         var switchesProject: Bool { tool == .openProject || tool == .newProject || tool == .closeProject }
@@ -164,12 +140,19 @@ final class AIToolRouter {
             return Answer(result: AIToolError(problem).result(guide: call.tool))
         }
         let showsOnly = ProjectFocusRequest.isFocus(call.tool, call.arguments)
+        // export_video: its timeline as its project's line reached it, taken once before the claim (AIExportTools.snapshot): a
+        // video while the account is not ready is answered here, claiming nothing; the export uses this very snapshot.
+        var exportState: TimelineState?
+        if call.tool == .exportVideo, case .success(let project) = sessions.target(
+            explicitID: call.explicitProject, remembered: call.request.project, session: call.session, client: call.client, claims: false
+        ) {
+            switch AIExportTools.snapshot(project) {
+            case .failure(let unready): return Answer(result: unready.result(guide: call.tool))
+            case .success(let state): exportState = state
+            }
+        }
         // 碰工程的：落在哪个工程上、能不能落（别的会话的不许碰、App 重启过、关掉了……一样都不做，也不摆窗口、不开一轮）。
         // 排到它这一刻才定（docs/architecture/ai-control-mcp.md 第四节第 46 条）。
-        // After its line: still the project it arrived for, and no Stop on it since (AICallArrival), before it claims anything.
-        if let refusal = call.arrival.refusal(call.tool, call.arguments, session: call.session) {
-            return Answer(result: MCPBridge.textResult(refusal, isError: true))
-        }
         var target: VideoEditProject?
         if AIProjectBinding.usesProject(call.tool, call.arguments) {
             switch sessions.target(
@@ -198,7 +181,9 @@ final class AIToolRouter {
         let project = target ?? sessions.projects(of: call.session).last ?? OpenProjects.shared.primary
         let context = AICallContext(session: call.session, client: call.client, project: target?.shortID, stopsWith: project.shortID,
                                     remembered: call.request.project)
-        let outcome = await AICallContext.$current.withValue(context) { await run(call, project, onProject: target != nil) }
+        let outcome = await AICallContext.$current.withValue(context) {
+            await run(call, project, onProject: target != nil, exportState: exportState)
+        }
         // A read verifies Doubao Work only through the helper's parent (request.host), never the client's own name.
         if let verified = AIConnectClient.verifiedClient(tool: call.tool, failed: outcome.failed, host: call.request.host) {
             AIClientSetup.shared.verifiedRead(verified)
@@ -215,7 +200,7 @@ final class AIToolRouter {
         var failed = false
     }
 
-    private func run(_ call: Call, _ project: VideoEditProject, onProject: Bool) async -> Outcome {
+    private func run(_ call: Call, _ project: VideoEditProject, onProject: Bool, exportState: TimelineState?) async -> Outcome {
         do {
             // 窗口只在开工程时摆一次（方案板 3，取代 docs/plans/2026-09-27-mcp.md 第 32 条「每一轮开始摆一次」）：工程窗口开的时候
             // 摆过（OpenProjects）、开 / 建进主窗口时摆过（AIProjectOpenTools）；会话第一次在主窗口那个（这一次打开）上做要摆剪辑页的事
@@ -227,14 +212,10 @@ final class AIToolRouter {
                 // 真摆了才记下（后台、录屏中不算摆过，之后看得见了、录完了还会摆一次）。
                 let firstShow = visible && !recordingScreen && AISession.shared.claimFirstShow(of: project, session: call.session)
                 try await AIEditorPresenter.prepareEditor(project: project, bringForward: firstShow)
-                // The editor's wait (a window to come back): the arrival checked again before the round and the tool.
-                if let refusal = call.arrival.refusal(call.tool, call.arguments, session: call.session) {
-                    return Outcome(json: MCPBridge.textResult(refusal, isError: true), failed: true)
-                }
             }
             // 录屏只留文件（不入轨）也开一轮：横幅和停止键照旧出来（同以前）。「撤销这一轮」的快照在开 / 建工程时换成那个工程。
             if call.policy.startsRound { AISession.shared.round(for: project).beginIfNeeded(project: project) }
-            var result = try await dispatch(call.tool, call.arguments, project)
+            var result = try await dispatch(call.tool, call.arguments, project, exportState: exportState)
             if onProject { result.payload = Self.stamped(result.payload, with: project) }
             guard result.changedProject, onProject else { return Outcome(json: result.json, stamp: result.stamp) }
             AISession.shared.round(for: project).noteChange()
@@ -266,7 +247,9 @@ final class AIToolRouter {
     /// 异步的 add_clips 在它自己那一次 perform 外面包；edit_clip 先 await 看画面、再把同步的提交包起来；
     /// freeze_frame 抽帧转码要 await，把「提交那一下」交给定格去包（AIClipTools.freeze）；
     /// 撤销的「一轮」在 AIProjectTools.undo 里包。
-    private func dispatch(_ tool: MCPToolName, _ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
+    private func dispatch(
+        _ tool: MCPToolName, _ args: AIToolArguments, _ project: VideoEditProject, exportState: TimelineState?
+    ) async throws -> AIToolResult {
         let undo = project.effectiveUndoManager
         switch tool {
         case .getStatus: return try await AIProjectTools.status(args, project)
@@ -376,7 +359,7 @@ final class AIToolRouter {
             // 给了字体要先等字体表（await），再同步提交：包进撤销组的那一段不许有 await。
             let style = try await AISubtitleTools.style(args)
             return try AIUndoGrouping.step(undo) { try AISubtitleTools.edit(args, style: style, project) }
-        case .exportVideo: return try await AIExportTools.export(args, project)
+        case .exportVideo: return try await AIExportTools.export(args, project, state: exportState)
         case .exportSubtitles: return try await AISubtitleFileExport.export(args, project)
         case .getJob: return try await AIExportTools.job(args)
         case .cancelJob: return try AIExportTools.cancel(args)

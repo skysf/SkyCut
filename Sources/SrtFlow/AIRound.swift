@@ -49,8 +49,6 @@ final class AIRound: ObservableObject {
     /// 快照属于工程的哪一次打开（主窗口那个的内容被换掉了，快照就没意义了）。
     private var snapshotGeneration: Int?
     private var lastCallAt = Date.distantPast
-    /// AISession's Stop count at this project's last Stop (0: never stopped).
-    private var lastStopSequence = 0
     private var idleTask: Task<Void, Never>?
 
     init(projectID: String) {
@@ -64,28 +62,17 @@ final class AIRound: ObservableObject {
 
     // MARK: 调用进来
 
-    /// 用户按了停止、AI 还在连续调用这个工程：回这一句。安静够久了就放行（新的一轮）。For calls that arrive after the Stop; one
-    /// that arrived before it is refused by `refusal(sinceArrival:)` whatever the quiet time.
+    /// 用户按了停止、AI 还在连续调用这个工程：回这一句。安静够久了就放行（新的一轮）。
     func refusalAfterStop() -> String? {
         guard phase == .stopped else { return nil }
         let quiet = Date().timeIntervalSince(lastCallAt)
         lastCallAt = Date()
-        if quiet < AISession.stopQuietSeconds { return stoppedText }
+        if quiet < AISession.stopQuietSeconds {
+            return "The user pressed Stop on project \(projectID) in SkyCut. Nothing was changed. "
+                + "Stop calling tools for it and ask the user what to do next."
+        }
         phase = .idle
         return nil
-    }
-
-    /// A call that arrived before the last Stop on this project (`sequence` is AISession's count when it arrived): refused,
-    /// however long it waited for the account, its line or the editor (AICallArrival). The quiet window starts again.
-    func refusal(sinceArrival sequence: Int) -> String? {
-        guard lastStopSequence > sequence else { return nil }
-        lastCallAt = Date()
-        return stoppedText
-    }
-
-    private var stoppedText: String {
-        "The user pressed Stop on project \(projectID) in SkyCut. Nothing was changed. Stop calling tools for it and ask the user "
-            + "what to do next."
     }
 
     /// 一个落在这个工程上的调用进来了。
@@ -144,7 +131,6 @@ final class AIRound: ObservableObject {
     func stop() {
         let changed = phase == .working && changeCount > 0
         phase = .stopped
-        lastStopSequence = AISession.shared.noteStop()
         lastCallAt = Date()
         idleTask?.cancel()
         AIJobs.shared.cancel(stoppingWith: projectID)

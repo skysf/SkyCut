@@ -51,8 +51,8 @@ struct AIVoiceoverInput {
         let model = try args.string("model").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .flatMap { $0.isEmpty || $0.lowercased() == SkyStudioVoiceRequests.autoModel ? nil : $0 }
         let ask = SkyStudioVoicePick.ask(requested)
-        // Whether a Sky Studio voice is used depends on the key: prepared before this call took its place when it may be
-        // (AIAccountStep); a Kokoro voice by name never waits for the keychain or Sky Studio.
+        // Whether a Sky Studio voice is used depends on the key: the router found the account ready when it may be (AIAccountStep:
+        // never a wait); a Kokoro voice by name takes no check at all.
         let hasKey = SkyStudioAccount.shared.hasKey
         var cloud: SkyStudioVoiceAsk?
         var choice: AIVoiceChoice
@@ -64,7 +64,7 @@ struct AIVoiceoverInput {
             // 没有 Sky Studio：不带前缀的名字只能是这台 Mac 的声音（找不到就报错，和以前一样）。
             choice = try local(name, language: language)
         case .library(let id)? where !hasKey:
-            // 声音库的声音没有本机退档（4.3）。The same answer comes from the account step when there is no key (AIAccountStep).
+            // 声音库的声音没有本机退档（4.3）。The router gives the same answer when there is no key (AIAccountStep).
             throw AIToolError(libraryNeedsKey(id))
         case let wanted? where hasKey:
             cloud = wanted

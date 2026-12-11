@@ -24,8 +24,8 @@ enum AIUpscaleTool {
         guard clip.webMotion == nil else {
             throw AIToolError("This clip is generated web motion. Re-render its page at a larger size instead of upscaling its cache.")
         }
-        // Check account availability only after rejecting generated caches; they never need a key, quote or upload. The key and the
-        // account were prepared before this call took its place, and a call without a key was answered there (AIAccountStep).
+        // Check account availability only after rejecting generated caches; they never need a key, quote or upload. The router
+        // found the account ready, and answered a call without a key there (AIAccountStep: never a wait).
         guard SkyStudioAccount.shared.hasKey else { throw AIToolError(SkyStudioJobKey.Problem.noKey.message) }
         guard !clip.isAudioOnly, !clip.isStillImage, let model = UpscalePanelModel(project: project, clipID: id) else {
             throw AIToolError("\(clip.name) is \(clip.isAudioOnly ? "audio" : "a still image"); only video clips can be upscaled.")
