@@ -99,7 +99,7 @@ import SrtFlowMCPKit
     }
 
     /// The main window's project replaced (the user opened another project there) while export_video waits in the account step:
-    /// refused at its project once the answer lands; nothing is exported from the new one.
+    /// refused by its arrival check once the answer lands (AICallArrival); nothing is exported from the new one.
     private static func swappedWhileHeld(root: URL, primary: VideoEditProject, require: (Bool, String) -> Void) async {
         let account = SkyStudioAccount.shared, exporter = VideoEditExporter.shared
         // The session owns the main window's project with this content (as after any call of its own on it).
@@ -124,7 +124,7 @@ import SrtFlowMCPKit
         PlanSkyStudio.hold(false)
         await ask.value
         let answer = await call.value
-        require(answer.failed && answer.text.contains("opened another project") && !exporter.isExporting
+        require(answer.failed && answer.text.contains("another project was opened in") && !exporter.isExporting
                     && !FileManager.default.fileExists(atPath: path.path),
                 "the call is refused at its replaced project; nothing exported: \(answer.text.prefix(300))")
         primary.newProject()
@@ -162,4 +162,3 @@ enum PlanDeliveryGate {
         while lock.withLock({ held }), Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
     }
 }
-

@@ -58,7 +58,7 @@ import SrtFlowMCPKit
         let answered = await PlanRouter.until(seconds: 2) { done.edit && done.guide }
         require(answered && !done.voices && !done.character && !done.export,
                 "while the launch reads the keychain, an edit on the export's project and skycut_guide answer; list_voices, "
-                    + "get_character and export_video wait (\(done))")
+                    + "get_character and export_video wait (\(done.summary))")
         if answered {
             let (edited, guided) = (await edit.value, await guide.value)
             require(!edited.failed && !guided.failed, "the edit and the guide succeed: \(edited.text.prefix(160)) / \(guided.failed)")
@@ -67,7 +67,7 @@ import SrtFlowMCPKit
         PlanKeychain.hold(false)
         require(await PlanRouter.until(seconds: 5) { PlanSkyStudio.meAsked > 0 }, "the key read lands and the launch asks /me (held)")
         try? await Task.sleep(for: .milliseconds(300))
-        require(!done.voices && !done.character && !done.export, "the calls still wait for the plan (/me held): \(done)")
+        require(!done.voices && !done.character && !done.export, "the calls still wait for the plan (/me held): \(done.summary)")
         PlanSkyStudio.hold(false)
         let listed = await voices.value, read = await character.value, started = await export.value
         require(!listed.failed && listed.payload?["mine"] != nil, "list_voices answers once the key is read (never .slow): \(listed.text.prefix(300))")
@@ -81,13 +81,13 @@ import SrtFlowMCPKit
     }
 
     /// Which of the waiting calls answered.
-    @MainActor final class Done: CustomStringConvertible {
+    @MainActor final class Done {
         var voices = false
         var character = false
         var export = false
         var edit = false
         var guide = false
-        var description: String {
+        var summary: String {
             "list_voices \(voices), get_character \(character), export_video \(export), set_text \(edit), skycut_guide \(guide)"
         }
     }

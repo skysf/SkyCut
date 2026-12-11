@@ -59,13 +59,48 @@ for path in sorted(Path("Sources/SrtFlowMCP").rglob("*.swift")):
         if name in text:
             problems.append(f"{path} reads {name}: the MCP helper never looks at the plan (no gate in the helper either)")
 
-# 2. The account step: before routing, its class, no waits inside a line.
+# 2. The account step and the arrival: the call notes when it arrived and what it addresses, takes the account step before its
+#    line, and is checked again after every wait (PR #603 review rounds 1 and 2).
+def order(text, needles, why):
+    at = [text.find(n) for n in needles]
+    if not all(0 <= a for a in at) or at != sorted(at):
+        problems.append(why + " (" + " < ".join(needles) + ")")
 handle = body(router, "private func handleRequest(")
-check_at, step_at, route_at = (handle.find(s) for s in ["MCPArgumentCheck.problem(", "await AIAccountStep.prepare(tool,",
-                                                        "return await routeValidated(request, tool: tool, begin: begin)"])
-if not 0 <= check_at < step_at < route_at:
-    problems.append("AIToolRouter.handleRequest: the account step comes after the argument check and before routing (its line, the "
-                    "Stop check, the round and the editor all come after it)")
+order(handle, ["AICallArrival(stopSequence: AISession.shared.stopSequence)", "MCPArgumentCheck.problem(",
+               "return await routeValidated(request, tool: tool, begin: begin, arrival: arrival)"],
+      "AIToolRouter.handleRequest: the Stop count is noted when the call arrives, before routing")
+route = body(router, "func routeValidated(")
+unqueued = route[:route.index("if call.tool == .look {")]
+order(unqueued, ["call.arrival.capture(", "await accountStep(call)", "return await execute(call, begin)"],
+      "AIToolRouter.routeValidated: an unqueued call notes what it addresses, then takes the account step")
+queued = route[route.index("let keys = await queueKeys(call)"):]
+order(queued, ["let keys = await queueKeys(call)", "call.arrival.capture(", "await accountStep(call)", "await enqueue(keys, call)"],
+      "AIToolRouter.routeValidated: a queued call notes what it addresses once the session's earlier opens / closes are done, "
+      "then takes the account step, then joins its line")
+look = route[route.index("if call.tool == .look {"):route.index("let keys = await queueKeys(call)")]
+order(look, ["await self.queueKeys(call, awaitingSwitch: waiting)", "call.arrival.capture(", "self.lines.join("],
+      "AIToolRouter.routeValidated: a look notes what it addresses before it joins its line")
+step_call = body(router, "private func accountStep(")
+order(step_call, ["await AIAccountStep.prepare(call.tool, call.arguments, project: call.arrival.project)", "call.arrival.refusal("],
+      "AIToolRouter.accountStep: the arrival is checked again right after the account step")
+execute = body(router, "private func execute(")
+order(execute, ["call.arrival.refusal(", "switch sessions.target(", "round.refusalAfterStop()"],
+      "AIToolRouter.execute: after its line the arrival is checked before the call claims a project (the 10 s rule after)")
+run = body(router, "private func run(")
+order(run, ["try await AIEditorPresenter.prepareEditor(", "call.arrival.refusal(", ".beginIfNeeded(project: project)",
+            "try await dispatch("],
+      "AIToolRouter.run: after the editor's wait the arrival is checked before the round and the tool")
+if router.count("call.arrival.refusal(") != 3:
+    problems.append("AIToolRouter: the arrival is checked after each wait (the account step, the line, the editor): exactly three places")
+arrival = code("Sources/SrtFlow/AICallArrival.swift")
+for needle, why in [("guard now == target else { return Self.changed(target, now: now) }", "another project in its place refuses the call"),
+                    ("return AISession.shared.round(for: project).refusal(sinceArrival: stopSequence)", "a Stop since arrival refuses the call")]:
+    if needle not in arrival:
+        problems.append(f"AICallArrival: {why} ({needle})")
+round_code = code("Sources/SrtFlow/AIRound.swift")
+if "lastStopSequence = AISession.shared.noteStop()" not in body(round_code, "func stop()") \
+        or "guard lastStopSequence > sequence else { return nil }" not in round_code:
+    problems.append("AIRound: a Stop is counted, and a call that arrived before it is refused whatever the quiet time")
 step = code("Sources/SrtFlow/AIAccountStep.swift")
 need = body(step, "static func need(", "\n    }\n\n")
 if "default:" in need:
@@ -95,14 +130,19 @@ if not paid or "withoutKey: AIVoiceoverInput.libraryNeedsKey(id)" not in need:
 callers = {str(path) for path in sources if ".prepareForAI(" in code(path)}
 if callers != {"Sources/SrtFlow/AIAccountStep.swift"}:
     problems.append(f"SkyStudioAccount.prepareForAI is called only by the account step, before a line: {sorted(callers)}")
-receipts = body(code("Sources/SrtFlow/SkyStudio/SkyStudioCharacterJobs.swift"), "static func restore(")
-read_at, wait_at, compare_at = (receipts.find(s) for s in ["try await read(id)", "await AIAccountStep.prepareAccount()", "try account()"])
-if not 0 <= read_at < wait_at < compare_at:
-    problems.append("SkyStudioCharacterJobs.restore: get_job's receipt path waits for the account after the receipt is read and "
-                    "before the accounts are compared")
+restore = body(code("Sources/SrtFlow/SkyStudio/SkyStudioCharacterJobs.swift"), "static func restore(")
+if "prepareAccount" in restore or "prepareForAI" in restore:
+    problems.append("SkyStudioCharacterJobs.restore never waits for the account: manage_characters' restores run in its line")
+job = body(code("Sources/SrtFlow/AIExportTools.swift"), "static func job(")
+order(job, ["try await SkyStudioCharacterJobs.read(id)", "await AIAccountStep.prepareAccount()", "SkyStudioCharacterJobs.restore(id"],
+      "AIExportTools.job: get_job's receipt path waits for the account after the receipt is read and before restore compares")
 step_users = {str(path) for path in sources if "AIAccountStep.prepare" in code(path)}
-if step_users != {"Sources/SrtFlow/AIToolRouter.swift", "Sources/SrtFlow/SkyStudio/SkyStudioCharacterJobs.swift"}:
+if step_users != {"Sources/SrtFlow/AIToolRouter.swift", "Sources/SrtFlow/AIExportTools.swift"}:
     problems.append(f"the account step runs in the router (and get_job's receipts) only: {sorted(step_users)}")
+voice = need[need.index("case .addVoiceover:"):]
+if voice.find('if (try? args.bool("download_voices")) == true { return Need() }') < 0 \
+        or "guard let project, !VideoEditExportGraph.isAudioOnly(project.stateForExport(selectionOnly: false)) else { return Need() }" not in need:
+    problems.append("AIAccountStep.need: a voice download and a sound-only export take no account step (the real branch)")
 account = code("Sources/SrtFlow/SkyStudio/SkyStudioAccount.swift")
 preparing = body(account, "func prepareForAI(")
 if not preparing.lstrip().startswith("func prepareForAI(licence: Bool, exportWatermark: Bool, until deadline: Date) async {\n        guard started else { return }"):
