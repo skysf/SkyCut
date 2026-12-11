@@ -68,23 +68,23 @@ import SrtFlowMCPKit
         }
     }
 
-    /// A legacy key's grant read still on its way when the account changes (a paste: a new generation, and no read that could start
-    /// another migration): nothing more is asked or recorded for the old key.
+    /// A legacy key's grant read whose answer arrives after the account changed (a new key generation, as a promote or a paste
+    /// makes; moved on just before the fake answers): nothing more is asked or recorded for the old key.
     private static func lateGrantDropped(require: (Bool, String) -> Void) async {
         let account = SkyStudioAccount.shared
         await quiet()
         UserDefaults.standard.removeObject(forKey: SkyStudioVoiceStanding.migratedKey)
-        PlanSkyStudio.holdGrant(true)
+        let generation = account.keyGeneration, keyGeneration = SkyStudioKey.generation
+        PlanSkyStudio.beforeNextGrantAnswer { keyGeneration.bump() }
         let before = PlanSkyStudio.others.count
         await account.refresh()
         let asked = await PlanRouter.until(seconds: 5) { PlanSkyStudio.others.dropFirst(before).contains { $0.hasSuffix("/consent-grant") } }
-        let generation = account.keyGeneration
-        await account.saveKey(PlanSkyStudio.key)
-        let held = PlanSkyStudio.others.count
-        PlanSkyStudio.holdGrant(false)
+        PlanSkyStudio.beforeNextGrantAnswer(nil)
         try? await Task.sleep(for: .milliseconds(400))
-        require(asked && account.keyGeneration > generation && PlanSkyStudio.others.count == held,
-                "a legacy key's late grant answer after the account changed: nothing more asked or recorded: \(PlanSkyStudio.others.dropFirst(held))")
+        let since = Array(PlanSkyStudio.others.dropFirst(before))
+        require(asked && account.keyGeneration > generation && since.filter({ $0.hasSuffix("/consent-grant") }).count == 1
+                    && !since.contains { $0.hasSuffix("/models") },
+                "a legacy key's late grant answer after the account changed: nothing more asked or recorded: \(since)")
     }
 
     /// Disconnect's local half when the keychain refuses the delete: the key leaves daily use at once (no key, every read answers

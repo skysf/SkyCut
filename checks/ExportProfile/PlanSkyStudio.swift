@@ -47,7 +47,7 @@ final class PlanSkyStudio: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) private static var asked = 0
     nonisolated(unsafe) private static var current = Answer.refused
     nonisolated(unsafe) private static var otherPaths: [String] = []
-    nonisolated(unsafe) private static var grantHeld = false
+    nonisolated(unsafe) private static var grantHook: (@Sendable () -> Void)?
 
     static var meAsked: Int { lock.withLock { asked } }
     /// Every request that was neither /me, /voices nor a character (a model list, a quote, a job…).
@@ -64,8 +64,9 @@ final class PlanSkyStudio: URLProtocol, @unchecked Sendable {
     }
 
     static func hold(_ value: Bool) { lock.withLock { held = value } }
-    /// Held (ConnectAccountChecks): a read of the voice standing grant waits until released, so its late answer can be checked.
-    static func holdGrant(_ value: Bool) { lock.withLock { grantHeld = value } }
+    /// ConnectAccountChecks: runs once, on the loading thread, when the next read of the voice standing grant arrives, before its
+    /// answer (holding that answer would hold every request: custom protocols share one loading thread).
+    static func beforeNextGrantAnswer(_ hook: (@Sendable () -> Void)?) { lock.withLock { grantHook = hook } }
 
     override class func canInit(with request: URLRequest) -> Bool {
         request.url?.host == "127.0.0.1" && (request.url?.path.hasPrefix("/plan-check/") ?? false)
@@ -83,8 +84,8 @@ final class PlanSkyStudio: URLProtocol, @unchecked Sendable {
         }
         guard path.hasSuffix("/me") else {
             Self.lock.withLock { Self.otherPaths.append(path) }
-            let deadline = Date().addingTimeInterval(20)
-            while path.hasSuffix("/consent-grant"), Self.lock.withLock({ Self.grantHeld }), Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
+            if path.hasSuffix("/consent-grant"),
+               let hook = Self.lock.withLock({ () -> (@Sendable () -> Void)? in defer { Self.grantHook = nil }; return Self.grantHook }) { hook() }
             return notHere()
         }
         Self.lock.withLock { Self.asked += 1 }
