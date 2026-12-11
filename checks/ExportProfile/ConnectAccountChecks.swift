@@ -16,8 +16,8 @@ import SrtFlowMCPKit
 // 3. late answers for an older generation are dropped: /me (connect_revoked ended the daily key while it was on its way) and the
 //    legacy key's grant read (nothing more is asked or recorded for it);
 // 4. review round 1 of PR #604: macOS's dialog waiting during Connect's interactive promote and during Allow…'s read gives AI calls
-//    the keychain reason, never account_checking; a Disconnect's delete bound to the generation it began with never deletes a key
-//    pasted since.
+//    the keychain reason, never account_checking; a Disconnect's delete and the launch's retry of a refused delete, bound to the
+//    generation they began with, never delete a key pasted since.
 // Runs right after PlanChecks (the account started, on PlanSkyStudio's key and a free answer) and leaves it as it found it.
 // PlanSkyStudio logs every request ("METHOD /path" below the API base, /me included).
 // Never the user's keychain, never the network.
@@ -49,6 +49,7 @@ import SrtFlowMCPKit
         await lateAnswerDropped(require: require)
         await keychainDialogReadiness(writes: writes, require: require)
         await disconnectBoundToItsKey(writes: writes, require: require)
+        await deadKeyRetryBoundToItsKey(writes: writes, require: require)
 
         await SkyStudioKey.cache.useReaderForChecks(PlanKeychain.read)
         PlanSkyStudio.answer = .me(plan: "free", watermark: true)
@@ -226,6 +227,27 @@ import SrtFlowMCPKit
                 "a key pasted after Disconnect began is never deleted by it: \(removed), \(read)")
     }
 
+    /// The launch's retry of a delete the keychain refused is bound to the generation it began with (Codex on PR #604, finding 3):
+    /// the same key pasted again while the retry's read is out is the user's newest key, never deleted, never kept out of use.
+    private static func deadKeyRetryBoundToItsKey(writes: ConnectAccountWrites, require: (Bool, String) -> Void) async {
+        let account = SkyStudioAccount.shared, defaults = SkyStudioAccount.sharedDefaults
+        writes.removeAnswer = .removed
+        defaults.set(SkyStudioConnectFlow.keyMark(PlanSkyStudio.key), forKey: SkyStudioAccount.deadKeyPendingKey)
+        let removals = writes.removals.count, reads = PlanKeychain.reads
+        PlanKeychain.hold(true)
+        let retry = Task { @MainActor in await account.retryDeadKeyDelete() }
+        let reading = await PlanRouter.until(seconds: 5) { PlanKeychain.reads > reads }
+        await account.saveKey(PlanSkyStudio.key)   // pasted again while the retry's read is out
+        let pasted = account.keyGeneration
+        PlanKeychain.hold(false)
+        await retry.value
+        let made = Array(writes.removals.dropFirst(removals))
+        let read = await SkyStudioKey.keyWithoutPrompt()
+        require(reading && made.count == 1 && made.allSatisfy { !$0.holds } && account.keyGeneration == pasted && account.hasKey
+                    && read == .key(PlanSkyStudio.key) && defaults.string(forKey: SkyStudioAccount.deadKeyPendingKey) == nil,
+                "the launch's retry never deletes a key pasted while its read is out, nor keeps it out of use: \(made), \(read)")
+    }
+
     /// connect_revoked ends the daily key's generation: a /me answer still on its way for it is not adopted.
     private static func lateAnswerDropped(require: (Bool, String) -> Void) async {
         let account = SkyStudioAccount.shared
@@ -246,9 +268,12 @@ import SrtFlowMCPKit
 final class ConnectAccountWrites: @unchecked Sendable {
     private let lock = NSLock()
     private var recorded: [(expected: Int, silent: Bool)] = []
+    private var removed: [(expected: Int, holds: Bool)] = []
     private var removing = KeychainSecret.RemoveResult.removed
     private var holding = false, waiting = false
     var promotes: [(expected: Int, silent: Bool)] { lock.withLock { recorded } }
+    /// Every remove asked for: the generation it expected and whether that still held (a delete really made).
+    var removals: [(expected: Int, holds: Bool)] { lock.withLock { removed } }
     /// An interactive promote waits while set (macOS's dialog waiting for the user); `interactiveWaiting` once it does.
     var holdInteractive: Bool {
         get { lock.withLock { holding } }
@@ -272,7 +297,10 @@ final class ConnectAccountWrites: @unchecked Sendable {
                 lock.withLock { waiting = false }
                 return expecting.holds ? .saved : .stale
             },
-            remove: { [self] expecting, _ in expecting.holds ? removeAnswer : .stale })
+            remove: { [self] expecting, _ in
+                lock.withLock { removed.append((expecting.value, expecting.holds)) }
+                return expecting.holds ? removeAnswer : .stale
+            })
     }
 }
 

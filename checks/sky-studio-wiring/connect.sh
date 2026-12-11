@@ -173,11 +173,15 @@ for name in ["func promote(", "func removeStoredKey("]:
 promote = runner.split("    private func promote(", 1)[1].split("\n    }\n", 1)[0]
 assert promote.index("await SkyStudioConnectDisconnect.settled(") < promote.index("account.promote(")
 PY
-python3 - "${ACCOUNT}" <<'PY' || fail "${ACCOUNT}: the launch retries a delete Disconnect could not do before its first keychain look"
+python3 - "${ACCOUNT}" <<'PY' || fail "${ACCOUNT}: the launch retries a delete Disconnect could not do before its first keychain look, bound to the generation read before the key"
 import sys
 from pathlib import Path
-start = Path(sys.argv[1]).read_text().split("    func start() {", 1)[1].split("\n    }\n", 1)[0]
+source = Path(sys.argv[1]).read_text()
+start = source.split("    func start() {", 1)[1].split("\n    }\n", 1)[0]
 assert start.index("await retryDeadKeyDelete()") < start.index("await prepareKeychain()")
+retry = source.split("    func retryDeadKeyDelete() async {", 1)[1].split("\n    }\n", 1)[0]
+assert retry.index("let began = generation.current") < retry.index("storedKeyForDeadKeyCheck()")
+assert "writes.remove(generation.expecting(began), .silent)" in retry and "generation.current)" not in retry
 PY
 python3 - "${ACCOUNT}" <<'PY' || fail "${ACCOUNT}: migrateIfNeeded runs only behind the legacy-origin check (CONNECT0 R6), once"
 import sys

@@ -209,22 +209,27 @@ final class SkyStudioAccount: ObservableObject {
     }
 
     /// A key Disconnect could not delete stays out of daily use (every read answers missing) until the keychain lets SkyCut delete
-    /// it — that key only: the mark is its SHA-256, so a key stored since (a paste that landed before the mark was cleared) is never
-    /// deleted (Codex on PR #604, finding 3). Unreadable, or a key Disconnect could not read: it stays out of use, next launch again.
-    private func retryDeadKeyDelete() async {
+    /// it — that key only (Codex on PR #604, finding 3): the mark is its SHA-256, and the delete expects the generation read before
+    /// the key, so a key stored since (a paste before the mark was cleared, or while this read is out) is never deleted, nor kept
+    /// out of use once its paste cleared the mark. Unreadable, or a key Disconnect could not read: out of use, next launch again.
+    /// The launch calls it (in `launching`, which Connect's promote and Disconnect wait for); checks call it directly.
+    func retryDeadKeyDelete() async {
         guard let mark = defaults.string(forKey: Self.deadKeyPendingKey) else { return }
+        let generation = SkyStudioKey.generation
+        let began = generation.current
         await SkyStudioKey.cache.refuseStoredKey(true)
+        var settled = false
         switch SkyStudioConnectFlow.deadKeyStep(mark: mark, stored: await SkyStudioKey.cache.storedKeyForDeadKeyCheck()) {
         case .delete:
-            let generation = SkyStudioKey.generation
-            guard await SkyStudioKey.writes.remove(generation.expecting(generation.current), .silent) == .removed else { return }
-            generation.bump()
+            settled = await SkyStudioKey.writes.remove(generation.expecting(began), .silent) == .removed
+            if settled { generation.bump() }
         case .forget:
-            break
+            settled = true
         case .keep:
-            return
+            break
         }
-        defaults.removeObject(forKey: Self.deadKeyPendingKey)
+        guard settled || defaults.string(forKey: Self.deadKeyPendingKey) == nil else { return }
+        if settled { defaults.removeObject(forKey: Self.deadKeyPendingKey) }
         await SkyStudioKey.cache.refuseStoredKey(false)
     }
 
