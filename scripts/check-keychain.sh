@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# KeychainSecret 对真的系统钥匙串走一遍：存 → 有 → 读到 → 换 → 删。
+# KeychainSecret 对真的系统钥匙串走一遍：存 → 有 → 读到 → 换 → 删; Connect's executor jobs too (the origin attribute through
+# SecItemAdd / SecItemUpdate, `add` never synchronised and a duplicate, promote, storedOrigin, the content-checked write and delete).
 #
 # **不在 check-all.sh 里**：要一个能用的用户钥匙串（CI 的 runner 没有图形会话，钥匙串不一定开着，
 # 假红 / 假绿都不能接受 —— 跳过更不能报成通过）。改 `Sources/SrtFlow/SkyStudio/SkyStudioKey.swift` 或 `Sources/SrtFlow/KeychainSecret.swift`（钥匙串的读写，Sky Studio 的 Key 也用它）之后本机跑一遍。
-# 用专门的服务名（check.srtflow.keychain.<pid>），跑完一定删掉；检查进程全程禁用交互，任何需要授权的情况直接失败。
+# 用专门的服务名（check.srtflow.keychain.<pid>，帐号 api-key / connect-candidate / connect-install），跑完一定删掉；检查进程全程禁用交互，任何需要授权的情况直接失败。
 # 不跑交互读、不跑换签弹框变体：杀进程不能关掉已弹出的 SecurityAgent 窗口，见 2026-11-07 钥匙串案例。
 #
 # 用法：
