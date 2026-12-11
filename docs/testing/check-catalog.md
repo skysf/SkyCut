@@ -1170,9 +1170,10 @@
   while cards are listed, the catalog entry); wiring in `checks/sky-studio-wiring/cards.sh`. Rules: the same two docs.
 - One-click Connect Sky Studio (2026-12-11, plan `impl-briefs` CONNECT0 Revision 2; rules: [Sky Studio account](../architecture/sky-studio-account.md)
   "One-click Connect"): `scripts/check-sky-studio.sh` → `ConnectChecks` (the RFC 7636 vector, the Mac's name, the exact address and
-  every refused variant, the wait's deadline / pace / offline line, every answer's meaning, the origin attribute; the five routes on
+  every refused variant, the wait's deadline / pace / offline line, every answer's meaning — only the contract's answers end a
+  candidate: another 2xx body, a refused 3xx, an unknown code or any 5xx keeps it —, the origin attribute; the five routes on
   the fake Sky Studio: method, address, headers, no key on start / poll, cancel with the candidate as its Bearer or no Authorization
-  without one (every cancel answer both ways, `revoked` read as ended), the candidate's or the key's own Bearer on confirm / revoke,
+  without one (every cancel answer both ways, `revoked` ending the connection), the candidate's or the key's own Bearer on confirm / revoke,
   10 s, no route following a 307), `ConnectRunnerChecks` (the runner with a fake account, candidate item and clock: candidate stored →
   confirmed → promoted in that order, every ending with or without a cancel, Cancel while waiting (no Authorization), a superseded
   attempt's late key never kept and cancelled as its Bearer, the candidate's write refused or asking, the deadline + grace, slow_down;
@@ -1181,14 +1182,25 @@
   answer, a 426 after a commit whose answer was lost — the cancel's answer promotes it, or it is kept until the cancel answers, never
   deleted on the 426 —, asked again with backoff and Not sure yet, Settings opening, Cancel while finishing, the promote's four answers,
   a candidate left at launch and at the next Connect click) and `ConnectInstallChecks` (Disconnect for every origin and answer and with a
-  candidate, the install proof made once / raced / replaced / slow, stale writes refused on a never-written service);
+  candidate, the install proof made once / raced / replaced / slow, stale writes refused with no native call on a counting stand-in,
+  every delete in its access tier on a recording stand-in, the launch's dead-key rule) and `ConnectLeftoverChecks` (review round 1
+  of PR #604: an unreadable leftover never overwritten by a new Connect, a Disconnect whose intent write is refused never re-attached
+  after a restart, a promoted attempt's leftover deleted after a restart and an offline Disconnect, an old Disconnect never deleting
+  a key stored since, a confirm 2xx without `confirmed: true` keeping the candidate, a cancel's `revoked` ending the connection, an
+  unconfirmed candidate revoke said and remembered, macOS's dialog after Allow… reported as needsPermission, the background
+  resolver's request as connecting);
   `scripts/check-export-profile.sh` → `ConnectAccountChecks` (the real account and router, #603's account check: during the
   browser wait the account itself is not `checking` but aiReadiness is, so list_voices answers account_checking with retry_after 2
   and asks nothing, get_status says checking, an edit and skycut_guide answer; a candidate waiting for Allow… gives the keychain reason
   instead; after the promote list_voices goes through; the promote is one silent write with the attempt's generation, then a new
   generation and `/me`; the voice migration for a legacy key's silent and interactive reads only, never for a Connect key, its promote
   or a new paste; late `/me` and grant answers for an older generation dropped; a delete the keychain refuses takes the key out of
-  daily use at once and is remembered for the next launch, a paste clears it); wiring in `checks/sky-studio-wiring/connect.sh`.
+  daily use at once and is remembered for the next launch, a paste clears it; the dialog during an interactive promote and during
+  Allow…'s read gives the keychain reason; a Disconnect's delete bound to its generation leaves a key pasted since; the launch's
+  retry of a refused delete never deletes the same key pasted again while its read is out, nor keeps it out of use); wiring in
+  `checks/sky-studio-wiring/connect.sh` and `checks/sky-studio-wiring/keychain-native.sh`; `checks/keychain-unreachable-from-checks.sh`
+  (every in-process check and render main locks the native keychain before its first await; no check calls it or builds a
+  `KeychainSecret` without its own stand-in).
   Pictures: `scripts/render-sky-studio-connect.sh <new folder>` (graphical session, not in `check-all.sh`): Settings → Sky Studio in
   every state, en / zh-Hans / es, from the real views driven through the runner against a loopback fake.
   Reverse checks (2026-12-11), one sabotage per run (on the real account two independent pairs: the legacy gate with the late
@@ -1209,6 +1221,18 @@
   a promote that does not wait out account work turned "the promote waited it out" red; aiReadiness ignoring a Connect in progress
   turned the four Connect-wait checks on the real account (unsettled, account_checking, get_status checking, nothing sent) and the
   wiring red.
+  Review round 1 of PR #604 (Codex CXCONNECT1, 2026-12-12), grouped sabotages each aimed at its own assertions: an unreadable
+  leftover let through turned both read kinds red (a start, the item overwritten); a confirm 2xx taken as confirmed turned the three
+  bodies and the runner's kept-candidate check red; a promote's candidate delete outside its window turned the tier order red; a
+  save without its generation check turned "refused" and "no native call" red, the counting stand-in taking the one call (nothing
+  reached the keychain); exits not recorded before acting turned the restart check and the wiring red; a promoted attempt not
+  recorded turned "never promoted over the key pasted since" red; Disconnect on the current generation turned the bound-delete
+  checks and the wiring red; the dead-key rule deleting any key turned "a key stored since" red; the launch's retry deleting with
+  the generation current at the delete turned the real account's retry check and the wiring red; a 5xx read by its code alone
+  turned the three server-error answers and the wiring red; an unconfirmed candidate revoke not
+  recorded turned the paste-path check red; the dialog and the resolver's request not reported turned their activity checks red; on
+  the real account, the delete on the current generation, the promote's and Allow…'s dialog flags each turned their check red; a
+  check main without the lock and a KeychainSecret without its stand-in turned the keychain guard red.
 - The film's editing style (`TimelineState.editingStyle`, v40, SS-5): `scripts/check-project-file.sh` group 53 (`EditingStyle.swift`: gate,
   key only with a record, round trips, a broken record dropped), `scripts/check-parameter-limits.sh` → `EditingStyleAppChecks` (a real
   edit_clip records it in the same undo step; another session, a user edit or a no-op records nothing; get_timeline reports it) and
