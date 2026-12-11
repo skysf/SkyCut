@@ -58,7 +58,8 @@ enum SkyStudioConnectConfirm: Equatable, Sendable {
     /// Ended without a commit (expired, cancelled, denied, locked, too many keys, not found): delete the candidate; the old
     /// connection is untouched.
     case ended(SkyStudioConnectOutcome)
-    /// 426: not activated; cancel (exempt), delete the candidate, keep the old key.
+    /// 426: this version may not activate it now. Whether an earlier confirm committed (its answer lost) is not known from this:
+    /// the cancel's answer decides (SkyStudioConnectStep.cancelInstead).
     case upgradeRequired(String, URL?)
     /// No definite answer (the network, a 5xx, 503 retry_later, 429 rate_limited): the same candidate again, after `after` if given.
     case retry(after: TimeInterval?)
@@ -143,8 +144,10 @@ enum SkyStudioConnectStep: Equatable, Sendable {
     case delete(SkyStudioConnectOutcome?)
     /// connect_revoked: the item deleted; the daily key ended with that commit too.
     case connectionEnded
-    /// 426 on confirm: cancel (exempt from the version gate), the item deleted, the old key kept, this line.
-    case cancelThenDelete(SkyStudioConnectOutcome)
+    /// 426 on confirm: never a delete on its own (an earlier confirm may have committed, its answer lost, the old key revoked). The
+    /// intent turns to cancel (written first) and the cancel (exempt from the version gate) decides: cancelled or ended → the item
+    /// deleted, the old key kept, this line; too late (committed) → promoted; no answer → the item kept and asked again (Not sure yet).
+    case cancelInstead(SkyStudioConnectOutcome)
     /// No definite answer: the same candidate again (after `after` when Sky Studio said so).
     case askAgain(after: TimeInterval?)
 
@@ -153,7 +156,7 @@ enum SkyStudioConnectStep: Equatable, Sendable {
         case .confirmed: return intent == .disconnect ? .revokeAndDelete : .promote
         case .revoked: return .connectionEnded
         case .ended(let outcome): return .delete(outcome)
-        case .upgradeRequired(let message, let download): return .cancelThenDelete(.updateRequired(message, download))
+        case .upgradeRequired(let message, let download): return .cancelInstead(.updateRequired(message, download))
         case .retry(let after): return .askAgain(after: after)
         }
     }

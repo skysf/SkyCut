@@ -231,7 +231,7 @@ final class SkyStudioConnect: ObservableObject {
             guard await resolveOnce(left) else {
                 notSure = true
                 startResolver()
-                return end(current, .offline)
+                return end(current, outcome ?? .offline)
             }
             guard current == counter, pending == nil, phase == .starting else { return }
             outcome = nil
@@ -418,9 +418,19 @@ final class SkyStudioConnect: ObservableObject {
         case .connectionEnded:
             await drop(candidate, outcome: .connectionEnded)
             await account.connectionEnded()
-        case .cancelThenDelete(let outcome):
-            await cancelRequest(candidate.requestID, candidate.codeVerifier)
-            await drop(candidate, outcome: outcome)
+        case .cancelInstead(let line):
+            // 426: never dropped on the 426 alone (CXSSFREE1 finding 1): the intent turns to cancel and the cancel's real answer
+            // decides (too late → promoted). The update line unless it was promoted, also while the cancel has no answer yet.
+            guard var turned = pending else { return true }
+            if turned.intent == .confirm { turned.intent = .cancel }
+            pending = turned
+            let promotedBefore = promotions
+            let resolved = await resolveOnce(turned)
+            if promotions == promotedBefore {
+                outcome = line
+                if phase == .finishing { phase = .idle }
+            }
+            return resolved
         case .askAgain(let after):
             retryAfter = after
             return false
@@ -429,6 +439,8 @@ final class SkyStudioConnect: ObservableObject {
     }
 
     private var storedCopy: SkyStudioConnectCandidate?
+    /// Promotes so far (the 426 path tells a promote from a delete by it).
+    private var promotions = 0
 
     /// The candidate is promoted into the daily key (generation-checked). A stale promote means the attempt was superseded by a
     /// Disconnect or a paste: that key is revoked and the item deleted. A promote the keychain asks about waits for Allow…; one it
@@ -437,6 +449,7 @@ final class SkyStudioConnect: ObservableObject {
         guard pending?.attempt == candidate.attempt else { return }
         switch await account.promote(candidate.key, expected: expected, access: access) {
         case .promoted:
+            promotions += 1
             pending = nil
             storedCopy = nil
             notSure = false

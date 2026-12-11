@@ -121,7 +121,8 @@ private func runConnectStepChecks() {
     checkEqual(Step.after(confirm: .confirmed, intent: .disconnect), .revokeAndDelete, "confirmed after a Disconnect: revoke that key")
     checkEqual(Step.after(confirm: .revoked, intent: .confirm), .connectionEnded, "connect_revoked: the connection ended")
     checkEqual(Step.after(confirm: .ended(.expired), intent: .confirm), .delete(.expired), "expired: deleted, the old connection untouched")
-    checkEqual(Step.after(confirm: .upgradeRequired("u", nil), intent: .confirm), .cancelThenDelete(.updateRequired("u", nil)), "426: cancel, keep the old key")
+    checkEqual(Step.after(confirm: .upgradeRequired("u", nil), intent: .confirm), .cancelInstead(.updateRequired("u", nil)),
+               "426: never a delete on its own; the cancel's answer decides")
     checkEqual(Step.after(confirm: .retry(after: 2), intent: .confirm), .askAgain(after: 2), "503: the same candidate again")
     checkEqual(Step.after(cancel: .cancelled, intent: .cancel), .delete(nil), "cancelled: deleted, no line")
     checkEqual(Step.after(cancel: .ended, intent: .disconnect), .delete(nil), "already ended: deleted")

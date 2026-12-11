@@ -2,7 +2,8 @@ import Foundation
 
 // One-click «Connect Sky Studio» (CONNECT0 Revision 2 §5, §7.2): resolving a candidate on the fakes (ConnectFakes). Every confirm
 // answer (now, `repeat`, connect_revoked, expired / cancelled / denied / locked / too_many_keys / not_found, 426, 503 and the network
-// asked again with backoff, "Not sure yet" after 3 tries and its later resolution when Settings opens); Cancel while finishing
+// asked again with backoff, "Not sure yet" after 3 tries and its later resolution when Settings opens); a 426 after a commit whose
+// answer was lost (the cancel's answer decides: promoted, or kept until it answers; never deleted on the 426); Cancel while finishing
 // (cancelled, too late → promote, no answer → "Not sure yet" with the intent written first); the promote's answers (Allow…, a
 // refusal that keeps the candidate, stale → key/revoke); a candidate left from before at launch (confirm, cancel, disconnect, a read
 // that needs Allow…) and at the next Connect click (confirmed → Connected with no new attempt; ended → a new attempt; no answer →
@@ -11,6 +12,7 @@ import Foundation
 @MainActor
 func runConnectCandidateChecks() async {
     await confirmAnswers()
+    await upgradeAfterLostCommit()
     await confirmAskedAgain()
     await cancelWhileFinishing()
     await promoteAnswers()
@@ -52,6 +54,38 @@ private func confirmAnswers() async {
         check(fakes.candidate.stored == nil, "confirm \(name): the candidate item is gone either way")
         checkEqual(account.ended, ends ? 1 : 0, "confirm \(name): the daily key's generation ends only when the commit was revoked since")
         if name == "a newer SkyCut needed" { check(script.count("connect/cancel") == 1, "426: cancel (exempt), the old key kept") }
+    }
+}
+
+/// The first confirm committed (the old key revoked) but its answer was lost, then the minimum version went up: the retry gets 426
+/// (Codex on Sky Studio #293, finding 1). The candidate is never deleted on the 426 alone: the intent turns to cancel, written before
+/// the cancel is sent, and the cancel's answer decides — too late (committed) → promoted; no answer → kept, then promoted when the
+/// cancel answers. (cancelled → deleted with the update line: the table above.)
+@MainActor
+private func upgradeAfterLostCommit() async {
+    let lost = SkyStudioStub.Reply.failure(.timedOut)
+    let newer = connectRefusal(426, "upgrade_required")
+    let tooLate = SkyStudioStub.Reply.http(200, #"{"cancelled": false, "status": "confirmed"}"#)
+    do {
+        let (runner, fakes, account, script) = await finished([lost, newer], cancels: [tooLate])
+        let promoted = await connectEventually { account.committedKey == connectKey && runner.phase == .idle }
+        check(promoted && fakes.candidate.stored == nil && script.count("connect/confirm") == 2,
+              "committed, answer lost, then 426: the cancel says committed, so the key is promoted, never deleted: \(script.log)")
+        let wrote = script.log.firstIndex { $0.hasPrefix("candidate cancel") }
+        let sent = script.log.firstIndex { $0.hasPrefix("connect/cancel") }
+        check(wrote != nil && sent != nil && wrote! < sent!, "426: the cancel intent is written before the cancel is sent")
+    }
+    do {
+        let (runner, fakes, account, script) = await finished([lost, newer], cancels: [lost])
+        let kept = await connectEventually { script.count("connect/cancel") >= 3 && runner.notSure && runner.phase == .idle }
+        check(kept && fakes.candidate.stored?.intent == .cancel && fakes.candidate.deletes == 0 && account.promoted.isEmpty,
+              "426 and no answer to the cancel: the candidate kept with the cancel intent, Not sure yet, nothing deleted")
+        checkEqual(account.committedKey, connectDailyKey, "426 and no answer: the old key is not touched either")
+        checkEqual(runner.outcome, .updateRequired("Sky Studio says upgrade_required.", nil), "426 and no answer: the update line meanwhile")
+        script.setCancels([tooLate])
+        runner.settingsOpened()
+        let promoted = await connectEventually { account.committedKey == connectKey && fakes.candidate.stored == nil }
+        check(promoted && !runner.notSure, "the cancel answers later that it was committed: promoted")
     }
 }
 
