@@ -7,7 +7,7 @@ import SrtFlowMCPKit
 enum SkyStudioCharacterJobs {
     /// `Application Support/<bundle id>/CharacterReceipts`: this app's own (never the release's for a process without one).
     static var directory: URL { directoryForChecks ?? AppDataFolder.own.appendingPathComponent("CharacterReceipts", isDirectory: true) }
-    /// Checks only (checks/ExportProfile/PlanArrivalChecks.swift): receipts in the run's own folder, not under the login home.
+    /// Checks only (checks/ExportProfile/PlanStateChecks.swift): receipts in the run's own folder, not under the login home.
     static var directoryForChecks: URL?
 
     static func read(_ id: String) async throws -> SkyStudioCharacterReceipt? {

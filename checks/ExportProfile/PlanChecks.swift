@@ -196,6 +196,13 @@ import SrtFlowMCPKit
         return project
     }
 
+    /// The AI job counter now, read with a probe job finished at once: a call that started a job in between moves it by two.
+    static func jobCounter() -> Int {
+        let probe = AIJobs.shared.start(.export, progress: { nil }, cancel: {})
+        AIJobs.shared.finish(probe, .cancelled)
+        return Int(probe.id.split(separator: "-").last ?? "") ?? -1
+    }
+
     static func until(seconds: Double, _ condition: () -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(seconds)
         while !condition(), Date() < deadline { try? await Task.sleep(for: .milliseconds(20)) }

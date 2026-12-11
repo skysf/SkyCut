@@ -15,18 +15,19 @@ import SrtFlowMCPKit
     static func run(root: URL, primary: VideoEditProject, video: TimelineState, sound: TimelineState, require: (Bool, String) -> Void) async {
         guard let pictures = PlanRouter.background(root: root, name: "plan-state-video", state: video),
               let voice = PlanRouter.background(root: root, name: "plan-state-sound", state: sound),
+              let stopped = PlanRouter.background(root: root, name: "plan-state-stopped", state: video),
               let other = PlanRouter.background(root: root, name: "plan-state-other", state: video) else {
-            return require(false, "three background projects for the state checks: \(OpenProjects.shared.failure ?? "")")
+            return require(false, "four background projects for the state checks: \(OpenProjects.shared.failure ?? "")")
         }
         defer {
-            for project in [pictures, voice, other] { _ = OpenProjects.shared.close(project) }
+            for project in [pictures, voice, stopped, other] { _ = OpenProjects.shared.close(project) }
         }
         await refusedKey(root: root, pictures: pictures, voice: voice, require: require)
         await offline(require: require)
         await ranOut(require: require)
         await characterReceipt(root: root, require: require)
         await PlanExport.settle(.me(plan: "pro", watermark: false))
-        await stop(project: pictures, other: other, require: require)
+        await stop(project: stopped, other: other, require: require)
         await swap(root: root, primary: primary, require: require)
     }
 
@@ -34,13 +35,13 @@ import SrtFlowMCPKit
         let account = SkyStudioAccount.shared, session = "plan-refused"
         await PlanExport.settle(.refused)
         require(account.aiReadiness() == .failed(.keyRejected("This API key was revoked.")), "a refused key: the check failed, for its reason")
-        let asked = PlanSkyStudio.meAsked, sent = PlanSkyStudio.requests.count
+        let asked = PlanSkyStudio.meAsked, sent = PlanSkyStudio.requests.count, jobs = PlanRouter.jobCounter()
         let voices = await PlanRouter.call(.listVoices, ["include": "mine"], session: session)
         let path = root.appendingPathComponent("plan-refused-video.mp4")
         let export = await PlanRouter.call(.exportVideo, PlanExport.arguments(root, "plan-refused-video", "quick_review", pictures), session: session)
         let reason = "Not done: Sky Studio did not accept the API key: This API key was revoked."
         require(voices.failed && voices.text.hasPrefix(reason) && export.failed && export.text.hasPrefix(reason)
-                    && voices.payload?["code"] == nil && !FileManager.default.fileExists(atPath: path.path),
+                    && voices.payload?["code"] == nil && !FileManager.default.fileExists(atPath: path.path) && PlanRouter.jobCounter() == jobs + 1,
                 "a refused key: a cloud call and a video export answer the real reason (not account_checking): \(voices.text.prefix(200))")
         require(PlanSkyStudio.meAsked == asked && PlanSkyStudio.since(sent).isEmpty, "within the backoff nothing asks Sky Studio again")
         let started = await PlanRouter.call(.exportVideo, PlanExport.arguments(root, "plan-refused-sound", "quick_review", voice), session: session)

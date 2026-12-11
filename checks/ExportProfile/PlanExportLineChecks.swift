@@ -47,19 +47,19 @@ import SrtFlowMCPKit
     /// the claim, nothing written.
     private static func soundToVideo(_ at: Place, require: (Bool, String) -> Void) async {
         let name = "plan-line-\(at.preset)-to-video"
-        let owner = AIProjectSessions.shared.owner(of: at.voice)?.session
+        let owner = AIProjectSessions.shared.owner(of: at.voice)?.session, jobs = PlanRouter.jobCounter()
         var ask: Task<Void, Never>?
         let started = await behindTheLine(at.voice, PlanExport.arguments(at.root, name, at.preset, at.voice), session: PlanExport.session) {
             at.voice.restoreTimeline(at.states.video)
             ask = await PlanExport.checking()
         }
         let written = ["mp4", "m4a"].contains { FileManager.default.fileExists(atPath: at.root.appendingPathComponent("\(name).\($0)").path) }
-        let claimed = AIProjectSessions.shared.owner(of: at.voice)?.session != owner
+        let claimed = AIProjectSessions.shared.owner(of: at.voice)?.session != owner || PlanRouter.jobCounter() != jobs + 1
         if let ask { await PlanExport.release(ask) }
         at.voice.restoreTimeline(at.states.sound)
         require(started.failed && started.payload?["code"] == "account_checking" && started.payload?["retry_after"] == 2 && !written && !claimed,
                 "\(at.preset): turned to video while it waited in its project's line, the account being checked: account_checking "
-                    + "before the claim, no file: \(started.text.prefix(240))")
+                    + "before the claim (no job), no file: \(started.text.prefix(240))")
     }
 
     /// The licence changed while the export waits in its line: the file has the logo of the licence when it starts.

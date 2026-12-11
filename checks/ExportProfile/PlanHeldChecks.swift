@@ -56,6 +56,7 @@ import SrtFlowMCPKit
                                          require: (Bool, String) -> Void) async {
         AISession.shared.setViewMode(.visible, for: primary)
         let sent = PlanSkyStudio.requests.count, owner = AIProjectSessions.shared.owner(of: primary)?.session
+        let jobs = PlanRouter.jobCounter()
         let start = Date()
         var wrong: [String] = []
         for (tool, arguments) in cloudCalls(primary: primary) {
@@ -68,7 +69,8 @@ import SrtFlowMCPKit
         let quick = Date().timeIntervalSince(start) < 2
         require(wrong.isEmpty && quick, "\(label): every cloud call answers account_checking with retry_after 2 at once "
                     + "(\(quick ? "at once" : "they waited")): \(wrong)")
-        require(PlanSkyStudio.since(sent).isEmpty, "\(label): nothing was asked of Sky Studio (no quote, no send): \(PlanSkyStudio.since(sent))")
+        require(PlanSkyStudio.since(sent).isEmpty && PlanRouter.jobCounter() == jobs + 1,
+                "\(label): nothing was asked of Sky Studio (no quote, no send) and no job started: \(PlanSkyStudio.since(sent))")
         require(AIProjectSessions.shared.owner(of: primary)?.session == owner && AISession.shared.round(for: primary).phase == .idle,
                 "\(label): the main window's project was not claimed and no round started")
         require(AISession.shared.claimFirstShow(of: primary, session: session), "\(label): no window was brought forward")
@@ -79,14 +81,15 @@ import SrtFlowMCPKit
     static func exports(_ label: String, root: URL, video: VideoEditProject, sound: VideoEditProject, session: String,
                         require: (Bool, String) -> Void) async {
         let videoPath = root.appendingPathComponent("plan-\(label)-video.mp4")
-        let owner = AIProjectSessions.shared.owner(of: video)?.session
+        let owner = AIProjectSessions.shared.owner(of: video)?.session, jobs = PlanRouter.jobCounter()
         let refused = await PlanRouter.call(.exportVideo, ["project": .string(video.shortID), "path": .string(videoPath.path),
                                                            "preset": "quick_review", "encoder": "software"], session: session)
+        let noJob = PlanRouter.jobCounter() == jobs + 1
         let nothing = !FileManager.default.fileExists(atPath: videoPath.path)
             && !FileManager.default.fileExists(atPath: videoPath.deletingPathExtension().appendingPathExtension("m4a").path)
-        require(refused.failed && refused.payload?["code"] == "account_checking" && nothing && !VideoEditExporter.shared.isExporting
+        require(refused.failed && refused.payload?["code"] == "account_checking" && nothing && noJob && !VideoEditExporter.shared.isExporting
                     && AIProjectSessions.shared.owner(of: video)?.session == owner,
-                "\(label): a video export answers account_checking before it claims its project; nothing is written: \(refused.text.prefix(240))")
+                "\(label): a video export answers account_checking before it claims its project: no job, nothing written: \(refused.text.prefix(240))")
         let started = await PlanRouter.call(.exportVideo, ["project": .string(sound.shortID),
                                                            "path": .string(root.appendingPathComponent("plan-\(label)-sound.m4a").path),
                                                            "encoder": "software"], session: session)
