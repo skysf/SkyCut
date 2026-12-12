@@ -115,8 +115,8 @@ enum SkyStudioConnectCandidateItem {
 
     /// Deleted only while it holds `expecting` (checked in the delete's own keychain job).
     @discardableResult
-    static func delete(expecting: KeychainSecret.Content) async -> KeychainSecret.RemoveResult {
-        let removed = await secret.remove(expecting: expecting)
+    static func delete(expecting: KeychainSecret.Content, access: KeychainSecret.Access = .silent) async -> KeychainSecret.RemoveResult {
+        let removed = await secret.remove(expecting: expecting, access: access)
         if removed == .removed { await cache.remember(nil) }
         return removed
     }

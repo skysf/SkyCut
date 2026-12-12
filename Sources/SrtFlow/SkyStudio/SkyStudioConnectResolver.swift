@@ -68,6 +68,9 @@ final class SkyStudioConnectResolver {
     private(set) var candidateNeedsPermission = false { didSet { if candidateNeedsPermission != oldValue { events.changed() } } }
     /// A step in flight (bounded): AI calls see the account unsettled meanwhile.
     private(set) var resolving = false { didSet { if resolving != oldValue { events.changed() } } }
+    /// The candidate held is a resolved attempt's leftover (done): garbage, only its delete is left (Codex on PR #604 round 3,
+    /// finding 5: a Connect click may let the keychain ask for it).
+    var holdsDone: Bool { pending.map { services.intents.intent(for: $0.candidate.attempt) == .done } ?? false }
 
     private let account: any SkyStudioConnectAccount
     private let services: SkyStudioConnectServices
@@ -106,8 +109,8 @@ final class SkyStudioConnectResolver {
 
     /// The leftover rule (Connect, Disconnect): the candidate in memory, else its item read silently; then the result of its
     /// loop's next step (a sleeping loop is woken; a step already on its way is waited out first), never a second loop. No answer
-    /// now says Not sure yet.
-    func settle() async -> Settle {
+    /// now says Not sure yet. `allowing`: a Connect click's interaction for that step (a resolved attempt's leftover: finding 5).
+    func settle(allowing: Bool = false) async -> Settle {
         if pending == nil {
             switch adopt(await services.candidate.read(false)) {
             case .none: return .clear
@@ -117,10 +120,12 @@ final class SkyStudioConnectResolver {
         }
         if let parked { return .needsPermission(parked) }
         guard pending != nil else { return .clear }
+        if allowing { allowed = true }
         run()
         wake()
         let after = begun
         let settle = await withCheckedContinuation { waiters.append((after, $0)) }
+        if allowing { allowed = false }   // never left for a background step
         if settle == .unknown { notSure = true }
         return settle
     }
@@ -351,9 +356,12 @@ final class SkyStudioConnectResolver {
         return await collect(current)
     }
 
-    /// A resolved attempt's item: deleted (never confirmed); refused, it stays (done) for the next launch or Connect.
+    /// A resolved attempt's item: deleted (never confirmed); refused, it stays (done) for the next launch or Connect, whose click
+    /// lets the keychain ask (`settle(allowing:)`).
     private func collect(_ current: Pending) async -> Turn {
-        switch await services.candidate.delete(current.item) {
+        let access: KeychainSecret.Access = allowed ? .interactive : .silent
+        allowed = false
+        switch await services.candidate.delete(current.item, access) {
         case .removed, .stale:
             services.intents.clear(current.candidate.attempt)
             pending = nil

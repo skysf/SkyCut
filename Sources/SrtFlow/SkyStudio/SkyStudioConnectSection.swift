@@ -182,8 +182,7 @@ struct SkyStudioPasteKeyRows: View {
                     .onSubmit(saveKey)
                 Button("Save Key", action: saveKey)
                     .accessibilityIdentifier("skystudio-save-key")
-                    // Not while Disconnect runs (its delete is bound to the key it began with: a paste waits for it).
-                    .disabled(SkyStudioKey.normalized(keyText) == nil || account.checking || connect.disconnecting)
+                    .disabled(!canSave)
                     .instantHelp("Store the key in the macOS keychain and check it with Sky Studio")
             }
             .controlSize(.small)
@@ -204,12 +203,18 @@ struct SkyStudioPasteKeyRows: View {
         }
     }
 
+    /// The button's conditions, which Enter obeys too (Codex on PR #604 round 3, finding 1): a key, no account work in flight, and
+    /// not while Disconnect runs (its delete is bound to the key it began with: a paste waits for it).
+    private var canSave: Bool {
+        SkyStudioKey.normalized(keyText) != nil && !account.checking && !connect.disconnecting
+    }
+
+    /// The paste is recorded for Connect only once the keychain stored it (`written`).
     private func saveKey() {
-        guard !connect.disconnecting else { return }
+        guard canSave else { return }
         let text = keyText
-        connect.pasteWillReplaceKey()
         Task {
-            await account.saveKey(text)
+            await account.saveKey(text, written: connect.pasteReplacedKey)
             if account.hasKey { keyText = "" }
         }
     }
@@ -266,6 +271,8 @@ struct SkyStudioConnectOutcomeLine: View {
             case .keychainRefused(let status):
                 // The status as plain digits (a number would be grouped: "-25,293").
                 Text("macOS did not let SkyCut save the key (error \(String(status))), so nothing was connected. Try again.")
+            case .removeRefused(let status):
+                Text("macOS did not let SkyCut remove an old key from this Mac (error \(String(status))), so nothing was connected. Click Connect Sky Studio and allow it in the macOS dialog, or paste a key instead.")
             case .unavailable: Text("One-click connect is not available right now. Paste a key instead.")
             case .tooManyTries(let minutes): Text("Too many tries from this Mac. Try again in \(minutes) min.")
             case .updateRequired(let message, let download):

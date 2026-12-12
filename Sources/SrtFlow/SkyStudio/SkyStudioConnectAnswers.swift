@@ -24,6 +24,9 @@ enum SkyStudioConnectOutcome: Equatable, Sendable {
     case didNotFinish
     /// The keychain refused to keep the candidate or the install proof (its status).
     case keychainRefused(Int32)
+    /// The keychain refused, also when asked from the click, to delete an old key left on this Mac (a Disconnect's, or a resolved
+    /// attempt's leftover) that Connect removes before it starts (its status; Codex on PR #604 round 3, findings 4 and 5).
+    case removeRefused(Int32)
     /// No one-click connect on this Sky Studio (start answered 401 invalid_key, 404, or 503 connect_unavailable): paste a key instead.
     case unavailable
     /// Too many starts from this Mac or network (429 too_many_attempts / rate_limited, `retry_after` in minutes, at least 1).

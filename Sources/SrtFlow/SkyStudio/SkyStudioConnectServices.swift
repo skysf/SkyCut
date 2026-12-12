@@ -27,6 +27,10 @@ protocol SkyStudioConnectAccount: AnyObject {
     /// deleted unverified). A refused delete takes the key out of daily use at once and remembers it by `mark` (the key's SHA-256,
     /// nil when it could not be read) for the next launch's retry, which deletes only that key.
     func removeStoredKey(expected: KeychainSecret.Content?, mark: String?) async -> SkyStudioConnectRemove
+    /// That refused delete finished before an attempt records the daily item (silent, then from the click), so its launch retry
+    /// can never make the attempt stale later (Codex on PR #604 round 3, finding 4): `.removed` once no marked key is left,
+    /// `.stale` when a write came between and the mark is still there, `.failed` when the keychain refused again.
+    func removeDeadKey(_ access: KeychainSecret.Access) async -> KeychainSecret.RemoveResult
     /// The runner's activity, for AI calls (SkyStudioAccount.aiReadiness, FREE1 round 5): a Connect or a Disconnect in progress is
     /// unsettled (account_checking), a candidate waiting for Allow… is the user's to open. The runner keeps the browser wait.
     func connectActivity(_ activity: SkyStudioConnectActivity)
@@ -56,13 +60,14 @@ enum SkyStudioConnectActivity: Equatable, Sendable {
 struct SkyStudioConnectCandidateStore {
     var read: (_ interactive: Bool) async -> SkyStudioConnectCandidateItem.Read
     var store: (SkyStudioConnectCandidate, KeychainSecret.Access) async -> KeychainSecret.SaveResult
-    /// `.removed` once it is gone (or was expected absent and is); `.stale` when it holds something else (untouched).
-    var delete: (_ expecting: KeychainSecret.Content) async -> KeychainSecret.RemoveResult
+    /// `.removed` once it is gone (or was expected absent and is); `.stale` when it holds something else (untouched). Silent in
+    /// the background; interactive only from a Connect click (a resolved attempt's leftover: round 3, finding 5).
+    var delete: (_ expecting: KeychainSecret.Content, KeychainSecret.Access) async -> KeychainSecret.RemoveResult
 
     static let keychain = SkyStudioConnectCandidateStore(
         read: { await SkyStudioConnectCandidateItem.read(interactive: $0) },
         store: { await SkyStudioConnectCandidateItem.store($0, access: $1) },
-        delete: { await SkyStudioConnectCandidateItem.delete(expecting: $0) }
+        delete: { await SkyStudioConnectCandidateItem.delete(expecting: $0, access: $1) }
     )
 }
 

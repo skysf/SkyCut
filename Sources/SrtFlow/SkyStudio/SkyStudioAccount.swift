@@ -215,19 +215,35 @@ final class SkyStudioAccount: ObservableObject {
         await launching?.value
     }
 
-    /// A key Disconnect could not delete stays out of daily use (every read answers missing) until the keychain lets SkyCut delete
-    /// it — that key only (Codex on PR #604, round 1 finding 3, round 2 finding 3): the mark is its SHA-256 and the delete names it,
-    /// checked in the delete's own keychain job, so a key stored since (whenever it landed) is never deleted and, the mark gone,
-    /// never kept out of use. A key Disconnect could not read: out of use, never deleted unverified. The launch calls it (in
-    /// `launching`, which Connect's promote and Disconnect wait for); checks call it directly.
+    /// The launch's retry of a delete the keychain refused: silent (`launching`, which Connect's promote and Disconnect wait for).
     func retryDeadKeyDelete() async {
-        guard let mark = defaults.string(forKey: Self.deadKeyPendingKey) else { return }
+        _ = await removeDeadKey(.silent)
+    }
+
+    /// A key Disconnect could not delete stays out of daily use (every read answers missing) until the keychain lets SkyCut delete
+    /// it — that key only (Codex on PR #604, round 1 finding 3, round 2 finding 3): the mark is its SHA-256 and the delete names it
+    /// and the generation read before the mark, both checked in the delete's own keychain job (round 3, finding 3: a paste drops
+    /// the mark in its job before the generation moves), so a key stored since — the very same key too — is never deleted and,
+    /// the mark gone, never kept out of use. A key Disconnect could not read: out of use, never deleted unverified. The launch
+    /// retries it silently; Connect finishes it before it records the daily item (silent, then from the click: finding 4).
+    /// `.removed`: no marked key is left; `.stale`: a write came between and the mark is still there; `.failed`: refused again.
+    func removeDeadKey(_ access: KeychainSecret.Access) async -> KeychainSecret.RemoveResult {
+        let generation = SkyStudioKey.generation.current
+        guard let mark = defaults.string(forKey: Self.deadKeyPendingKey) else { return .removed }
         await SkyStudioKey.cache.refuseStoredKey(true)
-        guard mark != SkyStudioConnectFlow.unknownMark else { return }
-        if case .failed = await SkyStudioKey.writes.remove(.digest(mark), .silent) { return }   // refused again: next launch
+        guard mark != SkyStudioConnectFlow.unknownMark else { return .removed }
+        let removed = await SkyStudioKey.writes.remove(.digest(mark), access, generation)
+        if case .failed = removed { return removed }   // refused again: the next launch, or Connect
+        if removed == .stale, SkyStudioKey.generation.current != generation {
+            // A write came between: it decided the key; kept out of use only while the mark is still there.
+            guard defaults.string(forKey: Self.deadKeyPendingKey) == nil else { return .stale }
+            await SkyStudioKey.cache.refuseStoredKey(false)
+            return .removed
+        }
         // Removed, or the item holds another key (or none): the marked key is gone either way.
         if defaults.string(forKey: Self.deadKeyPendingKey) == mark { defaults.removeObject(forKey: Self.deadKeyPendingKey) }
         await SkyStudioKey.cache.refuseStoredKey(false)
+        return .removed
     }
 
     /// 启动与 Key 变化时同步工具提供方标记：只有名字，没有密钥；保持既有目录与文件身份。
@@ -322,11 +338,13 @@ final class SkyStudioAccount: ObservableObject {
     // MARK: 存 / 删 Key
 
     /// 存一把新 Key：整理、存进钥匙串、马上问一次 /me。Sky Studio 不认（`invalid_key`）就不留着它；没连上就先留着，之后再问。
-    func saveKey(_ raw: String) async {
-        await installKey(raw, secret: SkyStudioKey.secret)
+    /// `written`: once the keychain stored it, before anything else (Settings records the paste then: a paste refused, cancelled or
+    /// invalid records nothing — Codex on PR #604 round 3, finding 1).
+    func saveKey(_ raw: String, written: @MainActor () -> Void = {}) async {
+        await installKey(raw, secret: SkyStudioKey.secret, written: written)
     }
 
-    private func installKey(_ raw: String, secret: KeychainSecret?) async {
+    private func installKey(_ raw: String, secret: KeychainSecret?, written: @MainActor () -> Void = {}) async {
         guard !checking, !authorizingKeychain else { return }
         guard let key = SkyStudioKey.normalized(raw) else {
             problem = .notAKey
@@ -335,9 +353,13 @@ final class SkyStudioAccount: ObservableObject {
         checking = true
         defer { checking = false }
         if secret != nil {
-            // The user's newest action: over whatever is stored (a background promote never overwrites it: its own check fails).
-            switch await SkyStudioKey.writes.save(key, .paste, .interactive, .anything) {
-            case .saved: break
+            // The user's newest action: over whatever is stored (a background promote never overwrites it: its own check fails);
+            // the dead-key mark dropped in the same job, before the generation moves (round 3, finding 3).
+            let defaults = defaults
+            switch await SkyStudioKey.writes.save(key, .paste, .interactive, .anything, {
+                defaults.removeObject(forKey: SkyStudioAccount.deadKeyPendingKey)
+            }) {
+            case .saved: written()
             case .needsPermission: return problem = .keychain(KeychainSecret.StoreError(status: errSecAuthFailed).message)
             case .stale: return problem = .keychain(KeychainSecret.StoreError(status: errSecInvalidOwnerEdit).message)
             case .failed(let status): return problem = .keychain(KeychainSecret.StoreError(status: status).message)
@@ -360,7 +382,7 @@ final class SkyStudioAccount: ObservableObject {
         await ask(with: key)
         if case .keyRejected? = problem {
             // This paste's key only (named by its content, checked in the delete's own job): never one stored since.
-            if secret != nil { _ = await SkyStudioKey.writes.remove(.of(key), .silent) }
+            if secret != nil { _ = await SkyStudioKey.writes.remove(.of(key), .silent, nil) }
             SkyStudioKey.generation.bump()
             await SkyStudioKey.cache.remember(nil)
             hasKey = false
@@ -526,7 +548,7 @@ extension SkyStudioAccount: SkyStudioConnectAccount {
         checking = true
         defer { checking = false }
         var removed = KeychainSecret.RemoveResult.failed(errSecInteractionNotAllowed)
-        if let expected { removed = await SkyStudioKey.writes.remove(expected, .interactive) }
+        if let expected { removed = await SkyStudioKey.writes.remove(expected, .interactive, nil) }
         switch removed {
         case .removed:
             defaults.removeObject(forKey: Self.deadKeyPendingKey)

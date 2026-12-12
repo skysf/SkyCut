@@ -181,7 +181,7 @@ private func unconfirmedRevokeIsSaid() async {
     otherFakes.candidate.stored = connectCandidate()
     await other.resolveAfterLaunch()
     _ = await connectEventually { pasting.count("connect/confirm") >= 1 }
-    other.pasteWillReplaceKey()
+    other.pasteReplacedKey()   // Settings' Save Key, once the keychain stored the paste
     let revoked = await connectEventually { pasting.log.contains("key/revoke  Bearer \(connectKey)") && otherFakes.candidate.stored == nil }
     check(revoked && other.revokeUnconfirmed && otherFakes.intents.revokeUnconfirmed(),
           "a paste over a committed candidate whose revoke is unconfirmed: its line, remembered")

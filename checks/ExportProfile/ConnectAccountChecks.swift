@@ -18,7 +18,7 @@ import SrtFlowMCPKit
 // 4. review rounds 1 and 2 of PR #604: macOS's dialog waiting (any interactive keychain call: Connect's promote, Allow…'s read)
 //    gives AI calls the keychain reason, never account_checking, also over `checking` from work it blocks, and get_status reports
 //    the same reason; a Disconnect's delete and the launch's retry of a refused delete name the very key they meant (checked in the
-//    delete's own job) and never delete a key stored since.
+//    delete's own job) and never delete a key stored since; round 3: ConnectHandoverChecks.
 // Runs right after PlanChecks (the account started, on PlanSkyStudio's key and a free answer) and leaves it as it found it.
 // PlanSkyStudio logs every request ("METHOD /path" below the API base, /me included).
 // Never the user's keychain, never the network.
@@ -51,6 +51,7 @@ import SrtFlowMCPKit
         await keychainDialogReadiness(writes: writes, require: require)
         await disconnectBoundToItsKey(writes: writes, require: require)
         await deadKeyRetryNamesItsKey(writes: writes, require: require)
+        await handover(writes: writes, require: require)
 
         await SkyStudioKey.cache.useReaderForChecks(PlanKeychain.read)
         PlanSkyStudio.answer = .me(plan: "free", watermark: true)
@@ -277,19 +278,34 @@ import SrtFlowMCPKit
     }
 }
 
-/// The daily key's writes, replaced, over a faked daily item: each checks the content it names the way the real keychain job does
-/// (and advances SkyStudioKey.generation as that job does); every promote and remove recorded. An interactive promote can be held
-/// (macOS's dialog waiting: counted in KeychainDialogs meanwhile, as the real native call is).
+/// The daily key's writes, replaced, over a faked daily item: each checks the content it names (and a delete the generation it
+/// names) the way the real keychain job does, a paste's own step runs in its job before SkyStudioKey.generation advances, as there;
+/// every promote and remove recorded. An interactive promote can be held (macOS's dialog waiting: counted in KeychainDialogs
+/// meanwhile, as the real native call is); `afterSave` runs once a save's job is done, before the account goes on.
 final class ConnectAccountWrites: @unchecked Sendable {
     private let lock = NSLock()
     private var held: String? = PlanSkyStudio.key
     private var recorded: [(daily: KeychainSecret.Content, silent: Bool)] = []
-    private var removed: [(expected: KeychainSecret.Content, matched: Bool)] = []
+    private var removed: [(expected: KeychainSecret.Content, matched: Bool, silent: Bool)] = []
     private var removing = KeychainSecret.RemoveResult.removed
     private var holding = false, waiting = false
     var promotes: [(daily: KeychainSecret.Content, silent: Bool)] { lock.withLock { recorded } }
-    /// Every remove asked for: the content it named and whether the item held it.
-    var removals: [(expected: KeychainSecret.Content, matched: Bool)] { lock.withLock { removed } }
+    /// Every remove asked for: the content it named, whether the item held it (and no write came since the generation it named),
+    /// and its access.
+    var removals: [(expected: KeychainSecret.Content, matched: Bool, silent: Bool)] { lock.withLock { removed } }
+    /// What the next removes and saves answer instead of acting (then as the item says); `beforeRemove` runs first, `afterSave`
+    /// after a save's job.
+    private var scripted: [KeychainSecret.RemoveResult] = [], scriptedSaves: [KeychainSecret.SaveResult] = []
+    var removeAnswers: [KeychainSecret.RemoveResult] {
+        get { lock.withLock { scripted } }
+        set { lock.withLock { scripted = newValue } }
+    }
+    var saveAnswers: [KeychainSecret.SaveResult] {
+        get { lock.withLock { scriptedSaves } }
+        set { lock.withLock { scriptedSaves = newValue } }
+    }
+    var beforeRemove: (@Sendable () async -> Void)?
+    var afterSave: (@Sendable () async -> Void)?
     /// What the faked daily item holds.
     var daily: String? {
         get { lock.withLock { held } }
@@ -310,13 +326,17 @@ final class ConnectAccountWrites: @unchecked Sendable {
 
     var fake: SkyStudioKeyWrites {
         SkyStudioKeyWrites(
-            save: { [self] key, _, _, expecting in
-                lock.withLock {
+            save: { [self] key, _, _, expecting, written in
+                let saved: KeychainSecret.SaveResult = lock.withLock {
+                    if !scriptedSaves.isEmpty { return scriptedSaves.removeFirst() }
                     guard expecting == .anything || content == expecting else { return .stale }
                     held = key
+                    written?()
                     SkyStudioKey.generation.bump()
                     return .saved
                 }
+                if saved == .saved, let afterSave { await afterSave() }
+                return saved
             },
             promote: { [self] key, daily, _, access in
                 lock.withLock { recorded.append((daily, access == .silent)) }
@@ -336,10 +356,13 @@ final class ConnectAccountWrites: @unchecked Sendable {
                     return .promoted(candidateLeft: false)
                 }
             },
-            remove: { [self] expecting, _ in
-                lock.withLock {
-                    let matched = expecting != .anything && content == expecting
-                    removed.append((expecting, matched))
+            remove: { [self] expecting, access, generation in
+                if let beforeRemove { await beforeRemove() }
+                return lock.withLock {
+                    let fresh = generation.map { $0 == SkyStudioKey.generation.current } ?? true
+                    let matched = expecting != .anything && content == expecting && fresh
+                    removed.append((expecting, matched, access == .silent))
+                    if !scripted.isEmpty { return scripted.removeFirst() }
                     guard matched else { return .stale }
                     if case .failed = removing { return removing }
                     held = nil
@@ -381,7 +404,7 @@ final class ConnectAccountHTTP: URLProtocol, @unchecked Sendable {
                                                           if candidateWrite == .saved { item.candidate = value }
                                                           return candidateWrite
                                                       },
-                                                      delete: { _ in item.candidate = nil; return .removed }),
+                                                      delete: { _, _ in item.candidate = nil; return .removed }),
             intents: .memory())
     }
 

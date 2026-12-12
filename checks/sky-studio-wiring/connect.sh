@@ -69,7 +69,7 @@ at = [run.index(n) for n in ["await services.readKeyAndOrigin()", "await SkyStud
                              "account.removeStoredKey(expected: expected, mark: mark)"]]
 assert at == sorted(at)
 remove = account.split("func removeStoredKey(expected: KeychainSecret.Content?, mark: String?)", 1)[1].split("\n    }\n", 1)[0]
-assert "if let expected { removed = await SkyStudioKey.writes.remove(expected, .interactive) }" in remove
+assert "if let expected { removed = await SkyStudioKey.writes.remove(expected, .interactive, nil) }" in remove
 assert "case .stale:\n            return .superseded" in remove and "generation" not in remove
 PY
 [ "$(count 'var post = request(path, key: key, method: "POST", body: encoded)' "${CONNECT_API}")" -eq 1 ] \
@@ -154,15 +154,25 @@ for name in ["func promote(", "func removeStoredKey("]:
 plan = account.split("    func planJSONForAI() -> JSONValue {", 1)[1].split("\n    }\n", 1)[0]
 assert "case .failed(let reason): return SkyCutGates.statusJSON(license: moment.license, problem: reason, now: moment.at)" in plan
 PY
-python3 - "${ACCOUNT}" <<'PY' || fail "${ACCOUNT}: the launch retries a delete Disconnect could not do before its first keychain look, naming the marked key (checked in the delete's job)"
+python3 - "${ACCOUNT}" <<'PY' || fail "${ACCOUNT}: the launch retries a delete Disconnect could not do before its first keychain look, naming the marked key and the generation read before the mark (both checked in the delete's job); a paste drops the mark in its own job"
 import sys
 from pathlib import Path
 source = Path(sys.argv[1]).read_text()
-start = source.split("    func start() {", 1)[1].split("\n    }\n", 1)[0]
+def body(name):
+    return source.split(name, 1)[1].split("\n    }\n", 1)[0]
+start = body("    func start() {")
 assert start.index("await retryDeadKeyDelete()") < start.index("await prepareKeychain()")
-retry = source.split("    func retryDeadKeyDelete() async {", 1)[1].split("\n    }\n", 1)[0]
-assert "await SkyStudioKey.writes.remove(.digest(mark), .silent)" in retry and "generation" not in retry
-assert retry.index("guard mark != SkyStudioConnectFlow.unknownMark else { return }") < retry.index("SkyStudioKey.writes.remove(")
+assert "_ = await removeDeadKey(.silent)" in body("    func retryDeadKeyDelete() async {")
+dead = body("    func removeDeadKey(_ access: KeychainSecret.Access) async -> KeychainSecret.RemoveResult {")
+# Round 3, finding 3: the generation first (a paste drops the mark in its job before the generation moves), then the mark.
+assert dead.index("let generation = SkyStudioKey.generation.current") < dead.index("guard let mark = defaults.string(forKey: Self.deadKeyPendingKey)") \
+    < dead.index("guard mark != SkyStudioConnectFlow.unknownMark else { return .removed }") \
+    < dead.index("await SkyStudioKey.writes.remove(.digest(mark), access, generation)")
+moved = dead.split("if removed == .stale, SkyStudioKey.generation.current != generation {", 1)[1].split("\n        }\n", 1)[0]
+assert "removeObject" not in moved and "guard defaults.string(forKey: Self.deadKeyPendingKey) == nil else { return .stale }" in moved
+paste = body("    private func installKey(")
+assert paste.index("SkyStudioKey.writes.save(key, .paste, .interactive, .anything, {") \
+    < paste.index("defaults.removeObject(forKey: SkyStudioAccount.deadKeyPendingKey)") < paste.index("case .saved: written()")
 PY
 # shellcheck source=checks/sky-studio-wiring/connect-structure.sh
 source checks/sky-studio-wiring/connect-structure.sh

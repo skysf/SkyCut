@@ -117,6 +117,12 @@ enum ConnectRenderStates {
         fakes.candidateWrites = [.failed(-25293)]
         try await attempt(.approved)
         try await shot("13-keychain-refused", out, suffix)
+        // An older Disconnect's key Connect removes first, refused silently and from the click too (Codex on PR #604 round 3,
+        // finding 4; a resolved attempt's leftover says the same, finding 5): nothing starts, the line says why.
+        port.deadKeyAnswers = [.failed(-25308), .failed(-25293)]   // errSecInteractionNotAllowed silently, then refused
+        connect.connect()
+        try await until { connect.phase == .idle && connect.outcome == .removeRefused(-25293) }
+        try await shot("13b-old-key-refused", out, suffix)
         fakes.candidateWrites = [.needsPermission]
         try await attempt(.approved, until: { connect.phase == .needsPermission(.saveCandidate) })
         try await shot("09-needs-permission", out, suffix)
@@ -225,6 +231,11 @@ final class ConnectRenderAccount: SkyStudioConnectAccount {
     }
     func connectionEnded() async {}
     func removeStoredKey(expected: KeychainSecret.Content?, mark: String?) async -> SkyStudioConnectRemove { removeAnswer }
+    /// An older Disconnect's key Connect removes first: answers from `deadKeyAnswers` (then none is left).
+    var deadKeyAnswers: [KeychainSecret.RemoveResult] = []
+    func removeDeadKey(_ access: KeychainSecret.Access) async -> KeychainSecret.RemoveResult {
+        deadKeyAnswers.isEmpty ? .removed : deadKeyAnswers.removeFirst()
+    }
 }
 
 /// The runner's services for the render: the fake Sky Studio, an in-memory candidate item, no browser, no keychain, short pauses.
@@ -246,7 +257,7 @@ final class ConnectRenderFakes: @unchecked Sendable {
                 if answer == .saved { candidate = value }
                 return answer
             },
-            delete: { [self] _ in candidate = nil; return .removed })
+            delete: { [self] _, _ in candidate = nil; return .removed })
         return SkyStudioConnectServices(
             api: api, installProof: { .proof("I" + String(repeating: "p", count: 42)) }, deviceName: { "Lu's MacBook Pro" },
             app: "release", machineHash: String(repeating: "a", count: 64), open: { _, _ in true },

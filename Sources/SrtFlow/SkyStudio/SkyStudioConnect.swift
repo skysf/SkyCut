@@ -9,10 +9,10 @@ import Security
 // that opens, because the user clicked), the code, polling. The key the poll delivers is a candidate and goes to the resolver
 // (SkyStudioConnectResolver: one loop per attempt stores, confirms, promotes or deletes it, and resolves a candidate left from
 // before). The clicks record what the user asked before anything acts on it (SkyStudioConnectIntents: Cancel while finishing,
-// Disconnect and a paste — for the attempt known and for whatever candidate is left — in one order) and wake the loop or wait for
-// its next result; they never resolve a candidate themselves. Then the rows' state: the phase, the attempt's line, the note after
-// Disconnect, the unconfirmed revoke's own line (Codex on PR #604 round 2, note 1). A superseded attempt's late key is never stored,
-// only cancelled. The whole browser wait lives here, never in the account's `checking`: an AI call never waits for the browser.
+// Disconnect, and a paste once it wrote — for the attempt known and for whatever candidate is left — in one order) and wake the
+// loop or wait for its next result; they never resolve a candidate themselves. Then the rows' state: the phase, the attempt's
+// line, the note after Disconnect, the unconfirmed revoke's own line (Codex on PR #604 round 2, note 1). A superseded attempt's
+// late key is never stored, only cancelled. The whole browser wait lives here, never in the account's `checking`: an AI call never waits for the browser.
 // Not this file: the candidate's resolution (SkyStudioConnectResolver), what it reaches outside itself (SkyStudioConnectServices),
 // HTTP (SkyStudioConnectAPI), the rules (SkyStudioConnectFlow, SkyStudioConnectMatrix, SkyStudioConnectAnswers), Disconnect's
 // daily-key half (SkyStudioConnectDisconnect), the daily key and /me (SkyStudioAccount), the rows (SkyStudioConnectSection).
@@ -157,10 +157,16 @@ final class SkyStudioConnect: ObservableObject {
         }
     }
 
-    /// A paste is about to replace the daily key: recorded as for Disconnect — before the save, whether or not a candidate is known
-    /// (read, unread, in flight or unreadable) — so a candidate that turns out committed is revoked, never promoted over the paste
-    /// (its promote would be stale anyway: the daily key no longer holds what it held when the attempt began).
-    func pasteWillReplaceKey() {
+    /// A paste replaced the daily key (Settings' Save Key, once the keychain stored it: a paste refused, cancelled or invalid
+    /// records nothing — Codex on PR #604 round 3, finding 1): recorded as for Disconnect, whether or not a candidate is known
+    /// (read, unread, in flight or unreadable), so a candidate that turns out committed is revoked, never promoted over the paste
+    /// (its promote would be stale anyway). An attempt still starting is given up at once (finding 2): it has no request whose key
+    /// could come yet, and a start reply that comes later is cancelled — the latest action wins.
+    func pasteReplacedKey() {
+        if phase == .starting {
+            counter += 1
+            phase = .idle
+        }
         recordDisconnect()
         resolver.kick()
     }
@@ -193,14 +199,27 @@ final class SkyStudioConnect: ObservableObject {
 
     private func begin(_ current: Int) async {
         // A candidate left over first, joining its loop: confirmed → promoted and Connected (no new attempt); ended → deleted and a
-        // new attempt; no answer, an item that can't be read, or a step waiting for Allow… → nothing new starts.
-        switch await resolver.settle() {
+        // new attempt; no answer, an item that can't be read, or a step waiting for Allow… → nothing new starts. A resolved
+        // attempt's leftover the keychain would not delete silently: this click lets it ask (Codex on PR #604 round 3, finding 5).
+        var settled = await resolver.settle()
+        if case .stuck = settled, resolver.holdsDone { settled = await resolver.settle(allowing: true) }
+        switch settled {
         case .clear: break
         case .connected: return
         case .unknown: return end(current, .offline)
         case .unreadable: return end(current, nil)
         case .needsPermission: return   // its Allow… stays on screen (Codex on PR #604 round 2, finding 6)
-        case .stuck(let status): return end(current, .keychainRefused(status))
+        case .stuck(let status): return end(current, resolver.holdsDone ? .removeRefused(status) : .keychainRefused(status))
+        }
+        guard current == counter, phase == .starting else { return }
+        // An older Disconnect's key the keychain would not delete goes first (silent, then from this click), so the daily item
+        // recorded below can never be made stale by that delete later (finding 4).
+        var dead = await account.removeDeadKey(.silent)
+        if dead == .failed(errSecInteractionNotAllowed) { dead = await account.removeDeadKey(.interactive) }
+        switch dead {
+        case .removed: break
+        case .stale: return end(current, .didNotFinish)
+        case .failed(let status): return end(current, .removeRefused(status))
         }
         guard current == counter, phase == .starting else { return }
         outcome = nil

@@ -18,7 +18,9 @@ final class ConnectScript: @unchecked Sendable {
     private var events: [String] = []
     /// Called on the loading thread before a poll is answered (its 1-based number).
     var onPoll: ((Int) -> Void)?
-    /// Called on the loading thread before a confirm, a cancel or a revoke is answered (to hold it, or change the account meanwhile).
+    /// Called on the loading thread before a start, a confirm, a cancel or a revoke is answered (to hold it, or change the account
+    /// meanwhile).
+    var onStart: (() -> Void)?
     var onConfirm: (() -> Void)?
     var onCancel: (() -> Void)?
     var onRevoke: (() -> Void)?
@@ -51,6 +53,7 @@ final class ConnectScript: @unchecked Sendable {
         func next(_ replies: inout [SkyStudioStub.Reply]) -> SkyStudioStub.Reply { replies.count > 1 ? replies.removeFirst() : replies[0] }
         switch route {
         case "connect/start":
+            onStart?()
             return lock.withLock {
                 if let startOverride { return startOverride }
                 return connectStartReply(startIDs.count > 1 ? startIDs.removeFirst() : startIDs[0])
@@ -131,14 +134,14 @@ final class ConnectCandidateFake: @unchecked Sendable {
     /// What a silent read answers instead of the item (`.needsPermission`: only Allow…'s interactive read gets it).
     func answerSilentRead(_ read: SkyStudioConnectCandidateItem.Read?) { lock.withLock { silentRead = read } }
 
-    /// The item's delete, as the real one checks it: only while it holds `expecting`.
-    func remove(_ expecting: KeychainSecret.Content) -> KeychainSecret.RemoveResult {
+    /// The item's delete, as the real one checks it: only while it holds `expecting` (logged with its access).
+    func remove(_ expecting: KeychainSecret.Content, _ access: KeychainSecret.Access = .silent) -> KeychainSecret.RemoveResult {
         lock.withLock {
             let content = held.map(\.itemContent) ?? .absent
             guard content == expecting else { return .stale }
             if content == .absent { return .removed }
             let removes = deleteAnswers.isEmpty ? true : deleteAnswers.removeFirst()
-            script.note(removes ? "candidate deleted" : "candidate delete refused")
+            script.note((removes ? "candidate deleted" : "candidate delete refused") + (access == .silent ? "" : " interactive"))
             guard removes else { return .failed(-25244) }
             deleted += 1
             held = nil
@@ -166,7 +169,7 @@ final class ConnectCandidateFake: @unchecked Sendable {
                     return answer
                 }
             },
-            delete: { [self] expecting in remove(expecting) }
+            delete: { [self] expecting, access in remove(expecting, access) }
         )
     }
 }
@@ -181,6 +184,8 @@ final class ConnectFakes: @unchecked Sendable {
     let daily = ConnectDailyItem()
     /// What the attempt's start reads of the daily item instead of its content (the keychain asking, refusing).
     var dailyContentAnswer: KeychainSecret.ContentRead?
+    /// Holds the attempt's read of the daily item until released (it then reads what the item holds by then).
+    var dailyReadHold: ConnectHold?
     private(set) var dailyContentReads: [KeychainSecret.Access] = []
     var proof: SkyStudioConnectInstall.Answer = .proof("I" + String(repeating: "p", count: 42))
     var proofsAsked = 0
@@ -244,6 +249,7 @@ final class ConnectFakes: @unchecked Sendable {
             keyOrigin: { [self] in daily.origin },
             dailyContent: { [self] access in
                 dailyContentReads.append(access)
+                if let hold = dailyReadHold { await Task.detached { hold.wait() }.value }
                 if let answer = dailyContentAnswer, access == .silent || answer != .needsPermission { return answer }
                 return .content(daily.content)
             },
@@ -315,6 +321,22 @@ final class ConnectFakeAccount: SkyStudioConnectAccount {
 
     func connectionEnded() async {
         ended += 1
+    }
+
+    /// The key an older Disconnect could not delete (still in the daily item, marked), and what its deletes answer (then removed).
+    var deadKey: String?
+    var deadKeyAnswers: [KeychainSecret.RemoveResult] = []
+    private(set) var deadKeyAsks: [KeychainSecret.Access] = []
+
+    func removeDeadKey(_ access: KeychainSecret.Access) async -> KeychainSecret.RemoveResult {
+        guard let deadKey else { return .removed }
+        deadKeyAsks.append(access)
+        let answer = deadKeyAnswers.isEmpty ? .removed : deadKeyAnswers.removeFirst()
+        script.note("dead key \(access == .silent ? "silent" : "interactive") \(answer == .removed ? "removed" : "refused")")
+        guard answer == .removed else { return answer }
+        if daily.key == deadKey { daily.key = nil }
+        self.deadKey = nil
+        return .removed
     }
 
     /// A paste in Settings (outside the runner): the daily key replaced.

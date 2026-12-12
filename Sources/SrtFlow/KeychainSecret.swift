@@ -205,14 +205,14 @@ struct KeychainSecret: Sendable {
 
     /// 存（已经有就换掉），with `origin` in the same call when given, only while the item holds `expecting` (checked in this
     /// job). `.silent` never shows a dialog (a background write: Connect's key arrives while the user may be in the browser);
-    /// `.interactive` only from the user's own click. `advancing` moves on in this job once the item is written.
-    func save(_ value: String, origin: Origin?, access: Access, expecting: Content,
-              advancing: KeychainGeneration? = nil) async -> SaveResult {
+    /// `.interactive` only from the user's own click. Once the item is written, in this job: `written`, then `advancing` moves on.
+    func save(_ value: String, origin: Origin?, access: Access, expecting: Content, advancing: KeychainGeneration? = nil,
+              written: (@Sendable () -> Void)? = nil) async -> SaveResult {
         await KeychainSecretExecutor.run {
             KeychainSecretExecutor.preconditionIsolated()
             if let refused = refusal(expecting, access) { return refused }
             let status = withInteraction(access) { (writeFields(value, origin: origin), nil) }.0
-            if status == errSecSuccess { advancing?.bump() }
+            if status == errSecSuccess { written?(); advancing?.bump() }
             return Self.saved(status)
         }
     }
@@ -267,12 +267,14 @@ struct KeychainSecret: Sendable {
         guard status == errSecSuccess || status == errSecItemNotFound else { throw StoreError(status: status) }
     }
 
-    /// Deletes the item only while it holds `expecting` (checked in this job), in `access`'s tier like a write: `.silent`
-    /// (background: a candidate, the launch's retry) never asks. `advancing` moves on in this job once it is gone.
-    func remove(expecting: Content, access: Access = .silent, advancing: KeychainGeneration? = nil) async -> RemoveResult {
+    /// Deletes the item only while it holds `expecting` and, given `since`, `advancing` is still at it (no write since), both
+    /// checked in this job, in `access`'s tier like a write (`.silent`: never asks); `advancing` moves on once it is gone.
+    func remove(expecting: Content, access: Access = .silent, advancing: KeychainGeneration? = nil,
+                since: Int? = nil) async -> RemoveResult {
         await KeychainSecretExecutor.run {
             KeychainSecretExecutor.preconditionIsolated()
             guard expecting != .anything else { return .stale }   // a delete always names what it deletes
+            if let since, advancing?.current != since { return .stale }
             switch refusal(expecting, access) {
             case .stale?: return .stale
             case .needsPermission?: return .failed(errSecInteractionNotAllowed)

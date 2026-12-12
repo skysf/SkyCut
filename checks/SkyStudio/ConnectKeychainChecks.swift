@@ -10,7 +10,10 @@ import Security
 // - the generation advances inside the job (a job queued right behind it already sees it);
 // - every native call runs in its access tier (silent: interaction off, put back after), and only interactive calls count in
 //   KeychainDialogs;
-// - once a check process locked the keychain, nothing reaches the real one: a KeychainSecret without a stand-in uses the lock.
+// - once a check process locked the keychain, nothing reaches the real one: a KeychainSecret without a stand-in uses the lock;
+// - round 3 (Codex CXCONNECT1R3): a delete naming the generation it was read at is refused after any write since (the very same
+//   key re-pasted too), and a paste's own step runs in its job before the generation moves (finding 3); a process without a
+//   bundle identifier is never handed the real keychain (finding 6).
 
 /// An in-memory keychain behind the native boundary: items by service and account, each call logged.
 final class ConnectKeychainStandIn: @unchecked Sendable {
@@ -85,6 +88,8 @@ func runConnectKeychainChecks() async {
     await generationInsideTheJob()
     await tiersAndDialogs()
     await lockedProcess()
+    await generationNamedByADelete()
+    bundlelessProcess()
     // The install proof is never synchronised to other Macs (CONNECT0 R9): what `add` asks the keychain for, read as a value.
     let item = SkyStudioConnectInstall.secret.newItem("proof")
     check((item[kSecAttrSynchronizable as String] as? Bool) == false && item[kSecAttrService as String] as? String == SkyStudioKey.defaultService
@@ -198,4 +203,44 @@ private func lockedProcess() async {
     let saved = await unbound.save("sk-x", origin: .paste, access: .silent, expecting: .anything)
     check(read == .missing && saved == .failed(errSecNotAvailable), "a KeychainSecret without a stand-in reaches only the lock")
     check(KeychainNative.lockedCalls.count >= before + 2, "and the lock counted its calls (nothing reached the keychain)")
+}
+
+/// Codex on PR #604 round 3, finding 3: the launch's retry names the generation it read with the mark; a write since — the very same
+/// key re-pasted too — makes the delete refuse, the item untouched; a paste's own step (the mark dropped) runs in its job, before
+/// the generation moves, and only once the item is written.
+@MainActor
+private func generationNamedByADelete() async {
+    let keychain = ConnectKeychainStandIn()
+    let daily = keychain.secret("daily")
+    let generation = KeychainGeneration()
+    keychain.put("daily", "sk-a")
+    let read = generation.current
+    final class Seen: @unchecked Sendable { var values: [Int] = [] }
+    let seen = Seen()
+    let saved = await daily.save("sk-a", origin: .paste, access: .silent, expecting: .anything, advancing: generation,
+                                 written: { seen.values.append(generation.current) })
+    check(saved == .saved && seen.values == [read] && generation.current == read + 1,
+          "a paste's own step runs in its job once the item is written, before the generation moves: \(seen.values)")
+    keychain.clearLog()
+    checkEqual(await daily.remove(expecting: .of("sk-a"), advancing: generation, since: read), .stale,
+               "a delete naming the generation before a write refuses, though the item holds the same key again")
+    check(keychain.held("daily") == "sk-a" && !keychain.events.contains { $0.hasPrefix("delete") }, "and never reaches the item's delete")
+    checkEqual(await daily.remove(expecting: .of("sk-a"), advancing: generation, since: generation.current), .removed,
+               "named at the current generation, it deletes")
+    let refused = await daily.save("sk-b", origin: .paste, access: .silent, expecting: .of("sk-z"), advancing: generation,
+                                   written: { seen.values.append(-1) })
+    check(refused == .stale && seen.values == [read], "a write that does not happen runs no step of its own")
+}
+
+/// Codex on PR #604 round 3, finding 6: a process without a bundle identifier (the bare SwiftPM App a perf run starts) is never
+/// handed the real keychain, whatever is passed; the lock and a stand-in decide as before.
+@MainActor
+private func bundlelessProcess() {
+    let standIn = ConnectKeychainStandIn().native
+    checkEqual(KeychainNative.choice(own: nil, locked: false, bundled: false), .refused, "no bundle id: refused, never the real keychain")
+    checkEqual(KeychainNative.choice(own: nil, locked: false, bundled: true), .system, "a bundled App: the real keychain")
+    checkEqual(KeychainNative.choice(own: nil, locked: true, bundled: true), .locked, "a locked check: the lock")
+    checkEqual(KeychainNative.choice(own: standIn, locked: true, bundled: false), .own, "a check's own stand-in: as given")
+    check(Bundle.main.bundleIdentifier == nil && !KeychainNative.layer(nil).reachesKeychain,
+          "this check process has no bundle id and is handed no real keychain")
 }

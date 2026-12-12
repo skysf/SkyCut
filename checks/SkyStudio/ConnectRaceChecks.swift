@@ -10,6 +10,11 @@ import Foundation
 //    the promote nothing starts another; Disconnect while a confirm is on its way waits for a step of its own (its cancel), not
 //    that confirm's answer; a leftover whose key the daily item already holds (its own promote) is promoted again, never revoked;
 // 6. a promote that needs permission found at Connect keeps Allow… on screen, and Allow… promotes.
+// Round 3 (Codex CXCONNECT1R3): 2. a paste written while Connect is still starting (here: during its read of the daily key) ends
+// that attempt — no browser, its start never sent, never promoted over the paste — and a paste written before the click is
+// replaced by Connect, as asked; 5. a resolved attempt's leftover whose silent delete the keychain refuses is deleted from the
+// Connect click (interactively), then the attempt starts; refused there too: its line, nothing starts, a paste still records and
+// the next click (allowed) starts. Round 3's findings 1, 3 and 4: ConnectHandoverChecks (scripts/check-export-profile.sh).
 // No network, no keychain, nothing of the user's.
 
 private let tooLate = SkyStudioStub.Reply.http(200, #"{"cancelled": false, "status": "confirmed"}"#)
@@ -24,6 +29,8 @@ func runConnectRaceChecks() async {
     await disconnectWaitsForItsOwnStep()
     await ownPromoteNeverRevoked()
     await promotePermissionStays()
+    await pasteWhileStartingWins()
+    await doneLeftoverFromTheClick()
 }
 
 @MainActor
@@ -35,8 +42,8 @@ private func pasteOverUnreadableLeftover() async {
     fakes.candidate.answerSilentRead(.needsPermission)
     await runner.resolveAfterLaunch()
     check(runner.candidateNeedsPermission && script.log.isEmpty, "a leftover that can't be read: nothing sent, Allow… offered")
-    runner.pasteWillReplaceKey()   // Settings' Save Key: recorded before the save
     account.paste(pastedKey)
+    runner.pasteReplacedKey()   // Settings' Save Key: recorded once the keychain stored it
     checkEqual(fakes.intents.intent(for: left.attempt), .disconnect, "the paste is recorded for whatever is left, unread")
     fakes.candidate.answerSilentRead(nil)
     runner.allowReadingCandidate()
@@ -187,4 +194,67 @@ private func promotePermissionStays() async {
     let connected = await connectEventually { account.committedKey == connectKey && runner.phase == .idle }
     check(connected && account.promoted.last?.access == .interactive && script.count("connect/start") == 0,
           "Allow… promotes it (interactively), no new attempt")
+}
+
+/// Codex on PR #604 round 3, finding 2: the paste lands while Connect reads the daily key (after the click, before any start).
+@MainActor
+private func pasteWhileStartingWins() async {
+    let script = ConnectScript()
+    let (runner, fakes, account) = await makeConnectRunner(script)
+    let hold = ConnectHold()
+    fakes.dailyReadHold = hold
+    runner.connect()
+    let reading = await connectEventually { !fakes.dailyContentReads.isEmpty }
+    account.paste(pastedKey)
+    runner.pasteReplacedKey()
+    let ended = runner.phase == .idle
+    hold.release()
+    try? await Task.sleep(for: .milliseconds(120))
+    check(reading && ended && runner.phase == .idle && script.count("connect/start") == 0 && fakes.opened.isEmpty
+              && account.promoted.isEmpty && account.committedKey == pastedKey,
+          "a paste written while Connect starts ends that attempt: nothing sent or opened, the paste stays: \(script.log)")
+    fakes.dailyReadHold = nil
+    runner.connect()
+    let connected = await connectEventually { account.committedKey == connectKey && runner.phase == .idle }
+    check(connected && account.promoted.last?.dailyBefore == KeychainSecret.digest(pastedKey),
+          "a paste written before the click is replaced by Connect, as asked: \(script.log)")
+}
+
+/// Codex on PR #604 round 3, finding 5: a resolved attempt's leftover is garbage; the Connect click may let the keychain ask.
+@MainActor
+private func doneLeftoverFromTheClick() async {
+    do {
+        let script = ConnectScript()
+        let (runner, fakes, account) = await makeConnectRunner(script)
+        let left = connectCandidate()
+        fakes.candidate.stored = left
+        fakes.intents.record(left.attempt, .done)   // promoted earlier; its item would not go
+        fakes.candidate.answerDeletes([false, false])   // the launch's silent delete and the click's silent one refused
+        await runner.resolveAfterLaunch()
+        _ = await connectEventually { script.count("candidate delete refused") == 1 }
+        runner.connect()
+        let connected = await connectEventually { account.committedKey == connectKey && runner.phase == .idle }
+        check(connected && script.log.contains("candidate deleted interactive") && script.count("connect/start") == 1
+                  && script.count("connect/confirm") == 1,
+              "a leftover refused silently is deleted from the Connect click (interactively), then the attempt goes on: \(script.log)")
+    }
+    do {
+        let script = ConnectScript()
+        let (runner, fakes, account) = await makeConnectRunner(script)
+        let left = connectCandidate()
+        fakes.candidate.stored = left
+        fakes.intents.record(left.attempt, .done)
+        fakes.candidate.answerDeletes([false, false, false])   // silently and from the click; the paste's step silently too
+        runner.connect()
+        let refused = await connectEventually { runner.phase == .idle && runner.outcome != nil }
+        check(refused && runner.outcome == .removeRefused(-25244) && script.count("connect/start") == 0 && fakes.candidate.stored == left,
+              "refused from the click too: its line, nothing starts, the item stays: \(String(describing: runner.outcome))")
+        account.paste(pastedKey)
+        runner.pasteReplacedKey()
+        checkEqual(fakes.intents.intent(for: SkyStudioConnectIntents.anyAttempt), .disconnect, "a paste still records meanwhile")
+        runner.connect()
+        let started = await connectEventually { script.count("connect/start") == 1 }
+        check(started && fakes.candidate.stored != left && script.count("candidate deleted interactive") == 1,
+              "the next click asks again (allowed this time), deletes it and starts: never a dead end: \(script.log)")
+    }
 }
