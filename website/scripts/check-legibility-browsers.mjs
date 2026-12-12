@@ -54,6 +54,26 @@ const pastTheColumn=()=>{
   }
   return found;
 };
+// Runs in the page. Where Japanese lines break: never before a small kana, ー or a closing mark, and a heading or a table
+// label only at a space, after 、 or 。, or at a point its text marks (content/ja.js).
+const badJapaneseBreaks=()=>{
+  const bad=[],range=document.createRange(),walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  for(let node=walker.nextNode();node;node=walker.nextNode()){
+    const text=node.textContent,element=node.parentElement;let last=null;
+    if(!/[\u3040-\u30ff\u4e00-\u9fff]/.test(text)||element.closest('.honey,.visually-hidden,caption,.show-window,script,style,select,dialog,[hidden]'))continue;
+    for(let i=0;i<text.length;i++){
+      range.setStart(node,i);range.setEnd(node,i+1);const box=range.getClientRects()[0];
+      if(!box||!box.width)continue;
+      if(last!==null&&box.top>last+4){
+        const here=`${text.slice(Math.max(0,i-8),i)}/${text.slice(i,i+6)}`;
+        if(/[ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮー、。」』）]/.test(text[i]))bad.push(`a line starts with "${text[i]}": ${here}`);
+        else if(element.closest('h1,h2,h3,.comparison-label,.comparison-access,.pricing-credits')&&!/[\s\u200b、。]/.test(text[i-1]))bad.push(`cut inside a word: ${here}`);
+      }
+      last=box.top;
+    }
+  }
+  return bad;
+};
 const skipped=levels=>levels.flatMap((level,i)=>i&&level>levels[i-1]+1?[`h${levels[i-1]} then h${level}`]:[]);
 async function open(browser,path,viewport,options={}){
   const context=await browser.newContext({viewport,deviceScaleFactor:2,locale:'en-US',...options});
@@ -146,6 +166,17 @@ for(const engine of engineNames){
       });
       // A headline that cannot wrap widens its own column and squeezes the scene.
       check(`${engine} ${width}px /${language}/: the headline leaves the scene its width`,over<=0&&columns[1]>columns[0]*1.2,`${columns.join(' + ')} px`);
+    }
+    await context.close();
+  }
+  // 5. Japanese, which has no spaces: where its lines may break.
+  for(const path of ['/ja/','/ja/docs/']){
+    const {context,page}=await open(browser,path,{width:360,height:844},{reducedMotion:'reduce'});
+    await page.evaluate(()=>document.querySelectorAll('.faq details').forEach(details=>{details.open=true;}));
+    for(const width of [360,390,834,1440]){
+      await page.setViewportSize({width,height:844});await page.waitForTimeout(200);
+      const bad=await page.evaluate(badJapaneseBreaks);
+      check(`${engine} ${width}px ${path}: Japanese lines break where they may`,bad.length===0,bad.slice(0,4).join(' | '));
     }
     await context.close();
   }

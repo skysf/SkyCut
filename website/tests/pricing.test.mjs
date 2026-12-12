@@ -6,7 +6,7 @@ import {render,languages} from '../scripts/template.mjs';
 import {pricing} from '../scripts/pricing.mjs';
 import {prices,annualBreakdown} from '../content/pricing.js';
 import {featureGroups,characterRows,localModelRows} from '../content/feature-matrix.js';
-import {SITE_LANGUAGES} from './expected-languages.mjs';
+import {SITE_LANGUAGES,copyOf,readable} from './expected-languages.mjs';
 import {cloudModelGroups,skyStudioApiSource,skyStudioRevision,localVoiceLanguages,localVoiceRoles,soundEffectPresets,voiceCatalogSnapshot} from '../content/ai-models.js';
 const sectionOf=c=>render(c).match(/<section class="pricing\b[\s\S]*?<\/section>/)[0];
 const rowOf=(html,id)=>html.match(new RegExp(`<tr data-feature="${id}">([\\s\\S]*?)<\\/tr>`))?.[1];
@@ -38,7 +38,7 @@ test('pricing is checked in every site language',()=>{
 });
 for(const language of SITE_LANGUAGES) {
   test(`${language}: pricing keeps real prices terms and the sole purchase destination`,async()=>{
-    const {default:c}=await import(`../content/${language}.js`);
+    const c=readable(await copyOf(language));
     const section=sectionOf(c),text=section.replace(/<[^>]*>/g,' ');
     for(const phrase of expected[language])assert.ok(text.includes(phrase),phrase);
     for(const term of ['Claude Code',['zh','zh-hant'].includes(language)?'Claude 桌面版':'Claude Desktop','Codex','MCP','Sky Studio'])assert.ok(text.includes(term));
@@ -59,7 +59,7 @@ for(const language of SITE_LANGUAGES) {
     }
   });
   test(`${language}: each comparison row has aligned Free and Pro cells and models have explicit access and billing`,async()=>{
-    const {default:c}=await import(`../content/${language}.js`);
+    const c=readable(await copyOf(language));
     const section=sectionOf(c),table=section.match(/<table>[\s\S]*?<\/table>/)[0];
     const expectedRows=[...featureGroups.flatMap(g=>g.rows.map(r=>r.id)),...characterRows.map(r=>r.id),...localModelRows.map(r=>r.id),...cloudModelGroups.map(g=>`model-${g.id}`)];
     assert.deepEqual([...table.matchAll(/data-feature="([^"]+)"/g)].map(m=>m[1]),expectedRows);
@@ -130,7 +130,7 @@ for(const language of SITE_LANGUAGES) {
     assert.doesNotMatch(cards,/pricing-features|data-feature=|<ul/);
   });
   test(`${language}: annual equivalents and savings come from the displayed price data while JSON-LD retains real prices`,async()=>{
-    const {default:c}=await import(`../content/${language}.js`);
+    const c=readable(await copyOf(language));
     const p=prices(language),section=sectionOf(c);
     const yearly=section.match(/<div class="pricing-billing pricing-yearly">[\s\S]*?<\/div>/)[0];
     assert.ok(yearly.includes(`<strong data-annual-monthly>${p.symbol}${(p.yearly/12).toFixed(2)}</strong><span>${c.pricing.month}</span>`));

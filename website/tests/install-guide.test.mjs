@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,access} from 'node:fs/promises';
-import {SITE_LANGUAGES,PAGE_TAGS} from './expected-languages.mjs';
+import {SITE_LANGUAGES,PAGE_TAGS,readable} from './expected-languages.mjs';
 import {render} from '../scripts/template.mjs';
 const root=new URL('../',import.meta.url);
 // The subtitles each page plays. German and Spanish have no translation yet and play the English ones.
@@ -39,7 +39,7 @@ for(const language of SITE_LANGUAGES) {
     const object=objects[0];const page=graph.find(node=>node['@type']==='WebPage');
     assert.equal(object['@id'],`https://skycut.app/${language}/docs/#video`);
     assert.equal(page.video['@id'],object['@id']);assert.equal(object.isPartOf['@id'],page['@id']);
-    assert.equal(object.name,c.docsVideo.title);assert.equal(object.description,c.docsVideo.description);
+    assert.equal(object.name,readable(c.docsVideo.title));assert.equal(object.description,c.docsVideo.description);
     assert.equal(object.contentUrl,'https://skycut.app/media/guides/how-to-install-skycut-on-mac.mp4');
     assert.equal(object.thumbnailUrl,'https://skycut.app/media/guides/how-to-install-skycut-on-mac.jpg');
     assert.equal(object.duration,'PT32.5S');assert.equal(object.inLanguage,PAGE_TAGS[language]);

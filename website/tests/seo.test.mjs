@@ -27,6 +27,9 @@ for(const language of languages) {
       descriptions.push(meta(html,'description'));
       assert.match(html,/rel="author noopener">[^<]*Sky Lu/);
       assert.ok(html.includes(`<html lang="${tags[language]}">`));
+      // The line-break points of Japanese headings are for the layout only: none in a title, description or JSON-LD.
+      assert.doesNotMatch(html.split('</head>')[0],/\u200b/);
+      assert.doesNotMatch(html.split('</head>')[1].replace(/<script[\s\S]*?<\/script>|<[^>]+>/g,' '),/\|/,'a break mark of content/ja.js reached the page as it is written');
       assert.ok(html.includes(`https://skylu.ai/founder/?lang=${FOUNDER_PAGE[language]}"`));
       assert.ok(html.includes(c.seo.familyLabel));
       for(const other of languages)assert.ok(html.includes(`hreflang="${hreflang[other]}" href="https://skycut.app/${other}/${page?page+'/':''}"`));

@@ -104,8 +104,11 @@
   .comparison-tags {font-size:12px;gap:3px 8px;}
   .pricing-terms {grid-template-columns:1fr;gap:18px;margin-top:24px;}
 }
-/* Small phones: the yearly price and the longest word of its saving stay inside the card. */
+:lang(ja) :is(.comparison-label,.comparison-access,.pricing-credits) {word-break:keep-all;overflow-wrap:anywhere;}
+/* Small phones: the yearly price and the longest word of its saving stay inside the card, and the table's narrow columns
+   give their labels a little more room. */
 @media(max-width:380px) {
+  .pricing-comparison td {padding-inline:6px;}
   .pricing-price strong {font-size:28px;}
   .pricing-saving {hyphens:auto;}
 }

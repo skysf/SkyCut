@@ -15,7 +15,7 @@ import {INDEXNOW_KEY} from '../scripts/site-config.mjs';
 import {visibleGuides} from '../scripts/guide-model.mjs';
 import {cloudModelGroups} from '../content/ai-models.js';
 import {featureGroups,characterRows,localModelRows} from '../content/feature-matrix.js';
-import {SITE_LANGUAGES as languages,PAGE_TAGS} from './expected-languages.mjs';
+import {SITE_LANGUAGES as languages,PAGE_TAGS,readable} from './expected-languages.mjs';
 const jsonGraph=html=>JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
 const node=(graph,type)=>graph.find(item=>item['@type']===type);
 const unescape=text=>text.replace(/&amp;/g,'&').replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
@@ -70,7 +70,7 @@ test('llms.txt states the product facts from the same sources as the pages',asyn
 for(const language of languages) {
   test(`${language}: structured data repeats only what the page shows`,async()=>{
     const {default:c}=await import(`../content/${language}.js`);
-    const home=render(c),graph=jsonGraph(home),visible=unescape(home.split('</head>')[1]);
+    const home=render(c),graph=jsonGraph(home),visible=readable(unescape(home.split('</head>')[1]));
     const faq=node(graph,'FAQPage');
     assert.equal(faq.mainEntity.length,c.faq.length);
     assert.equal(faq.mainEntity.length,(home.match(/<details><summary>/g)||[]).length);

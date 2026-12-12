@@ -83,4 +83,5 @@ export function structuredData(c,kind,meta) {
   }
   return {'@context':'https://schema.org','@graph':graph};
 }
-export const serializeStructuredData=data=>JSON.stringify(data).replace(/</g,'\\u003c');
+// Without the line-break points a page's headings and labels may carry (content/ja.js): this is data, not layout.
+export const serializeStructuredData=data=>JSON.stringify(data).replaceAll('\u200b','').replace(/</g,'\\u003c');

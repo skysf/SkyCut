@@ -71,8 +71,13 @@ SkyCut has. Every one has the home, docs and privacy pages, so there are 24 site
   ([case](../bugfixes/2026-12-12-website-lang-parameter-leads-to-404.md)): an article has no page in the languages it lacks.
 - **Every language has to fit.** Text must stay inside the column at 320, 360 and 390 px, and the headline must leave the 3D
   scene its width on a desktop ([case](../bugfixes/2026-12-12-website-text-cut-off-on-small-phones.md));
-  `scripts/check-legibility-browsers.mjs` measures both in all eight. Japanese breaks lines between phrases
-  (`word-break:auto-phrase`, where the browser has it), French gets its no-break spaces from `typeset()` in `content/fr.js`.
+  `scripts/check-legibility-browsers.mjs` measures both in all eight.
+- **Japanese line breaks.** Japanese has no spaces to break at. Headings and table labels break only where their text has a `|` in
+  `content/ja.js`, `comparison-ja.js` or `showcase-ja.js`: `typeset()` makes it a zero-width space, which never reaches a title, a
+  description or the JSON-LD. Give a new long heading or label its marks. Running text breaks anywhere, as Japanese does, but never
+  before a small kana. `word-break:auto-phrase` is not the way: Safari doesn't have it, and in running text Chrome left ragged lines
+  and started one with a small ョ. The same browser script checks this. French gets its no-break spaces from `typeset()` in
+  `content/fr.js`.
 
 ## 设备语言与手动选择
 
@@ -712,7 +717,7 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
   它看手机上 14 个页面（每种语言的首页在内）有没有不到 12 px 的字、标题跳不跳级，演示区静止和每一步的对比度（手机上每种语言都量），
   手机上浮层出不出预览框、对话窗高度变不变（打字的那 1.8 秒里每 0.2 秒量一次，再加每一步），以及挡掉网页字体前后首屏的框一不一样。
   Since 2026-12-12 it also checks that every language fits: no text past the column at 320, 360 and 390 px on the home and docs pages, and a headline that
-  leaves the 3D scene its width at 1024 and 1440 px.
+  leaves the 3D scene its width at 1024 and 1440 px; and that Japanese lines break only where they may, at 360, 390, 834 and 1440 px.
   和首屏那个脚本一样：全程无头、只在 Mac 上、Playwright 不是依赖、不进 CI（两个脚本共用 `scripts/pinned-playwright.mjs`）。
 
 ## 运行与部署
@@ -935,7 +940,7 @@ JS 增加 4.7 kB（gzip），CSS 少 0.9 kB；静图一次访问只下一张（�
 
 Eight languages (2026-12-12): 167 website tests, the production build, the SEO audit of 24 site pages, 52 guide pages and
 8 share cards, and `scripts/check-local.sh docs-index-drift` passed. In headless Chromium, WebKit and Firefox,
-`check-hero-browsers.mjs` passed 63 checks and `check-legibility-browsers.mjs` 438. The new checks were seen red first: fourteen
+`check-hero-browsers.mjs` passed 63 checks and `check-legibility-browsers.mjs` 462. The new checks were seen red first: fourteen
 breaks, made one at a time (a statement removed in each new language, a language dropped, a redirect or a flag emoji put back, a
 flag redrawn on one site only, and so on), each failed at least one test, and the site as it was before failed five of the new
 browser checks. Nothing was deployed. No real iPhone, iPad or Windows computer has shown these pages, and no native speaker has

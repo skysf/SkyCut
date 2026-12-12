@@ -1,6 +1,8 @@
 /* Homepage composition, hero scene box, film, downloads and email form. */
-/* Japanese has no spaces to break at: break between phrases where the browser can, and never before a small kana or ー. */
-:lang(ja) {line-break:strict;word-break:auto-phrase;}
+/* Japanese: never a small kana or ー at the start of a line. Headings break only at the points marked in content/ja.js
+   (so do table labels, in pricing.css); running text breaks anywhere, as Japanese does. */
+:lang(ja) {line-break:strict;}
+:lang(ja) :is(h1,h2,h3) {word-break:keep-all;overflow-wrap:anywhere;}
 .hero {display:grid;grid-template-columns:.9fr 1.3fr;align-items:center;position:relative;padding-top:40px;min-height:670px;}
 .hero-copy {position:relative;z-index:2;padding-bottom:10px;}
 .hero h1 {font-size:clamp(60px,6.2vw,90px);white-space:nowrap;}

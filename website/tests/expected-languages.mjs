@@ -10,6 +10,9 @@ export const currencyOf=language=>language==='zh'?'CNY':'USD';
 export const pricesOf=language=>language==='zh'?[0,129,999]:[0,19,149];
 // The founder page has four languages; the others get the closest one.
 export const FOUNDER_PAGE={en:'en',zh:'zh','zh-hant':'zh',es:'es',ja:'en',fr:'en',tr:'en',de:'de'};
+// A page, or the copy it is made from, without the invisible line-break points of Japanese headings and labels.
+export const readable=value=>typeof value==='string'?value.replaceAll('\u200b',''):Array.isArray(value)?value.map(readable)
+  :value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([key,item])=>[key,readable(item)])):value;
 export const copyOf=async language=>(await import(`../content/${language}.js`)).default;
 // The addresses in a page's language menu, as a browser would see them.
 export const menuOf=html=>{
