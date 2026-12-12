@@ -1590,6 +1590,68 @@ Publish:
 
 No git tag and no GitHub release for 0.18.82, as before. Sky Studio's `min_version`, the Beta and the website are unchanged.
 
+2026-12-12, publish **0.18.83**: AI editing is free on every plan and needs no account, and Sky Studio connects in one
+click. The user's OK, given with the Chinese notes: 「可以，测完就发」. Release and verification
+facts by Claude.
+
+Build:
+- Source: main `59039e0cc542a1f0fde27d3209cb7c2629a4c021` (#604); its main run 48937870477 was green (`check-all`).
+  - #601: `set_view focus=true` brings one project's window to the front, only when the user asks, and checks that it got
+    there; get_status reports `editing_target` and `frontmost`.
+  - #603: no AI gate on any plan. The account check never makes an AI call wait (`account_checking` with `retry_after`), and
+    an export decides its watermark when encoding starts. SkyCut Pro is no watermark, plus Sky Studio's editing styles and
+    craft cards.
+  - #604: «Connect Sky Studio…» opens the browser, the user types SkyCut's code there and allows it; Disconnect revokes a key
+    made that way. The bundle id is unchanged, so saved keys carry over.
+  - Since 0.18.82 main also gained #599 and #600 (docs). The tool count is unchanged.
+- Toolchain: Xcode 27.2 (27B52), Swift 6.4.2, SDK 27.2, as for 0.18.82.
+- In a fresh worktree detached at that commit (`vendor/ffmpeg` cloned from the main checkout: the same ffmpeg 8.1 binary,
+  SHA-256 `9a08d61f…`): `VERSION=0.18.83 nice -n 10 arch -arm64 /bin/bash scripts/build-app.sh` (Release compile 256 s), built
+  once. Its log has «✓ no pointer outlives its call: 8 diagnostics files of the current release build read (control passed)».
+
+Product:
+- `SkyCut-0.18.83-arm64.dmg`, 42,843,452 bytes; SHA-256
+  `3cf6f8549beca4828f378cf761f80a608ef619e42dce2ec3ea42d4c1ef5eeb55`; the App's CDHash `d669617e…`.
+- Notarization: the App `24930d90-66f2-408e-ba8c-cefad1660687`, the DMG `5052f138-b058-40cf-b614-29bbbb49f2fd`; both
+  Accepted and stapled.
+- Libraries (`otool -l`): the main binary links 61 libraries, 13 of them weak: 0.18.82's set plus a strong
+  `SystemConfiguration.framework` (#604: `SCDynamicStoreCopyComputerName`, this Mac's name for the Allow page); `minos` 15.0,
+  `sdk` 27.2. `skycut-mcp` (12, 5 weak) and `skycut-web-motion` (31, 14 weak) as in 0.18.82.
+
+Checks: as for 0.18.71, all passed (`skycut` / `0.18.83`, 64 tools). The Release build's core checks passed all 5,171
+assertions.
+- #601: the packaged `skycut-mcp`'s set_view card and its new boolean `focus` read as in the source.
+- The packaged tool list keeps the limits: longest card 449 of 450 characters, longest parameter description 117 of 120, only
+  edit_clip and generate_media over 4,500 bytes. Its size is 98,411 UTF-16 units (0.18.82: 98,081).
+
+The macOS 15 smoke: run 48950045555 (`workflow_dispatch` on main `59039e0c`, found by its title with the version and the
+whole SHA-256), green after about 6 minutes in the queue for a runner. The runner was macOS 15.8.3 (24H241), the App's
+minimum 15.0.
+- The DMG and the App: stapled tickets valid, Gatekeeper «Notarized Developer ID», `codesign --verify --deep --strict` valid.
+- Libraries: 61 (13 weak), 0 not loadable on 15.8.3, `SystemConfiguration` included.
+- ffmpeg and `skycut-web-motion` start. The App was alive after 45 s with one on-screen window of its own.
+- `skycut-mcp` answered `skycut` / `0.18.83` with 64 tools. No crash, hang or spin report.
+
+Publish:
+- Public object: `skycut/SkyCut-0.18.83-3cf6f8549bec-arm64.dmg`, uploaded from the release session (200 in 18.7 s), read
+  back in full with `--url`; the feed was written only after the smoke passed.
+- The feed has four notes per language, all new: AI editing free with no account, one-click Connect, what SkyCut Pro adds,
+  what Disconnect does to a key. 0.18.82's notes are no longer carried.
+- Personal site [skystudio PR #39](https://github.com/skysf/skystudio/pull/39) (merge `379edb7`), merged from the release
+  session. Pages run 48950901843. Live: both entries (302 to this DMG) and `--feed` passed, the live feed byte for byte the
+  written one, `cache-control: no-cache`.
+- Tool vocabulary: `skycut-0.18.83.json` from `59039e0c`: 64 tools, 69 guide topics, 935 known names, not dirty; put next to
+  the earlier ones in the content root's `vocab/` folder. Against 0.18.82:
+  - set_view's parameter `focus` added;
+  - guide sections added: get_status `front`, set_view `focus`;
+  - 13 result fields added for them (`editing_target`, `frontmost_app`, `another_app_in_front`…);
+  - nothing removed.
+- After the live checks, Sky Studio's SkyCut setting for a new account's trial went from 7 days to 0 (read back; no other
+  setting changed). Trials already running keep their end date.
+
+No git tag and no GitHub release for 0.18.83, as before. Sky Studio's `min_version` and the Beta are unchanged; the website's
+update for this release is its own PR.
+
 ## CI（.github/workflows/checks.yml）
 
 CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runner 上并行跑。
