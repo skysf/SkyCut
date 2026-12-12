@@ -99,7 +99,11 @@ extension VideoEditTimelineView {
         .popover(
             isPresented: Binding(
                 get: { editingCue?.kind == kind && editingCueValue(in: cues) != nil },
-                set: { if !$0 { editingCue = nil } }
+                set: { presented in
+                    guard !presented, editingCue?.kind == kind else { return }
+                    if project.subtitleDraft?.cueID == editingCue?.id { project.commitSubtitleDraft() }
+                    editingCue = nil
+                }
             ),
             attachmentAnchor: .point(cueAnchor(editingCueValue(in: cues))),
             arrowEdge: .top

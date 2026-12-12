@@ -150,11 +150,21 @@ with no line limit. Only a note still taller than the screen after widening is t
 or edit all of it. No block needs a higher drawing order for its note. See the
 [two-point layout case](../bugfixes/2026-12-13-marker-note-two-points-wide.md).
 
-## 八、备注文字一次提交一步撤销
+## 8. One undo step per committed note
 
-编辑框里的中间值不进 `state`。回车、或者气泡被点外面关掉（`onDisappear`）时才调
-`setMarkerText` 提交一次。每敲一个字提交一次的话，撤销栈会被一串单字符状态塞满。
-只认回车不认 `onDisappear` 的话，用户写完直接点开别处就白写了。
+The project holds one transient `MarkerNoteDraft` with the full marker reference, text and the original note.
+Opening another editor settles its predecessor. The field mirrors each edit synchronously into the project.
+Typing alone never writes the timeline. Return, the presentation binding becoming false, and
+`endPendingTextEditing()` before a save, close or quit all commit the draft. A delayed dismissal can settle
+only its own marker. Deleting that marker discards the draft.
+
+Compare against the original note captured once at the beginning of editing. Only changed text on a marker
+that still has that original note reaches `setMarkerText`. A removed marker or a newer edit wins. No popover
+teardown callback is needed. See the [delayed note case](../bugfixes/2026-12-13-marker-note-committed-too-late.md)
+and [subtitle editing rule 5](subtitle-track-visibility-and-layout.md).
+
+`scripts/check-project-saves.sh` exercises this on real projects and reads back the files. The two popover
+setters are covered by `checks/project-file-wiring.sh`.
 
 ## 九、几个入口共用一份落点规则
 
@@ -233,6 +243,8 @@ M / 书签的落点规则只有 `MarkerTargets.atPlayhead` 一份（纯值，`ch
    小幅挪动画面**不跟着漂**（容器让位了）；移开后继续在块上移动，扫帧正常接回。
 3. **单击**标记：只是选中（帽子描白边），**不弹面板**；**双击**才弹出小面板；换色即时生效；
    写一段备注，点面板外面关掉，文字要存住。
+   Without pressing Return, dismiss the editor by switching to a chat. Check the new note immediately in
+   get_timeline and after saving and reopening. Try Quit while the field still has focus and check the file.
 3b. **右键**标记：菜单里有「Delete Marker」「Colour ▸（当前色打勾）」「Edit Note…」；换色即时
    生效，「Edit Note…」打开面板，「Delete Marker」删掉这枚（⌘Z 能撤回）。
 4. Hover caps on a clip, text, shape and filter, including at the window's right and bottom edges.

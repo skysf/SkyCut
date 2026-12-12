@@ -33,6 +33,7 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/M
   checks/ProjectSaves/Main.swift checks/ProjectSaves/SaveChecks.swift checks/ProjectSaves/CloseQuitChecks.swift \
   checks/ProjectSaves/EditWhileClosingChecks.swift checks/ProjectSaves/ReplaceChecks.swift \
   checks/ProjectSaves/OffMainWriteChecks.swift checks/ProjectSaves/UntitledContentChecks.swift \
+  checks/ProjectSaves/MarkerDraftChecks.swift \
   checks/Shared/SubtitleEditsBench.swift checks/ProjectSaves/SubtitleQuitChecks.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/ProjectSavesCheck"
 SRTFLOW_PROJECT_SAVES_CHECK_DIR="${ROOT}/work" SRTFLOW_VERSIONS_ROOT="${ROOT}/versions" \

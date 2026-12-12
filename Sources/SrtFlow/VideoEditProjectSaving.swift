@@ -29,6 +29,12 @@ enum ProjectSaveOutcome: Equatable {
 }
 
 extension VideoEditProject {
+    func documentDidChange() {
+        guard !isLoadingDocument else { return }
+        noteUnsavedChange()
+        scheduleAutosave()
+    }
+
     /// Something the file holds changed: dirty, and the writer's counter moves (a write taken before it can't clear it).
     func noteUnsavedChange() {
         hasUnsavedChanges = true
@@ -161,7 +167,7 @@ extension VideoEditProject {
     /// 把「正在输入、还没进模型」的编辑落定。**所有读 `state` 去写盘的路口都要先调它。**
     ///
     /// 两件事：
-    /// 1. 字幕文本草稿存在工程上，这里同步提交（见 `VideoEditSubtitleDraft.swift`）；
+    /// 1. Commit subtitle and marker drafts on the project before inspecting its dirty state.
     /// 2. 其余输入框（时间码、Inspector 数值）的值仍活在各自的视图里，只能让窗口
     ///    结束编辑、逼它们走一遍失焦提交 —— 这一步是**尽力而为**：AppKit 让第一
     ///    响应者辞职是同步的，但 SwiftUI 把焦点变化转成 `onChange` 可能要等下一拍。
@@ -169,6 +175,7 @@ extension VideoEditProject {
     ///    退出那条路仍有残留窗口。彻底解决要把那些输入框也改成工程级草稿，
     ///    那是独立于本次改动的一轮（这些输入框在本次改动之前就是这样）。
     func endPendingTextEditing() {
+        commitMarkerDraft()
         commitSubtitleDraft()
         // 只让**这个工程的剪辑页**里的输入框辞职：后台工程自动存盘时去踢键窗口，会打断用户在别的窗口里正打的字（open-projects.md）。
         guard OpenProjects.shared.editorIsKey(self) else { return }

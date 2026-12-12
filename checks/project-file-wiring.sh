@@ -121,6 +121,23 @@ done
 # 删不掉（docs/bugfixes/2026-09-24-marker-delete-key-eaten-by-note-field.md）。
 MARKERS="Sources/SrtFlow/VideoEditTimelineMarkers.swift"
 require "Only the editing strip withholds its marker note" "$MARKERS" 'guard editing == nil else \{ return \}'
+# Popover content can outlive dismissal. A commit in onSubmit or onDisappear alone is too late.
+check_popover_commit() {
+  if ! awk -v call="$2" '
+    /isPresented: Binding\(/ { binding = 1 }
+    binding && /set: \{/ { setter = 1 }
+    setter && index($0, call) { found = 1 }
+    binding && /^ *\),/ { binding = setter = 0 }
+    END { exit !found }
+  ' "$1"; then
+    echo "✗ The presentation binding in $1 must call $2 on dismissal" >&2
+    WIRING_FAIL=1
+  fi
+}
+check_popover_commit "$MARKERS" 'project.commitMarkerDraft(for:'
+check_popover_commit Sources/SrtFlow/VideoEditTimelineSubtitleRow.swift 'project.commitSubtitleDraft()'
+require "The note field writes through to the project" "$MARKERS" 'project\.updateMarkerDraft\('
+require "Return commits the current note" "$MARKERS" '\.onSubmit \{ project\.commitMarkerDraft\(for:'
 forbid "A delayed popover disappearance must never block window help" \
   Sources/SrtFlow/InstantTooltip.swift 'editingStrip|func setEditing\('
 forbid "A marker editor must not disable the shared tooltip panel" "$MARKERS" 'InstantTooltipController\.shared\.setEditing\('

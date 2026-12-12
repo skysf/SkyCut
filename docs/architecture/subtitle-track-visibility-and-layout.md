@@ -273,6 +273,9 @@
    `prepareToCloseDocument()`，且必须在 `hasUnsavedChanges` 判定**之前**。
    **CAS 基线跟草稿一起冻结**，只在 `beginSubtitleDraft` 写一次 —— 放在会随父视图
    重建的普通属性里等于没有 CAS（预览那个浮层的父视图每 0.05 秒重建一次）。
+   The timeline popover also commits its cue in the presentation binding's setter. On an inactive window,
+   content disappearance may lag dismissal until a later popover opens. An immediate AI read needs the edit
+   as soon as the popover closes. The [marker editor](clip-markers.md) follows the same rule.
 6. **时间码格子写完要回读绑定**：绑定有权拒绝（字幕表拒绝 `start >= end`），
    显示 `parsed` 会让界面挂着一个没生效的时间 —— 界面说 4 秒、存盘和导出还是 1 秒。
 7. **改动只进工程**（随自动保存落盘），**不写回外挂的 .srt/.vtt 文件**（2026-08-12

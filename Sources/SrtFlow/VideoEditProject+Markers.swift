@@ -67,6 +67,7 @@ extension VideoEditProject {
     // MARK: - 删 / 改
 
     func deleteMarker(_ ref: MarkerRef) {
+        if markerDraft?.ref == ref { markerDraft = nil }
         // 先摘选择再改 state：`state.didSet` 里的 prune 也能兜住，但那是兜底，
         // 不是让调用点省事的理由。
         if selectedMarkerRef == ref { selectedMarkerRef = nil }

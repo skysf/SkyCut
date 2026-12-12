@@ -102,6 +102,13 @@ struct MarkerStrip: View {
         MarkerRef(owner: owner, markerID: marker.id)
     }
 
+    private func editNote(_ marker: ClipMarker) {
+        let target = ref(marker)
+        project.beginMarkerDraft(target)
+        project.selectedMarkerRef = target
+        editing = marker.id
+    }
+
     @ViewBuilder
     private func pin(_ pin: MarkerPin) -> some View {
         let isSelected = project.selectedMarkerRef == ref(pin.marker)
@@ -146,8 +153,7 @@ struct MarkerStrip: View {
             // 双击在前：单击手势要让出双击（同文字块）。单击只选中、不弹面板 —— 面板里的
             // 备注框会成为第一响应者，把 ⌫ 吃掉（2026-09-24 案例）。
             .onTapGesture(count: 2) {
-                project.selectedMarkerRef = ref(marker)
-                editing = marker.id
+                editNote(marker)
             }
             .onTapGesture {
                 project.selectedMarkerRef = ref(marker)
@@ -172,8 +178,7 @@ struct MarkerStrip: View {
                     }
                 }
                 Button("Edit Note…") {
-                    project.selectedMarkerRef = ref(marker)
-                    editing = marker.id
+                    editNote(marker)
                 }
             }
             .onHover { inside in
@@ -195,14 +200,19 @@ struct MarkerStrip: View {
             .popover(
                 isPresented: Binding(
                     get: { editing == marker.id },
-                    set: { if !$0, editing == marker.id { editing = nil } }
+                    set: { presented in
+                        guard !presented, editing == marker.id else { return }
+                        editing = nil
+                        project.commitMarkerDraft(for: ref(marker))
+                    }
                 ),
                 arrowEdge: .bottom
             ) {
                 ClipMarkerEditor(
                     marker: marker,
+                    project: project,
+                    target: ref(marker),
                     onColor: { project.setMarkerColor(ref(marker), $0) },
-                    onText: { project.setMarkerText(ref(marker), $0) },
                     onDelete: {
                         editing = nil
                         project.deleteMarker(ref(marker))
@@ -216,13 +226,20 @@ struct MarkerStrip: View {
 /// 点开标记后的小面板：换色、写备注、删除。
 private struct ClipMarkerEditor: View {
     let marker: ClipMarker
+    let project: VideoEditProject
+    let target: MarkerRef
     let onColor: (MarkerColor) -> Void
-    let onText: (String) -> Void
     let onDelete: () -> Void
 
-    /// 编辑中的草稿。**收工时才提交**（回车、或者气泡关掉），中间值不进 state ——
-    /// 每敲一个字提交一次的话，撤销栈会被一串单字符状态塞满。
-    @State private var draft: String = ""
+    /// Display only. Write the project's copy in the binding setter, before a save can run.
+    @State private var fieldText = ""
+
+    private var note: Binding<String> {
+        Binding(get: { fieldText }, set: { value in
+            fieldText = value
+            project.updateMarkerDraft(target, text: value)
+        })
+    }
 
     var body: some View {
         let _ = PerfCounters.body(Self.self)
@@ -247,11 +264,11 @@ private struct ClipMarkerEditor: View {
                 }
             }
 
-            TextField("Note", text: $draft, axis: .vertical)
+            TextField("Note", text: note, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(1...4)
                 .frame(width: 200)
-                .onSubmit { onText(draft) }
+                .onSubmit { project.commitMarkerDraft(for: target) }
 
             Divider()
 
@@ -265,8 +282,6 @@ private struct ClipMarkerEditor: View {
             .instantHelp("Remove this marker", shortcut: .plain("⌫"))
         }
         .padding(10)
-        .onAppear { draft = marker.text }
-        // 气泡被点外面关掉时也要落盘：只认回车的话，用户写完直接点开别处就白写了。
-        .onDisappear { onText(draft) }
+        .onAppear { fieldText = marker.text }
     }
 }

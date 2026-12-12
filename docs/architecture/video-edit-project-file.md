@@ -460,6 +460,10 @@ with `restoreTimeline` as one undo step. Only `ProjectFileWriter` (a project's o
 
 ### Writing the project file off the main thread (2026-11-19)
 
+Before testing whether a project needs a write, `endPendingTextEditing()` commits its subtitle and
+[marker note](clip-markers.md) drafts synchronously, even in a background window. The text field can
+outlive the save or close decision. See the [marker note case](../bugfixes/2026-12-13-marker-note-committed-too-late.md).
+
 Since [saving a project on a slow or stuck drive froze SkyCut](../bugfixes/2026-11-19-project-save-blocks-on-slow-drive.md):
 a project file can live on a sleeping, slow, read-only or stuck external drive, and nothing may wait on it on the main thread.
 
