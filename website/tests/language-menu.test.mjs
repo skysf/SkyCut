@@ -14,6 +14,7 @@ import {guides} from '../content/guides/index.js';
 import {FLAGS,flagSVG} from '../scripts/flags.mjs';
 import {cssStyles} from '../scripts/css-cascade.mjs';
 import {renderLlms,renderLlmsFull} from '../scripts/llms.mjs';
+import {renderSitemap} from '../scripts/sitemap.mjs';
 // Code, icon (a flag's drawing, or the character itself) and name: Sky Studio's shared/languages.ts, then German.
 const MENU=[
   ['en','us','English'],['zh','cn','简体中文'],['zh-hant','繁','繁體中文'],['es','es','Español'],
@@ -46,7 +47,7 @@ test('every site page offers the eight languages, icon and name, in Sky Studio\'
 });
 
 test('an article lists the languages it is written in and no other, and every entry is a page that exists',async()=>{
-  const pages=await guidePages(),built=new Set(pages.map(page=>page.path));
+  const pages=await guidePages(),built=new Set(pages.map(page=>page.path)),sitemap=renderSitemap();
   assert.ok(pages.length>50);
   for(const {language,guide,path,html} of pages) {
     const written=guide?guideLanguages(guide):GUIDE_LANGUAGES.filter(code=>guidesIn(code,{drafts:false}).length);
@@ -55,10 +56,12 @@ test('an article lists the languages it is written in and no other, and every en
     assert.deepEqual(menuOf(html),codes.map(code=>({pathname:at(code),lang:code,label:label(entryOf(code))})),`${path} lists its own languages, in the site's order`);
     for(const code of codes)assert.ok(built.has(at(code)),`${path} offers ${at(code)}, which no build writes`);
     const head=html.split('</head>')[0],hreflang=code=>code==='zh'&&!codes.includes('zh-hant')?'zh':PAGE_HREFLANG[code];
-    assert.deepEqual([...head.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">/g)].map(match=>[match[1],match[2]]),
-      [...codes.map(code=>[hreflang(code),`https://skycut.app${at(code)}`]),['x-default',`https://skycut.app${at('en')}`]],path);
+    const alternates=[...codes.map(code=>[hreflang(code),`https://skycut.app${at(code)}`]),['x-default',`https://skycut.app${at('en')}`]];
+    assert.deepEqual([...head.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">/g)].map(match=>[match[1],match[2]]),alternates,path);
+    const listing=sitemap.match(new RegExp(`<url>\\s*<loc>https://skycut\\.app${path}</loc>[\\s\\S]*?</url>`))[0];
+    assert.deepEqual([...listing.matchAll(/hreflang="([^"]+)" href="([^"]+)"/g)].map(match=>[match[1],match[2]]),alternates,`${path} in the sitemap`);
     assert.ok(head.includes(`<link rel="canonical" href="https://skycut.app${at(language)}">`),path);
-    assert.deepEqual([...head.matchAll(/<meta property="og:locale(?::alternate)?" content="([^"]+)">/g)].map(match=>match[1]),[language,...codes.filter(code=>code!==language)].map(code=>PAGE_LOCALE[code]),path);
+    assert.deepEqual([...head.matchAll(/<meta property="(og:locale(?::alternate)?)" content="([^"]+)">/g)].map(match=>[match[1],match[2]]),[['og:locale',PAGE_LOCALE[language]],...codes.filter(code=>code!==language).map(code=>['og:locale:alternate',PAGE_LOCALE[code]])],path);
     assert.ok(button(html).startsWith(label(entryOf(language))),path);
   }
   // No guide is written in French or Turkish yet, so no article may offer them.

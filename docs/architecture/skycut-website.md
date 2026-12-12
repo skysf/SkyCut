@@ -705,7 +705,7 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
   页面的标题层级不许跳级（h2 后面不许直接 h4）。
 - **行高写死，别留 `normal`。** `normal` 取字体自己的度量，网页字体换上来那一下高度会变；
   首屏的网格里一行变高，3D 场景就跟着挪。
-- **演示播放时版面不跳**：手机上对话窗的步骤说明固定三行高，结束语占同样的高度；用户那句话逐字打出来时，
+- **演示播放时版面不跳**：手机上对话窗的步骤说明占满整行、固定两行高，结束语占同样的高度；用户那句话逐字打出来时，
   气泡里一直放着整句（没打到的部分在 `.show-untyped` 里、不可见），气泡从第一个字起就是最终的大小。
   会逐步出现的文字都这样做：先占好最终的位置，再显示。
 - 守卫：`tests/legibility.test.mjs`（按样式表算手机上的字号、演示区的对比度、各语言各页的标题层级、
@@ -721,8 +721,9 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
   Since 2026-12-12 it also checks that every language fits: no text past the column at 320, 360 and 390 px on the home and docs pages, and a headline that
   leaves the 3D scene its width at 1024 and 1440 px; and that Japanese lines break only where they may, at 360, 390, 834 and 1440 px.
   It plays every step of the demos in every language at 320, 360 and 390 px (no text cut, no card outside the preview, one height of
-  the chat window), looks for a way to the download in the header from 390 to 900 px (the phone header starts at 700 px), and opens
-  the navigation and then the languages: one menu closes the other, and every language can be tapped.
+  the chat window), follows the header's links from 390 to 900 px with and without JavaScript (the phone header starts at 700 px, and its
+  navigation is a native `<details>`, so it needs no script), and opens the navigation and then the languages: one menu closes the other,
+  and every language can be tapped.
   和首屏那个脚本一样：全程无头、只在 Mac 上、Playwright 不是依赖、不进 CI（两个脚本共用 `scripts/pinned-playwright.mjs`）。
 
 ## 运行与部署
@@ -945,12 +946,12 @@ JS 增加 4.7 kB（gzip），CSS 少 0.9 kB；静图一次访问只下一张（�
 对比图、视频和原始记录在 `/private/tmp/skycut-hero-3d/`。用户正在录屏，全程无头，没有开过窗口；
 未创建云端预览或部署。真的 Safari、iPhone、iPad 和 Edge 没有实测。
 
-Eight languages (2026-12-12): 184 website tests, the production build, the SEO audit of 24 site pages, 52 guide pages and
+Eight languages (2026-12-12): 192 website tests, the production build, the SEO audit of 24 site pages, 52 guide pages and
 8 share cards, and `scripts/check-local.sh docs-index-drift` passed. In headless Chromium, WebKit and Firefox,
 `check-hero-browsers.mjs` passed 63 checks and `check-legibility-browsers.mjs` 462. Codex's review of PR #606 then found two more
-faults on phones, a missing way to the download, an incomplete answer on accounts and gaps in the tests; after those fixes the
-legibility script passed all its 198 checks in Chromium, and its new parts 6 and 7 in all three engines. The new checks were seen red first:
-twenty-four breaks, made one at a time (a statement removed in each new language, a language dropped, a redirect or a flag emoji put
+faults on phones, a missing way to the download, an incomplete answer on accounts and gaps in the tests; after the first fixes the
+legibility script passed all its 594 checks in the three engines, and after the second round's its changed parts in Chromium. The new checks were seen red first:
+thirty-five breaks, made one at a time (a statement removed in each new language, a language dropped, a redirect or a flag emoji put
 back, two price labels swapped, a wrong price, and so on), each failed at least one test, each page fix undone turned the browser
 checks red, and the site as it was before failed five of them. No real iPhone, iPad or Windows computer has shown these pages, and
 no native speaker has read the four translations (user: final as written).

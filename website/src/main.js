@@ -6,16 +6,17 @@ applyLanguage();
 const copy = JSON.parse(document.querySelector('#site-copy')?.dataset.copy || '{}');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-const menu = document.querySelector('.mobile-menu-button');
-const mobileNav = document.querySelector('.mobile-nav');
-function closeMenu() {mobileNav.hidden=true;menu?.setAttribute('aria-expanded','false');}
-menu?.addEventListener('click',()=>{mobileNav.hidden=!mobileNav.hidden;menu.setAttribute('aria-expanded',String(!mobileNav.hidden));});
-mobileNav?.querySelectorAll('a').forEach(a=>a.addEventListener('click',closeMenu));
-// One menu at a time: the phone navigation would lie over the languages. A click outside the language menu closes it, so the
-// navigation button does too.
-document.querySelector('.language-menu')?.addEventListener('toggle',event=>{if(event.target.open)closeMenu();});
-document.addEventListener('keydown',event=>{if(event.key==='Escape')closeMenu();});
-document.addEventListener('click',event=>document.querySelectorAll('.language-menu[open]').forEach(d=>{if(!d.contains(event.target))d.open=false;}));
+// The header's two menus are native disclosures and open without this script. With it there is one menu at a time (the phone
+// navigation would lie over the languages), and a tap elsewhere, a chosen link or Escape closes it.
+const menus = [...document.querySelectorAll('.mobile-menu,.language-menu')];
+const closeMenus = except => menus.forEach(menu=>{if(menu!==except)menu.open=false;});
+menus.forEach(menu=>menu.addEventListener('toggle',()=>{if(menu.open)closeMenus(menu);}));
+document.addEventListener('click',event=>closeMenus(event.target.closest('.mobile-nav a')?null:menus.find(menu=>menu.contains(event.target))));
+document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape')return;
+  menus.find(menu=>menu.open&&menu.contains(document.activeElement))?.querySelector('summary').focus();
+  closeMenus(null);
+});
 
 const film = document.querySelector('.film-dialog');
 const video = film?.querySelector('video');

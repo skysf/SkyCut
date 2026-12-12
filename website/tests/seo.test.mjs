@@ -36,7 +36,8 @@ for(const language of languages) {
       assert.ok(html.includes(c.seo.familyLabel));
       for(const other of languages)assert.ok(html.includes(`hreflang="${hreflang[other]}" href="https://skycut.app/${other}/${page?page+'/':''}"`));
       assert.equal((html.split('</head>')[0].match(/hreflang=/g)||[]).length,languages.length+1,'every language and x-default, nothing else');
-      assert.deepEqual([...html.matchAll(/<meta property="og:locale(?::alternate)?" content="([^"]+)">/g)].map(match=>match[1]),[language,...languages.filter(other=>other!==language)].map(other=>PAGE_LOCALE[other]));
+      assert.deepEqual([...html.matchAll(/<meta property="(og:locale(?::alternate)?)" content="([^"]+)">/g)].map(match=>[match[1],match[2]]),[['og:locale',PAGE_LOCALE[language]],...languages.filter(other=>other!==language).map(other=>['og:locale:alternate',PAGE_LOCALE[other]])]);
+      assert.ok(html.includes(`<link rel="alternate" hreflang="x-default" href="https://skycut.app/en/${page?`${page}/`:''}">`),'any other language gets English');
       assert.doesNotMatch(html.split('</head>')[0],/hreflang="zh(-CN|-TW)?"/,'each Chinese version names its script, never a region or all of Chinese');
       const site=jsonGraph(html).find(node=>node['@type']==='WebSite');
       assert.deepEqual(site.inLanguage,languages.map(other=>tags[other]),'the site says every language it is written in');

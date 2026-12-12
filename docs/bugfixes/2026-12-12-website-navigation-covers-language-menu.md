@@ -16,14 +16,17 @@ How it was found: Codex's review of PR #606 (finding 3). The fault was on the li
 
 ## Fix
 
-Opening the language menu closes the navigation and resets its `aria-expanded`. The other way round already worked: a tap outside
-the language menu closes it.
+- Opening one menu closes the other. A tap elsewhere, a chosen link or Escape closes either (`website/src/main.js`).
+- The navigation is a native `<details>` now, as the language menu was. A first version of PR #606 kept a button that only the script
+  could open, and used it up to 700 px instead of 600: a visitor without the script would have lost the links between those widths
+  (Codex's second round, finding 1). Now the navigation opens without the script at every width.
 
 ## Verification
 
 `scripts/check-legibility-browsers.mjs`, part 7, opens the navigation, then the languages, and asks for every language what a tap on
 its middle would hit. It does so on every docs page, a privacy page and an article, in Chromium, WebKit and Firefox.
-Without the fix all ten pages fail in Chromium.
+Without the fix all ten pages fail in Chromium. The same part follows the links of the header at 390, 600, 601, 700, 701 and 900 px,
+with and without JavaScript; with the earlier button all ten pages fail without JavaScript.
 
 ## Lessons
 

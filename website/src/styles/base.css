@@ -63,7 +63,10 @@ em {font-style:normal;color:var(--green);}
 .language-menu>div {position:absolute;top:48px;right:0;min-width:150px;padding:8px;background:#faf8f1;border:1px solid var(--line);box-shadow:0 8px 24px #19221d12;border-radius:10px;}
 .language-menu a {display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:5px;font-size:14px;white-space:nowrap;}
 .language-menu a:hover,.language-menu a[aria-current] {background:var(--surface);}
-.mobile-menu-button {display:none;}
+/* The phone navigation, a native disclosure like the language menu: it opens before the script has loaded, or without it. */
+.mobile-menu {display:none;}
+.mobile-menu-button {list-style:none;cursor:pointer;}
+.mobile-menu-button::-webkit-details-marker {display:none;}
 .mobile-nav {position:absolute;top:100%;left:0;right:0;padding:16px;background:var(--paper);box-shadow:0 12px 24px #19221d12;}
 .mobile-nav a {display:block;padding:14px;}
 .site-footer {border-top:1px solid var(--line);padding-block:44px 28px;display:grid;grid-template-columns:1fr 1fr;gap:34px;}

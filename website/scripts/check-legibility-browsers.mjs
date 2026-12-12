@@ -211,26 +211,46 @@ for(const engine of engineNames){
     check(`${engine} ${width}px /${language}/: the demos cut no text in any step`,cut.length===0,cut.slice(0,4).join(' | '));
     await context.close();
   }
-  // 7. The header: every width has a way to the download, and one menu at a time.
-  for(const path of [...LANGUAGES.map(language=>`/${language}/docs/`),'/fr/privacy/',guide]){
-    const {context,page}=await open(browser,path,{width:600,height:844},{reducedMotion:'reduce'});
-    const download='a[href$="#download"],a[href="https://skylu.ai/download/skycut"]',missing=[];
+  // The last step ends in the same frame in which the closing line takes its place: measured frame by frame, also with reduced
+  // motion, where base.css gives every change a moment of its own.
+  for(const reducedMotion of ['reduce','no-preference']){
+    const {context,page}=await open(browser,'/fr/',{width:390,height:844},{reducedMotion});
+    const demo=page.locator('.showcase').first();await demo.evaluate(element=>element.scrollIntoView({block:'start',behavior:'instant'}));
+    await demo.locator('.show-stage.is-flat,.show-stage.is-3d').waitFor();
+    const heights=await demo.evaluate(async element=>{
+      const chat=element.querySelector('.show-chat'),stage=element.querySelector('.show-stage'),seen=new Set(),buttons=[...element.querySelectorAll('[data-phase-button]')];
+      buttons.at(-1).click();let done=0;
+      for(let frame=0;frame<1200&&done<20;frame++){await new Promise(requestAnimationFrame);seen.add(Math.round(chat.getBoundingClientRect().height));if(stage.dataset.phase==='done')done++;}
+      return {seen:[...seen],done};});
+    check(`${engine} ${reducedMotion==='reduce'?'reduced motion':'motion'}: the demo ends without moving what is below it`,heights.done>=20&&heights.seen.length===1,`${heights.seen.join(' / ')}px${heights.done?'':', it never ended'}`);
+    await context.close();
+  }
+  // 7. The header: every width has a way to the download, and one menu at a time. Its menus open without the script, too.
+  for(const path of [...LANGUAGES.map(language=>`/${language}/docs/`),'/fr/privacy/',guide])for(const javaScriptEnabled of [true,false]){
+    const {context,page}=await open(browser,path,{width:600,height:844},{reducedMotion:'reduce',javaScriptEnabled});
+    const header=page.locator('header'),button=page.locator('.mobile-menu-button'),panel=page.locator('.mobile-nav'),languages=page.locator('.language-menu'),missing=[];
+    const without=javaScriptEnabled?'':' without JavaScript';
     for(const width of [390,600,601,700,701,900]){
       await page.setViewportSize({width,height:844});await page.waitForTimeout(150);
-      const header=page.locator('header').locator(download),button=page.locator('.mobile-menu-button');
-      const seen=async()=>(await header.evaluateAll(links=>links.filter(link=>link.checkVisibility({visibilityProperty:true})&&link.getBoundingClientRect().width>0).length))>0;
-      if(!await seen()&&await button.isVisible()){await button.click();if(!await seen())missing.push(width);await button.click();}
-      else if(!await seen())missing.push(width);
+      const opened=await button.isVisible();if(opened)await button.click();
+      // The links of the open panel, or of the wide header: each leads somewhere and is what a tap on it would hit.
+      const links=header.locator('.desktop-nav a:visible,.header-download:visible,.mobile-nav a:visible'),hrefs=[];
+      for(let i=0;i<await links.count();i++){const box=await links.nth(i).boundingBox();if(box&&box.width&&box.height&&box.x>=0&&box.x+box.width<=width)hrefs.push(await links.nth(i).getAttribute('href'));}
+      const language=path.split('/')[1];
+      for(const wanted of [`/${language}/#features`,`/${language}/#pricing`,`/${language}/docs/`,`/${language}/#download`])if(!hrefs.includes(wanted))missing.push(`${width}px ${wanted}`);
+      if(opened){await button.click();if(await panel.isVisible())missing.push(`${width}px: the navigation does not close`);}
     }
-    check(`${engine} ${path}: the header leads to the download at every width`,missing.length===0,missing.map(width=>`${width}px`).join(', '));
-    await page.setViewportSize({width:390,height:844});await page.waitForTimeout(150);
-    const button=page.locator('.mobile-menu-button'),languages=page.locator('.language-menu');
-    await button.click();await languages.locator('summary').click();await page.waitForTimeout(150);
-    const covered=await languages.locator('a').evaluateAll(links=>links.filter(link=>{const box=link.getBoundingClientRect();return !link.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));}).map(link=>link.lang));
-    const closed=await page.locator('.mobile-nav').isHidden()&&await button.getAttribute('aria-expanded')==='false';
-    await button.click();await page.waitForTimeout(150);
-    const other=!await languages.evaluate(menu=>menu.open)&&await page.locator('.mobile-nav').isVisible();
-    check(`${engine} ${path}: opening one menu closes the other, and no language is covered`,covered.length===0&&closed&&other,`covered: ${covered.join(' ')||'none'}${closed?'':', the navigation stays open'}${other?'':', the language menu stays open'}`);
+    check(`${engine} ${path}: the header leads everywhere at every width${without}`,missing.length===0,missing.slice(0,4).join(' | '));
+    if(javaScriptEnabled){
+      await page.setViewportSize({width:390,height:844});await page.waitForTimeout(150);
+      await button.click();await languages.locator('summary').click();await page.waitForTimeout(150);
+      const covered=await languages.locator('a').evaluateAll(links=>links.filter(link=>{const box=link.getBoundingClientRect();return !link.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));}).map(link=>link.lang));
+      const closed=await panel.isHidden();
+      await button.click();await page.waitForTimeout(150);
+      const other=!await languages.evaluate(menu=>menu.open)&&await panel.isVisible();
+      await page.keyboard.press('Escape');await page.waitForTimeout(100);const escaped=await panel.isHidden();
+      check(`${engine} ${path}: opening one menu closes the other, and no language is covered`,covered.length===0&&closed&&other&&escaped,`covered: ${covered.join(' ')||'none'}${closed?'':', the navigation stays open'}${other?'':', the language menu stays open'}${escaped?'':', Escape does not close'}`);
+    }
     await context.close();
   }
   await browser.close();

@@ -229,6 +229,8 @@
      step's half of it the longer languages were cut. The row is always two lines tall, and the closing line takes its place:
      the window keeps one height from the first step to the end, in every language. */
   .show-stage:not([data-phase=done]) .show-chat-steps {position:relative;padding-bottom:46px;}
+  /* base.css gives every change a moment under reduced motion: here the row would go one frame after its message. */
+  .show-chat-steps {transition-property:none;}
   .show-chat-steps .is-current p {position:absolute;inset:auto 0 0;margin:0;height:36px;}
   .show-chat-steps strong {font-size:12px;line-height:16px;}
   .show-thinking {font-size:12px;}
