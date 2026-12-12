@@ -805,12 +805,20 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
   `/zh/docs/` 200; `/docs` on both hosts: zh-CN and zh-TW → `/zh/docs/`, es-ES → `/es/docs/`, de-DE → `/de/docs/`, ja-JP, ru-RU
   and no header → `/en/docs/`; the new sentences are on `/en/` and `/zh/`; the download buttons land on 0.18.83;
   `npm run indexnow` accepted 64 addresses (200).
-- **What the first deploy with eight languages changes for the live checks** (written 2026-12-12, before it): 76 sitemap addresses
-  instead of 64; `/ja/` and `/zh-hant/` answer 200 with their own homepages and no longer redirect; `/fr/` and `/tr/` are new;
-  `/docs` sends zh-TW to `/zh-hant/docs/`, ja-JP to `/ja/docs/`, fr-FR to `/fr/docs/` and tr-TR to `/tr/docs/`. Ask for each
-  language's homepage with and without the closing slash and compare `<html lang>` and the canonical, not only the 200: the local
-  preview answers `/ja` with the English page, while the live site answered `/zh` with the Chinese one on 2026-12-12. Sky Studio's
-  links to the four new homepages may go live only after this deploy.
+- 繁體中文, 日本語, Français and Türkçe (PR #606) went live on 2026-12-12: main commit
+  `2f64460a40ba2e2dc57a24d47fb676d782ac1f64`, the same `POST /v13/deployments` path, Vercel deployment
+  `dpl_3CRKSrbsC83x1kN1ZVfhmspZxSkA` READY. The one before it, to promote back if ever needed, is
+  `dpl_CP1cZkHcUSP6reFrXyz9h4oH2RcD`. No new article since the last deploy, so no redate. 59 live checks, none failed: all 76
+  sitemap addresses 200 with self canonicals, the language of their address and drawn flags; the live sitemap, `robots.txt`,
+  `llms.txt` and `llms-full.txt` byte-identical to main's; the eight homepages 200 in their own language with and without the
+  closing slash, so `/ja` and `/zh-hant` no longer redirect; `/docs` on both hosts: zh-CN → `/zh/docs/`, zh-TW and zh-HK →
+  `/zh-hant/docs/`, ja-JP → `/ja/docs/`, fr-FR → `/fr/docs/`, tr-TR → `/tr/docs/`, es-ES → `/es/docs/`, de-DE → `/de/docs/`, ru-RU and
+  no header → `/en/docs/`, the query string kept; everything the homepages, the docs pages and an article page load 200; an unknown
+  address 404; the sign-up service ready; the download address leads to a disk image; the new sentences on every homepage;
+  `npm run indexnow` accepted 76 addresses (200). In headless Chromium the four new homepages loaded without a console or
+  network error. Sky Studio's links to them (its PR #294) were merged after these checks.
+- A live check compares `<html lang>` and the canonical, not only the 200, and asks for each homepage with and without the closing
+  slash: the local preview answers `/ja` with the English page, the live site with the Japanese one.
 - `.vercel/`、`node_modules/` 和生成的语言 HTML 不入库。源是 `content/*.js` 和
   `scripts/*.mjs`，不能直接改生成页。
 - 下载沿用 `https://skylu.ai/download/skycut`。2026-11-05 用户单独授权更新 App，
@@ -950,7 +958,10 @@ Eight languages (2026-12-12): 192 website tests, the production build, the SEO a
 8 share cards, and `scripts/check-local.sh docs-index-drift` passed. In headless Chromium, WebKit and Firefox,
 `check-hero-browsers.mjs` passed 63 checks and `check-legibility-browsers.mjs` 462. Codex's review of PR #606 then found two more
 faults on phones, a missing way to the download, an incomplete answer on accounts and gaps in the tests; after the first fixes the
-legibility script passed all its 594 checks in the three engines, and after the second round's its changed parts in Chromium. The new checks were seen red first:
+legibility script passed all its 594 checks in the three engines. On the merged version `check-hero-browsers.mjs` passed its 63 again and
+the legibility script 657 of 660. The three red ones are its own, all in WebKit without JavaScript: part 7 looks at the menu right after
+its click, before WebKit has drawn it. At a normal pace the menu opened and closed there 12 of 12 times, and one menu closed the
+other; part 7 needs a short wait after its clicks. The new checks were seen red first:
 thirty-five breaks, made one at a time (a statement removed in each new language, a language dropped, a redirect or a flag emoji put
 back, two price labels swapped, a wrong price, and so on), each failed at least one test, each page fix undone turned the browser
 checks red, and the site as it was before failed five of them. No real iPhone, iPad or Windows computer has shown these pages, and
