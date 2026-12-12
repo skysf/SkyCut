@@ -3,6 +3,7 @@
 //   npx -y -p playwright@1.65.0 node scripts/check-legibility-browsers.mjs [--engines chromium,webkit,firefox]
 // tests/legibility.test.mjs holds the same rules against the stylesheets; this looks at what a browser really lays out.
 import {headlessSite,option,tally} from './pinned-playwright.mjs';
+import {LANGUAGES} from './site-config.mjs';
 
 const engineNames=(option('engines')||'chromium').split(',');
 const {launch,base,close}=await headlessSite('check-legibility-browsers.mjs');
@@ -40,6 +41,19 @@ const survey=scope=>{
   const visible=heading=>{for(let up=heading;up;up=up.parentElement){const s=getComputedStyle(up);if(s.display==='none'||s.visibility==='hidden')return false;}return true;};
   return {small:[...small],faint:[...faint],headings:[...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(visible).map(heading=>Number(heading.tagName[1]))};
 };
+// Runs in the page. Text that reaches past the page's column on a phone, where it is cut off: labels that don't wrap can
+// push a column wider than the screen, in one language and not in another. The pictured editor window is left out.
+const pastTheColumn=()=>{
+  const edge=document.querySelector('.container').getBoundingClientRect().right,found=[];
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  for(let node=walker.nextNode();node;node=walker.nextNode()){
+    const element=node.parentElement;
+    if(!node.textContent.trim()||element.closest('.honey,.visually-hidden,caption,.skip-link,.show-window,script,style,dialog,[hidden]'))continue;
+    const range=document.createRange();range.selectNodeContents(node);const box=range.getBoundingClientRect();
+    if(box.width&&box.height&&box.right>edge+1)found.push(`"${node.textContent.trim().slice(0,30)}" +${Math.round(box.right-edge)}`);
+  }
+  return found;
+};
 const skipped=levels=>levels.flatMap((level,i)=>i&&level>levels[i-1]+1?[`h${levels[i-1]} then h${level}`]:[]);
 async function open(browser,path,viewport,options={}){
   const context=await browser.newContext({viewport,deviceScaleFactor:2,locale:'en-US',...options});
@@ -52,7 +66,7 @@ for(const engine of engineNames){
   const browser=await launch[engine]();
   // 1. Phone: no page shows text below 12 px, and no page skips a heading level.
   const guide=await (async()=>{const {context,page}=await open(browser,'/en/guides/',PHONE);const href=await page.locator('main a[href*="/guides/"]').first().getAttribute('href');await context.close();return href;})();
-  for(const path of ['/en/','/zh/','/de/','/es/','/en/docs/','/en/privacy/','/en/guides/',guide]){
+  for(const path of [...LANGUAGES.map(language=>`/${language}/`),'/en/docs/','/fr/docs/','/ja/docs/','/en/privacy/','/en/guides/',guide]){
     const {context,page}=await open(browser,path,PHONE,{reducedMotion:'reduce'});
     const found=await page.evaluate(survey,'body');
     check(`${engine} phone ${path}: no text below 12 px`,found.small.length===0,found.small.slice(0,6).join(' | '));
@@ -60,7 +74,7 @@ for(const engine of engineNames){
     await context.close();
   }
   // 2. The demo area: contrast and sizes hold in every phase, and the chat window keeps one height.
-  for(const [name,viewport,language] of [['desktop',DESKTOP,'en'],['phone',PHONE,'en'],['phone',PHONE,'zh'],['phone',PHONE,'de']]){
+  for(const [name,viewport,language] of [['desktop',DESKTOP,'en'],...LANGUAGES.map(language=>['phone',PHONE,language])]){
     const {context,page}=await open(browser,`/${language}/`,viewport);
     const resting=await page.evaluate(survey,'.showcases');
     check(`${engine} ${name} ${language} demo at rest: contrast of at least 4.5:1`,resting.faint.length===0,resting.faint.slice(0,6).join(' | '));
@@ -109,6 +123,31 @@ for(const engine of engineNames){
     const loaded=await box(false),fallback=await box(true);
     check(`${engine} ${name}: the hero does not move when the web font arrives`,loaded.outfit&&!fallback.outfit&&loaded.box===fallback.box,
       loaded.box===fallback.box?'':`${fallback.box} without the font, ${loaded.box} with it`);
+  }
+  // 4. Every language fits: nothing is cut at the right edge of a phone, and the headline stays clear of the scene.
+  for(const language of LANGUAGES){
+    for(const path of [`/${language}/`,`/${language}/docs/`]){
+      const {context,page}=await open(browser,path,{width:320,height:844},{reducedMotion:'reduce'});
+      await page.evaluate(()=>document.querySelectorAll('.faq details').forEach(details=>{details.open=true;}));
+      for(const width of [320,360,390]){
+        await page.setViewportSize({width,height:844});await page.waitForTimeout(200);
+        const found=await page.evaluate(pastTheColumn);
+        check(`${engine} ${width}px ${path}: no text past the column`,found.length===0,found.slice(0,5).join(' | '));
+      }
+      await context.close();
+    }
+    const {context,page}=await open(browser,`/${language}/`,DESKTOP,{reducedMotion:'reduce'});
+    for(const width of [1024,1440]){
+      await page.setViewportSize({width,height:900});await page.waitForTimeout(200);
+      const {over,columns}=await page.evaluate(()=>{
+        const range=document.createRange();range.selectNodeContents(document.querySelector('.hero h1'));
+        return {over:Math.round(range.getBoundingClientRect().right-document.querySelector('.hero-copy').getBoundingClientRect().right),
+          columns:getComputedStyle(document.querySelector('.hero')).gridTemplateColumns.split(' ').map(value=>Math.round(parseFloat(value)))};
+      });
+      // A headline that cannot wrap widens its own column and squeezes the scene.
+      check(`${engine} ${width}px /${language}/: the headline leaves the scene its width`,over<=0&&columns[1]>columns[0]*1.2,`${columns.join(' + ')} px`);
+    }
+    await context.close();
   }
   await browser.close();
 }

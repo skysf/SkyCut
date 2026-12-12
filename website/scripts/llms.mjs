@@ -29,20 +29,20 @@ const keyFacts=[
   'Free includes the full manual editor, AI editing through MCP, subtitles, screen recording and the file tools. Videos exported on Free carry a Sky Studio watermark.',
   'AI editing works on every plan, with no account needed. SkyCut Pro removes the export watermark and adds Sky Studio’s editing styles and craft cards for the AI to follow.',
   'AI editing: SkyCut includes a local MCP server with built-in setup for Claude Code, Claude Desktop and Codex. You bring your own AI client. The AI works on the real timeline, where you can inspect, change or undo what it did.',
-  'Cloud generation (images, video, music, narration, sound effects, lip sync, upscaling) and Sky Studio voices need a Sky Studio account and use Sky Studio credits, which are bought separately. Yearly Pro includes 1,000 Sky Studio credits for each paid year; monthly Pro includes none.',
+  'Cloud generation (images, video, music, narration, sound effects, lip sync, upscaling) and Sky Studio voices need a Sky Studio account and use Sky Studio credits, bought separately. Yearly Pro includes 1,000 Sky Studio credits for each paid year; monthly Pro includes none.',
   `Download: ${DOWNLOAD_URL}`,
   `Buy Pro: ${PRO_PURCHASE_URL} (sign in to Sky Studio first)`,
   `Contact: ${SUPPORT_EMAIL}`,
 ];
 const pages=()=>[
-  `[SkyCut home](${pageURL('en')}): overview, AI workflow demos, pricing and the full Free and Pro comparison`,
+  `[SkyCut home](${pageURL('en')}): overview, AI demos, pricing and the full Free and Pro comparison`,
   `[Getting started](${pageURL('en','docs')}): install SkyCut, import footage, connect an AI client, review and export`,
   `[Privacy](${pageURL('en','privacy')}): what the website collects and why`,
 ];
 const localized=()=>LANGUAGE_OPTIONS.filter(({code})=>code!=='en').map(({code,name})=>`[${name}](${pageURL(code)})`);
 const family=[
   `[Sky Lu](${FOUNDER_URL}): founder of Sky Studio and creator of SkyCut`,
-  `[Sky Studio](${STUDIO_URL}): the AI image, video and audio generation platform in the same family; SkyCut Pro and credits are bought with a Sky Studio account`,
+  `[Sky Studio](${STUDIO_URL}): the AI image, video and audio platform in the same family; SkyCut Pro and credits are bought with a Sky Studio account`,
 ];
 const bullets=items=>items.map(item=>`- ${item}`).join('\n');
 // Published guides that have an English version; drafts are never listed.
@@ -60,7 +60,7 @@ ${bullets(keyFacts)}
 
 ## Pages
 
-${bullets([...pages(),`[Full fact sheet](${ORIGIN}/llms-full.txt): every feature, plan difference and AI model in one file`])}
+${bullets([...pages(),`[Full fact sheet](${ORIGIN}/llms-full.txt): every feature, plan difference and AI model`])}
 
 ${guideSection()}## Other languages
 

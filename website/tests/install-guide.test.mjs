@@ -3,10 +3,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,access} from 'node:fs/promises';
+import {SITE_LANGUAGES,PAGE_TAGS} from './expected-languages.mjs';
 import {render} from '../scripts/template.mjs';
 const root=new URL('../',import.meta.url);
+// The subtitles each page plays. German and Spanish have no translation yet and play the English ones.
+const TRACKS={en:'en',zh:'zh-Hans','zh-hant':'zh-Hant',es:'en',ja:'ja',fr:'fr',tr:'tr',de:'en'};
 
-for(const language of ['en','zh','de','es']) {
+for(const language of SITE_LANGUAGES) {
   test(`${language}: installation guide has one default subtitle track and matching VideoObject`,async()=>{
     const {default:c}=await import(`../content/${language}.js`);
     const html=render(c,'docs');
@@ -23,9 +26,7 @@ for(const language of ['en','zh','de','es']) {
     assert.match(video,/preload="metadata"/);assert.match(video,/poster="\/media\/guides\/how-to-install-skycut-on-mac.jpg"/);
     assert.match(video,/width="1728" height="1080"/);assert.doesNotMatch(video,/autoplay|loop/);
     assert.match(guide,/<source src="\/media\/guides\/how-to-install-skycut-on-mac.mp4" type="video\/mp4">/);
-    const requested=language==='zh'?'zh-Hans':language;
-    const available=await access(new URL(`public/media/guides/how-to-install-skycut-on-mac.${requested}.vtt`,root)).then(()=>true,()=>false);
-    const tag=available?requested:'en';
+    const tag=TRACKS[language];
     const tracks=guide.match(/<track\b[^>]*>/g)||[];
     assert.equal(tracks.length,1);
     assert.ok(tracks[0].includes(`src="/media/guides/how-to-install-skycut-on-mac.${tag}.vtt"`));
@@ -41,7 +42,7 @@ for(const language of ['en','zh','de','es']) {
     assert.equal(object.name,c.docsVideo.title);assert.equal(object.description,c.docsVideo.description);
     assert.equal(object.contentUrl,'https://skycut.app/media/guides/how-to-install-skycut-on-mac.mp4');
     assert.equal(object.thumbnailUrl,'https://skycut.app/media/guides/how-to-install-skycut-on-mac.jpg');
-    assert.equal(object.duration,'PT32.5S');
+    assert.equal(object.duration,'PT32.5S');assert.equal(object.inLanguage,PAGE_TAGS[language]);
     assert.equal(object.caption.contentUrl,`https://skycut.app/media/guides/how-to-install-skycut-on-mac.${tag}.vtt`);
     assert.equal(object.caption.inLanguage,tag);assert.equal(object.caption.encodingFormat,'text/vtt');
     for(const kind of ['','privacy'])assert.doesNotMatch(render(c,kind),/"@type":"VideoObject"/);
@@ -49,7 +50,7 @@ for(const language of ['en','zh','de','es']) {
 }
 
 test('reviewed subtitles are valid WebVTT cues spanning the complete silent recording',async()=>{
-  for(const language of ['zh-Hans','en']) {
+  for(const language of new Set(Object.values(TRACKS))) {
     const vtt=await readFile(new URL(`public/media/guides/how-to-install-skycut-on-mac.${language}.vtt`,root),'utf8');
     assert.match(vtt,/^WEBVTT\n\n/);
     const cues=[...vtt.matchAll(/(\d\d):(\d\d):(\d\d\.\d{3}) --> (\d\d):(\d\d):(\d\d\.\d{3})\n([^\n]+)/g)];

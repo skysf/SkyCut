@@ -6,28 +6,42 @@ import {render,languages} from '../scripts/template.mjs';
 import {pricing} from '../scripts/pricing.mjs';
 import {prices,annualBreakdown} from '../content/pricing.js';
 import {featureGroups,characterRows,localModelRows} from '../content/feature-matrix.js';
+import {SITE_LANGUAGES} from './expected-languages.mjs';
 import {cloudModelGroups,skyStudioApiSource,skyStudioRevision,localVoiceLanguages,localVoiceRoles,soundEffectPresets,voiceCatalogSnapshot} from '../content/ai-models.js';
 const sectionOf=c=>render(c).match(/<section class="pricing\b[\s\S]*?<\/section>/)[0];
 const rowOf=(html,id)=>html.match(new RegExp(`<tr data-feature="${id}">([\\s\\S]*?)<\\/tr>`))?.[1];
 const accessOf=(html,id)=>[...rowOf(html,id).matchAll(/<td data-access="([^"]+)"/g)].map(m=>m[1]);
+// What each language's pricing section must say: free AI editing without an account, the yearly and monthly credits, the
+// Mac limit, tax, renewal, refunds and that credits are bought separately.
 const expected={
   en:['AI editing is free No account needed','1,000 Sky Studio credits for each paid year','No credits included','2 Macs','exclude tax','Local taxes','Cancel auto renewal anytime','nonrefundable','required by law','purchased separately'],
   zh:['AI 剪辑免费用 不需要账号','每个付费年送 1,000 Sky Studio 积分','月付不送积分','2 台 Mac','不含税','所在地另加','随时取消自动续费','已付费用不退','法律另有规定','积分另购'],
   de:['KI-Schnitt kostenlos Kein Konto nötig','1 000 Sky Studio Credits pro bezahltem Jahr','Keine Credits enthalten','2 Macs','ohne Steuern','Lokale Steuern','jederzeit kündbar','Keine Erstattung','gesetzlich vorgeschrieben','separat gekaufte'],
+  'zh-hant':['AI 剪輯免費用 不需要帳號','每個付費年送 1,000 Sky Studio 點數','月繳不送點數','2 台 Mac','以美元計','不含稅','所在地另加','隨時取消自動續訂','已付費用不退','法律另有規定','點數另購'],
+  ja:['AI 編集は無料 アカウント不要','Sky Studio クレジット 1,000','クレジットは付きません','最大 2 台の Mac','米ドル','税別','地域の税金','いつでも解約できます','返金されません','法律で定められた場合','別途購入'],
+  fr:['Montage par IA gratuit Sans compte','1 000 crédits Sky Studio par année payée','Aucun crédit inclus','2 Mac maximum','dollars américains','hors taxes','taxes locales','à tout moment','ne sont pas remboursables','la loi l’exige','achetés séparément'],
+  tr:['Yapay zekâyla düzenleme ücretsiz Hesap\u00a0gerekmez','Ödenen her yıl için 1.000 Sky Studio kredisi','Kredi dahil değildir','en fazla 2 Mac','ABD doları','vergi hariçtir','Yerel vergiler','istediğiniz zaman iptal edin','iade edilmez','yasaların gerektirdiği','ayrıca satın alınan'],
   es:['Edición con IA gratis Sin necesidad de cuenta','1 000 créditos de Sky Studio por cada año pagado','Sin créditos incluidos','2 Macs','sin impuestos','impuestos locales','cuando quieras','no son reembolsables','la ley disponga','comprados aparte'],
 };
 const featureLabels={
   zh:{'model-narration':'旁白生成','model-effects':'音效生成','model-background':'图片背景去除',synth:'内置音效合成器',kokoro:'内置多语言声音合成'},
   en:{'model-narration':'Narration generation','model-effects':'Sound effect generation','model-background':'Image background removal',synth:'Built-in sound effect synth',kokoro:'Built-in multilingual voices'},
   de:{'model-narration':'Sprecherstimmen erzeugen','model-effects':'Soundeffekte erzeugen','model-background':'Bildhintergründe entfernen',synth:'Integrierter Soundeffekt-Synthesizer',kokoro:'Integrierte mehrsprachige Stimmen'},
+  'zh-hant':{'model-narration':'旁白生成','model-effects':'音效生成','model-background':'圖片去背',synth:'內建音效合成器',kokoro:'內建多語言聲音合成'},
+  ja:{'model-narration':'ナレーション生成','model-effects':'効果音生成','model-background':'画像の背景除去',synth:'内蔵の効果音シンセ',kokoro:'内蔵の多言語音声'},
+  fr:{'model-narration':'Génération de voix off','model-effects':'Génération d’effets sonores','model-background':'Suppression de l’arrière-plan',synth:'Synthétiseur d’effets sonores intégré',kokoro:'Voix multilingues intégrées'},
+  tr:{'model-narration':'Seslendirme üretimi','model-effects':'Ses efekti üretimi','model-background':'Görsel arka planını kaldırma',synth:'Yerleşik ses efekti sentezleyicisi',kokoro:'Yerleşik çok dilli sesler'},
   es:{'model-narration':'Generación de locución','model-effects':'Generación de efectos de sonido','model-background':'Eliminación del fondo de imágenes',synth:'Sintetizador de efectos de sonido integrado',kokoro:'Voces multilingües integradas'},
 };
-for(const language of languages) {
+test('pricing is checked in every site language',()=>{
+  for(const list of [languages,Object.keys(expected),Object.keys(featureLabels)])assert.deepEqual([...list].sort(),[...SITE_LANGUAGES].sort());
+});
+for(const language of SITE_LANGUAGES) {
   test(`${language}: pricing keeps real prices terms and the sole purchase destination`,async()=>{
     const {default:c}=await import(`../content/${language}.js`);
     const section=sectionOf(c),text=section.replace(/<[^>]*>/g,' ');
     for(const phrase of expected[language])assert.ok(text.includes(phrase),phrase);
-    for(const term of ['Claude Code',language==='zh'?'Claude 桌面版':'Claude Desktop','Codex','MCP','Sky Studio'])assert.ok(text.includes(term));
+    for(const term of ['Claude Code',['zh','zh-hant'].includes(language)?'Claude 桌面版':'Claude Desktop','Codex','MCP','Sky Studio'])assert.ok(text.includes(term));
     assert.doesNotMatch(text,/[。！？；，、：!?;:]|\b\d+%/);
     assert.doesNotMatch(section,/undefined|\[object Object\]|<form|dodo|iframe/i);
     const p=prices(language);
@@ -39,7 +53,7 @@ for(const language of languages) {
     for(const key of ['freePrice','freeSummary','freeCompare'])assert.ok(free.includes(c.pricing[key]));
     assert.match(free,/href="#pricing-comparison"/);assert.match(section,/id="pricing-comparison"/);
     if(language==='zh')assert.ok(text.includes('微信支付一次性买一年 ¥999 不会自动续费'));
-    else assert.doesNotMatch(section,/微信|WeChat|¥|CNY/);
+    else assert.doesNotMatch(section,/微信|WeChat|[¥￥]|CNY/);
     for(const kind of ['docs','privacy','error']) {
       const page=render(c,kind);assert.ok(page.includes(`href="/${language}/#pricing"`));assert.doesNotMatch(page,/id="pricing"/);
     }
@@ -111,7 +125,7 @@ for(const language of languages) {
     for(const cell of [...rowOf(table,'cloudAI').matchAll(/<td [\s\S]*?<\/td>/g)].map(m=>m[0])) {
       assert.ok(cell.includes(`<span>${a.usesCredits}</span>`),'letting AI use cloud models uses credits');assert.ok(!cell.includes(`<span>${a.noCredits}</span>`));
     }
-    assert.ok(section.includes(c.pricing.compare.catalogNote));assert.doesNotMatch(table,/2 Macs|2 台 Mac/);
+    assert.ok(section.includes(c.pricing.compare.catalogNote));assert.doesNotMatch(table,/2 Macs?\b|2 台/);
     const cards=section.match(/<div class="pricing-grid">([\s\S]*?)<div class="pricing-comparison"/)[1];
     assert.doesNotMatch(cards,/pricing-features|data-feature=|<ul/);
   });

@@ -5,6 +5,7 @@ import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {readFile} from 'node:fs/promises';
 import {createHandler} from '../api/subscribe.js';
+import {SITE_LANGUAGES} from './expected-languages.mjs';
 const env={NODE_ENV:'production',SRTFLOW_SIGNUP_SHEET_URL:'https://script.google.com/macros/s/test-deployment_id/exec',SRTFLOW_SIGNUP_SHEET_SECRET:'test-only-shared-secret-at-least-32-characters'};
 const body={email:'reader@example.com',newsletter:false,intel:true,windows:false,language:'en',website:''};
 let counter=0;
@@ -65,8 +66,8 @@ test('successful submission sends exactly the sheet contract with normalized ema
     assert.deepEqual(JSON.parse(upstream[0].body),{secret:env.SRTFLOW_SIGNUP_SHEET_SECRET,email:'reader@example.com',newsletter:false,intel:true,windows:true,language:'de'});
   });
 });
-test('every platform and newsletter can be selected independently in all four languages',async()=>{
-  for(const language of ['en','zh','de','es'])await harness({},async({post,upstream})=>{
+test('every platform and newsletter can be selected independently in every site language',async()=>{
+  for(const language of SITE_LANGUAGES)await harness({},async({post,upstream})=>{
     for(const choice of ['newsletter','intel','windows']) {
       const selections={newsletter:false,intel:false,windows:false,[choice]:true};
       assert.equal((await post({...body,...selections,language})).status,200);
@@ -140,7 +141,7 @@ test('only configured Vercel hosts and the official domains are permitted in pro
 });
 test('malformed fields, unknown fields, formulas and oversized bodies are rejected',async()=>{
   await harness({},async({post,calls})=>{
-    const invalid=[null,[],{},'null',...['bad','a@b','x'.repeat(255)+'@example.com','=reader@example.com','+reader@example.com','-reader@example.com','a<b@example.com'].map(email=>({...body,email})),{...body,intel:false},{...body,newsletter:'true'},{...body,windows:undefined},{...body,website:null},{...body,language:'fr'},{...body,unexpected:true},{...body,secret:'injected'}];
+    const invalid=[null,[],{},'null',...['bad','a@b','x'.repeat(255)+'@example.com','=reader@example.com','+reader@example.com','-reader@example.com','a<b@example.com'].map(email=>({...body,email})),{...body,intel:false},{...body,newsletter:'true'},{...body,windows:undefined},{...body,website:null},{...body,language:'ru'},{...body,language:'zh-TW'},{...body,unexpected:true},{...body,secret:'injected'}];
     for(const value of invalid)assert.equal((await post(value)).status,400);
     assert.equal((await post('{broken')).status,400);
     assert.equal((await post(body,{'Content-Type':'text/plain'})).status,415);

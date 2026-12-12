@@ -5,7 +5,11 @@ import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {cascadeConflicts} from './css-cascade.mjs';
 const dist=fileURLToPath(new URL('../dist/',import.meta.url));
-const languages=['en','zh','de','es'];
+// The site's languages and the hreflang of each, written out here: a language the build lost must fail, not pass unseen.
+const hreflang={en:'en',zh:'zh-Hans','zh-hant':'zh-Hant',es:'es',ja:'ja',fr:'fr',tr:'tr',de:'de'};
+const languages=Object.keys(hreflang);
+// The addresses a page's language menu leads to. Each must be a page of this build.
+const menuOf=html=>[...html.match(/<details class="language-menu">[\s\S]*?<\/details>/)[0].matchAll(/<a href="([^"]+)" lang="([^"]+)"/g)].map(match=>({path:match[1],language:match[2]}));
 let audited=0;
 const sitemap=await readFile(join(dist,'sitemap.xml'),'utf8');
 const guideLocations=[...sitemap.matchAll(/<loc>(https:\/\/skycut\.app(\/[a-z-]+\/guides\/[^<]*))<\/loc>\n    <lastmod>([^<]+)<\/lastmod>/g)];
@@ -16,8 +20,10 @@ for(const language of languages) {
     assert.ok(html.includes(`href="https://skycut.app/${language}/${kind?kind+'/':''}"`));
     assert.match(html,/<meta name="author" content="Sky Lu">/);
     assert.match(html,/<meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large,max-video-preview:-1">/);
-    assert.ok(html.includes(`hreflang="zh" href="https://skycut.app/zh/${kind?kind+'/':''}"`),'Chinese hreflang has no region');
-    assert.doesNotMatch(html,/hreflang="zh-CN"/);
+    const head=html.split('</head>')[0];
+    for(const other of languages)assert.ok(head.includes(`hreflang="${hreflang[other]}" href="https://skycut.app/${other}/${kind?kind+'/':''}"`),`${language}/${kind} has no ${other} alternate`);
+    assert.equal((head.match(/hreflang=/g)||[]).length,languages.length+1,'every language and x-default, nothing else');
+    assert.deepEqual(menuOf(html),languages.map(other=>({path:`/${other}/${kind?kind+'/':''}`,language:other})),`${language}/${kind}: the menu lists every language`);
     const script=html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
     assert.ok(script,'Vite must preserve static JSON-LD');
     const graph=JSON.parse(script)['@graph'];
@@ -46,6 +52,7 @@ for(const language of languages) {
     }
     if(!kind) {
       const offers=graph.find(node=>node['@type']==='SoftwareApplication').offers;
+      // Only the Simplified Chinese site quotes yuan.
       assert.deepEqual(offers.map(offer=>offer.price),language==='zh'?[0,129,999]:[0,19,149]);
       assert.ok(offers.every(offer=>offer.priceCurrency===(language==='zh'?'CNY':'USD')));
       assert.deepEqual(offers.slice(1).map(offer=>offer.priceSpecification.billingDuration),['P1M','P1Y']);
@@ -81,14 +88,19 @@ assert.match(root,/"@type":"WebSite"/);
 const notFound=await readFile(join(dist,'404.html'),'utf8');
 assert.match(notFound,/content="noindex,follow"/);
 assert.match(notFound,/href="https:\/\/skycut.app\/404.html"/);
-assert.equal((sitemap.match(/<loc>/g)||[]).length,12+guideLocations.length);
-assert.equal((sitemap.match(/<lastmod>20\d{2}-\d{2}-\d{2}<\/lastmod>/g)||[]).length,12+guideLocations.length);
+assert.deepEqual(menuOf(notFound),languages.map(language=>({path:`/${language}/`,language})),'a lost visitor can go home in every language');
+assert.equal((sitemap.match(/<loc>/g)||[]).length,languages.length*3+guideLocations.length);
+assert.equal((sitemap.match(/<lastmod>20\d{2}-\d{2}-\d{2}<\/lastmod>/g)||[]).length,languages.length*3+guideLocations.length);
 assert.doesNotMatch(sitemap,/404|updates|localhost|vercel\.app/);
 // Guides: every address the sitemap lists is a built, indexable page with its dates;
 // a guide page the sitemap does not list is a draft and must not be indexable.
 for(const [,url,path,modified] of guideLocations) {
   const html=await readFile(join(dist,path,'index.html'),'utf8');
   assert.ok(html.includes(`<link rel="canonical" href="${url}">`));
+  // The menu of an article or hub lists the languages it has: the same set as its alternates, all built.
+  const listed=menuOf(html).map(entry=>`https://skycut.app${entry.path}`);
+  assert.deepEqual([...listed].sort(),[...html.split('</head>')[0].matchAll(/hreflang="(?!x-default)[^"]+" href="([^"]+)"/g)].map(match=>match[1]).sort(),path);
+  for(const address of listed)assert.ok(sitemap.includes(`<loc>${address}</loc>`),`${path} offers ${address}, which the sitemap does not have`);
   assert.match(html,/<meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large,max-video-preview:-1">/);
   const graph=JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
   const article=graph.find(node=>node['@type']==='Article');
@@ -99,7 +111,7 @@ for(const [,url,path,modified] of guideLocations) {
     assert.doesNotMatch(html,/\{\{[a-z.]+\}\}/);
   } else assert.ok(graph.some(node=>node['@type']==='CollectionPage'));
 }
-for(const language of [...languages,'zh-hant','ja']) {
+for(const language of languages) {
   let hub;
   try {hub=await readFile(join(dist,language,'guides','index.html'),'utf8');} catch {continue;}
   if(!sitemap.includes(`<loc>https://skycut.app/${language}/guides/</loc>`))assert.match(hub,/content="noindex,follow"/,'a draft build of the guides is never indexable');
@@ -115,8 +127,13 @@ async function htmlFiles(directory) {
   return found;
 }
 const publicTexts=[...await htmlFiles(dist),...['llms.txt','llms-full.txt','sitemap.xml','robots.txt'].map(file=>join(dist,file))];
-assert.ok(publicTexts.length>=12+2+4);
-for(const file of publicTexts)assert.doesNotMatch(await readFile(file,'utf8'),/github/i,`${file.slice(dist.length)} mentions GitHub`);
+assert.ok(publicTexts.length>=languages.length*3+2+4);
+for(const file of publicTexts) {
+  const text=await readFile(file,'utf8');
+  assert.doesNotMatch(text,/github/i,`${file.slice(dist.length)} mentions GitHub`);
+  // Windows draws a flag emoji as two letters: the menus use SVG flags (owner, 2026-12-12).
+  assert.doesNotMatch(text,/[\u{1F1E6}-\u{1F1FF}]/u,`${file.slice(dist.length)} has a flag emoji`);
+}
 const robots=await readFile(join(dist,'robots.txt'),'utf8');
 assert.match(robots,/Sitemap: https:\/\/skycut.app\/sitemap.xml/);
 // Owner, 2026-11-11: AI crawlers for answers and for training are both welcome; /api/ stays closed.
@@ -142,4 +159,4 @@ for(const page of [...languages.flatMap(language=>['','docs/','privacy/'].map(ki
   assert.deepEqual(cascadeConflicts(sheets),[],`${page} loads ${links.join(' then ')}: an override loads before its base rule`);
   styled++;
 }
-console.log(`SEO audit passed for ${audited} localized pages, root, 404, sitemap, robots, llms files and four social cards; stylesheet order holds on ${styled} pages`);
+console.log(`SEO audit passed for ${audited} localized pages, root, 404, sitemap, robots, llms files and ${languages.length} social cards; stylesheet order holds on ${styled} pages`);

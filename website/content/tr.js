@@ -41,7 +41,7 @@ export default {
     pro: 'Pro',
     monthlyLabel: 'Aylık', yearlyLabel: 'Yıllık', month: '/ ay', year: '/ yıl',
     monthlyCredits: 'Kredi dahil değildir', yearlyCredits: 'Ödenen her yıl için 1.000 Sky Studio kredisi',
-    buy: 'Pro satın al', login: 'Satın almak için Sky Studio’da oturum açın',
+    buy: 'Pro’yu satın al', login: 'Satın almak için Sky Studio’da oturum açın',
     devices: 'Pro tek kişi içindir ve en fazla 2 Mac’te kullanılabilir',
     clients: 'Kendi Claude veya Codex istemcinizi kullanın',
     tax: 'Fiyatlar ABD doları cinsindendir ve vergi hariçtir Yerel vergiler ödeme sırasında eklenir',
@@ -56,7 +56,7 @@ export default {
     ['Hangi Mac gerekiyor', 'Apple Silicon çipli ve macOS 15 veya sonrasını kullanan bir Mac Konuşmayı otomatik olarak yazıya dökmek için macOS 26 gerekir Intel Mac ve Windows sürümleri henüz yok Uygulamanın arayüzü İngilizce Basitleştirilmiş Çince ve İspanyolcadır'],
     ['Yapay zekâyla düzenleme nasıl çalışır', 'Claude Desktop Claude Code veya Codex gibi desteklenen bir MCP istemcisi bağlayın Yapay zekâ zaman çizelgesinde düzenler siz de her değişikliği inceleyip düzeltebilirsiniz Her planda çalışır ve hesap gerektirmez'],
     ['Ne kadar', `Yapay zekâyla düzenleme dahil her zaman ücretsiz Dışa aktarılan videolarda filigran bulunur Pro ayda ${price.symbol}${price.monthly} veya yılda ${price.symbol}${price.yearly} Filigranı kaldırır ve Sky Studio’nun düzenleme stillerini ve zanaat kartlarını ekler`],
-    ['Sky Studio hesabı gerekli mi', 'Düzenlemek için gerekmez Yapay zekâyla düzenleme hesapsız çalışır Hesap yalnızca Pro satın almak ve Sky Studio hizmetlerini kullanmak için gerekir Görsel ve video üretmek video çözünürlüğünü artırmak ve Sky Studio seslerini kullanmak Sky Studio kredisi harcar'],
+    ['Sky Studio hesabı gerekli mi', 'Düzenlemek için gerekmez Yapay zekâyla düzenleme hesapsız çalışır Hesap yalnızca Pro’yu satın almak ve Sky Studio hizmetlerini kullanmak için gerekir Görsel ve video üretmek video çözünürlüğünü artırmak ve Sky Studio seslerini kullanmak Sky Studio kredisi harcar'],
     ['Her şey Mac’imde mi kalır', 'Düzenleme ve proje dosyaları Mac’inizde kalır Bağladığınız yapay zekâ istemcileri ve buluttaki üretim isteklerinizin gerektirdiği içeriği alabilir Neleri paylaştığınızı ve hangi hizmetleri bağladığınızı gözden geçirin']
   ],
   newsletterTitle: 'Haberdar olun', newsletterBody: 'Yeni özellikler Yeni olanaklar',
@@ -96,7 +96,7 @@ export default {
   privacyTitle: 'Gelen kutunuz. Sizin seçiminiz.',
   privacyLead: 'Bu site hangi verileri, neden topluyor.',
   privacySections: [
-    ['E-posta haberleri', 'Kaydolduğunuzda e-posta adresinizi, üç seçiminizi (SkyCut bülteni, Intel Mac sürümü ve Windows sürümü haberleri), dilinizi ve kayıt ile güncelleme zamanlarını alırız. Bu verileri Sky Studio’ya ait bir Google e-tablosunda saklarız; Google veri işleyenimiz olarak çalışır. Verileri yalnızca seçtiğiniz türde bildirimleri göndermek için kullanırız.'],
+    ['E-posta haberleri', 'Kaydolduğunuzda e-posta adresinizi, üç seçiminizi (SkyCut bülteni, Intel Mac sürümü ve Windows sürümü haberleri), dilinizi ve kayıt ile güncelleme zamanlarını alırız. Bu verileri Sky Studio’ya ait bir Google e-tablosunda saklarız; Google bu verileri bizim adımıza işler. Verileri yalnızca seçtiğiniz türde bildirimleri göndermek için kullanırız.'],
     ['Saklama ve abonelikten çıkma', 'Kayıt verilerinizi, abonelikten çıkana ya da silinmesini isteyene kadar saklarız. Abonelikten çıkmak veya verilerinizi sildirmek için support@skycut.app adresine yazın.'],
     ['Site tercihleri', 'Dil ve animasyon tercihinizi tarayıcınızda saklarız. Reklam izleyicisi eklemeyiz. Barındırma ve e-posta sağlayıcıları, hizmetlerini sunmak için gereken teknik bilgileri işleyebilir.'],
     ['Film ve indirmeler', 'Demoyu oynattığınızda video downloads.skylu.ai adresinden yüklenir. Mac uygulamasını indirirken Sky Lu’nun mevcut indirme hizmetine yönlendirilirsiniz.'],

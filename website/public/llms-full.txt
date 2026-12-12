@@ -11,7 +11,7 @@ This file is generated from the same content as https://skycut.app. Short versio
 - Free includes the full manual editor, AI editing through MCP, subtitles, screen recording and the file tools. Videos exported on Free carry a Sky Studio watermark.
 - AI editing works on every plan, with no account needed. SkyCut Pro removes the export watermark and adds Sky Studio’s editing styles and craft cards for the AI to follow.
 - AI editing: SkyCut includes a local MCP server with built-in setup for Claude Code, Claude Desktop and Codex. You bring your own AI client. The AI works on the real timeline, where you can inspect, change or undo what it did.
-- Cloud generation (images, video, music, narration, sound effects, lip sync, upscaling) and Sky Studio voices need a Sky Studio account and use Sky Studio credits, which are bought separately. Yearly Pro includes 1,000 Sky Studio credits for each paid year; monthly Pro includes none.
+- Cloud generation (images, video, music, narration, sound effects, lip sync, upscaling) and Sky Studio voices need a Sky Studio account and use Sky Studio credits, bought separately. Yearly Pro includes 1,000 Sky Studio credits for each paid year; monthly Pro includes none.
 - Download: https://skylu.ai/download/skycut
 - Buy Pro: https://skystudioai.com/app/skycut/pro (sign in to Sky Studio first)
 - Contact: support@skycut.app
@@ -211,7 +211,7 @@ Supported AI clients: Claude Desktop, Claude Code and Codex have built-in setup.
 
 ## Links
 
-- [SkyCut home](https://skycut.app/en/): overview, AI workflow demos, pricing and the full Free and Pro comparison
+- [SkyCut home](https://skycut.app/en/): overview, AI demos, pricing and the full Free and Pro comparison
 - [Getting started](https://skycut.app/en/docs/): install SkyCut, import footage, connect an AI client, review and export
 - [Privacy](https://skycut.app/en/privacy/): what the website collects and why
 - [简体中文](https://skycut.app/zh/)
@@ -222,4 +222,4 @@ Supported AI clients: Claude Desktop, Claude Code and Codex have built-in setup.
 - [Türkçe](https://skycut.app/tr/)
 - [Deutsch](https://skycut.app/de/)
 - [Sky Lu](https://skylu.ai/founder/): founder of Sky Studio and creator of SkyCut
-- [Sky Studio](https://skystudioai.com/): the AI image, video and audio generation platform in the same family; SkyCut Pro and credits are bought with a Sky Studio account
+- [Sky Studio](https://skystudioai.com/): the AI image, video and audio platform in the same family; SkyCut Pro and credits are bought with a Sky Studio account
