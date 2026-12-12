@@ -1275,6 +1275,10 @@
 "To activate SkyCut Pro, email %@ with the email address of your Sky Studio account." = "Para activar SkyCut Pro, escribe a %@ con el correo de tu cuenta de Sky Studio.";
 "Copy Address" = "Copiar dirección";
 "Copied" = "Copiado";
+"Clip %@" = "Clip %@";
+"Copy name" = "Copiar nombre";
+"Copy library ID" = "Copiar ID de la biblioteca";
+"Copy clip ID" = "Copiar ID del clip";
 "Copy the support email address" = "Copiar la dirección de soporte";
 /* Mac limit: manage existing authorization before purchasing */
 "Manage Macs" = "Gestionar Macs";

@@ -5,6 +5,8 @@ import SrtFlowCore
 /// 形状给颜色/线宽/大小，文字给内容/字体/外观，什么都没选给项目总览。
 struct VideoEditInspectorView: View {
     var displayName = ClipDisplayName()
+    @State var headerHover: InspectorClipHeader.Field?
+    @State var headerCopy: InspectorClipHeader.Receipt?
     let project: VideoEditProject
     /// 关键帧的 ◇ 实心态和数值都跟着播放头走：body 里读 `clock.time` 的现值，但**不订阅时钟** ——
     /// 播放时它一秒跳二十下，检查器跟着重算就是十几个数值框连同底下的 AppKit 控件一秒更新二十遍
@@ -206,21 +208,7 @@ struct VideoEditInspectorView: View {
     private func clipSection(_ clip: EditClip) -> some View {
         let location = project.state.location(of: clip.id)
 
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Image(systemName: clip.isAudioOnly ? "music.note" : (clip.isStillImage ? "photo" : "film"))
-                    .foregroundStyle(.secondary)
-                Text(verbatim: displayName(clip))
-                    .fontWeight(.semibold)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            if let info = clip.info, !clip.isAudioOnly {
-                Text("\(info.resolutionLabel) · \(MediaFormatting.duration(clip.assetDuration))")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-            }
-        }
+        clipHeader(clip)
 
         if clip.webMotion != nil {
             Divider()

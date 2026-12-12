@@ -60,7 +60,8 @@ require(block, """.onAppear {
             guard clip.remoteKey != nil else { return }
             for store in AudioLibraryStore.all { store.loadIfNeeded() }""")
 require("Sources/SrtFlow/VideoEditInspector.swift", "displayName(seam.outgoing), displayName(seam.incoming)")
-require("Sources/SrtFlow/VideoEditInspector.swift", "Text(verbatim: displayName(clip))")
+require("Sources/SrtFlow/VideoEditInspector.swift", "clipHeader(clip)")
+require("Sources/SrtFlow/VideoEditInspector+ClipHeader.swift", "clip: clip, name: displayName(clip)")
 driver = "scripts/check-motion-placement.sh"
 require(driver, 'for group in ("core", "official"):')
 require(driver, 'subprocess.Popen([sys.argv[1], group], stdin=subprocess.DEVNULL, env=env)')
