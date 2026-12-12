@@ -13,6 +13,11 @@ func check(_ condition: Bool, _ message: String, line: Int = #line) {
     if !condition { failures += 1; print("FAIL [line \(line)] \(message)") }
 }
 
+// Its own bundle id, embedded by scripts/check-keychain.sh: without one the process never reaches the keychain (KeychainNative).
+guard Bundle.main.bundleIdentifier == "com.srtflow.SrtFlow.keychaincheck" else {
+    print("FAIL: no embedded bundle id (\(Bundle.main.bundleIdentifier ?? "none")): a process without one never reaches the keychain")
+    exit(1)
+}
 let service = "check.srtflow.keychain.\(getpid())"
 let first = "sk-" + String(repeating: "A", count: 43)
 let second = "sk-" + String(repeating: "B", count: 43)

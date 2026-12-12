@@ -17,11 +17,24 @@ TRIPLE="arm64-apple-macosx15.0"
 
 OUT="$(mktemp -d)/keychaincheck"
 trap 'rm -rf "$(dirname "$OUT")"' EXIT
+# A bundle id of its own, embedded in the binary: a process without one never reaches the keychain (KeychainNative.layer; Codex on
+# PR #604 round 3, finding 6). A check app's id (checks/test-defaults-cleanup.sh; it writes no preferences); its items stay its own
+# dedicated service.
+INFO="$(dirname "$OUT")/Info.plist"
+cat > "$INFO" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.srtflow.SrtFlow.keychaincheck</string>
+<key>CFBundleName</key><string>keychaincheck</string>
+</dict></plist>
+PLIST
 
 echo "==> 编译"
 xcrun swiftc \
   -target "$TRIPLE" \
   -o "$OUT" \
+  -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$INFO" \
   Sources/SrtFlow/KeychainSecretExecutor.swift \
   Sources/SrtFlow/KeychainNative.swift \
   Sources/SrtFlow/KeychainDialogs.swift \

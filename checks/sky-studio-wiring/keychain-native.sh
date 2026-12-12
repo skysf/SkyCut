@@ -25,12 +25,27 @@ for call in ["layer.add(", "layer.update(", "layer.delete(", "layer.copyMatching
         assert inside, call
 PY
 # The lock wins (Codex on PR #604 round 2, finding 7): the real keychain is private to KeychainNative, handed out only by layer(_:),
-# never once a check process locked it (an explicit native: cannot select it); KeychainSecret's calls go through that rule.
+# never once a check process locked it (an explicit native: cannot select it), and never to a process without a bundle id (round 3,
+# finding 6: the bare SwiftPM App a perf run starts); KeychainSecret's calls go through that rule.
 grep -qF 'private static let system: KeychainNative = {' "${NATIVE}" \
-  && grep -qF 'guard let own, !own.reachesKeychain else { return locked }' "${NATIVE}" \
   && grep -qF 'private var layer: KeychainNative { KeychainNative.layer(native) }' "${KEYCHAIN}" \
   && [ -z "$(code_files_with 'KeychainNative\.system' | grep -v "^${NATIVE}\$" || true)" ] \
   || fail "${NATIVE}: once a check locked the keychain nothing can select the real one (private system, layer(_:) answers the lock)"
+python3 - "${NATIVE}" <<'PY' || fail "${NATIVE}: layer(_:) hands out the real keychain only by choice(own:locked:bundled:): a stand-in, else the lock, else the real one only for a process with a bundle id"
+import sys
+from pathlib import Path
+source = Path(sys.argv[1]).read_text()
+def body(name):
+    return source.split(name, 1)[1].split("\n    }\n", 1)[0]
+choice = body("    static func choice(own: KeychainNative?, locked: Bool, bundled: Bool) -> Choice {")
+assert choice.index("if let own, !own.reachesKeychain { return .own }") < choice.index("if locked { return .locked }") \
+    < choice.index("return bundled ? .system : .refused")
+assert "private static let bundled = Bundle.main.bundleIdentifier != nil" in source
+layer = body("    static func layer(_ own: KeychainNative?) -> KeychainNative {")
+assert "switch choice(own: own, locked: locked != nil, bundled: bundled) {" in layer
+assert "case .refused: return bundleless" in layer and "case .system: return system" in layer
+assert source.count("return system") == 1 and "private static let bundleless = refusing(KeychainNativeCalls())" in source
+PY
 # Every interactive native call counts in KeychainDialogs while it runs (finding 8): account-dependent AI calls hear the keychain
 # reason for as long as macOS's dialog may wait, whoever asked.
 grep -qF 'let (status, result) = access == .interactive ? KeychainDialogs.during(call) : call()' "${KEYCHAIN}" \

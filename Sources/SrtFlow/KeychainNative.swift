@@ -10,8 +10,10 @@ import Security
 // deletes fail. Once it has run, the real keychain cannot be selected in that process at all (Codex on PR #604 round 2, finding 7):
 // `layer(_:)` answers the lock whenever a caller would otherwise get the real keychain, whatever it passed; only a check's own
 // stand-in (built from closures here or in a check, never reaching the keychain) is used as given. So a check that forgets an
-// injection, or whose guard under test regresses, can never read or write the user's keychain. Only scripts/check-keychain.sh,
-// run by hand, uses the real keychain on purpose (it never locks).
+// injection, or whose guard under test regresses, can never read or write the user's keychain. A process without a bundle
+// identifier never reaches it either (round 3, finding 6): its services would fall back to the installed SkyCut's names, and the
+// bare SwiftPM App a perf run starts is such a process — it simply has no key. Only scripts/check-keychain.sh, run by hand (with
+// its own embedded bundle id), uses the real keychain on purpose (it never locks).
 // Not this file: what the calls mean (KeychainSecret), when they run (KeychainSecretExecutor).
 
 struct KeychainNative: Sendable {
@@ -80,13 +82,29 @@ struct KeychainNative: Sendable {
     /// What KeychainSecret uses when it was not given its own: the real keychain, or the lock once a check took it.
     static var active: KeychainNative { layer(nil) }
 
-    /// The native calls a KeychainSecret makes: its own stand-in when given one; otherwise the real keychain — unless this process
-    /// locked it, and then the lock, whatever was passed (an explicit real keychain never wins over the lock).
+    /// Which native calls `layer(_:)` hands out (pure, so a check can ask without ever being handed the real keychain).
+    enum Choice: Equatable, Sendable { case own, locked, system, refused }
+
+    /// A check's own stand-in as given; else the lock once the process took it; else the real keychain — only for a process with a
+    /// bundle identifier (without one, a refusal: Codex on PR #604 round 3, finding 6).
+    static func choice(own: KeychainNative?, locked: Bool, bundled: Bool) -> Choice {
+        if let own, !own.reachesKeychain { return .own }
+        if locked { return .locked }
+        return bundled ? .system : .refused
+    }
+
+    private static let bundled = Bundle.main.bundleIdentifier != nil
+    private static let bundleless = refusing(KeychainNativeCalls())
+
+    /// The native calls a KeychainSecret makes (an explicit real keychain never wins over the lock or a missing bundle id).
     static func layer(_ own: KeychainNative?) -> KeychainNative {
         lock.withLock {
-            guard let locked else { return own ?? system }
-            guard let own, !own.reachesKeychain else { return locked }
-            return own
+            switch choice(own: own, locked: locked != nil, bundled: bundled) {
+            case .own: return own ?? bundleless
+            case .locked: return locked ?? bundleless
+            case .system: return system
+            case .refused: return bundleless
+            }
         }
     }
 
