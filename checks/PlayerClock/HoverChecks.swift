@@ -33,6 +33,9 @@ func checkHoverKeepsTheEditingPicture(clip: URL) {
     clock.seek(to: 2)
     settle(clock)
     check(clock.hover.player.currentItem == nil && !clock.hover.hasItem, "No hover item before the first hover")
+    var shown: TransportReadout?
+    let readout = TransportReadout.updates(of: clock).sink { shown = $0 }
+    defer { readout.cancel() }
 
     // Hovering shows the pointer's frame on the hover player and leaves the editing picture on the playhead.
     let jumps = JumpCounter(item)
@@ -51,7 +54,11 @@ func checkHoverKeepsTheEditingPicture(clip: URL) {
     check(source.isPlaying && source.playedFrom == 2 && abs((source.pictureAtStart ?? -1) - 2) < 0.05,
           "Play while hovering starts at once from the playhead: picture \(source.pictureAtStart ?? -1)")
     check(!clock.hover.isShowing && clock.peekTime == nil, "Play hides the hover picture")
+    // The two timeline entrances reject pointer events while playing (check-player-clock.sh).
+    check(clock.isPlaying && shown?.text == "0:02.0" && shown?.isPeek == false,
+          "Playing replaces the hover time with the unmarked playhead")
     pumpHover(0.2)
+    check(shown == TransportReadout(time: clock.time, peek: nil), "The readout stays on the playing clock")
     check(jumps.count == 0, "Play after a hover does not re-seek the picture (\(jumps.count) native jumps)")
     clock.pause()
 

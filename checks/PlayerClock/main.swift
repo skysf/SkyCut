@@ -18,12 +18,21 @@ func check(_ condition: Bool, _ message: String, line: Int = #line) {
 }
 
 let clock = PlayerClock()
+var labels = [TransportReadout]()
+let readout = TransportReadout.updates(of: clock).sink { labels.append($0) }
 
 // 1. 基线：seek 移动播放头，displayTime 跟随
 clock.seek(to: 8)
 check(clock.time == 8, "seek 后播放头在 8")
 check(clock.peekTime == nil, "seek 后不该有 peek")
 check(clock.displayTime == 8, "displayTime 无 peek 时等于播放头")
+check(labels.map(\.text) == ["0:00.0", "0:08.0"] && labels.last?.isPeek == false, "Readout starts at the playhead")
+clock.peek(at: 8.01)
+clock.peek(at: 8.04)
+check(labels.count == 3 && labels.last?.text == "0:08.0" && labels.last?.isPeek == true,
+      "Mark the same tenth on hover, once")
+clock.peek(at: 155.36)
+check(labels.last?.text == "2:35.4" && labels.last?.isPeek == true, "Marker time in minutes and tenths")
 
 // 2. peek：画面时间变，播放头不动
 clock.peek(at: 15)
@@ -35,6 +44,7 @@ check(clock.displayTime == 15, "displayTime 跟随 peek")
 clock.endPeek()
 check(clock.peekTime == nil, "endPeek 清掉影子指针")
 check(clock.displayTime == 8, "endPeek 后画面回播放头")
+check(labels.last?.text == "0:08.0" && labels.last?.isPeek == false, "Leaving restores the playhead")
 
 // 4. 没在 peek 时 endPeek 是无害 no-op
 clock.endPeek()
@@ -46,6 +56,7 @@ clock.seek(to: 3)
 check(clock.peekTime == nil, "seek 终结 peek")
 check(clock.time == 3, "seek 把播放头移过去")
 check(clock.displayTime == 3, "displayTime 回到播放头")
+check(labels.last?.text == "0:03.0" && labels.last?.isPeek == false, "Click shows the new playhead")
 
 // 6. peek 中开始播放：必须从播放头起播，peek 终结
 clock.peek(at: 17)

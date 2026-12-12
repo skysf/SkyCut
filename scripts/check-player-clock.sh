@@ -16,6 +16,21 @@ cd "$(dirname "$0")/.."
 ARCH_FLAG="--arch arm64"
 TRIPLE="arm64-apple-macosx15.0"
 
+FOLLOWERS=Sources/SrtFlow/VideoEditPlayheadFollowers.swift
+for entrance in hoverPeek markerPeek; do
+  if ! sed -n "/func ${entrance}(/,/^    }/p" Sources/SrtFlow/VideoEditTimelineView.swift |
+       grep -Fc 'guard !clock.isPlaying' >/dev/null; then
+    echo "FAIL: ${entrance} must leave the readout on the playhead while playing" >&2
+    exit 1
+  fi
+done
+grep -Fq '.onReceive(TransportReadout.updates(of: clock))' "$FOLLOWERS" &&
+  grep -Fq 'if next != shown { shown = next }' "$FOLLOWERS" &&
+  grep -Fq '.chipText(shown.isPeek, normal: .secondary, semibold: false)' "$FOLLOWERS" || {
+    echo "FAIL: The transport must show distinct playhead and pointer updates with a stable chip" >&2
+    exit 1
+  }
+
 echo "==> swift build ${ARCH_FLAG} --target SrtFlowCore（拿 SrtFlowCore 的模块和目标文件）"
 # SwiftPM 的编译诊断走 stdout：静默成功可以，失败必须倾倒完整输出
 #（>/dev/null 会把编译错误吞成无字天书，见 docs/bugfixes/ 2026-08-08 CI 首跑案例）。
@@ -44,6 +59,7 @@ xcrun swiftc \
   Sources/SrtFlow/MainThreadWatchdog.swift \
   Sources/SrtFlow/MainThreadStackCapture.swift \
   Sources/SrtFlow/PacedPlayhead.swift \
+  Sources/SrtFlow/TransportReadout.swift \
   Sources/SrtFlow/AudioEngine/PlaybackAudioSource.swift \
   Sources/SrtFlow/PerfCounters.swift \
   checks/PlayerClock/main.swift \
