@@ -42,6 +42,7 @@ struct ClipBlockContext: Equatable {
 /// 调用方要套 `.equatable()`：块的输入里有闭包，SwiftUI 比不出闭包「没变」，不套的话
 /// 时间线每重算一次（拖动每动一下），全部块都跟着重算。
 struct ClipBlockView: View, Equatable {
+    var displayName = ClipDisplayName()
     let clip: EditClip
     let slot: TrackSlot
     let height: Double
@@ -112,6 +113,7 @@ struct ClipBlockView: View, Equatable {
 
     var body: some View {
         let _ = PerfCounters.body(Self.self)
+        let name = displayName(clip)
         ZStack(alignment: .topLeading) {
             // 单独隐藏的段（V）：灰显去色，但**不关命中** —— 它还得点得中、拖得动、
             // 能再按一次 V 放出来（整轨隐藏那边才是「灰显且不可编辑」，合同见
@@ -119,7 +121,7 @@ struct ClipBlockView: View, Equatable {
             // 「藏着而且正选中」这个状态看不出来。
             ZStack(alignment: .topLeading) {
                 background
-                content
+                content(name: name)
             }
             .timelineHiddenLook(clip.isHidden)
             if highlighted {
@@ -163,7 +165,11 @@ struct ClipBlockView: View, Equatable {
         .overlay(alignment: .leading) { trimHandle(leading: true) }
         .overlay(alignment: .trailing) { trimHandle(leading: false) }
         .contextMenu { contextMenu }
-        .instantHelp(verbatim: clip.name)
+        .instantHelp(verbatim: name)
+        .onAppear {
+            guard clip.remoteKey != nil else { return }
+            for store in AudioLibraryStore.all { store.loadIfNeeded() }
+        }
         .offset(x: (clip.timelineStart + (dragOffset ?? 0)) * pps)
         .zIndex(dragOffset != nil ? 10 : 0)
         // 邻居被磁吸重排时平滑挪过去，别硬跳。**正在被拖/被裁的块必须豁免**：
@@ -200,20 +206,14 @@ struct ClipBlockView: View, Equatable {
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(name: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             // 名字行
             HStack(spacing: 4) {
                 if clip.isStillImage {
                     Image(systemName: "photo").font(.system(size: 8))
                 }
-                Group {
-                    if let record = clip.webMotion {
-                        WebMotionClipName(record: record)
-                    } else {
-                        Text(clip.name)
-                    }
-                }
+                Text(verbatim: name)
                     .font(.system(size: 9, weight: .medium))
                     .lineLimit(1)
                 if abs(clip.speed - 1) > 0.001 {

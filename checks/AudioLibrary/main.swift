@@ -270,6 +270,7 @@ func cachePaths() {
 parsing()
 searching()
 cachePaths()
+MainActor.assumeIsolated { checkClipTitles() }
 
 print("\(checks) checks, \(failures) failures")
 if failures > 0 { exit(1) }

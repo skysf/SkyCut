@@ -45,14 +45,22 @@ require("Sources/SrtFlow/VideoEditProjectDocument.swift", "WebMotionRecovery.sta
 require("Sources/SrtFlow/VideoEditExportGraph.swift", "try requireMotionCaches(state)")
 require("Sources/SrtFlow/AITimelineSummary.swift", 'result["motion_library"] = AIMotionSummary.library(state)')
 for consumer in ["VideoEditInspector.swift", "VideoEditTimelineClipBlock.swift"]:
-    require("Sources/SrtFlow/" + consumer, """if let record = clip.webMotion {
-                        WebMotionClipName(record: record)
-                    } else {
-                        Text(clip.name)
-                    }""")
-require("Sources/SrtFlow/WebMotion/WebMotionClipName.swift", "@Environment(\\.locale) private var locale")
-require("Sources/SrtFlow/WebMotion/WebMotionClipName.swift", "let _ = locale.identifier")
-require("Sources/SrtFlow/WebMotion/WebMotionClipName.swift", "Text(verbatim: OfficialWebMotionLabels.title(record))")
+    require("Sources/SrtFlow/" + consumer, "var displayName = ClipDisplayName()")
+name = "Sources/SrtFlow/ClipDisplayName.swift"
+require(name, "@Environment(\\.locale) private var locale")
+require(name, "let _ = locale.identifier")
+require(name, "webMotion: clip.webMotion.map { OfficialWebMotionLabels.title($0) }")
+require(name, "libraryID: clip.remoteKey, titles: LibraryClipTitles.shared.byID")
+block = "Sources/SrtFlow/VideoEditTimelineClipBlock.swift"
+require(block, "let name = displayName(clip)")
+require(block, "content(name: name)")
+require(block, "Text(verbatim: name)")
+require(block, ".instantHelp(verbatim: name)")
+require(block, """.onAppear {
+            guard clip.remoteKey != nil else { return }
+            for store in AudioLibraryStore.all { store.loadIfNeeded() }""")
+require("Sources/SrtFlow/VideoEditInspector.swift", "displayName(seam.outgoing), displayName(seam.incoming)")
+require("Sources/SrtFlow/VideoEditInspector.swift", "Text(verbatim: displayName(clip))")
 driver = "scripts/check-motion-placement.sh"
 require(driver, 'for group in ("core", "official"):')
 require(driver, 'subprocess.Popen([sys.argv[1], group], stdin=subprocess.DEVNULL, env=env)')
