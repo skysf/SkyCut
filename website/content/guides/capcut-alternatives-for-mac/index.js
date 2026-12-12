@@ -6,7 +6,7 @@ import en from './en.js';
 export default {
   slug:'capcut-alternatives-for-mac',
   type:'alternatives',
-  published:'2026-11-11',updated:'2026-12-11',
+  published:'2026-11-11',updated:'2026-12-12',
   asOf:'2026-11',
   sources:[
     {name:'CapCut Desktop overview',claim:'The desktop editor offers effects, keyframes, media search and automatic captions',url:'https://www.capcut.com/tools/desktop-video-editor',checked:'2026-11-11'},

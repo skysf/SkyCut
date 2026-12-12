@@ -84,7 +84,7 @@ export default {
   docsSteps: [
     ['Instala SkyCut', 'Descarga la versión para Mac, abre la imagen de disco y mueve SkyCut a Aplicaciones. Necesitas un Mac con chip de Apple y macOS 15 o posterior.'],
     ['Importa tu material', 'Crea un proyecto e importa tus clips. Organiza vídeo, sonido y subtítulos en la línea de tiempo.'],
-    ['Conecta tu IA', 'Abre Ajustes → Conectar IA y elige Claude Desktop, Claude Code o Codex. La edición con IA no necesita cuenta ni Key de Sky Studio. Para usar Pro en este Mac o cualquier servicio de Sky Studio, haz clic en Conectar Sky Studio en Ajustes → Sky Studio, escribe el código en el navegador y haz clic en Permitir. Crear imágenes y vídeo, mejorar vídeo, las voces de Sky Studio y el cambio de voz consumen créditos.'],
+    ['Conecta tu IA', 'Abre Ajustes → Conectar IA y elige Claude Desktop, Claude Code o Codex. La edición con IA no necesita cuenta ni Key de Sky Studio. Para usar Pro en este Mac o cualquier servicio de Sky Studio, haz clic en Conectar Sky Studio en Ajustes → Sky Studio; en el navegador, inicia sesión, escribe el código de SkyCut y haz clic en Permitir. También puedes elegir Pegar una clave. Crear imágenes y vídeo, mejorar vídeo, las voces de Sky Studio y el cambio de voz consumen créditos.'],
     ['Revisa y exporta', 'Reproduce, afina los detalles y exporta. El panel de exportación indica si se aplica una marca de agua. La generación en la nube se cobra aparte en créditos de Sky Studio.']
   ],
   docsCompatibility: 'Mantente al día',

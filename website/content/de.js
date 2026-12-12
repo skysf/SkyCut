@@ -84,7 +84,7 @@ export default {
   docsSteps: [
     ['SkyCut installieren', 'Lade die Mac-Version, öffne das Image und ziehe SkyCut in den Programme-Ordner. Du brauchst einen Mac mit Apple-Chip und macOS 15 oder neuer.'],
     ['Material importieren', 'Erstelle ein Projekt und importiere deine Clips. Ordne Bild, Ton und Untertitel auf der Timeline an.'],
-    ['Deine KI verbinden', 'Öffne Einstellungen → KI verbinden und wähle Claude Desktop, Claude Code oder Codex. Für den KI-Schnitt brauchst du weder ein Sky Studio-Konto noch einen Key. Um Pro auf diesem Mac oder einen Sky Studio-Dienst zu nutzen, klicke unter Einstellungen → Sky Studio auf „Connect Sky Studio“, gib im Browser den Code ein und klicke auf „Allow“. Bilder und Videos erzeugen, Hochskalieren, Sky Studio-Stimmen und Stimmumwandlung verbrauchen Credits.'],
+    ['Deine KI verbinden', 'Öffne Einstellungen → KI verbinden und wähle Claude Desktop, Claude Code oder Codex. Für den KI-Schnitt brauchst du weder ein Sky Studio-Konto noch einen Key. Um Pro auf diesem Mac oder einen Sky Studio-Dienst zu nutzen, klicke unter Einstellungen → Sky Studio auf „Connect Sky Studio“, melde dich im Browser an, gib den Code aus SkyCut ein und klicke auf „Allow“. Du kannst stattdessen auch einen Key einfügen („Paste a key instead“). Bilder und Videos erzeugen, Hochskalieren, Sky Studio-Stimmen und Stimmumwandlung verbrauchen Credits.'],
     ['Prüfen und exportieren', 'Spiele den Schnitt ab, verfeinere Details und exportiere. Das Exportfenster zeigt an, ob ein Wasserzeichen hinzugefügt wird. Cloud-Generierung wird separat in Sky Studio-Credits abgerechnet.']
   ],
   docsCompatibility: 'Aktuell bleiben',

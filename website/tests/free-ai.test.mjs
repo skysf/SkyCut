@@ -24,13 +24,14 @@ const has=(text,phrase,where)=>{
 };
 
 // What the old rule looked like in each language: a trial, AI editing tied to Pro, an entitlement, or AI editing that
-// needs a Sky Studio account or key (including the old "create a key first" steps).
+// needs a Sky Studio account or key (including the old "create a key first" steps; pasting a key is still the
+// fallback to one-click Connect Sky Studio, so "paste a key" alone stays allowed).
 // `Requires Pro` alone stays allowed: Sky Studio's styles and the watermark-free export are Pro.
 // zh never says 「所有版本 / 任何版本 / 两个版本」 for the plans: it reads as "every software version" (owner, 2026-12-11).
 const oldRule={
   en:[/\btrial\b/i,/\bAI (editing|control)\b[^.;]{0,40}\b(needs?|requires?) (SkyCut )?Pro\b/i,/\bAI (editing|control)\b[^.;]{0,20}\b(is part of|is a) (SkyCut )?Pro\b/i,/\bPro (adds|lets|includes)\b[^.;]{0,40}\bAI\b/i,
     /through AI requires Pro/i,/\b(entitlement|Sky Studio access)\b/i,
-    /\bAI (editing|control)\b[^.;]{0,40}\b(needs?|requires?) (an? |your )?(Sky Studio )?(account|key|API key)\b/i,/\b(create|get|add|paste) (a|your) (Sky Studio )?key\b/i],
+    /\bAI (editing|control)\b[^.;]{0,40}\b(needs?|requires?) (an? |your )?(Sky Studio )?(account|key|API key)\b/i,/\b(create|get|add) (a|your) (Sky Studio )?key\b/i],
   zh:[/体验期|Pro 体验|7 天/,/所有版本|任何版本|两个版本/,/AI ?剪辑(需要|属于|是) ?(SkyCut )?Pro/,/让 (Claude|Codex|AI)[^。，；]{0,12}需要 (SkyCut )?Pro/,/有 SkyCut Pro 的话/,
     /通过 AI 调用工具需要 Pro/,/(需要|取决于)[^。]{0,12}授权/,/AI ?(自动)?剪辑[^。；，]{0,6}(?<!不)需要[^。；，]{0,12}(账号|Key)/,/(创建|填入)[^。]{0,8}Key/],
   'zh-hant':[/試用|7 天/,/AI ?剪輯(需要|屬於|是) ?(SkyCut )?Pro/,/讓 (Claude|Codex|AI)[^。，；]{0,12}需要 (SkyCut )?Pro/,/AI 透過 MCP 操作需要 Pro/,/有 SkyCut Pro 的話/,
@@ -48,10 +49,10 @@ const refuse=(text,language,where)=>{for(const pattern of oldRule[language])asse
 // editing, then how to connect Sky Studio in one click) and the home description (search results and every page's
 // SoftwareApplication node).
 const siteContract={
-  en:{badge:'AI editing is free No account needed',faq:'It works on every plan and needs no account',docs:'AI editing is free and needs no Sky Studio account or key',connect:'click Connect Sky Studio in Settings → Sky Studio, then enter the code in your browser and click Allow',description:'AI editing is free.'},
-  zh:{badge:'AI 剪辑免费用 不需要账号',faq:'免费版也能用 不需要账号',docs:'AI 剪辑免费用，不需要 Sky Studio 账号',connect:'在「设置 → Sky Studio」点「连接 Sky Studio」，再在浏览器里输入码、点「允许」',description:'包含 AI 剪辑'},
-  de:{badge:'KI-Schnitt kostenlos Kein Konto nötig',faq:'Das geht in jedem Tarif und ohne Konto',docs:'Für den KI-Schnitt brauchst du weder ein Sky Studio-Konto noch einen Key',connect:'klicke unter Einstellungen → Sky Studio auf „Connect Sky Studio“, gib im Browser den Code ein und klicke auf „Allow“',description:'KI-Schnitt kostenlos.'},
-  es:{badge:'Edición con IA gratis Sin necesidad de cuenta',faq:'Funciona en todos los planes y sin cuenta',docs:'La edición con IA no necesita cuenta ni Key de Sky Studio',connect:'haz clic en Conectar Sky Studio en Ajustes → Sky Studio, escribe el código en el navegador y haz clic en Permitir',description:'La edición con IA es gratis.'},
+  en:{badge:'AI editing is free No account needed',faq:'It works on every plan and needs no account',docs:'AI editing is free and needs no Sky Studio account or key',connect:'click Connect Sky Studio in Settings → Sky Studio; in the browser, sign in, enter the code from SkyCut and click Allow',description:'AI editing is free.'},
+  zh:{badge:'AI 剪辑免费用 不需要账号',faq:'免费版也能用 不需要账号',docs:'AI 剪辑免费用，不需要 Sky Studio 账号',connect:'在「设置 → Sky Studio」点「连接 Sky Studio」，在打开的浏览器里登录，输入 SkyCut 给的码，点「允许」',description:'包含 AI 剪辑'},
+  de:{badge:'KI-Schnitt kostenlos Kein Konto nötig',faq:'Das geht in jedem Tarif und ohne Konto',docs:'Für den KI-Schnitt brauchst du weder ein Sky Studio-Konto noch einen Key',connect:'klicke unter Einstellungen → Sky Studio auf „Connect Sky Studio“, melde dich im Browser an, gib den Code aus SkyCut ein und klicke auf „Allow“',description:'KI-Schnitt kostenlos.'},
+  es:{badge:'Edición con IA gratis Sin necesidad de cuenta',faq:'Funciona en todos los planes y sin cuenta',docs:'La edición con IA no necesita cuenta ni Key de Sky Studio',connect:'haz clic en Conectar Sky Studio en Ajustes → Sky Studio; en el navegador, inicia sesión, escribe el código de SkyCut y haz clic en Permitir',description:'La edición con IA es gratis.'},
 };
 // The guide download box in each guide language.
 const guideContract={

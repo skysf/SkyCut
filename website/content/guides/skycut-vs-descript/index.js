@@ -4,7 +4,7 @@ import en from './en.js';
 export default {
   slug:'skycut-vs-descript',
   type:'compare',
-  published:'2026-11-11',updated:'2026-12-11',
+  published:'2026-11-11',updated:'2026-12-12',
   asOf:'2026-11',
   sources:[
     {name:'Descript edit like a doc guide',claim:'Deleting and rearranging transcript text edits the underlying media; correcting transcription is a distinct operation',url:'https://help.descript.com/getting-started/edit-like-a-doc',checked:'2026-11-11'},

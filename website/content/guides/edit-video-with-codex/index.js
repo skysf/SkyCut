@@ -8,7 +8,7 @@ import ja from './ja.js';
 export default {
   slug:'edit-video-with-codex',
   type:'guide',
-  published:'2026-11-11',updated:'2026-12-11',
+  published:'2026-11-11',updated:'2026-12-12',
   asOf:'2026-11',
   sources:[
     {name:'Codex documentation, Model Context Protocol',claim:'Codex keeps MCP servers in ~/.codex/config.toml under [mcp_servers.<name>]; the ChatGPT desktop app, Codex CLI and IDE extension share this configuration; /mcp and `codex mcp list` show servers',url:'https://learn.chatgpt.com/docs/extend/mcp?surface=cli',checked:'2026-11-11'},

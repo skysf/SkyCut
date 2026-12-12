@@ -7,7 +7,7 @@ import ja from './ja.js';
 export default {
   slug:'upscale-video-to-4k-on-mac',
   type:'guide',
-  published:'2026-11-11',updated:'2026-12-11',
+  published:'2026-11-11',updated:'2026-12-12',
   asOf:'2026-11',
   sources:[],
   languages:{en,'zh-hant':traditional,ja},
