@@ -251,10 +251,10 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 ### 自检（在 `check-all.sh` 里；要编译，多数要 ffmpeg）
 
 - `swift run --arch arm64 SrtFlowCoreChecks` — 核心库：字幕去标点 / 断句 / 行数、折行的文字规矩、逐词高亮。
-- `scripts/check-app-theme.sh` — 界面主题的偏好与色表。
+- `scripts/check-app-theme.sh` — 界面主题的偏好与色表。 Marker layout and priority.
 - `scripts/check-audio-engine.sh` — 音频引擎：离线渲染 vs oracle 混音器、换配置、空闲停图；另有三个真声卡的模式（`--realtime-recovery` / `--realtime-idle` / `--measure-idle`，只在开发机）。
 - `scripts/check-audio-fade.sh` — 渐入渐出 / 音量曲线 / 推子的真实包络、电平表、限幅器、响度（第 7b 组的偶发见推子与电平表）。
-- `scripts/check-audio-library.sh` — 音频库清单的解析与双语搜索、音效清单。
+- `scripts/check-audio-library.sh` — 音频库清单的解析与双语搜索、音效清单。 Clip titles.
 - `scripts/check-ci-build-cache.sh` — CI 的 `.build` 缓存：改了照样重编、放回缓存重编 0 样。
 - `scripts/check-clip-animation.sh` — 入场 / 出场动画：预览取帧 vs 真导出抽帧。
 - `scripts/check-cloud-media.sh` — 云端媒体共用的每日账与阶段。
@@ -282,7 +282,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 - `scripts/check-app-update.sh` — The updater: feed, rules, states, downloads, install, killed swaps.
 - `scripts/check-optimized-media.sh` — 优化媒体：判据、真转一块、缓存。
 - `scripts/check-parameter-limits.sh` — MCP 编辑参数的边界、实际生效值、素材加载重试; every tool's times outside one day refused (`TimeBoundChecks`).
-- `scripts/check-player-clock.sh` — 播放头与悬停 peek、`PacedPlayhead`、回到开头、卸片后晚到的回调、播到头收尾; pause / resume, hover and a new item start in step.
+- `scripts/check-player-clock.sh` — 播放头与悬停 peek、`PacedPlayhead`、回到开头、卸片后晚到的回调、播到头收尾; pause / resume, hover and a new item start in step. Readout.
 - `scripts/check-preview-composition.sh` — 预览合成真取帧：素材缓存、时间账、切片表、按块换源、转场的样子。
 - `scripts/check-project-file.sh` — 工程存盘与重链接、选择模型、标记、隐藏、关键帧缓动、形状动画等纯值合同。
 - `scripts/check-project-saves.sh` — 工程文件在主线程之外写：慢、卡住、写不进的盘，切工程、另存为、退出。
@@ -385,7 +385,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 - `scripts/check-playback-start.sh` — Graphical CI gate for playback onset and sync, with synthetic media and raw trial artifacts. It also runs locally in a graphical session.
 - `scripts/check-filter-preview-attach.sh` — 滤镜挂到播放器上（拍窗口数像素）。要图形会话；改 `VideoEditFilterPreview.swift` 时跑。
 - `scripts/check-cover-preview-attach.sh` — 预览上的盖一块真的盖上了。要图形会话；改 `VideoEditCoverPreview.swift` / `VideoEditCoverFilters.swift` 时跑。
-- `scripts/check-instant-tooltip-panel.sh` — 提示面板的落点、浅 / 深、四角透明。要图形会话；改 `InstantTooltip.swift` 时跑。
+- `scripts/check-instant-tooltip-panel.sh` — 提示面板的落点、浅 / 深、四角透明。 Marker notes. 要图形会话；改 `InstantTooltip.swift` 时跑。
 - `scripts/check-theme-switch.sh` — 切主题 / 系统切深浅色之后开着的窗口都跟上。要图形会话。
 - `scripts/check-workbench-toolbar.sh` — 工具栏 AI 徽章的像素检查。要图形会话，随 GUI 冒烟手动跑。
 - `scripts/check-keychain.sh` — `KeychainSecret` 对真的系统钥匙串走一遍。只在本机跑，不在 CI 里。
@@ -409,6 +409,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 
 ### 方案（docs/plans/）
 
+- [Marker notes, hover time and copyable names](docs/plans/2026-12-13-marker-notes-hover-time-copy-names.md) — Marker help, the readout, library titles and clip ids.
 - [Markers for the AI: get_timeline lists every marker](docs/plans/2026-12-09-markers-for-ai.md) — 2026-12-09 user decisions: one kind of marker for people and the AI, read-only first, notes followed only when the user asks.
 - [MCP 按需说明：名片常驻、说明书按需读](docs/plans/2026-11-09-mcp-guide.md) — 2026-11-09 用户审定：`skycut_guide`、名片 ≤ 450 等新上限、七个 PR；6.4 的 Codex 口径 11-11 有更正；真客户端验收每次开跑前问用户。
 - [SkyCut 声音方案](docs/plans/2026-11-09-voice-features.md) — 2026-11-10 批准：服务器自动选模型、声音的名字、声音库 / 变声的工具和界面、两种权限模式怎么问、九个 PR。

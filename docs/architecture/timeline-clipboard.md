@@ -24,6 +24,9 @@
   `UTExportedTypeDeclarations` 里声明（`checks/exported-types-declared.sh` 钉着）。走系统剪贴板：
   **跨工程粘贴天然成立**。
 - **不写纯文本**：写了的话复制一段剪辑会把用户剪贴板里的字换成一串 JSON，粘到别处是一坨乱码。
+- A click on a name or number in the [inspector header](inspector-layout.md) deliberately copies plain text.
+  It replaces any previously copied timeline items on the system pasteboard, as any other copy does. The
+  clip number copies just the eight characters without the localized word “Clip”.
 - **只有这一套**：2026-09-26 之前滤镜段有自己的剪贴板（`com.srtflow.filter-clip`），并进来删掉了。
   同一件事两份剪贴板，迟早有人读错（守卫钉着它不许回来）。
 - 载荷（`TimelineClipboardPayload`）里每一样都是**完整的一份**，和存盘同一套编码；外加粘贴要用的

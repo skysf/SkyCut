@@ -304,6 +304,10 @@ body 里读它的只剩工程名下拉那一个视图，不再是问题。（重
 3. **只关心「变没变」** → 小视图里 `onReceive` 自己那一份，变了才写 `@State`：播放键只看播放状态，时间读数
    只看显示的那一格（十分之一秒），字幕列表只看换没换句。按钮能不能点看播放头的 → `.disabled(followingPlayhead:)`：
    只有那个小修饰器订阅时钟、算一个布尔，判据闭包现读工程和 `clock.time`。
+   Since 2026-12-13 the readout also cares whether the time is the pointer's. `TransportReadout.updates`
+   combines the values delivered by `$time` and `$peekTime` (both publish before assignment) and drops repeats
+   of the same formatted tenth and mark. `TransportTimeLabel` writes state only on a change, including after
+   resubscription. Its `chipText` keeps the font weight and the total's position stable.
 4. **停着时才有意义** → 读播放头的慢读法 `PacedPlayhead`（`clock.whilePaused` / `clock.atRest`）：只跟播放头被
    **放**到哪儿走（`PlayerClock.placed`：seek、换片、卸片），播放中一次不发，停下来追上一次，不认悬停。检查器读
    `whilePaused`（停着时拖播放头找关键帧照样实时）；素材库那一栏读 `atRest`（拖播放头的过程中也不换，松手刷一次）。

@@ -106,6 +106,25 @@ ToolbarIcon(icon: "scissors", help: "Split at playhead", shortcut: .command("B")
 **改这个文件必须手动跑一遍**，写法上的回潮另由 `checks/instant-tooltip-wiring.sh`
 在 check-all 里挡着。
 
+### Marker notes and nested controls (2026-12-13)
+
+`TooltipContent` keeps ordinary help on its material background. A marker uses the same shape and outer clip
+with a dark fill, white time in semibold and the user's verbatim note underneath. `MarkerTooltipLayout` measures
+the padded text at its natural width capped at 220 pt, then at up to 420 pt only if it exceeds the visible height.
+The final proposal keeps the time and lets the note end in an ellipsis only when it still cannot fit. A near-edge
+note flips up and stays within the screen even when it has to overlap its anchor.
+
+For many small targets on one strip, use one `TooltipAnchorLayer` and pass each target's rectangle relative to
+the top left. The controller converts to screen coordinates. Never give the text the cap's 14 pt proposal.
+`TooltipTarget.canReplace` protects the inner control while the pointer is still inside it. A cap also wins
+if part of it extends past the end of a clip. Leaving it dismisses the note without replaying earlier help.
+The marker editor suppresses help in the underlying window while its own controls keep their help.
+
+`scripts/check-app-theme.sh` measures the content and checks both hover orders and exit.
+`scripts/check-instant-tooltip-panel.sh` measures real panel placement after layout, dark fill, corners, dismissal
+during editing and reuse for standard help. The test panel is transparent to the desktop. Before release, run
+the [marker checklist](clip-markers.md) with a real pointer.
+
 ## 六、本地化：两个重载，标签不能省；文案必须两张表都有
 
 - `instantHelp(_ text: LocalizedStringKey)` —— 写死的文案，查表翻译。

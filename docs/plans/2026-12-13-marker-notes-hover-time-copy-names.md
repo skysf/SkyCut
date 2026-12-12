@@ -153,5 +153,16 @@ right and bottom edges; the readout while moving, leaving, clicking and playing;
 5. get_timeline `title` and the guide.
 6. Docs, then the index lines (last commit).
 
-Written by Codex (gpt-6.3-astra, max), reviewed by Claude (Opus 5.5, max) before the first push: the user's choice for this change. A
-release is a separate decision.
+The user chose Codex (gpt-6.3-astra, max) for implementation and Claude (Opus 5.5, max) for review before
+the first push. A release is a separate decision.
+
+## 9. Implementation notes (2026-12-13)
+
+- The host measures an ideal size without a proposed width. The first layout attempt returned one line for a
+  wrapped note. `MarkerTooltipLayout` measures the padded text again at each actual width.
+- The existing web-motion label had a locale dependency. `ClipDisplayName` retains it as a SwiftUI dynamic
+  property so both the text and its plain-string consumers refresh. The inspector uses the condensed system
+  font at the same point size when a long name needs room beside the copy confirmation.
+- `get_timeline` already starts idle lists for credits. The same call supplies the title snapshot.
+  In the rare case of an eight-character collision, `AIShortIDs` lengthens the ids in the reply. The inspector
+  still copies eight characters and the tools reject any ambiguous prefix.

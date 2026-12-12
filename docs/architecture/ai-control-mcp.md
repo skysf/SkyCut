@@ -567,6 +567,13 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
    署名和署名页同一个口径：句子原样用清单给的 `license.text`，CC0 以外都要署（纯值的 `AIMusicCredits`）；add_clips 的结果、
    get_timeline 的 `music_credits` 都带着，总说明要求 AI 做完告诉用户。get_timeline 里音乐库的段写 `library_id`、不写缓存里的
    路径。清单读失败过就再读一次（`loadIfNeeded` 失败后不会自己重试）；断网用上次的清单并说明。
+   Since 2026-12-13, get_timeline also includes `title` for a library clip when its display title is known.
+   `AIAudioLibraryTools.projectAudio` starts idle lists for a project containing library clips and returns immediately
+   with the available credits and the inspector's `LibraryClipTitles` snapshot. Until the entry loads, and on
+   other clips, `title` is absent. The existing `name`, `library_id` and `id` keep their meanings.
+   Match a pasted name to `title` or `name`, a library number to `library_id` (possibly several placements),
+   and an eight-character clip number to the start of `id`. On collision the tool lengthens its ids and refuses
+   ambiguous prefixes. Ask which one the user means. See [inspector layout](inspector-layout.md).
    **音效库（2026-09-30，[音效方案](../plans/2026-09-30-sound-effects.md)）**：第二份清单 `Audio/SoundEffects/manifest.json`
    （`AudioLibraryStore.soundEffects`），`find_audio kind=music|sound_effect|any`（默认 any，两个库一起搜，同一个 `filter`）；
    按 id 找素材（library_id、重链接、署名）**两个库都看、不按 id 前缀猜**（`AudioLibraryLookup`：一个库读失败不拖累另一个，

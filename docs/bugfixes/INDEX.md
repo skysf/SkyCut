@@ -167,6 +167,7 @@
 - [2026-08-08 主轨乱序黑帧](2026-08-08-main-track-array-order-black-frame.md) — 主轨按时间顺序，竖版布局。
 - [2026-11-11 manage_voices 非要 AI 给 language](2026-11-11-manage-voices-language-required.md) — 期望值要从方案来：实现、说明、检查三处一起错谁也不红。
 - [2026-09-24 点了标记按 ⌫ 删不掉](2026-09-24-marker-delete-key-eaten-by-note-field.md) — 点一下就弹带输入框的面板 = 交出键盘：单击只选中、双击才弹。
+- [2026-12-13 A marker note had two points for text](2026-12-13-marker-note-two-points-wide.md) — Measure the note in the shared panel at its wrapping width, independently of the cap’s hit area.
 - [2026-09-25 ⌘ 拖框加选把选中的滤镜段丢了](2026-09-25-marquee-additive-drops-filters.md) — 带默认值的字段 + 成员初始化器，加字段时编译器不吭声：去掉默认值。
 - [2026-09-18 框选的框不跟鼠标](2026-09-18-marquee-anchored-at-stale-scroll-offset.md) — 手势要用的量现读 `NSScrollView`，别用异步观察值。
 - [2026-08-12 框选复审的五条后续](2026-08-12-marquee-review-followups.md) — 「整组同一位移」收口到一处；自检入口比生产浅一层会假绿。
