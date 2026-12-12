@@ -24,7 +24,7 @@ export default {
     ]},
     {heading:'3 ステップで Codex を接続する',blocks:[
       {steps:[
-        ['SkyCut をインストールする','SkyCut をダウンロードし、ディスクイメージを開いて SkyCut を「アプリケーション」にドラッグします。[セットアップガイド](/en/docs/#video)（英語）にこの手順の短い動画があります。'],
+        ['SkyCut をインストールする','SkyCut をダウンロードし、ディスクイメージを開いて SkyCut を「アプリケーション」にドラッグします。[セットアップガイド](/ja/docs/#video)にこの手順の短い動画があります。'],
         ['Codex を接続する','**Settings → Connect AI** を開き、Codex の横の **Connect** を押します。SkyCut は `~/.codex/config.toml` のバックアップを保存してから `[mcp_servers.skycut]` の表を追加し、SkyCut のツールを許可するので、Codex が呼び出しのたびに承認を求めることはありません。Codex CLI、IDE 拡張機能、デスクトップアプリはこのファイルを共有しているので、三つすべてから SkyCut が見えます。'],
         ['Codex の新しいセッションを始める','新しいセッションで `/mcp` と入力するか、ターミナルで `codex mcp list` を実行します。一覧に `skycut` があれば準備完了です。あとはクリップが入っているフォルダを Codex に伝えます。'],
       ]},
@@ -55,7 +55,7 @@ export default {
         ['Codex','自分の ChatGPT プラン','OpenAI に支払います。SkyCut には含まれません。'],
         ['クラウド生成','任意','画像、動画、音楽、音声の生成には Sky Studio アカウントと、別途購入する Sky Studio クレジットが必要です。'],
       ]}},
-      '料金は税別です。各プランの内容は[料金表](/en/#pricing)（英語）にあります。',
+      '料金は税別です。各プランの内容は[料金表](/ja/#pricing)にあります。',
     ]},
     {heading:'始める前に知っておきたい制限',blocks:[
       {list:[

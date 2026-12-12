@@ -24,7 +24,7 @@ export default {
     ]},
     {heading:'4 ステップで設定する',blocks:[
       {steps:[
-        ['SkyCut をインストールする','SkyCut をダウンロードし、ディスクイメージを開いて SkyCut を「アプリケーション」にドラッグします。[セットアップガイド](/en/docs/#video)（英語）にこの手順の短い動画があります。'],
+        ['SkyCut をインストールする','SkyCut をダウンロードし、ディスクイメージを開いて SkyCut を「アプリケーション」にドラッグします。[セットアップガイド](/ja/docs/#video)にこの手順の短い動画があります。'],
         ['Claude Code を接続する','SkyCut で **Settings → Connect AI** を開き、Claude Code の横の **Connect** を押します。SkyCut が `claude mcp add` を代わりに実行して自分の MCP サーバーを Claude Code に登録し、SkyCut のツールを許可するので、Claude がツールごとに確認で止まることはありません。'],
         ['Claude Code の新しいセッションを始める','Claude Code はセッション開始時に MCP サーバーを読み込みます。新しいセッションを開いて `/mcp` と入力し、一覧に `skycut` があることを確認します。'],
         ['素材の場所を Claude に伝える','クリップが入っているフォルダと、作りたいものを Claude に伝えます。SkyCut がそのフォルダを開き、書き出しなどの新しいファイルもそこに保存されます。'],
@@ -55,7 +55,7 @@ export default {
         ['Claude Code','自分の Claude プラン','Anthropic に支払います。SkyCut には含まれません。'],
         ['クラウド生成','任意','画像、動画、音楽、音声の生成には Sky Studio アカウントと、別途購入する Sky Studio クレジットが必要です。'],
       ]}},
-      '料金は税別です。各プランの内容は[料金表](/en/#pricing)（英語）にあります。',
+      '料金は税別です。各プランの内容は[料金表](/ja/#pricing)にあります。',
     ]},
     {heading:'始める前に知っておきたい制限',blocks:[
       {list:[

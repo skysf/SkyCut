@@ -71,9 +71,7 @@
 .guide-card .text-link {margin-top:16px;font-size:15px;}
 .guide .guide-more h2 {margin-bottom:0;}
 
-/* Traditional Chinese and Japanese guides: the right glyph shapes, and no tight Latin tracking. */
-:lang(zh-Hant) {font-family:'Outfit Variable','PingFang TC','Microsoft JhengHei',system-ui,sans-serif;}
-:lang(ja) {font-family:'Outfit Variable','Hiragino Sans','Yu Gothic','Meiryo',system-ui,sans-serif;}
+/* Chinese and Japanese guides: no tight Latin tracking (their typefaces are set in base.css). */
 :lang(zh-Hant) .guide :is(h1,h2,h3),:lang(ja) .guide :is(h1,h2,h3),:lang(zh-CN) .guide :is(h1,h2,h3) {letter-spacing:0;line-height:1.3;}
 :lang(ja) .guide p,:lang(ja) .guide li,:lang(zh-Hant) .guide p,:lang(zh-Hant) .guide li,:lang(zh-CN) .guide p,:lang(zh-CN) .guide li {line-height:1.85;}
 @media (max-width:640px) {

@@ -1,4 +1,4 @@
-// 四语言共用的功能行与授权差异 文案和样式不在这里 来源供测试和文档核对 不展示给访客
+// 各语言共用的功能行与授权差异 文案和样式不在这里 来源供测试和文档核对 不展示给访客
 import {skyStudioApiSource} from './ai-models.js';
 const row=(id,sources,free='included',pro='included')=>({id,sources,free,pro});
 const architecture=name=>`docs/architecture/${name}.md`;

@@ -7,7 +7,7 @@ This file is generated from the same content as https://skycut.app. Short versio
 ## Key facts
 
 - Platform: Mac only. Apple silicon (arm64) and macOS 15 or later. There is no Intel Mac version and no Windows version.
-- Price: the Free plan costs $0 and has no time limit. Pro costs $19 per month or $149 per year in USD (¥129 or ¥999 in CNY on the Chinese site). Prices exclude tax.
+- Price: the Free plan costs $0 and has no time limit. Pro costs $19 per month or $149 per year in USD (¥129 or ¥999 in CNY on the Simplified Chinese site). Prices exclude tax.
 - Free includes the full manual editor, AI editing through MCP, subtitles, screen recording and the file tools. Videos exported on Free carry a Sky Studio watermark.
 - AI editing works on every plan, with no account needed. SkyCut Pro removes the export watermark and adds Sky Studio’s editing styles and craft cards for the AI to follow.
 - AI editing: SkyCut includes a local MCP server with built-in setup for Claude Code, Claude Desktop and Codex. You bring your own AI client. The AI works on the real timeline, where you can inspect, change or undo what it did.
@@ -49,8 +49,8 @@ Sky Lu, the founder of Sky Studio. SkyCut is part of the Sky Studio product fami
 ## Plans and terms
 
 - Free: $0, no time limit.
-- Pro monthly: $19 per month (¥129 on the Chinese site). No credits included.
-- Pro yearly: $149 per year (¥999 on the Chinese site). Includes 1,000 Sky Studio credits for each paid year.
+- Pro monthly: $19 per month (¥129 on the Simplified Chinese site). No credits included.
+- Pro yearly: $149 per year (¥999 on the Simplified Chinese site). Includes 1,000 Sky Studio credits for each paid year.
 - Pro is for one person on up to 2 Macs.
 - Prices exclude tax; local taxes are added at checkout.
 - Auto renewal can be cancelled at any time, and Pro stays active through the paid period.
@@ -215,7 +215,11 @@ Supported AI clients: Claude Desktop, Claude Code and Codex have built-in setup.
 - [Getting started](https://skycut.app/en/docs/): install SkyCut, import footage, connect an AI client, review and export
 - [Privacy](https://skycut.app/en/privacy/): what the website collects and why
 - [简体中文](https://skycut.app/zh/)
-- [Deutsch](https://skycut.app/de/)
+- [繁體中文](https://skycut.app/zh-hant/)
 - [Español](https://skycut.app/es/)
+- [日本語](https://skycut.app/ja/)
+- [Français](https://skycut.app/fr/)
+- [Türkçe](https://skycut.app/tr/)
+- [Deutsch](https://skycut.app/de/)
 - [Sky Lu](https://skylu.ai/founder/): founder of Sky Studio and creator of SkyCut
 - [Sky Studio](https://skystudioai.com/): the AI image, video and audio generation platform in the same family; SkyCut Pro and credits are bought with a Sky Studio account

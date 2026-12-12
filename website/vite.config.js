@@ -1,4 +1,4 @@
-// Vite builds the four static locales; the same Vercel handler serves the local form.
+// Vite builds every language's static pages; the same Vercel handler serves the local form.
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 import subscribe from './api/subscribe.js';

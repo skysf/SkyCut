@@ -16,13 +16,16 @@
   .section {padding-block:76px;}
   .document {width:calc(100% - 72px);}
 }
+/* Too narrow for the links, a full language name and a long download label: the hero has the same button. */
+@media(max-width:700px) {
+  .header-download {display:none;}
+}
 @media(max-width:600px) {
   .container {width:calc(100% - 40px);}
   .site-header {min-height:72px;gap:12px;}
   .wordmark {font-size:27px;}
-  .desktop-nav,.header-download {display:none;}
+  .desktop-nav {display:none;}
   .header-actions {gap:16px;}
-  .language-menu summary .icon:first-child {display:none;}
   .mobile-menu-button {display:grid;border:0;background:transparent;width:30px;height:40px;}
   .section {padding-block:56px;}
   h2 {font-size:36px;}

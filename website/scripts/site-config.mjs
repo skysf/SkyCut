@@ -1,27 +1,32 @@
 // Shared public identity and route inventory for HTML, structured data and the sitemap.
 export const ORIGIN='https://skycut.app';
-export const LANGUAGES=['en','zh','de','es'];
+// The site's languages as Sky Studio lists its own (owner, 2026-12-12; its shared/languages.ts LANGUAGE_OPTIONS): the same
+// codes, names, icons and order, then German, which only this site has. A code is also the address: /zh-hant/.
+// `flag` is a drawing in flags.mjs; Traditional Chinese has no flag, its icon is the character 繁 as plain text.
+export const LANGUAGE_OPTIONS=[
+  {code:'en',name:'English',flag:'us'},{code:'zh',name:'简体中文',flag:'cn'},{code:'zh-hant',name:'繁體中文',icon:'繁'},
+  {code:'es',name:'Español',flag:'es'},{code:'ja',name:'日本語',flag:'jp'},{code:'fr',name:'Français',flag:'fr'},
+  {code:'tr',name:'Türkçe',flag:'tr'},{code:'de',name:'Deutsch',flag:'de'},
+];
+export const LANGUAGES=LANGUAGE_OPTIONS.map(option=>option.code);
+export const languageName=code=>LANGUAGE_OPTIONS.find(option=>option.code===code).name;
 // The lang attribute and JSON-LD inLanguage say what the page is written in.
-export const LANGUAGE_TAGS={en:'en',zh:'zh-CN',de:'de',es:'es','zh-hant':'zh-Hant',ja:'ja'};
-// hreflang says who the page is for. Every Chinese locale gets the one Chinese
-// version (src/language.js), so its hreflang carries no region.
-export const HREFLANG_TAGS={en:'en',zh:'zh',de:'de',es:'es'};
-// Guides are also written in Traditional Chinese and Japanese; the rest of the site is not.
-// Such a page borrows the navigation targets and prices of one site language.
-export const GUIDE_ONLY_LANGUAGES=['zh-hant','ja'];
-export const GUIDE_LANGUAGES=[...LANGUAGES,...GUIDE_ONLY_LANGUAGES];
-const SITE_LANGUAGE_FOR={'zh-hant':'zh',ja:'en'};
-export const siteLanguage=language=>SITE_LANGUAGE_FOR[language]||language;
-// Inside a group of translations: Simplified and Traditional Chinese name their script when both exist.
+export const LANGUAGE_TAGS={en:'en',zh:'zh-CN','zh-hant':'zh-Hant',es:'es',ja:'ja',fr:'fr',tr:'tr',de:'de'};
+// The languages a guide can be written in: the ones the Guides section has interface copy for (content/guide-copy.js).
+export const GUIDE_LANGUAGES=['en','zh','zh-hant','es','ja','de'];
+// hreflang says who a page is for. Where both Chinese versions of a page exist each names its script; a page with only
+// the Simplified version says plain `zh`, without a region, so that every Chinese reader is sent to it.
 export function hreflangFor(language,cluster) {
-  if(language==='zh-hant')return 'zh-Hant';
-  if(language==='zh'&&cluster.includes('zh-hant'))return 'zh-Hans';
-  return HREFLANG_TAGS[language]||LANGUAGE_TAGS[language];
+  if(language==='zh')return cluster.includes('zh-hant')?'zh-Hans':'zh';
+  return LANGUAGE_TAGS[language];
 }
 export const PAGES=['','docs','privacy'];
 export const INDEXABLE_PAGES=['','docs','privacy'];
 export const DOWNLOAD_URL='https://skylu.ai/download/skycut';
 export const FOUNDER_URL='https://skylu.ai/founder/';
+// The founder page speaks English, Simplified Chinese, German and Spanish; every other reader gets the closest of those.
+const FOUNDER_LANGUAGES={'zh-hant':'zh',ja:'en',fr:'en',tr:'en'};
+export const founderURL=language=>`${FOUNDER_URL}?lang=${FOUNDER_LANGUAGES[language]||language}`;
 export const PERSON_ID='https://skylu.ai/#person';
 export const STUDIO_URL='https://skystudioai.com/';
 export const PRO_PURCHASE_URL='https://skystudioai.com/app/skycut/pro';

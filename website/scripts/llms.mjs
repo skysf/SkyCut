@@ -9,11 +9,10 @@ import {featureGroups,characterRows,localModelRows} from '../content/feature-mat
 import {cloudModelGroups,localVoiceLanguages} from '../content/ai-models.js';
 import {visibleGuides,guidePath,absolute} from './guide-model.mjs';
 import {plain} from './guide-markdown.mjs';
-import {ORIGIN,LANGUAGES,DOWNLOAD_URL,PRO_PURCHASE_URL,FOUNDER_URL,STUDIO_URL,SUPPORT_EMAIL,APP_FACTS,pageURL} from './site-config.mjs';
+import {ORIGIN,LANGUAGE_OPTIONS,DOWNLOAD_URL,PRO_PURCHASE_URL,FOUNDER_URL,STUDIO_URL,SUPPORT_EMAIL,APP_FACTS,pageURL} from './site-config.mjs';
 
 const usd=prices('en'),cny=prices('zh');
 const compare=english.pricing.compare,access=compare.access;
-const languageNames={en:'English',zh:'简体中文',de:'Deutsch',es:'Español'};
 const accessText={
   included:access.included,unavailable:access.unavailable,ai:access.ai,watermarked:access.watermarked,clean:access.clean,none:access.none,
   annualCredits:english.pricing.yearlyCredits,localUI:`${access.inApp}, ${access.noCredits}`,localBoth:`${access.both}, ${access.noCredits}`,
@@ -26,7 +25,7 @@ const table=rows=>`| Feature | What it covers | Free | Pro |\n| --- | --- | --- 
 const summary=`SkyCut is an AI video editor for Mac. You edit on a native multitrack timeline, or connect Claude Code, Claude Desktop or Codex and direct the edit in your own words. It runs on Apple silicon Macs with ${APP_FACTS.operatingSystem} and is made by Sky Lu as part of the Sky Studio product family.`;
 const keyFacts=[
   `Platform: Mac only. Apple silicon (arm64) and ${APP_FACTS.operatingSystem}. There is no Intel Mac version and no Windows version.`,
-  `Price: the Free plan costs ${usd.symbol}0 and has no time limit. Pro costs ${usd.symbol}${usd.monthly} per month or ${usd.symbol}${usd.yearly} per year in ${usd.currency} (${cny.symbol}${cny.monthly} or ${cny.symbol}${cny.yearly} in ${cny.currency} on the Chinese site). Prices exclude tax.`,
+  `Price: the Free plan costs ${usd.symbol}0 and has no time limit. Pro costs ${usd.symbol}${usd.monthly} per month or ${usd.symbol}${usd.yearly} per year in ${usd.currency} (${cny.symbol}${cny.monthly} or ${cny.symbol}${cny.yearly} in ${cny.currency} on the Simplified Chinese site). Prices exclude tax.`,
   'Free includes the full manual editor, AI editing through MCP, subtitles, screen recording and the file tools. Videos exported on Free carry a Sky Studio watermark.',
   'AI editing works on every plan, with no account needed. SkyCut Pro removes the export watermark and adds Sky Studio’s editing styles and craft cards for the AI to follow.',
   'AI editing: SkyCut includes a local MCP server with built-in setup for Claude Code, Claude Desktop and Codex. You bring your own AI client. The AI works on the real timeline, where you can inspect, change or undo what it did.',
@@ -40,7 +39,7 @@ const pages=()=>[
   `[Getting started](${pageURL('en','docs')}): install SkyCut, import footage, connect an AI client, review and export`,
   `[Privacy](${pageURL('en','privacy')}): what the website collects and why`,
 ];
-const localized=()=>LANGUAGES.filter(l=>l!=='en').map(l=>`[${languageNames[l]}](${pageURL(l)})`);
+const localized=()=>LANGUAGE_OPTIONS.filter(({code})=>code!=='en').map(({code,name})=>`[${name}](${pageURL(code)})`);
 const family=[
   `[Sky Lu](${FOUNDER_URL}): founder of Sky Studio and creator of SkyCut`,
   `[Sky Studio](${STUDIO_URL}): the AI image, video and audio generation platform in the same family; SkyCut Pro and credits are bought with a Sky Studio account`,
@@ -109,8 +108,8 @@ ${questions.map(([q,a])=>`### ${q}\n\n${a}`).join('\n\n')}
 ## Plans and terms
 
 - Free: ${usd.symbol}0, no time limit.
-- Pro monthly: ${usd.symbol}${usd.monthly} per month (${cny.symbol}${cny.monthly} on the Chinese site). No credits included.
-- Pro yearly: ${usd.symbol}${usd.yearly} per year (${cny.symbol}${cny.yearly} on the Chinese site). Includes 1,000 Sky Studio credits for each paid year.
+- Pro monthly: ${usd.symbol}${usd.monthly} per month (${cny.symbol}${cny.monthly} on the Simplified Chinese site). No credits included.
+- Pro yearly: ${usd.symbol}${usd.yearly} per year (${cny.symbol}${cny.yearly} on the Simplified Chinese site). Includes 1,000 Sky Studio credits for each paid year.
 ${bullets(terms)}
 
 ## Free and Pro, feature by feature

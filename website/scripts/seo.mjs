@@ -1,13 +1,12 @@
 // Static, route-specific search metadata and social cards. No client-side SEO injection.
 import {escape as e} from './html.mjs';
-import {ORIGIN,LANGUAGES,GUIDE_LANGUAGES,INDEXABLE_PAGES,FOUNDER_URL,pageURL,hreflangFor,siteLanguage} from './site-config.mjs';
+import {ORIGIN,LANGUAGES,INDEXABLE_PAGES,FOUNDER_URL,pageURL,hreflangFor} from './site-config.mjs';
 import {structuredData,serializeStructuredData} from './structured-data.mjs';
 const titleKeys={docs:'docsTitle',privacy:'privacyTitle',error:'errorTitle'};
-const locales={en:'en_US',zh:'zh_CN',de:'de_DE',es:'es_ES','zh-hant':'zh_TW',ja:'ja_JP'};
+const locales={en:'en_US',zh:'zh_CN','zh-hant':'zh_TW',es:'es_ES',ja:'ja_JP',fr:'fr_FR',tr:'tr_TR',de:'de_DE'};
 // Indexable pages let search and answer engines quote as much as they need.
 export const INDEX_DIRECTIVES='index,follow,max-snippet:-1,max-image-preview:large,max-video-preview:-1';
-// Guide-only languages share the card of the site language they borrow from.
-export const socialImage=language=>`${ORIGIN}/media/og-card-${siteLanguage(language)}.png`;
+export const socialImage=language=>`${ORIGIN}/media/og-card-${language}.png`;
 export function pageMetadata(c,kind='') {
   return {
     canonical:pageURL(c.lang,kind),
@@ -16,10 +15,10 @@ export function pageMetadata(c,kind='') {
     image:socialImage(c.lang),indexable:INDEXABLE_PAGES.includes(kind),
   };
 }
-// One head for every kind of page. `alternates` maps a site language to the URL of
-// the same page in that language; a page with no translations passes an empty map.
+// One head for every kind of page. `alternates` maps a language to the URL of the same
+// page in that language; a page with no translations passes an empty map.
 export function headTags({c,title,description,canonical,image,indexable,alternates={},type='website',article=null,graph=null}) {
-  const languages=GUIDE_LANGUAGES.filter(l=>alternates[l]);
+  const languages=LANGUAGES.filter(l=>alternates[l]);
   const alternate=languages.map(l=>`<link rel="alternate" hreflang="${hreflangFor(l,languages)}" href="${alternates[l]}">`).join('')
     +(languages.length?`<link rel="alternate" hreflang="x-default" href="${alternates.en||alternates[languages[0]]}">`:'');
   return `<title>${e(title)}</title>

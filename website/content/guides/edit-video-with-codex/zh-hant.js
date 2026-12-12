@@ -24,7 +24,7 @@ export default {
     ]},
     {heading:'三個步驟連接 Codex',blocks:[
       {steps:[
-        ['安裝 SkyCut','下載 SkyCut，打開磁碟映像檔，把 SkyCut 拖到「應用程式」。[安裝說明](/zh/docs/#video)（簡體中文）裡有這一步的短片。'],
+        ['安裝 SkyCut','下載 SkyCut，打開磁碟映像檔，把 SkyCut 拖到「應用程式」。[安裝說明](/zh-hant/docs/#video)裡有這一步的短片。'],
         ['連接 Codex','打開**设置 → 连接 AI**，按 Codex 旁邊的**连接**。SkyCut 會先替 `~/.codex/config.toml` 存一份備份，再加入一個 `[mcp_servers.skycut]` 表，並允許 SkyCut 的工具，這樣 Codex 不會每次呼叫都來問你。指令列版、IDE 擴充功能和桌面 App 共用這一份設定，三處都看得到 SkyCut。'],
         ['開一個新的 Codex 工作階段','開一個新的工作階段輸入 `/mcp`，或在終端機執行 `codex mcp list`，清單裡應該有 `skycut`。接著告訴 Codex 素材在哪個資料夾。'],
       ]},
@@ -55,7 +55,7 @@ export default {
         ['Codex','你自己的 ChatGPT 方案','付給 OpenAI，不包含在 SkyCut 裡。'],
         ['雲端生成','選用','生成圖片、影片、音樂和聲音需要 Sky Studio 帳號，會用掉 Sky Studio 點數，點數另外購買。'],
       ]}},
-      '價格未含稅。兩個方案各包含什麼，請看[價格表](/en/#pricing)（英文）。',
+      '價格未含稅。兩個方案各包含什麼，請看[價格表](/zh-hant/#pricing)。',
     ]},
     {heading:'開始之前要知道的限制',blocks:[
       {list:[

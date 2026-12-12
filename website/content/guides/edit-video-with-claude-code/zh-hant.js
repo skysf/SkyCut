@@ -24,7 +24,7 @@ export default {
     ]},
     {heading:'四個步驟完成設定',blocks:[
       {steps:[
-        ['安裝 SkyCut','下載 SkyCut，打開磁碟映像檔，把 SkyCut 拖到「應用程式」。[安裝說明](/zh/docs/#video)（簡體中文）裡有這一步的短片。'],
+        ['安裝 SkyCut','下載 SkyCut，打開磁碟映像檔，把 SkyCut 拖到「應用程式」。[安裝說明](/zh-hant/docs/#video)裡有這一步的短片。'],
         ['連接 Claude Code','在 SkyCut 打開**设置 → 连接 AI**，按 Claude Code 旁邊的**连接**。SkyCut 會替你執行 `claude mcp add`，把自己的 MCP 伺服器登記到 Claude Code，並允許 SkyCut 的工具，這樣 Claude 不必每呼叫一個工具就停下來問你。'],
         ['開一個新的 Claude Code 工作階段','Claude Code 在工作階段開始時載入 MCP 伺服器。開一個新的工作階段，輸入 `/mcp`，清單裡應該會看到 `skycut`。'],
         ['告訴 Claude 素材在哪裡','告訴 Claude 素材放在哪個資料夾、你想做成什麼。SkyCut 會打開那個資料夾，輸出的成品等新檔案也會存在那裡。'],
@@ -55,7 +55,7 @@ export default {
         ['Claude Code','你自己的 Claude 方案','付給 Anthropic，不包含在 SkyCut 裡。'],
         ['雲端生成','選用','生成圖片、影片、音樂和聲音需要 Sky Studio 帳號，會用掉 Sky Studio 點數，點數另外購買。'],
       ]}},
-      '價格未含稅。兩個方案各包含什麼，請看[價格表](/en/#pricing)（英文）。',
+      '價格未含稅。兩個方案各包含什麼，請看[價格表](/zh-hant/#pricing)。',
     ]},
     {heading:'開始之前要知道的限制',blocks:[
       {list:[
