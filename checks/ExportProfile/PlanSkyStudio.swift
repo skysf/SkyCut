@@ -51,6 +51,7 @@ final class PlanSkyStudio: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) private static var current = Answer.refused
     nonisolated(unsafe) private static var log: [String] = []
     nonisolated(unsafe) private static var catalogue: Data?
+    nonisolated(unsafe) private static var grantHook: (@Sendable () -> Void)?
 
     static var meAsked: Int { lock.withLock { asked } }
     /// Every request SkyCut sent, as "METHOD /path" below the API base (/me included), in order.
@@ -71,6 +72,9 @@ final class PlanSkyStudio: URLProtocol, @unchecked Sendable {
     }
 
     static func hold(_ value: Bool) { lock.withLock { held = value } }
+    /// ConnectAccountChecks: runs once, on the loading thread, when the next read of the voice standing grant arrives, before its
+    /// answer (holding that answer would hold every request: custom protocols share one loading thread).
+    static func beforeNextGrantAnswer(_ hook: (@Sendable () -> Void)?) { lock.withLock { grantHook = hook } }
 
     /// The requests sent since `count` (a count of `requests` taken before).
     static func since(_ count: Int) -> [String] { Array(requests.dropFirst(count)) }
@@ -93,6 +97,8 @@ final class PlanSkyStudio: URLProtocol, @unchecked Sendable {
         }
         if below == "/models", let catalogue = Self.lock.withLock({ Self.catalogue }) { return reply(200, catalogue) }
         if below == "/quote" { return reply(200, Data(#"{"credits": 8, "typical_seconds": 20}"#.utf8)) }
+        if below == "/voices/consent-grant",
+           let hook = Self.lock.withLock({ () -> (@Sendable () -> Void)? in defer { Self.grantHook = nil }; return Self.grantHook }) { hook() }
         guard below == "/me" else { return notHere() }
         Self.lock.withLock { Self.asked += 1 }
         // Held: this loading thread waits (at most 20 s) until the check releases the answer, then answers on its own thread.
@@ -130,8 +136,14 @@ enum PlanKeychain {
     /// Whether the keychain holds the fake key (false: SkyCut finds no key).
     static func store(_ value: Bool) { lock.withLock { stored = value } }
 
+    /// An interactive read is counted in KeychainDialogs while it runs (as the real native call is: macOS's dialog may be waiting).
     @Sendable static func read(_ access: KeychainSecret.Access) async -> KeychainSecret.ReadResult {
         lock.withLock { count += 1 }
+        if access == .interactive { return await KeychainDialogs.during { await answer() } }
+        return await answer()
+    }
+
+    private static func answer() async -> KeychainSecret.ReadResult {
         while lock.withLock({ held }) { try? await Task.sleep(for: .milliseconds(10)) }
         return lock.withLock { stored } ? .key(PlanSkyStudio.key) : .missing
     }

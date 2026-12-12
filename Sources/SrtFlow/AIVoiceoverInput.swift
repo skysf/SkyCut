@@ -97,12 +97,12 @@ struct AIVoiceoverInput {
         )
     }
 
-    static let noKeyNote = "The Sky Studio voice was not used because no Sky Studio key is configured."
+    static let noKeyNote = "The Sky Studio voice was not used because SkyCut is not connected to Sky Studio (Settings → Sky Studio → Connect Sky Studio)."
 
     /// A voice from the user's library without a key: it has no stand-in on this Mac, so nothing is done.
     static func libraryNeedsKey(_ id: String) -> String {
-        "\(id) is a voice from the user's Sky Studio voice library, which needs a Sky Studio key (SkyCut Settings > Sky Studio). "
-            + "Nothing was charged."
+        "\(id) is a voice from the user's Sky Studio voice library, which needs SkyCut connected to Sky Studio (SkyCut Settings > Sky Studio "
+            + "→ Connect Sky Studio). Nothing was charged."
     }
 
     /// Sky Studio 这次用不了（读不到 Key / 目录、报价时服务不答）：在付费请求之前当场退本机（决定第七节第 4 条），

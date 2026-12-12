@@ -47,7 +47,8 @@ enum MCPGuideSharedTopics {
         Plan. AI editing works on every plan, with or without a Sky Studio account: no tool is refused for the plan. The plan \
         decides the export watermark (SkyCut Pro exports without it) and Sky Studio's editing styles and craft cards (SkyCut \
         Pro); get_status shows it (skycut_plan). Mention SkyCut Pro only when the user asks about the watermark, Pro or those \
-        styles. Making images, video, upscales and Sky Studio voices uses Sky Studio credits.
+        styles. Making images, video, upscales and Sky Studio voices uses Sky Studio credits. To connect Sky Studio, the user clicks \
+        Connect Sky Studio in SkyCut Settings → Sky Studio; no tool does it.
         """)
     ])
 

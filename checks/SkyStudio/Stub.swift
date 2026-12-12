@@ -19,6 +19,9 @@ final class SkyStudioStub: URLProtocol {
         case data(Int, Data)
         /// 连不上（断网、超时……）。
         case failure(URLError.Code)
+        /// A redirect (307 / 308) to `location` with the same method and body: a client that follows it asks for `location` next
+        /// (Connect's routes must not: ConnectChecks).
+        case redirect(Int, String)
     }
 
     static var handler: (StubSeen) -> Reply = { _ in .http(200, "{}") }
@@ -85,6 +88,17 @@ final class SkyStudioStub: URLProtocol {
             client?.urlProtocolDidFinishLoading(self)
         case .failure(let code):
             client?.urlProtocol(self, didFailWithError: URLError(code))
+        case .redirect(let status, let location):
+            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1",
+                                           headerFields: ["Location": location, "Content-Type": "application/json"])!
+            var next = URLRequest(url: URL(string: location)!)
+            next.httpMethod = request.httpMethod
+            next.httpBody = body
+            next.allHTTPHeaderFields = request.allHTTPHeaderFields
+            client?.urlProtocol(self, wasRedirectedTo: next, redirectResponse: response)
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data())
+            client?.urlProtocolDidFinishLoading(self)
         }
     }
 

@@ -1,5 +1,7 @@
 import Foundation
 
+KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
+
 // Sky Studio 账号与照授权拦（收费方案第 5 刀）的自检入口。编法与运行见 scripts/check-sky-studio.sh；
 // 规则的出处见 docs/architecture/sky-studio-account.md，接口合同在 Sky Studio 仓库的 docs/agents/skycut-api.md。
 
@@ -8,6 +10,10 @@ await runKeychainCacheChecks()
 runMachineChecks()
 runMeChecks()
 await runAPIChecks()
+runConnectFlowChecks()
+runConnectMatrixChecks()
+await runConnectAPIChecks()
+await runConnectRunnerChecks()
 runLicenseChecks()
 runProPurchaseChecks()
 runProNoticeChecks()

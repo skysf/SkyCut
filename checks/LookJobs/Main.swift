@@ -15,6 +15,7 @@ import SrtFlowMCPKit
 // FocusRoutingChecks: set_view focus=true through the real router never moves ownership or the session's default.
 @main enum LookJobChecks {
     @MainActor static func main() async {
+        KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
         let domain = Bundle.main.bundleIdentifier ?? ""
         guard domain.hasPrefix("com.srtflow.SrtFlow.lookjobscheck.") else { fatalError("Look job checks require the isolated test bundle") }
         UserDefaults.standard.removePersistentDomain(forName: domain)

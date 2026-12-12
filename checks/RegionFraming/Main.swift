@@ -7,6 +7,7 @@ import SrtFlowMCPKit
 // 真正的 MCP 编辑 / 批量计划、look、预览与生产导出，不把纯几何断言冒充渲染验收。
 @main enum RegionFramingChecks {
     @MainActor static func main() async {
+        KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
         let domain = isolatedRunDomain("com.srtflow.SrtFlow.regionframingcheck")
         UserDefaults.standard.removePersistentDomain(forName: domain)
         setbuf(stdout, nil)

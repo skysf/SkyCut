@@ -23,8 +23,8 @@ enum SkyStudioJobKey {
         var message: String {
             switch self {
             case .noKey:
-                return "No Sky Studio API key is set in SkyCut. Ask the user to create one in Sky Studio (the avatar at the top right → SkyCut) "
-                    + "and paste it in SkyCut Settings → Sky Studio."
+                return "No Sky Studio account is connected to SkyCut. Ask the user to click Connect Sky Studio in SkyCut Settings → Sky Studio "
+                    + "and finish in the browser (pasting an API key there also works)."
             case .needsPermission:
                 return "SkyCut needs the user's permission to read the Sky Studio key. " + SkyStudioKeychainNoticePolicy.aiNextStep
             case .keychainSlow:

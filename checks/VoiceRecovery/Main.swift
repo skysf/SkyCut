@@ -8,6 +8,7 @@ import SrtFlowMCPKit
 // 回任务号之前的那几步（整段报价、预留、退本机、认声音）在 StartChecks.swift。
 @main enum VoiceRecoveryChecks {
     @MainActor static func main() async {
+        KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
         // 脚本每次运行给一个自己的 bundle id（…voicerecoverycheck.run<pid>）：几个会话同时跑也各用各的 UserDefaults。
         let domain = Bundle.main.bundleIdentifier ?? ""
         guard domain.hasPrefix("com.srtflow.SrtFlow.voicerecoverycheck.") else { fatalError("Voice recovery checks require the isolated test bundle") }

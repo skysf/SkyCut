@@ -18,6 +18,10 @@
 # answer account_checking at once, asking nothing); exports decide by the snapshot at their project's line and the licence when
 # the encode starts, checked in the files' pixels (a fake Sky Studio on a loopback address and a fake keychain read; the account
 # writes nothing under the login home).
+# One-click Connect on the real account (checks/ExportProfile/ConnectAccountChecks.swift, 2026-12-11): a Connect in progress is
+# unsettled for AI calls (account_checking; Allow… pending: the keychain reason), the promote is one generation-checked write and
+# never migrates the voice grant, late /me and grant answers for an older generation are dropped; a paste is recorded only once
+# written, the launch's retry never deletes a key re-pasted, Connect finishes an older Disconnect's delete first (ConnectHandoverChecks).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/swiftpm.sh
@@ -58,6 +62,7 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/M
   checks/ExportProfile/PlanChecks.swift checks/ExportProfile/PlanLaunchChecks.swift checks/ExportProfile/PlanHeldChecks.swift \
   checks/ExportProfile/PlanExportChecks.swift checks/ExportProfile/PlanExportLineChecks.swift \
   checks/ExportProfile/PlanExportQueueChecks.swift checks/ExportProfile/PlanStateChecks.swift checks/ExportProfile/PlanSkyStudio.swift \
+  checks/ExportProfile/ConnectAccountChecks.swift checks/ExportProfile/ConnectHandoverChecks.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/ExportProfileCheck"
 FFMPEG="${SRTFLOW_FFMPEG:-${PWD}/vendor/ffmpeg}"
 "${FFMPEG}" -hide_banner -loglevel error -nostdin -f lavfi -i color=c=blue:s=320x180:r=30 \

@@ -48,7 +48,7 @@ enum SkyCutGates {
             return usage + " This Mac is using the free plan. " + action
         }
         if license.basis == .noKey {
-            return "SkyCut Pro comes with a Sky Studio account: ask the user to \(pasteKey); Settings then shows how to get Pro."
+            return "SkyCut Pro comes with a Sky Studio account: ask the user to \(connectAccount); Settings then shows how to get Pro."
         }
         let explanation = license.unrecognizedPlanMessage.map { $0 + " " } ?? ""
         if let url = license.proActivationURL {
@@ -182,7 +182,7 @@ enum SkyCutGates {
     /// Why Sky Studio's content cannot be read (after "need SkyCut Pro, and"); the Mac limit and a plan without it are said apart.
     private static func reason(_ license: SkyCutLicense) -> String {
         switch license.basis {
-        case .noKey: return "no Sky Studio API key is set in SkyCut"
+        case .noKey: return "no Sky Studio account is connected to SkyCut"
         case .notChecked: return "SkyCut has not been able to check the plan with Sky Studio yet"
         case .expired: return "SkyCut's last plan check with Sky Studio has run out"
         case .server: return "this Sky Studio account is on the free plan"
@@ -213,10 +213,11 @@ enum SkyCutGates {
         }
     }
 
-    /// Where the user makes a key and puts it (after "ask the user to").
-    private static var pasteKey: String {
-        "create an API key in Sky Studio (\(SkyStudioLinks.keysPage.absoluteString), or the avatar at the top right → SkyCut) and paste "
-            + "it in SkyCut Settings → Sky Studio"
+    /// How the user connects SkyCut to their Sky Studio account (after "ask the user to"): one-click Connect, which only the user
+    /// starts in Settings (no tool does), with pasting a key there as the fallback (2026-12-11, CONNECT0 §6.4).
+    private static var connectAccount: String {
+        "click Connect Sky Studio in SkyCut Settings → Sky Studio, then enter the code SkyCut shows and click Allow in the browser that "
+            + "opens (pasting an API key there also works)"
     }
 
     /// 请用户做什么。按钮的名字照设置里「Sky Studio」一节写（Allow…、Check Again）。
@@ -226,7 +227,7 @@ enum SkyCutGates {
         switch problem {
         case .needsKeychainPermission?: return SkyStudioKeychainNoticePolicy.aiNextStep + machineAdvice
         case .updateRequired?: return "Ask the user to update SkyCut, then try again." + machineAdvice
-        case .keyRejected?: return "Ask the user to \(pasteKey)."
+        case .keyRejected?: return "Ask the user to \(connectAccount)."
         case .unreachable?, .keychain?, .notAKey?, nil: break
         }
         switch license.basis {

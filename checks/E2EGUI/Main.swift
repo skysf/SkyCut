@@ -4,6 +4,7 @@ import Foundation
 
 @main enum E2EEditorGUI {
     @MainActor static func main() async {
+        KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
         do {
             guard let domain = Bundle.main.bundleIdentifier, domain.hasPrefix("com.srtflow.e2egui"),
                   CommandLine.arguments.count == 3 else { throw CheckFailure("GUI check requires its isolated bundle and fixtures") }

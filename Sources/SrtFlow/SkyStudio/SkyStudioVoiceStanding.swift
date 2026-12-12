@@ -126,13 +126,16 @@ final class SkyStudioVoiceStanding: ObservableObject {
         }
     }
 
-    private func record(statementVersion: String, key: String, api: SkyStudioAPI) async -> Status {
+    private func record(statementVersion: String, key: String, api: SkyStudioAPI,
+                        stillCurrent: @MainActor () -> Bool = { true }) async -> Status {
         status = .recording
         do {
             let state = try await api.recordVoiceConsentGrant(statementVersion: statementVersion, key: key)
+            guard stillCurrent() else { return status }
             status = .recorded(version: state.grant?.statementVersion ?? statementVersion)
             defaults.set(true, forKey: Self.migratedKey)
         } catch {
+            guard stillCurrent() else { return status }
             status = .notRecorded(SkyStudioVoiceLibraryErrors.message(error))
         }
         return status
@@ -156,8 +159,10 @@ final class SkyStudioVoiceStanding: ObservableObject {
     }
 
     /// 读到 Key 时调（SkyStudioAccount）：这台 Mac 上第一次、开着全部权限、这个账号还没有有效的长期授权，就替用户记上。
+    /// Only for a legacy key (stored before Connect: SkyStudioAccount checks the origin, CONNECT0 R6). `stillCurrent`: false once the
+    /// account's key generation moved on; this key's late answer is then not applied to another account.
     @discardableResult
-    func migrateIfNeeded(key: String) -> Task<Void, Never>? {
+    func migrateIfNeeded(key: String, stillCurrent: @escaping @MainActor () -> Bool = { true }) -> Task<Void, Never>? {
         guard migration == nil, !defaults.bool(forKey: Self.migratedKey) else { return migration }
         guard access.mode == .full else {
             defaults.set(true, forKey: Self.migratedKey)
@@ -167,13 +172,16 @@ final class SkyStudioVoiceStanding: ObservableObject {
         let task = Task { [weak self] in
             guard let self else { return }
             defer { self.migration = nil }
-            if let grant = (try? await api.voiceConsentGrant(key: key))?.grant, grant.active {
+            let grant = (try? await api.voiceConsentGrant(key: key))?.grant
+            guard stillCurrent() else { return }
+            if let grant, grant.active {
                 self.status = .recorded(version: grant.statementVersion)
                 self.defaults.set(true, forKey: Self.migratedKey)
                 return
             }
             let notice = await self.notice(key: key, api: api)
-            _ = await self.record(statementVersion: notice.statement.version, key: key, api: api)
+            guard stillCurrent() else { return }
+            _ = await self.record(statementVersion: notice.statement.version, key: key, api: api, stillCurrent: stillCurrent)
         }
         migration = task
         return task

@@ -1067,7 +1067,6 @@
 "Generated" = "生成";
 "The price must be a number." = "价格必须是一个数字。";
 "Key saved in the keychain" = "密钥已存入钥匙串";
-"Remove Key" = "删除密钥";
 "Save Key" = "保存密钥";
 "Daily limit" = "每日上限";
 "Spent today %@" = "今天已花 %@";
@@ -1240,14 +1239,13 @@
 
 // Sky Studio 账号（设置里的「Sky Studio」一节：Key、授权、积分、联系开通；2026-10-27 收费方案第 5 刀）
 "Sky Studio" = "Sky Studio";
-"AI editing works on every plan — no account needed. SkyCut Pro removes the export watermark and adds Sky Studio's editing styles and craft cards. Making images, video, upscales and Sky Studio voices uses Sky Studio credits. For these, connect your Sky Studio account with an API key." = "AI 剪辑免费用，不需要账号。SkyCut Pro 去掉导出水印，并可以用 Sky Studio 的剪辑风格和工艺卡。生成图片、视频、放大画质和 Sky Studio 的声音消耗 Sky Studio 积分。要用这些，用 API 密钥接上你的 Sky Studio 账号。";
+"AI editing works on every plan — no account needed. SkyCut Pro removes the export watermark and adds Sky Studio's editing styles and craft cards. Making images, video, upscales and Sky Studio voices uses Sky Studio credits. For these, connect your Sky Studio account." = "AI 剪辑免费用，不需要账号。SkyCut Pro 去掉导出水印，并可以用 Sky Studio 的剪辑风格和工艺卡。生成图片、视频、放大画质和 Sky Studio 的声音消耗 Sky Studio 积分。要用这些，连接你的 Sky Studio 账号。";
 "Create a key in Sky Studio (your avatar at the top right → SkyCut), then paste it here." = "在 Sky Studio 建一把 Key（右上角头像 → SkyCut），再粘到这里。";
 "Create a Key in Sky Studio" = "去 Sky Studio 建 Key";
 "Open the page in Sky Studio where you create SkyCut keys" = "打开 Sky Studio 里建 SkyCut Key 的那一页";
 "sk-…" = "sk-…";
 "Store the key in the macOS keychain and check it with Sky Studio" = "把密钥存进 macOS 钥匙串，并找 Sky Studio 核对";
 "API key" = "API 密钥";
-"Remove the Sky Studio key from the macOS keychain" = "从 macOS 钥匙串里删掉 Sky Studio 的密钥";
 "Account" = "账号";
 "Check Again" = "再查一次";
 "Ask Sky Studio again about this account" = "再问一次 Sky Studio 这个账号的情况";
@@ -1264,7 +1262,7 @@
 "Trial · 1 day left" = "体验 · 还剩 1 天";
 "Trial · %lld days left" = "体验 · 还剩 %lld 天";
 "Trial" = "体验";
-"Paste a new key." = "请粘一把新的密钥。";
+"Connect again, or paste a new key." = "请重新连接，或粘一把新的密钥。";
 "Download SkyCut" = "下载 SkyCut";
 "SkyCut keeps using the last answer until %@." = "SkyCut 会照上一次查到的用到 %@。";
 "macOS needs your permission before SkyCut can read the key." = "SkyCut 要读这把密钥，得先在 macOS 里允许。";
@@ -1290,13 +1288,48 @@
 "Get SkyCut Pro" = "购买 SkyCut Pro";
 "Open Sky Studio to buy SkyCut Pro" = "打开 Sky Studio 购买 SkyCut Pro";
 "Activate SkyCut Pro to export without the watermark and use Sky Studio's editing styles and craft cards." = "开通 SkyCut Pro，导出的视频就不带水印，还能用 Sky Studio 的剪辑风格和工艺卡。";
-"SkyCut Pro comes with a Sky Studio account: connect yours above to get it." = "SkyCut Pro 要用 Sky Studio 账号开通：先在上面接上你的账号。";
+"SkyCut Pro comes with a Sky Studio account: connect yours above to get it." = "SkyCut Pro 要用 Sky Studio 账号开通：先在上面连接你的账号。";
 // The export panel is 420 pt wide: \U00A0 (no-break space) keeps 「设置 > Sky Studio」 on one line and \U2060 (word joiner) keeps 即可
 // together, so these two lines never break inside a word (2026-12-11 mockup).
 "The video will carry a Sky Studio watermark. SkyCut Pro exports without it: connect your Sky Studio account in Settings > Sky Studio to get it." = "导出的视频会带 Sky Studio 水印。SkyCut Pro 导出不带水印：去「设置\U00A0>\U00A0Sky\U00A0Studio」接上你的 Sky Studio 账号就能开通。";
 "The video will carry a Sky Studio watermark. Activate SkyCut Pro to export without it." = "导出的视频会带 Sky Studio 水印。开通 SkyCut Pro 即\U2060可去掉水印。";
 "The video will carry a Sky Studio watermark. To export without it, activate SkyCut Pro: email %@ with the email address of your Sky Studio account." = "导出的视频会带 Sky Studio 水印。开通 SkyCut Pro 就不带了：请发邮件到 %@，写上你的 Sky Studio 账号邮箱。";
 "SkyCut could not read its watermark logo, so it did not export. Reinstall SkyCut." = "SkyCut 读不出水印的 logo，没有导出。请重新安装 SkyCut。";
+// One-click Connect Sky Studio (2026-12-11, CONNECT0): Settings → Sky Studio while not connected, connecting and after Disconnect.
+"Sky Studio account" = "Sky Studio 账号";
+"Connect Sky Studio…" = "连接 Sky Studio…";
+"Open Sky Studio in your browser to connect this Mac" = "在浏览器里打开 Sky Studio，连接这台 Mac";
+"SkyCut opens your browser: sign in, enter the code from SkyCut and click Allow. No key to copy." = "SkyCut 会打开浏览器：登录后输入 SkyCut 给的码，点「允许」。不用复制密钥。";
+"Paste a key instead" = "改为粘贴密钥";
+"Waiting for you to click Allow in the browser…" = "等你在浏览器里点「允许」…";
+"Enter this code in the browser" = "在浏览器里输入这个码";
+"The link works for %lld minutes." = "链接 %lld 分钟内有效。";
+"Open the Browser Again" = "重新打开浏览器";
+"Stop waiting; nothing gets connected" = "不再等了，什么都不会连接";
+"Finishing the connection…" = "正在完成连接…";
+"Not sure yet whether the connection finished. SkyCut checks again when it can reach Sky Studio." = "还不确定这次连接有没有完成。SkyCut 能连上 Sky Studio 时会再核实。";
+"Not sure yet whether the connection finished. Your previous connection keeps working; SkyCut checks again when it can reach Sky Studio." = "还不确定这次连接有没有完成。原来的连接照常能用，SkyCut 能连上 Sky Studio 时会再核实。";
+"This connection ended: the key was revoked in Sky Studio. Click Connect Sky Studio to connect again." = "这次连接已结束：这把密钥在 Sky Studio 被停用了。再点「连接 Sky Studio…」重新连接。";
+"No connection to Sky Studio right now. SkyCut keeps trying until the link expires." = "暂时连不上 Sky Studio，链接过期前 SkyCut 会一直重试。";
+"macOS needs your permission before SkyCut can save the key." = "macOS 需要你允许，SkyCut 才能保存密钥。";
+"Let macOS ask whether SkyCut may save the key" = "让 macOS 问你是否允许 SkyCut 保存这把密钥";
+"The link expired before you clicked Allow. Click Connect Sky Studio to start again." = "链接已过期。再点「连接 Sky Studio…」重新开始。";
+"You clicked Deny in the browser, so nothing was connected." = "你在浏览器里点了「拒绝」，所以没有连接。";
+"Too many wrong codes were entered in the browser, so this connection stopped. Click Connect Sky Studio to start again." = "浏览器里输错码的次数太多，这次连接已停止。再点「连接 Sky Studio…」重新开始。";
+"Could not reach Sky Studio. Check the internet connection and try again." = "连不上 Sky Studio。检查网络后再试一次。";
+"This Sky Studio account already has %lld API keys. Revoke one in Sky Studio (your avatar → SkyCut), then connect again." = "这个 Sky Studio 账号已有 %lld 把密钥。先到 Sky Studio（右上角头像 → SkyCut）停用一把，再连接。";
+"Open Sky Studio" = "打开 Sky Studio";
+"The connection did not finish. Click Connect Sky Studio to try again." = "这次连接没有完成。再点「连接 Sky Studio…」试一次。";
+"macOS did not let SkyCut save the key (error %@), so nothing was connected. Try again." = "macOS 没让 SkyCut 保存密钥（错误 %@），所以没有连接。请再试一次。";
+"macOS did not let SkyCut remove an old key from this Mac (error %@), so nothing was connected. Click Connect Sky Studio and allow it in the macOS dialog, or paste a key instead." = "macOS 没让 SkyCut 删除这台 Mac 上的一把旧密钥（错误 %@），所以没有连接。请再点「连接 Sky Studio…」并在 macOS 的窗口里允许，或改为粘贴密钥。";
+"One-click connect is not available right now. Paste a key instead." = "暂时用不了一键连接，请改为粘贴密钥。";
+"Too many tries from this Mac. Try again in %lld min." = "这台 Mac 试得太多了，请 %lld 分钟后再试。";
+"Revoke this Mac's key in Sky Studio and remove it from this Mac" = "在 Sky Studio 停用这台 Mac 的密钥，并从这台 Mac 删掉";
+"Remove the key from this Mac; it still works in Sky Studio" = "从这台 Mac 删掉密钥；它在 Sky Studio 仍然有效";
+"The key was removed from this Mac. It still works in Sky Studio: revoke it there if you no longer use it." = "密钥已从这台 Mac 删掉。它在 Sky Studio 仍然有效，不再用的话请到 Sky Studio 停用。";
+"Sky Studio did not confirm that the key was revoked. It may still work: revoke it in Sky Studio (your avatar → SkyCut). It is also revoked after this Mac connects again." = "Sky Studio 没有确认已停用这把密钥，它可能仍然有效。请到 Sky Studio（右上角头像 → SkyCut）停用；这台 Mac 下次连接成功后也会自动停用它。";
+"macOS did not let SkyCut remove the key (error %@). SkyCut no longer uses it and will try again." = "macOS 没让 SkyCut 删除密钥（错误 %@）。SkyCut 已不再使用它，稍后会再试。";
+"Disconnect Sky Studio" = "断开连接";
 
 "Voiceover" = "旁白";
 
