@@ -1,5 +1,6 @@
 // The language menu (owner, 2026-12-12): Sky Studio's structure, an icon and the language's own name, in its order, then
-// German. Flags are SVG images: Windows has no flag emoji and shows two letters, so none may reach a page.
+// German. Flags are SVG images: Windows has no flag emoji, and Chrome and Edge there show two letters, so none may reach
+// a page.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -69,7 +70,7 @@ test('no page and no llms file contains a flag emoji',async()=>{
 });
 
 test('the flags are the set both sites draw',()=>{
-  // Sky Studio pins the same fingerprint (its tests/contracts/language-flags.contract.spec.ts): redraw a flag on both.
+  // Sky Studio pins the same fingerprint (its tests/contracts/public-seo-geo.contract.spec.ts): redraw a flag on both.
   const drawn=JSON.stringify(Object.fromEntries(Object.keys(FLAGS).sort().map(code=>[code,flagSVG(code)])));
   assert.equal(createHash('sha256').update(drawn).digest('hex'),'d2c0812e6cc7b8cd804160f76e3c8cb707c86725756111d84b22a13482e18449');
   for(const code of Object.keys(FLAGS)) {

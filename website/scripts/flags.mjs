@@ -1,4 +1,5 @@
-// The flags of the language menus, drawn as small SVG images: Windows has no flag emoji and shows two letters (US, CN…).
+// The flags of the language menus, drawn as small SVG images: Windows has no flag emoji, and Chrome and Edge
+// there show two letters (US, CN…).
 // Our own drawings, simplified for icon size: no third-party artwork, no notice to keep. skycut.app and Sky Studio
 // (its shared/flags.ts) carry the same set, and each site's test pins it by hash: change both together.
 // Each flag fills a 24 × 16 field with rounded corners; nothing needs an id, so a page can repeat one.

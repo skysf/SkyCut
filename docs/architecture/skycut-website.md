@@ -3,7 +3,7 @@
 ## 范围与设计
 
 2026-11-04 用户定稿：域名 `skycut.app`，Vercel Pro；C 版暖白 / 森林绿。
-英文、简体中文、德文、西班牙文，与个人站相同。主文案短，桌面左右排、iPad 上下排、
+2026-12-12 起八种语言（见下面「Languages」）。主文案短，桌面左右排、iPad 上下排、
 手机简化三维场景；不是把桌面截图缩小。首页、文档、隐私页均生成静态 HTML。
 
 代码位于 `website/`，与 Mac App 的 Swift 构建分开。Vite 仅打包本地依赖；Three.js
@@ -11,7 +11,7 @@
 （见「首屏的质感与渐进增强」）。GSAP 只增强滚动，不把必要内容先藏起来。字体 Outfit 随站点提供；影片素材来自《南极》及用户点名的本机视频。
 
 2026-11-04 用户精简：移除“更新”页及桌面导航、手机菜单、页脚中的入口，
-不再生成对应 HTML 或 sitemap 条目。首页四语言可见文案不用句读标点，
+不再生成对应 HTML 或 sitemap 条目。首页各语言可见文案不用句读标点，
 中文缩短为简洁短语；字标移除末尾圆点。邮件地址、系统版本和时间码保留必要符号。
 官网页面不展示 GitHub 或源码信息，不对外链接代码仓库和内部技术文档。
 
@@ -26,27 +26,79 @@ rounds its corners itself, so the app icon's transparent edge showed as a black 
 opaque: `sips` crops `make-icon.swift`'s square (834 px at (94, 87)) from the source, which has no alpha, and scales
 it to 180 px. `npm run check:seo` asserts it has no alpha channel.
 
+## Languages
+
+Eight since 2026-12-12 (user, task SITELANG1): the seven Sky Studio offers, in Sky Studio's order, then German, which only
+SkyCut has. Every one has the home, docs and privacy pages, so there are 24 site pages.
+
+| Language | Address | `<html lang>` / hreflang | Prices | Install video subtitles | Founder page | Guides |
+| --- | --- | --- | --- | --- | --- | --- |
+| English | `/en/` | `en` / `en` | USD | English | en | yes |
+| Simplified Chinese | `/zh/` | `zh-CN` / `zh-Hans` | CNY | Simplified Chinese | zh | yes |
+| Traditional Chinese | `/zh-hant/` | `zh-Hant` / `zh-Hant` | USD | Traditional Chinese | zh | yes |
+| Spanish | `/es/` | `es` / `es` | USD | English | es | yes |
+| Japanese | `/ja/` | `ja` / `ja` | USD | Japanese | en | yes |
+| French | `/fr/` | `fr` / `fr` | USD | French | en | none yet |
+| Turkish | `/tr/` | `tr` / `tr` | USD | Turkish | en | none yet |
+| German | `/de/` | `de` / `de` | USD | English | de | yes |
+
+- **One list.** `LANGUAGE_OPTIONS` in `scripts/site-config.mjs` gives the menu, the addresses, hreflang, the sitemap, the
+  JSON-LD, the sign-up form and `llms.txt` their languages. Four places can't read it, and tests compare them with it:
+  `src/language.js`, `server/subscription-policy.js`, the `/docs` rules in `vercel.json` and the generated folders in
+  `.gitignore`.
+- **What a language needs:** `content/<code>.js`, `comparison-<code>.js` and `showcase-<code>.js` with exactly English's
+  structure, its entry in `content/seo.js`, its share card (`npm run build:social`), its `/docs` rule, and then its expected
+  sentences in the tests. `tests/expected-languages.mjs` and `scripts/check-seo.mjs` name the eight on their own, never read
+  from the site's configuration, so a language that gets lost or is half added turns them red.
+- **Same facts everywhere.** AI editing is free on every plan with no account; Pro removes the watermark and adds Sky
+  Studio's editing styles and craft cards, on 2 Macs; generation uses credits; Connect is one click (the code SkyCut shows,
+  then Allow), with pasting a key as the fallback. `tests/free-ai.test.mjs` and `tests/pricing.test.mjs` hold each language to
+  its own sentences. Traditional Chinese is Taiwan usage, not a conversion of the Simplified text.
+- **Prices** follow the one rule in `content/pricing.js`: yuan (and WeChat's one-year payment) on the Simplified Chinese pages,
+  US dollars on all others. Traditional Chinese, Japanese, French and Turkish pages therefore quote dollars and say so.
+- **Names of the App's controls.** The App's interface is English, Simplified Chinese or Spanish. A Mac set to any other
+  language, Traditional Chinese included, starts SkyCut in English. So the Japanese, French, Turkish and German pages use the
+  English names; the Traditional Chinese page gives the Simplified Chinese name with the English one in brackets; and the docs
+  page and the FAQ of the four new languages say which languages the App has. Sky Studio's own pages do speak these languages,
+  so its Allow button is named as it reads there (允許, 許可, Autoriser, İzin ver).
+- **The menu shows an icon and the language's own name**, as Sky Studio's does (user, 2026-12-12). On a site page it lists all
+  eight. An article and the Guides page list only the languages they are written in.
+- **Flags are drawn, not typed** (user, 2026-12-12: "proper flags on windows"). Windows has no flag emoji, and Chrome and Edge there show
+  two letters. `scripts/flags.mjs` holds seven small SVG drawings of our own; the character 繁 is the icon of Traditional Chinese. Sky
+  Studio's `shared/flags.ts` has the same drawings, and a test on each site pins the same fingerprint: to redraw a flag,
+  change both. No page may contain a flag emoji (`tests/language-menu.test.mjs`, `npm run check:seo`).
+- **An address in another language is looked up in the page's menu, never put together**
+  ([case](../bugfixes/2026-12-12-website-lang-parameter-leads-to-404.md)): an article has no page in the languages it lacks.
+- **Every language has to fit.** Text must stay inside the column at 320, 360 and 390 px, and the headline must leave the 3D
+  scene its width on a desktop ([case](../bugfixes/2026-12-12-website-text-cut-off-on-small-phones.md));
+  `scripts/check-legibility-browsers.mjs` measures both in all eight. Japanese breaks lines between phrases
+  (`word-break:auto-phrase`, where the browser has it), French gets its no-break spaces from `typeset()` in `content/fr.js`.
+
 ## 设备语言与手动选择
 
 2026-11-05 用户确定：打开 `https://skycut.app/` 时按设备 / 浏览器的第一首选语言进入
 对应版本，超过已有翻译范围统一默认英文。实现只读浏览器语言，不按 IP 推测、不新增
 云端函数或浏览器设置修改。
 
-- `src/language.js` 使用 `navigator.languages[0]`，列表缺失或为空时用
-  `navigator.language`。`zh` 的地区与字形变体（包括繁体系统）统一进入现有简体中文；
-  `en` / `de` / `es` 匹配各自地区变体。其他首选语言直接英文，不跳去第二首选的德文等。
+- `src/language.js` uses `navigator.languages[0]`, or `navigator.language` when the list is missing or empty. Each of the
+  eight languages matches its own regional variants. Since 2026-12-12 `zh-Hant*`, `zh-TW`, `zh-HK` and `zh-MO` get Traditional
+  Chinese, and every other `zh` gets Simplified (`zh-Hans-HK` too). Any other first choice gets English; a second choice is
+  never used.
 - 根入口优先级为显式 `?lang=` → 本机保存的手动选择 → 设备首选语言 → 英文。
   手动选择只写既有 `SrtFlow.website.language` 本地存储键；禁用存储也不阻止浏览。
   `?lang=` 的有效选择会保存并从网址移除，保留文档路径、其他查询参数与锚点。
-- `/en/`、`/zh/`、`/de/`、`/es/` 等明确语言的网址保持稳定，供分享、搜索收录和手动
+  An article that isn't written in the asked language keeps its address; the choice is still saved.
+- 每种语言的网址（`/en/`、`/zh-hant/` 等）保持稳定，供分享、搜索收录和手动
   切换；不能在打开这些网址时再强制按设备切走，造成跳转循环或让搜索引擎看不到其他版本。
 - `tests/language.test.mjs` 调用实际 `applyLanguage()`，覆盖首页重定向、全部中文设备
-  变体、不支持的首选语言、缺失语言列表、手动偏好、存储失败和深链接稳定性。
+  变体、不支持的首选语言、缺失语言列表、手动偏好、存储失败和深链接稳定性；菜单取自真实页面。
   人工回归：全新浏览器打开根域名应匹配首选语言，手动换语言后回根域名仍保留所选版本。
 - One docs address (user, 2026-11-20; the DMG install window prints only `www.skycut.app/docs`): `/docs` and `/docs/` are temporary
-  `vercel.json` redirects (307, the query kept) by the primary `Accept-Language` entry, mapped like `browserLanguage()`: zh* → `/zh/docs/`,
-  de* → `/de/docs/`, es* → `/es/docs/`, anything else or none → `/en/docs/`. Each pattern anchors itself (Vercel doesn't say whole or
+  `vercel.json` redirects (307, the query kept) by the primary `Accept-Language` entry, mapped like `browserLanguage()`: each of the
+  eight languages to its own docs page, anything else or none to `/en/docs/`. The Traditional Chinese rule (zh-Hant, zh-TW, zh-HK,
+  zh-MO) comes before the one for `zh`, which would match it too. Each pattern anchors itself (Vercel doesn't say whole or
   partial match); `tests/docs-redirect.test.mjs` pins the rules, their order and the default, and a new docs language needs its rule.
+  These are the site's only redirects: `/zh-hant` and `/ja`, which led to their guides until 2026-12-12, are homepages now.
 
 浏览器语言顺序与空列表回退依据 [MDN Navigator.languages](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/languages)；
 明确语言 URL 不互相自动跳转依据 [Google 多语言站点说明](https://developers.google.com/search/docs/specialty/international/managing-multi-regional-sites)。
@@ -167,7 +219,7 @@ it to 180 px. `npm run check:seo` asserts it has no alpha channel.
 
   `--out` 存每一格的截图，`--engines chromium` 只跑一个内核。版本对不上、没先构建、有一格不符，
   脚本都以非零退出。改 `scene*.js`、首屏的 HTML / CSS、`main.js` 里加载场景的那一段之后跑一遍。
-- CI 里跑的是 `tests/hero-scene.test.mjs`：帧预算和加载条件的纯值规则、四语言静态 HTML 里的静图、
+- CI 里跑的是 `tests/hero-scene.test.mjs`：帧预算和加载条件的纯值规则、各语言静态 HTML 里的静图、
   每个静图文件的像素尺寸、CSS 的版面合同、指纹。它们各自做过反向验证（改坏就红）。
 - 脚本里不认的两类控制台输出：无头 WebKit 自己的视频控件图标（`Button failed to load`），
   以及静态预览里没有的登记接口（404）。
@@ -186,7 +238,7 @@ AI 对话、右边是 SkyCut 编辑器。窗口参照用户截图的工具栏、
   演示检查、增强进度、换回时间线，直接使用这两个版本，不调用新的付费增强。
 - 字幕：按用户点名使用完整 10 秒 `Shot_Speak1.mp4`。原声是英文，已用本机 SkyCut
   转写核对，并参照目录里的成片中英字幕。英文、法语、日语、德语、西班牙语、简中、
-  繁中共七种自动轮换，也能手动选择。字幕演示语言与官网四种界面语言分别管理。
+  繁中共七种自动轮换，也能手动选择。字幕演示语言与官网的界面语言分别管理。
   原文与当前译文只有两条字幕轨，四句文字按真实说话时间摆放，画面字幕、轨道文字
   和语言按钮同步，语句之间的停顿不残留上一句。
 - 这些是明确标注“交互演示”的本机动画，不是真实 AI 会话或远程生成任务。
@@ -217,18 +269,19 @@ AI 对话、右边是 SkyCut 编辑器。窗口参照用户截图的工具栏、
 「如何在 Mac 上安装 SkyCut」对应 `how-to-install-skycut-on-mac.mp4` 和同名 `.jpg` 封面；
 字幕一种语言一个 VTT，使用同名的 `.zh-Hans.vtt`、`.en.vtt` 等语言后缀。
 
-四语言文档页的安装说明后共用这一段 32.5 秒录屏，`#video` 直接定位到教程。
+各语言文档页的安装说明后共用这一段 32.5 秒录屏，`#video` 直接定位到教程。
 只移除静音音轨，视频流不重编码；封面是 4.5 秒的安装窗口，缩为 864 × 540 JPEG。
 使用原生 `video` 的 controls、playsinline、metadata 预加载和 poster，不自动播放。
-每页只输出一条默认开启的字幕：中文是 `zh-Hans`，英文是 `en`；德文与西班牙文暂用英文，
-构建时若发现同名 `.de.vtt` / `.es.vtt` 就自动采用，新增翻译只需加对应 VTT 文件。
+Each page offers one subtitle track, on by default, in its own language; German and Spanish have none yet and play the English
+one. The build picks up a `.de.vtt` or `.es.vtt` by itself, so a new translation is one more file (and its line in
+`tests/install-guide.test.mjs`). The four tracks added on 2026-12-12 name macOS's own buttons as Apple translates them.
 Vercel 为 `/media/` 下所有 `.vtt` 显式设置 `text/vtt; charset=utf-8`，保留 nosniff。
 
 静态 JSON-LD 沿用现有实体图，为文档页增加 [VideoObject](https://schema.org/VideoObject)，
 标题、说明与页面一致，视频、封面、时长和这一页的字幕来自同一份资源配置；不推测上传日期。
-`tests/install-guide.test.mjs` 覆盖四语言播放器合同、默认字幕、VTT 时间轴和 MIME 配置；
+`tests/install-guide.test.mjs` 覆盖各语言播放器合同、默认字幕、VTT 时间轴和 MIME 配置；
 `npm run check:seo` 另外核对实际构建的 VideoObject 与视频、封面、字幕资源逐字节一致。
-人工回归：本地 `npm run dev` 检查四语言安装区，桌面与 390 像素宽度播放真实视频，
+人工回归：本地 `npm run dev` 检查各语言安装区，桌面与 390 像素宽度播放真实视频，
 确认字幕默认可见、暂停 / 定位可用、封面和布局正常且无横向溢出，并保留两种宽度的截图。
 
 2026-11-06 本地验收：57 项网站测试、生产构建、SEO 产物审计和原生
@@ -238,7 +291,7 @@ Vercel 为 `/media/` 下所有 `.vtt` 显式设置 `text/vtt; charset=utf-8`，�
 
 ## 价格
 
-首页 `#pricing` 位于短片与下载之间，四语言导航均链接到这一节，不新增页面。
+首页 `#pricing` 位于短片与下载之间，各语言导航均链接到这一节，不新增页面。
 标价、权益和购买条款以[收费方案「自助购买 Pro」第 21–38 条](../plans/2026-10-27-paid-plans-and-sky-studio-key.md#自助购买-pro2026-11-05-拍的板)
 及现行授权代码为准。Since 2026-12-11 (owner, task FREEWEB1): AI editing works on every plan with no account and
 there is no trial; Free exports carry the Sky Studio watermark; Pro removes it and adds Sky Studio's editing styles and
@@ -260,15 +313,15 @@ credits; every other row reads the same on Free and Pro (pinned by `tests/pricin
 手机 390 宽仍是左右对比、文字换行，
 不改成上下两份功能清单，不用横向滚动隐藏一边。表头滚动时保留方案列名。
 
-`content/feature-matrix.js` 保存统一行序、授权差别与依据，四份 `content/comparison-*.js`
+`content/feature-matrix.js` 保存统一行序、授权差别与依据，每种语言一份的 `content/comparison-*.js`
 只管翻译；`scripts/comparison.mjs` 统一渲染，`content/ai-models.js` 集中维护品牌模型名。
 首页可见文案不用句读标点，模型名称、金额的小数点等必要符号保留。
 
-英文、德文、西班牙文用 $19 / 月、$149 / 年，中文用 ¥129 / 月、¥999 / 年。
+简体中文用 ¥129 / 月、¥999 / 年，其余语言（含繁体中文）都用 $19 / 月、$149 / 年。
 `content/pricing.js` 是金额与币种的唯一来源；`annualBreakdown` 按传入标价计算
 年价 ÷ 12（保留两位小数）与月价 × 12 − 年价。年付卡片以 $12.42 / ¥83.25 每月作为
 大号主价格，与月付数字同字号，下一行紧接“按年付费 $149 / ¥999 每年”的真实扣款。
-节省 $79 / ¥549 用深绿标签强调，中文写“比按月付一年省 ¥549”，四语言按完整句式
+节省 $79 / ¥549 用深绿标签强调，中文写“比按月付一年省 ¥549”，各语言按完整句式
 插入现算金额，不把一条句子拆成生硬的两段。不能把折合数字写进 JSON-LD，结构化数据仍是
 免费 0、真实月价与真实年价，周期为 `P1M` / `P1Y`，沿用
 [Schema.org UnitPriceSpecification](https://schema.org/UnitPriceSpecification)。
@@ -277,7 +330,7 @@ credits; every other row reads the same on Free and Pro (pinned by `tests/pricin
 另有规定的除外。中文保留微信一次性买一年 ¥999、不自动续费，不展示折扣百分比。
 
 唯一购买目的地仍是 `https://skystudioai.com/app/skycut/pro`，新标签打开，说明先登录
-Sky Studio。官网不接支付 SDK 或结账逻辑。12 个 canonical URL 和 sitemap 不变。
+Sky Studio。官网不接支付 SDK 或结账逻辑。
 价格与购买入口于 2026-11-06 通过 PR #325 上线；完整功能对比和年付折合展示于
 2026-11-07 通过 [PR #333](https://github.com/skysf/SkyCut/pull/333) 合并上线。
 
@@ -303,7 +356,7 @@ Omni 换成 1.2、Veo 3.1 Pro 下架）的 head `86b797a9c935c3499674fce33525ab0
 - 与任务草稿的简称相比，按代码显示 `Minimax H3`、`Ideogram Remove Background`、
   `HeyGen v3 Lipsync Speed` / `Precision`、`MiniMax H3 Max Lip Sync (Image to Video)`、
   `Eleven v4 narration`、`Sonilo sound effects`（`Zonos 2 voice clone` 2026-11-11 随声音目录去掉）。
-- Sky Studio 的 SkyCut 目录或这些显示名变更时，**同步更新**本网站快照、四语言说明和
+- Sky Studio 的 SkyCut 目录或这些显示名变更时，**同步更新**本网站快照、各语言说明和
   相关测试；页面提示“模型目录会更新，以 App 里看到的为准”。CI 不依赖另一仓库的本机路径。
 
 | 类别 | 显示模型 | 记录数 | 界面与 AI 入口 |
@@ -371,7 +424,7 @@ AI, on every plan, and their local computation uses no credits. Kokoro 在设置
 它有 8 个中英文角色，支持中、英、日、西、法、意、葡、印地语；不把德语写进 Kokoro。
 合成器有 16 个预设，网页只保留数量说明，不展示 whoosh 到 shutter 的预设名列表。
 页面将这两项分别写成“内置多语言声音合成”和“内置音效合成器”，不展示 Kokoro 名称，
-声音说明和语言标签保留；四语言采用同样口径。Kokoro 仍是内部实现和源码依据的名字。
+声音说明和语言标签保留；各语言采用同样口径。Kokoro 仍是内部实现和源码依据的名字。
 两者数量与语言由网站测试对照 App 代码；云端模型的 id、品牌名、类别归属与记录数按上述发布快照维护。
 镜头切换检测实际是 `AIShotScan` / `AIShotDetector` 的本机画面差异分析；不冒称由
 Apple Vision 检测切点。Vision 用于主体、标签和画面文字识别。
@@ -426,7 +479,7 @@ Free and Pro (in the app or through AI, with credits). 另见[视频 upscale](vi
 | 内置多语言声音合成（内部键 `kokoro`） | [AIVoiceRole.swift](../../Sources/SrtFlow/AIVoiceRole.swift)、[KokoroVoiceSettingsRow.swift](../../Sources/SrtFlow/KokoroVoiceSettingsRow.swift) |
 | 内置音效合成器（`synth`） | [SoundEffectPreset.swift](../../Sources/SrtFlow/SoundEffects/SoundEffectPreset.swift)、[sound-effect-synth.md](sound-effect-synth.md) |
 
-验收：网站测试核对四语言同结构、每行 Free / Pro 两格、Pro 高亮差别、所有模型名与
+验收：网站测试核对各语言同结构、每行 Free / Pro 两格、Pro 高亮差别、所有模型名与
 本机功能入口、源码证据路径、8 个声音角色 / 8 种语言 / 16 个音效预设，以及新版类别与
 内置功能标题、页面不展示 Kokoro 和预设名列表，以及 33 条目录 / 9 条图片记录、新操作
 与视频画质提升的区别、角色各行的 Pro 门和积分标记。折合与节省金额
@@ -467,7 +520,8 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
 中文名陆天宇、Sky Studio 创始人，以及学习 → Sky Studio 创作 → SkyCut 剪辑的流程。
 不复制其他仓库的规则或改动创始人站点。
 
-- 页脚以四种语言显示创始人与产品家族，分别链接创始人页面和 Sky Studio。
+- 页脚以各页的语言显示创始人与产品家族，分别链接创始人页面和 Sky Studio。
+  The founder page speaks en, zh, de and es: Traditional Chinese links to zh, and ja, fr and tr to en (`founderURL`).
   保留主页短文案与原有配色，不额外堆叠长篇个人履历。
 - `scripts/site-config.mjs` 是公开域名、语言、路由与身份 id 的统一来源；`seo.mjs`
   在构建时生成独立页面标题、摘要、author、robots、canonical、hreflang、OG 和 Twitter。
@@ -477,11 +531,13 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
   `https://skylu.ai/#person` 和 `https://skystudioai.com/#organization`。
   Sky Studio 的 `founder`、SkyCut 的 `creator` / `publisher` 与 `applicationSuite`
   表达同一产品家族；价格只写方案里定的真实价格；不捏造成立时间、评分、下载量或尚未发布的系统支持。
-- 只有首页、文档、隐私三类 × 四语言 = **12 个 canonical URL** 进入 `sitemap.xml`（已发布的文章另加，见下面「文章栏目」）。
-  每项都列四种语言与英文 `x-default`，与 HTML 的 reciprocal hreflang 对齐。
+- 只有首页、文档、隐私三类 × 八种语言 = **24 个 canonical URL** 进入 `sitemap.xml`（已发布的文章另加，见下面「文章栏目」）。
+  每项都列全部语言与英文 `x-default`，与 HTML 的 reciprocal hreflang 对齐。
   根目录英文副本 canonical 指向 `/en/`，不重复进入 sitemap。
-- **hreflang 的中文不带地区**（2026-11-11）：`HREFLANG_TAGS.zh = 'zh'`。所有中文设备（含繁体）都进这一个中文版（见上面「设备语言」），
-  写成 `zh-CN` 的话台湾、香港的中文搜索会被 Google 送去英文的 `x-default`。`<html lang>` 和 JSON-LD 的 `inLanguage` 说的是页面用什么写的，仍是 `zh-CN`。
+- **Chinese hreflang names the script, never a region** (`hreflangFor`). A page that exists in both scripts says `zh-Hans` and
+  `zh-Hant`: every site page since 2026-12-12, and the articles that have both. An article with only the Simplified version says
+  `zh`, so it is offered to Traditional readers too. With `zh-CN`, Google would send Chinese searches from Taiwan and Hong Kong
+  to the English `x-default`. `<html lang>` and the JSON-LD's `inLanguage` say what a page is written in: `zh-CN` and `zh-Hant`.
 - 404 为 `noindex,follow`，不进 sitemap；canonical 指向自己的 `/404.html`，不能指成首页。
   可收录的页面的 robots meta 是 `index,follow,max-snippet:-1,max-image-preview:large,max-video-preview:-1`（`INDEX_DIRECTIVES`，和 Sky Studio 的指南一样）。
 - **`robots.txt` 对 AI 爬虫全部放开**（用户 2026-11-11 定：搜索 / 回答用的和训练用的都放，让模型认识 SkyCut 也是曝光；`/api/` 照旧屏蔽）。
@@ -491,7 +547,7 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
   （[Perplexity](https://docs.perplexity.ai/guides/bots)）、DuckAssistBot、MistralAI-User、Meta-ExternalFetcher、Applebot；训练用的 GPTBot、ClaudeBot、
   Google-Extended、Applebot-Extended、CCBot、meta-externalagent、Amazonbot。**爬虫找到点名自己的那一组就不再看 `*`**，所以每一组都要重复
   `Disallow: /api/`（守卫数三组各一条）。加减名单只改 `AI_CRAWLERS`。
-- **`lastmod` / `dateModified` 只写真改过的那一天**（2026-11-11 起）：`content/page-revisions.json` 给 12 个页面各记一份静态 HTML 的指纹和日期，
+- **`lastmod` / `dateModified` 只写真改过的那一天**（2026-11-11 起）：`content/page-revisions.json` 给 24 个页面各记一份静态 HTML 的指纹和日期，
   sitemap 的 `lastmod` 和 JSON-LD `WebPage.dateModified` 都从它来。**改了页面（文案、价格、对比表、结构化数据、导航）就在同一次改动里跑
   `npm run stamp:pages`**：只有指纹变了的页面换成当天，没变的保留原日期；`--date=YYYY-MM-DD` 记另一个真实的日子。指纹不算日期本身和页脚的年份。
   漏了这一步 `tests/geo.test.mjs` 会红并说出是哪几页。不许用构建时间、不许手改日期；两个分支都动了同一页时合并后重新跑一遍。
@@ -506,7 +562,7 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
 - **对外的东西一个字不提 GitHub**（用户 2026-11-11 定）：`check:seo` 把构建出来的每个 HTML、两份 llms、sitemap、robots 都搜一遍，出现 `github`（不分大小写）就红；
   `tests/seo.test.mjs`、`tests/guides.test.mjs` 在渲染那一层也拦。功能表里给测试用的合同链接（`feature-matrix.js` 的 `sources`）不上页面，不受影响。
 - **搜索结果里的标题和摘要是正常句子**（2026-11-11 协调者定）：文档页、隐私页的 `<title>` 用 `content/seo.js` 的 `titles`（说清这是什么页），页面上的大标题不变；
-  四种语言的摘要带标点。首页可见文案仍然不用标点。首页问答多了「SkyCut 是什么」「多少钱」两条，价格从 `pricing.js` 取。文档页不再写具体版本号
+  各语言的摘要带标点。首页可见文案仍然不用标点。首页问答多了「SkyCut 是什么」「多少钱」两条，价格从 `pricing.js` 取。文档页不再写具体版本号
   （原来写着 0.18.47，早就过期）。Since 2026-11-27 it names one version, as a threshold and never as the current
   release: SkyCut 0.18.70 and later update themselves ([App updates](app-updates.md)); a threshold doesn't go stale. The
   privacy page's Mac app section states that doc's update check (§1–§3: what is fetched, from where, how often, what the
@@ -515,22 +571,24 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
   **部署成功之后**在 `website/` 跑 `npm run indexnow`（把 sitemap 里的地址交给 IndexNow；`-- --only=/guides/` 只交文章，`-- --dry-run` 只看不交）。
   脚本先去线上读 key 文件，读不到就停（所以部署前跑不了）；构建和 CI 从不调它。Bing 和用 Bing 索引的 ChatGPT 搜索靠它尽快知道新页面。
 - **`/llms.txt` 和 `/llms-full.txt`**（[llmstxt.org](https://llmstxt.org)，2026-11-11）：`scripts/llms.mjs` 在构建时生成、写进 `public/`，
-  **不手写**。只有英文一份（助手回答时自己翻译；四种语言各写一份只会各自过期），文件里链到三种其他语言的首页，并写明中文站的人民币价格。
+  **不手写**。只有英文一份（助手回答时自己翻译；每种语言各写一份只会各自过期），文件里链到其他七种语言的首页，并写明简体中文站的人民币价格。
   正文是带标点的英文事实句（是什么、给谁用、系统要求、没有 Intel / Windows 版、Free 和 Pro 各有什么、价格、怎么下载和购买、和 Sky Studio 的关系）；
   价格、系统要求、功能表、模型名都从 `pricing.js`、`site-config.mjs`、`feature-matrix.js`、`ai-models.js` 和英文文案取，改了那些就跟着变。
   `llms-full.txt` 再加逐行的 Free / Pro 对比、角色、本机与云端模型、上手四步和隐私说明。两份都列出**已发布且有英文版**的文章。不写版本号、不写评价性的词、不链仓库。
   提交的那两份必须等于生成的（`tests/geo.test.mjs`；过期就跑 `npm run build`）。**没有哪家大引擎确认读 llms.txt**（Google 明说不需要，
   [日志研究](https://ahrefs.com/blog/llmstxt-study/)里 97% 的文件没被读过）：它便宜、无害、给会读的助手一份干净的事实，不是排名手段。
-- 分享图片是四张 1200 × 630 PNG，沿用暖白 / 森林绿和 Outfit 字体，分别对应页面语言，
+- 分享图片每种语言一张（共八张）1200 × 630 PNG，沿用暖白 / 森林绿和 Outfit 字体，分别对应页面语言，
   带 Sky Lu 与 Sky Studio 家族信息；所有 OG / Twitter 图片链接都是正式域名的绝对地址。
   `npm run build:social` 重建 SVG 与 PNG，需要 Pillow、fontTools 与简体中文字体；
-  可通过 `--cjk-font` 传入字体，默认使用 macOS 黑体。普通 `npm run build` 只复制已生成
+  `--cjk-font` replaces that font. Traditional Chinese and Japanese cards use macOS's own fonts for them, and the script stops
+  when Outfit's Latin file lacks a letter of a card (it has not every Turkish one).
+  普通 `npm run build` 只复制已生成
   的公共图片，不依赖 Python。当前工具进程若以 x86 运行而 Pillow 为 arm64，可使用
   `arch -arm64 python3 scripts/build-social-images.py`。
-- `npm run check:seo` 在 Vite 构建后读取实际 `dist`，核对 12 个语言页面、根目录副本、
+- `npm run check:seo` 在 Vite 构建后读取实际 `dist`，核对 24 个语言页面、根目录副本、
   404、JSON-LD、图片、构建资源、robots 与 sitemap；源模板测试不能代替这个产物检查。
   `tests/seo.test.mjs` 另外核对路由摘要、实体关系、语言互链、真实 PNG 尺寸与 JSON 安全序列化。
-  2026-11-11 起两边都加了：robots 里的 AI 爬虫名单与三组 `/api/`、llms 两份、hreflang 的 `zh`、摘要指令、`lastmod` 与 `dateModified` 同一天、
+  2026-11-11 起两边都加了：robots 里的 AI 爬虫名单与三组 `/api/`、llms 两份、hreflang、摘要指令、`lastmod` 与 `dateModified` 同一天、
   首页 `FAQPage` 与看得见的问答一一对应、`featureList`、安装视频的 `uploadDate`，以及文章页（见下）。`tests/geo.test.mjs`、`tests/guides.test.mjs` 是新的两份；
   十处修复逐个撤掉，对应的测试都会红（反向验证见第一轮报告）。
 - 最终合并部署后再验证正式域名 HTTP 状态、实际分享预览，并在 Google Search Console
@@ -548,16 +606,16 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
 但官网是纯静态站，文章是仓库里的文件、构建时生成，不做后台。
 
 - **地址**：`/<语言>/guides/`（栏目页）和 `/<语言>/guides/<slug>/`；一篇文章一个英文 slug，各语言共用。**某种语言有了第一篇文章才生成它的栏目页、
-  导航和页脚才出现「Guides」入口**；没有文章的语言什么都不变。语言菜单里，这篇没有的语言指到那种语言的栏目页，栏目页也没有就指到首页。
-- **文章多两种语言：繁体中文 `zh-hant`（台湾用语，不是逐字转换）和日文 `ja`**（2026-11-11 协调者定，照 Sky Studio 指南的经验：这两种语言的窄题点击率最高）。
-  **只给文章用，官网页面还是四种**（`GUIDE_ONLY_LANGUAGES`）。这两种语言的文章页借一种官网语言的东西（`siteLanguage`）：`zh-hant` 的导航、页脚、文档链接指到 `/zh/`，
-  `ja` 指到 `/en/`；价格照借的那一边以外的规矩走 —— **只有简体中文文章写人民币，其余语言（含繁中、日文）都写美元**并在文中注明。导航和页脚的文字在
-  `content/guide-shell.js`。hreflang：一篇文章同时有简体和繁体时写 `zh-Hans` / `zh-Hant`（各管各的文字），只有简体时还是 `zh`；日文 `ja`；`x-default` 是英文版。
-  语言菜单在文章页列出这篇真有的语言（最多六种），官网页面仍是四种。`/zh-hant`、`/ja` 这两个光秃秃的地址由 `vercel.json` 临时跳转到各自的栏目页
-  （`permanent: false`，Vercel 回的是 307；带不带斜杠都跳，2026-11-11 部署时在线上核过）。`src/language.js` 碰到这两种语言的地址不做 `?lang=` 跳转（它们没有可换的官网页面）。
-  **App 界面只有英文、简体中文、西班牙文**：繁中文章的按钮名用简体中文界面上的原文、括号里解释，日文和德文文章用英文界面的名字，并在文中说明。
+  导航和页脚才出现「Guides」入口**；没有文章的语言什么都不变。An article's language menu lists only the languages it is written in, and the Guides page
+  only the languages that have an article (user, 2026-12-12; a missing language used to lead to its Guides page or homepage).
+- **Six languages have guides** (`GUIDE_LANGUAGES`): en, zh, zh-hant, es, ja, de. French and Turkish have none yet, so those two sites show no Guides entry.
+  Traditional Chinese (Taiwan usage, not a conversion) and Japanese were added for guides on 2026-11-11, a month before they had site pages. Until
+  2026-12-12 their articles borrowed the Simplified Chinese and the English navigation; now every guide page stays in the reader's language: navigation,
+  footer, setup guide, prices and share card. Only Simplified Chinese articles quote yuan. `x-default` is the English version.
+  The App's interface has English, Simplified Chinese and Spanish only: Traditional Chinese articles name buttons as the Simplified Chinese interface does,
+  with an explanation in brackets; Japanese and German articles use the English names; each says so in the text.
 - **内容**：一篇一个文件夹 `content/guides/<slug>/`：`index.js` 放 slug、类型、日期、出处，每种语言一个文件（`en.js`、`zh-hant.js`……），登记进 `content/guides/index.js`；
-  栏目自己的界面文字在 `content/guide-copy.js`（六种语言）。**各语言版本结构必须一样**（节数、每节的块、步骤数、表格行列、问答数、价格占位符），测试逐篇比。
+  栏目自己的界面文字在 `content/guide-copy.js`（六种语言，`GUIDE_LANGUAGES`）。**各语言版本结构必须一样**（节数、每节的块、步骤数、表格行列、问答数、价格占位符），测试逐篇比。
   固定字段：`type`（`guide` 教程 / `list` 清单 / `alternatives` 替代品 / `compare` 对比）、`published` / `updated`、`asOf`（别家事实是哪个月核对的）、
   `sources`（每条别家事实的出处：名称 + 一句话 + https 地址 + 核对日期；**页面上只列名称和核对日期，不带链接**，地址只留在文件里），每种语言的 `title`（≤ 60）、`description`（≤ 155）、
   `heading`、`answer`（开头先给答案的那一段）、`sections`、`faq`。正文是一小套写法（`scripts/guide-markdown.mjs`）：段落、列表、步骤、表格、提示词、备注，
@@ -643,7 +701,7 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
 - **演示播放时版面不跳**：手机上对话窗的步骤说明固定三行高，结束语占同样的高度；用户那句话逐字打出来时，
   气泡里一直放着整句（没打到的部分在 `.show-untyped` 里、不可见），气泡从第一个字起就是最终的大小。
   会逐步出现的文字都这样做：先占好最终的位置，再显示。
-- 守卫：`tests/legibility.test.mjs`（按样式表算手机上的字号、演示区的对比度、四语言各页的标题层级、
+- 守卫：`tests/legibility.test.mjs`（按样式表算手机上的字号、演示区的对比度、各语言各页的标题层级、
   首屏标签的行高、脚本不改状态字的不透明度、打字时气泡里留着整句）。浏览器里量的那一半是手动的：
 
   ```sh
@@ -651,8 +709,10 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
   npx -y -p playwright@1.65.0 node scripts/check-legibility-browsers.mjs --engines chromium,webkit,firefox
   ```
 
-  它看手机上 8 个页面有没有不到 12 px 的字、标题跳不跳级，演示区静止和每一步的对比度，
+  它看手机上 14 个页面（每种语言的首页在内）有没有不到 12 px 的字、标题跳不跳级，演示区静止和每一步的对比度（手机上每种语言都量），
   手机上浮层出不出预览框、对话窗高度变不变（打字的那 1.8 秒里每 0.2 秒量一次，再加每一步），以及挡掉网页字体前后首屏的框一不一样。
+  Since 2026-12-12 it also checks that every language fits: no text past the column at 320, 360 and 390 px on the home and docs pages, and a headline that
+  leaves the 3D scene its width at 1024 and 1440 px.
   和首屏那个脚本一样：全程无头、只在 Mac 上、Playwright 不是依赖、不进 CI（两个脚本共用 `scripts/pinned-playwright.mjs`）。
 
 ## 运行与部署
@@ -725,6 +785,19 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
   `/ja`, `/zh-hant` 307 to their guides; robots, `llms.txt` and the 404 page as before; every asset of the home page and
   an article page 200; `/docs` on both hosts lands on the same languages as on 11-20; the new sentences are on
   `/en/privacy/` and `/en/docs/`; `npm run indexnow` accepted 64 addresses (200).
+- The site after the "AI editing is free" change (PR #602) went live on 2026-12-12 with the 0.18.83 release: main commit
+  `7b163f0572b4c76469e88570e768abbae36220d8`, the same `POST /v13/deployments` path, Vercel deployment
+  `dpl_CP1cZkHcUSP6reFrXyz9h4oH2RcD` READY. The one before it, to promote back if ever needed, is
+  `dpl_3uSTsguRJGTgS58p7DFPodWbks5V`. No new article since the last deploy, so no redate. 26 live checks, none failed: all 64
+  sitemap addresses 200 with self canonicals; the live sitemap, `robots.txt`, `llms.txt` and `llms-full.txt` byte-identical to
+  main's; `/ja`, `/zh-hant` 307 to their guides; an unknown address 404; every asset of `/en/`, `/zh/`, an article page and
+  `/zh/docs/` 200; `/docs` on both hosts: zh-CN and zh-TW → `/zh/docs/`, es-ES → `/es/docs/`, de-DE → `/de/docs/`, ja-JP, ru-RU
+  and no header → `/en/docs/`; the new sentences are on `/en/` and `/zh/`; the download buttons land on 0.18.83;
+  `npm run indexnow` accepted 64 addresses (200).
+- **What the first deploy with eight languages changes for the live checks** (written 2026-12-12, before it): 76 sitemap addresses
+  instead of 64; `/ja/` and `/zh-hant/` answer 200 with their own homepages and no longer redirect; `/fr/` and `/tr/` are new;
+  `/docs` sends zh-TW to `/zh-hant/docs/`, ja-JP to `/ja/docs/`, fr-FR to `/fr/docs/` and tr-TR to `/tr/docs/`. Sky Studio's
+  links to the four new homepages may go live only after this deploy.
 - `.vercel/`、`node_modules/` 和生成的语言 HTML 不入库。源是 `content/*.js` 和
   `scripts/*.mjs`，不能直接改生成页。
 - 下载沿用 `https://skylu.ai/download/skycut`。2026-11-05 用户单独授权更新 App，
@@ -741,7 +814,7 @@ Google 表格，不发邮件、不做双重确认。原 Brevo 和 Turnstile 从�
 以后需要发送 newsletter 时再导出表格、单独选择发信服务，本次不接入。
 
 平台上线通知（Intel / Windows）与 newsletter 三个选择独立，初始均不勾选。
-四语言成功文案表示“已经记下，有消息会发邮件”，不要求去邮箱确认；不再生成专用确认页。
+各语言成功文案表示“已经记下，有消息会发邮件”，不要求去邮箱确认；不再生成专用确认页。
 隐私页说明邮箱、三个选择、语言、登记与更新时间，数据保存在 Sky Studio 的 Google
 表格，Google 是数据处理方；只发送所选通知，保留至退订或要求删除。退订或删除写信给
 `support@skycut.app`，表单保留“随时可以退订”。
@@ -760,7 +833,7 @@ Google 表格，不发邮件、不做双重确认。原 Brevo 和 Turnstile 从�
 或部署；修改脚本合同须先与用户确认。
 
 浏览器仍只 POST 到同源 `/api/subscribe`。处理器校验来源、JSON 类型、4 KiB 上限、
-邮箱、三个布尔选择（至少一项）和 `en` / `zh` / `de` / `es` 语言；拒绝额外字段。
+邮箱、三个布尔选择（至少一项）和八种官网语言之一；拒绝额外字段。
 邮箱 trim 并转小写，首字符不得是表格公式起始字符，遵守脚本已有验证。隐藏蜜罐
 `website` 非空时回同样成功，跳过表格写入。单实例每 IP 每分钟最多五次，限频是附加
 守卫，不是跨实例的全局额度，也不代替将来按实际滥用情况调整。
@@ -770,6 +843,11 @@ Google 表格，不发邮件、不做双重确认。原 Brevo 和 Turnstile 从�
 ```json
 {"secret":"...","email":"...","newsletter":false,"intel":true,"windows":false,"language":"en"}
 ```
+
+The Apps Script deployed by the user knows `en`, `zh`, `de` and `es` only. It accepts a sign-up in any other language and leaves
+the row's Language cell empty, so nobody is lost but their language isn't recorded. To record it, the user changes one line of
+the deployed script and of `website/integrations/signup-sheet.gs`:
+`const LANGUAGES = ['en', 'zh', 'zh-hant', 'es', 'ja', 'fr', 'tr', 'de'];` (waiting for the user as of 2026-12-12).
 
 Apps Script 先返回 302，再跳到 `script.googleusercontent.com`；fetch 必须跟随，
 POST 遇到 302 转为 GET，读取最终输出。只有最终 2xx 且 JSON 为 `{"ok":true}` 才回
@@ -795,7 +873,7 @@ POST 遇到 302 转为 GET，读取最终输出。只有最终 2xx 且 JSON 为 
 
 ## 验收
 
-自动：四语言同结构、严格简中匹配、静态页面和资源引用、真实 HTTP 调用生产处理器、
+自动：各语言同结构、设备语言匹配、静态页面和资源引用、真实 HTTP 调用生产处理器、
 表格请求字段和共享密钥、独立选择、严格 JSON 成功回执、302 跟随、来源伪造、超量 /
 畸形输入、蜜罐、限频、上游失败、超时与未配置，以及提交按钮忙碌状态和防重复提交。
 测试用本机假表格服务，不调用真实 Google 地址、不写真实表格、不发邮件。
@@ -855,6 +933,14 @@ JS 增加 4.7 kB（gzip），CSS 少 0.9 kB；静图一次访问只下一张（�
 对比图、视频和原始记录在 `/private/tmp/skycut-hero-3d/`。用户正在录屏，全程无头，没有开过窗口；
 未创建云端预览或部署。真的 Safari、iPhone、iPad 和 Edge 没有实测。
 
+Eight languages (2026-12-12): 167 website tests, the production build, the SEO audit of 24 site pages, 52 guide pages and
+8 share cards, and `scripts/check-local.sh docs-index-drift` passed. In headless Chromium, WebKit and Firefox,
+`check-hero-browsers.mjs` passed 63 checks and `check-legibility-browsers.mjs` 438. The new checks were seen red first: fourteen
+breaks, made one at a time (a statement removed in each new language, a language dropped, a redirect or a flag emoji put back, a
+flag redrawn on one site only, and so on), each failed at least one test, and the site as it was before failed five of the new
+browser checks. Nothing was deployed. No real iPhone, iPad or Windows computer has shown these pages, and no native speaker has
+read the four translations (user: final as written).
+
 人工：桌面、iPad、手机宽度；主标题最多两到三行；语言、菜单、播放、下载、三种登记；
 实时场景与烤好的静图（没有 WebGL、关 JavaScript）、在系统设置里切换减少动态效果、暂停、滚出视口停止渲染；
 浏览器控制台和网络错误；
@@ -865,3 +951,5 @@ JS 增加 4.7 kB（gzip），CSS 少 0.9 kB；静图一次访问只下一张（�
 正式配置表格后由用户用自有邮箱核对实际新增、重复登记合并选择和退订 / 删除流程。
 品牌邮箱两域名实际收发另行验收；模拟测试不能当成真实写表或投递证据。
 On a real iPhone, add the site to the Home Screen: SkyCut's icon fills its rounded tile, with no black frame.
+On Windows, in Chrome and Edge, open the language menu here and on Sky Studio: every language shows a drawn flag (繁 for Traditional
+Chinese), never two letters.
