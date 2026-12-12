@@ -384,6 +384,12 @@ so a block there re-runs with each switch: a view of its own (+1 body), an `Insp
 view's body from plain SwiftUI controls (Upscale, 2026-10-02: no view, no tooltip on its button; the voice band, 2026-11-20:
 slider and label, no number field or tooltip), or save as much elsewhere in the same PR.
 
+**Check pointer movement separately from selection.** The clip header's hover belongs to each
+`ClipHeaderButtonStyle`. Its `makeBody` is part of the button's evaluation. Crossing the buttons must leave
+the inspector and its playhead followers idle. Only a click changes the inspector's copy confirmation.
+`checks/preview-perf-wiring.sh` guards the local state. The [review measurements](../bugfixes/2026-12-13-inspector-copy-hover-redraws.md)
+explain why selection counts alone missed this cost.
+
 ## 十四、优化媒体：台架量的是原片那条路（2026-10-01）
 
 性能台架起 App 时带参数域 `-optimizedMedia.previewMode original`（`scripts/check-preview-perf.sh`）：台架的素材是 libx264 默认 250 帧

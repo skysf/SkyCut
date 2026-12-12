@@ -5,7 +5,6 @@ import SrtFlowCore
 /// 形状给颜色/线宽/大小，文字给内容/字体/外观，什么都没选给项目总览。
 struct VideoEditInspectorView: View {
     var displayName = ClipDisplayName()
-    @State var headerHover: InspectorClipHeader.Field?
     @State var headerCopy: InspectorClipHeader.Receipt?
     let project: VideoEditProject
     /// 关键帧的 ◇ 实心态和数值都跟着播放头走：body 里读 `clock.time` 的现值，但**不订阅时钟** ——

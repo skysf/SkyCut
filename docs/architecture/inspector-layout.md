@@ -19,8 +19,9 @@
 5. A block shown for a selected clip is paid for on every clip selection: a view of its own, a number field or a tooltip
    there turns the preview-perf ratchet's select phase red. Build it inline from plain SwiftUI controls
    ([preview-perf ratchet](preview-perf-ratchet.md) section 13). The voice band and `InspectorClipHeader`
-   are examples. The latter builds plain buttons, with the hover and copy state in the inspector. Each number
-   reserves the space for both states. When the numbers and picture dimensions cannot share a line, they stack.
+   are examples. Each `ClipHeaderButtonStyle` owns its hover state, fill and icon. The inspector owns the copy
+   confirmation. Only a name beside its confirmation tries a condensed width. Each number reserves the space
+   for both states. When the numbers and picture dimensions cannot share a line, they stack.
    A new copy restarts the 1.5 s confirmation. Changing clips clears it.
 
 ## Clip names and numbers (2026-12-13)

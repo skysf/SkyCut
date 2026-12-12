@@ -25,9 +25,7 @@ struct InspectorClipHeader {
 
     let clip: EditClip
     let name: String
-    let hovered: Field?
     let copied: Field?
-    let hover: (Field, Bool) -> Void
     let copy: (Field, String) -> Void
 
     var content: some View {
@@ -61,50 +59,69 @@ struct InspectorClipHeader {
     }
 
     private func button(_ field: Field, value: String) -> some View {
-        let active = hovered == field
-        let replace = field != .name && copied == field
-        return Button {
+        Button {
             copy(field, value)
         } label: {
-            ZStack(alignment: .leading) {
-                HStack(spacing: 4) {
-                    if field == .clip {
-                        Text("Clip \(value)")
-                    } else if field == .name {
-                        // Keep the point size beside a longer translation of "Copied".
-                        ViewThatFits(in: .horizontal) {
-                            Text(verbatim: value)
-                            Text(verbatim: value).fontWidth(.condensed)
-                        }
-                        .font(.system(size: 15, weight: .semibold))
-                    } else {
-                        Text(verbatim: value)
-                    }
-                    if field == .name && copied == .name {
-                        // Use the icon's space for the checkmark beside a long name.
-                        confirmation.font(.system(size: 11, weight: .medium)).fixedSize()
-                    } else {
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 11))
-                            .foregroundStyle(AppThemePalette.current.secondaryText)
-                            .opacity(active ? 1 : 0)
-                    }
-                }
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .opacity(replace ? 0 : 1)
-                // Measure both states so the neighbouring number never moves.
-                if field != .name { confirmation.fontWeight(.medium).opacity(replace ? 1 : 0) }
+            switch field {
+            case .name:
+                title(value).font(.system(size: 15, weight: .semibold))
+            case .library:
+                Text(verbatim: value)
+            case .clip:
+                Text("Clip \(value)")
             }
-            .padding(.horizontal, 5)
-            .padding(.vertical, 3)
-            .background(active ? AppThemePalette.current.selectionFill : .clear, in: RoundedRectangle(cornerRadius: 5))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ClipHeaderButtonStyle(field: field, copied: copied == field))
         .accessibilityLabel(field.action)
         .accessibilityValue(Text(verbatim: value))
-        .onHover { hover(field, $0) }
+    }
+
+    @ViewBuilder private func title(_ value: String) -> some View {
+        if copied == .name {
+            // Only the confirmation needs a second width at the same point size.
+            ViewThatFits(in: .horizontal) {
+                Text(verbatim: value)
+                Text(verbatim: value).fontWidth(.condensed)
+            }
+        } else {
+            Text(verbatim: value)
+        }
+    }
+}
+
+/// Crossing the header only redraws the button under the pointer.
+private struct ClipHeaderButtonStyle: ButtonStyle {
+    let field: InspectorClipHeader.Field
+    let copied: Bool
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        // Like ForestStateToggleStyle, makeBody runs during the host's evaluation.
+        // It has no separate view body to count in the preview performance check.
+        let replace = field != .name && copied
+        ZStack(alignment: .leading) {
+            HStack(spacing: 4) {
+                configuration.label
+                if field == .name && copied {
+                    confirmation.font(.system(size: 11, weight: .medium)).fixedSize()
+                } else {
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 11))
+                        .foregroundStyle(AppThemePalette.current.secondaryText)
+                        .opacity(hovered ? 1 : 0)
+                }
+            }
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .opacity(replace ? 0 : 1)
+            // Measure both states so the neighbouring number never moves.
+            if field != .name { confirmation.fontWeight(.medium).opacity(replace ? 1 : 0) }
+        }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 3)
+        .background(hovered ? AppThemePalette.current.selectionFill : .clear, in: RoundedRectangle(cornerRadius: 5))
+        .contentShape(Rectangle())
+        .onHover { hovered = $0 }
     }
 
     private var confirmation: some View {
@@ -121,12 +138,8 @@ extension VideoEditInspectorView {
     func clipHeader(_ clip: EditClip) -> some View {
         let id = clip.id
         return InspectorClipHeader(
-            clip: clip, name: displayName(clip), hovered: headerHover,
+            clip: clip, name: displayName(clip),
             copied: headerCopy?.clipID == id ? headerCopy?.field : nil,
-            hover: { field, inside in
-                if inside { headerHover = field }
-                else if headerHover == field { headerHover = nil }
-            },
             copy: { field, value in
                 let board = NSPasteboard.general
                 board.clearContents()
@@ -145,6 +158,5 @@ extension VideoEditInspectorView {
 
     private func clearHeaderFeedback() {
         if headerCopy != nil { headerCopy = nil }
-        if headerHover != nil { headerHover = nil }
     }
 }

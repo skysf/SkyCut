@@ -82,7 +82,8 @@ when there is no room below, stays on the screen, shows one bubble at a time, an
   shows it. Hover: the light fill and a small copy icon whose space is always there.
 - **Inline, with no view of its own and no tooltip.** Every clip selection pays for what is in this header, and the
   preview-perf ratchet counts views, number fields and tooltips there (section 13 of its doc). Plain `Button`s in the
-  inspector's own body cost nothing in those counts. The copied and hovered state live in the inspector view.
+  inspector's own body cost nothing in those counts. Each button style owns hover. The inspector owns the copy
+  confirmation. The name tries a second width only beside that confirmation.
 - The header moves to its own file: `VideoEditInspector.swift` is at 587 of 600 lines.
 
 ### 3.4 The AI gets the same name
@@ -162,7 +163,9 @@ the first push. A release is a separate decision.
   wrapped note. `MarkerTooltipLayout` measures the padded text again at each actual width.
 - The existing web-motion label had a locale dependency. `ClipDisplayName` retains it as a SwiftUI dynamic
   property so both the text and its plain-string consumers refresh. The inspector uses the condensed system
-  font at the same point size when a long name needs room beside the copy confirmation.
+  font at the same point size when a long name needs room beside the copy confirmation. In review, keeping hover
+  in the inspector made a pointer crossing redraw the whole inspector. Moving it into the button style kept that
+  work local in the reviewer's test.
 - `get_timeline` already starts idle lists for credits. The same call supplies the title snapshot.
   In the rare case of an eight-character collision, `AIShortIDs` lengthens the ids in the reply. The inspector
   still copies eight characters and the tools reject any ambiguous prefix.
