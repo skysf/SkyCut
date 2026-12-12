@@ -145,7 +145,8 @@ the strip. The panel ignores mouse events, sits above the rows, and takes preced
 hover order. A late exit from the previous pin cannot hide the new one. While its editor is open, the strip
 withholds its own marker notes. The clip name and other controls can still show help.
 
-Every marker shows its own time, formatted by `TransportReadout.label`. A nonblank note appears in full below it,
+Every marker shows its own time, formatted by `TransportReadout.label`. The tooltip trims whitespace at both ends
+for display only. Internal blank lines and the stored note stay intact. A nonblank note appears below the time
 with no line limit. Only a note still taller than the screen after widening is truncated. Double-click to read
 or edit all of it. No block needs a higher drawing order for its note. See the
 [two-point layout case](../bugfixes/2026-12-13-marker-note-two-points-wide.md).

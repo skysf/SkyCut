@@ -136,6 +136,7 @@
 - [2026-11-17 Static screen recordings reported as frozen pictures](2026-11-17-inspection-frozen-screen-recordings.md) — Preserve capture provenance and exempt expected static screens.
 - [2026-11-17 Inspection check mistakes a pending job for a failure](2026-11-17-inspection-job-wait-still-running.md) — Poll bounded client waits to a terminal result; keep analysis assertions and the overall deadline.
 - [2026-11-16 成片检查把音效、音乐的起点报成「切在说话上」](2026-11-16-inspection-reports-sound-onsets-as-speech.md) — 有声不等于在说话：语义结论要有词或旁白字幕作证据，没有就说判不了；素材自己的头尾什么都没切掉。
+- [2026-12-13 Crossing the copy buttons redrew the inspector](2026-12-13-inspector-copy-hover-redraws.md) — Measure pointer movement separately from selection and keep button hover local.
 - [2026-08-05 Inspector 拖调](2026-08-05-inspector-scrub-field-gestures.md) — 编辑态、焦点与亚像素容差。
 - [2026-08-12 提示弹在很远的地方、还没翻译](2026-08-12-instant-tooltip-first-show-far-off.md) — `NSHostingView` 会把尺寸约束灌给面板，摆好 ≠ 摆定；本地化查不到是静默降级。
 - [2026-10-01 带插值的界面文案从没进过字符串表](2026-10-01-interpolated-keys-never-localized.md) — 判不出类型就把几种可能都试一遍，比跳过强。
@@ -167,6 +168,8 @@
 - [2026-08-08 主轨乱序黑帧](2026-08-08-main-track-array-order-black-frame.md) — 主轨按时间顺序，竖版布局。
 - [2026-11-11 manage_voices 非要 AI 给 language](2026-11-11-manage-voices-language-required.md) — 期望值要从方案来：实现、说明、检查三处一起错谁也不红。
 - [2026-09-24 点了标记按 ⌫ 删不掉](2026-09-24-marker-delete-key-eaten-by-note-field.md) — 点一下就弹带输入框的面板 = 交出键盘：单击只选中、双击才弹。
+- [2026-12-13 Closing a marker editor in the background blocked help](2026-12-13-marker-editor-blocks-window-help.md) — Popover content can outlive dismissal, so its disappearance must never control window help.
+- [2026-12-13 A marker note reached the project too late](2026-12-13-marker-note-committed-too-late.md) — Keep pending text on the project and settle it at dismissal and before saving, closing or quitting.
 - [2026-12-13 A marker note had two points for text](2026-12-13-marker-note-two-points-wide.md) — Measure the note in the shared panel at its wrapping width, independently of the cap’s hit area.
 - [2026-09-25 ⌘ 拖框加选把选中的滤镜段丢了](2026-09-25-marquee-additive-drops-filters.md) — 带默认值的字段 + 成员初始化器，加字段时编译器不吭声：去掉默认值。
 - [2026-09-18 框选的框不跟鼠标](2026-09-18-marquee-anchored-at-stale-scroll-offset.md) — 手势要用的量现读 `NSScrollView`，别用异步观察值。

@@ -54,6 +54,8 @@ when there is no room below, stays on the screen, shows one bubble at a time, an
   inside the inner one. A pure function, checked in both orders. After the pointer leaves the marker for the block under it,
   the block's name may stay away until the next hover; no stack of tooltips for that.
 - The strip withholds its marker notes while its editor is open. The clip's own name and other help remain available.
+- Trim whitespace at the ends for display only. Keep the pending note and its original value on the project.
+  Commit on Return, popover dismissal, opening a different marker and before saving or closing.
 
 ### 3.2 The readout follows the pointer
 
@@ -101,8 +103,8 @@ when there is no room below, stays on the screen, shows one bubble at a time, an
 - 600 lines per file. New files open with what they do and what they don't.
 - AGENTS.md has 6 bytes left; one more document adds 250. This plan's index line has to fit in 256 bytes, line break included.
 - Three string tables (en, zh-Hans, es). «Copied» exists. New: «Clip %@» and the accessibility names of the copy buttons.
-- `.onHover` cannot be driven without moving the real mouse. What depends on it is checked through the functions it calls,
-  and by hand before a release (section 5).
+- The real App smoke can drive SwiftUI hover without moving the pointer by delivering enter, move and exit events
+  to the hosting view with its tracking area number. The driver change ships separately.
 
 ## 5. Checks
 
@@ -124,8 +126,7 @@ Off-screen pictures for the review, Forest and Classic, en / zh-Hans / es: the h
 library sound, a video, an image and a web motion clip, at rest, hovered and just copied; the marker bubble with a short note, a long
 note and none; the readout at the playhead and under the pointer.
 
-By hand before the next release (added to the lists in the docs): hover markers on the ruler, on a clip and at the window's
-right and bottom edges; the readout while moving, leaving, clicking and playing; copy all three and paste them into a chat.
+Before the next release, check the feel of moving a real pointer across the markers and copy buttons.
 
 ## 6. Docs
 
@@ -169,3 +170,6 @@ the first push. A release is a separate decision.
 - `get_timeline` already starts idle lists for credits. The same call supplies the title snapshot.
   In the rare case of an eight-character collision, `AIShortIDs` lengthens the ids in the reply. The inspector
   still copies eight characters and the tools reject any ambiguous prefix.
+- The reviewer's real App smoke covered ruler and block notes, edges, zoom and scrolling, hover priority, selection,
+  dragging and the paused and playing readout. It checked copies, repeated sounds, MCP matching and editing one
+  placement, and unchanged selection counts. Only the feel of a real pointer needs a person.

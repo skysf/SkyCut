@@ -109,7 +109,8 @@ ToolbarIcon(icon: "scissors", help: "Split at playhead", shortcut: .command("B")
 ### Marker notes and nested controls (2026-12-13)
 
 `TooltipContent` keeps ordinary help on its material background. A marker uses the same shape and outer clip
-with a dark fill, white time in semibold and the user's verbatim note underneath. `MarkerTooltipLayout` measures
+with a dark fill, white time in semibold and the user's note underneath. Only the displayed note has its
+outer whitespace trimmed. `MarkerTooltipLayout` measures
 the padded text at its natural width capped at 220 pt, then at up to 420 pt only if it exceeds the visible height.
 The final proposal keeps the time and lets the note end in an ellipsis only when it still cannot fit. A near-edge
 note flips up and stays within the screen even when it has to overlap its anchor.
@@ -167,13 +168,10 @@ ToolbarIcon(icon: "scissors", help: "Split at playhead", …)   // 经 help: 转
 
 ## 八、人工回归清单（自动化够不着，发版前实机过）
 
-`.onHover` 对合成鼠标事件不响应（见 [GUI 冒烟流程](../testing/gui-smoke-testing.md)），
-所以「鼠标一放上去」这一段**没法用事件注入验证**，只能实机过。
-
-但**提示出现之后的事情是能自动化的**：落点、尺寸稳定性、翻不翻译，分别归
-`scripts/check-instant-tooltip-panel.sh` 和 `checks/instant-tooltip-wiring.sh`
-——「没法自动化」只对触发方式成立，不对结果成立（下面第 4、6 条因此已有守卫兜底，
-实机过一遍是双保险）。
+The 2026-12-13 review drove SwiftUI hover inside the App by delivering enter, move and exit events to the
+hosting view with its tracking area number. The system pointer stayed put. The panel and wiring checks
+cover placement, stability and localization separately. Check the feel of a physical pointer in the
+[GUI smoke](../testing/gui-smoke-testing.md) before release.
 
 实机清单：
 

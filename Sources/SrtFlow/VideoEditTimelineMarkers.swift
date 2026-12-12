@@ -72,8 +72,7 @@ struct MarkerStrip: View {
     let height: Double
     let look: Look
     let project: VideoEditProject
-    /// 指针进出标记时报一声（带上标记所在的时间线时刻）。宿主拿它接管扫帧 peek，
-    /// The timeline owns the preview, including its handoff from one cap to the next.
+    /// Report the pin's timeline time on entry and nil on exit so the timeline can hand off the preview.
     let onHoverMarker: (Double?) -> Void
 
     /// 正开着编辑气泡的那枚（换色 / 写文字 / 删除）。
@@ -188,7 +187,7 @@ struct MarkerStrip: View {
                     guard editing == nil else { return }
                     let cap = CGRect(x: pin.x - hitWidth / 2, y: 0, width: hitWidth, height: hitWidth)
                     InstantTooltipController.shared.showMarker(
-                        time: TransportReadout.label(pin.time), note: marker.hasText ? marker.text : "",
+                        time: TransportReadout.label(pin.time), note: marker.text,
                         from: anchor, cap: cap
                     )
                 } else if hovered == marker.id {

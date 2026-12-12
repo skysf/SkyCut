@@ -285,7 +285,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 - `scripts/check-player-clock.sh` — 播放头与悬停 peek、`PacedPlayhead`、回到开头、卸片后晚到的回调、播到头收尾; pause / resume, hover and a new item start in step. Readout.
 - `scripts/check-preview-composition.sh` — 预览合成真取帧：素材缓存、时间账、切片表、按块换源、转场的样子。
 - `scripts/check-project-file.sh` — 工程存盘与重链接、选择模型、标记、隐藏、关键帧缓动、形状动画等纯值合同。
-- `scripts/check-project-saves.sh` — 工程文件在主线程之外写：慢、卡住、写不进的盘，切工程、另存为、退出。
+- `scripts/check-project-saves.sh` — 工程文件在主线程之外写：慢、卡住、写不进的盘，切工程、另存为、退出。 Marker drafts.
 - `scripts/check-project-versions.sh` — Saved versions around AI rounds: one step back to the start field by field, nothing saved when nothing changed, pruning, two projects.
 - `scripts/check-region-framing.sh` — 源矩形取景的 look / 预览 / 导出。
 - `scripts/check-screen-recording-feedback.sh` — 录屏收尾的通知、晚到的 Stop、会话附言。

@@ -35,6 +35,12 @@ An unusually tall note gets a second pass at up to 420 pt before truncation.
   help during editing failed the corresponding checks at both positions.
 - Live pointer movement remains on the pre-release [marker checklist](../architecture/clip-markers.md).
 
+**Review update.** The [background dismissal case](2026-12-13-marker-editor-blocks-window-help.md)
+removed window-wide suppression. The panel check now covers immediate reuse in both directions.
+Trailing line breaks could also make the panel taller than the words. The display trims only the
+outer whitespace. Without trimming, the off-screen short and empty measurements failed. The
+[draft check](2026-12-13-marker-note-committed-too-late.md) verifies that saved text retains those characters.
+
 ## Lessons
 
 Measure text with the width it will actually receive. Keep a small hit target independent

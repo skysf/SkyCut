@@ -388,8 +388,9 @@ struct TooltipContent: View {
         case let .standard(label, shortcut):
             standard(label: label, shortcut: shortcut)
         case let .marker(time, note):
+            let displayNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
             MarkerTooltipLayout(available: available) {
-                marker(time, note)
+                marker(time, displayNote)
             }
             .background(Color(red: 20/255, green: 24/255, blue: 21/255).opacity(0.9), in: Self.bubble)
         }

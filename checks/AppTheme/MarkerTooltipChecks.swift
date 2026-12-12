@@ -21,6 +21,10 @@ enum MarkerTooltipChecks {
         let short = "Lower the wind"
         let single = textSize(Text(verbatim: short))
         let small = size(short)
+        check(size(" \n \(short) \r\n\n") == small && size(" \t\n") == empty,
+              "Outer whitespace adds no lines to a marker tooltip")
+        check(size("\(short)\n\n\(short)").height > size("\(short)\n\(short)").height,
+              "Keep blank lines inside the note")
         check(abs(small.width - single.width - 16) <= 1 && abs(small.height - empty.height - single.height - 2) <= 1,
               "Short marker hugs its note, got \(small) for \(single)")
         let note = String(repeating: "Lower the wind just before the first cut. ", count: 8)

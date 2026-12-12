@@ -10,9 +10,7 @@ import SwiftUI
 // 排版就把面板撑到 332 高，气泡在里面垂直居中，肉眼看到的是「提示掉到控件下方
 // 几百点的地方」。所以这里量的不是「摆位算得对不对」，而是**摆完之后还在不在**。
 //
-// 不需要 hover：`.onHover` 对合成鼠标事件不响应（见 docs/testing/），但
-// `InstantTooltipController.show(label:shortcut:from:)` 是生产路径本身，
-// 直接调它就绕开了鼠标。
+// Measure the production controller directly. The real App smoke separately exercises hover delivery.
 
 var failures = 0
 var checks = 0
