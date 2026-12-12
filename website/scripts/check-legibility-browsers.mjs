@@ -3,7 +3,7 @@
 //   npx -y -p playwright@1.65.0 node scripts/check-legibility-browsers.mjs [--engines chromium,webkit,firefox]
 // tests/legibility.test.mjs holds the same rules against the stylesheets; this looks at what a browser really lays out.
 import {headlessSite,option,tally} from './pinned-playwright.mjs';
-import {LANGUAGES} from './site-config.mjs';
+import {LANGUAGES,GUIDE_LANGUAGES} from './site-config.mjs';
 
 const engineNames=(option('engines')||'chromium').split(',');
 const {launch,base,close}=await headlessSite('check-legibility-browsers.mjs');
@@ -48,7 +48,8 @@ const pastTheColumn=()=>{
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
   for(let node=walker.nextNode();node;node=walker.nextNode()){
     const element=node.parentElement;
-    if(!node.textContent.trim()||element.closest('.honey,.visually-hidden,caption,.skip-link,.show-window,script,style,dialog,[hidden]'))continue;
+    // Text of a closed menu is laid out by some browsers and shown by none.
+    if(!node.textContent.trim()||!element.checkVisibility()||element.closest('.honey,.visually-hidden,caption,.skip-link,.show-window,script,style,dialog,[hidden]'))continue;
     const range=document.createRange();range.selectNodeContents(node);const box=range.getBoundingClientRect();
     if(box.width&&box.height&&box.right>edge+1)found.push(`"${node.textContent.trim().slice(0,30)}" +${Math.round(box.right-edge)}`);
   }
@@ -235,21 +236,27 @@ for(const engine of engineNames){
       const opened=await button.isVisible();if(opened)await button.click();
       // The links of the open panel, or of the wide header: each leads somewhere and is what a tap on it would hit.
       const links=header.locator('.desktop-nav a:visible,.header-download:visible,.mobile-nav a:visible'),hrefs=[];
-      for(let i=0;i<await links.count();i++){const box=await links.nth(i).boundingBox();if(box&&box.width&&box.height&&box.x>=0&&box.x+box.width<=width)hrefs.push(await links.nth(i).getAttribute('href'));}
-      const language=path.split('/')[1];
-      for(const wanted of [`/${language}/#features`,`/${language}/#pricing`,`/${language}/docs/`,`/${language}/#download`])if(!hrefs.includes(wanted))missing.push(`${width}px ${wanted}`);
+      for(let i=0;i<await links.count();i++)if(await links.nth(i).evaluate(link=>{const box=link.getBoundingClientRect();return link.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));}))hrefs.push(await links.nth(i).getAttribute('href'));
+      const language=path.split('/')[1],guides=GUIDE_LANGUAGES.includes(language)?[`/${language}/guides/`]:[];
+      for(const wanted of [`/${language}/#features`,`/${language}/#pricing`,`/${language}/docs/`,...guides,`/${language}/#download`])if(!hrefs.includes(wanted))missing.push(`${width}px ${wanted}`);
       if(opened){await button.click();if(await panel.isVisible())missing.push(`${width}px: the navigation does not close`);}
     }
     check(`${engine} ${path}: the header leads everywhere at every width${without}`,missing.length===0,missing.slice(0,4).join(' | '));
-    if(javaScriptEnabled){
+    {
       await page.setViewportSize({width:390,height:844});await page.waitForTimeout(150);
       await button.click();await languages.locator('summary').click();await page.waitForTimeout(150);
       const covered=await languages.locator('a').evaluateAll(links=>links.filter(link=>{const box=link.getBoundingClientRect();return !link.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));}).map(link=>link.lang));
       const closed=await panel.isHidden();
       await button.click();await page.waitForTimeout(150);
       const other=!await languages.evaluate(menu=>menu.open)&&await panel.isVisible();
-      await page.keyboard.press('Escape');await page.waitForTimeout(100);const escaped=await panel.isHidden();
-      check(`${engine} ${path}: opening one menu closes the other, and no language is covered`,covered.length===0&&closed&&other&&escaped,`covered: ${covered.join(' ')||'none'}${closed?'':', the navigation stays open'}${other?'':', the language menu stays open'}${escaped?'':', Escape does not close'}`);
+      let escaped=true;
+      if(javaScriptEnabled){
+        await page.keyboard.press('Escape');await page.waitForTimeout(100);escaped=await panel.isHidden();
+        // A window drawn wide and back again does not bring the navigation back.
+        await button.click();await page.setViewportSize({width:900,height:844});await page.waitForTimeout(150);await page.setViewportSize({width:390,height:844});await page.waitForTimeout(150);
+        escaped&&=await panel.isHidden();
+      }
+      check(`${engine} ${path}: opening one menu closes the other, and no language is covered${without}`,covered.length===0&&closed&&other&&escaped,`covered: ${covered.join(' ')||'none'}${closed?'':', the navigation stays open'}${other?'':', the language menu stays open'}${escaped?'':', Escape or a wide window does not close it'}`);
     }
     await context.close();
   }

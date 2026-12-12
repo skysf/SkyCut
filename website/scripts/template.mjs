@@ -17,7 +17,7 @@ function navigation(c, kind, languagePaths) {
   const site=c.lang;
   return `<a class="skip-link" href="#main">${e(c.skip)}</a><header class="site-header container"><a class="wordmark" href="/${site}/" aria-label="SkyCut ${e(c.home)}">SkyCut</a>
     <nav class="desktop-nav" aria-label="${e(c.menu)}"><a href="/${site}/#features">${e(c.nav[0])}</a><a href="/${site}/#pricing">${e(c.pricing.title)}</a><a ${kind === 'docs' ? 'aria-current="page"' : ''} href="/${site}/docs/">${e(c.nav[1])}</a>${guidesLink(c,kind==='guides')}</nav>
-    <div class="header-actions">${languageMenu(c.lang,languagePaths)}<a class="button button-small header-download" href="/${site}/#download">${e(c.download)}${icon('arrow')}</a><details class="mobile-menu"><summary class="mobile-menu-button icon-button" aria-label="${e(c.menu)}">${icon('menu')}</summary>
+    <div class="header-actions">${languageMenu(c.lang,languagePaths)}<a class="button button-small header-download" href="/${site}/#download">${e(c.download)}${icon('arrow')}</a><details class="mobile-menu" name="header-menu"><summary class="mobile-menu-button icon-button" aria-label="${e(c.menu)}">${icon('menu')}</summary>
       <nav class="mobile-nav" aria-label="${e(c.menu)}"><a href="/${site}/#features">${e(c.nav[0])}</a><a href="/${site}/#pricing">${e(c.pricing.title)}</a><a href="/${site}/docs/">${e(c.nav[1])}</a>${guidesLink(c)}<a href="/${site}/#download">${e(c.download)}</a></nav></details></div></header>`;
 }
 function footer(c) {

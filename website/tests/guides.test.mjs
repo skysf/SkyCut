@@ -63,7 +63,7 @@ test('every guide page stays in the reader\'s language: navigation, setup guide,
     for(const path of ['','#pricing','#download','docs/','privacy/','guides/'])assert.ok(html.includes(`href="/${language}/${path}"`),`${where} links to its own /${language}/${path}`);
     assert.equal(meta(html,'og:image'),`https://skycut.app/media/og-card-${language}.png`);
     // Only the language menu, hreflang and a link that says which language it leads to may leave the reader's language.
-    const body=html.split('</head>')[1].replace(/<details class="language-menu">[\s\S]*?<\/details>/,'');
+    const body=html.split('</head>')[1].replace(/<details class="language-menu"[^>]*>[\s\S]*?<\/details>/,'');
     const away=[...body.matchAll(/href="\/(en|zh|zh-hant|es|ja|fr|tr|de)\/([^"]*)"[^>]*>([^<]*)/g)].filter(match=>match[1]!==language);
     for(const [,other,,label] of away)assert.match(label,/英文|英語/,`${where} sends the reader to /${other}/ without saying so`);
   }

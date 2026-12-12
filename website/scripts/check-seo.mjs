@@ -9,7 +9,7 @@ const dist=fileURLToPath(new URL('../dist/',import.meta.url));
 const hreflang={en:'en',zh:'zh-Hans','zh-hant':'zh-Hant',es:'es',ja:'ja',fr:'fr',tr:'tr',de:'de'};
 const languages=Object.keys(hreflang);
 // The addresses a page's language menu leads to. Each must be a page of this build.
-const menuOf=html=>[...html.match(/<details class="language-menu">[\s\S]*?<\/details>/)[0].matchAll(/<a href="([^"]+)" lang="([^"]+)"/g)].map(match=>({path:match[1],language:match[2]}));
+const menuOf=html=>[...html.match(/<details class="language-menu"[^>]*>[\s\S]*?<\/details>/)[0].matchAll(/<a href="([^"]+)" lang="([^"]+)"/g)].map(match=>({path:match[1],language:match[2]}));
 let audited=0;
 const sitemap=await readFile(join(dist,'sitemap.xml'),'utf8');
 const guideLocations=[...sitemap.matchAll(/<loc>(https:\/\/skycut\.app(\/[a-z-]+\/guides\/[^<]*))<\/loc>\n    <lastmod>([^<]+)<\/lastmod>/g)];

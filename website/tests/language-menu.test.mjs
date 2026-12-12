@@ -22,7 +22,7 @@ const MENU=[
 ];
 const label=([,icon,name])=>`<span class="language-icon" aria-hidden="true">${FLAGS[icon]?flagSVG(icon):icon}</span><span>${name}</span>`;
 const entryOf=code=>MENU.find(entry=>entry[0]===code);
-const button=html=>html.match(/<details class="language-menu"><summary>([\s\S]*?)<\/summary>/)[1];
+const button=html=>html.match(/<details class="language-menu"[^>]*><summary>([\s\S]*?)<\/summary>/)[1];
 const FLAG_EMOJI=/[\u{1F1E6}-\u{1F1FF}]/u;
 const sitePages=async()=>(await Promise.all(SITE_LANGUAGES.map(async language=>{
   const copy=await copyOf(language);return ['','docs','privacy'].map(kind=>({language,kind,html:render(copy,kind)}));
@@ -42,6 +42,8 @@ test('every site page offers the eight languages, icon and name, in Sky Studio\'
     assert.deepEqual(menuOf(html),MENU.map(entry=>({pathname:`/${entry[0]}/${at}`,lang:entry[0],label:label(entry)})),`/${language}/${kind}`);
     assert.ok(button(html).startsWith(label(entryOf(language))),`/${language}/${kind}: the button shows the page's own icon and name`);
     assert.equal((html.match(/aria-current="true"/g)||[]).length,1);
+    // The phone navigation and the language menu are native disclosures with one name: the browser keeps one of them open.
+    assert.deepEqual([...html.matchAll(/<details class="(language-menu|mobile-menu)" name="([^"]+)">/g)].map(match=>[match[1],match[2]]),[['language-menu','header-menu'],['mobile-menu','header-menu']]);
     assert.ok(html.includes(`lang="${language}" hreflang="${language}" aria-current="true"`));
   }
 });

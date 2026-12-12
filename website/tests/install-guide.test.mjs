@@ -20,8 +20,9 @@ for(const language of SITE_LANGUAGES) {
     const heading=guide.match(/<h2 id="install-guide-title"><a href="#video">([\s\S]*?)<\/a><\/h2>/)[1];
     assert.equal(heading,c.docsVideo.title.replaceAll('\u200b','<wbr>'));
     assert.ok(guide.includes(c.docsVideo.description));
-    assert.ok(html.indexOf(c.docsSteps[0][1],html.indexOf('<main'))<html.indexOf(guide));
-    assert.ok(html.indexOf(guide)<html.indexOf(c.docsSteps[1][1],html.indexOf('<main')));
+    // The video stands between the first step and the second, and both are there.
+    const places=[c.docsSteps[0][1],guide,c.docsSteps[1][1]].map(part=>html.indexOf(part,html.indexOf('<main')));
+    assert.ok(places[0]>0&&places[0]<places[1]&&places[1]<places[2],places.join(' '));
     assert.equal((html.match(/<video\b/g)||[]).length,1);
     const video=guide.match(/<video\b[^>]*>/)[0];
     assert.match(video,/\bcontrols\b/);assert.match(video,/\bplaysinline\b/);

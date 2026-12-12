@@ -7,6 +7,6 @@ const label=option=>`<span class="language-icon" aria-hidden="true">${option.ico
 // `paths` maps each language this page exists in to its address there; only those are listed, in the site's order.
 export function languageMenu(current,paths) {
   const listed=LANGUAGE_OPTIONS.filter(option=>paths[option.code]);
-  return `<details class="language-menu"><summary>${label(LANGUAGE_OPTIONS.find(option=>option.code===current))}${icon('chevron')}</summary><div>${listed.map(option=>
+  return `<details class="language-menu" name="header-menu"><summary>${label(LANGUAGE_OPTIONS.find(option=>option.code===current))}${icon('chevron')}</summary><div>${listed.map(option=>
     `<a href="${paths[option.code]}" lang="${option.code}" hreflang="${option.code}"${option.code===current?' aria-current="true"':''}>${label(option)}</a>`).join('')}</div></details>`;
 }

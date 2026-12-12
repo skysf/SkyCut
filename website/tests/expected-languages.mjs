@@ -18,6 +18,6 @@ export const readable=value=>typeof value==='string'?value.replace(/\u200b|<wbr>
 export const copyOf=async language=>(await import(`../content/${language}.js`)).default;
 // The addresses in a page's language menu, as a browser would see them.
 export const menuOf=html=>{
-  const menu=html.match(/<details class="language-menu">[\s\S]*?<\/details>/)[0];
+  const menu=html.match(/<details class="language-menu"[^>]*>[\s\S]*?<\/details>/)[0];
   return [...menu.matchAll(/<a href="([^"]+)" lang="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)].map(([,pathname,lang,label])=>({pathname,lang,label}));
 };
