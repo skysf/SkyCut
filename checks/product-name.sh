@@ -42,6 +42,10 @@ for type in project srt ass ssa transition filter timeline-items audio-library-i
   require "${PLIST}" "<string>com.srtflow.${type}</string>" "老工程、老字幕、拖放载荷都按这个标识认"
 done
 require Sources/SrtFlow/SkyStudio/SkyStudioKey.swift '(Bundle.main.bundleIdentifier ?? "com.srtflow.SrtFlow") + ".skystudio"' "钥匙串里 Sky Studio Key 的 service（改了用户存的 Key 就找不到了）"
+require Sources/SrtFlow/SkyStudio/SkyStudioConnectInstall.swift 'static let account = "connect-install"' "Connect's install credential: its keychain account beside the key (renamed, every install would be a new one to Sky Studio)"
+require Sources/SrtFlow/SkyStudio/SkyStudioConnectInstall.swift 'KeychainSecret(service: SkyStudioKey.defaultService, account: account,' "the install credential lives under the key's own service"
+require Sources/SrtFlow/SkyStudio/SkyStudioConnectCandidate.swift 'static let account = "connect-candidate"' "a Connect candidate left from before is found by this name at the next launch"
+require Sources/SrtFlow/SkyStudio/SkyStudioConnectCandidate.swift 'KeychainSecret(service: SkyStudioKey.defaultService, account: account,' "the candidate lives under the key's own service"
 
 echo "==> 2. 数据文件夹与设置的键"
 # Every store's folder name is in AppDataFolder (the release's and the beta's; other apps keep the same names in a folder of their
@@ -71,6 +75,7 @@ store_folder previewBases SrtFlowPreview Sources/SrtFlow/VideoEditBlackBaseVideo
 require Sources/SrtFlow/ScreenRecordingCoordinator.swift 'bundleIdentifier: AppDataFolder.current.name' "录屏账本按原 bundle id 隔离，不改产品身份（a process without a bundle id never uses the release's）"
 require Sources/SrtFlow/MainThreadWatchdog.swift '"Logs/SrtFlow"' "卡顿日志的位置（docs/testing/main-thread-stalls.md）"
 require Sources/SrtFlow/SkyStudio/SkyStudioAccount.swift '"SrtFlow.skystudio.me.v1"' "上一次问到的 Sky Studio 授权（断网时照它用到 valid_until）"
+require Sources/SrtFlow/SkyStudio/SkyStudioAccount.swift '"SrtFlow.skystudio.deadKeyPending.v1"' "a key Disconnect could not delete stays out of use until its delete succeeds"
 
 echo "==> 3. 小程序 ↔ App 的通道"
 BRIDGE="Sources/SrtFlowMCPKit/MCPBridge.swift"

@@ -11,6 +11,7 @@ import SrtFlowMCPKit
 
 @main enum ProjectVersionsRender {
     @MainActor static func main() async {
+        KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
         let domain = isolatedRunDomain("com.srtflow.SrtFlow.projectversionsrender")
         UserDefaults.standard.removePersistentDomain(forName: domain)
         defer { UserDefaults.standard.removePersistentDomain(forName: domain) }

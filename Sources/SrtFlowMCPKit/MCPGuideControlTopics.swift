@@ -113,8 +113,7 @@ enum MCPGuideControlTopics {
             MCPGuideSection(name: "changing", about: "where each setting is changed", text: """
             Changing them. Each value says whether it is writable; change them with set_settings. Editing styles are managed \
             with recipes and save_recipe; SkyCut's own voices are downloaded with add_voiceover download_voices=true. Keys and \
-            client connections are never returned and stay in Settings. Without a plan that includes MCP it is refused like \
-            the other tools; get_status still answers.
+            client connections are never returned and stay in Settings.
             """)
         ],
         examples: [["section": "ai"]],

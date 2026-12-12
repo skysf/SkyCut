@@ -13,6 +13,15 @@
 # was pressed for, unedited (docs/bugfixes/2026-11-28-subtitle-replace-writes-another-subtitle.md).
 # A normal Quit stops every ffmpeg and removes only the jobs' own unfinished files, and the launch sweep ends only orphaned
 # SkyCut ffmpeg, on processes the check starts itself (docs/bugfixes/2026-12-05-ffmpeg-outlives-skycut.md).
+# AI editing on every plan and the account check (2026-12-11, checks/ExportProfile/PlanChecks.swift): every tool gets past the
+# router under every licence; no AI call waits for the account (while it is being checked, edits and reads answer and cloud calls
+# answer account_checking at once, asking nothing); exports decide by the snapshot at their project's line and the licence when
+# the encode starts, checked in the files' pixels (a fake Sky Studio on a loopback address and a fake keychain read; the account
+# writes nothing under the login home).
+# One-click Connect on the real account (checks/ExportProfile/ConnectAccountChecks.swift, 2026-12-11): a Connect in progress is
+# unsettled for AI calls (account_checking; Allow… pending: the keychain reason), the promote is one generation-checked write and
+# never migrates the voice grant, late /me and grant answers for an older generation are dropped; a paste is recorded only once
+# written, the launch's retry never deletes a key re-pasted, Connect finishes an older Disconnect's delete first (ConnectHandoverChecks).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/swiftpm.sh
@@ -50,14 +59,20 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/M
   checks/ExportProfile/EncodeOffMainChecks.swift checks/ExportProfile/EncodeInputsOffMainChecks.swift \
   checks/Shared/SubtitleEditsBench.swift checks/ExportProfile/SubtitleEditsChecks.swift \
   checks/ExportProfile/SubtitleExportChecks.swift \
+  checks/ExportProfile/PlanChecks.swift checks/ExportProfile/PlanLaunchChecks.swift checks/ExportProfile/PlanHeldChecks.swift \
+  checks/ExportProfile/PlanExportChecks.swift checks/ExportProfile/PlanExportLineChecks.swift \
+  checks/ExportProfile/PlanExportQueueChecks.swift checks/ExportProfile/PlanStateChecks.swift checks/ExportProfile/PlanSkyStudio.swift \
+  checks/ExportProfile/ConnectAccountChecks.swift checks/ExportProfile/ConnectHandoverChecks.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/ExportProfileCheck"
 FFMPEG="${SRTFLOW_FFMPEG:-${PWD}/vendor/ffmpeg}"
 "${FFMPEG}" -hide_banner -loglevel error -nostdin -f lavfi -i color=c=blue:s=320x180:r=30 \
   -f lavfi -i sine=frequency=440:sample_rate=48000 -t 2 -c:v libx264 -g 1 -pix_fmt yuv420p -c:a aac "${ROOT}/work/source.mp4"
+# The hang guard: the whole binary took 145 s on CI's runners before the plan checks grew to about 25 short exports (PR #603
+# round 3 of review: both presets, both queues, the logo read in pixels; about 60 s of the run on an M1).
 SRTFLOW_EXPORT_PROFILE_CHECK_DIR="${ROOT}/work" SRTFLOW_FFMPEG="${FFMPEG}" \
 SRTFLOW_SMOKE_SCRIPT="${ROOT}/isolated" SRTFLOW_SMOKE_MUTE=1 \
 python3 - "${APP}/Contents/MacOS/ExportProfileCheck" <<'PYTHON'
 import subprocess
 import sys
-subprocess.run([sys.argv[1]], timeout=180, check=True)
+subprocess.run([sys.argv[1]], timeout=300, check=True)
 PYTHON

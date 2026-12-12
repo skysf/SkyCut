@@ -391,8 +391,8 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
      is exactly as before. Where a look's time goes (measured on one-keyframe 1080p clips, like generated footage): about 4 s for 12
      timeline frames on an idle Mac, mostly decoding each requested frame from its clip's keyframe (150–400 ms a frame) and Vision
      (50–150 ms a frame); it grows with the load (20 s for the same look at load 55–80). Checked by `scripts/check-look-jobs.sh`
-     (real App objects, including the authorized router entry) and `checks/MCP/router-wiring.sh`; protocol / license gates and live helper transport
-     remain in the real helper checklist (section 8).
+     (real App objects, including the router entry after the argument check) and `checks/MCP/router-wiring.sh`; the protocol check and
+     live helper transport remain in the real helper checklist (section 8).
 13. **听（listen，方案第 31 条）**：AI 听不见，就把声音量给它。**Since 2026-11-17 a clip or a file is measured from one bounded read
    of exactly its window per call** (`AIListenAudioWindow`, the read described below, on `MediaReadQueue.analysis`; no range = the
    whole file): `peak_db` is the **true peak** (dBTP, `TruePeak`: the measure the export limiter holds at −1, so listen, mix=true and
@@ -823,10 +823,11 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
      published name turns red: keep the old name working, or publish content without it first and refresh the snapshot.
    - **Styles published on Sky Studio** (2026-11-19, SS-5 / MCP-61 / MCP-63; the first is `film-trailer`): nothing is bundled in the
      App. ① `recipes` lists the presets (fixed order), then Sky Studio's (in Sky Studio's order, `source: sky_studio` with `version`),
-     then the user's. One the AI cannot read now has `available: false` and `why` (needs SkyCut Pro or the trial; or Sky Studio cannot
+     then the user's. One the AI cannot read now has `available: false` and `why` (needs SkyCut Pro, no trial since 2026-12-11; or Sky Studio cannot
      be reached and this Mac has no copy); the listing's `sky_studio` line says where that part came from (checked just now / this
-     Mac's copy from a date / unreachable). ② Reading one needs `features.recipes` (Pro and the trial). A refusal reads like the MCP
-     gate's and says the presets and the user's own still work (`SkyCutGates.styleRefusal`, asked through
+     Mac's copy from a date / unreachable). ② Reading one needs `features.recipes` (SkyCut Pro; the server decides, and an account
+     still inside a trial keeps what it grants until it ends). A refusal says why, what the user can do and that the presets and the
+     user's own still work (`SkyCutGates.styleRefusal`, asked through
      `SkyStudioAccount.styleRefusal`). The answer adds `version`, `sha256`, and `cached` + `fetched_at` when it is this Mac's copy;
      `version` reads another published version (`latest` = the current one) and only Sky Studio styles take it. ③ The style is
      followed by the shared rules when both fit 36,000 characters (`AIRecipeTools.answerLimit`); otherwise it comes alone and whole,
@@ -1303,14 +1304,44 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
       `ArgumentCheckChecks` 钉着：名片写着 `needs_confirmation` 的工具，带着 `confirm_token` 再调都过核对。
     守卫：`checks/MCP/ArgumentCheckChecks.swift`（冒烟里那次原样的调用、null、project、猜名字、别名、两层里层、自由对象、每个工具说明上的全部名字），
     `checks/MCP/router-wiring.sh`（核对在建 Call 之前）。
-53. **照授权拦：没开通的，AI 的工具一个都不做（收费方案第 5 刀第二步，2026-10-28；规矩全在 [Sky Studio 账号](sky-studio-account.md)）**：
-    `AIToolRouter.handle` 核对参数名之后、建调用排队之前问 `SkyStudioAccount.aiRefusal`：此刻的授权不让用 MCP，就回「Not done」+ 为什么 + 请用户做什么
-    （粘 Key、发邮件开通、点「允许…」/「再查一次」、更新），一样都不做、不排队、不摆窗口；最后一句说 get_status 看授权、说明书照常能用。
-    **`get_status` 照常回**，报 `skycut_plan`；说明书 `skycut_guide` 也照常回、而且不等授权问完（第 57 条）。
-    门在 App 里、不在小程序里（谁都能自己写一个小程序连 App）；工具清单照常列（AI 知道有这些工具，才能告诉用户去开通）。还没问完（刚启动、离线几天）时
-    先问一次 `/me` 再判，最多等 20 秒。`export_video` 开始时、`get_job` 做完时带了水印就写 `watermark`（为什么、怎么去掉）。
-    合进来时先关着，**2026-10-28 接口上线、用户给自己开了正式版之后打开**（`SkyCutGates.enforcedByDefault = true`）；测试开关 `skystudio.testGates` 关不掉它。
-    守卫：`checks/SkyStudio/GateChecks.swift`（每个工具 × 每种授权、话怎么说、`skycut_plan`），`checks/sky-studio-wiring.sh`（门在核对参数名之后、建 Call 之前）。
+53. **AI editing on every plan (2026-12-11; before it, 2026-10-28, the licence gate refused every tool but get_status and the guide
+    without SkyCut Pro or a trial; [plan](../plans/2026-10-27-paid-plans-and-sky-studio-key.md) items 39–45, rules in
+    [Sky Studio account](sky-studio-account.md) "AI editing on every plan")**: no tool is ever refused for the plan, the key or the
+    licence (no key, not checked, expired, the Mac limit, free, a trial, Pro). `AIToolRouter.handle` asks nothing about the plan;
+    neither does the helper. **No AI call waits for the Sky Studio account** (PR #603 review round 3; the user approved deleting the
+    waits of rounds 1–2 rather than guarding them): right after the argument check, one synchronous check from memory
+    (`AIAccountStep.check`, rules in [Sky Studio account](sky-studio-account.md) "The account check") answers a call that needs the
+    key, `/me` or Sky Studio while the account is being checked (the launch's first look, an ask, Allow or a key change in flight, an
+    answer that ran out being asked again in the background) — before any line, claim, round, window or quote — with
+    `{"code": "account_checking", "retry_after": 2, "error": "…", "changed": false}` (seconds; a plain `isError` tool result, no new
+    schema field). It did nothing, so the AI calls again with the same arguments: a new call, judged then by its project and Stop as
+    any other (no `retry_token`). A failed check (a key, no answer in force, the last ask failed, or an answer already run out when
+    it arrived) answers its real reason, as `skycut_plan.next_step` says it, and asks nothing again within the 5-minute backoff; a paid tool without a key (upscale_clip, change_voice, generate_media, a voice from the user's
+    library) its own missing-key error. Without a key nothing reaches the network. The checked calls: generate_media, upscale_clip,
+    change_voice, craft_cards, list_voices / manage_voices, list_characters / get_character / manage_characters, save_recipe,
+    set_settings when it really changes the permission mode (the current mode sent again takes no check), add_voiceover with a Sky
+    Studio voice or a recovery. Edits, reads, the guide (item 57),
+    a voice download and a Kokoro voice by name never touch the account. Three decide by their real branch, still without waiting:
+    **export_video** takes its real snapshot when its project's line reaches it, before it claims anything (a sound-only export goes
+    on; a video while the account is being checked answers account_checking there) and decides its watermark when the encode
+    really starts, from one licence result taken then and used for the whole job (`SkyStudioAccount.licenceMoment`; export_video
+    and quick_review alike; an account being checked at that moment fails the job with the same `code` / `retry_after`, frees the
+    reserved name and writes no file); **recipes** lists from this Mac while
+    the account is being checked and answers account_checking when asked to read a Sky Studio style; **get_job** checks the account
+    only when it finds a Character receipt. **get_status** / **get_settings** answer from memory: their plan JSON says only
+    `checking: true` (and `retry_after`) while the account is being checked, `api_key_configured` is null then, `models: true` flags
+    the model list the same way; every other field is answered as usual. `skycut_plan` has no `ai_tools`; its `next_step` appears only
+    when the user must fix something, and on a plain free plan or a trial how to get Pro is in `pro`, to mention when the user asks.
+    The watermark is kept for its job: `export_video` says it when it starts (a queued one says it is decided when it starts),
+    `get_job` says what the file got, with the action that fits a refused key, an old SkyCut or no answer (as
+    `skycut_plan.next_step`); the AI's quick_review exports keep it too (plan item 41). Sky Studio's styles and craft cards still
+    need SkyCut Pro and say so.
+    守卫：`checks/sky-studio-wiring/ai-for-everyone.sh` (no gate; the one synchronous check after the argument check, export_video's
+    snapshot before the claim and its encode-start decision, no `await` on the account on the router's path, the deleted waits stay
+    deleted, the class; where the licence is read; wording), `checks/ExportProfile/PlanChecks.swift` and its `Plan*Checks` (real
+    router: every licence, what answers while the account is being checked, no key, the exports' snapshot and encode-start decision
+    with pixels, the other states, Stop and a replaced project as on main), `checks/SkyStudio/GateChecks.swift` (`skycut_plan` and the
+    AI's sentences under every licence).
 
 54. **批量编辑片段、文字和形状（2026-11-01）**：保留 `edit_clip` / `set_text` / `set_shape`，增加
     `edit_clips {clips: […]}` / `set_texts {texts: […]}` / `set_shapes {shapes: […]}`。每批 1–100 项，只作用在一个工程，
@@ -1352,7 +1383,7 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
 57. **说明书 `skycut_guide`（2026-11-10，[MCP 按需说明方案](../plans/2026-11-09-mcp-guide.md) PR 1；合同见 [MCP 说明书](mcp-guide.md)）**：
     只读、免费、马上回、不碰工程；不带 topic 回目录，`topic=<工具名>` 回那个工具的说明书，长的分节、按 `section` 取。由 App 答（`AIGuideTools`，
     Policy 和 recipes 同一行：不排队、不摆窗口、不算这一轮），内容在 `SrtFlowMCPKit`（`MCPGuide` / `MCPGuideTopics` / `MCPGuideFields`）；
-    没开通也照答（`SkyCutGates.alwaysAnswered`，第 53 条），连授权都不等（`answeredBeforeLicenseCheck`）；清单里排第一个、只有它带 `_meta` 的
+    never waits for the licence or the keychain (item 53: no tool is refused for the plan since 2026-12-11)；清单里排第一个、只有它带 `_meta` 的
     `anthropic/alwaysLoad`。没迁移的工具，主题的概要就是它现在的说明原文；`fields` 从参数定义现算且一样事实都不漏（可选值、类型并集、anyOf、条数、长度），
     太长时按整个参数自动切成 `fields`、`fields_2`……。迁移过的工具（2026-11-10 起试点 5 个和 add_voiceover，同一天两批把其余的都迁了）名片写短，概要以迁移前的说明原文开头、后面是手写的用法和坑（add_voiceover 例外：行为同时改了，
     概要按新行为写，[MCP 说明书](mcp-guide.md)第 14 条）；
@@ -1692,7 +1723,7 @@ edit_clip 2,074 字超长、清单里有汉字）。
 目录里每个工具有自己那一行、大小上限、分节、写错的 topic / section、手写的文字只提真有的名字、只用英文、App 那一头）、`checks/MCP/GuideContentChecks.swift`
 （走一遍真实清单：fields 写全每个参数的事实；例子、related、不含凭据，各配坏样本）、`checks/MCP/GuidePilotChecks.swift`（迁移过的工具：名片 ≤ 450 和固定说法、
 参数说明 ≤ 120 且写范围、参数定义 ≤ 4,500 字节、迁移前的原文还在、fields 切节不丢行）；`checks/MCP/router-wiring.sh`（和 recipes 同一行 Policy）；
-`checks/SkyStudio/GateChecks.swift` + `checks/sky-studio-wiring.sh`（没开通也照答、不等授权）。细节和反向验证见 [MCP 说明书](mcp-guide.md)第四节。
+`checks/sky-studio-wiring/ai-for-everyone.sh` (the guide never waits for the licence)。细节和反向验证见 [MCP 说明书](mcp-guide.md)第四节。
 
 **Sky Studio content (section 4 item 32)**: `scripts/check-mcp.sh` runs `scripts/export-tool-vocabulary.sh` on every PR;
 `ToolVocabularyChecks` compares the file with the live catalog and `PublishedNamesChecks` checks every published name

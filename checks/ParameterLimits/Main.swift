@@ -7,6 +7,7 @@ import SrtFlowMCPKit
 // 完整 App 验证：失败请求零修改，单项 / 批量同一限制，转换与探测真实重试，成功反馈与最终工程相符。
 @main enum ParameterLimitAppChecks {
     @MainActor static func main() async {
+        KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
         let domain = isolatedRunDomain("com.srtflow.SrtFlow.parameterlimitscheck")
         UserDefaults.standard.removePersistentDomain(forName: domain)
         setbuf(stdout, nil)

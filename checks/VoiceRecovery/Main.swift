@@ -8,11 +8,16 @@ import SrtFlowMCPKit
 // 回任务号之前的那几步（整段报价、预留、退本机、认声音）在 StartChecks.swift。
 @main enum VoiceRecoveryChecks {
     @MainActor static func main() async {
+        KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
         // 脚本每次运行给一个自己的 bundle id（…voicerecoverycheck.run<pid>）：几个会话同时跑也各用各的 UserDefaults。
         let domain = Bundle.main.bundleIdentifier ?? ""
         guard domain.hasPrefix("com.srtflow.SrtFlow.voicerecoverycheck.") else { fatalError("Voice recovery checks require the isolated test bundle") }
         UserDefaults.standard.removePersistentDomain(forName: domain)
         _ = NSApplication.shared
+        // The account exists from the start, as in the App (startServices): its init adopts the job slots of its stored answer,
+        // which must not happen in the middle of the checks that widen the slots (LibraryRestartChecks). Until 2026-12-11 the
+        // router's licence gate created it on the first call; with no gate the first touch came much later (set_settings).
+        _ = SkyStudioAccount.shared
         let root = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SRTFLOW_VOICE_RECOVERY_CHECK_DIR"]!)
         do {
             await runKeepAwakeChecks()

@@ -8,6 +8,7 @@ import SrtFlowMCPKit
 // 真正的 MCP 工具/任务/混音/取帧，不注入分析结果；只创建临时工程，不启动用户 App。
 @main enum VideoInspectionChecks {
     @MainActor static func main() async {
+        KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
         setbuf(stdout, nil)
         let domain = isolatedRunDomain("com.srtflow.SrtFlow.inspectioncheck")
         UserDefaults.standard.removePersistentDomain(forName: domain)

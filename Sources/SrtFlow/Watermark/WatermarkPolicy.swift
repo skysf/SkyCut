@@ -3,7 +3,8 @@ import Foundation
 // MARK: - 导出加不加水印：只有这一处说了算
 //
 // 管什么：剪辑导出（界面上的导出、AI 的 export_video 都走 VideoEditExporter）要不要叠水印、叠哪一个（logo + 这一次的种子）。
-// 带不带 = 授权说要带（`byLicence`：照授权拦生效时听服务器的 `watermark`，只从 SkyStudioAccount.exportsWithWatermark 来，规矩在 SkyCutGates）
+// 带不带 = 授权说要带（`byLicence`: the server's `watermark` while the watermark rule is on, only from
+// SkyStudioAccount.exportsWithWatermark, the rule in SkyCutGates）
 // 或者测试开关开着：
 //   defaults write com.srtflow.SrtFlow.beta export.testWatermark -bool true
 // **要带却读不出 logo 就不导**（抛 LogoUnreadable）：水印是必须的，删掉包里的 logo 不能换来没水印的成片。

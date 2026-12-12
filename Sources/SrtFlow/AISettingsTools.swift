@@ -10,10 +10,14 @@ import SrtFlowMCPKit
 enum AISettingsTools {
     static func read(_ args: AIToolArguments) async throws -> AIToolResult {
         let section = try args.choice("section", from: ["all"] + SettingsCategory.allCases.map(\.rawValue)) ?? "all"
+        // Answered from memory, never waiting: while the account is being checked, the key and the plan say `checking`
+        // (SkyStudioAccount.planJSONForAI).
         return .ok(await snapshot(section: section))
     }
 
     static func update(_ args: AIToolArguments) async throws -> AIToolResult {
+        // Its answer holds every section, the plan too, from memory (`checking` while the account is being checked). Turning
+        // full access on or off records the voice consent with Sky Studio: the router found the account ready first (AIAccountStep).
         // 在第一处写入之前读完、验完：不出现语言已改、后面的额度却报错的半次更新。
         let language = try args.choice("language", from: AppLanguage.allCases.map(\.rawValue)).flatMap(AppLanguage.init(rawValue:))
         let theme = try args.choice("theme", from: AppTheme.allCases.map(\.rawValue)).flatMap(AppTheme.init(rawValue:))
@@ -111,14 +115,15 @@ enum AISettingsTools {
                 let account = SkyStudioAccount.shared
                 let spending = SkyStudioSpendStore.shared
                 var studio: [String: JSONValue] = [
-                    "api_key_configured": .bool(account.hasKey),
-                    "plan": SkyCutGates.statusJSON(license: account.license, problem: account.problem, now: Date()),
+                    // While the account is being checked the key and the plan are unknown (`checking: true`), never waited for.
+                    "api_key_configured": account.aiReadiness() == .checking ? .null : .bool(account.hasKey),
+                    "plan": account.planJSONForAI(),
                     "daily_ai_credit_limit": .number(spending.dailyLimit),
                     "daily_budget_is_hard_limit": true,
                     "recharge_url": account.stored?.me.skycut.rechargeURL.map { .string($0.absoluteString) } ?? .null,
                     "spent_today": .number(spending.spentToday()),
                     "writable_fields": ["daily_ai_credit_limit"],
-                    "account_actions": "Manage the API key and check the account in Settings > Sky Studio. Keys are never returned or accepted by these tools."
+                    "account_actions": "Connect or disconnect Sky Studio and check the account in Settings > Sky Studio. Keys are never returned or accepted by these tools."
                 ]
                 if let me = account.stored?.me {
                     studio["email"] = me.account.email.map(JSONValue.string) ?? .null

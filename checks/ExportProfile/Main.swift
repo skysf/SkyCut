@@ -8,10 +8,13 @@ import SrtFlowMCPKit
 // 生产子进程收尾、导出计时、设置、排队/取消与 PNG 解码计数；无用户工程、云端请求或硬件编码依赖。
 @main enum ExportProfileChecks {
     @MainActor static func main() async {
+        KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
         _ = isolatedRunDomain("com.srtflow.SrtFlow.exportprofilecheck")
         _ = NSApplication.shared
         let root = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SRTFLOW_EXPORT_PROFILE_CHECK_DIR"]!)
         let ffmpeg = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SRTFLOW_FFMPEG"]!)
+        // Before anything uses the Sky Studio account: it writes nothing under the login home (PlanChecks).
+        PlanChecks.isolateAccount(root: root)
         var count = 0, failures = 0
         func require(_ condition: Bool, _ why: String) { count += 1; if !condition { failures += 1; print("FAIL: \(why)") } }
         do {
@@ -86,6 +89,16 @@ import SrtFlowMCPKit
             project.newProject(); project.documentURL = root.appendingPathComponent("profile.skycut")
             project.restoreTimeline(state); project.effectiveUndoManager!.removeAllActions()
             let remembered = VideoEditExporter.shared.settings
+            // AI editing on every plan (2026-12-11): every tool gets past the router under every licence, and the first export after
+            // launch decides its watermark from a settled licence. First, while the account is as fresh as after a launch.
+            print("PLAN: every tool on every plan, the first export's watermark"); fflush(stdout)
+            let planStarted = Date()
+            await PlanChecks.run(root: root, project: project, require: require)
+            print("PLAN: done in \(Int(Date().timeIntervalSince(planStarted))) s"); fflush(stdout)
+            // One-click Connect on the real account (2026-12-11): a Connect in progress is unsettled for AI calls, the promote,
+            // generations.
+            print("CONNECT: readiness during a Connect, the promote and generations on the real account"); fflush(stdout)
+            await ConnectAccountChecks.run(root: root, project: project, require: require)
             // 可靠占住现成队列，避免两秒小片在下一次字体 await 期间已经导完，排队断言变成竞速。
             let holding = AIJobs.shared.start(.export, progress: { nil }, cancel: {})
             AIWorkQueue.shared.submit(.export, jobID: holding.id) {}
@@ -167,6 +180,7 @@ import SrtFlowMCPKit
             require(project.state == state && !project.effectiveUndoManager!.canUndo && VideoEditExporter.shared.settings == remembered,
                     "exports preserve project, undo stack and remembered formal quality")
         } catch { failures += 1; print("FAIL: \((error as? AIToolError)?.message ?? error.localizedDescription)") }
+        PlanChecks.removeScratch()
         print("Export profile: \(count) assertions, \(failures) failures")
         exit(failures == 0 ? 0 : 1)
     }

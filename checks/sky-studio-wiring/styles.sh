@@ -10,7 +10,7 @@
 #   - recipes / save_recipe go through AIRecipeSkyStudio (the list and the licence first); nothing else calls the pure answers;
 #   - the App has one library, asking only over SkyStudioAPI.uncachedSession (no system URL cache keeping copies SkyCut cannot
 #     delete) and reading the key silently (never a keychain prompt); only the library asks the content routes;
-#   - what the AI is told when the licence refuses is asked only through SkyStudioAccount (styleRefusal), like aiRefusal.
+#   - what the AI is told when the licence refuses is asked only through SkyStudioAccount (styleRefusal), like cardRefusal.
 #   - the film's record (SS5 plan 5.5) is stamped only inside VideoEditProject.perform's final state (the change's own undo step),
 #     the reads it stamps are noted only by AIRecipeSkyStudio, and get_timeline reports it.
 

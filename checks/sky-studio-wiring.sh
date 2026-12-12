@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# 扫描守卫：Sky Studio 账号和照授权拦（收费方案第 5 刀）的接线。秒级、不编译，进 check-all。
+# 扫描守卫：Sky Studio 账号和授权（收费方案第 5 刀；no AI gate since 2026-12-11）的接线。秒级、不编译，进 check-all。
 #   1. **只有 SkyStudioAPI 碰 Sky Studio 的地址和 URLSession**（认证头、版本号、机器号、错误怎么分都在那一处）；
 #      环境变量 SRTFLOW_SKYSTUDIO_API_BASE 只在那里读，而且只认回环地址（Key 不会因此发到别处）；
 #   2. **原始的硬件 UUID 不出 SkyStudioMachine**：IOPlatformUUID 只在那里读，`X-SkyCut-Machine` 只在 SkyStudioAPI 里写、写的是哈希；
 #   3. **后台问 Sky Studio 从不弹钥匙串授权框**：原生读写只在串行执行器，静默读关闭进程交互并恢复；缓存有截止时间；
 #      会弹框的账号入口只有 allowKeychain，只有设置和全 App notice 的 Allow 按钮调用；
 #   4. 设置窗口里挂着「Sky Studio」一节，启动时 `SkyStudioAccount.shared.start()`；
-#   5. **照授权拦（第 5 刀第二步）接在该接的地方**：AI 的调用在核对参数名之后、建调用排队之前问 SkyStudioAccount.aiRefusal；
-#      让不让、带不带水印的判断只在 SkyStudioAccount 里调 SkyCutGates（生不生效另有 get_status 问一句）；导出面板底栏挂着「会带水印」那一行；
-#      export_video 开始和做完都告诉 AI 带了水印；get_status 报 skycut_plan。
+#   5. **What the licence decides is wired where it belongs**: whether an export carries the watermark is asked only through
+#      SkyStudioAccount (and whether the rule is on, by get_status); the export panel shows its line; export_video says the watermark
+#      when it starts and when it is done; get_status reports skycut_plan. **No licence gate on AI tools** (2026-12-11) and the class
+#      of AI paths that settle the licence themselves: checks/sky-studio-wiring/ai-for-everyone.sh.
 #   6. **交任务、取消任务只经 SkyStudioJobRun**（第 6 刀）：满了等着再交、同一个 idempotency_key、交的请求不跟着取消、停的时候排队中的退钱 /
 #      开始了的取消不了，这些规矩只在那一处；**领槽只经 SkyStudioJobSlots**（声音 PR 4）：SkyStudioJobRun 交之前领（只 GET 的恢复不领），
 #      一段旁白的各批由 SkyStudioVoiceBatchQueue 按顺序先领好、先记下出了什么事再还；槽数只照 /me（SkyStudioAccount adopt）；
@@ -81,7 +82,7 @@ code_files_with() {
 # 1. 地址和 HTTP 只在 SkyStudioAPI。
 others="$(code_files_with 'skystudioai\.com/api' | grep -v "^${API}\$" || true)"
 [ -z "${others}" ] || fail "这些文件自己写了 Sky Studio 的接口地址：$(tr '\n' ' ' <<<"${others}")—— 请求只经 SkyStudioAPI"
-others="$(grep -l 'URLSession' Sources/SrtFlow/SkyStudio/*.swift | grep -v "^${API}\$" || true)"
+others="$(grep -l 'URLSession' Sources/SrtFlow/SkyStudio/*.swift | grep -v "^${API}\$" | grep -v '/SkyStudioConnectAPI.swift$' || true)"
 [ -z "${others}" ] || fail "这些文件自己用了 URLSession：$(tr '\n' ' ' <<<"${others}")—— 请求只经 SkyStudioAPI"
 others="$(code_files_with 'SRTFLOW_SKYSTUDIO_API_BASE' | grep -v "^${API}\$" || true)"
 [ -z "${others}" ] || fail "这些文件自己读了 SRTFLOW_SKYSTUDIO_API_BASE：$(tr '\n' ' ' <<<"${others}")"
@@ -103,19 +104,16 @@ KEY_NOTICE="Sources/SrtFlow/SkyStudio/SkyStudioKeychainNoticeView.swift"
 for file in "${EXECUTOR}" "${CACHE}" "${KEY_NOTICE}"; do
   [ -f "${file}" ] || { fail "找不到 ${file}"; exit 1; }
 done
-others="$(code_files_with 'SecItem(Add|Update|Delete|CopyMatching)\(|SecKeychain(Set|Get)UserInteractionAllowed\(' | grep -v "^${KEYCHAIN}\$" || true)"
-[ -z "${others}" ] || fail "原生钥匙串读写只能在 KeychainSecret 的执行器入口：${others}"
 others="$(code_files_with '\.read\(\.interactive\)' || true)"
 [ -z "${others}" ] || fail "不许绕过缓存直接选择交互读，交互档只能由缓存的用户入口选择：${others}"
-[ "$(count 'await KeychainSecretExecutor.run' "${KEYCHAIN}")" -eq 4 ] \
-  && [ "$(count 'KeychainSecretExecutor.preconditionIsolated()' "${KEYCHAIN}")" -eq 3 ] \
+[ "$(count 'await KeychainSecretExecutor.run' "${KEYCHAIN}")" -eq 10 ] \
+  && [ "$(count 'KeychainSecretExecutor.preconditionIsolated()' "${KEYCHAIN}")" -eq 5 ] \
   && grep -qF 'queue.maxConcurrentOperationCount = 1' "${EXECUTOR}" \
   && grep -qF 'queue.addOperation { continuation.resume(returning: work()) }' "${EXECUTOR}" \
   || fail "钥匙串存在 / 读 / 写 / 删必须只在唯一串行执行器上运行"
-grep -qF 'SecKeychainSetUserInteractionAllowed(access == .interactive)' "${KEYCHAIN}" \
-  && grep -qF 'SecKeychainGetUserInteractionAllowed(&original)' "${KEYCHAIN}" \
-  && grep -qF 'SecKeychainSetUserInteractionAllowed(original.boolValue)' "${KEYCHAIN}" \
-  || fail "静默读必须关闭进程交互、保存并恢复原状态，不能只靠查询标记"
+# The native keychain calls only in KeychainNative, through KeychainSecret's layer, in their access tier (deletes included).
+# shellcheck source=checks/sky-studio-wiring/keychain-native.sh
+source checks/sky-studio-wiring/keychain-native.sh
 grep -qF 'if interactiveRead != nil { return .needsPermission }' "${CACHE}" \
   && grep -qF 'if let pending = silentRead { return pending == lateRead ? .needsPermission : .slow }' "${CACHE}" \
   && grep -qF 'try await Task.sleep(for: timeout)' "${CACHE}" \
@@ -200,36 +198,26 @@ grep -qF 'if let url = notice.actionURL {' "${PRO_NOTICE}" \
 grep -qF 'plan["pro_notice"] = .object(details)' Sources/SrtFlow/SkyStudio/SkyCutGates.swift \
   || fail "get_status 必须向 AI 报同一份 Pro 提醒"
 
-# 5. 照授权拦接在该接的地方（规矩在 SkyCutGates，生不生效看 SkyCutGates.enforced）。
-GATE_AT="$(grep -nF 'if let refusal = await SkyStudioAccount.shared.aiRefusal(for: tool) {' "${ROUTER}" | cut -d: -f1 || true)"
-ARGS_AT="$(grep -nF 'MCPArgumentCheck.problem(tool: tool' "${ROUTER}" | head -1 | cut -d: -f1 || true)"
-CALL_AT="$(grep -nF 'let call = Call(' "${ROUTER}" | head -1 | cut -d: -f1 || true)"
-if [ -z "${GATE_AT}" ] || [ "$(wc -l <<<"${GATE_AT}" | tr -d ' ')" -ne 1 ] || [ -z "${ARGS_AT}" ] || [ -z "${CALL_AT}" ] \
-   || [ "${GATE_AT}" -lt "${ARGS_AT}" ] || [ "${GATE_AT}" -gt "${CALL_AT}" ]; then
-  fail "${ROUTER}：AI 的调用要在核对参数名（第 ${ARGS_AT:-?} 行）之后、建调用排队（第 ${CALL_AT:-?} 行）之前问一次 SkyStudioAccount.aiRefusal（现在：${GATE_AT:-没有}）"
-fi
-for decision in 'SkyCutGates\.aiAllows\(' 'SkyCutGates\.watermark\('; do
-  others="$(code_files_with "${decision}" | grep -v "^${ACCOUNT}\$" || true)"
-  [ -z "${others}" ] || fail "这些文件自己调了 ${decision%%\\(*}：$(tr '\n' ' ' <<<"${others}")—— 只经 SkyStudioAccount（aiRefusal / exportsWithWatermark）"
-done
+# 5. What the licence decides, wired where it belongs (the rules in SkyCutGates; whether the watermark rule is on: SkyCutGates.enforced).
+others="$(code_files_with 'SkyCutGates\.watermark\(' | grep -v "^${ACCOUNT}\$" || true)"
+[ -z "${others}" ] || fail "这些文件自己调了 SkyCutGates.watermark：$(tr '\n' ' ' <<<"${others}")—— 只经 SkyStudioAccount（exportsWithWatermark）"
 others="$(code_files_with 'SkyCutGates\.enforced\(' | grep -v "^${ACCOUNT}\$" | grep -v "^${STATUS_TOOLS}\$" || true)"
 [ -z "${others}" ] || fail "这些文件自己问了 SkyCutGates.enforced：$(tr '\n' ' ' <<<"${others}")—— 只有 SkyStudioAccount 和 get_status 问"
 [ "$(count 'ExportWatermarkNotice(isAudioOnly: isAudioOnly)' "${SHEET}")" -eq 1 ] \
   && grep -qF 'if !isAudioOnly, WatermarkPolicy.required(byLicence: account.exportsWithWatermark) {' "${HINTS}" \
   || fail "${SHEET}：底栏要挂授权提醒，只出声音时只隐藏水印说明"
-[ "$(count 'result["watermark"] = .string(SkyCutGates.watermarkNote(license: SkyStudioAccount.shared.license))' "${EXPORT_TOOLS}")" -eq 1 ] \
-  && [ "$(count 'detail["watermark"] = .string(SkyCutGates.watermarkNote(license: SkyStudioAccount.shared.license))' "${EXPORT_TOOLS}")" -eq 1 ] \
-  && [ "$(count 'watermarked: exporter.watermarked' "${EXPORT_TOOLS}")" -eq 1 ] \
-  || fail "${EXPORT_TOOLS}：export_video 开始时（会带）和做完时（带了）都要按此刻授权告诉 AI 水印的事"
-[ "$(count 'result["skycut_plan"] = SkyCutGates.statusJSON(' "${STATUS_TOOLS}")" -eq 1 ] \
-  || fail "${STATUS_TOOLS}：get_status 要报 skycut_plan（没开通时它照常回，另外只有说明书 skycut_guide）"
-# 说明书不等授权问完：aiRefusal 里放行它的那一句要在等授权（settledLicense）之前（docs/bugfixes/2026-11-10-guide-waits-for-license.md）。
-REFUSAL_BODY="$(awk '/func aiRefusal\(for tool: MCPToolName\) async -> String\? \{/,/^    \}/' "${ACCOUNT}")"
-EARLY_AT="$(grep -nF 'if SkyCutGates.answeredBeforeLicenseCheck.contains(tool) { return nil }' <<<"${REFUSAL_BODY}" | cut -d: -f1 || true)"
-WAIT_AT="$(grep -nF 'await settledLicense(' <<<"${REFUSAL_BODY}" | cut -d: -f1 || true)"
-if [ -z "${EARLY_AT}" ] || [ -z "${WAIT_AT}" ] || [ "${EARLY_AT}" -gt "${WAIT_AT}" ]; then
-  fail "${ACCOUNT}：aiRefusal 要在等授权（第 ${WAIT_AT:-?} 行）之前放行 answeredBeforeLicenseCheck 里的工具（现在：${EARLY_AT:-没有}），不然说明书要等钥匙串和 /me"
-fi
+# The watermark is decided when an export starts and kept for its job (WatermarkDecision, PR #603 review): the start answer, get_job
+# while it runs and the finished job all say what the file got, with the reason of that moment; a queued one says when it decides.
+[ "$(count 'if exporter.isExporting { watermark.decide(exporter.watermarked, licence: licence) }' "${EXPORT_TOOLS}")" -eq 1 ] \
+  && [ "$(count 'note = watermarked ? SkyCutGates.watermarkNote(license: licence.license, problem: licence.problem) : nil' "${EXPORT_TOOLS}")" -eq 1 ] \
+  && [ "$(count 'if let note = watermark.note {' "${EXPORT_TOOLS}")" -eq 1 ] \
+  && [ "$(count 'result["watermark"] = .string(WatermarkDecision.decidedAtStart)' "${EXPORT_TOOLS}")" -eq 1 ] \
+  && [ "$(count 'watermark: watermark.note)' "${EXPORT_TOOLS}")" -eq 1 ] \
+  && [ "$(count 'if let watermark { detail["watermark"] = .string(watermark) }' "${EXPORT_TOOLS}")" -eq 1 ] \
+  && [ "$(count 'SkyStudioAccount.shared.license' "${EXPORT_TOOLS}")" -eq 0 ] \
+  || fail "${EXPORT_TOOLS}：export_video 的水印在开始导时定、记在这个任务上（开始、进行中、做完都照它说；排队的说开始时才定），不许做完时按后来的授权重算"
+[ "$(count 'result["skycut_plan"] = SkyStudioAccount.shared.planJSONForAI()' "${STATUS_TOOLS}")" -eq 1 ] \
+  || fail "${STATUS_TOOLS}：get_status 要报 skycut_plan (what the plan includes; every plan runs every tool; checking: true while the account is being checked)"
 
 # 6. 交任务、取消任务只经 SkyStudioJobRun。
 RUN="Sources/SrtFlow/SkyStudio/SkyStudioJobRun.swift"
@@ -571,6 +559,8 @@ source checks/sky-studio-wiring/download-retry.sh
 # 21. SkyCut's own daily credit limit stopping a request (2026-11-24, MSG1): checks/sky-studio-wiring/daily-limit.sh.
 source checks/sky-studio-wiring/daily-limit.sh
 source checks/sky-studio-wiring/voice-split.sh # 22. A voiceover line takes its words by text (2026-12-10).
+source checks/sky-studio-wiring/ai-for-everyone.sh # 23. AI editing on every plan: no licence gate, the settling class (2026-12-11).
+source checks/sky-studio-wiring/connect.sh # 24. One-click Connect Sky Studio: routes, the browser, the install credential (2026-12-11).
 
 # 0.18.62 真积分验收后的结果边界：下面每份纯值规则都必须接到实际工具 / 下载 / 刷新路径。
 grep -qF 'characters.map(SkyStudioCharacterSummary.json)' Sources/SrtFlow/SkyStudio/SkyStudioCharacter.swift || fail "角色列表绕过有界摘要"
@@ -597,4 +587,4 @@ if [ "${FAILED}" -ne 0 ]; then
   echo "见 docs/architecture/sky-studio-account.md 和 docs/architecture/sky-studio-jobs.md" >&2
   exit 1
 fi
-echo "✓ sky-studio-wiring：地址只在 SkyStudioAPI、原始硬件 UUID 不出本机、后台不弹钥匙串、设置和启动都接上了、照授权拦接在该接的地方、任务只经 SkyStudioJobRun、领槽只经 SkyStudioJobSlots、Key 只发给 Sky Studio、upscale 和生成的把关 / 积分 / 清单 / 路由接对了、声音库的授权 / 长期授权 / 路径 / 服务商 id / 不退本机守住了、声音库的界面和 AI 的工具走同一条路、声音库的收费单只下一次、变声的两个入口同一条路且落地是一次 perform"
+echo "✓ sky-studio-wiring：地址只在 SkyStudioAPI、原始硬件 UUID 不出本机、后台不弹钥匙串、设置和启动都接上了、水印和 skycut_plan 接在该接的地方、AI 的工具没有授权的门、任务只经 SkyStudioJobRun、领槽只经 SkyStudioJobSlots、Key 只发给 Sky Studio、upscale 和生成的把关 / 积分 / 清单 / 路由接对了、声音库的授权 / 长期授权 / 路径 / 服务商 id / 不退本机守住了、声音库的界面和 AI 的工具走同一条路、声音库的收费单只下一次、变声的两个入口同一条路且落地是一次 perform"

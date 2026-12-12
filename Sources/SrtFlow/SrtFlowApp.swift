@@ -38,6 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppUserPresence.shared.start()
         // 存了 Sky Studio 的 Key 就问一次授权（到时候了才问；docs/architecture/sky-studio-account.md）。
         SkyStudioAccount.shared.start()
+        // A one-click Connect candidate left from before (SkyCut quit before Sky Studio answered) is resolved in the background once
+        // the account's first look is done; the daily key works meanwhile (docs/architecture/sky-studio-account.md "One-click Connect").
+        Task { await SkyStudioAccount.shared.launched(); await SkyStudioConnect.shared.resolveAfterLaunch() }
         expireOptimizedMedia()
         // Transparent stills made before 2026-11-17 stored their one frame 120 times: rewritten in place to one frame, in the background.
         StillCacheSweep.startAtLaunch()

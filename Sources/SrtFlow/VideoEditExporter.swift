@@ -96,10 +96,14 @@ final class VideoEditExporter: ObservableObject {
     /// - Parameter target: where the file goes: replacing what is there only when the user said Replace (ExportTarget).
     /// - Parameter settingsOverride: 这一次用的编码设置（AI 指定了分辨率时传）。nil = 面板上记住的那份。
     ///   **不写回 `settings`**：AI 导一次 720p，不该把用户记住的导出设置悄悄改掉。
+    /// - Parameter licensedWatermark: the licence's half of the watermark when the caller took it already (the AI's export, from the
+    ///   one licence result its encode start took: SkyStudioAccount.licenceMoment, PR #603 review round 4). nil = the licence of
+    ///   this moment (the export panel).
     func export(
         for project: VideoEditProject, state: TimelineState, to target: ExportTarget, subtitleStyle: BurnInStyle, subtitleFontURL: URL?,
         settingsOverride: VideoEncodeSettings? = nil,
-        timing: ExportTimings? = nil
+        timing: ExportTimings? = nil,
+        licensedWatermark: Bool? = nil
     ) {
         guard !isExporting else { return }
         owner = Owner(generation: project.documentGeneration, name: project.projectName)
@@ -113,7 +117,7 @@ final class VideoEditExporter: ObservableObject {
         let watermark: ExportWatermark?
         do {
             watermark = VideoEditExportGraph.isAudioOnly(state)
-                ? nil : try WatermarkPolicy.mark(byLicence: SkyStudioAccount.shared.exportsWithWatermark)
+                ? nil : try WatermarkPolicy.mark(byLicence: licensedWatermark ?? SkyStudioAccount.shared.exportsWithWatermark)
         } catch {
             errorMessage = L10n("SkyCut could not read its watermark logo, so it did not export. Reinstall SkyCut.")
             return

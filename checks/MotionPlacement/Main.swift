@@ -8,6 +8,7 @@ private enum MotionCheckGroup: String { case core, official }
 
 @main enum MotionPlacementChecks {
     @MainActor static func main() async {
+        KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
         setbuf(stdout, nil)
         guard CommandLine.arguments.count == 2, let group = MotionCheckGroup(rawValue: CommandLine.arguments[1]) else {
             fputs("Usage: MotionPlacementCheck <core|official>\n", stderr)

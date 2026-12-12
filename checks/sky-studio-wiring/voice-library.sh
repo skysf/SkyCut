@@ -72,8 +72,8 @@ if [ -z "${choose_full}" ] || [ -z "${choose_sheet}" ] || [ -z "${choose_write}"
    || [ "${choose_full}" -ge "${choose_sheet}" ] || [ "${choose_sheet}" -ge "${choose_write}" ]; then
   fail "${ACCESS_SECTION}：choose 里选全部权限要先弹说明（explainingFullAccess = true）再 return，不许先写 Store"
 fi
-[ "$(grep -cF 'SkyStudioVoiceStanding.shared.migrateIfNeeded(key: key)' "${ACCOUNT}" || true)" -eq 2 ] \
-  || fail "${ACCOUNT}：读到 Key、存下 Key 时都要补记升级前就开着全部权限的那一条（migrateIfNeeded 两处）"
+[ "$(grep -cF 'SkyStudioVoiceStanding.shared.migrateIfNeeded(key: key)' "${ACCOUNT}" || true)" -eq 1 ] \
+  || fail "${ACCOUNT}: the full-access grant from before the upgrade is migrated in one place, for a legacy key only (CONNECT0 R6; connect.sh pins the gate)"
 
 voice_paths="$(code_files_with 'SkyStudioVoicePath\.' | sort -u || true)"
 [ "${voice_paths}" = "${VOICE_API_FILE}" ] || fail "/voices 的路径只许在 ${VOICE_API_FILE} 里拼：${voice_paths:-没有}"

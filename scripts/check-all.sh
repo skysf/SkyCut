@@ -227,6 +227,7 @@ run_check "copy-project-guard（冒烟拷工程不整夹拷「下载」这类大
 run_check "check-all-shards（扫描守卫：checks/ 下每一条守卫都在 check-all 里）" checks/check-all-shards.sh
 run_check "test-app-cleanup (scratch bundles are unregistered on exit)" checks/test-app-cleanup.sh
 run_check "test-defaults-cleanup (checks leave no preferences in the login home: scratch suites, staged apps' domains)" checks/test-defaults-cleanup.sh
+run_check "keychain-unreachable-from-checks (no check reaches the real keychain, even when it fails)" checks/keychain-unreachable-from-checks.sh
 run_check "engine-probe (bounded discovery, output and native child lifecycle)" scripts/check-engine-probe.sh
 run_check "move-to-applications (the launch rule, the move against scratch folders, the disk image and its eject)" scripts/check-move-to-applications.sh
 run_check "app-update (the feed, who updates, the state machine; a loopback feed and DMG, real images, the install at quit and swaps killed at random against scratch folders)" scripts/check-app-update.sh

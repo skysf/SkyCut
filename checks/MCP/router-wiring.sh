@@ -168,7 +168,8 @@ echo "   ✓ 路由第 ${CHECK_AT} 行定工程（摆窗口在第 ${PRESENT_AT} 
 echo "==> look: answers within about 25 s or becomes a job; a look lets its project's line go once it has read the project"
 # 2026-11-17 (docs/bugfixes/2026-11-17-look-hangs-and-dropped-calls.md): a look held its project's line until its last frame, the helper's
 # 120 s give-up then dropped the calls behind it and lost the look's own result. The behaviour is checked with real App objects in
-# scripts/check-look-jobs.sh (authorized routing boundary, no account); the protocol / license gate wiring is pinned here.
+# scripts/check-look-jobs.sh (the routing boundary after the argument check, no account); the protocol wiring is pinned here,
+# and that the router asks nothing about the plan (2026-12-11: no licence gate) in checks/sky-studio-wiring/ai-for-everyone.sh.
 python3 - <<'PYTHON'
 from pathlib import Path
 router = Path("Sources/SrtFlow/AIToolRouter.swift").read_text()
@@ -178,7 +179,8 @@ def body(text, start):
     return text[begin:text.index("\n    }\n", begin)]
 
 handle = body(router, "private func handleRequest(")
-assert handle.index("SkyStudioAccount.shared.aiRefusal") < handle.index("return await routeValidated(request, tool: tool, begin: begin)"), "authorized routing must stay after the production license gate"
+assert "SkyStudioAccount" not in handle and "aiRefusal" not in handle, "no licence gate before routing (every plan runs every tool, 2026-12-11)"
+assert handle.index("MCPArgumentCheck.problem(tool: tool") < handle.index("return await routeValidated(request, tool: tool, begin: begin)"), "routing stays after the argument check"
 route = body(router, "func routeValidated(")
 look_at = route.index("if call.tool == .look {")
 timed_at = route.find("return await AILookCall.run(in: lines,")

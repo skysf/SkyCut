@@ -236,15 +236,15 @@ private func cardCacheChecks() {
 }
 
 private func cardRefusalChecks() {
-    let free = SkyCutLicense(plan: .free, mcp: false, watermark: true, basis: .server, validUntil: moment(86_400))
-    let trialOff = SkyCutLicense(plan: .trial, mcp: true, watermark: true, basis: .server, validUntil: moment(86_400))
+    let free = SkyCutLicense(plan: .free, watermark: true, basis: .server, validUntil: moment(86_400))
+    let trialOff = SkyCutLicense(plan: .trial, watermark: true, basis: .server, validUntil: moment(86_400))
     var limited = free
     limited.planReason = "machine_limit_reached"
     limited.machineLimit = 2
     for (name, license) in [("free", free), ("trial without recipes", trialOff), ("no key", SkyCutLicense.free(.noKey)),
                             ("expired", SkyCutLicense.free(.expired)), ("machine limit", limited)] {
         let text = SkyCutGates.cardRefusal(license: license, problem: nil)
-        check(text.hasPrefix("Not done: Sky Studio's craft cards need SkyCut Pro or a SkyCut trial, and "), "\(name): says what was not done")
+        check(text.hasPrefix("Not done: Sky Studio's craft cards need SkyCut Pro") && !text.contains("trial"), "\(name): says what was not done")
         check(text.hasSuffix("Editing works without them."), "\(name): says editing works without them")
         check(!text.contains("editing styles"), "\(name): about the cards, not the styles")
     }

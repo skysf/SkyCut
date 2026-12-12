@@ -7,6 +7,7 @@ import SrtFlowMCPKit
 // 完整 App 对象验收：短 / 长音频，V1 / V2 / 文字 / 形状 / 原稿字幕，原生定格和一次撤销。
 @main enum VoiceoverSyncChecks {
     @MainActor static func main() async {
+        KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
         let domain = isolatedRunDomain("com.srtflow.SrtFlow.voiceoversynccheck")
         UserDefaults.standard.removePersistentDomain(forName: domain)
         _ = NSApplication.shared

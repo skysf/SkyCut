@@ -10,7 +10,8 @@ import Foundation
 enum MCPGuideSharedTopics {
     static let all: [MCPGuideTopic] = [rules, conventions, paid, workflows, errors]
 
-    // 出处：ai-control-mcp.md 第一节第 3 条（只用 SkyCut 的工具）、第四节第 1、4、5、6、10、46、53 条，第五节（停止、撤销这一轮）。
+    // 出处：ai-control-mcp.md 第一节第 3 条（只用 SkyCut 的工具）、第四节第 1、4、5、6、10、46、53 条（53: every plan runs every tool,
+    // 2026-12-11），第五节（停止、撤销这一轮）。
     static let rules = MCPGuideTopic(name: "rules", sections: [
         MCPGuideSection(name: MCPGuideSection.overview, text: """
         Rules for every SkyCut tool. SkyCut enforces most of them itself; these are the ones you must follow on your own.
@@ -43,8 +44,11 @@ enum MCPGuideSharedTopics {
         calls without it go to the project you opened last. Projects another AI session is editing are refused. After the user \
         presses Stop, calls on that project are refused until you pause: tell the user and wait.
 
-        Plan. Without SkyCut Pro or a trial, every tool except get_status and skycut_guide answers "Not done" with what the user \
-        should do; get_status shows the plan (skycut_plan).
+        Plan. AI editing works on every plan, with or without a Sky Studio account: no tool is refused for the plan. The plan \
+        decides the export watermark (SkyCut Pro exports without it) and Sky Studio's editing styles and craft cards (SkyCut \
+        Pro); get_status shows it (skycut_plan). Mention SkyCut Pro only when the user asks about the watermark, Pro or those \
+        styles. Making images, video, upscales and Sky Studio voices uses Sky Studio credits. To connect Sky Studio, the user clicks \
+        Connect Sky Studio in SkyCut Settings → Sky Studio; no tool does it.
         """)
     ])
 
@@ -209,8 +213,9 @@ enum MCPGuideSharedTopics {
 
         Unknown ids. Ids change after split, cut and sync: read get_timeline again.
 
-        "Not done: …" before any work. The plan does not allow AI tools (get_status shows skycut_plan), the user pressed Stop, or the \
-        project belongs to another AI session. Tell the user what the message says; do not retry in a loop.
+        "Not done: …" before any work. The user pressed Stop, the project belongs to another AI session, or Sky Studio's styles \
+        and craft cards need SkyCut Pro; editing itself works on every plan. Tell the user what the message says; do not retry \
+        in a loop.
 
         needs_confirmation is not an error: ask the user (topic=rules).
 

@@ -16,7 +16,7 @@ struct AIRecipe: Equatable, Sendable {
     enum Source: String, Sendable {
         /// App 自带的五张。
         case builtIn = "built_in"
-        /// Published on Sky Studio, read with SkyCut Pro or the trial (SS5 plan 5.1).
+        /// Published on Sky Studio, read with SkyCut Pro (SS5 plan 5.1).
         case skyStudio = "sky_studio"
         /// 用户自己存的。
         case user = "yours"

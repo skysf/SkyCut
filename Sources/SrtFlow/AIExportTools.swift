@@ -17,9 +17,21 @@ import SrtFlowMCPKit
 enum AIExportTools {
     private static var subscriptions: [String: AnyCancellable] = [:]
 
+    /// export_video's timeline as its project's line reached it (AIToolRouter, before the claim; review round 3): a sound-only
+    /// export goes on whatever the account; a video while the account is being checked answers `account_checking` (or the
+    /// failure's real reason), claiming nothing. The export uses this very snapshot.
+    static func snapshot(_ project: VideoEditProject) -> Result<TimelineState, AIToolError> {
+        let state = project.stateForExport(selectionOnly: false)
+        if !VideoEditExportGraph.isAudioOnly(state), let unready = AIAccountStep.unready(nothingDone: "Nothing was exported") {
+            return .failure(unready)
+        }
+        return .success(state)
+    }
+
+    /// `state`: the router's snapshot (`snapshot`); nil = the project's timeline now (checks calling this directly).
     /// `destination` / `deadline`: the checks pass a drive that never answers or is read-only (ExportDestinationProbe).
     static func export(
-        _ args: AIToolArguments, _ project: VideoEditProject,
+        _ args: AIToolArguments, _ project: VideoEditProject, state snapshot: TimelineState? = nil,
         destination: ExportDestinationProbe = .shared, deadline: TimeInterval = AIExportDestination.deadline
     ) async throws -> AIToolResult {
         let exporter = VideoEditExporter.shared
@@ -30,7 +42,7 @@ enum AIExportTools {
         let timing = ExportTimings()
         let choice = try AIExportOptions.parse(args, base: exporter.settings)
         let settings = choice.settings
-        var state = project.stateForExport(selectionOnly: false)
+        var state = snapshot ?? project.stateForExport(selectionOnly: false)
         let audioOnly = VideoEditExportGraph.isAudioOnly(state)
         // 烧不烧和面板同一个开关：烧的是时间线上看得见的那几条轨；不烧 = 两只眼睛都关。
         var options = SubtitleExportOptions()
@@ -41,6 +53,7 @@ enum AIExportTools {
         let chosen = try await AIExportDestination.output(
             args, project: project, fileExtension: audioOnly ? "m4a" : "mp4", probe: destination, deadline: deadline
         )
+        // The watermark is decided when the encode starts (below), from the licence of that moment: nothing here waits for it.
         options.applyBurnChoice(to: &state)
         if audioOnly {
             state.subtitle = nil
@@ -50,7 +63,10 @@ enum AIExportTools {
         let style = state.subtitleStyle(appWide: EncodeQueue.burnIn.burnInStyle)
         let fontURL = fonts.first { $0.familyName == style.fontName }?.fileURL
         let reported = AIExportOptions.describe(choice, frameRate: state.frameRate)
-        let live = { timing.detail.merging(["export_settings": reported]) { current, _ in current } }
+        // What the file gets is decided when the export starts (VideoEditExporter), and kept for this job: get_job says what the
+        // file got, never something worked out again from a later licence.
+        let watermark = WatermarkDecision()
+        let live = { timing.detail.merging(["export_settings": reported]) { current, _ in current }.merging(watermark.detail) { current, _ in current } }
 
         // 成片多大、几帧（AI 不报这个就会拿 look 回的缩略图尺寸当成片尺寸，盲测里三条都以为是 720p）。
         let video: JSONValue? = audioOnly ? nil : AIVideoSize.output(
@@ -79,7 +95,19 @@ enum AIExportTools {
         let position = AIWorkQueue.shared.submit(.export, jobID: job.id) {
             work.started = true
             timing.begin("preparation")
-            exporter.export(for: project, state: state, to: chosen.target, subtitleStyle: style, subtitleFontURL: fontURL, settingsOverride: settings, timing: timing)
+            // The encode starts now: one licence result, taken once (PR #603 review round 4), decides the whole job: the readiness
+            // below, the exporter's WatermarkPolicy.mark and the job's note. An account still being checked: no file, the reserved
+            // name freed for the next export, the job failed with the retry details.
+            let licence = SkyStudioAccount.shared.licenceMoment()
+            if !audioOnly, let unready = AIAccountStep.unready(licence, nothingDone: "Nothing was exported") {
+                AIExportDestination.release(chosen)
+                timing.finish()
+                AIJobs.shared.finish(job, .failed, message: unready.message, detail: .object(live().merging(unready.details) { _, retry in retry }))
+                return
+            }
+            exporter.export(for: project, state: state, to: chosen.target, subtitleStyle: style, subtitleFontURL: fontURL, settingsOverride: settings,
+                            timing: timing, licensedWatermark: licence.watermark)
+            if exporter.isExporting { watermark.decide(exporter.watermarked, licence: licence) }
             guard exporter.isExporting else {
                 AIExportDestination.release(chosen)
                 timing.finish()
@@ -91,7 +119,7 @@ enum AIExportTools {
                 MainActor.assumeIsolated {
                     AIExportDestination.release(chosen)
                     if exporter.finishedTarget == chosen.target, let output = exporter.finishedURL {
-                        var detail = finishedDetail(output, video: video, levels: exporter.finishedAudioLevels, watermarked: exporter.watermarked)
+                        var detail = finishedDetail(output, video: video, levels: exporter.finishedAudioLevels, watermark: watermark.note)
                         detail["resolution_report"] = resolutionReport
                         if output.standardizedFileURL.path != chosen.target.url.standardizedFileURL.path {
                             detail["path_note"] = .string(
@@ -110,7 +138,11 @@ enum AIExportTools {
                 }
             }
         }
-        if job.status == .failed { throw AIToolError(job.message ?? "The export could not start.") }
+        if job.status == .failed {
+            // Refused as it started (the account being checked): the same code and retry_after the job keeps.
+            let retry = (job.detail?.objectValue ?? [:]).filter { $0.key == "code" || $0.key == "retry_after" }
+            throw AIToolError(job.message ?? "The export could not start.", details: retry)
+        }
         var result: [String: JSONValue] = [
             "job_id": .string(job.id), "resolution_report": resolutionReport, "export_settings": reported,
             "status": position == nil ? "running" : "queued",
@@ -121,21 +153,24 @@ enum AIExportTools {
         ]
         if let position { result["queue_position"] = .number(Double(position)) }
         if let video { result["video"] = video }
-        // 会带水印（没开通 / 体验期）：先说一声，用户要的是没水印的成片时 AI 能先停下来说清楚（做完 get_job 里还会说一遍）。
-        if !audioOnly, WatermarkPolicy.required(byLicence: SkyStudioAccount.shared.exportsWithWatermark) {
-            result["watermark"] = .string(SkyCutGates.watermarkNote(license: SkyStudioAccount.shared.license))
+        // It carries the watermark (the free plan, a trial): said now, so the AI can stop and explain when the user wants a video
+        // without it (get_job says it again when it is done). A queued export has not decided yet: it says when it will.
+        if let note = watermark.note {
+            result["watermark"] = .string(note)
+        } else if !audioOnly, position != nil {
+            result["watermark"] = .string(WatermarkDecision.decidedAtStart)
         }
         return .ok(.object(result))
     }
 
-    /// 成品的路径和画面（宽、高、帧率），带了水印的说为什么、怎么去掉，加混音的电平和响度（ExportAudioReport：成片自己的真峰值、
-    /// 限幅器干的活单独标出来，docs/architecture/export-audio-mixdown.md 第二节第 3 条）。
+    /// 成品的路径和画面（宽、高、帧率），带了水印的说为什么、怎么去掉（`watermark`: the note kept when the export started），加混音的电平和
+    /// 响度（ExportAudioReport：成片自己的真峰值、限幅器干的活单独标出来，docs/architecture/export-audio-mixdown.md 第二节第 3 条）。
     static func finishedDetail(
-        _ output: URL, video: JSONValue?, levels: ExportAudioMixdown.Levels?, watermarked: Bool
+        _ output: URL, video: JSONValue?, levels: ExportAudioMixdown.Levels?, watermark: String?
     ) -> [String: JSONValue] {
         var detail: [String: JSONValue] = ["path": .string(output.path)]
         if let video { detail["video"] = video }
-        if watermarked { detail["watermark"] = .string(SkyCutGates.watermarkNote(license: SkyStudioAccount.shared.license)) }
+        if let watermark { detail["watermark"] = .string(watermark) }
         guard let levels else { return detail }
         detail.merge(ExportAudioReport.detail(levels)) { _, audio in audio }
         return detail
@@ -150,7 +185,12 @@ enum AIExportTools {
 
     static func job(_ args: AIToolArguments) async throws -> AIToolResult {
         let id = try args.requiredString("job_id")
-        if AIJobs.shared.job(id) == nil { _ = try await SkyStudioCharacterJobs.restore(id, project: nil) }
+        if AIJobs.shared.job(id) == nil, id.hasPrefix("character-"), try await SkyStudioCharacterJobs.read(id) != nil {
+            // A Character receipt names its account: compared only once the account is known (AIAccountStep: from memory, at
+            // once; while it is being checked, get_job answers account_checking and restores nothing).
+            if let unready = AIAccountStep.unready(nothingDone: "Nothing was restored") { throw unready }
+            _ = try await SkyStudioCharacterJobs.restore(id, project: nil)
+        }
         let job = try find(args)
         await job.refresh?()
         if let wait = try args.double("wait_seconds"), wait > 0 {
@@ -178,4 +218,20 @@ enum AIExportTools {
         }
         return job
     }
+}
+
+/// One export's watermark, decided when the export starts (VideoEditExporter asks the licence then) and kept for its job: the start
+/// reply, get_job while it runs and when it is done all say what the file got, with the reason of that moment (PR #603 review).
+@MainActor
+final class WatermarkDecision {
+    static let decidedAtStart = "Whether this video carries the Sky Studio watermark is decided when it starts, from SkyCut's plan "
+        + "at that moment; get_job says so once it has started."
+    private(set) var note: String?
+
+    /// The exporter has just decided: the note, from the licence result the job took at its start, or none without the watermark.
+    func decide(_ watermarked: Bool, licence: SkyStudioAccount.LicenceMoment) {
+        note = watermarked ? SkyCutGates.watermarkNote(license: licence.license, problem: licence.problem) : nil
+    }
+
+    var detail: [String: JSONValue] { note.map { ["watermark": .string($0)] } ?? [:] }
 }

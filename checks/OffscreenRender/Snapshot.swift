@@ -9,14 +9,18 @@ import SwiftUI
 @MainActor
 enum Snapshot {
     /// `size` = nil 按视图自己要的大小；`appearance` = nil 照真 App 的规矩（森林色固定浅色、经典色跟系统）。
+    /// `looksKey`: the window answers "key and main", so its controls draw as in the App's front window (tinted buttons, a filled
+    /// prominent button) although it stays behind everything and the app is never activated (2026-12-11, the Connect renders).
     static func take<Content: View>(
-        _ view: Content, to file: URL, size: CGSize? = nil, appearance: NSAppearance? = nil
+        _ view: Content, to file: URL, size: CGSize? = nil, appearance: NSAppearance? = nil, looksKey: Bool = false
     ) async throws {
-        let host = NSHostingView(rootView: view.appLanguage().background(AppThemePalette.current.window))
+        let root = view.appLanguage().background(AppThemePalette.current.window)
+        let host = looksKey ? NSHostingView(rootView: AnyView(root.environment(\.controlActiveState, .key))) : NSHostingView(rootView: AnyView(root))
         // 系统截不到整个在屏幕外的窗口：摆在主屏左下角、排在所有窗口的最底下（不抢前台、不成为 key）。
         let origin = NSScreen.main?.visibleFrame.origin ?? .zero
-        let window = NSWindow(contentRect: NSRect(x: origin.x, y: origin.y, width: size?.width ?? 600, height: size?.height ?? 400),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
+        let frame = NSRect(x: origin.x, y: origin.y, width: size?.width ?? 600, height: size?.height ?? 400)
+        let window = looksKey ? KeyLookingWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            : NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.hasShadow = false
         // Keep snapshots idle while the user works: real pointer movement must not start hover previews or tooltips.
@@ -95,4 +99,11 @@ enum Snapshot {
         window.orderOut(nil)
         print("rendered \(file.lastPathComponent) \(Int(window.frame.width))x\(Int(window.frame.height))")
     }
+}
+
+/// Answers "key and main" without ever being made key: AppKit and SwiftUI draw its controls in their active look. Never ordered
+/// front; the render's app is an accessory that is never activated.
+private final class KeyLookingWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
 }
