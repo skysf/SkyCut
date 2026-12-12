@@ -51,18 +51,26 @@ private func durableExits() async {
     // Disconnect while the candidate's confirm has no answer; the keychain refuses its intent write and the cancel gets no answer.
     let lost = SkyStudioStub.Reply.failure(.timedOut)
     let script = ConnectScript(confirms: [lost], cancels: [lost])
-    let (runner, fakes, account) = await makeConnectRunner(script)
-    fakes.candidate.stored = connectCandidate()
-    await runner.resolveAfterLaunch()
-    _ = await connectEventually { script.count("connect/confirm") >= 1 }
-    fakes.origin = .origin(.paste)
-    runner.disconnect()
-    _ = await connectEventually { !runner.disconnecting && script.count("connect/cancel") >= 1 }
-    let recorded = script.log.firstIndex { $0 == "intent disconnect left-from-before" }
-    let cancelled = script.log.firstIndex { $0.hasPrefix("connect/cancel") }
-    check(fakes.intents.intent(for: "left-from-before") == .disconnect && recorded != nil && cancelled != nil && recorded! < cancelled!,
-          "Disconnect is recorded for the candidate before anything is sent: \(script.log)")
-    // A restart: a new runner on the same item and exits; Sky Studio now says the candidate was committed.
+    let fakes: ConnectFakes, account: ConnectFakeAccount
+    weak var before: SkyStudioConnectResolver?
+    do {
+        let (runner, made, port) = await makeConnectRunner(script)
+        (fakes, account) = (made, port)
+        fakes.candidate.stored = connectCandidate()
+        await runner.resolveAfterLaunch()
+        _ = await connectEventually { script.count("connect/confirm") >= 1 }
+        fakes.origin = .origin(.paste)
+        runner.disconnect()
+        _ = await connectEventually { !runner.disconnecting && script.count("connect/cancel") >= 1 }
+        let recorded = script.log.firstIndex { $0 == "intent disconnect left-from-before" }
+        let cancelled = script.log.firstIndex { $0.hasPrefix("connect/cancel") }
+        check(fakes.intents.intent(for: "left-from-before") == .disconnect && recorded != nil && cancelled != nil && recorded! < cancelled!,
+              "Disconnect is recorded for the candidate before anything is sent: \(script.log)")
+        before = runner.resolver
+    }
+    // A restart: the old process gone first (its loop, still asking the lost cancel, ends after its step: a second loop in one
+    // process never happens in the App), then a new runner on the same item and exits; Sky Studio now says it was committed.
+    check(await connectEventually { before == nil }, "the old runner's loop is gone before the restart")
     script.setCancels([.http(200, #"{"cancelled": false, "status": "confirmed"}"#)])
     script.setConfirms([connectConfirmed])
     let restarted = SkyStudioConnect(account: account, services: fakes.services())
@@ -73,7 +81,6 @@ private func durableExits() async {
               && script.log.contains("key/revoke  Bearer \(connectKey)"),
           "after a restart the recorded Disconnect wins: cancelled, the committed key revoked, never confirmed or promoted: \(script.log)")
     check(!fakes.intents.load().contains { $0.attempt == "left-from-before" }, "its records go with the item")
-    _ = runner
 }
 
 @MainActor
