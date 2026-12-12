@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {SITE_LANGUAGES,copyOf,menuOf} from './expected-languages.mjs';
+import {SITE_LANGUAGES,PAGE_HREFLANG,PAGE_LOCALE,copyOf,menuOf} from './expected-languages.mjs';
 import {render,languages} from '../scripts/template.mjs';
 import {renderGuide,renderGuideHub} from '../scripts/guide-page.mjs';
 import {guideRoutes,guideLanguages,guidesIn} from '../scripts/guide-model.mjs';
@@ -50,12 +50,15 @@ test('an article lists the languages it is written in and no other, and every en
   assert.ok(pages.length>50);
   for(const {language,guide,path,html} of pages) {
     const written=guide?guideLanguages(guide):GUIDE_LANGUAGES.filter(code=>guidesIn(code,{drafts:false}).length);
-    const listed=menuOf(html);
-    assert.deepEqual(listed.map(entry=>entry.lang),MENU.map(entry=>entry[0]).filter(code=>written.includes(code)),`${path} lists its own languages, in the site's order`);
-    for(const entry of listed) {
-      assert.ok(built.has(entry.pathname),`${path} offers ${entry.lang} at ${entry.pathname}, which no build writes`);
-      assert.equal(entry.label,label(entryOf(entry.lang)),path);
-    }
+    const codes=SITE_LANGUAGES.filter(code=>written.includes(code)),at=code=>guide?`/${code}/guides/${guide.slug}/`:`/${code}/guides/`;
+    // Language by language: this article in that language, not just some page that exists.
+    assert.deepEqual(menuOf(html),codes.map(code=>({pathname:at(code),lang:code,label:label(entryOf(code))})),`${path} lists its own languages, in the site's order`);
+    for(const code of codes)assert.ok(built.has(at(code)),`${path} offers ${at(code)}, which no build writes`);
+    const head=html.split('</head>')[0],hreflang=code=>code==='zh'&&!codes.includes('zh-hant')?'zh':PAGE_HREFLANG[code];
+    assert.deepEqual([...head.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">/g)].map(match=>[match[1],match[2]]),
+      [...codes.map(code=>[hreflang(code),`https://skycut.app${at(code)}`]),['x-default',`https://skycut.app${at('en')}`]],path);
+    assert.ok(head.includes(`<link rel="canonical" href="https://skycut.app${at(language)}">`),path);
+    assert.deepEqual([...head.matchAll(/<meta property="og:locale(?::alternate)?" content="([^"]+)">/g)].map(match=>match[1]),[language,...codes.filter(code=>code!==language)].map(code=>PAGE_LOCALE[code]),path);
     assert.ok(button(html).startsWith(label(entryOf(language))),path);
   }
   // No guide is written in French or Turkish yet, so no article may offer them.

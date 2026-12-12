@@ -28,7 +28,7 @@ function visit(href,options,verify) {
       getItem(name){if(options.blockStorage)throw Error('Storage disabled');return storage.get(name) ?? null;},
       setItem(name,value){if(options.blockStorage)throw Error('Storage disabled');storage.set(name,value);},
     },
-    document:{querySelectorAll:()=>links},
+    document:{querySelectorAll(selector){assert.equal(selector,'.language-menu a[lang]','it reads the language menu and nothing else');return links;}},
   };
   for(const [name,value] of Object.entries(values))Object.defineProperty(globalThis,name,{value,configurable:true});
   try {

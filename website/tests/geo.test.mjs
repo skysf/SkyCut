@@ -138,7 +138,8 @@ test('IndexNow submits the sitemap addresses with the public key file that the s
   assert.equal(scripts.indexnow,'node scripts/indexnow.mjs');assert.doesNotMatch(scripts.build,/indexnow/);
 });
 
-test('every bare language address is that language\'s homepage, not a redirect',async()=>{
+// How the host answers an address without the closing slash is checked on the live site after a deploy (the website doc).
+test('no language address is redirected by our own rules',async()=>{
   const config=JSON.parse(await readFile(new URL('../vercel.json',import.meta.url),'utf8'));
   for(const language of languages)for(const source of [`/${language}`,`/${language}/`])
     assert.equal(config.redirects.find(rule=>rule.source===source),undefined,source);

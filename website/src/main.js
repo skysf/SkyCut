@@ -11,6 +11,9 @@ const mobileNav = document.querySelector('.mobile-nav');
 function closeMenu() {mobileNav.hidden=true;menu?.setAttribute('aria-expanded','false');}
 menu?.addEventListener('click',()=>{mobileNav.hidden=!mobileNav.hidden;menu.setAttribute('aria-expanded',String(!mobileNav.hidden));});
 mobileNav?.querySelectorAll('a').forEach(a=>a.addEventListener('click',closeMenu));
+// One menu at a time: the phone navigation would lie over the languages. A click outside the language menu closes it, so the
+// navigation button does too.
+document.querySelector('.language-menu')?.addEventListener('toggle',event=>{if(event.target.open)closeMenu();});
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeMenu();});
 document.addEventListener('click',event=>document.querySelectorAll('.language-menu[open]').forEach(d=>{if(!d.contains(event.target))d.open=false;}));
 

@@ -97,9 +97,12 @@ assert.doesNotMatch(sitemap,/404|updates|localhost|vercel\.app/);
 for(const [,url,path,modified] of guideLocations) {
   const html=await readFile(join(dist,path,'index.html'),'utf8');
   assert.ok(html.includes(`<link rel="canonical" href="${url}">`));
-  // The menu of an article or hub lists the languages it has: the same set as its alternates, all built.
+  // The menu of an article or hub lists the languages it has, each at this page's own address there: the same pairs as its
+  // alternates, all built.
+  const tag=language=>language==='zh'&&!menuOf(html).some(entry=>entry.language==='zh-hant')?'zh':hreflang[language];
+  for(const entry of menuOf(html))assert.equal(entry.path,path.replace(/^\/[^/]+\//,`/${entry.language}/`),`${path}: ${entry.language}`);
+  assert.deepEqual(menuOf(html).map(entry=>[tag(entry.language),`https://skycut.app${entry.path}`]),[...html.split('</head>')[0].matchAll(/hreflang="(?!x-default)([^"]+)" href="([^"]+)"/g)].map(match=>[match[1],match[2]]),path);
   const listed=menuOf(html).map(entry=>`https://skycut.app${entry.path}`);
-  assert.deepEqual([...listed].sort(),[...html.split('</head>')[0].matchAll(/hreflang="(?!x-default)[^"]+" href="([^"]+)"/g)].map(match=>match[1]).sort(),path);
   for(const address of listed)assert.ok(sitemap.includes(`<loc>${address}</loc>`),`${path} offers ${address}, which the sitemap does not have`);
   assert.match(html,/<meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large,max-video-preview:-1">/);
   const graph=JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
@@ -131,6 +134,8 @@ assert.ok(publicTexts.length>=languages.length*3+2+4);
 for(const file of publicTexts) {
   const text=await readFile(file,'utf8');
   assert.doesNotMatch(text,/github/i,`${file.slice(dist.length)} mentions GitHub`);
+  // The line-break points of Japanese headings are <wbr>: no page carries an invisible character.
+  assert.doesNotMatch(text,/\u200b/,`${file.slice(dist.length)} has a zero-width space`);
   // Windows draws a flag emoji as two letters: the menus use SVG flags (owner, 2026-12-12).
   assert.doesNotMatch(text,/[\u{1F1E6}-\u{1F1FF}]/u,`${file.slice(dist.length)} has a flag emoji`);
 }

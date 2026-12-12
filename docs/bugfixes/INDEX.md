@@ -392,6 +392,7 @@
 - [2026-11-05 官网演示停在封面且轨道像宽图](2026-11-05-website-demos-stall-on-posters.md) — 视口内主动加载、用解码器时钟；还原旧代码确认守卫变红。
 - [2026-11-05 官网未正确识别部分中文设备语言](2026-11-05-website-device-language-falls-back.md) — 根入口按首选语言匹配，所有中文变体用简中，不支持的默认英文。
 - [2026-12-12 The website's ?lang= sent readers of some articles to a page that doesn't exist](2026-12-12-website-lang-parameter-leads-to-404.md) — Look an address in another language up in the page's own menu; never put it together.
+- [2026-12-12 On a phone, the website's open navigation lay over the language menu](2026-12-12-website-navigation-covers-language-menu.md) — Two menus that share a corner close each other; check what a tap hits, not only that a menu is open.
 - [2026-11-11 官网首页在手机和 iPad 上版面全乱](2026-11-11-website-phone-layout-lost-to-stylesheet-order.md) — 样式表之间的先后不是合同：每份样式表自带自己的平板 / 手机规则。
 - [2026-11-11 官网小字：手机上小于 12 px、对比度不够、标题跳级](2026-11-11-website-small-text-contrast-headings-font-shift.md) — 缩小的示意图到手机上要么读得了、要么不显示；小字颜色用量过的变量，行高别留 normal。
 - [2026-12-12 The website's homepage cut text off at the right edge of small phones](2026-12-12-website-text-cut-off-on-small-phones.md) — A text column is `minmax(0,1fr)` and a label that doesn't wrap needs `min-width:0`; measure every language at 320 px.

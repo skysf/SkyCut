@@ -57,7 +57,7 @@ export default {
     ['適合哪種 Mac', '支援 Apple 晶片的 Mac 與 macOS 15 以上 語音轉文字需要 macOS 26 Intel 版和 Windows 版尚未推出 App 介面有英文 簡體中文和西班牙文'],
     ['AI 怎麼參與剪輯', '連接 Claude Desktop 或 Claude Code 或 Codex 讓 AI 直接調整時間軸 隨時查看和繼續修改 免費版也能用 不需要帳號'],
     ['要多少錢', `免費版永久可用 包含 AI 剪輯 輸出帶浮水印 Pro 每月 ${price.symbol}${price.monthly} 或每年 ${price.symbol}${price.yearly} 以美元計 去掉輸出的浮水印 還能用 Sky Studio 的剪輯風格和工藝卡`],
-    ['需要 Sky Studio 帳號嗎', '傳統手動剪輯和 AI 自動剪輯都不需要帳號 購買 Pro 和使用 Sky Studio 的服務時才需要 生成圖片 影片 放大畫質和 Sky Studio 的聲音會用掉 Sky Studio 點數'],
+    ['需要 Sky Studio 帳號嗎', '傳統手動剪輯和 AI 自動剪輯都不需要帳號 購買和使用 Pro 以及使用 Sky Studio 的服務時才需要 生成圖片 影片 放大畫質和 Sky Studio 的聲音會用掉 Sky Studio 點數'],
     ['素材會上傳嗎', '專案保存在本機 連接 AI 或使用雲端生成時 服務可能收到完成請求所需的內容']
   ],
   newsletterTitle: '保持聯絡', newsletterBody: '發現更多可能',

@@ -55,7 +55,7 @@ export default {
     ['Qué Mac necesito', 'Un Mac con chip de Apple y macOS 15 o posterior La transcripción automática requiere macOS 26. Las versiones para Mac Intel y Windows aún no están disponibles'],
     ['Cómo funciona la edición con IA', 'Conecta un cliente MCP compatible como Claude Desktop Claude Code o Codex La IA edita la línea de tiempo donde puedes revisar y afinar los cambios Funciona en todos los planes y sin cuenta'],
     ['Cuánto cuesta', `Gratis para siempre con edición con IA incluida Las exportaciones llevan marca de agua Pro cuesta ${price.symbol}${price.monthly} al mes o ${price.symbol}${price.yearly} al año Quita la marca de agua y añade los estilos de edición y las fichas de oficio de Sky Studio`],
-    ['Necesito una cuenta de Sky Studio', 'No para editar La edición con IA funciona sin cuenta La necesitas para comprar Pro y para los servicios de Sky Studio Crear imágenes y vídeo mejorar vídeo y usar las voces de Sky Studio consume créditos de Sky Studio'],
+    ['Necesito una cuenta de Sky Studio', 'No para editar La edición con IA funciona sin cuenta La necesitas para comprar y usar Pro y para los servicios de Sky Studio Crear imágenes y vídeo mejorar vídeo y usar las voces de Sky Studio consume créditos de Sky Studio'],
     ['Todo se queda en mi Mac', 'La edición y los archivos del proyecto son locales Los clientes de IA conectados y la generación en la nube pueden recibir el contenido necesario para tus solicitudes Revisa qué compartes y los servicios que conectas']
   ],
   newsletterTitle: 'Sigamos en contacto', newsletterBody: 'Nuevas funciones Nuevas posibilidades',

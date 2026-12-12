@@ -35,7 +35,7 @@ const oldRule={
   zh:[/体验期|Pro 体验|7 天/,/所有版本|任何版本|两个版本/,/AI ?剪辑(需要|属于|是) ?(SkyCut )?Pro/,/让 (Claude|Codex|AI)[^。，；]{0,12}需要 (SkyCut )?Pro/,/有 SkyCut Pro 的话/,
     /通过 AI 调用工具需要 Pro/,/(需要|取决于)[^。]{0,12}授权/,/AI ?(自动)?剪辑[^。；，]{0,6}(?<!不)需要[^。；，]{0,12}(账号|Key)/,/(创建|填入)[^。]{0,8}Key/],
   'zh-hant':[/試用|7 天/,/AI ?剪輯(需要|屬於|是) ?(SkyCut )?Pro/,/讓 (Claude|Codex|AI)[^。，；]{0,12}需要 (SkyCut )?Pro/,/AI 透過 MCP 操作需要 Pro/,/有 SkyCut Pro 的話/,
-    /AI ?(自動)?剪輯[^。；，]{0,6}(?<!不)需要[^。；，]{0,12}(帳號|Key)/,/(建立|填入)[^。]{0,8}Key/],
+    /AI ?(自動)?剪輯[^。；，]{0,6}(?<!不)需要[^。；，]{0,12}(帳號|金鑰|密鑰|密钥|Key)/,/(建立|填入)[^。]{0,8}(Key|金鑰|密鑰)/],
   ja:[/トライアル|7 日間/,/AI[^。、]{0,30}Pro (が必要|の機能)/,/AI 編集は Pro/,/SkyCut Pro (なら|では)[^。]{0,20}(Claude|Codex|助手|AI)/,
     /AI 編集[^。]{0,20}(アカウント|キー)[^。]{0,8}(が必要|必須)/,/キーを(入力|作成)/],
   de:[/Pro-Test|7 Tage Pro|7-tägig/,/KI[^.]{0,40}(gehört zu|ist eine) Pro/,/erfordern Pro/,/Freischaltung/,
@@ -47,9 +47,10 @@ const oldRule={
   tr:[/deneme sürümü|\b7 gün/i,/yapay zekâyla düzenleme[^.;]{0,30}Pro(’ya|’yu)? (gerektirir|gerekir|gerekli)/i,/yapay zekâyla düzenleme[^.;]{0,20}Pro(’nun)? (bir )?(özelliğidir|parçasıdır)/i,/Pro[^.;]{0,20}yapay zekâyla düzenlemeyi (ekler|açar|içerir)/i,
     /yapay zekâyla düzenleme[^.;]{0,30}(hesap|hesabı|anahtar|anahtarı) (gerektirir|gerekir|gereklidir|şarttır)/i,/(anahtar oluşturun|anahtarınızı girin)/i],
 };
-// The French and Turkish pages never carried the old rule, so nothing in history shows that their patterns fire: these
-// sentences say it the way an old page would have, and each must be refused.
+// These site pages never carried the old rule, so nothing in history shows that their patterns fire: these sentences say it
+// the way an old page would have, and each must be refused.
 const oldSentences={
+  'zh-hant':['AI 剪輯需要 Sky Studio 金鑰','AI 剪輯需要 Pro','讓 Claude 剪片需要 Pro','AI 透過 MCP 操作需要 Pro','有 SkyCut Pro 的話 Claude 會替你剪','新帳號享 7 天試用','先建立一把金鑰'],
   fr:['Un essai gratuit de 7 jours commence à la première connexion','Le montage par IA nécessite Pro','Le montage par IA fait partie de SkyCut Pro','Pro ajoute le montage par IA et retire le filigrane','Avec SkyCut Pro, Claude monte pour vous',
     'Le montage par IA demande un compte Sky Studio','Le montage par IA nécessite une clé','Créez une clé dans Sky Studio'],
   tr:['7 günlük deneme sürümü ilk bağlantıda başlar','Yapay zekâyla düzenleme için Pro gerekir','Yapay zekâyla düzenleme Pro özelliğidir','Pro, yapay zekâyla düzenlemeyi ekler',

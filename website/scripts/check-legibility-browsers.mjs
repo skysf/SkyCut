@@ -74,6 +74,17 @@ const badJapaneseBreaks=()=>{
   }
   return bad;
 };
+// Runs in the page, on one demo: text cut inside its box, and cards that leave the preview.
+const cutInDemo=demo=>{
+  const cut=[...demo.querySelectorAll('.show-chat-steps p,.show-chat-done,.show-user-message')].filter(element=>element.clientHeight&&element.scrollHeight>element.clientHeight+1).map(element=>`"${element.textContent.trim().slice(0,40)}" ${element.scrollHeight}/${element.clientHeight}px`);
+  const preview=demo.querySelector('.show-preview').getBoundingClientRect();
+  for(const card of demo.querySelectorAll('.show-storyboard,.show-character,.show-job')){
+    if(getComputedStyle(card).display==='none')continue;
+    const box=card.getBoundingClientRect(),over=Math.round(Math.max(preview.top-box.top,box.bottom-preview.bottom,card.scrollHeight-card.clientHeight));
+    if(over>1)cut.push(`${card.className} ${over}px outside the preview`);
+  }
+  return cut;
+};
 const skipped=levels=>levels.flatMap((level,i)=>i&&level>levels[i-1]+1?[`h${levels[i-1]} then h${level}`]:[]);
 async function open(browser,path,viewport,options={}){
   const context=await browser.newContext({viewport,deviceScaleFactor:2,locale:'en-US',...options});
@@ -178,6 +189,48 @@ for(const engine of engineNames){
       const bad=await page.evaluate(badJapaneseBreaks);
       check(`${engine} ${width}px ${path}: Japanese lines break where they may`,bad.length===0,bad.slice(0,4).join(' | '));
     }
+    await context.close();
+  }
+  // 6. Every step of the demos shows its whole text on a phone, in every language, and the chat window keeps its height.
+  for(const language of LANGUAGES)for(const width of [320,360,390]){
+    const {context,page}=await open(browser,`/${language}/`,{width,height:844},{reducedMotion:'reduce'});
+    const cut=[],demos=page.locator('.showcase');
+    for(let d=0;d<await demos.count();d++){
+      const demo=demos.nth(d),steps=demo.locator('[data-phase-button]'),heights=new Set();
+      await demo.evaluate(element=>element.scrollIntoView({block:'start',behavior:'instant'}));
+      // The static page shows every step at once; measure only once the demo has taken over and painted the step asked for.
+      await demo.locator('.show-stage.is-flat,.show-stage.is-3d').waitFor();
+      for(let s=0;s<await steps.count();s++){
+        await steps.nth(s).evaluate(button=>button.click());
+        await demo.locator(`[data-phase-button="${s}"][aria-pressed=true]`).waitFor();await page.waitForTimeout(150);
+        cut.push(...(await demo.evaluate(cutInDemo)).map(found=>`demo ${d+1} step ${s+1}: ${found}`));
+        heights.add(await demo.locator('.show-chat').evaluate(element=>Math.round(element.getBoundingClientRect().height)));
+      }
+      if(heights.size>1)cut.push(`demo ${d+1}: the chat window is ${[...heights].join(' / ')}px tall`);
+    }
+    check(`${engine} ${width}px /${language}/: the demos cut no text in any step`,cut.length===0,cut.slice(0,4).join(' | '));
+    await context.close();
+  }
+  // 7. The header: every width has a way to the download, and one menu at a time.
+  for(const path of [...LANGUAGES.map(language=>`/${language}/docs/`),'/fr/privacy/',guide]){
+    const {context,page}=await open(browser,path,{width:600,height:844},{reducedMotion:'reduce'});
+    const download='a[href$="#download"],a[href="https://skylu.ai/download/skycut"]',missing=[];
+    for(const width of [390,600,601,700,701,900]){
+      await page.setViewportSize({width,height:844});await page.waitForTimeout(150);
+      const header=page.locator('header').locator(download),button=page.locator('.mobile-menu-button');
+      const seen=async()=>(await header.evaluateAll(links=>links.filter(link=>link.checkVisibility({visibilityProperty:true})&&link.getBoundingClientRect().width>0).length))>0;
+      if(!await seen()&&await button.isVisible()){await button.click();if(!await seen())missing.push(width);await button.click();}
+      else if(!await seen())missing.push(width);
+    }
+    check(`${engine} ${path}: the header leads to the download at every width`,missing.length===0,missing.map(width=>`${width}px`).join(', '));
+    await page.setViewportSize({width:390,height:844});await page.waitForTimeout(150);
+    const button=page.locator('.mobile-menu-button'),languages=page.locator('.language-menu');
+    await button.click();await languages.locator('summary').click();await page.waitForTimeout(150);
+    const covered=await languages.locator('a').evaluateAll(links=>links.filter(link=>{const box=link.getBoundingClientRect();return !link.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));}).map(link=>link.lang));
+    const closed=await page.locator('.mobile-nav').isHidden()&&await button.getAttribute('aria-expanded')==='false';
+    await button.click();await page.waitForTimeout(150);
+    const other=!await languages.evaluate(menu=>menu.open)&&await page.locator('.mobile-nav').isVisible();
+    check(`${engine} ${path}: opening one menu closes the other, and no language is covered`,covered.length===0&&closed&&other,`covered: ${covered.join(' ')||'none'}${closed?'':', the navigation stays open'}${other?'':', the language menu stays open'}`);
     await context.close();
   }
   await browser.close();

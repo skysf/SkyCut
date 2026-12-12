@@ -11,7 +11,7 @@ const TRACKS={en:'en',zh:'zh-Hans','zh-hant':'zh-Hant',es:'en',ja:'ja',fr:'fr',t
 
 for(const language of SITE_LANGUAGES) {
   test(`${language}: installation guide has one default subtitle track and matching VideoObject`,async()=>{
-    const {default:c}=await import(`../content/${language}.js`);
+    const c=readable((await import(`../content/${language}.js`)).default);
     const html=render(c,'docs');
     const guide=html.match(/<section class="install-guide"[\s\S]*?<\/section>/)?.[0];
     assert.ok(guide,'the guide must be present in static HTML');
@@ -39,7 +39,7 @@ for(const language of SITE_LANGUAGES) {
     const object=objects[0];const page=graph.find(node=>node['@type']==='WebPage');
     assert.equal(object['@id'],`https://skycut.app/${language}/docs/#video`);
     assert.equal(page.video['@id'],object['@id']);assert.equal(object.isPartOf['@id'],page['@id']);
-    assert.equal(object.name,readable(c.docsVideo.title));assert.equal(object.description,c.docsVideo.description);
+    assert.equal(object.name,c.docsVideo.title);assert.equal(object.description,c.docsVideo.description);
     assert.equal(object.contentUrl,'https://skycut.app/media/guides/how-to-install-skycut-on-mac.mp4');
     assert.equal(object.thumbnailUrl,'https://skycut.app/media/guides/how-to-install-skycut-on-mac.jpg');
     assert.equal(object.duration,'PT32.5S');assert.equal(object.inLanguage,PAGE_TAGS[language]);

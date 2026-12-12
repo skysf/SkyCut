@@ -5,8 +5,9 @@ import compare from './comparison-ja.js';
 // 日本語のサイト文言。製品の動作は Mac アプリが決める。アプリに日本語表示はないため、ボタン名は英語表示のまま書く。
 const price=prices('ja');
 // Japanese has no spaces to break a line at, so headings and table labels would break inside a word. A "|" in such a text
-// marks where it may break: it becomes a zero-width space, which the styles of headings and labels break at and nowhere
-// else. A Latin word in a marked text keeps the particle after it ("Mac の"). Text without a mark breaks as usual.
+// marks where it may break: it becomes a zero-width space here and a <wbr> on the page (placeBreaks in scripts/html.mjs), and
+// the styles of headings and labels break there and nowhere else. A Latin word in a marked text keeps the particle after it
+// ("Mac の"). Text without a mark breaks as usual.
 const typeset=value=>typeof value==='string'?(value.includes('|')?value.replaceAll('|','\u200b').replace(/([A-Za-z0-9]) (?=[のをにではがとも])/g,'$1\u00a0'):value)
   :Array.isArray(value)?value.map(typeset):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([key,item])=>[key,typeset(item)])):value;
 // Titles and descriptions for search stay as they are written: a "|" there is a "|".
@@ -61,7 +62,7 @@ export default {seo:seoCopy.ja, ...typeset({
     ['どの Mac で使えますか', 'Apple シリコン搭載の Mac と macOS 15 以降で動きます 自動文字起こしには macOS 26 が必要です Intel Mac 版と Windows 版はまだありません アプリの表示言語は英語 簡体字中国語 スペイン語です'],
     ['AI 編集の仕組みは', 'Claude Desktop Claude Code Codex などの対応する MCP クライアントを接続します AI がタイムライン上で編集し あなたはその場で確認して手直しできます どのプランでも使え アカウントは不要です'],
     ['料金はいくらですか', `AI 編集も含めてずっと無料です 無料版の書き出しには透かしが入ります Pro は月額 ${price.symbol}${price.monthly} または年額 ${price.symbol}${price.yearly} 米ドルです 透かしがなくなり Sky Studio の編集スタイルとクラフトカードも使えます`],
-    ['Sky Studio のアカウントは必要ですか', '編集だけなら不要です AI 編集もアカウントなしで使えます アカウントを使うのは Pro の購入と Sky Studio のサービスです 画像や動画の生成 アップスケール Sky Studio の声には Sky Studio クレジットを使います'],
+    ['Sky Studio のアカウントは必要ですか', '編集だけなら不要です AI 編集もアカウントなしで使えます Pro の購入と利用 そして Sky Studio のサービスにはアカウントが必要です 画像や動画の生成 アップスケール Sky Studio の声には Sky Studio クレジットを使います'],
     ['素材はすべて Mac の中に残りますか', '編集とプロジェクトファイルは Mac の中に残ります 接続した AI クライアントやクラウド生成には 依頼に必要な内容が送られることがあります 共有する内容と接続するサービスをご確認ください']
   ],
   newsletterTitle: '最新情報を|受け取る', newsletterBody: '新しい機能 新しい可能性',

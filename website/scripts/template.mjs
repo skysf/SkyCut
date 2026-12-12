@@ -1,5 +1,6 @@
 // Static page rendering and SEO. Layout animation is progressively enhanced in src/main.js.
 import { homepage, escape as e } from './sections.mjs';
+import { placeBreaks } from './html.mjs';
 import { icon } from '../src/icons.js';
 import {seoHead} from './seo.mjs';
 import {installGuide} from './install-guide.mjs';
@@ -33,7 +34,7 @@ const siteStyles=['base','home','responsive','showcases','pricing'];
 // The document around every page: head, navigation, main and footer.
 export function shell(c,{page,kind='',head,main,languagePaths,styles=siteStyles}) {
   const strings = {lang:c.lang, signup:c.signup, subscribeSending:c.subscribeSending, subscribeSuccess:c.subscribeSuccess, subscribeUnavailable:c.subscribeUnavailable, subscribeError:c.subscribeError, subscribeInvalid:c.subscribeInvalid, subscribeBusy:c.subscribeBusy};
-  return `<!doctype html><html lang="${LANGUAGE_TAGS[c.lang]}"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">${head}<meta name="theme-color" content="#f3f0e8"><meta name="color-scheme" content="light"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32"><link rel="icon" href="/favicon-64.png" type="image/png" sizes="64x64"><link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">${styles.map(s=>`<link rel="stylesheet" href="/src/styles/${s}.css">`).join('')}<script type="module" src="/src/main.js"></script></head><body data-language="${c.lang}" data-page="${page}"><div id="site-copy" hidden data-copy="${e(JSON.stringify(strings))}"></div>${navigation(c,kind,languagePaths)}<main id="main">${main}</main>${footer(c)}</body></html>`;
+  return placeBreaks(`<!doctype html><html lang="${LANGUAGE_TAGS[c.lang]}"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">${head}<meta name="theme-color" content="#f3f0e8"><meta name="color-scheme" content="light"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32"><link rel="icon" href="/favicon-64.png" type="image/png" sizes="64x64"><link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">${styles.map(s=>`<link rel="stylesheet" href="/src/styles/${s}.css">`).join('')}<script type="module" src="/src/main.js"></script></head><body data-language="${c.lang}" data-page="${page}"><div id="site-copy" hidden data-copy="${e(JSON.stringify(strings))}"></div>${navigation(c,kind,languagePaths)}<main id="main">${main}</main>${footer(c)}</body></html>`);
 }
 export function render(c, kind = '') {
   const languagePaths=Object.fromEntries(languages.map(lang=>[lang,`/${lang}/${kind && kind!=='error' ? kind + '/' : ''}`]));

@@ -52,8 +52,9 @@ SkyCut has. Every one has the home, docs and privacy pages, so there are 24 site
   from the site's configuration, so a language that gets lost or is half added turns them red.
 - **Same facts everywhere.** AI editing is free on every plan with no account; Pro removes the watermark and adds Sky
   Studio's editing styles and craft cards, on 2 Macs; generation uses credits; Connect is one click (the code SkyCut shows,
-  then Allow), with pasting a key as the fallback. `tests/free-ai.test.mjs` and `tests/pricing.test.mjs` hold each language to
-  its own sentences. Traditional Chinese is Taiwan usage, not a conversion of the Simplified text.
+  then Allow), with pasting a key as the fallback. `tests/free-ai.test.mjs`, `tests/pricing.test.mjs` and
+  `tests/plan-facts.test.mjs` hold each language to its own sentences; the last one writes out every label, price and condition, so two
+  swapped labels or a wrong number fail. Traditional Chinese is Taiwan usage, not a conversion of the Simplified text.
 - **Prices** follow the one rule in `content/pricing.js`: yuan (and WeChat's one-year payment) on the Simplified Chinese pages,
   US dollars on all others. Traditional Chinese, Japanese, French and Turkish pages therefore quote dollars and say so.
 - **Names of the App's controls.** The App's interface is English, Simplified Chinese or Spanish. A Mac set to any other
@@ -73,8 +74,9 @@ SkyCut has. Every one has the home, docs and privacy pages, so there are 24 site
   scene its width on a desktop ([case](../bugfixes/2026-12-12-website-text-cut-off-on-small-phones.md));
   `scripts/check-legibility-browsers.mjs` measures both in all eight.
 - **Japanese line breaks.** Japanese has no spaces to break at. Headings and table labels break only where their text has a `|` in
-  `content/ja.js`, `comparison-ja.js` or `showcase-ja.js`: `typeset()` makes it a zero-width space, which never reaches a title, a
-  description or the JSON-LD. Give a new long heading or label its marks. Running text breaks anywhere, as Japanese does, but never
+  `content/ja.js`, `comparison-ja.js` or `showcase-ja.js`. `typeset()` makes it a zero-width space, and `placeBreaks()` in
+  `scripts/html.mjs` turns that into a `<wbr>` on the finished page and drops it from titles, attributes and data, so nothing
+  invisible is read out, copied or searched. Give a new long heading or label its marks. Running text breaks anywhere, as Japanese does, but never
   before a small kana. `word-break:auto-phrase` is not the way: Safari doesn't have it, and in running text Chrome left ragged lines
   and started one with a small ョ. The same browser script checks this. French gets its no-break spaces from `typeset()` in
   `content/fr.js`.
@@ -718,6 +720,9 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
   手机上浮层出不出预览框、对话窗高度变不变（打字的那 1.8 秒里每 0.2 秒量一次，再加每一步），以及挡掉网页字体前后首屏的框一不一样。
   Since 2026-12-12 it also checks that every language fits: no text past the column at 320, 360 and 390 px on the home and docs pages, and a headline that
   leaves the 3D scene its width at 1024 and 1440 px; and that Japanese lines break only where they may, at 360, 390, 834 and 1440 px.
+  It plays every step of the demos in every language at 320, 360 and 390 px (no text cut, no card outside the preview, one height of
+  the chat window), looks for a way to the download in the header from 390 to 900 px (the phone header starts at 700 px), and opens
+  the navigation and then the languages: one menu closes the other, and every language can be tapped.
   和首屏那个脚本一样：全程无头、只在 Mac 上、Playwright 不是依赖、不进 CI（两个脚本共用 `scripts/pinned-playwright.mjs`）。
 
 ## 运行与部署
@@ -801,7 +806,9 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
   `npm run indexnow` accepted 64 addresses (200).
 - **What the first deploy with eight languages changes for the live checks** (written 2026-12-12, before it): 76 sitemap addresses
   instead of 64; `/ja/` and `/zh-hant/` answer 200 with their own homepages and no longer redirect; `/fr/` and `/tr/` are new;
-  `/docs` sends zh-TW to `/zh-hant/docs/`, ja-JP to `/ja/docs/`, fr-FR to `/fr/docs/` and tr-TR to `/tr/docs/`. Sky Studio's
+  `/docs` sends zh-TW to `/zh-hant/docs/`, ja-JP to `/ja/docs/`, fr-FR to `/fr/docs/` and tr-TR to `/tr/docs/`. Ask for each
+  language's homepage with and without the closing slash and compare `<html lang>` and the canonical, not only the 200: the local
+  preview answers `/ja` with the English page, while the live site answered `/zh` with the Chinese one on 2026-12-12. Sky Studio's
   links to the four new homepages may go live only after this deploy.
 - `.vercel/`、`node_modules/` 和生成的语言 HTML 不入库。源是 `content/*.js` 和
   `scripts/*.mjs`，不能直接改生成页。
@@ -852,7 +859,7 @@ Google 表格，不发邮件、不做双重确认。原 Brevo 和 Turnstile 从�
 The Apps Script deployed by the user knows `en`, `zh`, `de` and `es` only. It accepts a sign-up in any other language and leaves
 the row's Language cell empty, so nobody is lost but their language isn't recorded. To record it, the user changes one line of
 the deployed script and of `website/integrations/signup-sheet.gs`:
-`const LANGUAGES = ['en', 'zh', 'zh-hant', 'es', 'ja', 'fr', 'tr', 'de'];` (waiting for the user as of 2026-12-12).
+`const LANGUAGES = ['en', 'zh', 'zh-hant', 'es', 'ja', 'fr', 'tr', 'de'];` (the user decided on 2026-12-12 to leave it as it is).
 
 Apps Script 先返回 302，再跳到 `script.googleusercontent.com`；fetch 必须跟随，
 POST 遇到 302 转为 GET，读取最终输出。只有最终 2xx 且 JSON 为 `{"ok":true}` 才回
@@ -938,13 +945,15 @@ JS 增加 4.7 kB（gzip），CSS 少 0.9 kB；静图一次访问只下一张（�
 对比图、视频和原始记录在 `/private/tmp/skycut-hero-3d/`。用户正在录屏，全程无头，没有开过窗口；
 未创建云端预览或部署。真的 Safari、iPhone、iPad 和 Edge 没有实测。
 
-Eight languages (2026-12-12): 167 website tests, the production build, the SEO audit of 24 site pages, 52 guide pages and
+Eight languages (2026-12-12): 184 website tests, the production build, the SEO audit of 24 site pages, 52 guide pages and
 8 share cards, and `scripts/check-local.sh docs-index-drift` passed. In headless Chromium, WebKit and Firefox,
-`check-hero-browsers.mjs` passed 63 checks and `check-legibility-browsers.mjs` 462. The new checks were seen red first: fourteen
-breaks, made one at a time (a statement removed in each new language, a language dropped, a redirect or a flag emoji put back, a
-flag redrawn on one site only, and so on), each failed at least one test, and the site as it was before failed five of the new
-browser checks. Nothing was deployed. No real iPhone, iPad or Windows computer has shown these pages, and no native speaker has
-read the four translations (user: final as written).
+`check-hero-browsers.mjs` passed 63 checks and `check-legibility-browsers.mjs` 462. Codex's review of PR #606 then found two more
+faults on phones, a missing way to the download, an incomplete answer on accounts and gaps in the tests; after those fixes the
+legibility script passed all its 198 checks in Chromium, and its new parts 6 and 7 in all three engines. The new checks were seen red first:
+twenty-four breaks, made one at a time (a statement removed in each new language, a language dropped, a redirect or a flag emoji put
+back, two price labels swapped, a wrong price, and so on), each failed at least one test, each page fix undone turned the browser
+checks red, and the site as it was before failed five of them. No real iPhone, iPad or Windows computer has shown these pages, and
+no native speaker has read the four translations (user: final as written).
 
 人工：桌面、iPad、手机宽度；主标题最多两到三行；语言、菜单、播放、下载、三种登记；
 实时场景与烤好的静图（没有 WebGL、关 JavaScript）、在系统设置里切换减少动态效果、暂停、滚出视口停止渲染；

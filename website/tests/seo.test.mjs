@@ -7,7 +7,7 @@ import {renderSitemap,renderRobots} from '../scripts/sitemap.mjs';
 import {serializeStructuredData} from '../scripts/structured-data.mjs';
 import {INDEX_DIRECTIVES} from '../scripts/seo.mjs';
 import {readRevisions} from '../scripts/page-revisions.mjs';
-import {SITE_LANGUAGES as languages,PAGE_TAGS as tags,PAGE_HREFLANG as hreflang,FOUNDER_PAGE,currencyOf,pricesOf} from './expected-languages.mjs';
+import {SITE_LANGUAGES as languages,PAGE_TAGS as tags,PAGE_HREFLANG as hreflang,PAGE_LOCALE,FOUNDER_PAGE,currencyOf,pricesOf} from './expected-languages.mjs';
 const jsonGraph=html=>JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
 const meta=(html,name)=>html.match(new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)"`))?.[1];
 for(const language of languages) {
@@ -27,13 +27,16 @@ for(const language of languages) {
       descriptions.push(meta(html,'description'));
       assert.match(html,/rel="author noopener">[^<]*Sky Lu/);
       assert.ok(html.includes(`<html lang="${tags[language]}">`));
-      // The line-break points of Japanese headings are for the layout only: none in a title, description or JSON-LD.
-      assert.doesNotMatch(html.split('</head>')[0],/\u200b/);
+      // The line-break points of Japanese headings are <wbr> in the text and nothing anywhere else: no title, attribute, data
+      // or copied text carries an invisible character.
+      assert.doesNotMatch(html,/\u200b/);assert.doesNotMatch(html.split('</head>')[0],/<wbr>/);assert.doesNotMatch(html,/<[^<>]*<wbr>/);
+      assert.equal(/<wbr>/.test(html),language==='ja','only Japanese marks its breaks');
       assert.doesNotMatch(html.split('</head>')[1].replace(/<script[\s\S]*?<\/script>|<[^>]+>/g,' '),/\|/,'a break mark of content/ja.js reached the page as it is written');
       assert.ok(html.includes(`https://skylu.ai/founder/?lang=${FOUNDER_PAGE[language]}"`));
       assert.ok(html.includes(c.seo.familyLabel));
       for(const other of languages)assert.ok(html.includes(`hreflang="${hreflang[other]}" href="https://skycut.app/${other}/${page?page+'/':''}"`));
       assert.equal((html.split('</head>')[0].match(/hreflang=/g)||[]).length,languages.length+1,'every language and x-default, nothing else');
+      assert.deepEqual([...html.matchAll(/<meta property="og:locale(?::alternate)?" content="([^"]+)">/g)].map(match=>match[1]),[language,...languages.filter(other=>other!==language)].map(other=>PAGE_LOCALE[other]));
       assert.doesNotMatch(html.split('</head>')[0],/hreflang="zh(-CN|-TW)?"/,'each Chinese version names its script, never a region or all of Chinese');
       const site=jsonGraph(html).find(node=>node['@type']==='WebSite');
       assert.deepEqual(site.inLanguage,languages.map(other=>tags[other]),'the site says every language it is written in');

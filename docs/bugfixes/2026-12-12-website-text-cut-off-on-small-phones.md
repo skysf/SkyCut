@@ -33,15 +33,22 @@ Nothing measured it: the browser check looked at font sizes, and the widths chec
 - `website/src/styles/home.css`: `.signup-form {min-width:0;}`; the hero's phone column is `minmax(0,1fr)`; at 380 px and below
   the badges sit closer together, and a row that still doesn't fit wraps.
 - `website/src/styles/pricing.css`: at 380 px and below the yearly price is a little smaller and its saving may hyphenate.
-- The new languages needed two more: the Turkish headline may wrap, and the header's download button gives way at 700 px and
-  below (the hero has the same button).
+- The new languages needed two more: the Turkish headline may wrap, and the phone header, with its navigation button, starts at
+  700 px instead of 600. A first version only hid the download button there, which left documents and guides between 601 and 700 px
+  without any way to the download (Codex's review of PR #606, finding 2).
+- **The demos cut text too** (finding 6). The current step's message had half the chat window's width and three lines: in English,
+  Spanish, French, Turkish and German it ended in "…" at 360 px, in Spanish and French at 390 px as well. It now has a row of its
+  own across the window. On phones up to 380 px the preview is taller, so the script, the character and the progress card stay
+  inside it. `website/src/styles/showcases.css`.
 
 ## Verification
 
 - `scripts/check-legibility-browsers.mjs` now opens the home page and the docs page of every language at 320, 360 and 390 px
   and lists text past the column. It also checks at 1024 and 1440 px that the headline leaves the 3D scene its width.
-- On the site as it was before this change, the new check fails in five places: the five cells of the table above that don't
-  say "fits".
+- Parts 6 and 7 of the same script play every step of the demos at 320, 360 and 390 px in every language, and look for a way to the
+  download at 390, 600, 601, 700, 701 and 900 px. Undone one at a time, each fix turns them red.
+- On the site as it was before this change, the check for the column fails in five places: the five cells of the table above that
+  don't say "fits".
 - Reverse check on the new site: without the form's rule and the Turkish headline's, 15 of the 146 checks fail. With them all
   pass.
 
