@@ -6,13 +6,19 @@ applyLanguage();
 const copy = JSON.parse(document.querySelector('#site-copy')?.dataset.copy || '{}');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-const menu = document.querySelector('.mobile-menu-button');
-const mobileNav = document.querySelector('.mobile-nav');
-function closeMenu() {mobileNav.hidden=true;menu?.setAttribute('aria-expanded','false');}
-menu?.addEventListener('click',()=>{mobileNav.hidden=!mobileNav.hidden;menu.setAttribute('aria-expanded',String(!mobileNav.hidden));});
-mobileNav?.querySelectorAll('a').forEach(a=>a.addEventListener('click',closeMenu));
-document.addEventListener('keydown',event=>{if(event.key==='Escape')closeMenu();});
-document.addEventListener('click',event=>document.querySelectorAll('.language-menu[open]').forEach(d=>{if(!d.contains(event.target))d.open=false;}));
+// The header's two menus are native disclosures and open without this script; their shared name keeps one open at a time (the
+// phone navigation would lie over the languages). The script does the same for a browser without that, and lets a tap elsewhere,
+// a chosen link, Escape or a window too wide for the phone navigation close them.
+const menus = [...document.querySelectorAll('.mobile-menu,.language-menu')];
+const closeMenus = except => menus.forEach(menu=>{if(menu!==except)menu.open=false;});
+menus.forEach(menu=>menu.addEventListener('toggle',()=>{if(menu.open)closeMenus(menu);}));
+document.addEventListener('click',event=>closeMenus(event.target.closest('.mobile-nav a')?null:menus.find(menu=>menu.contains(event.target))));
+document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape')return;
+  menus.find(menu=>menu.open&&menu.contains(document.activeElement))?.querySelector('summary').focus();
+  closeMenus(null);
+});
+matchMedia('(min-width:701px)').addEventListener('change',()=>closeMenus(null));
 
 const film = document.querySelector('.film-dialog');
 const video = film?.querySelector('video');

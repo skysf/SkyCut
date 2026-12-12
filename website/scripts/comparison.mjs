@@ -1,4 +1,4 @@
-// 将共享的功能与授权表渲成同一张原生 table 模型名称不在四份翻译里重复维护
+// 将共享的功能与授权表渲成同一张原生 table 模型名称不在各语言的翻译里重复维护
 import {escape as e} from './html.mjs';
 import {icon} from '../src/icons.js';
 import {featureGroups,characterRows,localModelRows} from '../content/feature-matrix.js';

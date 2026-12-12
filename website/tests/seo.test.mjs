@@ -7,10 +7,7 @@ import {renderSitemap,renderRobots} from '../scripts/sitemap.mjs';
 import {serializeStructuredData} from '../scripts/structured-data.mjs';
 import {INDEX_DIRECTIVES} from '../scripts/seo.mjs';
 import {readRevisions} from '../scripts/page-revisions.mjs';
-const languages=['en','zh','de','es'];
-const tags={en:'en',zh:'zh-CN',de:'de',es:'es'};
-// hreflang targets every Chinese locale with the one Chinese version, so it has no region.
-const hreflang={en:'en',zh:'zh',de:'de',es:'es'};
+import {SITE_LANGUAGES as languages,PAGE_TAGS as tags,PAGE_HREFLANG as hreflang,PAGE_LOCALE,FOUNDER_PAGE,currencyOf,pricesOf} from './expected-languages.mjs';
 const jsonGraph=html=>JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
 const meta=(html,name)=>html.match(new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)"`))?.[1];
 for(const language of languages) {
@@ -29,10 +26,21 @@ for(const language of languages) {
       assert.equal(meta(html,'twitter:description'),meta(html,'description'));
       descriptions.push(meta(html,'description'));
       assert.match(html,/rel="author noopener">[^<]*Sky Lu/);
-      assert.ok(html.includes(`https://skylu.ai/founder/?lang=${language}`));
+      assert.ok(html.includes(`<html lang="${tags[language]}">`));
+      // The line-break points of Japanese headings are <wbr> in the text and nothing anywhere else: no title, attribute, data
+      // or copied text carries an invisible character.
+      assert.doesNotMatch(html,/\u200b/);assert.doesNotMatch(html.split('</head>')[0],/<wbr>/);assert.doesNotMatch(html,/<[^<>]*<wbr>/);
+      assert.equal(/<wbr>/.test(html),language==='ja','only Japanese marks its breaks');
+      assert.doesNotMatch(html.split('</head>')[1].replace(/<script[\s\S]*?<\/script>|<[^>]+>/g,' '),/\|/,'a break mark of content/ja.js reached the page as it is written');
+      assert.ok(html.includes(`https://skylu.ai/founder/?lang=${FOUNDER_PAGE[language]}"`));
       assert.ok(html.includes(c.seo.familyLabel));
       for(const other of languages)assert.ok(html.includes(`hreflang="${hreflang[other]}" href="https://skycut.app/${other}/${page?page+'/':''}"`));
-      assert.doesNotMatch(html,/hreflang="zh-CN"/,'a region on the Chinese hreflang would send other Chinese locales to English');
+      assert.equal((html.split('</head>')[0].match(/hreflang=/g)||[]).length,languages.length+1,'every language and x-default, nothing else');
+      assert.deepEqual([...html.matchAll(/<meta property="(og:locale(?::alternate)?)" content="([^"]+)">/g)].map(match=>[match[1],match[2]]),[['og:locale',PAGE_LOCALE[language]],...languages.filter(other=>other!==language).map(other=>['og:locale:alternate',PAGE_LOCALE[other]])]);
+      assert.ok(html.includes(`<link rel="alternate" hreflang="x-default" href="https://skycut.app/en/${page?`${page}/`:''}">`),'any other language gets English');
+      assert.doesNotMatch(html.split('</head>')[0],/hreflang="zh(-CN|-TW)?"/,'each Chinese version names its script, never a region or all of Chinese');
+      const site=jsonGraph(html).find(node=>node['@type']==='WebSite');
+      assert.deepEqual(site.inLanguage,languages.map(other=>tags[other]),'the site says every language it is written in');
       const graph=jsonGraph(html);
       const person=graph.find(node=>node['@type']==='Person');
       const organization=graph.find(node=>node['@type']==='Organization');
@@ -49,8 +57,8 @@ for(const language of languages) {
       assert.equal(app.aggregateRating,undefined);
       if(page) assert.equal(app.offers,undefined);
       else {
-        const currency=language==='zh'?'CNY':'USD';
-        assert.deepEqual(app.offers.map(offer=>offer.price),language==='zh'?[0,129,999]:[0,19,149]);
+        const currency=currencyOf(language);
+        assert.deepEqual(app.offers.map(offer=>offer.price),pricesOf(language));
         assert.ok(app.offers.every(offer=>offer.priceCurrency===currency));
         assert.equal(app.offers[0].url,'https://skylu.ai/download/skycut');
         for(const [i,duration] of [[1,'P1M'],[2,'P1Y']]) {
@@ -65,13 +73,13 @@ for(const language of languages) {
     assert.equal(new Set(descriptions).size,3,'home docs and privacy must not reuse one generic description');
   });
 }
-test('the sitemap contains the twelve public canonical pages with reciprocal language links, then published guides',()=>{
+test('the sitemap contains every public canonical page with reciprocal language links, then published guides',()=>{
   const sitemap=renderSitemap();
   assert.match(sitemap,/xmlns:xhtml="http:\/\/www\.w3\.org\/1999\/xhtml"/);
   const all=[...sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map(m=>m[1]);
   const isGuide=entry=>/<loc>[^<]*\/guides\//.test(entry);
   const entries=all.filter(entry=>!isGuide(entry));
-  assert.equal(entries.length,12);
+  assert.equal(entries.length,languages.length*3);
   assert.equal(new Set(all.map(entry=>entry.match(/<loc>(.*?)<\/loc>/)[1])).size,all.length);
   // Guide entries: a real day, and every listed alternate is itself an entry (reciprocal links).
   const locations=new Set(all.map(entry=>entry.match(/<loc>(.*?)<\/loc>/)[1]));
@@ -84,8 +92,8 @@ test('the sitemap contains the twelve public canonical pages with reciprocal lan
   for(const entry of entries) {
     const url=entry.match(/<loc>(.*?)<\/loc>/)[1];
     const path=new URL(url).pathname;
-    assert.match(path,/^\/(en|zh|de|es)\/(docs\/|privacy\/)?$/);
-    assert.equal((entry.match(/<xhtml:link /g)||[]).length,5);
+    assert.match(path,/^\/(en|zh|zh-hant|es|ja|fr|tr|de)\/(docs\/|privacy\/)?$/);
+    assert.equal((entry.match(/<xhtml:link /g)||[]).length,languages.length+1);
     const route=path.split('/')[2];
     for(const language of languages)assert.ok(entry.includes(`hreflang="${hreflang[language]}" href="https://skycut.app/${language}/${route?route+'/':''}"`));
     const stamp=readRevisions()[`${path.split('/')[1]}/${route||'home'}`];
@@ -97,7 +105,7 @@ test('the sitemap contains the twelve public canonical pages with reciprocal lan
   const robots=renderRobots();
   assert.match(robots,/Sitemap: https:\/\/skycut\.app\/sitemap\.xml/);
   assert.match(robots,/Disallow: \/api\//);
-  assert.doesNotMatch(robots,/Disallow: \/(en|zh|de|es)\//,'noindex pages must remain crawlable');
+  assert.doesNotMatch(robots,/Disallow: \/(?!api\/)/,'noindex pages must remain crawlable');
 });
 test('the 404 page has its own canonical and cannot be indexed as a homepage',async()=>{
   const {default:c}=await import('../content/en.js');const html=render(c,'error');
@@ -105,7 +113,8 @@ test('the 404 page has its own canonical and cannot be indexed as a homepage',as
   assert.match(html,/<link rel="canonical" href="https:\/\/skycut.app\/404.html">/);
   assert.doesNotMatch(html.split('</head>')[0],/hreflang=|application\/ld\+json/);
 });
-test('all four social cards are actual 1200x630 PNG images and metadata references the right language',async()=>{
+test('every language has its own social card, an actual 1200x630 PNG, and metadata references the right one',async()=>{
+  const cards=new Set();
   for(const language of languages) {
     const {default:c}=await import(`../content/${language}.js`);
     const html=render(c);const url=`https://skycut.app/media/og-card-${language}.png`;
@@ -115,7 +124,9 @@ test('all four social cards are actual 1200x630 PNG images and metadata referenc
     const bytes=await readFile(new URL(`../public/media/og-card-${language}.png`,import.meta.url));
     assert.deepEqual([...bytes.subarray(0,8)],[137,80,78,71,13,10,26,10]);
     assert.equal(bytes.readUInt32BE(16),1200);assert.equal(bytes.readUInt32BE(20),630);
+    cards.add(bytes.toString('base64'));
   }
+  assert.equal(cards.size,languages.length,'no two languages share a card');
 });
 test('structured data preserves valid JSON without prematurely closing its HTML script',()=>{
   const value={name:'</script><script>alert(1)</script>',text:'Sky Lu & Sky Studio'};

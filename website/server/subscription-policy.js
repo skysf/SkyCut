@@ -1,6 +1,7 @@
 // Pure input/config policy for signup. This helper is outside api/ so it is not a public route.
 const choices=['newsletter','intel','windows'];
-const locales=['en','zh','de','es'];
+// The site's languages (scripts/site-config.mjs LANGUAGES; tests/signup.test.mjs compares the two).
+const locales=['en','zh','zh-hant','es','ja','fr','tr','de'];
 export function validateSubscription(body) {
   if(!body || typeof body!=='object' || Array.isArray(body))return null;
   const allowed=new Set(['email','newsletter','intel','windows','language','website']);

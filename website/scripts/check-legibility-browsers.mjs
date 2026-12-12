@@ -3,6 +3,7 @@
 //   npx -y -p playwright@1.65.0 node scripts/check-legibility-browsers.mjs [--engines chromium,webkit,firefox]
 // tests/legibility.test.mjs holds the same rules against the stylesheets; this looks at what a browser really lays out.
 import {headlessSite,option,tally} from './pinned-playwright.mjs';
+import {LANGUAGES,GUIDE_LANGUAGES} from './site-config.mjs';
 
 const engineNames=(option('engines')||'chromium').split(',');
 const {launch,base,close}=await headlessSite('check-legibility-browsers.mjs');
@@ -40,6 +41,51 @@ const survey=scope=>{
   const visible=heading=>{for(let up=heading;up;up=up.parentElement){const s=getComputedStyle(up);if(s.display==='none'||s.visibility==='hidden')return false;}return true;};
   return {small:[...small],faint:[...faint],headings:[...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(visible).map(heading=>Number(heading.tagName[1]))};
 };
+// Runs in the page. Text that reaches past the page's column on a phone, where it is cut off: labels that don't wrap can
+// push a column wider than the screen, in one language and not in another. The pictured editor window is left out.
+const pastTheColumn=()=>{
+  const edge=document.querySelector('.container').getBoundingClientRect().right,found=[];
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  for(let node=walker.nextNode();node;node=walker.nextNode()){
+    const element=node.parentElement;
+    // Text of a closed menu is laid out by some browsers and shown by none.
+    if(!node.textContent.trim()||!element.checkVisibility()||element.closest('.honey,.visually-hidden,caption,.skip-link,.show-window,script,style,dialog,[hidden]'))continue;
+    const range=document.createRange();range.selectNodeContents(node);const box=range.getBoundingClientRect();
+    if(box.width&&box.height&&box.right>edge+1)found.push(`"${node.textContent.trim().slice(0,30)}" +${Math.round(box.right-edge)}`);
+  }
+  return found;
+};
+// Runs in the page. Where Japanese lines break: never before a small kana, ー or a closing mark, and a heading or a table
+// label only at a space, after 、 or 。, or at a point its text marks (content/ja.js).
+const badJapaneseBreaks=()=>{
+  const bad=[],range=document.createRange(),walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  for(let node=walker.nextNode();node;node=walker.nextNode()){
+    const text=node.textContent,element=node.parentElement;let last=null;
+    if(!/[\u3040-\u30ff\u4e00-\u9fff]/.test(text)||element.closest('.honey,.visually-hidden,caption,.show-window,script,style,select,dialog,[hidden]'))continue;
+    for(let i=0;i<text.length;i++){
+      range.setStart(node,i);range.setEnd(node,i+1);const box=range.getClientRects()[0];
+      if(!box||!box.width)continue;
+      if(last!==null&&box.top>last+4){
+        const here=`${text.slice(Math.max(0,i-8),i)}/${text.slice(i,i+6)}`;
+        if(/[ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮー、。」』）]/.test(text[i]))bad.push(`a line starts with "${text[i]}": ${here}`);
+        else if(element.closest('h1,h2,h3,.comparison-label,.comparison-access,.pricing-credits')&&!/[\s\u200b、。]/.test(text[i-1]))bad.push(`cut inside a word: ${here}`);
+      }
+      last=box.top;
+    }
+  }
+  return bad;
+};
+// Runs in the page, on one demo: text cut inside its box, and cards that leave the preview.
+const cutInDemo=demo=>{
+  const cut=[...demo.querySelectorAll('.show-chat-steps p,.show-chat-done,.show-user-message')].filter(element=>element.clientHeight&&element.scrollHeight>element.clientHeight+1).map(element=>`"${element.textContent.trim().slice(0,40)}" ${element.scrollHeight}/${element.clientHeight}px`);
+  const preview=demo.querySelector('.show-preview').getBoundingClientRect();
+  for(const card of demo.querySelectorAll('.show-storyboard,.show-character,.show-job')){
+    if(getComputedStyle(card).display==='none')continue;
+    const box=card.getBoundingClientRect(),over=Math.round(Math.max(preview.top-box.top,box.bottom-preview.bottom,card.scrollHeight-card.clientHeight));
+    if(over>1)cut.push(`${card.className} ${over}px outside the preview`);
+  }
+  return cut;
+};
 const skipped=levels=>levels.flatMap((level,i)=>i&&level>levels[i-1]+1?[`h${levels[i-1]} then h${level}`]:[]);
 async function open(browser,path,viewport,options={}){
   const context=await browser.newContext({viewport,deviceScaleFactor:2,locale:'en-US',...options});
@@ -52,7 +98,7 @@ for(const engine of engineNames){
   const browser=await launch[engine]();
   // 1. Phone: no page shows text below 12 px, and no page skips a heading level.
   const guide=await (async()=>{const {context,page}=await open(browser,'/en/guides/',PHONE);const href=await page.locator('main a[href*="/guides/"]').first().getAttribute('href');await context.close();return href;})();
-  for(const path of ['/en/','/zh/','/de/','/es/','/en/docs/','/en/privacy/','/en/guides/',guide]){
+  for(const path of [...LANGUAGES.map(language=>`/${language}/`),'/en/docs/','/fr/docs/','/ja/docs/','/en/privacy/','/en/guides/',guide]){
     const {context,page}=await open(browser,path,PHONE,{reducedMotion:'reduce'});
     const found=await page.evaluate(survey,'body');
     check(`${engine} phone ${path}: no text below 12 px`,found.small.length===0,found.small.slice(0,6).join(' | '));
@@ -60,7 +106,7 @@ for(const engine of engineNames){
     await context.close();
   }
   // 2. The demo area: contrast and sizes hold in every phase, and the chat window keeps one height.
-  for(const [name,viewport,language] of [['desktop',DESKTOP,'en'],['phone',PHONE,'en'],['phone',PHONE,'zh'],['phone',PHONE,'de']]){
+  for(const [name,viewport,language] of [['desktop',DESKTOP,'en'],...LANGUAGES.map(language=>['phone',PHONE,language])]){
     const {context,page}=await open(browser,`/${language}/`,viewport);
     const resting=await page.evaluate(survey,'.showcases');
     check(`${engine} ${name} ${language} demo at rest: contrast of at least 4.5:1`,resting.faint.length===0,resting.faint.slice(0,6).join(' | '));
@@ -109,6 +155,110 @@ for(const engine of engineNames){
     const loaded=await box(false),fallback=await box(true);
     check(`${engine} ${name}: the hero does not move when the web font arrives`,loaded.outfit&&!fallback.outfit&&loaded.box===fallback.box,
       loaded.box===fallback.box?'':`${fallback.box} without the font, ${loaded.box} with it`);
+  }
+  // 4. Every language fits: nothing is cut at the right edge of a phone, and the headline stays clear of the scene.
+  for(const language of LANGUAGES){
+    for(const path of [`/${language}/`,`/${language}/docs/`]){
+      const {context,page}=await open(browser,path,{width:320,height:844},{reducedMotion:'reduce'});
+      await page.evaluate(()=>document.querySelectorAll('.faq details').forEach(details=>{details.open=true;}));
+      for(const width of [320,360,390]){
+        await page.setViewportSize({width,height:844});await page.waitForTimeout(200);
+        const found=await page.evaluate(pastTheColumn);
+        check(`${engine} ${width}px ${path}: no text past the column`,found.length===0,found.slice(0,5).join(' | '));
+      }
+      await context.close();
+    }
+    const {context,page}=await open(browser,`/${language}/`,DESKTOP,{reducedMotion:'reduce'});
+    for(const width of [1024,1440]){
+      await page.setViewportSize({width,height:900});await page.waitForTimeout(200);
+      const {over,columns}=await page.evaluate(()=>{
+        const range=document.createRange();range.selectNodeContents(document.querySelector('.hero h1'));
+        return {over:Math.round(range.getBoundingClientRect().right-document.querySelector('.hero-copy').getBoundingClientRect().right),
+          columns:getComputedStyle(document.querySelector('.hero')).gridTemplateColumns.split(' ').map(value=>Math.round(parseFloat(value)))};
+      });
+      // A headline that cannot wrap widens its own column and squeezes the scene.
+      check(`${engine} ${width}px /${language}/: the headline leaves the scene its width`,over<=0&&columns[1]>columns[0]*1.2,`${columns.join(' + ')} px`);
+    }
+    await context.close();
+  }
+  // 5. Japanese, which has no spaces: where its lines may break.
+  for(const path of ['/ja/','/ja/docs/']){
+    const {context,page}=await open(browser,path,{width:360,height:844},{reducedMotion:'reduce'});
+    await page.evaluate(()=>document.querySelectorAll('.faq details').forEach(details=>{details.open=true;}));
+    for(const width of [360,390,834,1440]){
+      await page.setViewportSize({width,height:844});await page.waitForTimeout(200);
+      const bad=await page.evaluate(badJapaneseBreaks);
+      check(`${engine} ${width}px ${path}: Japanese lines break where they may`,bad.length===0,bad.slice(0,4).join(' | '));
+    }
+    await context.close();
+  }
+  // 6. Every step of the demos shows its whole text on a phone, in every language, and the chat window keeps its height.
+  for(const language of LANGUAGES)for(const width of [320,360,390]){
+    const {context,page}=await open(browser,`/${language}/`,{width,height:844},{reducedMotion:'reduce'});
+    const cut=[],demos=page.locator('.showcase');
+    for(let d=0;d<await demos.count();d++){
+      const demo=demos.nth(d),steps=demo.locator('[data-phase-button]'),heights=new Set();
+      await demo.evaluate(element=>element.scrollIntoView({block:'start',behavior:'instant'}));
+      // The static page shows every step at once; measure only once the demo has taken over and painted the step asked for.
+      await demo.locator('.show-stage.is-flat,.show-stage.is-3d').waitFor();
+      for(let s=0;s<await steps.count();s++){
+        await steps.nth(s).evaluate(button=>button.click());
+        await demo.locator(`[data-phase-button="${s}"][aria-pressed=true]`).waitFor();await page.waitForTimeout(150);
+        cut.push(...(await demo.evaluate(cutInDemo)).map(found=>`demo ${d+1} step ${s+1}: ${found}`));
+        heights.add(await demo.locator('.show-chat').evaluate(element=>Math.round(element.getBoundingClientRect().height)));
+      }
+      if(heights.size>1)cut.push(`demo ${d+1}: the chat window is ${[...heights].join(' / ')}px tall`);
+    }
+    check(`${engine} ${width}px /${language}/: the demos cut no text in any step`,cut.length===0,cut.slice(0,4).join(' | '));
+    await context.close();
+  }
+  // The last step ends in the same frame in which the closing line takes its place: measured frame by frame, also with reduced
+  // motion, where base.css gives every change a moment of its own.
+  for(const reducedMotion of ['reduce','no-preference']){
+    const {context,page}=await open(browser,'/fr/',{width:390,height:844},{reducedMotion});
+    const demo=page.locator('.showcase').first();await demo.evaluate(element=>element.scrollIntoView({block:'start',behavior:'instant'}));
+    await demo.locator('.show-stage.is-flat,.show-stage.is-3d').waitFor();
+    const heights=await demo.evaluate(async element=>{
+      const chat=element.querySelector('.show-chat'),stage=element.querySelector('.show-stage'),seen=new Set(),buttons=[...element.querySelectorAll('[data-phase-button]')];
+      buttons.at(-1).click();let done=0;
+      for(let frame=0;frame<1200&&done<20;frame++){await new Promise(requestAnimationFrame);seen.add(Math.round(chat.getBoundingClientRect().height));if(stage.dataset.phase==='done')done++;}
+      return {seen:[...seen],done};});
+    check(`${engine} ${reducedMotion==='reduce'?'reduced motion':'motion'}: the demo ends without moving what is below it`,heights.done>=20&&heights.seen.length===1,`${heights.seen.join(' / ')}px${heights.done?'':', it never ended'}`);
+    await context.close();
+  }
+  // 7. The header: every width has a way to the download, and one menu at a time. Its menus open without the script, too.
+  for(const path of [...LANGUAGES.map(language=>`/${language}/docs/`),'/fr/privacy/',guide])for(const javaScriptEnabled of [true,false]){
+    const {context,page}=await open(browser,path,{width:600,height:844},{reducedMotion:'reduce',javaScriptEnabled});
+    const header=page.locator('header'),button=page.locator('.mobile-menu-button'),panel=page.locator('.mobile-nav'),languages=page.locator('.language-menu'),missing=[];
+    const without=javaScriptEnabled?'':' without JavaScript';
+    for(const width of [390,600,601,700,701,900]){
+      await page.setViewportSize({width,height:844});await page.waitForTimeout(150);
+      const opened=await button.isVisible();if(opened)await button.click();
+      // The links of the open panel, or of the wide header: each leads somewhere and is what a tap on it would hit.
+      const links=header.locator('.desktop-nav a:visible,.header-download:visible,.mobile-nav a:visible'),hrefs=[];
+      for(let i=0;i<await links.count();i++)if(await links.nth(i).evaluate(link=>{const box=link.getBoundingClientRect();return link.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));}))hrefs.push(await links.nth(i).getAttribute('href'));
+      const language=path.split('/')[1],guides=GUIDE_LANGUAGES.includes(language)?[`/${language}/guides/`]:[];
+      for(const wanted of [`/${language}/#features`,`/${language}/#pricing`,`/${language}/docs/`,...guides,`/${language}/#download`])if(!hrefs.includes(wanted))missing.push(`${width}px ${wanted}`);
+      if(opened){await button.click();if(await panel.isVisible())missing.push(`${width}px: the navigation does not close`);}
+    }
+    check(`${engine} ${path}: the header leads everywhere at every width${without}`,missing.length===0,missing.slice(0,4).join(' | '));
+    {
+      await page.setViewportSize({width:390,height:844});await page.waitForTimeout(150);
+      await button.click();await languages.locator('summary').click();await page.waitForTimeout(150);
+      const covered=await languages.locator('a').evaluateAll(links=>links.filter(link=>{const box=link.getBoundingClientRect();return !link.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));}).map(link=>link.lang));
+      const closed=await panel.isHidden();
+      await button.click();await page.waitForTimeout(150);
+      const other=!await languages.evaluate(menu=>menu.open)&&await panel.isVisible();
+      let escaped=true;
+      if(javaScriptEnabled){
+        await page.keyboard.press('Escape');await page.waitForTimeout(100);escaped=await panel.isHidden();
+        // A window drawn wide and back again does not bring the navigation back.
+        await button.click();await page.setViewportSize({width:900,height:844});await page.waitForTimeout(150);await page.setViewportSize({width:390,height:844});await page.waitForTimeout(150);
+        escaped&&=await panel.isHidden();
+      }
+      check(`${engine} ${path}: opening one menu closes the other, and no language is covered${without}`,covered.length===0&&closed&&other&&escaped,`covered: ${covered.join(' ')||'none'}${closed?'':', the navigation stays open'}${other?'':', the language menu stays open'}${escaped?'':', Escape or a wide window does not close it'}`);
+    }
+    await context.close();
   }
   await browser.close();
 }

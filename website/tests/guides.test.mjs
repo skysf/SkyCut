@@ -6,13 +6,13 @@ import {readFile} from 'node:fs/promises';
 import english from '../content/en.js';
 import {guides} from '../content/guides/index.js';
 import {guideCopy} from '../content/guide-copy.js';
-import {shellCopy} from '../content/guide-shell.js';
+import {copyOf,menuOf} from './expected-languages.mjs';
 import {prices} from '../content/pricing.js';
 import {render} from '../scripts/template.mjs';
 import {renderGuide,renderGuideHub} from '../scripts/guide-page.mjs';
 import {renderSitemap} from '../scripts/sitemap.mjs';
 import {assertGuides,guideProblems,guideRoutes,guideLanguages,isPublished,LIMITS} from '../scripts/guide-model.mjs';
-import {GUIDE_LANGUAGES,LANGUAGE_TAGS} from '../scripts/site-config.mjs';
+import {GUIDE_LANGUAGES,LANGUAGES,LANGUAGE_TAGS} from '../scripts/site-config.mjs';
 import {INDEX_DIRECTIVES} from '../scripts/seo.mjs';
 const meta=(html,name)=>html.match(new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)"`))?.[1];
 const jsonGraph=html=>JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
@@ -44,7 +44,7 @@ test('translations of a guide keep the same structure, prices and requirement',a
     for(const language of languages) {
       const copy=guide.languages[language];
       assert.equal(shape(copy),shape(reference),`${guide.slug}: ${language} has the same sections, steps, rows, questions and price placeholders as ${languages[0]}`);
-      const html=renderGuide(await shellCopy(language),guide),text=visibleText(html);
+      const html=renderGuide(await copyOf(language),guide),text=visibleText(html);
       const price=prices(language==='zh'?'zh':'en');
       if(shape(copy).includes('pro.monthly'))assert.ok(text.includes(`${price.symbol}${price.monthly}`),`${language} shows the ${price.currency} price`);
       assert.ok(text.includes('macOS 15'),'every language names the system requirement');
@@ -57,34 +57,39 @@ test('translations of a guide keep the same structure, prices and requirement',a
   }
 });
 
-test('guide-only languages borrow a site language for navigation and name their script in hreflang',async()=>{
+test('every guide page stays in the reader\'s language: navigation, setup guide, prices, card and links in the text',async()=>{
+  for(const guide of guides)for(const language of guideLanguages(guide)) {
+    const html=renderGuide(await copyOf(language),guide),where=`${guide.slug} ${language}`;
+    for(const path of ['','#pricing','#download','docs/','privacy/','guides/'])assert.ok(html.includes(`href="/${language}/${path}"`),`${where} links to its own /${language}/${path}`);
+    assert.equal(meta(html,'og:image'),`https://skycut.app/media/og-card-${language}.png`);
+    // Only the language menu, hreflang and a link that says which language it leads to may leave the reader's language.
+    const body=html.split('</head>')[1].replace(/<details class="language-menu"[^>]*>[\s\S]*?<\/details>/,'');
+    const away=[...body.matchAll(/href="\/(en|zh|zh-hant|es|ja|fr|tr|de)\/([^"]*)"[^>]*>([^<]*)/g)].filter(match=>match[1]!==language);
+    for(const [,other,,label] of away)assert.match(label,/英文|英語/,`${where} sends the reader to /${other}/ without saying so`);
+  }
+});
+
+test('Traditional Chinese and Japanese guides name their script in hreflang and say which languages the App speaks',async()=>{
   const guide=guides.find(item=>item.languages['zh-hant']&&item.languages.ja&&item.languages.zh&&item.languages.en);
   assert.ok(guide,'at least one guide exists in Traditional Chinese and Japanese');
-  const traditional=renderGuide(await shellCopy('zh-hant'),guide),japanese=renderGuide(await shellCopy('ja'),guide);
+  const traditional=renderGuide(await copyOf('zh-hant'),guide),japanese=renderGuide(await copyOf('ja'),guide);
   assert.ok(traditional.includes('<html lang="zh-Hant">'));assert.ok(japanese.includes('<html lang="ja">'));
-  // Site links go to the borrowed language; the guide links stay in the reader's language.
-  assert.ok(traditional.includes('href="/zh/#pricing"')&&traditional.includes('href="/zh-hant/guides/"'));
-  assert.ok(japanese.includes('href="/en/#pricing"')&&japanese.includes('href="/ja/guides/"'));
-  assert.doesNotMatch(traditional,/href="\/zh-hant\/(#|docs|privacy)/);assert.doesNotMatch(japanese,/href="\/ja\/(#|docs|privacy)/);
   const head=traditional.split('</head>')[0];
   for(const [tag,language] of [['en','en'],['zh-Hans','zh'],['zh-Hant','zh-hant'],['ja','ja'],['de','de'],['es','es']])
     if(guide.languages[language])assert.ok(head.includes(`hreflang="${tag}" href="https://skycut.app/${language}/guides/${guide.slug}/"`),`${tag} alternate`);
   assert.ok(head.includes(`hreflang="x-default" href="https://skycut.app/en/guides/${guide.slug}/"`));
   assert.doesNotMatch(head,/hreflang="zh" /,'with both scripts present, neither claims all of Chinese');
   assert.equal(meta(traditional,'og:locale'),'zh_TW');assert.equal(meta(japanese,'og:locale'),'ja_JP');
-  // The language menu offers the six versions of this guide; a site page still offers four.
-  const menu=traditional.match(/<details class="language-menu">[\s\S]*?<\/details>/)[0];
-  assert.equal((menu.match(/<a /g)||[]).length,guideLanguages(guide).length);
-  assert.ok(menu.includes('繁體中文')&&menu.includes('日本語'));
-  assert.equal((render(english).match(/<details class="language-menu">[\s\S]*?<\/details>/)[0].match(/<a /g)||[]).length,4);
+  // The language menu offers the versions of this guide and no other (tests/language-menu.test.mjs covers every guide).
+  assert.deepEqual(menuOf(traditional).map(entry=>entry.pathname),guideLanguages(guide).map(language=>`/${language}/guides/${guide.slug}/`));
   // Traditional Chinese quotes dollar prices and says so; the app has no Traditional interface and the page says that too.
   const text=visibleText(traditional);
   assert.ok(text.includes('$19')&&text.includes('美元'));assert.ok(text.includes('簡體中文'));
   assert.ok(visibleText(japanese).includes('日本語表示はありません'));
-  assert.deepEqual(GUIDE_LANGUAGES,['en','zh','de','es','zh-hant','ja']);
+  assert.deepEqual(GUIDE_LANGUAGES,['en','zh','zh-hant','es','ja','de'],'French and Turkish guides are not written yet');
   // Generated pages never enter the repository: every language folder the build writes is ignored.
   const ignored=(await readFile(new URL('../../.gitignore',import.meta.url),'utf8')).split('\n');
-  for(const language of GUIDE_LANGUAGES)assert.ok(ignored.includes(`website/${language}/`),`website/${language}/ is generated and must be in .gitignore`);
+  for(const language of LANGUAGES)assert.ok(ignored.includes(`website/${language}/`),`website/${language}/ is generated and must be in .gitignore`);
 });
 
 test('a draft is built only for review: no route, no sitemap entry, not indexable',()=>{
@@ -104,7 +109,7 @@ test('a published guide is an indexable article by Sky Lu with real dates and an
   assert.equal(meta(html,'robots'),INDEX_DIRECTIVES);
   assert.ok(html.includes(`<link rel="canonical" href="${url}">`));
   assert.ok(html.includes(`hreflang="en" href="${url}"`));assert.ok(html.includes(`hreflang="x-default" href="${url}"`));
-  assert.doesNotMatch(html.split('</head>')[0],/hreflang="(zh|zh-Hans|zh-Hant|ja|de|es)" href="[^"]*guides/,'no alternate for a language the guide is not written in');
+  assert.doesNotMatch(html.split('</head>')[0],/hreflang="(zh|zh-Hans|zh-Hant|ja|fr|tr|de|es)" href="[^"]*guides/,'no alternate for a language the guide is not written in');
   assert.equal(meta(html,'og:type'),'article');assert.equal(meta(html,'article:published_time'),'2026-11-20');
   assert.equal((html.match(/<h1\b/g)||[]).length,1);
   const body=html.split('</head>')[1];
@@ -139,7 +144,7 @@ test('a published guide is an indexable article by Sky Lu with real dates and an
 
 test('the hub lists the guides of its language and appears in the navigation once one is published',async()=>{
   for(const language of GUIDE_LANGUAGES.filter(language=>guides.some(guide=>isPublished(guide)&&guide.languages[language]))) {
-    const html=renderGuideHub(await shellCopy(language));
+    const html=renderGuideHub(await copyOf(language));
     for(const guide of guides.filter(guide=>isPublished(guide)&&guide.languages[language]))assert.ok(html.includes(`href="/${language}/guides/${guide.slug}/"`));
     assert.equal(meta(html,'robots'),INDEX_DIRECTIVES);
     assert.ok(html.includes('href="https://skylu.ai/download/skycut"'));

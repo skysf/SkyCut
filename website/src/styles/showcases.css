@@ -224,12 +224,17 @@
   .show-user-message {font-size:12px;padding:10px 12px;min-height:0;margin-left:34px;}
   .show-agent {margin-block:12px 10px;}
   .show-chat-steps {display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;}
-  /* Always three lines tall, and the closing line takes the same room once it replaces them: the
-     window keeps one height from the first step to the end, in every language. */
-  .show-chat-steps p {font-size:12px;line-height:1.5;height:54px;max-height:none;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;}
+  .show-chat-steps p {font-size:12px;line-height:1.5;max-height:none;}
+  /* While the demo plays, the current step's message has a row of its own below the steps, across the whole window: in its
+     step's half of it the longer languages were cut. The row is always two lines tall, and the closing line takes its place:
+     the window keeps one height from the first step to the end, in every language. */
+  .show-stage:not([data-phase=done]) .show-chat-steps {position:relative;padding-bottom:46px;}
+  /* base.css gives every change a moment under reduced motion: here the row would go one frame after its message. */
+  .show-chat-steps {transition-property:none;}
+  .show-chat-steps .is-current p {position:absolute;inset:auto 0 0;margin:0;height:36px;}
   .show-chat-steps strong {font-size:12px;line-height:16px;}
   .show-thinking {font-size:12px;}
-  .show-chat-done {font-size:12px;padding-top:10px;min-height:57px;}
+  .show-chat-done {font-size:12px;line-height:1.5;padding:10px 0 0;min-height:46px;}
   .show-workspace {grid-template-columns:1fr;height:60%;}
   .show-library,.show-inspector {display:none;}
   .show-titlebar {height:8%;font-size:12px;min-height:24px;}
@@ -277,4 +282,8 @@
   .show-playback button {width:29px;height:29px;}
   .show-languages {margin-top:17px;gap:7px;}
   .show-languages button {font-size:12px;padding:7px 12px;}
+}
+/* Small phones: the script, the character and the progress card need a taller preview to stay inside it. */
+@media(max-width:380px) {
+  .show-stage:not(.is-3d) .show-editor {aspect-ratio:.8;}
 }

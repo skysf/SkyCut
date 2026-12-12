@@ -1,7 +1,7 @@
 /* 价格卡片在上 功能表在下 每行对齐 Free 与 Pro 手机仍保持并排 */
 .pricing {border-bottom:1px solid var(--line);}
 .pricing .section-heading {align-items:center;}
-.pricing .pricing-ai-note {display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:8px;background:#e3e8d9;color:var(--green);font-size:14px;line-height:1.4;max-width:340px;}
+.pricing .pricing-ai-note {display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:8px;background:#e3e8d9;color:var(--green);font-size:14px;line-height:1.4;max-width:400px;}
 .pricing-ai-note .icon {width:18px;height:18px;flex-shrink:0;}
 .pricing-grid {display:grid;grid-template-columns:1fr 1.85fr;gap:20px;}
 .pricing-card {min-width:0;border:1px solid var(--line);border-radius:var(--radius);padding:34px;}
@@ -103,4 +103,12 @@
   .comparison-model-list {font-size:12px;gap:8px;}
   .comparison-tags {font-size:12px;gap:3px 8px;}
   .pricing-terms {grid-template-columns:1fr;gap:18px;margin-top:24px;}
+}
+:lang(ja) :is(.comparison-label,.comparison-access,.pricing-credits) {word-break:keep-all;overflow-wrap:anywhere;}
+/* Small phones: the yearly price and the longest word of its saving stay inside the card, and the table's narrow columns
+   give their labels a little more room. */
+@media(max-width:380px) {
+  .pricing-comparison td {padding-inline:6px;}
+  .pricing-price strong {font-size:28px;}
+  .pricing-saving {hyphens:auto;}
 }

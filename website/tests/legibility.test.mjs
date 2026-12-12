@@ -4,7 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {cssStyles} from '../scripts/css-cascade.mjs';
-import {render,languages} from '../scripts/template.mjs';
+import {SITE_LANGUAGES} from './expected-languages.mjs';
+import {GUIDE_LANGUAGES} from '../scripts/site-config.mjs';
+import {render} from '../scripts/template.mjs';
 import {renderGuide,renderGuideHub} from '../scripts/guide-page.mjs';
 import {guidesIn} from '../scripts/guide-model.mjs';
 const read=path=>readFile(new URL(`../${path}`,import.meta.url),'utf8');
@@ -128,9 +130,9 @@ test('the typed prompt keeps its whole sentence in the bubble, so the chat windo
 
 // --- 3. Headings never skip a level ------------------------------------------------------------------
 test('no page skips a heading level, and each has one h1',async()=>{
-  for(const language of languages){
+  for(const language of SITE_LANGUAGES){
     const {default:copy}=await import(`../content/${language}.js`);
-    const pages={home:render(copy),docs:render(copy,'docs'),privacy:render(copy,'privacy'),guides:renderGuideHub(copy)};
+    const pages={home:render(copy),docs:render(copy,'docs'),privacy:render(copy,'privacy'),...(GUIDE_LANGUAGES.includes(language)?{guides:renderGuideHub(copy)}:{})};
     for(const guide of guidesIn(language))pages[`guide ${guide.slug}`]=renderGuide(copy,guide);
     for(const [name,html] of Object.entries(pages)){
       const levels=[...html.matchAll(/<h([1-6])\b/g)].map(match=>Number(match[1]));

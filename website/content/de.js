@@ -55,7 +55,7 @@ export default {
     ['Welchen Mac brauche ich', 'Einen Mac mit Apple-Chip und macOS 15 oder neuer Automatische Transkription benötigt macOS 26. Versionen für Intel-Macs und Windows sind noch nicht verfügbar'],
     ['Wie funktioniert KI-Schnitt', 'Verbinde einen unterstützten MCP-Client wie Claude Desktop Claude Code oder Codex Die KI bearbeitet die Timeline auf der du alles prüfen und verfeinern kannst Das geht in jedem Tarif und ohne Konto'],
     ['Was kostet SkyCut', `Dauerhaft kostenlos mit KI-Schnitt Exporte tragen ein Wasserzeichen Pro kostet ${price.symbol}${price.monthly} im Monat oder ${price.symbol}${price.yearly} im Jahr Damit exportierst du ohne Wasserzeichen und nutzt Schnittstile und Handwerkskarten von Sky Studio`],
-    ['Brauche ich ein Sky Studio-Konto', 'Nicht zum Schneiden KI-Schnitt funktioniert ohne Konto Du brauchst eines für den Kauf von Pro und für Sky Studio Dienste Bilder Videos Upscaling und Sky Studio Stimmen verbrauchen Sky Studio-Credits'],
+    ['Brauche ich ein Sky Studio-Konto', 'Nicht zum Schneiden KI-Schnitt funktioniert ohne Konto Du brauchst eines für Kauf und Nutzung von Pro und für Sky Studio Dienste Bilder Videos Upscaling und Sky Studio Stimmen verbrauchen Sky Studio-Credits'],
     ['Bleibt alles auf meinem Mac', 'Schnitt und Projektdateien bleiben lokal Verbundene KI-Clients und Cloud-Generierung können Inhalte erhalten die für deine Anfragen nötig sind Achte darauf was du teilst und welche Dienste du verbindest']
   ],
   newsletterTitle: 'Bleib auf dem Laufenden', newsletterBody: 'Neue Funktionen Neue Möglichkeiten',

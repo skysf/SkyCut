@@ -15,7 +15,7 @@ import {INDEXNOW_KEY} from '../scripts/site-config.mjs';
 import {visibleGuides} from '../scripts/guide-model.mjs';
 import {cloudModelGroups} from '../content/ai-models.js';
 import {featureGroups,characterRows,localModelRows} from '../content/feature-matrix.js';
-const languages=['en','zh','de','es'];
+import {SITE_LANGUAGES as languages,PAGE_TAGS,readable} from './expected-languages.mjs';
 const jsonGraph=html=>JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
 const node=(graph,type)=>graph.find(item=>item['@type']===type);
 const unescape=text=>text.replace(/&amp;/g,'&').replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
@@ -57,6 +57,8 @@ test('llms.txt states the product facts from the same sources as the pages',asyn
   for(const guide of visibleGuides({drafts:false}).filter(guide=>guide.languages.en))
     for(const text of [short,full])assert.ok(text.includes(`https://skycut.app/en/guides/${guide.slug}/`));
   assert.ok(short.length<6000,'the short file stays short');
+  // Yuan prices are the Simplified Chinese site's alone: the Traditional Chinese one quotes dollars.
+  for(const text of [short,full])assert.doesNotMatch(text,/on the Chinese site/);
   const {default:english}=await import('../content/en.js');
   for(const group of cloudModelGroups)for(const model of group.models)assert.ok(full.includes(model.title),`missing model ${model.title}`);
   for(const row of [...featureGroups.flatMap(group=>group.rows),...characterRows,...localModelRows])
@@ -68,7 +70,7 @@ test('llms.txt states the product facts from the same sources as the pages',asyn
 for(const language of languages) {
   test(`${language}: structured data repeats only what the page shows`,async()=>{
     const {default:c}=await import(`../content/${language}.js`);
-    const home=render(c),graph=jsonGraph(home),visible=unescape(home.split('</head>')[1]);
+    const home=render(c),graph=jsonGraph(home),visible=readable(unescape(home.split('</head>')[1]));
     const faq=node(graph,'FAQPage');
     assert.equal(faq.mainEntity.length,c.faq.length);
     assert.equal(faq.mainEntity.length,(home.match(/<details><summary>/g)||[]).length);
@@ -97,7 +99,7 @@ for(const language of languages) {
     assert.equal(node(docs,'FAQPage'),undefined);
     const video=node(docs,'VideoObject');
     assert.equal(video.uploadDate,'2026-11-06','the day the installation video went online with the docs page');
-    assert.equal(video.inLanguage,{en:'en',zh:'zh-CN',de:'de',es:'es'}[language]);
+    assert.equal(video.inLanguage,PAGE_TAGS[language]);
     const revisions=readRevisions();
     for(const kind of INDEXABLE_PAGES)
       assert.equal(node(jsonGraph(render(c,kind)),'WebPage').dateModified,revisions[`${language}/${kind||'home'}`].modified);
@@ -112,7 +114,7 @@ test('every page carries the day it really changed: edit a page, then run npm ru
   }
   assert.deepEqual(stalePages(rendered),[],'these pages changed without a new date: run `npm run stamp:pages` in website/');
   const revisions=readRevisions();
-  assert.equal(Object.keys(revisions).length,12);
+  assert.deepEqual(Object.keys(revisions).sort(),languages.flatMap(language=>['home','docs','privacy'].map(kind=>`${language}/${kind}`)).sort());
   for(const stamp of Object.values(revisions))assert.match(stamp.modified,/^20\d{2}-\d{2}-\d{2}$/);
   // Stamping keeps the date of a page that did not change and dates only the one that did.
   const [first,second]=rendered;
@@ -129,16 +131,17 @@ test('IndexNow submits the sitemap addresses with the public key file that the s
   assert.equal(await readFile(new URL(`../public/${INDEXNOW_KEY}.txt`,import.meta.url),'utf8'),INDEXNOW_KEY,'the key file holds exactly the key');
   assert.equal(keyLocation,`https://skycut.app/${INDEXNOW_KEY}.txt`);
   const addresses=sitemapAddresses(renderSitemap());
-  assert.ok(addresses.length>=12);assert.ok(addresses.every(address=>address.startsWith('https://skycut.app/')));
+  assert.ok(addresses.length>=languages.length*3);assert.ok(addresses.every(address=>address.startsWith('https://skycut.app/')));
   assert.deepEqual(indexNowPayload(addresses),{host:'skycut.app',key:INDEXNOW_KEY,keyLocation,urlList:addresses});
   // Submitting is a manual step after a deploy: the build never calls it.
   const scripts=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).scripts;
   assert.equal(scripts.indexnow,'node scripts/indexnow.mjs');assert.doesNotMatch(scripts.build,/indexnow/);
 });
 
-test('the bare addresses of the guide-only languages lead to their guides',async()=>{
+// How the host answers an address without the closing slash is checked on the live site after a deploy (the website doc).
+test('no language address is redirected by our own rules',async()=>{
   const config=JSON.parse(await readFile(new URL('../vercel.json',import.meta.url),'utf8'));
-  for(const language of ['zh-hant','ja'])for(const source of [`/${language}`,`/${language}/`])
-    assert.deepEqual(config.redirects.find(rule=>rule.source===source),{source,destination:`/${language}/guides/`,permanent:false});
-  assert.equal(config.trailingSlash,undefined,'not changed in this round: it would also move /api/subscribe');
+  for(const language of languages)for(const source of [`/${language}`,`/${language}/`])
+    assert.equal(config.redirects.find(rule=>rule.source===source),undefined,source);
+  assert.equal(config.trailingSlash,undefined,'it would also move /api/subscribe');
 });

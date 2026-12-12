@@ -6,7 +6,7 @@ import {showcases} from './showcases.mjs';
 import {pricing} from './pricing.mjs';
 export {escape};
 const e = escape;
-import {DOWNLOAD_URL} from './site-config.mjs';
+import {DOWNLOAD_URL,LANGUAGE_OPTIONS} from './site-config.mjs';
 export const downloadURL=DOWNLOAD_URL;
 const shots = ['ship', 'penguin', 'dive', 'campfire'];
 const photo = (name, alt = '', cls = '') => `<img class="${cls}" src="/media/${name.includes('.') ? name : name+'.webp'}" alt="${e(alt)}" width="640" height="360" loading="lazy">`;
@@ -40,11 +40,12 @@ function platforms(c) {
   </section>`;
 }
 
+// The email languages are the site's, by name only: a native option can't hold the menu's flag images.
 export function signup(c) {
   return `<section class="signup-section section" id="subscribe"><div class="container signup-layout"><div><h2>${e(c.newsletterTitle)}</h2><p>${e(c.newsletterBody)}</p></div>
     <form class="signup-form" novalidate><label for="email">${e(c.email)}</label><div class="email-input-row"><input type="email" name="email" id="email" autocomplete="email" inputmode="email" required maxlength="254" placeholder="${e(c.emailPlaceholder)}"><button class="button" type="submit">${e(c.signup)}${icon('arrow')}</button></div>
     <div class="signup-choices">${[['newsletter',c.newsletterChoice],['intel',c.intelChoice],['windows',c.windowsChoice]].map(([key,label]) => `<label class="choice"><input type="checkbox" name="${key}" value="true"><span>${e(label)}</span></label>`).join('')}</div>
-    <label class="email-language" for="email-language">${e(c.languageLabel)}<select id="email-language" name="language">${[['en','English'],['zh','简体中文'],['de','Deutsch'],['es','Español']].map(([lang,name]) => `<option value="${lang}" ${lang === c.lang ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
+    <label class="email-language" for="email-language">${e(c.languageLabel)}<select id="email-language" name="language">${LANGUAGE_OPTIONS.map(({code,name}) => `<option value="${code}" ${code === c.lang ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
     <div class="honey" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
     <p class="form-note">${e(c.consent)} <a href="/${c.lang}/privacy/">${e(c.privacy)}</a></p><p class="form-message" role="status" aria-live="polite"></p><noscript><p>${e(c.noJs)}</p></noscript></form>
   </div></section>`;

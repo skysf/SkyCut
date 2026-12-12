@@ -55,7 +55,7 @@ export default {
     ['Which Mac do I need', 'An Apple silicon Mac running macOS 15 or later Automatic transcription requires macOS 26. Intel Mac and Windows versions are not available yet'],
     ['How does AI editing work', 'Connect a supported MCP client such as Claude Desktop Claude Code or Codex AI makes edits on the timeline where you can inspect and refine them It works on every plan and needs no account'],
     ['How much does it cost', `Free forever with AI editing included Exports carry a watermark Pro is ${price.symbol}${price.monthly} a month or ${price.symbol}${price.yearly} a year It removes the watermark and adds Sky Studio editing styles and craft cards`],
-    ['Do I need a Sky Studio account', 'Not to edit AI editing works without an account You need one to buy Pro and for Sky Studio services Making images video upscales and Sky Studio voices uses Sky Studio credits'],
+    ['Do I need a Sky Studio account', 'Not to edit AI editing works without an account You need one to buy and use Pro and for Sky Studio services Making images video upscales and Sky Studio voices uses Sky Studio credits'],
     ['Does everything stay on my Mac', 'Editing and project files are local Connected AI clients and cloud generation may receive the content needed for your requests Review what you share and the services you connect']
   ],
   newsletterTitle: 'Stay in the loop', newsletterBody: 'New features New possibilities',

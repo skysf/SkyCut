@@ -3,29 +3,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,access} from 'node:fs/promises';
+import {SITE_LANGUAGES,PAGE_TAGS,copyOf,readable} from './expected-languages.mjs';
 import {render} from '../scripts/template.mjs';
 const root=new URL('../',import.meta.url);
+// The subtitles each page plays. German and Spanish have no translation yet and play the English ones.
+const TRACKS={en:'en',zh:'zh-Hans','zh-hant':'zh-Hant',es:'en',ja:'ja',fr:'fr',tr:'tr',de:'en'};
 
-for(const language of ['en','zh','de','es']) {
+for(const language of SITE_LANGUAGES) {
   test(`${language}: installation guide has one default subtitle track and matching VideoObject`,async()=>{
-    const {default:c}=await import(`../content/${language}.js`);
+    const c=await copyOf(language);
     const html=render(c,'docs');
     const guide=html.match(/<section class="install-guide"[\s\S]*?<\/section>/)?.[0];
     assert.ok(guide,'the guide must be present in static HTML');
     assert.match(guide,/id="video"/);
-    assert.ok(guide.includes(c.docsVideo.title));
+    // The heading breaks where its text is marked; what a reader sees and what search gets are the same whole title.
+    const heading=guide.match(/<h2 id="install-guide-title"><a href="#video">([\s\S]*?)<\/a><\/h2>/)[1];
+    assert.equal(heading,c.docsVideo.title.replaceAll('\u200b','<wbr>'));
     assert.ok(guide.includes(c.docsVideo.description));
-    assert.ok(html.indexOf(c.docsSteps[0][0],html.indexOf('<main'))<html.indexOf(guide));
-    assert.ok(html.indexOf(guide)<html.indexOf(c.docsSteps[1][0],html.indexOf('<main')));
+    // The video stands between the first step and the second, and both are there.
+    const places=[c.docsSteps[0][1],guide,c.docsSteps[1][1]].map(part=>html.indexOf(part,html.indexOf('<main')));
+    assert.ok(places[0]>0&&places[0]<places[1]&&places[1]<places[2],places.join(' '));
     assert.equal((html.match(/<video\b/g)||[]).length,1);
     const video=guide.match(/<video\b[^>]*>/)[0];
     assert.match(video,/\bcontrols\b/);assert.match(video,/\bplaysinline\b/);
     assert.match(video,/preload="metadata"/);assert.match(video,/poster="\/media\/guides\/how-to-install-skycut-on-mac.jpg"/);
     assert.match(video,/width="1728" height="1080"/);assert.doesNotMatch(video,/autoplay|loop/);
     assert.match(guide,/<source src="\/media\/guides\/how-to-install-skycut-on-mac.mp4" type="video\/mp4">/);
-    const requested=language==='zh'?'zh-Hans':language;
-    const available=await access(new URL(`public/media/guides/how-to-install-skycut-on-mac.${requested}.vtt`,root)).then(()=>true,()=>false);
-    const tag=available?requested:'en';
+    const tag=TRACKS[language];
     const tracks=guide.match(/<track\b[^>]*>/g)||[];
     assert.equal(tracks.length,1);
     assert.ok(tracks[0].includes(`src="/media/guides/how-to-install-skycut-on-mac.${tag}.vtt"`));
@@ -38,10 +42,10 @@ for(const language of ['en','zh','de','es']) {
     const object=objects[0];const page=graph.find(node=>node['@type']==='WebPage');
     assert.equal(object['@id'],`https://skycut.app/${language}/docs/#video`);
     assert.equal(page.video['@id'],object['@id']);assert.equal(object.isPartOf['@id'],page['@id']);
-    assert.equal(object.name,c.docsVideo.title);assert.equal(object.description,c.docsVideo.description);
+    assert.equal(object.name,readable(c.docsVideo.title));assert.equal(object.description,c.docsVideo.description);
     assert.equal(object.contentUrl,'https://skycut.app/media/guides/how-to-install-skycut-on-mac.mp4');
     assert.equal(object.thumbnailUrl,'https://skycut.app/media/guides/how-to-install-skycut-on-mac.jpg');
-    assert.equal(object.duration,'PT32.5S');
+    assert.equal(object.duration,'PT32.5S');assert.equal(object.inLanguage,PAGE_TAGS[language]);
     assert.equal(object.caption.contentUrl,`https://skycut.app/media/guides/how-to-install-skycut-on-mac.${tag}.vtt`);
     assert.equal(object.caption.inLanguage,tag);assert.equal(object.caption.encodingFormat,'text/vtt');
     for(const kind of ['','privacy'])assert.doesNotMatch(render(c,kind),/"@type":"VideoObject"/);
@@ -49,7 +53,7 @@ for(const language of ['en','zh','de','es']) {
 }
 
 test('reviewed subtitles are valid WebVTT cues spanning the complete silent recording',async()=>{
-  for(const language of ['zh-Hans','en']) {
+  for(const language of new Set(Object.values(TRACKS))) {
     const vtt=await readFile(new URL(`public/media/guides/how-to-install-skycut-on-mac.${language}.vtt`,root),'utf8');
     assert.match(vtt,/^WEBVTT\n\n/);
     const cues=[...vtt.matchAll(/(\d\d):(\d\d):(\d\d\.\d{3}) --> (\d\d):(\d\d):(\d\d\.\d{3})\n([^\n]+)/g)];

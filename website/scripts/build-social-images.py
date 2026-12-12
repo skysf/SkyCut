@@ -1,12 +1,14 @@
-"""Export the existing ivory/forest SVG brand-card design to four 1200x630 PNGs.
+"""Export the existing ivory/forest SVG brand-card design to one 1200x630 PNG per site language.
 
 Uses the site's Outfit font and copy. No generated artwork, external images or services.
 Normal npm builds ship these committed files and do not require Python dependencies.
 """
 import argparse
+import glob
 import io
 import json
 import subprocess
+import unicodedata
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -22,10 +24,30 @@ args = parser.parse_args()
 if not args.cjk_font.exists():
     parser.error("A Simplified Chinese font is required via --cjk-font")
 
+
+def system_font(pattern):
+    """The first macOS font file matching the pattern; file names there are stored decomposed."""
+    for form in ("NFC", "NFD"):
+        for path in sorted(glob.glob(unicodedata.normalize(form, pattern))):
+            return path
+    parser.error(f"No font matches {pattern}")
+
+
+# Chinese and Japanese share characters but not their shapes, so each has its own typeface:
+# the name the SVG carries, then (file, face index) for regular and for bold text.
+PINGFANG = "/System/Library/AssetsV2/com_apple_MobileAsset_Font*/*/AssetData/PingFang.ttc"
+HIRAGINO = "/System/Library/Fonts/ヒラギノ角ゴシック {}.ttc"
+CJK_FONTS = {
+    "zh": lambda: ("Hiragino Sans GB", (str(args.cjk_font), 0), (str(args.cjk_font), 2 if args.cjk_font.name == "Hiragino Sans GB.ttc" else 0)),
+    "zh-hant": lambda: ("PingFang TC", (system_font(PINGFANG), 2), (system_font(PINGFANG), 10)),
+    "ja": lambda: ("Hiragino Sans", (system_font(HIRAGINO.format("W3")), 0), (system_font(HIRAGINO.format("W6")), 0)),
+}
+
 copies = json.loads(subprocess.check_output([
     "node", "--input-type=module", "-e",
-    "const out={};for(const l of ['en','zh','de','es']){const {default:c}=await import(`./content/${l}.js`);out[l]={hero:c.hero,seo:c.seo};}process.stdout.write(JSON.stringify(out));",
+    "const {LANGUAGES}=await import('./scripts/site-config.mjs');const out={};for(const l of LANGUAGES){const {default:c}=await import(`./content/${l}.js`);out[l]={hero:c.hero,seo:c.seo};}process.stdout.write(JSON.stringify(out));",
 ], cwd=ROOT, text=True))
+OUTFIT_LETTERS = set(TTFont(FONT).getBestCmap())
 font_bytes = {}
 for weight in [500, 650, 700]:
     font = instantiateVariableFont(TTFont(FONT), {"wght": weight}, inplace=True)
@@ -39,21 +61,25 @@ PAPER, GREEN, INK, MUTED, LINE = "#f3f0e8", "#123f32", "#19221d", "#676d62", "#c
 
 
 def render(language, copy):
+    cjk = CJK_FONTS[language]() if language in CJK_FONTS else None
     image = Image.new("RGB", (1200 * SCALE, 630 * SCALE), PAPER)
     draw = ImageDraw.Draw(image)
     elements = [f'<rect width="1200" height="630" fill="{PAPER}"/>']
 
-    def font_for(size, weight, cjk=False):
-        source = str(args.cjk_font) if cjk else io.BytesIO(font_bytes[weight])
-        index = 2 if cjk and weight >= 600 and args.cjk_font.name == "Hiragino Sans GB.ttc" else 0
+    def font_for(size, weight, cjk=None):
+        source, index = cjk[2 if weight >= 600 else 1] if cjk else (io.BytesIO(font_bytes[weight]), 0)
         return ImageFont.truetype(source, round(size * SCALE), index=index)
 
-    def text(x, baseline, value, size, color, weight=500, cjk=False, right=False):
+    def text(x, baseline, value, size, color, weight=500, cjk=None, right=False):
+        # The Latin file of Outfit lacks some Turkish letters: stop rather than draw an empty box.
+        missing = "" if cjk else "".join(letter for letter in value if ord(letter) not in OUTFIT_LETTERS)
+        if missing:
+            raise SystemExit(f"{language}: Outfit has no {missing!r} (in {value!r})")
         font = font_for(size, weight, cjk)
         if right:
             x -= draw.textlength(value, font=font) / SCALE
         draw.text((round(x * SCALE), round(baseline * SCALE)), value, font=font, fill=color, anchor="ls")
-        family = "Hiragino Sans GB, sans-serif" if cjk else "Outfit Variable, Arial, sans-serif"
+        family = f"{cjk[0]}, sans-serif" if cjk else "Outfit Variable, Arial, sans-serif"
         elements.append(f'<text x="{x:.2f}" y="{baseline}" font-family="{family}" font-size="{size}" font-weight="{weight}" fill="{color}">{escape(value)}</text>')
 
     def rule(y):
@@ -63,7 +89,6 @@ def render(language, copy):
     text(72, 100, "SkyCut", 44, GREEN, 700)
     text(1128, 98, "Sky Studio", 24, GREEN, right=True)
     rule(136)
-    cjk = language == "zh"
     size = 110
     while any(draw.textlength(line, font=font_for(size, 650, cjk)) / SCALE > 1056 for line in copy["hero"]):
         size -= 1

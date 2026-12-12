@@ -1,0 +1,107 @@
+import {seoCopy} from './seo.js';
+import showcase from './showcase-zh-hant.js';
+import {prices} from './pricing.js';
+import compare from './comparison-zh-hant.js';
+// 繁體中文官網文案（台灣用語，不是逐字轉換）。產品行為由 Mac App 決定。
+// The App has no Traditional Chinese interface: a Mac set to Traditional Chinese shows it in English. The docs page names
+// its buttons as the guides do, by the Simplified interface's words, and adds the English ones in parentheses.
+const price=prices('zh-hant');
+export default {
+  showcase, seo:seoCopy['zh-hant'],
+  lang: 'zh-hant', locale: 'zh_TW', name: '繁體中文',
+  nav: ['功能', '文件'],
+  download: '下載 Mac 版', watch: '觀看示範', menu: '選單', close: '關閉',
+  skip: '跳到內文', home: '首頁', back: '返回 SkyCut',
+  hero: ['你來導演', 'AI 來剪輯'],
+  intro: '用你的話剪出你的想法',
+  compatibility: 'Apple 晶片 macOS 15+',
+  badges: ['Mac 原生', 'AI 剪輯', '自由掌控'],
+  imageAlt: '南極破冰船與企鵝的畫面 下方是示意的多軌時間軸',
+  sceneLabel: '可互動的 3D 時間軸 拖曳探索',
+  motionPause: '暫停動畫', motionPlay: '繼續動畫',
+  edit: '你的時間軸 由你做主',
+  editBody: '剪切 疊加 動畫 每一處都能親手調整',
+  filmTitle: '用 SkyCut 剪出來', filmName: '南極',
+  filmBody: 'Sky Lu 的短片 由 Sky Studio 創作 SkyCut 剪輯',
+  filmCaption: '觀看短片', previous: '上一格', next: '下一格',
+  filmAlt: '用 SkyCut 剪輯的短片 南極 中的畫面',
+  // One description per still, in the order ship penguin dive campfire
+  filmStills: ['俯拍破冰船穿過南極海冰', '穿黃色外套的人坐在冰上的國王企鵝之間', '潛水員下水前調整藍色面鏡', '夜裡頭戴羽飾的舞者圍著營火'],
+  native: '為你的 Mac 而生', nativeBody: '原生 App 自由剪輯',
+  available: '現已推出', coming: '即將推出', notify: '上線時通知我',
+  platformNames: ['Mac Apple 晶片', 'Mac Intel', 'Windows'],
+  downloadNote: '目前公開發布的 Mac 版 Intel 版和 Windows 版尚未推出',
+  getting: '開始使用',
+  pricing: {
+    ...prices('zh-hant'), compare,
+    title: '價格', intro: '免費開始 AI 一起剪 升級 Pro 輸出無浮水印',
+    aiNote: 'AI 剪輯免費用 不需要帳號',
+    free: '免費版', freePrice: '永久免費',
+    freeSummary: '完整的傳統手動剪輯功能和 AI 自動剪輯 字幕 螢幕錄影和小工具 輸出帶浮水印', freeCompare: '看完整比較',
+    billedYearly: '按年付費', saving: '比月繳一年省 {amount}',
+    pro: 'Pro',
+    monthlyLabel: '月繳', yearlyLabel: '年繳', month: '/ 月', year: '/ 年',
+    monthlyCredits: '月繳不送點數', yearlyCredits: '每個付費年送 1,000 Sky Studio 點數',
+    buy: '購買 Pro', login: '登入 Sky Studio 後購買',
+    devices: 'Pro 限一人使用 最多 2 台 Mac',
+    clients: 'Claude 或 Codex 用戶端需自備',
+    tax: '價格以美元計 不含稅 結帳時按所在地另加',
+    cancel: '隨時取消自動續訂 Pro 可用到已付期限',
+    refund: '已付費用不退 法律另有規定的除外',
+    credits: '生成圖片 影片 放大畫質和 Sky Studio 的聲音會用掉 Sky Studio 點數 點數另購',
+    wechat: '',
+  },
+  faqTitle: '開始之前先了解',
+  faq: [
+    ['SkyCut 是什麼', 'Sky Lu 做的 Mac AI 影片剪輯軟體 屬於 Sky Studio 產品家族 可以自己在多軌時間軸上剪 也可以讓 Claude 和 Codex 替你剪'],
+    ['適合哪種 Mac', '支援 Apple 晶片的 Mac 與 macOS 15 以上 語音轉文字需要 macOS 26 Intel 版和 Windows 版尚未推出 App 介面有英文 簡體中文和西班牙文'],
+    ['AI 怎麼參與剪輯', '連接 Claude Desktop 或 Claude Code 或 Codex 讓 AI 直接調整時間軸 隨時查看和繼續修改 免費版也能用 不需要帳號'],
+    ['要多少錢', `免費版永久可用 包含 AI 剪輯 輸出帶浮水印 Pro 每月 ${price.symbol}${price.monthly} 或每年 ${price.symbol}${price.yearly} 以美元計 去掉輸出的浮水印 還能用 Sky Studio 的剪輯風格和工藝卡`],
+    ['需要 Sky Studio 帳號嗎', '傳統手動剪輯和 AI 自動剪輯都不需要帳號 購買和使用 Pro 以及使用 Sky Studio 的服務時才需要 生成圖片 影片 放大畫質和 Sky Studio 的聲音會用掉 Sky Studio 點數'],
+    ['素材會上傳嗎', '專案保存在本機 連接 AI 或使用雲端生成時 服務可能收到完成請求所需的內容']
+  ],
+  newsletterTitle: '保持聯絡', newsletterBody: '發現更多可能',
+  email: '電子郵件', emailPlaceholder: 'you@example.com',
+  newsletterChoice: '訂閱 SkyCut 電子報',
+  intelChoice: 'Intel Mac 版上線時通知我',
+  windowsChoice: 'Windows 版上線時通知我',
+  languageLabel: '郵件語言', signup: '訂閱所選消息',
+  consent: '選擇你想收到的內容 隨時可以取消訂閱',
+  privacy: '隱私', subscriptionTitle: '只收你想要的消息',
+  subscriptionBody: '選擇平台上線通知 電子報 或兩者都選',
+  subscribeSuccess: '已經記下了 有消息會寄信給你',
+  subscribeUnavailable: '郵件登記暫未開放 請稍後再試',
+  subscribeError: '暫時無法儲存 請稍後再試',
+  subscribeInvalid: '請填寫有效的電子郵件 並選擇至少一種消息',
+  subscribeBusy: '請稍等片刻再試',
+  subscribeSending: '正在送出',
+  noJs: '郵件登記需要啟用 JavaScript 網站其餘內容仍可瀏覽',
+  footer: '你來導演 AI 來剪輯', by: '由 Sky Lu 創作', support: '聯絡',
+  docsTitle: '從一個想法開始。', docsLead: '四步，開始第一次剪輯。',
+  docsVideo: {
+    title: '如何在 Mac 上安裝 SkyCut',
+    description: '跟著影片安裝並第一次打開 SkyCut。錄影無聲，字幕預設開啟。',
+    fallback: '下載安裝教學影片',
+  },
+  docsSteps: [
+    ['安裝 SkyCut', '下載 Mac 版，打開磁碟映像檔，把 SkyCut 拖到「應用程式」。需要 Apple 晶片的 Mac 與 macOS 15 以上。App 介面目前有英文、簡體中文和西班牙文；本頁的按鈕名稱照簡體中文介面寫，括號裡是英文介面的名稱。'],
+    ['匯入素材', '建立專案，匯入片段。在時間軸上安排畫面、聲音和字幕。'],
+    ['連接 AI', '打開「设置 → 连接 AI」（Settings → Connect AI），選擇 Claude Desktop、Claude Code 或 Codex。AI 剪輯免費用，不需要 Sky Studio 帳號，也不需要金鑰。要在這台 Mac 上用 Pro，或使用 Sky Studio 的任何服務，在「设置 → Sky Studio」（Settings → Sky Studio）按「连接 Sky Studio」（Connect Sky Studio），在打開的瀏覽器裡登入，輸入 SkyCut 給的碼，按「允許」；也可以按「改为粘贴密钥」（Paste a key instead）貼上金鑰。生成圖片和影片、放大畫質、Sky Studio 的聲音和變聲會用掉點數。'],
+    ['檢查並輸出', '播放檢查、打磨細節，然後輸出。輸出面板會提示是否帶浮水印。雲端生成另外用 Sky Studio 點數計費。']
+  ],
+  docsCompatibility: '保持最新',
+  docsCompatibilityBody: '以上步驟按目前公開下載的版本寫。SkyCut 0.18.70 及以後的版本會自動更新：新版本在背景下載，結束 SkyCut 時安裝，也可以按「重启并更新」（Restart and Update）立即安裝。更早的版本需要從本站再下載一次。在「设置 → 通用 → 软件更新」（Settings → General → Software Update）可以關掉自動下載與安裝；關掉後 SkyCut 仍會檢查，並在工具列顯示「新版本」（New Version）。',
+  docsClients: '支援的 AI 用戶端',
+  docsClientsBody: '內建 Claude Desktop、Claude Code 和 Codex 的連接設定。其他用戶端需要支援本機 stdio MCP。一般的 ChatGPT 網頁對話無法直接連接本機的 SkyCut MCP 伺服器。',
+  docsKey: '打開 Sky Studio',
+  privacyTitle: '你的信箱，你來選擇。',
+  privacyLead: '這個網站收集什麼，以及為什麼。',
+  privacySections: [
+    ['郵件消息', '登記時，我們收集電子郵件地址、三個選擇（SkyCut 電子報、Intel Mac 版上線通知、Windows 版上線通知）、語言，以及登記和更新時間。資料保存在 Sky Studio 的 Google 試算表裡，Google 是資料處理方。我們只用這些資料寄送你選擇的那幾類通知。'],
+    ['保留時間與取消訂閱', '我們保留登記資料，直到你取消訂閱或要求刪除。要取消訂閱或刪除資料，請寫信到 support@skycut.app。'],
+    ['網站偏好', '我們在瀏覽器裡保存語言和動畫偏好，不加入廣告追蹤器。網站代管和郵件服務商可能處理提供服務所需的技術資訊。'],
+    ['短片與下載', '播放示範時會從 downloads.skylu.ai 載入影片。下載 Mac App 會前往現有的 Sky Lu 下載服務。'],
+    ['Mac App', '本頁說明的是網站。連接的 AI 工具和 Sky Studio 服務各有自己的資料處理方式。剪輯專案保存在 Mac 上；雲端請求所需的內容可能傳送到你選擇的服務。為了檢查新版本，SkyCut 會在啟動約一分鐘後讀取 skylu.ai 上的一個小檔案，之後在執行期間每天讀取一次；新版本從 downloads.skylu.ai 下載。這些請求不帶帳號資訊和 Sky Studio 金鑰，也不帶任何能識別你或你的 Mac 的代碼；和所有網路請求一樣，它們會帶上你的 IP 位址和語言偏好。']
+  ],
+  errorTitle: '稍微偏離了時間軸。', errorBody: '這個頁面不存在，回首頁看看吧。'
+};

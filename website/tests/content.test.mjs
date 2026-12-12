@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import {readFile,access} from 'node:fs/promises';
 import english from '../content/en.js';
 import {render,languages} from '../scripts/template.mjs';
-import {browserLanguage} from '../src/language.js';
+import {SITE_LANGUAGES} from './expected-languages.mjs';
 const root=new URL('../',import.meta.url);
 function shape(value) {if(Array.isArray(value))return value.map(shape);if(value&&typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(k=>[k,shape(value[k])]));return typeof value;}
-for(const language of languages) {
+test('the site is built in every expected language',()=>assert.deepEqual(languages,SITE_LANGUAGES));
+for(const language of SITE_LANGUAGES) {
   test(`${language}: complete schema, concise hero, accessible static routes and independent opt-ins`,async()=>{
     const {default:copy}=await import(`../content/${language}.js`);
     assert.deepEqual(shape(copy),shape(english));assert.equal(copy.lang,language);assert.equal(copy.hero.length,2);
@@ -25,9 +26,6 @@ for(const language of languages) {
     }
   });
 }
-test('device language selects a supported translation and all Chinese locales use Chinese',()=>{
-  assert.equal(browserLanguage(['zh-CN']),'zh');assert.equal(browserLanguage(['zh-Hans-US']),'zh');assert.equal(browserLanguage(['zh-SG']),'zh');assert.equal(browserLanguage(['zh-TW','de']),'zh');assert.equal(browserLanguage(['es-MX','en']),'es');assert.equal(browserLanguage(['de-DE']),'de');assert.equal(browserLanguage(['fr-FR']),'en');
-});
 test('progressive enhancement keeps required assets local, and future platforms are not downloadable',async()=>{
   const home=render(english);const links=[...home.matchAll(/(?:href|src)="(\/(?:media|src)\/[^"#]+)"/g)].map(m=>m[1]);
   for(const link of links)await access(new URL(link.startsWith('/media/')?'public'+link:'.'+link,root));

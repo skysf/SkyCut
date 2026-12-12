@@ -1,50 +1,98 @@
 {
   "en/home": {
-    "hash": "71c9a676ae5c731d",
+    "hash": "fe04f186f5b0bc24",
     "modified": "2026-12-12"
   },
   "en/docs": {
-    "hash": "c31fab2efa8d0ab2",
+    "hash": "82766ccda5752aa1",
     "modified": "2026-12-12"
   },
   "en/privacy": {
-    "hash": "01cc01595f81bfa7",
+    "hash": "cd1fde847b9c1ac6",
     "modified": "2026-12-12"
   },
   "zh/home": {
-    "hash": "f72c4773444292f9",
+    "hash": "5b293ec152eb126b",
     "modified": "2026-12-12"
   },
   "zh/docs": {
-    "hash": "cba8c2ce94d9525c",
+    "hash": "17c32f46c159d48d",
     "modified": "2026-12-12"
   },
   "zh/privacy": {
-    "hash": "e3a38dcaa8bfb5de",
+    "hash": "f579d1920cc08701",
     "modified": "2026-12-12"
   },
-  "de/home": {
-    "hash": "756f9043c8d40bc0",
+  "zh-hant/home": {
+    "hash": "14cab5b46f7c7640",
     "modified": "2026-12-12"
   },
-  "de/docs": {
-    "hash": "715c529da33d4641",
+  "zh-hant/docs": {
+    "hash": "90d905f14d179e66",
     "modified": "2026-12-12"
   },
-  "de/privacy": {
-    "hash": "da612d7c582e7c1e",
+  "zh-hant/privacy": {
+    "hash": "ecd2ab59db2228a4",
     "modified": "2026-12-12"
   },
   "es/home": {
-    "hash": "047e16c77bd1c242",
+    "hash": "8ddf3fc07d29e280",
     "modified": "2026-12-12"
   },
   "es/docs": {
-    "hash": "c3e536cfdd9692e0",
+    "hash": "276b93ddf3136027",
     "modified": "2026-12-12"
   },
   "es/privacy": {
-    "hash": "4486bfff38f06b0e",
+    "hash": "5700537ed3dba76e",
+    "modified": "2026-12-12"
+  },
+  "ja/home": {
+    "hash": "dccc9597cdc0e399",
+    "modified": "2026-12-12"
+  },
+  "ja/docs": {
+    "hash": "74afdfba9536b883",
+    "modified": "2026-12-12"
+  },
+  "ja/privacy": {
+    "hash": "e0899e3941c6984f",
+    "modified": "2026-12-12"
+  },
+  "fr/home": {
+    "hash": "d1d48edc1cd3d56c",
+    "modified": "2026-12-12"
+  },
+  "fr/docs": {
+    "hash": "6b71ae0bbf0b678c",
+    "modified": "2026-12-12"
+  },
+  "fr/privacy": {
+    "hash": "49eb5acc0697d84c",
+    "modified": "2026-12-12"
+  },
+  "tr/home": {
+    "hash": "a846bba4e110dc0a",
+    "modified": "2026-12-12"
+  },
+  "tr/docs": {
+    "hash": "8ef704ae78ed9b12",
+    "modified": "2026-12-12"
+  },
+  "tr/privacy": {
+    "hash": "9586f2a998880435",
+    "modified": "2026-12-12"
+  },
+  "de/home": {
+    "hash": "d4b663e186636702",
+    "modified": "2026-12-12"
+  },
+  "de/docs": {
+    "hash": "0a24eeb98b8ced97",
+    "modified": "2026-12-12"
+  },
+  "de/privacy": {
+    "hash": "d876b3f04167db07",
     "modified": "2026-12-12"
   }
 }
