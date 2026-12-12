@@ -118,11 +118,15 @@ For many small targets on one strip, use one `TooltipAnchorLayer` and pass each 
 the top left. The controller converts to screen coordinates. Never give the text the cap's 14 pt proposal.
 `TooltipTarget.canReplace` protects the inner control while the pointer is still inside it. A cap also wins
 if part of it extends past the end of a clip. Leaving it dismisses the note without replaying earlier help.
-The marker editor suppresses help in the underlying window while its own controls keep their help.
+Only the strip with an open editor withholds its marker note. Ordinary help, including the clip name, remains
+available. No tooltip state or pending edit may depend on a popover's `.onDisappear`. Closing a popover
+while the app is inactive sets its presentation binding to false immediately, but the content can survive
+until the next popover opens. The old window-wide suppression then silenced every control in the window
+([case](../bugfixes/2026-12-13-marker-editor-blocks-window-help.md)).
 
 `scripts/check-app-theme.sh` measures the content and checks both hover orders and exit.
-`scripts/check-instant-tooltip-panel.sh` measures real panel placement after layout, dark fill, corners, dismissal
-during editing and reuse for standard help. The test panel is transparent to the desktop. Before release, run
+`scripts/check-instant-tooltip-panel.sh` measures real panel placement after layout, dark fill, corners and
+immediate reuse for standard help and another note. The test panel is transparent to the desktop. Before release, run
 the [marker checklist](clip-markers.md) with a real pointer.
 
 ## 六、本地化：两个重载，标签不能省；文案必须两张表都有

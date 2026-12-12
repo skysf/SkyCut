@@ -53,7 +53,7 @@ when there is no room below, stays on the screen, shows one bubble at a time, an
   SwiftUI reports them is not known. Rule: a tooltip is not replaced by one whose control encloses it while the pointer is still
   inside the inner one. A pure function, checked in both orders. After the pointer leaves the marker for the block under it,
   the block's name may stay away until the next hover; no stack of tooltips for that.
-- Nothing is shown while the marker's editing panel is open.
+- The strip withholds its marker notes while its editor is open. The clip's own name and other help remain available.
 
 ### 3.2 The readout follows the pointer
 

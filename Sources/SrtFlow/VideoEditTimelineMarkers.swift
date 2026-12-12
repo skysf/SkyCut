@@ -209,8 +209,6 @@ struct MarkerStrip: View {
                     }
                 )
                 .appLanguage()
-                .onAppear { InstantTooltipController.shared.setEditing(true, strip: anchor) }
-                .onDisappear { InstantTooltipController.shared.setEditing(false, strip: anchor) }
             }
     }
 }

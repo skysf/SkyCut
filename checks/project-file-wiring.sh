@@ -120,6 +120,10 @@ done
 # **单击不许弹面板**：面板一开，里面的备注框就成了第一响应者，⌫ 全进了输入框，标记怎么都
 # 删不掉（docs/bugfixes/2026-09-24-marker-delete-key-eaten-by-note-field.md）。
 MARKERS="Sources/SrtFlow/VideoEditTimelineMarkers.swift"
+require "Only the editing strip withholds its marker note" "$MARKERS" 'guard editing == nil else \{ return \}'
+forbid "A delayed popover disappearance must never block window help" \
+  Sources/SrtFlow/InstantTooltip.swift 'editingStrip|func setEditing\('
+forbid "A marker editor must not disable the shared tooltip panel" "$MARKERS" 'InstantTooltipController\.shared\.setEditing\('
 require "Marker notes use the shared panel" "$MARKERS" 'InstantTooltipController\.shared\.showMarker\('
 require "The marker and the transport use the same time" "$MARKERS" 'time: TransportReadout\.label\(pin\.time\)'
 forbid "A marker cap cannot lay out its own note" "$MARKERS" 'bubble\(|Text\((verbatim: )?[^)]*marker\.text'

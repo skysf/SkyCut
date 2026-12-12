@@ -296,11 +296,14 @@ func run() {
         check((sample?.brightnessComponent ?? 1) < 0.3 && (sample?.alphaComponent ?? 0) > 0.85,
               "The marker has a dark background, got \(String(describing: sample))")
         check((rep.colorAt(x: 0, y: 0)?.alphaComponent ?? 1) < 0.02, "The marker keeps the transparent corners")
-        controller.setEditing(true, strip: box)
-        controller.showMarker(time: "2:35.4", note: note, from: box, cap: cap)
+        // Switching targets needs no popover lifecycle callback.
+        controller.hide(owner: box)
         controller.show(label: Text(verbatim: "Clip"), shortcut: nil, from: box)
-        check(!controller.panelIsVisibleForChecks, "Editing hides both the note and the clip tooltip")
-        controller.setEditing(false, strip: box)
+        check(controller.panelIsVisibleForChecks && (controller.panelFrameForChecks?.height ?? 0) < actual.height,
+              "A standard tooltip can follow a marker in the same window")
+        controller.showMarker(time: "2:35.4", note: note, from: box, cap: cap)
+        check(controller.panelIsVisibleForChecks && controller.panelFrameForChecks == actual,
+              "A marker can immediately take over again")
     }
     if let (_, again) = showAndSettle(box, label: "Mouse tool: Select or Split") {
         check(again == settled, "Switching back from a marker restores the original standard tooltip")

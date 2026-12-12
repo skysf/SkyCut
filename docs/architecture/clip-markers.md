@@ -142,7 +142,8 @@ marked time by Play follow it. The note uses that same time independently of pla
 The 14 pt cap owns the hit area. The [tooltip panel](instant-tooltips.md) owns the note's size and position.
 Each strip has one background anchor, even on the pinned ruler. A hovered pin supplies its own rectangle within
 the strip. The panel ignores mouse events, sits above the rows, and takes precedence over the clip name in either
-hover order. A late exit from the previous pin cannot hide the new one. Editing hides the timeline's help.
+hover order. A late exit from the previous pin cannot hide the new one. While its editor is open, the strip
+withholds its own marker notes. The clip name and other controls can still show help.
 
 Every marker shows its own time, formatted by `TransportReadout.label`. A nonblank note appears in full below it,
 with no line limit. Only a note still taller than the screen after widening is truncated. Double-click to read
@@ -237,7 +238,8 @@ M / 书签的落点规则只有 `MarkerTargets.atPlayhead` 一份（纯值，`ch
 4. Hover caps on a clip, text, shape and filter, including at the window's right and bottom edges.
    Check the time alone, a short note and a note longer than three lines. One dark bubble appears immediately,
    stays readable above the rows, and disappears on exit or scroll. Double-click and check that it stays hidden
-   while the editor is open. The clip name must never cover the note.
+   while the editor is open. Switch to another app, dismiss the popover, then return. Both the marker and the
+   clip name must work immediately, before opening any other popover. The clip name must never cover the note.
 5. 先选中一段素材，再**单击**它上面的标记，按 ⌫：删掉的是标记，**不是整段素材**；⌘Z 能撤回来。
    双击开着面板时按 ⌫ 删的是备注框里的字（那是备注框在编辑，不是 bug）。
 6. 从块上任意非帽子处按下拖动：整段照常跟手，标记不构成死缝。

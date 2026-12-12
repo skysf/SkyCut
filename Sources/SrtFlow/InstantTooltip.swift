@@ -195,7 +195,6 @@ final class InstantTooltipController {
     private var panel: NSPanel?
     private weak var owner: TooltipAnchorBox?
     private var target: TooltipTarget?
-    private weak var editingStrip: TooltipAnchorBox?
     /// 面板可见期间装上的「全局打断」监听（收起时拆掉，平时不拦事件）。
     private var interactionMonitor: Any?
     private var resignKeyObserver: NSObjectProtocol?
@@ -216,19 +215,8 @@ final class InstantTooltipController {
         show(.marker(time, note), from: box, anchor: frame)
     }
 
-    /// Suppress the underlying timeline's help while editing. The popover's own
-    /// controls live in a different window and still have their usual help.
-    func setEditing(_ editing: Bool, strip: TooltipAnchorBox) {
-        if editing {
-            editingStrip = strip
-            dismiss()
-        } else if editingStrip === strip {
-            editingStrip = nil
-        }
-    }
-
     private func show(_ message: TooltipContent.Message, from box: TooltipAnchorBox, anchor: CGRect) {
-        guard let window = box.view?.window, window !== editingStrip?.view?.window,
+        guard let window = box.view?.window,
               let screen = NSScreen.screens.first(where: { $0.frame.contains(CGPoint(x: anchor.midX, y: anchor.midY)) })
                 ?? window.screen else { return }
         let next = TooltipTarget(frame: anchor, isMarker: message.isMarker)
