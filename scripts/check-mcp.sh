@@ -122,6 +122,15 @@ source checks/MCP/coverage-wiring.sh
 # shellcheck source=checks/MCP/marker-wiring.sh
 source checks/MCP/marker-wiring.sh
 
+# Match the inspector to get_timeline even when no editor window has opened the audio library.
+if ! grep -Fq 'let audio = AIAudioLibraryTools.projectAudio(state)' Sources/SrtFlow/AITimelineTools.swift ||
+   ! grep -Fq 'libraryTitles: audio.titles' Sources/SrtFlow/AITimelineTools.swift ||
+   ! grep -Fq 'LibraryClipTitles.shared.byID' Sources/SrtFlow/AIAudioLibraryTools.swift ||
+   ! grep -Fq 'button(.clip, value: AIShortIDs.prefix(of: clip.id))' Sources/SrtFlow/VideoEditInspector+ClipHeader.swift; then
+  echo "FAIL: get_timeline and the inspector must share audio library titles and clip numbers" >&2
+  exit 1
+fi
+
 echo "==> 访达选中：Info.plist 里有控制访达的用途说明，每种界面语言都有"
 # 没有 NSAppleEventsUsageDescription，macOS 不弹「想要控制访达」、直接拒绝，from_finder 永远拿不到东西（方案第 22 条）。
 # InfoPlist.strings 按 Resources/*.lproj/ 现场找（加语言不用改这里）；一张都没找到就是目录搬了，当场红。

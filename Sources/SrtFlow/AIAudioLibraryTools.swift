@@ -46,10 +46,12 @@ enum AIAudioLibraryTools {
     }
 
     /// get_timeline 用：工程里用到的音频库素材的署名句。清单还没读好就先不写（顺手让它开始读，下次就有）。
-    static func projectCredits(_ state: TimelineState) -> [String] {
+    static func projectAudio(_ state: TimelineState) -> (credits: [String], titles: [String: String]) {
         let keys = Set(state.allClips.compactMap(\.remoteKey))
-        guard !keys.isEmpty else { return [] }
-        return AIMusicCredits.lines(AudioLibraryLookup.loadedItems.filter { keys.contains($0.id) })
+        guard !keys.isEmpty else { return ([], [:]) }
+        // loadedItems starts idle lists without waiting, including for a project with no window.
+        let items = AudioLibraryLookup.loadedItems.filter { keys.contains($0.id) }
+        return (AIMusicCredits.lines(items), LibraryClipTitles.shared.byID)
     }
 
     /// add_clips 的 library_id：两个库里找，下载（缓存里有就直接用），做成和从音频库拖进来一样的片段（带 `remoteKey`，
