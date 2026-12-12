@@ -1319,6 +1319,7 @@
 "Open Sky Studio" = "Abrir Sky Studio";
 "The connection did not finish. Click Connect Sky Studio to try again." = "La conexión no terminó. Haz clic en Conectar Sky Studio para volver a intentarlo.";
 "macOS did not let SkyCut save the key (error %@), so nothing was connected. Try again." = "macOS no dejó que SkyCut guardara la clave (error %@), así que no se conectó nada. Vuelve a intentarlo.";
+"macOS did not let SkyCut remove an old key from this Mac (error %@), so nothing was connected. Click Connect Sky Studio and allow it in the macOS dialog, or paste a key instead." = "macOS no dejó que SkyCut quitara una clave antigua de este Mac (error %@), así que no se conectó nada. Haz clic en Conectar Sky Studio y permítelo en el diálogo de macOS, o pega una clave.";
 "One-click connect is not available right now. Paste a key instead." = "La conexión en un clic no está disponible ahora. Pega una clave.";
 "Too many tries from this Mac. Try again in %lld min." = "Demasiados intentos desde este Mac. Vuelve a intentarlo en %lld min.";
 "Revoke this Mac's key in Sky Studio and remove it from this Mac" = "Revocar la clave de este Mac en Sky Studio y quitarla de este Mac";

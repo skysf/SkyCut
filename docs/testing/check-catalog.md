@@ -1191,10 +1191,16 @@
   an unreadable leftover recorded and winning once readable, a promote never over a paste with nothing recorded, a later Disconnect
   winning over an earlier Cancel, done sticky after a Disconnect, one loop per attempt — the launch, Settings and Connect during a held
   confirm send one confirm; nothing starts during or after a held promote —, Disconnect waiting for a step of its own past a held
-  confirm, its own promote's key never revoked, a promote's Allow… staying after Connect), `ConnectKeychainChecks` (the real
+  confirm, its own promote's key never revoked, a promote's Allow… staying after Connect; review round 3, Codex CXCONNECT1R3: a paste
+  written while Connect reads the daily key ending that attempt — nothing sent or opened, the paste kept — and one written before the
+  click replaced by Connect; a resolved leftover refused silently deleted from the Connect click, refused there too: its line, nothing
+  started, a paste still recorded, the next click asking again and starting), `ConnectKeychainChecks` (the real
   KeychainSecret on an in-memory keychain stand-in: a write or delete naming another content refused with no write call, a match
   acting, promote's baseline / own-key / other-candidate cases, the generation advanced inside the job — a job queued behind sees it
-  —, silent tiers and KeychainDialogs counting only interactive calls, a KeychainSecret without a stand-in reaching only the lock),
+  —, silent tiers and KeychainDialogs counting only interactive calls, a KeychainSecret without a stand-in reaching only the lock;
+  round 3: a delete naming the generation before a write refused though the item holds the same key, a paste's own step run in its
+  job before the generation moves and only when written, `KeychainNative.choice` refusing the real keychain to a process without a
+  bundle id),
   `ConnectMatrixChecks` (every exact pair of poll, confirm, cancel and revoke, and the unknown cases: no reply, another 2xx, a 3xx, a
   code with the wrong status, fields that disagree, a 5xx);
   `scripts/check-export-profile.sh` → `ConnectAccountChecks` (the real account and router, #603's account check: during the
@@ -1206,8 +1212,13 @@
   daily use at once and is remembered for the next launch, a paste clears it; the dialog during an interactive promote (the account
   checking meanwhile) and during Allow…'s interactive read gives the keychain reason, and get_status the same; a Disconnect's delete
   naming the key it read leaves a key pasted since; the launch's retry names the marked key: a key stored since is never deleted nor
-  kept out of use, the marked key still there goes); wiring in `checks/sky-studio-wiring/connect.sh`, `connect-structure.sh` (the
-  content-checked jobs, the one resolver, the ordered intents, the matrix) and `keychain-native.sh` (the lock wins, dialogs counted);
+  kept out of use, the marked key still there goes) and `ConnectHandoverChecks` (review round 3: a paste refused, cancelled or invalid
+  records nothing for Connect, a stored one once with the item already holding it; the same key re-pasted before the launch retry's
+  delete or right after a paste's job is never deleted; Connect deletes an older Disconnect's key first — silent, then from the click —
+  so the attempt records «absent» and a later retry can't make it stale; refused from the click too: nothing starts, the line, the
+  key out of use, a paste still working); wiring in `checks/sky-studio-wiring/connect.sh`, `connect-structure.sh` (the
+  content-checked jobs, the one resolver, the ordered intents, the matrix; round 3: Enter obeying Save Key, a paste recorded once
+  written, begin's order) and `keychain-native.sh` (the lock wins, no real keychain without a bundle id, dialogs counted);
   `checks/keychain-unreachable-from-checks.sh` (every swiftc command's compile list read and resolved — a source list in a variable
   fails —, the lock as each entry's first executable statement, every entry built by a script, no check calling the keychain or
   building a `KeychainSecret` without its own stand-in).

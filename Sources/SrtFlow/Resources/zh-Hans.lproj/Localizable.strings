@@ -1321,6 +1321,7 @@
 "Open Sky Studio" = "打开 Sky Studio";
 "The connection did not finish. Click Connect Sky Studio to try again." = "这次连接没有完成。再点「连接 Sky Studio…」试一次。";
 "macOS did not let SkyCut save the key (error %@), so nothing was connected. Try again." = "macOS 没让 SkyCut 保存密钥（错误 %@），所以没有连接。请再试一次。";
+"macOS did not let SkyCut remove an old key from this Mac (error %@), so nothing was connected. Click Connect Sky Studio and allow it in the macOS dialog, or paste a key instead." = "macOS 没让 SkyCut 删除这台 Mac 上的一把旧密钥（错误 %@），所以没有连接。请再点「连接 Sky Studio…」并在 macOS 的窗口里允许，或改为粘贴密钥。";
 "One-click connect is not available right now. Paste a key instead." = "暂时用不了一键连接，请改为粘贴密钥。";
 "Too many tries from this Mac. Try again in %lld min." = "这台 Mac 试得太多了，请 %lld 分钟后再试。";
 "Revoke this Mac's key in Sky Studio and remove it from this Mac" = "在 Sky Studio 停用这台 Mac 的密钥，并从这台 Mac 删掉";
