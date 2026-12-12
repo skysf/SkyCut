@@ -52,8 +52,6 @@ struct FilterBlockView: View, Equatable {
     /// 拉框进行中这块在不在框里；nil = 没在拉框、或者和模型里一样，按 `isSelected` 画。
     @State private var marqueeHit: Bool?
     @State private var isMoving = false
-    /// 这块上有没有标记正被悬着：只用来抬 zIndex（备注气泡会铺到邻块上面去）。
-    @State private var markerHovered = false
 
     private var width: Double { max(FilterBlockMetrics.minimumWidth, filter.duration * pps) }
     private var highlighted: Bool { marqueeHit ?? isSelected }
@@ -103,7 +101,7 @@ struct FilterBlockView: View, Equatable {
             x: (filter.timelineStart + (dragOffset ?? 0)) * pps,
             y: FilterBlockMetrics.topInset
         )
-        .zIndex(dragOffset != nil ? 10 : (markerHovered ? 5 : 0))
+        .zIndex(dragOffset != nil ? 10 : 0)
         .contextMenu {
             TimelineClipboardMenu.items(onClipboard)
             Divider()
@@ -152,16 +150,10 @@ struct FilterBlockView: View, Equatable {
                 height: FilterBlockMetrics.height,
                 look: .cap,
                 project: project,
-                onHoverMarker: markerHover
+                onHoverMarker: onMarkerPeek
             )
             .allowsHitTesting(canTrim)
         }
-    }
-
-    /// 指针进出标记帽子：只往上报，不自己动 peek（所有者是时间线容器，同剪辑块）。
-    private func markerHover(_ time: Double?) {
-        markerHovered = time != nil
-        onMarkerPeek(time)
     }
 
     /// 与剪辑/形状/文字的裁切把手同款：太窄不给（点不到移动区），手势必须用

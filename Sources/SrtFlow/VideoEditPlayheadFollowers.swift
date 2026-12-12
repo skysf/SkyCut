@@ -82,26 +82,20 @@ struct TransportTimeLabel: View {
     init(clock: PlayerClock, duration: Double) {
         self.clock = clock
         self.duration = duration
-        _shown = State(initialValue: Self.label(clock.time))
+        _shown = State(initialValue: TransportReadout.label(clock.time))
     }
 
     var body: some View {
         let _ = PerfCounters.body(Self.self)
-        Text("\(shown) / \(Self.label(duration))")
+        Text("\(shown) / \(TransportReadout.label(duration))")
             .font(.caption)
             .monospacedDigit()
             .foregroundStyle(.secondary)
             // `$time` 在赋值之前发（willSet），参数就是新值。
             .onReceive(clock.$time) { time in
-                let next = Self.label(time)
+                let next = TransportReadout.label(time)
                 if next != shown { shown = next }
             }
-    }
-
-    static func label(_ seconds: Double) -> String {
-        guard seconds.isFinite, seconds >= 0 else { return "0:00.0" }
-        let tenth = Int((seconds * 10).rounded())
-        return String(format: "%d:%02d.%d", tenth / 600, (tenth / 10) % 60, tenth % 10)
     }
 }
 

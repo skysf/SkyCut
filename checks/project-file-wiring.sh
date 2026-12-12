@@ -120,6 +120,20 @@ done
 # **单击不许弹面板**：面板一开，里面的备注框就成了第一响应者，⌫ 全进了输入框，标记怎么都
 # 删不掉（docs/bugfixes/2026-09-24-marker-delete-key-eaten-by-note-field.md）。
 MARKERS="Sources/SrtFlow/VideoEditTimelineMarkers.swift"
+require "Marker notes use the shared panel" "$MARKERS" 'InstantTooltipController\.shared\.showMarker\('
+require "The marker and the transport use the same time" "$MARKERS" 'time: TransportReadout\.label\(pin\.time\)'
+forbid "A marker cap cannot lay out its own note" "$MARKERS" 'bubble\(|Text\((verbatim: )?[^)]*marker\.text'
+# The strip owns one background anchor outside the ForEach, including on the pinned ruler.
+if ! awk '
+  /ForEach\(pins,/ { pins = NR }
+  /TooltipAnchorLayer\(/ { anchors++ }
+  /\.background\(TooltipAnchorLayer\(box: anchor\)\)/ { layer = NR }
+  /private func pin\(/ { pin = NR }
+  END { exit !(anchors == 1 && pins && pins < layer && layer < pin) }
+' "$MARKERS"; then
+  echo "✗ One tooltip anchor belongs to the strip, outside its pins" >&2
+  WIRING_FAIL=1
+fi
 require "标记双击弹面板（count: 2 的手势在前）" "$MARKERS" '\.onTapGesture\(count: 2\)'
 require "标记右键菜单（删除 / 换色 / 编辑备注）" "$MARKERS" '\.contextMenu \{'
 SINGLE_TAP="$(awk '/^ *\.onTapGesture \{$/ { inside = 1; next } inside && /^ *\}$/ { exit } inside { print }' "$MARKERS")"
@@ -137,9 +151,9 @@ require "扫帧 peek 要给标记让位" \
   Sources/SrtFlow/VideoEditTimelineView.swift 'guard markerPeekTime == nil else'
 # 块自己不许写 peek：两处都写 = 谁后到谁赢的竞态。它只把「悬着哪一枚」报上去。
 require "剪辑块把标记悬停上报给容器" \
-  Sources/SrtFlow/VideoEditTimelineClipBlock.swift 'onMarkerPeek\(time\)'
+  Sources/SrtFlow/VideoEditTimelineClipBlock.swift 'onHoverMarker: onMarkerPeek'
 for row in TextRow ShapeRow FilterRow; do
-  require "${row} 的块把标记悬停上报给容器" "Sources/SrtFlow/VideoEditTimeline${row}.swift" 'onMarkerPeek\(time\)'
+  require "${row} 的块把标记悬停上报给容器" "Sources/SrtFlow/VideoEditTimeline${row}.swift" 'onHoverMarker: onMarkerPeek'
   forbid "${row} 的块不许自己写 peek（所有者是时间线容器）" "Sources/SrtFlow/VideoEditTimeline${row}.swift" '^[^/]*clock\.peek\(at:'
 done
 require "标尺把标记悬停上报给容器" Sources/SrtFlow/VideoEditTimelineRuler.swift 'onHoverMarker: onMarkerPeek'

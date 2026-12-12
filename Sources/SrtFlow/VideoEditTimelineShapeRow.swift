@@ -100,8 +100,6 @@ private struct ShapeBlockView: View, Equatable {
     /// 拉框进行中这块在不在框里；nil = 没在拉框、或者和模型里一样，按 `isSelected` 画。
     @State private var marqueeHit: Bool?
     @State private var isMoving = false
-    /// 这块上有没有标记正被悬着：只用来抬 zIndex（备注气泡会铺到邻块上面去）。
-    @State private var markerHovered = false
     @State private var isTrimming = false
 
     private var width: Double { max(TimelineMarquee.shapeMinimumWidth, shape.duration * pps) }
@@ -154,7 +152,7 @@ private struct ShapeBlockView: View, Equatable {
         // 读到的不是块自己的坐标；剪辑块的刀片也是这么读的）。
         .onTapGesture(coordinateSpace: .local) { onSelect($0.x) }
         .offset(x: (shape.timelineStart + (dragOffset ?? 0)) * pps, y: TimelineMarquee.shapeTopInset)
-        .zIndex(dragOffset != nil ? 10 : (markerHovered ? 5 : 0))
+        .zIndex(dragOffset != nil ? 10 : 0)
         .contextMenu {
             TimelineClipboardMenu.items(onClipboard)
             Divider()
@@ -203,16 +201,10 @@ private struct ShapeBlockView: View, Equatable {
                 height: TimelineMarquee.shapeHeight,
                 look: .cap,
                 project: project,
-                onHoverMarker: markerHover
+                onHoverMarker: onMarkerPeek
             )
             .allowsHitTesting(canTrim)
         }
-    }
-
-    /// 指针进出标记帽子：只往上报，不自己动 peek（所有者是时间线容器，同剪辑块）。
-    private func markerHover(_ time: Double?) {
-        markerHovered = time != nil
-        onMarkerPeek(time)
     }
 
     /// 与剪辑块的裁切把手同款：太窄不给（点不到移动区），手势必须用 .global

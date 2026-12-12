@@ -81,9 +81,6 @@ struct ClipBlockView: View, Equatable {
     @State private var isMoving = false
     /// 裁切进行中：块自己要严格跟手，磁吸重排动画只留给邻居。
     @State private var isTrimming = false
-    /// 这块上有没有标记正被悬着。只用来抬 zIndex（备注气泡会铺到邻块上面去，
-    /// 不抬起来会被后画的块盖住）—— peek 的仲裁位在时间线容器那一层。
-    @State private var markerHovered = false
 
     /// 最小宽度和框选的命中判定共用一个常量（`TimelineMarquee`）：画多宽就该
     /// 按多宽判，两边各写一个字面量迟早分叉。
@@ -168,8 +165,7 @@ struct ClipBlockView: View, Equatable {
         .contextMenu { contextMenu }
         .instantHelp(verbatim: clip.name)
         .offset(x: (clip.timelineStart + (dragOffset ?? 0)) * pps)
-        // 备注气泡会铺到邻块上面去，所以悬着标记的块要抬起来，别被后画的块盖住。
-        .zIndex(dragOffset != nil ? 10 : (markerHovered ? 5 : 0))
+        .zIndex(dragOffset != nil ? 10 : 0)
         // 邻居被磁吸重排时平滑挪过去，别硬跳。**正在被拖/被裁的块必须豁免**：
         // 它每一拍都在改位置，0.12s 动画反复重定向画出来的就是「低通滤波后的
         // 鼠标」—— 手越快落后越多，这正是 2026-08-09 那个「光标到最右、块还在
@@ -353,21 +349,10 @@ struct ClipBlockView: View, Equatable {
                 height: height,
                 look: .cap,
                 project: project,
-                onHoverMarker: markerHover
+                onHoverMarker: onMarkerPeek
             )
             .allowsHitTesting(context.activeTool == .select)
         }
-    }
-
-    /// 指针进出标记帽子：只往上报，不自己动 peek。
-    ///
-    /// 扫帧 peek 的**唯一所有者是时间线容器**（2026-09-21 起，见
-    /// `VideoEditTimelineView.hoverPeek`）。块这边再写一份的话，容器和块两圈
-    /// hover 都在写 `peekTime`，谁后到谁赢 —— 那是竞态，不是行为。
-    /// 本地只留一个「有没有悬着」给 zIndex 用。
-    private func markerHover(_ time: Double?) {
-        markerHovered = time != nil
-        onMarkerPeek(time)
     }
 
     @ViewBuilder

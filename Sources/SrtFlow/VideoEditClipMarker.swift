@@ -24,7 +24,7 @@ struct ClipMarker: Identifiable, Hashable, Sendable {
     /// 在宿主自己时间轴上的位置（秒）。换算到时间线走 `MarkerHost.timelineTime(atSource:)`。
     var sourceTime: Double
     var color: MarkerColor
-    /// 备注文字。默认空 —— 空标记只是一个色点，悬停不弹气泡。
+    /// A marker without a note still shows its time on hover.
     var text: String
 
     init(id: UUID = UUID(), sourceTime: Double, color: MarkerColor = .red, text: String = "") {

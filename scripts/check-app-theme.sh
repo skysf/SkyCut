@@ -7,6 +7,9 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp/}srtflow-theme.XXXXXX")"
 trap 'rm -rf "${WORK}"' EXIT
 xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -wmo \
   Sources/SrtFlow/PerfCounters.swift \
+  Sources/SrtFlow/AppLanguage.swift \
+  Sources/SrtFlow/InstantTooltip.swift \
+  Sources/SrtFlow/MarkerTooltipLayout.swift \
   Sources/SrtFlow/AppTheme.swift \
   Sources/SrtFlow/AppThemePalette.swift \
   Sources/SrtFlow/AppThemeAppearance.swift \
@@ -17,6 +20,7 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -wmo \
   checks/AppTheme/main.swift \
   checks/AppTheme/StateRuleChecks.swift \
   checks/AppTheme/StateViewChecks.swift \
+  checks/AppTheme/MarkerTooltipChecks.swift \
   -o "${WORK}/check-app-theme"
 # With counters on, the shared theme store keeps nothing on disk (AppThemeStore.shared): the view checks switch themes
 # without writing the login user's preferences.

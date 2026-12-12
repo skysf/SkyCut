@@ -68,18 +68,19 @@ struct MarkerStrip: View {
 
     let owner: MarkerOwner
     let pins: [MarkerPin]
-    /// 宿主多高：帽子钉在顶上，备注气泡和小旗的杆按它摆。
+    /// Height of the host, including the pole on a ruler flag.
     let height: Double
     let look: Look
     let project: VideoEditProject
     /// 指针进出标记时报一声（带上标记所在的时间线时刻）。宿主拿它接管扫帧 peek，
-    /// 见 `ClipBlockView.markerHover`。
+    /// The timeline owns the preview, including its handoff from one cap to the next.
     let onHoverMarker: (Double?) -> Void
 
     /// 正开着编辑气泡的那枚（换色 / 写文字 / 删除）。
     @State private var editing: UUID?
     /// 指针正悬着的那枚（显示备注气泡）。
     @State private var hovered: UUID?
+    @State private var anchor = TooltipAnchorBox()
 
     private let capSize: Double = 9
     /// 命中区比帽子大一圈，不然 9pt 的目标太难点。
@@ -94,6 +95,7 @@ struct MarkerStrip: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(TooltipAnchorLayer(box: anchor))
     }
 
     private func ref(_ marker: ClipMarker) -> MarkerRef {
@@ -107,7 +109,6 @@ struct MarkerStrip: View {
             .frame(width: hitWidth, height: height, alignment: .top)
             // 小旗的杆画在帽子底下、不吃事件：标尺上的 scrub 手势照样能从它旁边按下去。
             .background(alignment: .top) { pole(pin.marker) }
-            .overlay(alignment: .top) { bubble(pin.marker) }
             .offset(x: pin.x - hitWidth / 2)
             // 帽子之外的区域必须让路：`.contentShape` 只画在帽子上（见 cap）。
             .zIndex(hovered == pin.marker.id || editing == pin.marker.id ? 2 : 1)
@@ -179,9 +180,16 @@ struct MarkerStrip: View {
                 if inside {
                     hovered = marker.id
                     onHoverMarker(pin.time)
+                    guard editing == nil else { return }
+                    let cap = CGRect(x: pin.x - hitWidth / 2, y: 0, width: hitWidth, height: hitWidth)
+                    InstantTooltipController.shared.showMarker(
+                        time: TransportReadout.label(pin.time), note: marker.hasText ? marker.text : "",
+                        from: anchor, cap: cap
+                    )
                 } else if hovered == marker.id {
                     hovered = nil
                     onHoverMarker(nil)
+                    InstantTooltipController.shared.hide(owner: anchor)
                 }
             }
             .popover(
@@ -201,31 +209,9 @@ struct MarkerStrip: View {
                     }
                 )
                 .appLanguage()
+                .onAppear { InstantTooltipController.shared.setEditing(true, strip: anchor) }
+                .onDisappear { InstantTooltipController.shared.setEditing(false, strip: anchor) }
             }
-    }
-
-    /// 备注气泡：指针一进帽子就出现，一离开就没，没有系统 tooltip 那一秒延迟。
-    ///
-    /// 画在帽子**下方**而不是上方 —— 上方会被轨道行的上边界切掉半截。
-    /// `fixedSize` 让它按文字的自然宽度铺开（可以盖到邻块上），
-    /// `allowsHitTesting(false)` 保证它自己永远不会把指针从帽子上抢走
-    ///（抢走就会立刻触发 onHover(false)，气泡开始闪烁）。
-    @ViewBuilder
-    private func bubble(_ marker: ClipMarker) -> some View {
-        if hovered == marker.id, editing != marker.id, marker.hasText {
-            Text(marker.text)
-                .font(.system(size: 10))
-                .foregroundStyle(.white)
-                .lineLimit(3)
-                .frame(maxWidth: 220, alignment: .leading)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .background(.black.opacity(0.82), in: RoundedRectangle(cornerRadius: 4))
-                .fixedSize(horizontal: false, vertical: true)
-                .offset(y: capSize + 5)
-                .allowsHitTesting(false)
-                .transition(.opacity)
-        }
     }
 }
 
