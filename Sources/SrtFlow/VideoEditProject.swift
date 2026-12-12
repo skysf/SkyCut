@@ -107,6 +107,7 @@ final class VideoEditProject {
     func invalidateDocumentGeneration() {
         let previous = documentGeneration
         documentGeneration = DocumentGenerations.next()
+        markerDraft = nil
         for task in importTasks { task.cancel() }
         importTasks.removeAll()
         // 字幕生成/翻译也绑工程：切走就取消，别让旧任务白跑完整个素材、还占着串行槽挡住新工程的生成。只取消**这个工程**
@@ -123,12 +124,6 @@ final class VideoEditProject {
     /// 「打开工程」请求的流水号：连点两个最近工程时慢的那个可能后回来，openProject 进门 +1、await 回来对不上就作废
     ///（不然先打开的 B 会被 A 的过期结果顶掉）。
     @ObservationIgnored var openRequestToken = 0
-
-    private func documentDidChange() {
-        guard !isLoadingDocument else { return }
-        noteUnsavedChange()
-        scheduleAutosave()
-    }
 
     /// 整体换掉时间线：打开工程、新建工程用。不进撤销栈，也不算用户改动。
     func replaceStateForDocument(_ next: TimelineState) {
@@ -270,6 +265,9 @@ final class VideoEditProject {
     /// `VideoEditSubtitleDraft.swift` —— 一句话：保存流程先读模型再销毁视图，
     /// 草稿留在视图里就会被漏掉。同样不进工程文件。
     var subtitleDraft: SubtitleTextDraft?
+
+    /// Pending marker text for synchronous saves. Only the field redraws while typing.
+    @ObservationIgnored var markerDraft: MarkerNoteDraft?
 
     // 工具栏的四个开关：磁吸、吸附、联动、播放跟随。默认值和记忆（UserDefaults，不进工程文件）
     // 都在 `EditorToggles`（2026-10-01 用户拍板四个一起记住）；这里只管「拨了之后做什么」。

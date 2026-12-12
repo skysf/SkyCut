@@ -38,6 +38,11 @@
    - `displayTime = peekTime ?? time`：叠在预览画面上的东西（字幕文本、
      形状出没、变换框）读它，才和画面显示的那一帧对得上；播放头线、
      transport 时间、Split at Playhead 一类「播放头语义」继续读 `time`。
+
+   **Update, 2026-12-13.** The user chose to have the transport readout follow `displayTime` too, with a mark
+   while it shows the pointer. The playhead line, Split, M and other edits still use `time`. See
+   [timeline gestures §5g](../architecture/timeline-drag-gestures.md).
+
 2. **⌫ / fn⌫ 接上删除**：`handleEvent` 里按 keyCode（51 / 117）认，调工具栏
    trash 同一个 `deleteSelected()`（剪辑含链接组、形状都覆盖）；正在输入
    （NSTextView 第一响应者）和带修饰键的组合照旧放行。

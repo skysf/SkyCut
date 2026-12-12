@@ -143,7 +143,7 @@ final class TooltipAnchorBox {
     }
 }
 
-private struct TooltipAnchorLayer: NSViewRepresentable {
+struct TooltipAnchorLayer: NSViewRepresentable {
     let box: TooltipAnchorBox
 
     func makeNSView(context: Context) -> NSView {
@@ -171,6 +171,19 @@ private final class TooltipAnchorView: NSView {
 
 // MARK: - 提示面板
 
+/// Two hover callbacks can arrive in either order. Even a cap hanging over the end of
+/// a short clip owns the pointer until it leaves the cap.
+struct TooltipTarget {
+    let frame: CGRect
+    let isMarker: Bool
+
+    func canReplace(_ current: Self?, pointer: CGPoint) -> Bool {
+        guard let current, current.frame.contains(pointer) else { return true }
+        if isMarker != current.isMarker { return isMarker }
+        return frame == current.frame || !frame.contains(current.frame)
+    }
+}
+
 /// 全 App 共用**一个**提示面板。
 ///
 /// 一个控件一个面板的话，扫过工具栏会瞬间造出十几个窗口；共用一个还顺带解决了
@@ -181,6 +194,7 @@ final class InstantTooltipController {
 
     private var panel: NSPanel?
     private weak var owner: TooltipAnchorBox?
+    private var target: TooltipTarget?
     /// 面板可见期间装上的「全局打断」监听（收起时拆掉，平时不拦事件）。
     private var interactionMonitor: Any?
     private var resignKeyObserver: NSObjectProtocol?
@@ -188,9 +202,26 @@ final class InstantTooltipController {
     private init() {}
 
     func show(label: Text, shortcut: String?, from box: TooltipAnchorBox) {
-        // 位置量不出来（视图还没上屏）就别弹一个飘在屏幕角落的提示。
-        guard let anchor = box.screenFrame, let screen = box.view?.window?.screen else { return }
-        owner = box
+        guard let frame = box.screenFrame else { return }
+        show(.standard(label, shortcut), from: box, anchor: frame)
+    }
+
+    /// The strip has one AppKit anchor. Its pins are measured from the top left,
+    /// while screen coordinates increase upwards.
+    func showMarker(time: String, note: String, from box: TooltipAnchorBox, cap: CGRect) {
+        guard let strip = box.screenFrame else { return }
+        let frame = CGRect(x: strip.minX + cap.minX, y: strip.maxY - cap.maxY,
+                           width: cap.width, height: cap.height)
+        show(.marker(time, note), from: box, anchor: frame)
+    }
+
+    private func show(_ message: TooltipContent.Message, from box: TooltipAnchorBox, anchor: CGRect) {
+        guard let window = box.view?.window,
+              let screen = NSScreen.screens.first(where: { $0.frame.contains(CGPoint(x: anchor.midX, y: anchor.midY)) })
+                ?? window.screen else { return }
+        let next = TooltipTarget(frame: anchor, isMarker: message.isMarker)
+        guard next.canReplace(target, pointer: NSEvent.mouseLocation) else { return }
+        let visible = screen.visibleFrame
 
         let panel = panel ?? makePanel()
         self.panel = panel
@@ -204,7 +235,7 @@ final class InstantTooltipController {
         // 一圈直角方框（docs/bugfixes/2026-11-11-tooltip-square-frame-in-forest-theme.md）。裁在 `.appLanguage()` 外面，
         // 和气泡的底、描边是同一个形状（`TooltipContent.bubble`）。
         let hosting = NSHostingView(
-            rootView: TooltipContent(label: label, shortcut: shortcut)
+            rootView: TooltipContent(message: message, available: visible.insetBy(dx: 4, dy: 4).size)
                 .appLanguage()
                 .clipShape(TooltipContent.bubble)
         )
@@ -224,12 +255,16 @@ final class InstantTooltipController {
         container.addSubview(hosting)
         panel.contentView = container
 
-        let visible = screen.visibleFrame
         var origin = CGPoint(x: anchor.midX - size.width / 2, y: anchor.minY - size.height - 6)
         // 下面放不下就翻到控件上方（工具栏贴着窗口底边时会走到这）。
         if origin.y < visible.minY { origin.y = anchor.maxY + 6 }
         origin.x = min(max(origin.x, visible.minX + 4), visible.maxX - size.width - 4)
+        if message.isMarker {
+            origin.y = min(max(origin.y, visible.minY), visible.maxY - size.height)
+        }
 
+        target = next
+        owner = box
         panel.setFrame(CGRect(origin: origin, size: size), display: false)
         panel.orderFront(nil)
         installDismissTriggers()
@@ -249,6 +284,7 @@ final class InstantTooltipController {
     /// 监听漏拆就成了常驻的全局事件拦截。
     private func dismiss() {
         owner = nil
+        target = nil
         panel?.orderOut(nil)
         if let interactionMonitor {
             NSEvent.removeMonitor(interactionMonitor)
@@ -299,6 +335,13 @@ final class InstantTooltipController {
     /// 自检读取用：面板此刻的内容（nil = 还没建过面板）。「气泡外面露出主题底色的直角」的回归拿它离屏渲一张、量四角。
     var panelContentForChecks: NSView? { panel?.contentView }
 
+    /// Keep the real nonactivating panel invisible to someone using this Mac.
+    func prepareOffscreenCheck() {
+        let panel = makePanel()
+        panel.alphaValue = 0
+        self.panel = panel
+    }
+
     private func makePanel() -> NSPanel {
         let panel = NSPanel(
             contentRect: .zero,
@@ -322,15 +365,51 @@ final class InstantTooltipController {
     }
 }
 
-private struct TooltipContent: View {
+struct TooltipContent: View {
     /// 气泡的形状只有这一份：底、描边、面板根上的裁切都用它（`show` 里裁根，见那里的说明）。
     static let bubble = RoundedRectangle(cornerRadius: 6)
 
-    let label: Text
-    let shortcut: String?
+    enum Message {
+        case standard(Text, String?)
+        case marker(String, String)
+
+        var isMarker: Bool {
+            if case .marker = self { return true }
+            return false
+        }
+    }
+
+    let message: Message
+    let available: CGSize
 
     var body: some View {
         let _ = PerfCounters.body(Self.self)
+        switch message {
+        case let .standard(label, shortcut):
+            standard(label: label, shortcut: shortcut)
+        case let .marker(time, note):
+            let displayNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+            MarkerTooltipLayout(available: available) {
+                marker(time, displayNote)
+            }
+            .background(Color(red: 20/255, green: 24/255, blue: 21/255).opacity(0.9), in: Self.bubble)
+        }
+    }
+
+    private func marker(_ time: String, _ note: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: time).monospacedDigit().fontWeight(.semibold).layoutPriority(1)
+            if !note.isEmpty {
+                Text(verbatim: note).lineLimit(nil).truncationMode(.tail)
+            }
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+    }
+
+    private func standard(label: Text, shortcut: String?) -> some View {
         HStack(spacing: 6) {
             label
                 .font(.system(size: 11))

@@ -37,9 +37,13 @@ struct AIShortIDs {
         self.init(all)
     }
 
-    func short(_ id: UUID) -> String {
+    /// The inspector copies the first eight characters. A collision lengthens
+    /// the tool's ids, and resolve still refuses an ambiguous pasted prefix.
+    static func prefix(of id: UUID, length: Int = minimumLength) -> String {
         String(id.uuidString.lowercased().prefix(length))
     }
+
+    func short(_ id: UUID) -> String { Self.prefix(of: id, length: length) }
 
     /// 完整 UUID 直接认；否则按前缀找，必须恰好对上一个。
     func resolve(_ text: String) throws -> UUID {

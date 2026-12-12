@@ -71,10 +71,21 @@ private func checkLibraryClipInTimeline() {
     var music = audioClip(0, 30)
     music.remoteKey = "m1"
     state.audioTracks = [EditLane(clips: [music, audioClip(40, 5)])]
-    let context = AITimelineSummary.Context(
+    var context = AITimelineSummary.Context(
         ids: AIShortIDs(state: state), workspace: nil, playhead: 0, selection: [], renderSize: CGSize(width: 1920, height: 1080)
     )
+    let cold = AITimelineSummary.make(state, context)["tracks"]?.arrayValue?.last?["clips"]?.arrayValue ?? []
+    check(cold.count == 2 && cold.first?["title"] == nil, "No title before the library is loaded")
+    context.libraryTitles = ["m1": "暴风雪 底噪垫"]
     let clips = AITimelineSummary.make(state, context)["tracks"]?.arrayValue?.last?["clips"]?.arrayValue ?? []
+    checkEqual(clips.first?["title"]?.stringValue, "暴风雪 底噪垫", "A library clip gets the interface title")
+    checkEqual(clips.first?["name"]?.stringValue, music.name, "The library clip keeps its file name")
+    check(clips.last?["title"] == nil, "An ordinary file has no library title")
+    for (clip, entry) in zip(state.audioTracks[0].clips, clips) {
+        let number = AIShortIDs.prefix(of: clip.id)
+        checkEqual(number, String(clip.id.uuidString.lowercased().prefix(8)), "Copy just eight lowercase characters")
+        checkEqual(entry["id"]?.stringValue, number, "The inspector copies the same number as get_timeline")
+    }
     checkEqual(clips.first?["library_id"]?.stringValue, "m1", "a library clip shows its library id")
     check(clips.first?["file"] == nil, "and not the path inside SrtFlow's cache")
     check(clips.last?["file"] != nil && clips.last?["library_id"] == nil, "an ordinary clip keeps its file")

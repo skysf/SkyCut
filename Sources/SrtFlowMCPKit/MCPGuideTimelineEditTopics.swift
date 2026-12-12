@@ -16,6 +16,7 @@ enum MCPGuideTimelineEditTopics {
             MCPGuideWrittenTopics.overview(MCPGuidePreviousCardsBatch2.getTimeline, """
             get_timeline reads the whole timeline; it never changes anything.
             """),
+            // Inspector names and ids: docs/architecture/ai-control-mcp.md section 4, item 23.
             MCPGuideSection(name: "contents", about: "tracks, items, ids and settings in the result", text: """
             Contents. Every track (V1 main, V2 and up, A1 and up) with its clips, plus texts, shapes, filters and subtitles, \
             each with its id, timing and settings; the canvas, the frame rate, and the linkage and magnet switches. Ids can \
@@ -23,6 +24,10 @@ enum MCPGuideTimelineEditTopics {
             A picture that does not cover the whole canvas at every frame carries picture with fills_frame false, fill_scale and \
             fills_except (edit_clip section=placement). editing_style is the editing style the film was cut with (recipes; a Sky \
             Studio style keeps its version, newer_version when Sky Studio has a newer one).
+
+            A library clip's title is the name shown in the interface once its list loads. Match a name pasted from the \
+            inspector to title or name, a library number to library_id, and an eight-character clip number to the start \
+            of id (ask if more than one matches).
             """),
             // The user's decisions of 2026-12-09 (docs/plans/2026-12-09-markers-for-ai.md section 2; clip-markers.md section 13).
             MCPGuideSection(name: "markers", about: "the user's markers: where they are, their notes, when to act on them", text: """

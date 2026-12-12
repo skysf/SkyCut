@@ -37,6 +37,8 @@ xcrun swiftc \
   -I "$BUILD_DIR/Modules" \
   -o "$OUT" \
   Sources/SrtFlow/AudioLibraryManifest.swift \
+  Sources/SrtFlow/AudioLibraryStore.swift \
+  Sources/SrtFlow/LibraryClipTitles.swift \
   Sources/SrtFlow/PerfCounters.swift \
   Sources/SrtFlow/AudioLibraryCache.swift \
   Sources/SrtFlow/AppLanguage.swift \
@@ -45,6 +47,7 @@ xcrun swiftc \
   Sources/SrtFlow/AppThemeAppearance.swift \
   Sources/SrtFlow/SoundEffects/SoundEffectClipGain.swift \
   checks/AudioLibrary/main.swift \
+  checks/AudioLibrary/ClipTitleChecks.swift \
   "$BUILD_DIR"/SrtFlowCore.build/*.o
 
 echo "==> 跑自检"

@@ -2,8 +2,24 @@ import AppKit
 import SwiftUI
 @testable import SrtFlow
 
-// Draw the production web-clip label in the same host across language changes. This catches a missing locale
-// dependency that pure metadata checks cannot see; the wiring guard binds this view to both real consumers.
+// Exercise the same display property as the timeline and inspector in a mounted host.
+// Only this fixture adds a view. Production builds the labels inline.
+private struct MotionNameLabel: View {
+    let record: WebMotionClipRecord
+    var displayName = ClipDisplayName()
+
+    var body: some View {
+        let clip = makeClip()
+        Text(verbatim: displayName(clip))
+    }
+
+    private func makeClip() -> EditClip {
+        var clip = EditClip(sourceURL: URL(fileURLWithPath: "/test.mov"), sourceDuration: record.duration)
+        clip.webMotion = record
+        return clip
+    }
+}
+
 @MainActor func runMotionClipNameChecks() async throws {
     let language = AppLanguageStore.shared.language
     defer { AppLanguageStore.shared.language = language }
@@ -11,8 +27,8 @@ import SwiftUI
     let original = try OfficialWebMotionTemplate.wordCollision.record()
     var custom = original
     custom.name = "My Expedition"
-    let officialHost = MotionClipNameCapture(WebMotionClipName(record: original))
-    let customHost = MotionClipNameCapture(WebMotionClipName(record: custom))
+    let officialHost = MotionClipNameCapture(MotionNameLabel(record: original))
+    let customHost = MotionClipNameCapture(MotionNameLabel(record: custom))
     defer { officialHost.close(); customHost.close() }
     let english = try await officialHost.png()
     let authored = try await customHost.png()

@@ -10,9 +10,7 @@ import SwiftUI
 // 排版就把面板撑到 332 高，气泡在里面垂直居中，肉眼看到的是「提示掉到控件下方
 // 几百点的地方」。所以这里量的不是「摆位算得对不对」，而是**摆完之后还在不在**。
 //
-// 不需要 hover：`.onHover` 对合成鼠标事件不响应（见 docs/testing/），但
-// `InstantTooltipController.show(label:shortcut:from:)` 是生产路径本身，
-// 直接调它就绕开了鼠标。
+// Measure the production controller directly. The real App smoke separately exercises hover delivery.
 
 var failures = 0
 var checks = 0
@@ -61,6 +59,7 @@ func run() {
     let app = NSApplication.shared
     // .accessory：自检不抢用户焦点（面板还是要真 orderFront，那是生产路径）。
     app.setActivationPolicy(.accessory)
+    InstantTooltipController.shared.prepareOffscreenCheck()
 
     guard let screen = NSScreen.main else {
         print("FAIL 没有可用的屏幕，量不了落点")
@@ -269,6 +268,47 @@ func run() {
     app.appearance = systemAppearance
     AppThemeStore.shared.setTheme(.forest)
 
+    // 7. One anchor stands for a whole strip. The cap may be far from its centre.
+    let controller = InstantTooltipController.shared
+    let cap = CGRect(x: 45, y: 0, width: 14, height: 14)
+    let strip = CGRect(x: 30, y: 3, width: 460, height: 42)
+    for (frame, bottom) in [(midFrame, false), (bottomFrame, true)] {
+        let (box, window) = makeAnchor(in: frame, at: strip)
+        defer { controller.hide(owner: box); window.close() }
+        let note = String(repeating: "Lower the wind just before the first cut. ", count: 5)
+        controller.showMarker(time: "2:35.4", note: note, from: box, cap: cap)
+        let placed = controller.panelFrameForChecks
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        guard let anchor = box.screenFrame, let actual = controller.panelFrameForChecks,
+              controller.panelIsVisibleForChecks, let content = controller.panelContentForChecks,
+              let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) else {
+            check(false, "Could not measure the marker panel")
+            continue
+        }
+        check(actual == placed && actual.width == 220 && actual.height > 80, "Stable, full marker note, got \(actual)")
+        check(abs(actual.midX - anchor.minX - cap.midX) < 1, "Marker centred on the cap, got \(actual) at \(anchor)")
+        let distance = bottom ? actual.minY - anchor.maxY : anchor.maxY - cap.height - actual.maxY
+        check(abs(distance - gap) < 1 && visible.contains(actual), "Marker placed by cap, bottom=\(bottom), got \(actual)")
+        content.cacheDisplay(in: content.bounds, to: rep)
+        let sample = rep.colorAt(x: rep.pixelsWide - 6, y: rep.pixelsHigh / 2)?.usingColorSpace(.sRGB)
+        check((sample?.brightnessComponent ?? 1) < 0.3 && (sample?.alphaComponent ?? 0) > 0.85,
+              "The marker has a dark background, got \(String(describing: sample))")
+        check((rep.colorAt(x: 0, y: 0)?.alphaComponent ?? 1) < 0.02, "The marker keeps the transparent corners")
+        // Switching targets needs no popover lifecycle callback.
+        controller.hide(owner: box)
+        controller.show(label: Text(verbatim: "Clip"), shortcut: nil, from: box)
+        check(controller.panelIsVisibleForChecks && (controller.panelFrameForChecks?.height ?? 0) < actual.height,
+              "A standard tooltip can follow a marker in the same window")
+        controller.showMarker(time: "2:35.4", note: note, from: box, cap: cap)
+        check(controller.panelIsVisibleForChecks && controller.panelFrameForChecks == actual,
+              "A marker can immediately take over again")
+    }
+    if let (_, again) = showAndSettle(box, label: "Mouse tool: Select or Split") {
+        check(again == settled, "Switching back from a marker restores the original standard tooltip")
+        controller.hide(owner: box)
+    } else {
+        check(false, "Could not show ordinary help after a marker")
+    }
     window.close()
     bottomWindow.close()
 }

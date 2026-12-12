@@ -68,18 +68,18 @@ struct MarkerStrip: View {
 
     let owner: MarkerOwner
     let pins: [MarkerPin]
-    /// 宿主多高：帽子钉在顶上，备注气泡和小旗的杆按它摆。
+    /// Height of the host, including the pole on a ruler flag.
     let height: Double
     let look: Look
     let project: VideoEditProject
-    /// 指针进出标记时报一声（带上标记所在的时间线时刻）。宿主拿它接管扫帧 peek，
-    /// 见 `ClipBlockView.markerHover`。
+    /// Report the pin's timeline time on entry and nil on exit so the timeline can hand off the preview.
     let onHoverMarker: (Double?) -> Void
 
     /// 正开着编辑气泡的那枚（换色 / 写文字 / 删除）。
     @State private var editing: UUID?
     /// 指针正悬着的那枚（显示备注气泡）。
     @State private var hovered: UUID?
+    @State private var anchor = TooltipAnchorBox()
 
     private let capSize: Double = 9
     /// 命中区比帽子大一圈，不然 9pt 的目标太难点。
@@ -94,10 +94,18 @@ struct MarkerStrip: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(TooltipAnchorLayer(box: anchor))
     }
 
     private func ref(_ marker: ClipMarker) -> MarkerRef {
         MarkerRef(owner: owner, markerID: marker.id)
+    }
+
+    private func editNote(_ marker: ClipMarker) {
+        let target = ref(marker)
+        project.beginMarkerDraft(target)
+        project.selectedMarkerRef = target
+        editing = marker.id
     }
 
     @ViewBuilder
@@ -107,7 +115,6 @@ struct MarkerStrip: View {
             .frame(width: hitWidth, height: height, alignment: .top)
             // 小旗的杆画在帽子底下、不吃事件：标尺上的 scrub 手势照样能从它旁边按下去。
             .background(alignment: .top) { pole(pin.marker) }
-            .overlay(alignment: .top) { bubble(pin.marker) }
             .offset(x: pin.x - hitWidth / 2)
             // 帽子之外的区域必须让路：`.contentShape` 只画在帽子上（见 cap）。
             .zIndex(hovered == pin.marker.id || editing == pin.marker.id ? 2 : 1)
@@ -145,8 +152,7 @@ struct MarkerStrip: View {
             // 双击在前：单击手势要让出双击（同文字块）。单击只选中、不弹面板 —— 面板里的
             // 备注框会成为第一响应者，把 ⌫ 吃掉（2026-09-24 案例）。
             .onTapGesture(count: 2) {
-                project.selectedMarkerRef = ref(marker)
-                editing = marker.id
+                editNote(marker)
             }
             .onTapGesture {
                 project.selectedMarkerRef = ref(marker)
@@ -171,30 +177,41 @@ struct MarkerStrip: View {
                     }
                 }
                 Button("Edit Note…") {
-                    project.selectedMarkerRef = ref(marker)
-                    editing = marker.id
+                    editNote(marker)
                 }
             }
             .onHover { inside in
                 if inside {
                     hovered = marker.id
                     onHoverMarker(pin.time)
+                    guard editing == nil else { return }
+                    let cap = CGRect(x: pin.x - hitWidth / 2, y: 0, width: hitWidth, height: hitWidth)
+                    InstantTooltipController.shared.showMarker(
+                        time: TransportReadout.label(pin.time), note: marker.text,
+                        from: anchor, cap: cap
+                    )
                 } else if hovered == marker.id {
                     hovered = nil
                     onHoverMarker(nil)
+                    InstantTooltipController.shared.hide(owner: anchor)
                 }
             }
             .popover(
                 isPresented: Binding(
                     get: { editing == marker.id },
-                    set: { if !$0, editing == marker.id { editing = nil } }
+                    set: { presented in
+                        guard !presented, editing == marker.id else { return }
+                        editing = nil
+                        project.commitMarkerDraft(for: ref(marker))
+                    }
                 ),
                 arrowEdge: .bottom
             ) {
                 ClipMarkerEditor(
                     marker: marker,
+                    project: project,
+                    target: ref(marker),
                     onColor: { project.setMarkerColor(ref(marker), $0) },
-                    onText: { project.setMarkerText(ref(marker), $0) },
                     onDelete: {
                         editing = nil
                         project.deleteMarker(ref(marker))
@@ -203,42 +220,25 @@ struct MarkerStrip: View {
                 .appLanguage()
             }
     }
-
-    /// 备注气泡：指针一进帽子就出现，一离开就没，没有系统 tooltip 那一秒延迟。
-    ///
-    /// 画在帽子**下方**而不是上方 —— 上方会被轨道行的上边界切掉半截。
-    /// `fixedSize` 让它按文字的自然宽度铺开（可以盖到邻块上），
-    /// `allowsHitTesting(false)` 保证它自己永远不会把指针从帽子上抢走
-    ///（抢走就会立刻触发 onHover(false)，气泡开始闪烁）。
-    @ViewBuilder
-    private func bubble(_ marker: ClipMarker) -> some View {
-        if hovered == marker.id, editing != marker.id, marker.hasText {
-            Text(marker.text)
-                .font(.system(size: 10))
-                .foregroundStyle(.white)
-                .lineLimit(3)
-                .frame(maxWidth: 220, alignment: .leading)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .background(.black.opacity(0.82), in: RoundedRectangle(cornerRadius: 4))
-                .fixedSize(horizontal: false, vertical: true)
-                .offset(y: capSize + 5)
-                .allowsHitTesting(false)
-                .transition(.opacity)
-        }
-    }
 }
 
 /// 点开标记后的小面板：换色、写备注、删除。
 private struct ClipMarkerEditor: View {
     let marker: ClipMarker
+    let project: VideoEditProject
+    let target: MarkerRef
     let onColor: (MarkerColor) -> Void
-    let onText: (String) -> Void
     let onDelete: () -> Void
 
-    /// 编辑中的草稿。**收工时才提交**（回车、或者气泡关掉），中间值不进 state ——
-    /// 每敲一个字提交一次的话，撤销栈会被一串单字符状态塞满。
-    @State private var draft: String = ""
+    /// Display only. Write the project's copy in the binding setter, before a save can run.
+    @State private var fieldText = ""
+
+    private var note: Binding<String> {
+        Binding(get: { fieldText }, set: { value in
+            fieldText = value
+            project.updateMarkerDraft(target, text: value)
+        })
+    }
 
     var body: some View {
         let _ = PerfCounters.body(Self.self)
@@ -263,11 +263,11 @@ private struct ClipMarkerEditor: View {
                 }
             }
 
-            TextField("Note", text: $draft, axis: .vertical)
+            TextField("Note", text: note, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(1...4)
                 .frame(width: 200)
-                .onSubmit { onText(draft) }
+                .onSubmit { project.commitMarkerDraft(for: target) }
 
             Divider()
 
@@ -281,8 +281,6 @@ private struct ClipMarkerEditor: View {
             .instantHelp("Remove this marker", shortcut: .plain("⌫"))
         }
         .padding(10)
-        .onAppear { draft = marker.text }
-        // 气泡被点外面关掉时也要落盘：只认回车的话，用户写完直接点开别处就白写了。
-        .onDisappear { onText(draft) }
+        .onAppear { fieldText = marker.text }
     }
 }

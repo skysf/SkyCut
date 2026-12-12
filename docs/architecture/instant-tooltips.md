@@ -106,6 +106,30 @@ ToolbarIcon(icon: "scissors", help: "Split at playhead", shortcut: .command("B")
 **改这个文件必须手动跑一遍**，写法上的回潮另由 `checks/instant-tooltip-wiring.sh`
 在 check-all 里挡着。
 
+### Marker notes and nested controls (2026-12-13)
+
+`TooltipContent` keeps ordinary help on its material background. A marker uses the same shape and outer clip
+with a dark fill, white time in semibold and the user's note underneath. Only the displayed note has its
+outer whitespace trimmed. `MarkerTooltipLayout` measures
+the padded text at its natural width capped at 220 pt, then at up to 420 pt only if it exceeds the visible height.
+The final proposal keeps the time and lets the note end in an ellipsis only when it still cannot fit. A near-edge
+note flips up and stays within the screen even when it has to overlap its anchor.
+
+For many small targets on one strip, use one `TooltipAnchorLayer` and pass each target's rectangle relative to
+the top left. The controller converts to screen coordinates. Never give the text the cap's 14 pt proposal.
+`TooltipTarget.canReplace` protects the inner control while the pointer is still inside it. A cap also wins
+if part of it extends past the end of a clip. Leaving it dismisses the note without replaying earlier help.
+Only the strip with an open editor withholds its marker note. Ordinary help, including the clip name, remains
+available. No tooltip state or pending edit may depend on a popover's `.onDisappear`. Closing a popover
+while the app is inactive sets its presentation binding to false immediately, but the content can survive
+until the next popover opens. The old window-wide suppression then silenced every control in the window
+([case](../bugfixes/2026-12-13-marker-editor-blocks-window-help.md)).
+
+`scripts/check-app-theme.sh` measures the content and checks both hover orders and exit.
+`scripts/check-instant-tooltip-panel.sh` measures real panel placement after layout, dark fill, corners and
+immediate reuse for standard help and another note. The test panel is transparent to the desktop. Before release, run
+the [marker checklist](clip-markers.md) with a real pointer.
+
 ## 六、本地化：两个重载，标签不能省；文案必须两张表都有
 
 - `instantHelp(_ text: LocalizedStringKey)` —— 写死的文案，查表翻译。
@@ -144,13 +168,10 @@ ToolbarIcon(icon: "scissors", help: "Split at playhead", …)   // 经 help: 转
 
 ## 八、人工回归清单（自动化够不着，发版前实机过）
 
-`.onHover` 对合成鼠标事件不响应（见 [GUI 冒烟流程](../testing/gui-smoke-testing.md)），
-所以「鼠标一放上去」这一段**没法用事件注入验证**，只能实机过。
-
-但**提示出现之后的事情是能自动化的**：落点、尺寸稳定性、翻不翻译，分别归
-`scripts/check-instant-tooltip-panel.sh` 和 `checks/instant-tooltip-wiring.sh`
-——「没法自动化」只对触发方式成立，不对结果成立（下面第 4、6 条因此已有守卫兜底，
-实机过一遍是双保险）。
+The 2026-12-13 review drove SwiftUI hover inside the App by delivering enter, move and exit events to the
+hosting view with its tracking area number. The system pointer stayed put. The panel and wiring checks
+cover placement, stability and localization separately. Check the feel of a physical pointer in the
+[GUI smoke](../testing/gui-smoke-testing.md) before release.
 
 实机清单：
 

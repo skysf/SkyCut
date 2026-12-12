@@ -327,6 +327,20 @@ fi
 # 播放中该停着的两处读的是「停着的播放头」，而且各接对了节奏：检查器拖播放头找关键帧要实时
 #（whilePaused），素材库拖动中不换小样（atRest，2026-09-25 用户拍板）。
 need Sources/SrtFlow/VideoEditInspector.swift '@ObservedObject var playhead: PacedPlayhead' '检查器订阅「停着的播放头」'
+# Crossing the copy buttons must not reevaluate the inspector and its playhead controls.
+header=Sources/SrtFlow/VideoEditInspector+ClipHeader.swift
+need "$header" '\.buttonStyle\(ClipHeaderButtonStyle\(' 'Each copy button must own its hover'
+if grep -Fq 'headerHover' Sources/SrtFlow/VideoEditInspector.swift ||
+   ! awk '
+     /struct ClipHeaderButtonStyle: ButtonStyle/ { style = 1 }
+     style && /@State .*var hovered/ { localState = 1 }
+     style && /\.onHover .*hovered =/ { localHover = 1 }
+     /^}/ { style = 0 }
+     END { exit !(localState && localHover) }
+   ' "$header"; then
+  echo "✗ Keep hover state in the clip header button style, independent of the inspector"
+  fail=1
+fi
 need Sources/SrtFlow/VideoEditView.swift 'playhead: clock\.whilePaused' '检查器接的是 whilePaused'
 need Sources/SrtFlow/VideoEditTransitionLibrary.swift '@ObservedObject var playhead: PacedPlayhead' '转场库订阅「停稳了的播放头」'
 need Sources/SrtFlow/VideoEditFilterLibrary.swift '@ObservedObject var playhead: PacedPlayhead' '滤镜库订阅「停稳了的播放头」'

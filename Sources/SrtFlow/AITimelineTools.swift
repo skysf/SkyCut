@@ -13,6 +13,7 @@ enum AITimelineTools {
     static func timeline(_ project: VideoEditProject) -> AIToolResult {
         let state = project.state
         let selection = Array(project.selectedClipIDs) + Array(project.selectedTextIDs) + Array(project.selectedFilterIDs)
+        let audio = AIAudioLibraryTools.projectAudio(state)
         let context = AITimelineSummary.Context(
             ids: AIShortIDs(state: state),
             workspace: AIWorkspace.shared.current,
@@ -20,17 +21,17 @@ enum AITimelineTools {
             selection: selection,
             renderSize: VideoEditCompositionBuilder.renderSize(for: state),
             project: project.documentURL?.lastPathComponent,
-            selectedMarker: project.selectedMarkerRef
+            selectedMarker: project.selectedMarkerRef,
+            libraryTitles: audio.titles
         )
         var summary = AITimelineSummary.make(state, context)
-        let credits = AIAudioLibraryTools.projectCredits(state)
         if case .object(var object) = summary {
             object["edit_limits"] = AIEditLimits.json
             // 联动开关（docs/architecture/timeline-linkage.md）：开着时删 / 挪 V1 片段，压在上面的东西跟着；AI 要知道它在不在。
             object["linkage"] = .bool(project.linkageEnabled)
             // 这个工程的磁吸（跟着工程走）：开着时 V1 一改就合拢空隙，AI 放到 V1 的起点会被排紧。
             object["magnet"] = .bool(project.magnetEnabled)
-            if !credits.isEmpty { object["music_credits"] = .array(credits.map { .string($0) }) }
+            if !audio.credits.isEmpty { object["music_credits"] = .array(audio.credits.map { .string($0) }) }
             object["editing_style"] = AIEditingStyleStamp.report(state)  // the style this film was cut with (SS5 plan 5.5)
             summary = .object(object)
         }

@@ -77,31 +77,36 @@ struct TransportPlayButton: View {
 struct TransportTimeLabel: View {
     let clock: PlayerClock
     let duration: Double
-    @State private var shown: String
+    @State private var shown: TransportReadout
 
     init(clock: PlayerClock, duration: Double) {
         self.clock = clock
         self.duration = duration
-        _shown = State(initialValue: Self.label(clock.time))
+        _shown = State(initialValue: TransportReadout(time: clock.time, peek: clock.peekTime))
     }
 
     var body: some View {
         let _ = PerfCounters.body(Self.self)
-        Text("\(shown) / \(Self.label(duration))")
-            .font(.caption)
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-            // `$time` 在赋值之前发（willSet），参数就是新值。
-            .onReceive(clock.$time) { time in
-                let next = Self.label(time)
+        Self.readout(shown, duration: duration)
+            .onReceive(TransportReadout.updates(of: clock)) { next in
                 if next != shown { shown = next }
             }
     }
 
-    static func label(_ seconds: Double) -> String {
-        guard seconds.isFinite, seconds >= 0 else { return "0:00.0" }
-        let tenth = Int((seconds * 10).rounded())
-        return String(format: "%d:%02d.%d", tenth / 600, (tenth / 10) % 60, tenth % 10)
+    static func readout(_ shown: TransportReadout, duration: Double) -> some View {
+        let total = TransportReadout.label(duration)
+        return HStack(spacing: 6) {
+            ZStack(alignment: .trailing) {
+                // Reserve the minute digits even before the first ten-minute boundary.
+                Text(verbatim: total).hidden()
+                Text(verbatim: shown.text)
+                    .chipText(shown.isPeek, normal: .secondary, semibold: false)
+            }
+            Text(verbatim: "/ " + total).foregroundStyle(.secondary)
+        }
+        .font(.caption)
+        .monospacedDigit()
+        .fixedSize()
     }
 }
 

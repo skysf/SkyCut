@@ -16,8 +16,8 @@
 # 用法：
 #   scripts/check-instant-tooltip-panel.sh
 #
-# 需要能连上窗口服务器（会真的建 NSWindow / NSPanel，但用 .accessory 策略，
-# 不抢焦点、不进 Dock）。hover 本身没法合成，所以自检直接调控制器，绕开鼠标。
+# Requires a window server for real windows and a nonactivating panel in an accessory process.
+# The panel stays transparent and the check calls the production controller without using the pointer.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -34,6 +34,7 @@ xcrun swiftc \
   -target "$TRIPLE" \
   -o "$OUT" \
   Sources/SrtFlow/InstantTooltip.swift \
+  Sources/SrtFlow/MarkerTooltipLayout.swift \
   Sources/SrtFlow/PerfCounters.swift \
   Sources/SrtFlow/AppLanguage.swift \
   Sources/SrtFlow/AppTheme.swift \

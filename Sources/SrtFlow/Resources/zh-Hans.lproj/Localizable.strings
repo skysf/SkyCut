@@ -1275,6 +1275,10 @@
 "To activate SkyCut Pro, email %@ with the email address of your Sky Studio account." = "开通 SkyCut Pro 请发邮件到 %@，写上你的 Sky Studio 账号邮箱。";
 "Copy Address" = "复制邮箱";
 "Copied" = "已复制";
+"Clip %@" = "片段 %@";
+"Copy name" = "拷贝名称";
+"Copy library ID" = "拷贝音频库编号";
+"Copy clip ID" = "拷贝片段编号";
 "Copy the support email address" = "复制客服邮箱";
 /* Mac limit: manage existing authorization before purchasing */
 "Manage Macs" = "管理 Mac";

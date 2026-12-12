@@ -664,9 +664,11 @@ App 内的 `.onDrag` 拖动同样如此（用户实拖：文件落点垫在三�
   所以两圈都在 = 容器和块抢着写 `peekTime`，谁后到谁赢 —— 那是竞态，不是行为。
   守卫按**文件**钉：全 `Sources/` 下只准这一个文件出现 `.onContinuousHover`
   和 `clock.peek(at:)`（`endPeek()` 不受限 —— 收掉已经亮着的影子到处都该能做）。
-- **`peek` 和 `seek` 是两个语义**，这条没变：peek 只动画面、不动 `time`
-  （[案例](../bugfixes/2026-08-08-hover-ghost-playhead-and-delete-key.md)）。
-  画面叠层读 `displayTime`，播放头语义读 `time`。
+- **A peek never moves the playhead.** The picture, its overlays and, since 2026-12-13, the time beside Play
+  follow `displayTime` (`peekTime ?? time`). The readout marks a pointer time even when it rounds to the same
+  tenth as the playhead. The playhead line, Split, M and every playhead action keep reading `time`.
+  Clicking to seek, leaving the timeline or pressing Play clears the mark. The two hover paths ignore playback.
+  See the [original case and update](../bugfixes/2026-08-08-hover-ghost-playhead-and-delete-key.md).
 - **夹紧和点击共用一份**（`min(max(0, x/pps), duration)`）：影子指针指着哪儿，
   画面就得是哪儿。不夹的话，鼠标扫进工程长度之外的那片空白，影子一路往右跑而
   画面早停在最后一帧了。
@@ -843,6 +845,9 @@ App 内的 `.onDrag` 拖动同样如此（用户实拖：文件落点垫在三�
   画面都跟着指针走，而白色播放头**一动不动**（同屏能看到两根：白实线 + 带把手
   的是播放头，半透明细线是影子指针）。指针移出时间线，画面回到播放头那一帧。
 - 鼠标扫进工程长度**之外**的那片空白：影子指针停在片尾，画面是最后一帧。
+- In Forest and Classic, check the time next to Play while moving, holding over a marker, leaving and clicking.
+  Only the current time changes colour. The total and adjacent controls stay put. Hover while playing, then
+  pause, hover elsewhere and try M and Split. Both edits use the playhead.
 - 按住块拖动、按住空白拉框、拉裁切把手的**全程**：画面不许被扫帧抢走。
 - 视频 + 链接音频一起换轨：音频跟到同一时刻（拖完点播放听一句，别只看轨道）。
 - 形状块拖动：亮线、吸附、松手不跳，与剪辑手感一致。

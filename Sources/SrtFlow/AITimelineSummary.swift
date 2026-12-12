@@ -25,6 +25,8 @@ enum AITimelineSummary {
         var project: String? = nil
         /// The marker the user selected (it gets selected: true in markers).
         var selectedMarker: MarkerRef? = nil
+        /// A snapshot in the interface language. An unavailable title stays out of the reply.
+        var libraryTitles: [String: String] = [:]
     }
 
     static func make(_ state: TimelineState, _ context: Context) -> JSONValue {
@@ -94,6 +96,7 @@ enum AITimelineSummary {
             object["web_motion"] = AIMotionSummary.clip(motion)
         } else if let key = clip.remoteKey {
             object["library_id"] = .string(key)
+            if let title = context.libraryTitles[key] { object["title"] = .string(title) }
         } else {
             object["file"] = .string(AIFormat.path(clip.stillImageURL ?? clip.sourceURL, relativeTo: context.workspace))
         }

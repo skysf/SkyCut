@@ -128,27 +128,44 @@ What the AI reads (get_timeline's markers) is `Sources/SrtFlow/AIMarkerSummary.s
 仲裁位必须记在**容器那一层**（`VideoEditTimelineView.markerPeekTime`），不能留
 在块内 —— 块内的 `@State` 容器看不见，让位就无从谈起。块只负责把「悬着哪一枚」
 经 `onMarkerPeek` 报上去，自己一个字都不写 `peekTime`（两处都写 = 谁后到谁赢的
-竞态）。守卫在 `scripts/check-project-file.sh`（让位 + 上报 + 块不许自己写）和
+竞态）。守卫在 `checks/project-file-wiring.sh`（让位 + 上报 + 块不许自己写）和
 `checks/timeline-drag-wiring.sh`（全 Sources 只准一个文件出现扫帧入口）。
 
 旁边的关键帧菱形是整条 `allowsHitTesting(false)` 绕开这个问题的，标记绕不开
 （它必须能点）。
 
-## 七、备注气泡画在帽子下方，且不吃事件
+The cap reports the pin's exact timeline time through `onHoverMarker`. While paused, the preview and the
+marked time by Play follow it. The note uses that same time independently of playback and never writes the clock.
 
-- 画在**下方**：上方会被轨道行的上边界切掉半截。
-- `fixedSize` 让它按文字自然宽度铺开，可以盖到邻块上；对应地，悬着标记的剪辑块
-  要把 `zIndex` 抬起来，否则气泡会被后画的块盖住。
-- 必须 `allowsHitTesting(false)`。气泡一旦吃事件，它一出现就把指针从帽子上抢走，
-  于是 `onHover(false)` → 气泡消失 → 指针回到帽子 → 再出现，肉眼看到的是闪烁。
-- 悬停即时显示，不用系统 `.help()`：那有约 1 秒延迟，而且块上已经挂了一个显示
-  素材名的 `.help`，两个会互相抢。
+## 7. Marker notes use the shared tooltip panel (2026-12-13)
 
-## 八、备注文字一次提交一步撤销
+The 14 pt cap owns the hit area. The [tooltip panel](instant-tooltips.md) owns the note's size and position.
+Each strip has one background anchor, even on the pinned ruler. A hovered pin supplies its own rectangle within
+the strip. The panel ignores mouse events, sits above the rows, and takes precedence over the clip name in either
+hover order. A late exit from the previous pin cannot hide the new one. While its editor is open, the strip
+withholds its own marker notes. The clip name and other controls can still show help.
 
-编辑框里的中间值不进 `state`。回车、或者气泡被点外面关掉（`onDisappear`）时才调
-`setMarkerText` 提交一次。每敲一个字提交一次的话，撤销栈会被一串单字符状态塞满。
-只认回车不认 `onDisappear` 的话，用户写完直接点开别处就白写了。
+Every marker shows its own time, formatted by `TransportReadout.label`. The tooltip trims whitespace at both ends
+for display only. Internal blank lines and the stored note stay intact. A nonblank note appears below the time
+with no line limit. Only a note still taller than the screen after widening is truncated. Double-click to read
+or edit all of it. No block needs a higher drawing order for its note. See the
+[two-point layout case](../bugfixes/2026-12-13-marker-note-two-points-wide.md).
+
+## 8. One undo step per committed note
+
+The project holds one transient `MarkerNoteDraft` with the full marker reference, text and the original note.
+Opening another editor settles its predecessor. The field mirrors each edit synchronously into the project.
+Typing alone never writes the timeline. Return, the presentation binding becoming false, and
+`endPendingTextEditing()` before a save, close or quit all commit the draft. A delayed dismissal can settle
+only its own marker. Deleting that marker discards the draft.
+
+Compare against the original note captured once at the beginning of editing. Only changed text on a marker
+that still has that original note reaches `setMarkerText`. A removed marker or a newer edit wins. No popover
+teardown callback is needed. See the [delayed note case](../bugfixes/2026-12-13-marker-note-committed-too-late.md)
+and [subtitle editing rule 5](subtitle-track-visibility-and-layout.md).
+
+`scripts/check-project-saves.sh` exercises this on real projects and reads back the files. The two popover
+setters are covered by `checks/project-file-wiring.sh`.
 
 ## 九、几个入口共用一份落点规则
 
@@ -227,9 +244,15 @@ M / 书签的落点规则只有 `MarkerTargets.atPlayhead` 一份（纯值，`ch
    小幅挪动画面**不跟着漂**（容器让位了）；移开后继续在块上移动，扫帧正常接回。
 3. **单击**标记：只是选中（帽子描白边），**不弹面板**；**双击**才弹出小面板；换色即时生效；
    写一段备注，点面板外面关掉，文字要存住。
+   Without pressing Return, dismiss the editor by switching to a chat. Check the new note immediately in
+   get_timeline and after saving and reopening. Try Quit while the field still has focus and check the file.
 3b. **右键**标记：菜单里有「Delete Marker」「Colour ▸（当前色打勾）」「Edit Note…」；换色即时
    生效，「Edit Note…」打开面板，「Delete Marker」删掉这枚（⌘Z 能撤回）。
-4. 悬到有备注的标记上：气泡**即时**出现（不是等一秒），移开即消失，不闪烁。
+4. Hover caps on a clip, text, shape and filter, including at the window's right and bottom edges.
+   Check the time alone, a short note and a note longer than three lines. One dark bubble appears immediately,
+   stays readable above the rows, and disappears on exit or scroll. Double-click and check that it stays hidden
+   while the editor is open. Switch to another app, dismiss the popover, then return. Both the marker and the
+   clip name must work immediately, before opening any other popover. The clip name must never cover the note.
 5. 先选中一段素材，再**单击**它上面的标记，按 ⌫：删掉的是标记，**不是整段素材**；⌘Z 能撤回来。
    双击开着面板时按 ⌫ 删的是备注框里的字（那是备注框在编辑，不是 bug）。
 6. 从块上任意非帽子处按下拖动：整段照常跟手，标记不构成死缝。
@@ -243,8 +266,8 @@ M / 书签的落点规则只有 `MarkerTargets.atPlayhead` 一份（纯值，`ch
     M 又打回块上。空格播放、停下之后青边还在，M 仍打在标尺上。
 13. 标尺右键「Add Marker Here」：小旗落在右键按下的那一处，不是播放头处。
 14. 磁吸开着删掉主轨中间一段：后面的段往前挤，标尺上的小旗留在原来的秒数。
-15. 悬到标尺的小旗上：画面 peek 到那一帧、备注气泡出现在标尺下方压着轨道；单击选中（白边）、
-    ⌫ 删掉、⌘Z 回来；双击弹面板换色即时生效。
+15. Hover a ruler flag after scrolling. Check the held frame, time and complete note at the flag.
+    Click to select (white outline), delete with ⌫, undo with ⌘Z, then double-click and change its colour.
 16. An untitled project left with only a flag on the ruler and its note (media deleted): ⌘Q and File ▸ New Project ask
     Save… / Discard / Cancel; Cancel keeps the flag and its note ([project file](video-edit-project-file.md) §7).
 
