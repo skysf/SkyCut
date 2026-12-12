@@ -1,13 +1,13 @@
 // 中文对比表文案 品牌模型名与功能授权由共享数据提供
 import {localVoiceRoles,soundEffectPresets} from './ai-models.js';
 export default {
-  title:'一行一项 一眼看懂',feature:'功能',intro:'Pro 包含免费版的全部功能 再加上 AI 来剪辑',
+  title:'一行一项 一眼看懂',feature:'功能',intro:'免费版和 Pro 都能用 AI 剪辑 Pro 去掉导出水印 并可以用 Sky Studio 的剪辑风格和工艺卡',
   localTitle:'本机模型',cloudTitle:'云端模型',
-  charactersTitle:'角色系统',charactersNote:'通过 AI 在 SkyCut 里使用与管理 Sky Studio 角色 生成时按对应模型消耗积分',
-  localNote:'本机处理不扣 Sky Studio 积分 通过 AI 调用工具需要 Pro Apple 支持的语言以本机可用模型为准',
-  cloudNote:'云端模型消耗另购的 Sky Studio 积分 免费版也能在界面中直接使用视频画质提升 声音设计和变声',
+  charactersTitle:'角色系统',charactersNote:'通过 AI 在 SkyCut 里使用与管理 Sky Studio 角色 需要 Sky Studio 账号 生成时按对应模型消耗积分',
+  localNote:'本机处理不扣 Sky Studio 积分 也不需要账号 Apple 支持的语言以本机可用模型为准',
+  cloudNote:'云端模型需要 Sky Studio 账号 消耗另购的 Sky Studio 积分 视频画质提升 声音设计和变声也能在界面中直接使用',
   catalogNote:'模型目录会更新 以 App 里看到的为准',
-  groups:{pro:'Pro 多出来的',editing:'剪辑与工程',picture:'画面与动画',graphics:'文字与形状',sound:'声音',subtitles:'字幕',tools:'录屏与小工具',export:'导出'},
+  groups:{ai:'AI 剪辑免费用',pro:'Pro 多出来的',editing:'剪辑与工程',picture:'画面与动画',graphics:'文字与形状',sound:'声音',subtitles:'字幕',tools:'录屏与小工具',export:'导出'},
   access:{included:'包含',unavailable:'需要 Pro',ai:'让 AI 调用',watermarked:'带 Sky Studio 水印',clean:'无水印',none:'不赠送积分',inApp:'界面直接用',both:'界面或 AI',noCredits:'不扣积分',usesCredits:'消耗积分'},
   models:{images:'图片生成',imageAngle:'图片换角度',imageUpscale:'图片放大',background:'图片背景去除',video:'视频生成',lipsync:'对口型',music:'音乐生成',narration:'旁白生成',effects:'音效生成',cloning:'用克隆的声音读旁白',voiceDesign:'声音设计',voiceChange:'变声',upscale:'视频画质提升'},
   modelDetails:{imageAngle:'用一张图片换机位 旋转 俯仰与推拉',imageUpscale:'图片放大 2 到 4 倍',cloning:'用声音库里的声音读你的稿子',voiceDesign:'用一段文字描述设计新声音 一次性费用',voiceChange:'把片段里的人声换成声音库里的声音'},
@@ -16,6 +16,7 @@ export default {
     aiEditing:['Claude Code 与 Claude 桌面版及 Codex 来剪辑','通过 MCP 操作素材和时间线 口播精剪 音乐踩点 主体取景 图层与动画 字幕和配音 导出与成片检查'],
     watermark:['视频导出水印','剪辑工具相同 导出的成片有区别'],
     cloudAI:['让 AI 使用云端模型','在剪辑流程中生成图片 视频 音乐 配音和音效'],
+    skyStudioStyles:['Sky Studio 的剪辑风格和工艺卡','Sky Studio 发布的更多剪辑风格和影视工艺卡 供 AI 照着剪 内置的预设风格免费版也有'],
     annualCredits:['年付 Pro 赠送 Sky Studio 积分','月付 Pro 不赠送积分'],
     characterRead:['读取 Sky Studio 角色','浏览已保存的角色 读取正面 侧面 背面和头像引用 不扣积分'],
     characterGenerate:['用角色生成图片和视频','引用 Sky Studio 角色的形象 让人物在图片与视频中保持一致'],

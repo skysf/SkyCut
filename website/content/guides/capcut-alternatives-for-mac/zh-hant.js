@@ -80,7 +80,7 @@ export default {
             ],
             [
               "SkyCut",
-              "Claude／Codex 操作時間軸，自己也能剪；AI 剪輯需要 Pro"
+              "Claude／Codex 操作時間軸，自己也能剪；所有方案都有 AI 剪輯"
             ]
           ]
         }
@@ -96,10 +96,10 @@ export default {
       ]},
     ]},
     {heading:'SkyCut 適合誰，限制是什麼',blocks:[
-      'SkyCut 適合想在 Mac 上把「請 AI 剪」和「自己改一刀」接在一起的人。它有本機多軌剪輯、畫面文字與字幕；Pro 讓 Claude 或 Codex 透過 App 內建的本機 MCP 伺服器操作。它不是 CapCut 的範本或工程相容替身。',
+      'SkyCut 適合想在 Mac 上把「請 AI 剪」和「自己改一刀」接在一起的人。它有本機多軌剪輯、畫面文字與字幕；所有方案都能讓 Claude 或 Codex 透過 App 內建的本機 MCP 伺服器操作。它不是 CapCut 的範本或工程相容替身。',
       {list:[
         '只支援 Apple silicon Mac、macOS 15 以上，沒有 Windows 或 Intel 版。App 介面只有英文、簡體中文、西班牙文，沒有繁體中文介面。',
-        '免費版可以手動剪輯，但影片匯出帶 Sky Studio 浮水印。Pro 提供 AI 剪輯與無浮水印匯出，月繳 {{pro.monthly}} 或年繳 {{pro.yearly}}，均為美元；稅金另計。',
+        '免費版可以手動剪輯，也能用 AI 剪輯，但影片匯出帶 Sky Studio 浮水印。Pro 去掉浮水印，月繳 {{pro.monthly}} 或年繳 {{pro.yearly}}，均為美元；稅金另計。',
         '自動從聲音產生字幕需要 macOS 26；macOS 15 可以匯入、編輯及翻譯字幕。不要因為 App 能安裝，就認定全部功能都能用。',
         '工程與素材留在 Mac；外部 AI 助手會收到工具回傳的影格或逐字稿等內容，雲端生成另需網路與積分。助手服務由你自備，費用另計。',
       ]},
@@ -118,7 +118,7 @@ export default {
     ]},
   ],
   faq:[
-    ['SkyCut 是免費、無浮水印的 CapCut 替代品嗎？','不是。SkyCut 免費版可以手動剪輯，但影片匯出有浮水印；AI 剪輯與無浮水印影片匯出需要 Pro。若免費是首要條件，可以先試 iMovie，再用實際匯出確認需求。'],
+    ['SkyCut 是免費、無浮水印的 CapCut 替代品嗎？','不是。SkyCut 免費版可以手動剪輯，也能用 AI 剪輯，但影片匯出有浮水印；無浮水印影片匯出需要 Pro。若免費是首要條件，可以先試 iMovie，再用實際匯出確認需求。'],
     ['可以直接把 CapCut 或剪映工程搬到 SkyCut 嗎？','本篇沒有驗證工程互轉，也不承諾相容。請保留舊工程和原始素材，先用原始影片在新軟體試做；輸出一支影片並不等於保留可修改的時間軸。'],
     ['哪個適合只用 Windows 的人？','表中的 Resolve、Premiere 與 Descript 有 Windows 版。SkyCut 沒有 Windows 版，也沒有 Intel Mac 版。'],
     ['SkyCut 有繁體中文介面嗎？','沒有。App 介面支援英文、簡體中文和西班牙文；本文使用繁體中文，不代表 App 已有繁體中文介面。'],

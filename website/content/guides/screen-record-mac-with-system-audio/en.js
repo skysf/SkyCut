@@ -44,11 +44,11 @@ export default {
     {heading:'What Free includes and where the watermark appears',blocks:[
       {table:{head:['Output or action','Free plan'],rows:[
         ['The original screen recording file','Included; the recorder does not add a SkyCut watermark.'],
-        ['Recording, trimming and manual timeline editing','Included.'],
+        ['Recording, trimming, manual timeline editing and AI control of the editor','Included.'],
         ['A video exported from the edited timeline','Included, with a Sky Studio watermark.'],
-        ['AI control of the editor and watermark-free timeline export','Requires Pro.'],
+        ['A watermark-free timeline export','Requires Pro.'],
       ]}},
-      'Pro costs {{pro.monthly}} a month or {{pro.yearly}} a year in US dollars, before tax. You do not need it to follow the manual recording and editing steps above. To let an assistant handle the edit, start with [the Claude Code guide](/en/guides/edit-video-with-claude-code/).',
+      'Pro costs {{pro.monthly}} a month or {{pro.yearly}} a year in US dollars, before tax, and removes the watermark. You do not need it for the steps above or to let an assistant handle the edit; to connect one, start with [the Claude Code guide](/en/guides/edit-video-with-claude-code/).',
     ]},
     {heading:'If sound or the recording is missing',blocks:[
       {table:{head:['What happened','What to check'],rows:[

@@ -1,7 +1,7 @@
 // Interface copy for the Guides section, one entry per language a guide can be
 // written in. The article text itself lives in content/guides/.
-// The trial sentence follows the plan: 7 days by default, starting the first time
-// the account checks its license from SkyCut, once per account and once per Mac.
+// The download box follows the plan as of 2026-12-11: AI editing works on every plan with no
+// account, Free exports carry a watermark, and Pro removes it. There is no trial to mention.
 export const guideCopy={
   en:{
     section:'Guides',
@@ -16,7 +16,7 @@ export const guideCopy={
     checked:'Facts about other tools were checked in {month}.',
     disclosure:'SkyCut is made by Sky Studio, the publisher of this guide.',
     ctaTitle:'Try it on your Mac',
-    ctaBody:'SkyCut is free to download. AI editing is part of Pro, and a 7-day Pro trial starts the first time you connect SkyCut to your Sky Studio account.',
+    ctaBody:'SkyCut is free to download, and AI editing works on every plan with no account needed. Exports on Free carry a watermark; SkyCut Pro removes it.',
     ctaRequirement:'Requires an Apple silicon Mac with macOS 15 or later. There is no Windows or Intel version.',
     ctaDocs:'Read the setup guide',
     more:'More guides',read:'Read the guide',
@@ -34,7 +34,7 @@ export const guideCopy={
     checked:'文中其他工具的信息核对于 {month}。',
     disclosure:'SkyCut 是本文发布方 Sky Studio 的产品。',
     ctaTitle:'在你的 Mac 上试试',
-    ctaBody:'SkyCut 免费下载。AI 剪辑属于 Pro；第一次把 SkyCut 连上你的 Sky Studio 账号时，开始 7 天 Pro 体验。',
+    ctaBody:'SkyCut 免费下载，AI 剪辑免费用，不需要账号。免费版导出带水印，SkyCut Pro 去掉水印。',
     ctaRequirement:'需要 Apple 芯片的 Mac 和 macOS 15 或更新的系统。没有 Windows 版和 Intel 版。',
     ctaDocs:'看上手文档',
     more:'更多指南',read:'阅读全文',
@@ -52,7 +52,7 @@ export const guideCopy={
     checked:'文中其他工具的資訊查證於 {month}。',
     disclosure:'SkyCut 是本文發布方 Sky Studio 的產品。',
     ctaTitle:'在你的 Mac 上試試',
-    ctaBody:'SkyCut 免費下載。AI 剪輯屬於 Pro；第一次把 SkyCut 連上你的 Sky Studio 帳號時，會開始 7 天的 Pro 試用。',
+    ctaBody:'SkyCut 免費下載，AI 剪輯在所有方案都能用，不需要帳號。免費版輸出的影片有浮水印，SkyCut Pro 會去掉浮水印。',
     ctaRequirement:'需要 Apple 晶片的 Mac 與 macOS 15 以上。沒有 Windows 版和 Intel 版。App 介面目前是英文、簡體中文和西班牙文。',
     ctaDocs:'看安裝與設定說明',
     more:'更多指南',read:'閱讀全文',
@@ -70,7 +70,7 @@ export const guideCopy={
     checked:'他社ツールに関する情報は {month} に確認しました。',
     disclosure:'SkyCut は本記事の発行元 Sky Studio の製品です。',
     ctaTitle:'あなたの Mac で試す',
-    ctaBody:'SkyCut は無料でダウンロードできます。AI 編集は Pro の機能で、SkyCut を Sky Studio アカウントに初めて接続したときに 7 日間の Pro トライアルが始まります。',
+    ctaBody:'SkyCut は無料でダウンロードでき、AI 編集はどのプランでもアカウントなしで使えます。無料版の書き出しには透かしが入り、SkyCut Pro では透かしなしで書き出せます。',
     ctaRequirement:'Apple シリコン搭載 Mac と macOS 15 以降が必要です。Windows 版と Intel 版はありません。アプリの表示言語は英語、簡体字中国語、スペイン語です。',
     ctaDocs:'セットアップガイドを読む',
     more:'ほかのガイド',read:'ガイドを読む',
@@ -88,7 +88,7 @@ export const guideCopy={
     checked:'Angaben zu anderen Tools wurden im {month} geprüft.',
     disclosure:'SkyCut ist ein Produkt von Sky Studio, dem Herausgeber dieser Anleitung.',
     ctaTitle:'Probier es auf deinem Mac',
-    ctaBody:'SkyCut lässt sich kostenlos laden. KI-Schnitt gehört zu Pro, und ein 7-tägiger Pro-Test beginnt, wenn du SkyCut zum ersten Mal mit deinem Sky Studio-Konto verbindest.',
+    ctaBody:'SkyCut lässt sich kostenlos laden, und KI-Schnitt funktioniert in jedem Tarif ohne Konto. Exporte mit Free tragen ein Wasserzeichen; SkyCut Pro entfernt es.',
     ctaRequirement:'Erfordert einen Mac mit Apple-Chip und macOS 15 oder neuer. Es gibt keine Version für Windows oder Intel. Die App-Oberfläche ist auf Englisch, vereinfachtem Chinesisch und Spanisch verfügbar.',
     ctaDocs:'Zur Einrichtung',
     more:'Weitere Guides',read:'Anleitung lesen',
@@ -106,7 +106,7 @@ export const guideCopy={
     checked:'Los datos sobre otras herramientas se comprobaron en {month}.',
     disclosure:'SkyCut es un producto de Sky Studio, editor de esta guía.',
     ctaTitle:'Pruébalo en tu Mac',
-    ctaBody:'SkyCut se descarga gratis. La edición con IA forma parte de Pro, y una prueba de Pro de 7 días empieza la primera vez que conectas SkyCut con tu cuenta de Sky Studio.',
+    ctaBody:'SkyCut se descarga gratis y la edición con IA funciona en todos los planes, sin necesidad de cuenta. Las exportaciones con Free llevan marca de agua; SkyCut Pro la quita.',
     ctaRequirement:'Requiere un Mac con chip de Apple y macOS 15 o posterior. No hay versión para Windows ni para Intel.',
     ctaDocs:'Lee la guía de configuración',
     more:'Más guías',read:'Leer la guía',

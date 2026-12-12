@@ -1,13 +1,13 @@
 // 德语对比表文案 品牌模型名与功能授权由共享数据提供
 import {localVoiceRoles,soundEffectPresets} from './ai-models.js';
 export default {
-  title:'Alle Funktionen im direkten Vergleich',feature:'Funktion',intro:'Alles aus Free plus Videoschnitt durch deine KI',
+  title:'Alle Funktionen im direkten Vergleich',feature:'Funktion',intro:'KI-Schnitt gibt es in beiden Tarifen Pro entfernt das Wasserzeichen im Export und bringt Schnittstile und Handwerkskarten von Sky Studio',
   localTitle:'Lokale Modelle',cloudTitle:'Cloud Modelle',
-  charactersTitle:'Charaktersystem',charactersNote:'Sky Studio Charaktere per KI in SkyCut nutzen und verwalten Die Erzeugung verbraucht Credits zum Tarif des gewählten Modells',
-  localNote:'Lokale Verarbeitung verbraucht keine Sky Studio Credits Tool Aufrufe durch KI erfordern Pro Apple Sprachen hängen von den verfügbaren Modellen auf deinem Mac ab',
-  cloudNote:'Cloud Modelle nutzen separat gekaufte Sky Studio Credits Video Upscaling Stimmdesign und Stimmumwandlung funktionieren auch mit Free direkt in der App',
+  charactersTitle:'Charaktersystem',charactersNote:'Sky Studio Charaktere per KI in SkyCut nutzen und verwalten Dafür brauchst du ein Sky Studio Konto Die Erzeugung verbraucht Credits zum Tarif des gewählten Modells',
+  localNote:'Lokale Verarbeitung verbraucht keine Sky Studio Credits und braucht kein Konto Apple Sprachen hängen von den verfügbaren Modellen auf deinem Mac ab',
+  cloudNote:'Cloud Modelle brauchen ein Sky Studio Konto und nutzen separat gekaufte Sky Studio Credits Video Upscaling Stimmdesign und Stimmumwandlung funktionieren auch direkt in der App',
   catalogNote:'Der Modellkatalog wird aktualisiert Maßgeblich ist die Anzeige in deiner App',
-  groups:{pro:'Das kommt mit Pro hinzu',editing:'Schnitt und Projekte',picture:'Bild und Bewegung',graphics:'Text und Formen',sound:'Ton',subtitles:'Untertitel',tools:'Bildschirmaufnahme und Werkzeuge',export:'Export'},
+  groups:{ai:'KI-Schnitt in jedem Tarif',pro:'Das kommt mit Pro hinzu',editing:'Schnitt und Projekte',picture:'Bild und Bewegung',graphics:'Text und Formen',sound:'Ton',subtitles:'Untertitel',tools:'Bildschirmaufnahme und Werkzeuge',export:'Export'},
   access:{included:'Enthalten',unavailable:'Erfordert Pro',ai:'Über KI',watermarked:'Sky Studio Wasserzeichen',clean:'Ohne Wasserzeichen',none:'Keine Credits enthalten',inApp:'Direkt in der App',both:'In der App oder über KI',noCredits:'Ohne Credits',usesCredits:'Nutzt Credits'},
   models:{images:'Bilder erzeugen',imageAngle:'Bildperspektive ändern',imageUpscale:'Bilder vergrößern',background:'Bildhintergründe entfernen',video:'Videos erzeugen',lipsync:'Lippensynchronisation',music:'Musik erzeugen',narration:'Sprecherstimmen erzeugen',effects:'Soundeffekte erzeugen',cloning:'Sprecherstimme mit geklonter Stimme',voiceDesign:'Stimmdesign',voiceChange:'Stimmumwandlung',upscale:'Video Upscaling'},
   modelDetails:{imageAngle:'Den Blickwinkel eines Bildes ändern Drehen neigen und zoomen',imageUpscale:'Bilder 2 bis 4 Mal vergrößern',cloning:'Lies dein Skript mit einer Stimme aus deiner Bibliothek',voiceDesign:'Erstelle eine neue Stimme aus einer Textbeschreibung gegen eine einmalige Gebühr',voiceChange:'Ersetze die Sprache eines Clips durch eine Stimme aus deiner Bibliothek'},
@@ -16,6 +16,7 @@ export default {
     aiEditing:['KI Schnitt mit Claude Code Claude Desktop und Codex','MCP verbindet deine KI mit Medien und Timeline Sprachschnitt Schnitte zum Beat Motivwahl Ebenen und Animation Untertitel und Vertonung Export und Prüfung des fertigen Videos'],
     watermark:['Wasserzeichen im Videoexport','Dieselben Schnittwerkzeuge mit unterschiedlichem Exportergebnis'],
     cloudAI:['Cloud Modelle durch KI nutzen','Bilder Videos Musik Stimmen und Effekte direkt im Schnittablauf erzeugen'],
+    skyStudioStyles:['Schnittstile und Handwerkskarten von Sky Studio','Weitere Schnittstile und Filmhandwerk-Hinweise von Sky Studio nach denen die KI schneidet Die integrierten Stile gibt es in jedem Tarif'],
     annualCredits:['Sky Studio Credits mit jährlichem Pro','Monatliches Pro enthält keine Credits'],
     characterRead:['Sky Studio Charaktere lesen','Gespeicherte Charaktere mit Vorderansicht Seitenansicht Rückansicht und Porträt lesen Ohne Credits'],
     characterGenerate:['Bilder und Videos mit Charakteren erzeugen','Sky Studio Charakterreferenzen für gleichbleibende Personen in Bildern und Videos nutzen'],

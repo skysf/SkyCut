@@ -3,12 +3,12 @@ export default {
   title:'Remove Pauses and Filler Words from Video with AI on Mac',
   description:'Ask Claude or Codex to cut the long pauses, ums and repeated words out of a talking video. SkyCut makes the cuts on a real timeline you can review.',
   heading:'How to remove pauses and filler words from a video with AI on a Mac',
-  answer:'Connect Claude or Codex to SkyCut and ask it to cut the pauses and filler words out of your talking clip. SkyCut transcribes the speech on your Mac, shortens every pause that is longer than the length you name, removes words such as um and uh and words said twice in a row, and closes the gaps on the timeline. The whole cut is one undo step. This is an AI feature, so it needs SkyCut Pro, and because it relies on speech transcription it needs macOS 26. SkyCut runs only on Apple silicon Macs.',
+  answer:'Connect Claude or Codex to SkyCut and ask it to cut the pauses and filler words out of your talking clip. SkyCut transcribes the speech on your Mac, shortens every pause that is longer than the length you name, removes words such as um and uh and words said twice in a row, and closes the gaps on the timeline. The whole cut is one undo step. This works on every SkyCut plan with no account, but because it relies on speech transcription it needs macOS 26. SkyCut runs only on Apple silicon Macs.',
   sections:[
     {heading:'What you need',blocks:[
       {list:[
         'A Mac with Apple silicon running macOS 26. SkyCut itself runs on macOS 15 or later, but transcribing speech needs macOS 26.',
-        'SkyCut Pro. AI editing is a Pro feature. A 7-day Pro trial starts the first time you connect SkyCut to your Sky Studio account, once per account and once per Mac.',
+        'SkyCut on any plan. AI editing works on Free too, with no account; Free exports carry a watermark, which SkyCut Pro removes.',
         'Claude Code, Claude Desktop or Codex connected to SkyCut. The setup takes a few minutes and is described in [the Claude Code guide](/en/guides/edit-video-with-claude-code/) and [the Codex guide](/en/guides/edit-video-with-codex/).',
       ]},
     ]},
@@ -53,7 +53,7 @@ export default {
     ]},
     {heading:'Limits to know',blocks:[
       {list:[
-        'It needs SkyCut Pro and macOS 26. Without them you can still split and delete by hand on the timeline.',
+        'It needs macOS 26 and a connected assistant. Without them you can still split and delete by hand on the timeline.',
         'The transcript drives the cut, and speech recognition makes mistakes. A mumbled filler can be missed, so listen once before you publish.',
         'It works in the languages that macOS can transcribe on your Mac.',
         'Music mixed into the same clip as the voice is cut together with it. Keep music on its own track.',
@@ -62,7 +62,7 @@ export default {
     ]},
   ],
   faq:[
-    ['Can I remove pauses without an AI assistant?','You can split the clip and delete the pauses by hand on the timeline, which is part of the Free plan. Removing them automatically goes through the AI tools and needs SkyCut Pro.'],
+    ['Can I remove pauses without an AI assistant?','You can split the clip and delete the pauses by hand on the timeline, Removing them automatically goes through the AI tools. Both work on the Free plan.'],
     ['Does it work with Chinese speech?','Yes. The filler word list covers English and Chinese, and pauses are measured from the sound in any language.'],
     ['Is my audio uploaded?','Transcription runs on your Mac. The assistant receives the transcript and what the tools return as part of your conversation.'],
     ['Will my subtitles stay in sync?','With Linkage on, subtitles follow their words through the cut. With it off, generate them again afterwards.'],

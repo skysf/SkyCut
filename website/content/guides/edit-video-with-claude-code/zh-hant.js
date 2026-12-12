@@ -3,7 +3,7 @@ export default {
   title:'如何用 Claude Code 剪片（Mac 教學）',
   description:'Claude Code 自己打不開剪輯軟體。在 Mac 上把它連到 SkyCut，它就能在真正的時間軸上剪輯、上字幕、輸出，每一步你都看得到、改得了。',
   heading:'如何在 Mac 上用 Claude Code 剪片',
-  answer:'Claude Code 可以剪輯影片，前提是給它一個能操控的剪輯軟體。在 Mac 上安裝 SkyCut，填入你的 Sky Studio Key，再到 SkyCut 的設定裡按 Claude Code 旁邊的**连接**（連接）。接著 Claude 會透過 SkyCut 內建的本機 MCP 伺服器，在真正的多軌時間軸上工作：看素材、剪掉口播裡的停頓、加標題和字幕、輸出成品；每一步你都看得到，可以調整，也可以復原。SkyCut 只支援 Apple 晶片的 Mac 與 macOS 15 以上，沒有 Windows 版和 Intel 版。',
+  answer:'Claude Code 可以剪輯影片，前提是給它一個能操控的剪輯軟體。在 Mac 上安裝 SkyCut，再到 SkyCut 的設定裡按 Claude Code 旁邊的**连接**（連接），不需要 Sky Studio 帳號或 Key。接著 Claude 會透過 SkyCut 內建的本機 MCP 伺服器，在真正的多軌時間軸上工作：看素材、剪掉口播裡的停頓、加標題和字幕、輸出成品；每一步你都看得到，可以調整，也可以復原。SkyCut 只支援 Apple 晶片的 Mac 與 macOS 15 以上，沒有 Windows 版和 Intel 版。',
   sections:[
     {heading:'Claude Code 剪片：做得到與做不到的事',blocks:[
       'Claude Code 是在終端機裡工作的 AI 代理。它能讀檔案、執行指令，但它自己看不了影片、聽不了聲音，也沒辦法排列片段。要剪輯，就需要一個替它做這些事的工具。這類工具有兩種。',
@@ -17,15 +17,14 @@ export default {
       {list:[
         '一台 Apple 晶片（M1 以上）的 Mac，系統為 macOS 15 以上。需要語音轉文字的功能（例如剪掉停頓、產生字幕）需要 macOS 26。',
         'SkyCut，免費下載。App 介面目前有英文、簡體中文和西班牙文，沒有繁體中文；本文的按鈕名稱照簡體中文介面寫。',
-        'SkyCut Pro。AI 剪輯是 Pro 的功能。第一次把 SkyCut 連上你的 Sky Studio 帳號時，會開始 7 天的 Pro 試用；每個帳號一次，每台 Mac 一次。',
+        '不需要 Sky Studio 帳號。AI 剪輯免費用；免費版輸出帶浮水印，SkyCut Pro 會去掉浮水印。',
         'Claude Code，已安裝並用你自己的 Claude 方案登入。SkyCut 不包含 AI 訂閱。',
       ]},
       {note:'Claude 桌面版和 Codex 在同一個地方連接，用法相同。瀏覽器裡一般的 ChatGPT 對話無法連接，因為 SkyCut 的 MCP 伺服器是在你自己的 Mac 上執行。'},
     ]},
-    {heading:'五個步驟完成設定',blocks:[
+    {heading:'四個步驟完成設定',blocks:[
       {steps:[
         ['安裝 SkyCut','下載 SkyCut，打開磁碟映像檔，把 SkyCut 拖到「應用程式」。[安裝說明](/zh/docs/#video)（簡體中文）裡有這一步的短片。'],
-        ['填入 Sky Studio Key','登入 Sky Studio，點右上角的頭像，選 SkyCut，建立一組 Key。回到 SkyCut，打開「设置」（設定）裡的 Sky Studio，把 Key 貼上。這一步會開通 Pro 並開始試用。'],
         ['連接 Claude Code','在 SkyCut 打開**设置 → 连接 AI**，按 Claude Code 旁邊的**连接**。SkyCut 會替你執行 `claude mcp add`，把自己的 MCP 伺服器登記到 Claude Code，並允許 SkyCut 的工具，這樣 Claude 不必每呼叫一個工具就停下來問你。'],
         ['開一個新的 Claude Code 工作階段','Claude Code 在工作階段開始時載入 MCP 伺服器。開一個新的工作階段，輸入 `/mcp`，清單裡應該會看到 `skycut`。'],
         ['告訴 Claude 素材在哪裡','告訴 Claude 素材放在哪個資料夾、你想做成什麼。SkyCut 會打開那個資料夾，輸出的成品等新檔案也會存在那裡。'],
@@ -51,10 +50,10 @@ export default {
     ]},
     {heading:'要花多少錢',blocks:[
       {table:{head:['項目','價格（美元）','說明'],rows:[
-        ['SkyCut 免費版','{{free.price}}','完整的手動剪輯。輸出帶浮水印。不能讓 AI 剪輯。'],
-        ['SkyCut Pro','每月 {{pro.monthly}} 或每年 {{pro.yearly}}','AI 剪輯，輸出無浮水印。第一次連接 SkyCut 時先有 7 天試用。'],
+        ['SkyCut 免費版','{{free.price}}','完整的傳統手動剪輯功能和 AI 自動剪輯，不需要帳號。輸出帶浮水印。'],
+        ['SkyCut Pro','每月 {{pro.monthly}} 或每年 {{pro.yearly}}','輸出無浮水印，還能讓 Claude 照 Sky Studio 的剪輯風格和工藝卡來剪。'],
         ['Claude Code','你自己的 Claude 方案','付給 Anthropic，不包含在 SkyCut 裡。'],
-        ['雲端生成','選用','生成圖片、影片、音樂和聲音要用 Sky Studio 點數，另外購買。'],
+        ['雲端生成','選用','生成圖片、影片、音樂和聲音需要 Sky Studio 帳號，會用掉 Sky Studio 點數，點數另外購買。'],
       ]}},
       '價格未含稅。兩個方案各包含什麼，請看[價格表](/en/#pricing)（英文）。',
     ]},
@@ -77,7 +76,7 @@ export default {
   faq:[
     ['Claude Code 可以自己剪輯影片嗎？','不行。Claude Code 處理的是文字和指令。要修改影片，它需要 FFmpeg，或是一個它能操控的剪輯軟體，例如 SkyCut。'],
     ['Claude 桌面版和 Codex 也能這樣用嗎？','可以。SkyCut 的**设置 → 连接 AI**裡，Claude 桌面版、Claude Code 和 Codex 各有一個連接按鈕。其他用戶端只要支援本機 stdio MCP 伺服器也能用。'],
-    ['是免費的嗎？','SkyCut 免費下載，手動剪輯不用錢。讓 Claude 來剪需要 SkyCut Pro：7 天試用結束後每月 {{pro.monthly}} 或每年 {{pro.yearly}}（美元），另外還要你自己的 Claude 方案。'],
+    ['是免費的嗎？','是。SkyCut 免費下載，免費版就能讓 Claude 來剪，不需要帳號，只要你自己的 Claude 方案。免費版輸出帶浮水印，SkyCut Pro（每月 {{pro.monthly}} 或每年 {{pro.yearly}}，美元）會去掉浮水印。'],
     ['Windows 可以用嗎？','不行。SkyCut 只支援 Apple 晶片的 Mac 與 macOS 15 以上。'],
     ['素材會被上傳嗎？','SkyCut 在你的 Mac 上剪輯，專案也留在本機。Claude 會收到工具為你的請求回傳的內容，例如畫面和逐字稿。'],
   ],

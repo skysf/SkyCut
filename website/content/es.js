@@ -32,10 +32,10 @@ export default {
   getting: 'Primeros pasos',
   pricing: {
     ...prices('es'), compare,
-    title: 'Precios', intro: 'Empieza gratis Edita con IA con Pro',
-    trial: '7 días de Pro para cada cuenta nueva',
+    title: 'Precios', intro: 'Empieza gratis con edición con IA Con Pro exportas sin marca de agua',
+    aiNote: 'Edición con IA gratis Sin necesidad de cuenta',
     free: 'Gratis', freePrice: 'Gratis para siempre',
-    freeSummary: 'Edición completa subtítulos grabación de pantalla y herramientas Exporta con marca de agua', freeCompare: 'Ver toda la comparación',
+    freeSummary: 'Edición completa y edición con IA Subtítulos grabación de pantalla y herramientas Exporta con marca de agua', freeCompare: 'Ver toda la comparación',
     billedYearly: 'Facturado anualmente', saving: 'Ahorra {amount} frente a 12 pagos mensuales',
     pro: 'Pro',
     monthlyLabel: 'Mensual', yearlyLabel: 'Anual', month: '/ mes', year: '/ año',
@@ -46,16 +46,16 @@ export default {
     tax: 'Precios en dólares sin impuestos Los impuestos locales se añaden al pagar',
     cancel: 'Cancela la renovación automática cuando quieras Pro sigue hasta el fin del periodo pagado',
     refund: 'Los pagos no son reembolsables salvo que la ley disponga lo contrario',
-    credits: 'La generación de imágenes vídeo y voz usa créditos de Sky Studio comprados aparte',
+    credits: 'Crear imágenes y vídeo mejorar vídeo y usar las voces de Sky Studio consume créditos de Sky Studio comprados aparte',
     wechat: '',
   },
   faqTitle: 'Antes de empezar',
   faq: [
     ['Qué es SkyCut', 'Un editor de vídeo con IA para Mac de Sky Lu Parte de la familia Sky Studio Edita a mano en la línea de tiempo multipista o deja que Claude y Codex editen por ti'],
     ['Qué Mac necesito', 'Un Mac con chip de Apple y macOS 15 o posterior La transcripción automática requiere macOS 26. Las versiones para Mac Intel y Windows aún no están disponibles'],
-    ['Cómo funciona la edición con IA', 'Conecta un cliente MCP compatible como Claude Desktop Claude Code o Codex La IA edita la línea de tiempo donde puedes revisar y afinar los cambios Las funciones disponibles dependen de tu versión instalada y del acceso a Sky Studio'],
-    ['Cuánto cuesta', `Gratis para siempre con marca de agua al exportar Pro cuesta ${price.symbol}${price.monthly} al mes o ${price.symbol}${price.yearly} al año con edición con IA y exportación sin marca de agua La primera vez que conectas SkyCut con tu cuenta de Sky Studio empieza una prueba de Pro de 7 días`],
-    ['Necesito una cuenta de Sky Studio', 'El acceso a IA y las exportaciones sin marca de agua dependen de tu autorización de Sky Studio Los servicios generativos consumen créditos de Sky Studio Crea una Key en Sky Studio y sigue la guía de tu versión'],
+    ['Cómo funciona la edición con IA', 'Conecta un cliente MCP compatible como Claude Desktop Claude Code o Codex La IA edita la línea de tiempo donde puedes revisar y afinar los cambios Funciona en todos los planes y sin cuenta'],
+    ['Cuánto cuesta', `Gratis para siempre con edición con IA incluida Las exportaciones llevan marca de agua Pro cuesta ${price.symbol}${price.monthly} al mes o ${price.symbol}${price.yearly} al año Quita la marca de agua y añade los estilos de edición y las fichas de oficio de Sky Studio`],
+    ['Necesito una cuenta de Sky Studio', 'No para editar La edición con IA funciona sin cuenta La necesitas para comprar Pro y para los servicios de Sky Studio Crear imágenes y vídeo mejorar vídeo y usar las voces de Sky Studio consume créditos de Sky Studio'],
     ['Todo se queda en mi Mac', 'La edición y los archivos del proyecto son locales Los clientes de IA conectados y la generación en la nube pueden recibir el contenido necesario para tus solicitudes Revisa qué compartes y los servicios que conectas']
   ],
   newsletterTitle: 'Sigamos en contacto', newsletterBody: 'Nuevas funciones Nuevas posibilidades',
@@ -84,7 +84,7 @@ export default {
   docsSteps: [
     ['Instala SkyCut', 'Descarga la versión para Mac, abre la imagen de disco y mueve SkyCut a Aplicaciones. Necesitas un Mac con chip de Apple y macOS 15 o posterior.'],
     ['Importa tu material', 'Crea un proyecto e importa tus clips. Organiza vídeo, sonido y subtítulos en la línea de tiempo.'],
-    ['Conecta tu IA', 'Si tu versión incluye ajustes de Sky Studio, crea una Key en Sky Studio y añádela en SkyCut. Abre Ajustes → Conectar IA y elige Claude Desktop, Claude Code o Codex. El acceso a IA depende de tu autorización.'],
+    ['Conecta tu IA', 'Abre Ajustes → Conectar IA y elige Claude Desktop, Claude Code o Codex. La edición con IA no necesita cuenta ni Key de Sky Studio. Para usar Pro en este Mac o cualquier servicio de Sky Studio, haz clic en Conectar Sky Studio en Ajustes → Sky Studio; en el navegador, inicia sesión, escribe el código de SkyCut y haz clic en Permitir. También puedes elegir Pegar una clave. Crear imágenes y vídeo, mejorar vídeo, las voces de Sky Studio y el cambio de voz consumen créditos.'],
     ['Revisa y exporta', 'Reproduce, afina los detalles y exporta. El panel de exportación indica si se aplica una marca de agua. La generación en la nube se cobra aparte en créditos de Sky Studio.']
   ],
   docsCompatibility: 'Mantente al día',

@@ -58,7 +58,7 @@ export default {
         '短い依頼の結果を早く受け取りたいなら、今回の計測では Claude Code のほうが速く終わりました。',
         '普段から Codex を使っているなら、今回の計測に乗り換える理由はありません。',
       ]},
-      'それぞれの設定手順は [Claude Code 編](/ja/guides/edit-video-with-claude-code/)と [Codex 編](/ja/guides/edit-video-with-codex/)にあります。AI 編集には SkyCut Pro（月額 {{pro.monthly}} または年額 {{pro.yearly}}、米ドル）が必要で、SkyCut を Sky Studio アカウントに初めて接続したときに 7 日間の Pro トライアルが始まります。SkyCut が動くのは Apple シリコン搭載 Mac と macOS 15 以降だけで、Windows 版と Intel 版はありません。アプリの表示言語は英語、簡体字中国語、スペイン語です。',
+      'それぞれの設定手順は [Claude Code 編](/ja/guides/edit-video-with-claude-code/)と [Codex 編](/ja/guides/edit-video-with-codex/)にあります。どちらのアシスタントでも、AI 編集は SkyCut のどのプランでもアカウントなしで使えます。無料版の書き出しには透かしが入り、SkyCut Pro（月額 {{pro.monthly}} または年額 {{pro.yearly}}、米ドル）で透かしなしになります。SkyCut が動くのは Apple シリコン搭載 Mac と macOS 15 以降だけで、Windows 版と Intel 版はありません。アプリの表示言語は英語、簡体字中国語、スペイン語です。',
     ]},
   ],
   faq:[

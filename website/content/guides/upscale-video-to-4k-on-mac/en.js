@@ -12,7 +12,7 @@ export default {
         'An internet connection: the selected source range, including extra handles, is uploaded to Sky Studio for processing.',
         'A video clip on the timeline. This command is for video, not still images or audio-only clips. Keep the original file available.',
       ]},
-      'You can use the manual controls on Free. AI control through Claude or Codex needs Pro. The app interface supports English, Simplified Chinese and Spanish. Models and offers are loaded from Sky Studio, so use the choices actually shown in your app.',
+      'On any plan, Free included, you can use the manual controls or let Claude or Codex start the job. The app interface supports English, Simplified Chinese and Spanish. Models and offers are loaded from Sky Studio, so use the choices actually shown in your app.',
     ]},
     {heading:'Check the limits before paying',blocks:[
       {table:{head:['Check','What it means'],rows:[
@@ -63,7 +63,7 @@ export default {
       'The app records the actual charge when the task finishes. Keep the task details if you need to check a charge. Selecting another model or starting again is another paid operation with its own quote.',
     ]},
     {heading:'Or ask an AI assistant to do it',blocks:[
-      'With SkyCut Pro, a connected Claude or Codex can request the same upscale operation. Setup is in [the Claude Code guide](/en/guides/edit-video-with-claude-code/). Pro costs {{pro.monthly}} a month or {{pro.yearly}} a year in US dollars, before tax; cloud credits and your external assistant service are separate.',
+      'On any plan, a connected Claude or Codex can request the same upscale operation. Setup is in [the Claude Code guide](/en/guides/edit-video-with-claude-code/). Pro, at {{pro.monthly}} a month or {{pro.yearly}} a year in US dollars before tax, removes the watermark from timeline exports; cloud credits and your external assistant service are separate.',
       {prompt:'Inspect this clip’s source duration, frame rate and dimensions. Check them against the 30-second and 30 fps limits. Do not call upscale_clip or start any paid task.'},
       'For an exact quote you can review before authorizing payment, use the manual panel above. The AI upscale tool can start paid work within the configured permissions and budget; do not assume every call first stops for a chat confirmation. Completed AI-started jobs automatically replace eligible timeline sources without waiting for the manual comparison decision. Review the result and use undo or the original-source controls if needed.',
     ]},

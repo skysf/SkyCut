@@ -8,7 +8,7 @@ export default {
     {heading:'What you need',blocks:[
       {list:[
         'A Mac with Apple silicon. Generating subtitles from speech needs macOS 26. Translating subtitles needs macOS 15 or later.',
-        'SkyCut. The download is free, and you do not need an account to generate, translate or export subtitles by hand.',
+        'SkyCut. The download is free, and you do not need an account to generate, translate or export subtitles, by hand or with AI.',
         'The speech model for the language spoken in your video. macOS downloads it the first time, so stay online for that run.',
       ]},
     ]},
@@ -48,7 +48,7 @@ export default {
       'Burned-in subtitles use the font, size, outline and position set in the **Burn In Subtitles** tool, so set the look there first.',
     ]},
     {heading:'Or ask an AI assistant to do it',blocks:[
-      'With SkyCut Pro you can hand the whole job to Claude or Codex. Connect the assistant once, as described in [the Claude Code guide](/en/guides/edit-video-with-claude-code/), then ask for the result.',
+      'On any plan, Free included, you can hand the whole job to Claude or Codex. Connect the assistant once, as described in [the Claude Code guide](/en/guides/edit-video-with-claude-code/), then ask for the result.',
       {prompt:'Generate English subtitles for this project, translate them into Japanese, and export both as SRT files.'},
       'The assistant uses the same on-device recognition and translation, so the subtitles are the same ones you would get by hand.',
     ]},

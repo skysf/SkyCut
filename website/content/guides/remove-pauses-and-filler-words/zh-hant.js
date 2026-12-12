@@ -3,12 +3,12 @@ export default {
   title:'用 AI 剪掉口播的停頓和贅字（Mac 教學）',
   description:'讓 Claude 或 Codex 把口播影片裡的長停頓、嗯啊和重複的字詞剪掉。SkyCut 在真正的時間軸上下刀，每一刀你都能檢查。',
   heading:'如何在 Mac 上用 AI 剪掉影片裡的停頓和贅字',
-  answer:'把 Claude 或 Codex 連上 SkyCut，請它把口播片段裡的停頓和贅字剪掉。SkyCut 會在你的 Mac 上把語音轉成文字，把比你指定長度更長的停頓縮短，去掉「嗯」「那個」這類贅字和連說兩次的字詞，再把時間軸合攏。整次剪輯算一步復原。這是 AI 功能，需要 SkyCut Pro；它仰賴語音轉文字，所以需要 macOS 26。SkyCut 只支援 Apple 晶片的 Mac。',
+  answer:'把 Claude 或 Codex 連上 SkyCut，請它把口播片段裡的停頓和贅字剪掉。SkyCut 會在你的 Mac 上把語音轉成文字，把比你指定長度更長的停頓縮短，去掉「嗯」「那個」這類贅字和連說兩次的字詞，再把時間軸合攏。整次剪輯算一步復原。SkyCut 所有方案都能這樣剪，不需要帳號；它仰賴語音轉文字，所以需要 macOS 26。SkyCut 只支援 Apple 晶片的 Mac。',
   sections:[
     {heading:'需要準備什麼',blocks:[
       {list:[
         '一台 Apple 晶片的 Mac，系統為 macOS 26。SkyCut 本身在 macOS 15 以上就能執行，但語音轉文字需要 macOS 26。',
-        'SkyCut Pro。AI 剪輯是 Pro 的功能。第一次把 SkyCut 連上你的 Sky Studio 帳號時，會開始 7 天的 Pro 試用；每個帳號一次，每台 Mac 一次。App 介面目前是英文、簡體中文和西班牙文。',
+        '任何方案的 SkyCut。免費版也能用 AI 剪輯，不需要帳號；免費版輸出帶浮水印，SkyCut Pro 會去掉浮水印。App 介面目前是英文、簡體中文和西班牙文。',
         '已經連上 SkyCut 的 Claude Code、Claude 桌面版或 Codex。連接只要幾分鐘，請看[用 Claude Code 剪片](/zh-hant/guides/edit-video-with-claude-code/)和[用 Codex 剪片](/zh-hant/guides/edit-video-with-codex/)。',
       ]},
     ]},
@@ -53,7 +53,7 @@ export default {
     ]},
     {heading:'要知道的限制',blocks:[
       {list:[
-        '需要 SkyCut Pro 和 macOS 26。沒有的話，仍然可以在時間軸上手動分割、刪除。',
+        '需要 macOS 26 和一個已連上的 AI 助理。沒有的話，仍然可以在時間軸上手動分割、刪除。',
         '下刀靠的是逐字稿，而語音辨識會出錯。含糊的贅字可能漏掉，發布之前請自己聽一遍。',
         '能處理哪些語言，以你這台 Mac 上 macOS 能轉寫的為準。',
         '和人聲混在同一個片段裡的音樂會被一起剪。配樂請單獨放一軌。',
@@ -62,7 +62,7 @@ export default {
     ]},
   ],
   faq:[
-    ['不用 AI 助理可以去掉停頓嗎？','可以在時間軸上手動分割片段、刪掉停頓，這在免費版就能做。自動去除要透過 AI 工具，需要 SkyCut Pro。'],
+    ['不用 AI 助理可以去掉停頓嗎？','可以在時間軸上手動分割片段、刪掉停頓，自動去除要透過 AI 工具。兩種做法免費版都能用。'],
     ['中文口播可以用嗎？','可以。贅字的詞表包含中文和英文；停頓是從聲音裡量出來的，和語言無關。'],
     ['音訊會被上傳嗎？','轉寫在你的 Mac 上進行。AI 助理會收到逐字稿和工具回傳的內容，它們是你們對話的一部分。'],
     ['字幕還對得上嗎？','連動開啟時，字幕會跟著它的字詞一起走。關閉的話，剪完再重新產生。'],

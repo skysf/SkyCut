@@ -1,13 +1,13 @@
 // 西班牙语对比表文案 品牌模型名与功能授权由共享数据提供
 import {localVoiceRoles,soundEffectPresets} from './ai-models.js';
 export default {
-  title:'Cada función lado a lado',feature:'Función',intro:'Todo lo de Free más la edición con tu IA',
+  title:'Cada función lado a lado',feature:'Función',intro:'La edición con IA está en los dos planes Pro quita la marca de agua al exportar y añade los estilos de edición y las fichas de oficio de Sky Studio',
   localTitle:'Modelos locales',cloudTitle:'Modelos en la nube',
-  charactersTitle:'Sistema de personajes',charactersNote:'Usa y gestiona personajes de Sky Studio mediante IA en SkyCut La generación consume créditos según el modelo elegido',
-  localNote:'El procesamiento local no consume créditos de Sky Studio Usar herramientas mediante IA requiere Pro Los idiomas de Apple dependen de los modelos disponibles en tu Mac',
-  cloudNote:'Los modelos en la nube consumen créditos de Sky Studio comprados aparte La mejora de vídeo el diseño de voz y la conversión de voz también se pueden usar directamente en la app con Free',
+  charactersTitle:'Sistema de personajes',charactersNote:'Usa y gestiona personajes de Sky Studio mediante IA en SkyCut Necesitas una cuenta de Sky Studio La generación consume créditos según el modelo elegido',
+  localNote:'El procesamiento local no consume créditos de Sky Studio ni necesita cuenta Los idiomas de Apple dependen de los modelos disponibles en tu Mac',
+  cloudNote:'Los modelos en la nube necesitan una cuenta de Sky Studio y consumen créditos de Sky Studio comprados aparte La mejora de vídeo el diseño de voz y la conversión de voz también se pueden usar directamente en la app',
   catalogNote:'El catálogo de modelos se actualiza Consulta los modelos que aparecen en la app',
-  groups:{pro:'Lo que añade Pro',editing:'Edición y proyectos',picture:'Imagen y movimiento',graphics:'Texto y formas',sound:'Sonido',subtitles:'Subtítulos',tools:'Grabación de pantalla y herramientas',export:'Exportación'},
+  groups:{ai:'Edición con IA en todos los planes',pro:'Lo que añade Pro',editing:'Edición y proyectos',picture:'Imagen y movimiento',graphics:'Texto y formas',sound:'Sonido',subtitles:'Subtítulos',tools:'Grabación de pantalla y herramientas',export:'Exportación'},
   access:{included:'Incluido',unavailable:'Requiere Pro',ai:'Mediante IA',watermarked:'Marca de agua de Sky Studio',clean:'Sin marca de agua',none:'Sin créditos incluidos',inApp:'Directamente en la app',both:'En la app o mediante IA',noCredits:'Sin consumir créditos',usesCredits:'Consume créditos'},
   models:{images:'Generación de imágenes',imageAngle:'Ángulo de cámara de la imagen',imageUpscale:'Ampliación de imágenes',background:'Eliminación del fondo de imágenes',video:'Generación de vídeo',lipsync:'Sincronización labial',music:'Generación de música',narration:'Generación de locución',effects:'Generación de efectos de sonido',cloning:'Locución con voz clonada',voiceDesign:'Diseño de voz',voiceChange:'Conversión de voz',upscale:'Mejora de vídeo'},
   modelDetails:{imageAngle:'Cambia la vista de una imagen Gira inclina y acerca o aleja la cámara',imageUpscale:'Amplía imágenes de 2 a 4 veces',cloning:'Lee tu guion con una voz de tu biblioteca',voiceDesign:'Crea una voz nueva a partir de una descripción con un pago único',voiceChange:'Sustituye la voz de un clip por una voz de tu biblioteca'},
@@ -16,6 +16,7 @@ export default {
     aiEditing:['Edición con Claude Code Claude Desktop y Codex','MCP conecta tu IA con los medios y la línea de tiempo Edición de voz Cortes al ritmo Encuadre del sujeto Capas y animación Subtítulos y locución Exportación y revisión del vídeo final'],
     watermark:['Marca de agua al exportar vídeo','Las mismas herramientas de edición con un acabado distinto al exportar'],
     cloudAI:['Usar modelos en la nube mediante IA','Genera imágenes vídeo música voces y efectos dentro del proceso de edición'],
+    skyStudioStyles:['Estilos de edición y fichas de oficio de Sky Studio','Más estilos de edición y notas de oficio cinematográfico de Sky Studio para que la IA los siga Los estilos integrados vienen en todos los planes'],
     annualCredits:['Créditos de Sky Studio con Pro anual','Pro mensual no incluye créditos'],
     characterRead:['Consultar personajes de Sky Studio','Consulta personajes guardados y referencias de frente perfil espalda y retrato Sin consumir créditos'],
     characterGenerate:['Generar imágenes y vídeos con personajes','Usa referencias de personajes de Sky Studio para mantener personas consistentes en imágenes y vídeos'],

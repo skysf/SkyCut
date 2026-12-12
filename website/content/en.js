@@ -32,10 +32,10 @@ export default {
   getting: 'Getting started',
   pricing: {
     ...prices('en'), compare,
-    title: 'Pricing', intro: 'Start free Bring AI to your timeline with Pro',
-    trial: '7 days of Pro for every new account',
+    title: 'Pricing', intro: 'Start free with AI editing Go Pro to export without the watermark',
+    aiNote: 'AI editing is free No account needed',
     free: 'Free', freePrice: 'Free forever',
-    freeSummary: 'Full editing subtitles screen recording and tools Exports with a watermark', freeCompare: 'See full comparison',
+    freeSummary: 'Full editing and AI editing Subtitles screen recording and tools Exports with a watermark', freeCompare: 'See full comparison',
     billedYearly: 'Billed yearly', saving: 'Save {amount} over 12 monthly payments',
     pro: 'Pro',
     monthlyLabel: 'Monthly', yearlyLabel: 'Yearly', month: '/ month', year: '/ year',
@@ -46,16 +46,16 @@ export default {
     tax: 'Prices exclude tax Local taxes added at checkout',
     cancel: 'Cancel auto renewal anytime Keep Pro through your paid period',
     refund: 'Payments are nonrefundable except where required by law',
-    credits: 'Images video and voice generation use Sky Studio credits purchased separately',
+    credits: 'Making images video upscales and Sky Studio voices uses Sky Studio credits purchased separately',
     wechat: '',
   },
   faqTitle: 'A few things to know',
   faq: [
     ['What is SkyCut', 'An AI video editor for Mac by Sky Lu Part of the Sky Studio family Edit by hand on a multitrack timeline or let Claude and Codex edit for you'],
     ['Which Mac do I need', 'An Apple silicon Mac running macOS 15 or later Automatic transcription requires macOS 26. Intel Mac and Windows versions are not available yet'],
-    ['How does AI editing work', 'Connect a supported MCP client such as Claude Desktop Claude Code or Codex AI makes edits on the timeline where you can inspect and refine them Feature availability depends on your installed build and Sky Studio access'],
-    ['How much does it cost', `Free forever with a watermark on exports Pro is ${price.symbol}${price.monthly} a month or ${price.symbol}${price.yearly} a year and adds AI editing and exports without the watermark A 7 day Pro trial starts the first time you connect SkyCut to your Sky Studio account`],
-    ['Do I need a Sky Studio account', 'AI access and watermark-free exports depend on your Sky Studio entitlement Generative services use Sky Studio credits Get a Key in Sky Studio and follow the setup guide for your build'],
+    ['How does AI editing work', 'Connect a supported MCP client such as Claude Desktop Claude Code or Codex AI makes edits on the timeline where you can inspect and refine them It works on every plan and needs no account'],
+    ['How much does it cost', `Free forever with AI editing included Exports carry a watermark Pro is ${price.symbol}${price.monthly} a month or ${price.symbol}${price.yearly} a year It removes the watermark and adds Sky Studio editing styles and craft cards`],
+    ['Do I need a Sky Studio account', 'Not to edit AI editing works without an account You need one to buy Pro and for Sky Studio services Making images video upscales and Sky Studio voices uses Sky Studio credits'],
     ['Does everything stay on my Mac', 'Editing and project files are local Connected AI clients and cloud generation may receive the content needed for your requests Review what you share and the services you connect']
   ],
   newsletterTitle: 'Stay in the loop', newsletterBody: 'New features New possibilities',
@@ -84,7 +84,7 @@ export default {
   docsSteps: [
     ['Install SkyCut', 'Download the Mac release, open the disk image and move SkyCut to Applications. You need an Apple silicon Mac and macOS 15 or later.'],
     ['Bring in your footage', 'Create a project and import your clips. Arrange video, sound and subtitles on the timeline.'],
-    ['Connect your AI', 'In a build with Sky Studio settings, create a Key at Sky Studio and add it in SkyCut. Open Settings → Connect AI and choose Claude Desktop, Claude Code or Codex. AI access depends on your entitlement.'],
+    ['Connect your AI', 'Open Settings → Connect AI and choose Claude Desktop, Claude Code or Codex. AI editing is free and needs no Sky Studio account or key. To use Pro on this Mac or any Sky Studio service, click Connect Sky Studio in Settings → Sky Studio; in the browser, sign in, enter the code from SkyCut and click Allow. You can also paste a key instead. Making images and video, upscales, Sky Studio voices and Change Voice use credits.'],
     ['Review and export', 'Play it back, refine the details and export. The export panel tells you if a watermark applies. Cloud generation is billed separately in Sky Studio credits.']
   ],
   docsCompatibility: 'Staying up to date',

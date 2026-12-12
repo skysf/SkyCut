@@ -8,7 +8,7 @@ export default {
     {heading:'What you need',blocks:[
       {list:[
         'A Mac with Apple silicon running macOS 15 or later. Translating does not need macOS 26. Only generating subtitles from speech does.',
-        'SkyCut. The download is free, and translating by hand needs no account.',
+        'SkyCut. The download is free, and translating needs no account, by hand or with AI.',
         'Subtitles to translate: a subtitle file such as SRT, WebVTT or ASS, or subtitles that SkyCut generated from the video.',
       ]},
     ]},
@@ -43,7 +43,7 @@ export default {
       ]},
     ]},
     {heading:'Or ask an AI assistant',blocks:[
-      'With SkyCut Pro, Claude or Codex can do the whole job from one request. Connect the assistant as described in [the Claude Code guide](/en/guides/edit-video-with-claude-code/).',
+      'On any plan, Free included, Claude or Codex can do the whole job from one request. Connect the assistant as described in [the Claude Code guide](/en/guides/edit-video-with-claude-code/).',
       {prompt:'Translate the subtitles into Spanish and Japanese, and export a subtitle file for each language.'},
       'A project keeps one translation at a time, so the assistant translates and exports one language after the other. It uses the same on-device translation as the panel.',
     ]},

@@ -8,7 +8,7 @@ export default {
     {heading:'需要準備什麼',blocks:[
       {list:[
         '一台 Apple 晶片的 Mac，系統為 macOS 15 以上。翻譯不需要 macOS 26，只有從語音產生字幕才需要。',
-        'SkyCut，免費下載。手動翻譯不需要帳號。App 介面目前是英文、簡體中文和西班牙文，本文的按鈕名稱照簡體中文介面寫。',
+        'SkyCut，免費下載。翻譯不需要帳號，手動做或交給 AI 都一樣。App 介面目前是英文、簡體中文和西班牙文，本文的按鈕名稱照簡體中文介面寫。',
         '要翻譯的字幕：SRT、WebVTT、ASS 這類字幕檔，或 SkyCut 從影片產生的字幕。',
       ]},
     ]},
@@ -43,7 +43,7 @@ export default {
       ]},
     ]},
     {heading:'也可以交給 AI 助理',blocks:[
-      '有 SkyCut Pro 的話，Claude 或 Codex 一句話就能把整件事做完。連接方法請看[用 Claude Code 剪片](/zh-hant/guides/edit-video-with-claude-code/)。',
+      '任何方案（包括免費版）都能讓 Claude 或 Codex 一句話把整件事做完。連接方法請看[用 Claude Code 剪片](/zh-hant/guides/edit-video-with-claude-code/)。',
       {prompt:'把字幕翻譯成英文和日文，每種語言各輸出一個字幕檔。'},
       '一個專案同一時間只保留一份譯文，所以 AI 助理會一種語言接一種語言地翻譯、輸出。它用的是和面板相同的本機翻譯。',
     ]},

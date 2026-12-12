@@ -58,7 +58,7 @@ export default {
         'If you want short requests to come back quickly, Claude Code was faster in our run.',
         'If you already work in Codex, nothing in our run is a reason to switch.',
       ]},
-      'Setup for each is in [the Claude Code guide](/en/guides/edit-video-with-claude-code/) and [the Codex guide](/en/guides/edit-video-with-codex/). AI editing needs SkyCut Pro at {{pro.monthly}} a month or {{pro.yearly}} a year, and a 7-day Pro trial starts the first time you connect SkyCut to your Sky Studio account. SkyCut runs only on Apple silicon Macs with macOS 15 or later, with no Windows or Intel version.',
+      'Setup for each is in [the Claude Code guide](/en/guides/edit-video-with-claude-code/) and [the Codex guide](/en/guides/edit-video-with-codex/). AI editing works on every SkyCut plan with no account, whichever assistant you choose. Free exports carry a watermark; SkyCut Pro, at {{pro.monthly}} a month or {{pro.yearly}} a year, removes it. SkyCut runs only on Apple silicon Macs with macOS 15 or later, with no Windows or Intel version.',
     ]},
   ],
   faq:[
