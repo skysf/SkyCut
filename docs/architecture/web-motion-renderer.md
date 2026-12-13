@@ -233,7 +233,7 @@ transparency is never HEVC; movies already in a project stay as they are until t
   the render as it stops any helper that went silent, section 5.)
 - **Movies are begun in a folder of the render's own** beside the output (`FramePasses.stagingFolder`, `mkdtemp`), each at its own name: a
   writer given up deletes its file whenever it gets through. The finished one is renamed out. SkyCut puts a folder of its own around it
-  (`WebMotionRenderer`), so a killed helper leaves nothing. Nothing outside these two folders is ever created or deleted, also when the helper is
+  (`WebMotionRenderer`), so a killed helper leaves nothing either while SkyCut runs and the drive is there. Nothing outside these two folders is ever created or deleted, also when the helper is
   started by hand beside other files.
 - **Read back before it is accepted** (`MovieReadBack`): the format meant, in one format description; alpha with the premultiplied tag, or
   none; one whole frame per frame, each at its time (the movie's clock has a tick for every frame at any frame rate, 29 a second too); exactly
