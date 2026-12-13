@@ -21,10 +21,12 @@ enum ExportTransformChain {
     ///
     /// - Parameter fades: **已经过转场仲裁**的画面渐变窗口（`VideoFade.effective`）。
     ///   渐变挂在链的最末尾，`st` 才对得上时间线秒（见 VideoEditVideoFade.swift）。
+    /// - Parameter scaleFlags: more options for the scale step (`VideoEditExportGraph.exactColours`).
     static func steps(
         clip: EditClip,
         renderSize: CGSize,
-        fades: FadeWindow
+        fades: FadeWindow,
+        scaleFlags: String = ""
     ) -> (chain: String, overlayX: String, overlayY: String) {
         let target = clip.resolvedPlacement(canvas: renderSize)
             .frame(in: renderSize)
@@ -38,6 +40,8 @@ enum ExportTransformChain {
             // 4:2:0 的奇数边界不能直接裁 YUV：色度仍从隔壁的采样格起，放大局部时整幅色边会错开。
             // 先转完整画面的 RGBA 再精确裁，和原生预览的像素窗口一致；偶数边界保留原轻量路径。
             if [rect.minX, rect.minY, rect.width, rect.height].contains(where: { Int($0.rounded()) % 2 != 0 }) {
+                // The turn into RGBA is a colour conversion of its own: it gets the same options.
+                if !scaleFlags.isEmpty { steps.append("scale=iw:ih" + scaleFlags) }
                 steps.append("format=rgba")
             }
             steps.append(
@@ -47,7 +51,7 @@ enum ExportTransformChain {
         }
         if clip.flippedHorizontally { steps.append("hflip") }
         if clip.flippedVertically { steps.append("vflip") }
-        steps.append("scale=\(evenPixel(target.width)):\(evenPixel(target.height))")
+        steps.append("scale=\(evenPixel(target.width)):\(evenPixel(target.height))" + scaleFlags)
         if clip.sourceAlpha != .opaque { steps.append("unpremultiply=inplace=1") }
         steps.append("setsar=1")
         let rotated = abs(clip.rotationDegrees) > 0.01

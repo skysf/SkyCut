@@ -139,7 +139,7 @@ The numbered rules here and sections 3–6 describe the native text/shape design
 
 `MotionPresetLibrary` is the common ordering for the panel and AI: native text/shape presets first, bundled official web designs next,
 then reusable web pages stored in this project. Native presets remain normal editable text/shapes and use `set_text`. A web entry uses `set_motion` and becomes a checked
-ProRes 4444 upper-track clip. Its page and parameter form are retained in the project, so the video is a disposable cache rather than
+upper-track movie clip (HEVC, or ProRes 4444 when it is see-through). Its page and parameter form are retained in the project, so the video is a disposable cache rather than
 imported media. `get_timeline.motion_library` advertises the entry id and correct tool; a custom page is available for reuse after its
 first successful placement. Do not add a competing web-only library or a separate entry point.
 

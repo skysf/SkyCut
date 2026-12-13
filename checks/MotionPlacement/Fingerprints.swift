@@ -14,7 +14,7 @@ import SrtFlowWebMotionKit
     let changes: [(String, (inout WebMotionClipRecord) -> Void)] = [
         ("page", { $0.page += "different" }), ("parameters", { $0.parametersJSON = #"{"a":"another title"}"# }),
         ("duration", { $0.duration = 1 }), ("hit", { $0.hitTime = 0.25 }), ("width", { $0.width = 640 }),
-        ("height", { $0.height = 360 }), ("fps", { $0.fps = 30 })
+        ("height", { $0.height = 360 }), ("fps", { $0.fps = 30 }), ("a forced format", { $0.forcedFormat = .prores4444 })
     ]
     for (name, change) in changes {
         var changed = record; change(&changed)

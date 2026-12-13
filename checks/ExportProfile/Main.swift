@@ -19,6 +19,7 @@ import SrtFlowMCPKit
         func require(_ condition: Bool, _ why: String) { count += 1; if !condition { failures += 1; print("FAIL: \(why)") } }
         do {
             try await FFmpegProcessChecks.run(root: root, require: require)
+            await HardwareFallbackChecks.run(root: root, require: require)
             var base = VideoEncodeSettings.default
             base.crf = 21; base.hardwareQuality = 70; base.resolution = .fhd1080
             let unchanged = try AIExportOptions.parse(AIToolArguments([:]), base: base)

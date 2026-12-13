@@ -148,7 +148,8 @@ private func runMotionCatalogChecks() {
     let tool = MCPToolName.setMotion
     let properties = tool.definition.inputSchema["properties"]?.objectValue ?? [:]
     checkEqual(Set(properties.keys), ["template", "page", "parameters", "fields", "clip_id", "at", "hit_at", "hit", "duration",
-                                     "track", "name", "fonts", "project"], "web-motion call exposes the documented fields")
+                                     "track", "name", "fonts", "format", "project"], "web-motion call exposes the documented fields")
+    checkEqual(properties["format"]?["enum"], ["auto", "hevc", "prores4444"], "the movie formats an AI may pick")
     check(tool.takesProject && !tool.definition.readOnly && !tool.definition.openWorld,
           "web motion edits the named project locally and advertises no network")
     checkEqual(properties["fields"]?["items"]?["properties"]?["type"]?["enum"], ["text", "font", "color", "number"],

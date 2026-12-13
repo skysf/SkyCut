@@ -40,7 +40,7 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/M
   checks/MotionPlacement/Main.swift checks/MotionPlacement/Fixture.swift checks/MotionPlacement/Fingerprints.swift \
   checks/MotionPlacement/Actions.swift checks/MotionPlacement/Approval.swift checks/MotionPlacement/FailureRecovery.swift \
   checks/MotionPlacement/Versions.swift checks/MotionPlacement/Editor.swift checks/MotionPlacement/DurationBounds.swift \
-  checks/MotionPlacement/CacheCommit.swift checks/MotionPlacement/RecoveryOffMain.swift \
+  checks/MotionPlacement/CacheCommit.swift checks/MotionPlacement/RecoveryOffMain.swift checks/MotionPlacement/Formats.swift \
   checks/MotionPlacement/Official.swift checks/MotionPlacement/OfficialPreviews.swift checks/MotionPlacement/ClipNames.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${CHECK_APP}/Contents/MacOS/MotionPlacementCheck"
 SRTFLOW_WEB_MOTION_HELPER="${CHECK_APP}/Contents/Helpers/skycut-web-motion" \
@@ -49,9 +49,9 @@ python3 - "${CHECK_APP}/Contents/MacOS/MotionPlacementCheck" "${CHECK_ROOT}/work
 import os
 import subprocess
 import sys
-# Always attempt both complete groups, each in a fresh process with its own finite watchdog and project root.
+# Always attempt every complete group, each in a fresh process with its own finite watchdog and project root.
 failures = []
-for group in ("core", "official"):
+for group in ("core", "official", "formats"):
     env = os.environ.copy()
     env["SRTFLOW_MOTION_PLACEMENT_DIR"] = os.path.join(sys.argv[2], group)
     print(f"motion checks: starting {group} (240 s cap)", flush=True)
@@ -76,5 +76,5 @@ for group in ("core", "official"):
 if failures:
     print("FAIL: motion placement groups: " + "; ".join(failures), flush=True)
     sys.exit(1)
-print("PASS: both motion placement groups completed", flush=True)
+print("PASS: all motion placement groups completed", flush=True)
 PYTHON

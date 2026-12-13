@@ -1,5 +1,6 @@
 import Foundation
 import SrtFlowMCPKit
+import SrtFlowWebMotionKit
 
 // Reads one set_motion call into a validated source and placement. Rendering and timeline mutation happen later.
 @MainActor
@@ -12,6 +13,8 @@ struct AIMotionRequest {
     var expectedClip: EditClip?
     var expectedSourceLane: WebMotionSourceLane?
     var expectedTargetLaneID: UUID?
+    /// The movie format this call named; the answer words what came out of it.
+    var askedFormat: WebMotionFormatRequest?
 
     init(_ args: AIToolArguments, state: TimelineState, playhead: Double) throws {
         let replacing = try args.string("clip_id").map { try AIShortIDs(state: state).resolve($0) }
@@ -31,11 +34,12 @@ struct AIMotionRequest {
             source = WebMotionClipRecord(page: page, width: Int(canvas.width), height: Int(canvas.height), fps: state.frameRate.fps)
         } else if template != nil, let stored = current?.webMotion, var swapped = source {
             // A template on an existing clip brings its page, form and fonts; the clip's values (over the template's
-            // defaults), name and timing stay.
+            // defaults), name, timing and movie format stay.
             var values = try WebMotionParameters.readObject(swapped.parametersJSON)
             values.merge(try WebMotionParameters.readObject(stored.parametersJSON)) { _, kept in kept }
             swapped.parametersJSON = try WebMotionParameters.canonical(values)
             swapped.name = stored.name
+            swapped.forcedFormat = stored.forcedFormat
             source = swapped
         }
         guard var record = source else { throw AIToolError("Pass template, page, or an existing web-motion clip_id.") }
@@ -56,6 +60,10 @@ struct AIMotionRequest {
         if let fonts = try args.stringArray("fonts") {
             record.fonts = fonts
         }
+        let formats = WebMotionFormatRequest.allCases.map(\.rawValue)
+        askedFormat = try args.choice("format", from: formats).flatMap(WebMotionFormatRequest.init(rawValue:))
+        // hevc and auto write the same movie (a see-through page is ProRes 4444 either way), so only a forced one is kept.
+        if let askedFormat { record.forcedFormat = askedFormat == .prores4444 ? .prores4444 : nil }
         record = try WebMotionParameters.normalized(record)
         try WebMotionValidation.validate(record)
         var at = try args.double("at")

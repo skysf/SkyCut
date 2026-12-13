@@ -54,11 +54,14 @@ final class FFmpegProcess: @unchecked Sendable {
     ///   - workingDirectory: 烧字幕时设成任务的临时目录，滤镜里就能只写相对
     ///     文件名，绕开 ffmpeg 滤镜图里的路径转义规则。
     ///   - onProgress: 在主线程回调。
+    ///   - onErrorLine: every line ffmpeg writes to stderr, as it comes, on the reading thread (the error text keeps only the last
+    ///     few); all of them have been given when `run` returns or throws.
     func run(
         executable: URL,
         arguments: [String],
         workingDirectory: URL?,
-        onProgress: (@MainActor (FFmpegProgress) -> Void)? = nil
+        onProgress: (@MainActor (FFmpegProgress) -> Void)? = nil,
+        onErrorLine: (@Sendable (String) -> Void)? = nil
     ) async throws {
         // SkyCut is quitting: nothing starts. Otherwise a quit from now on stops this run (its cancel, then SIGKILL).
         guard let admitted = quitStop.admit(process, stop: { [self] in cancel() }) else {
@@ -80,7 +83,7 @@ final class FFmpegProcess: @unchecked Sendable {
         // 两条管道各占一个后台线程；退出由启动前注册的回调报到。
         // 三件事全做完才返回，避免退出回调先到、stderr / 最后一批进度还没读完。
         let group = DispatchGroup()
-        let stderrBuffer = StderrBuffer()
+        let stderrBuffer = StderrBuffer(onLine: onErrorLine)
         group.enter()
         process.terminationHandler = { [quitStop] _ in
             quitStop.exited(admitted)
@@ -109,8 +112,9 @@ final class FFmpegProcess: @unchecked Sendable {
             while true {
                 let data = handle.availableData
                 if data.isEmpty { break }
-                stderrBuffer.append(String(data: data, encoding: .utf8) ?? "")
+                stderrBuffer.append(data)
             }
+            stderrBuffer.finish()
             group.leave()
         }
 
@@ -170,29 +174,42 @@ final class FFmpegProcess: @unchecked Sendable {
 private final class StderrBuffer: @unchecked Sendable {
     private let lock = NSLock()
     private var lines: [String] = []
-    private var pending = ""
+    /// Bytes, not text: a chunk may end in the middle of a character.
+    private var pending = Data()
     private let maxLines = 12
+    private let onLine: (@Sendable (String) -> Void)?
 
-    func append(_ chunk: String) {
+    init(onLine: (@Sendable (String) -> Void)?) { self.onLine = onLine }
+
+    func append(_ chunk: Data) {
         lock.lock()
         defer { lock.unlock() }
-        pending += chunk
-        while let newline = pending.firstIndex(of: "\n") {
-            let line = String(pending[pending.startIndex..<newline]).trimmingCharacters(in: .whitespaces)
-            pending = String(pending[pending.index(after: newline)...])
-            if !line.isEmpty {
-                lines.append(line)
-                if lines.count > maxLines { lines.removeFirst() }
-            }
+        pending.append(chunk)
+        while let newline = pending.firstIndex(of: UInt8(ascii: "\n")) {
+            keep(pending[..<newline])
+            pending.removeSubrange(...newline)
         }
+    }
+
+    /// The stream is over: what came without a line break is the last line.
+    func finish() {
+        lock.lock()
+        defer { lock.unlock() }
+        keep(pending)
+        pending = Data()
+    }
+
+    private func keep(_ bytes: Data) {
+        let line = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespaces)
+        guard !line.isEmpty else { return }
+        onLine?(line)
+        lines.append(line)
+        if lines.count > maxLines { lines.removeFirst() }
     }
 
     var text: String {
         lock.lock()
         defer { lock.unlock() }
-        var all = lines
-        let trailing = pending.trimmingCharacters(in: .whitespaces)
-        if !trailing.isEmpty { all.append(trailing) }
-        return all.suffix(maxLines).joined(separator: "\n")
+        return lines.joined(separator: "\n")
     }
 }

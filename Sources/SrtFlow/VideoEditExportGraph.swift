@@ -159,11 +159,12 @@ enum VideoEditExportGraph {
         var inputs: [String] = []
         var inputArguments: [String] = []
         var inputIndex: [String: Int] = [:]
+        let hardwareDecoded = await hardwareDecodedMovies(in: state)
         func input(for url: URL) -> Int {
             if let existing = inputIndex[url.path] { return existing }
             let index = inputs.count
             inputs.append(url.path)
-            inputArguments += ["-i", url.path]
+            inputArguments += (hardwareDecoded.contains(url.path) ? hardwareDecoding : []) + ["-i", url.path]
             inputIndex[url.path] = index
             return index
         }
@@ -296,6 +297,7 @@ enum VideoEditExportGraph {
             let vLabel = nextLabel("v")
             if let clip = segment.clip {
                 let source = input(for: clip.sourceURL)
+                let scaleFlags = hardwareDecoded.contains(clip.sourceURL.path) ? exactColours : ""
                 // 真正从素材里取的那一段。转场余料不够时，渲染副本在两头多记了
                 // 一截**定格**（`renderHoldHead` / `renderHoldTail`），那两截不在
                 // 素材里：先按真素材截，变速之后再用 `tpad` 复制首尾帧把它们接回去
@@ -322,7 +324,7 @@ enum VideoEditExportGraph {
                             hasTransitionBefore: segmentIndex > 0
                                 && segments[segmentIndex - 1].transition != .none,
                             hasTransitionAfter: segment.transition != .none
-                        )
+                        ), scaleFlags: scaleFlags
                     )
                     let fg = nextLabel("fg")
                     let bg = nextLabel("bg")
@@ -343,7 +345,7 @@ enum VideoEditExportGraph {
                         "[\(source):v]trim=start=\(fmt(start)):end=\(fmt(end))," +
                         "setpts=(PTS-STARTPTS)/\(fmt(clip.speed)),fps=\(fps)," +
                         "\(videoHolds)" + ExportTransformChain.premultipliedEntry(clip.sourceAlpha).map { $0 + "," }.joined() +
-                        "scale=\(width):\(height):force_original_aspect_ratio=decrease," +
+                        "scale=\(width):\(height):force_original_aspect_ratio=decrease\(scaleFlags)," +
                         "pad=\(width):\(height):(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[\(vLabel)]"
                     )
                 }
@@ -457,7 +459,7 @@ enum VideoEditExportGraph {
                     clip: clip, renderSize: renderSize,
                     fades: VideoFade.effective(
                         clip: clip, hasTransitionBefore: false, hasTransitionAfter: false
-                    )
+                    ), scaleFlags: hardwareDecoded.contains(clip.sourceURL.path) ? exactColours : ""
                 )
                 let chain = transformed.chain
                 x = transformed.overlayX

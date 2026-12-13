@@ -5,6 +5,8 @@
 #   - the page clock takeover itself (production script in a WKWebView: timers, rAF, Date, seeded randomness, CSS);
 #   - normal pages pass the six page checks, two renders are pixel-identical, the movie is tagged premultiplied;
 #   - alpha: known values in the decoded movie, fast and public paths agree, a broken fast path switches by itself;
+#   - formats: opaque pages are HEVC with every frame whole, see-through ones ProRes 4444 with alpha from the first frame on (also when
+#     they turn see-through late), the 10-bit colours are exact, a missing / failing / stuck HEVC encoder never costs a render;
 #   - backing scale: views given a Retina, a 1x or mixed scales (injected) draw the same frames, never a refusal;
 #   - hostile pages: endless loops (frame, load), page error, kept state, no motion.frame, a huge canvas;
 #   - nothing reaches outside: a local TCP + UDP listener sees no connection or datagram, no file is read, no permission;

@@ -172,6 +172,7 @@ xcrun swiftc \
   Sources/SrtFlow/AppThemeAppearance.swift \
   checks/ExportFrameRate/main.swift \
   checks/ExportFrameRate/LayerWindows.swift \
+  checks/ExportFrameRate/HardwareDecoding.swift \
   "$BUILD_DIR"/SrtFlowCore.build/*.o
 
 echo "==> 运行"

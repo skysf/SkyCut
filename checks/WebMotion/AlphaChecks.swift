@@ -45,8 +45,8 @@ enum AlphaChecks {
         }
     }
 
-    /// A page with a full opaque background: the encoder leaves the unused alpha out; the movie must still be accepted,
-    /// read by SkyCut as opaque, and show the page's color.
+    /// A page with a full opaque background: no alpha in the movie (FormatChecks has the formats); it must be read by SkyCut as opaque
+    /// and show the page's color.
     private static func opaque() async {
         let outcome = await render(Fixture.job(Pages.opaque, name: "opaque"))
         guard let done = outcome.render, let frame = await MovieFrames.decode(done.file, frames: [0])[0] else {
@@ -55,7 +55,7 @@ enum AlphaChecks {
         }
         let tag = await MovieFrames.alphaTag(done.file)
         let background = frame.pixel(x: 200, y: 20)
-        check(!done.result.transparent && (tag == .opaque || tag == .premultiplied),
+        check(!done.result.transparent && tag == .opaque,
               "a page with an opaque background is accepted as opaque video (alpha tag \(String(describing: tag)))")
         check(abs(background.r - 0x20) <= 2 && abs(background.g - 0x40) <= 2 && abs(background.b - 0x60) <= 2 && background.a == 255,
               "…and shows its background color (\(background))")

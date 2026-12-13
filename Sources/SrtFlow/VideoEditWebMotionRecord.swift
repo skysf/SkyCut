@@ -20,10 +20,16 @@ struct WebMotionClipRecord: Hashable, Sendable, Codable {
     var height: Int
     var fps: Int
     var provenance: WebMotionClipProvenance?
+    /// The movie format this clip keeps whatever its frames are; nil = SkyCut decides from them (web-motion-renderer.md, section 8).
+    /// Stored only when somebody asked for it, so every later render of the clip (Re-render, recovery, a copy) asks for it again.
+    var forcedFormat: ForcedFormat?
+
+    enum ForcedFormat: String, Hashable, Sendable, Codable { case prores4444 }
 
     init(page: String, parametersJSON: String = "{}", templateID: String? = nil, name: String = "Web Motion",
          parameterFields: [WebMotionParameterField] = [], fonts: [String] = [], duration: Double = 3, hitTime: Double = 0,
-         width: Int = 1920, height: Int = 1080, fps: Int, provenance: WebMotionClipProvenance? = nil) {
+         width: Int = 1920, height: Int = 1080, fps: Int, provenance: WebMotionClipProvenance? = nil,
+         forcedFormat: ForcedFormat? = nil) {
         self.templateID = templateID
         self.name = name
         self.page = page
@@ -36,10 +42,12 @@ struct WebMotionClipRecord: Hashable, Sendable, Codable {
         self.height = height
         self.fps = fps
         self.provenance = provenance
+        self.forcedFormat = forcedFormat
     }
 
     private enum CodingKeys: String, CodingKey {
         case templateID, name, page, parametersJSON, parameterFields, fonts, duration, hitTime, width, height, fps, provenance
+        case forcedFormat = "format"
     }
 
     init(from decoder: Decoder) throws {
@@ -55,7 +63,9 @@ struct WebMotionClipRecord: Hashable, Sendable, Codable {
                   width: try c.decodeIfPresent(Int.self, forKey: .width) ?? 1920,
                   height: try c.decodeIfPresent(Int.self, forKey: .height) ?? 1080,
                   fps: try c.decodeIfPresent(Int.self, forKey: .fps) ?? ProjectFrameRate.fallback.fps,
-                  provenance: try c.decodeIfPresent(WebMotionClipProvenance.self, forKey: .provenance))
+                  provenance: try c.decodeIfPresent(WebMotionClipProvenance.self, forKey: .provenance),
+                  // A format this build doesn't know reads as "SkyCut decides"; the project still opens.
+                  forcedFormat: (try? c.decodeIfPresent(ForcedFormat.self, forKey: .forcedFormat)) ?? nil)
     }
 }
 

@@ -51,7 +51,7 @@ enum AIMotionTool {
                 }
                 let placed = try await WebMotionActions.place(record: request.record, replacing: request.replacing,
                                                               at: request.at, hitAt: request.hitAt, preferring: request.resolvedTarget(in: project.state), project: project)
-                var answer = AIMotionReport.success(placed, state: project.state)
+                var answer = AIMotionReport.success(placed, asked: request.askedFormat, state: project.state)
                 // A job may finish after the router has answered. Note and save the edit here exactly once in both cases.
                 if request.expectedClip != placed.clip
                     || request.expectedSourceLane != WebMotionSourceLane.capture(placed.clip.id, in: project.state) {

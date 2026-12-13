@@ -157,14 +157,10 @@ final class VideoEditExporter: ObservableObject {
                 // 预渲染和 ffmpeg 起跑之间有条窄缝：Stop 恰好点在这中间也要认。
                 if token.isCancelled { throw CancellationError() }
 
-                let ffmpeg = FFmpegProcess()
-                process = ffmpeg
                 let duration = plan.totalDuration
                 measured.begin("video_encode")
-                try await ffmpeg.run(
-                    executable: runtime.url,
-                    arguments: plan.arguments,
-                    workingDirectory: plan.workspace
+                try await VideoEditExportRun.encode(
+                    plan, executable: runtime.url, cancellation: token, started: { process = $0 }
                 ) { [weak self] update in
                     guard let self else { return }
                     if let fraction = update.fraction(duration: duration) {

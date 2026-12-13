@@ -10,8 +10,8 @@ enum MCPGuideMotionTopic {
         previousCard: nil,
         sections: [
             MCPGuideSection(name: "overview", text: """
-            set_motion places a reusable web page, rendered on this Mac into a premultiplied ProRes 4444 movie, on an upper \
-            video track. One successful call is one undo step.
+            set_motion places a reusable web page, rendered on this Mac into a movie, on an upper video track. One \
+            successful call is one undo step.
 
             Which tool for words on screen. Signature moments (an opening, a title card, a key emphasis, motion graphics): \
             write your own page with set_motion first; it is richer and made for this video. Ordinary text (explanations, \
@@ -48,6 +48,20 @@ enum MCPGuideMotionTopic {
             render. Nothing changes until all checks pass; failure leaves the old clip and \
             its movie intact. A deleted clip or a project edited while rendering is never overwritten by an old result.
             """),
+            MCPGuideSection(name: "format", about: "hevc or prores4444: which to pick, what leaving it out does", text: """
+            The movie is one of two formats, and you may pick. hevc for a page that fills every frame with an opaque \
+            background: about a quarter of the size, the same look in the film. prores4444 for an opaque page when the user \
+            asks for it, or when the clip will be enlarged a lot, keyed or graded hard (it keeps full colour detail).
+
+            Leave it out when you don't mind: SkyCut decides from the rendered frames, opaque pages hevc, see-through ones \
+            prores4444. A page with any see-through part is prores4444 even when hevc was asked, because hevc would turn \
+            those parts black. The result says which format it became (format), its size (movie_mb) and, when that isn't what \
+            you asked for, why (format_note).
+
+            A prores4444 you asked for (not one SkyCut chose) stays with its clip: leaving format out keeps it with clip_id, \
+            and a project: template brings it along (get_timeline shows it on both). auto hands the choice back to SkyCut. \
+            Movies already in a project stay as they are until their clip is rendered again.
+            """),
             MCPGuideSection(name: "official_templates", about: "the three bundled web designs, editable words and the collision's stable picture", text: """
             The shared library also contains three original SkyCut web templates. Use the exact official: id returned by \
             get_timeline; no page HTML is needed. Each placement stores its own page and values, so changing it cannot \
@@ -80,8 +94,8 @@ enum MCPGuideMotionTopic {
             the render. The page runs only in the separate locked renderer helper.
             """),
             MCPGuideSection(name: "results", about: "page checks, verbatim errors, render time, look times and portable caches", text: """
-            The accepted result identifies the clip and reports render_seconds, checks, and look_times: inspect those \
-            timeline moments with look before calling it finished. The six checks are loads, frame_entry, same_twice, \
+            The accepted result identifies the clip and reports render_seconds, format, movie_mb, checks, and look_times: \
+            inspect those timeline moments with look before calling it finished. The six checks are loads, frame_entry, same_twice, \
             no_blank_frames, no_page_errors and no_timeout. A failed page returns its own error verbatim with the check \
             results; fix that error, not the network lock. Same-time frames must match across instances, and a one- or \
             two-frame empty gap between drawn frames is refused.

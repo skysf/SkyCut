@@ -171,7 +171,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 | 构建、打包、版本、授权、shell、CI、签名（`scripts/signing/`）、the Developer ID, hardened runtime and entitlements (`packaging/SkyCut.entitlements`, `packaging/signing-identity.sha1`), notarization (`notarytool`, `stapler`, `spctl`), code added to the app bundle, local installs and test app bundles (`lsregister`) | [签名与系统权限](docs/architecture/code-signing-and-permissions.md)（signing and notarization only through `scripts/signing/`; only the pinned Developer ID; every piece of code in the bundle named in `sign-app.sh`, an entitlement only with proof; ad-hoc or un-notarized builds never go to users）、[构建与打包](docs/build/build-and-packaging.md) (one SkyCut and one Beta installed; test bundles unregistered and deleted)、[构建版本与 shell 陷阱](docs/bugfixes/2026-08-06-build-version-and-shell-traps.md)、[包内授权声明过期](docs/bugfixes/2026-08-06-stale-bundled-license-notice.md)、[CI 首跑与吞错](docs/bugfixes/2026-08-08-ci-first-run-sdk-and-swallowed-errors.md) |
 | Moving SkyCut from the installer disk into Applications at launch (`MoveToApplicationsOffer`, `MoveToApplicationsFlow`, `MoveToApplicationsLaunch`, `MoveToApplicationsAlerts`, `AppBundleMover`, `AppBundleSignature`, `InstallerDisk`, `RunningBundleProbe`; `SRTFLOW_AI_LAUNCH`, Connect AI from the disk, App Translocation, ejecting the DMG) | [构建与打包](docs/build/build-and-packaging.md)「Installing from the DMG」(asks only from a disk image or a translocated path, before anything else starts; never touches a running app of that name, never asks for administrator rights)、[签名与系统权限](docs/architecture/code-signing-and-permissions.md) |
 | Updating itself (`AppUpdate*`, `write-update-feed.sh`, install at quit, the update pill) | [App updates](docs/architecture/app-updates.md) (nothing pops up; one atomic swap) |
-| Web-motion renderer: `skycut-web-motion`, `SrtFlowWebMotionKit`, `Sources/SrtFlow/WebMotion/`, `set_motion`, stored pages and project-relative motion caches (`WebMotionRecovery`); page checks (MCP-75), memory / time limits | [Web-motion renderer](docs/architecture/web-motion-renderer.md) (pages only run in the helper; the network lock is never relaxed and fails closed; the page clock is SkyCut's own, never the probe's) |
+| Web-motion renderer: `skycut-web-motion`, `SrtFlowWebMotionKit`, `Sources/SrtFlow/WebMotion/`, `set_motion`, stored pages and project-relative motion caches (`WebMotionRecovery`); page checks (MCP-75), memory / time limits, movie formats, `VideoEditExportRun` | [Web-motion renderer](docs/architecture/web-motion-renderer.md) (pages only run in the helper; the network lock is never relaxed and fails closed; the page clock is SkyCut's own, never the probe's) |
 | AGENTS.md 和 `docs/bugfixes/INDEX.md` 的索引：加 / 改 / 收短一条索引或必读表的一行、新加小节、`checks/docs-index-drift.sh` 红了或要改它（`--self-test`）、并行的 PR 撞在索引的同一行、`merge=union` | [文档索引怎么写](docs/architecture/doc-indexes.md)（只许规定的写法，别的都红；收成一句话时「只有 / 一律」写全例外、实测数字带着条件；超了不抬数；`INDEX.md` 按文件名里日期后面那一段的字母序插） |
 | App、小程序、MCP 服务器叫什么（SkyCut / `skycut-mcp` / `skycut`）；新加身份类的字符串（bundle id、UTType、数据文件夹、UserDefaults 的键、钥匙串、AI 通道、环境变量）；界面和给 AI 的话里写产品名 | [产品名与代码名](docs/architecture/product-name.md)（看得见的写 SkyCut；身份类的名字沿用 SrtFlow，新加的同类照旧用老前缀）、[改名方案](docs/plans/2026-10-18-rename-to-skycut.md) |
 | 工程存盘、格式版本、素材路径、自动保存、重建预览时开素材（`MediaAssetCache`）、新建 / 打开工程（切工程时清掉上一个的运行时状态、播放头归零；opening repairs link groups: `LinkGroupRepair`）; saved versions around AI rounds (`ProjectVersionStore`, `undo version=`, the Versions sheet); writing the project file and Quit (`ProjectFileWriter`, `ProjectQuit`) | [工程文件与素材重链接](docs/architecture/video-edit-project-file.md)（素材只开一次、按路径 + 文件身份认；换完整份时间线就要 `scheduleRebuild()`）、[工程文件生命周期](docs/bugfixes/2026-08-03-project-file-lifecycle.md)、[Saved project versions](docs/architecture/project-versions.md) (restore as is, one undo step; only `ProjectFileWriter` and the store write project files) |
@@ -307,7 +307,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 - `scripts/check-voice-recovery.sh` — 旁白 / 声音库 / 变声 / 长期授权 / `KeepAwakeChecks`：真 App 对象对着假 Sky Studio。
 - `scripts/check-voiceover-sync.sh` — 按旁白段落同步时间线。
 - `scripts/check-waveform.sh` — 波形数据逐采样对账、很多文件同时读不死锁。
-- `scripts/check-web-motion.sh` — web-motion renderer: the page clock, nothing leaves a page, alpha, hostile pages, memory kills and backstops, identical renders.
+- `scripts/check-web-motion.sh` — web-motion renderer: the page clock, nothing leaves a page, alpha, formats, hostile pages, memory kills and backstops, identical renders.
 - `python3 checks/MCP/SmokeClientChecks.py` — 冒烟客户端的断线、协议错误、超时和退出码。
 - `python3 checks/MergeSlot/MergeSlotChecks.py` — the merge slot's tests, batches and merges and `rerun-infra.yml`'s re-runs, against an in-memory GitHub; the workflows' wiring.
 
@@ -409,6 +409,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 
 ### 方案（docs/plans/）
 
+- [Motion files](docs/plans/2026-12-13-motion-files.md) — HEVC for opaque pages, cleaning on request, unused ones gone at close: the decisions.
 - [Marker notes, hover time and copyable names](docs/plans/2026-12-13-marker-notes-hover-time-copy-names.md) — Marker help, the readout, library titles and clip ids.
 - [Markers for the AI: get_timeline lists every marker](docs/plans/2026-12-09-markers-for-ai.md) — 2026-12-09 user decisions: one kind of marker for people and the AI, read-only first, notes followed only when the user asks.
 - [MCP 按需说明：名片常驻、说明书按需读](docs/plans/2026-11-09-mcp-guide.md) — 2026-11-09 用户审定：`skycut_guide`、名片 ≤ 450 等新上限、七个 PR；6.4 的 Codex 口径 11-11 有更正；真客户端验收每次开跑前问用户。
@@ -526,7 +527,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 - [波形与深度缩放](docs/architecture/audio-waveform.md) — 一个文件读一次的三层精度；Canvas 只画 `clipBoundingRect`。
 - [推子与电平表](docs/architecture/audio-mixer.md) — 三级增益一条账；电平从渲染块来（无锁槽）；已知的偶发。
 - [听声音的引擎](docs/architecture/listening-engine.md) — 替 AI 听声音的薄引擎分几层、谁调谁、只报不拦；ESTOI、拿掉谁涨多少、原声描述的纯计算和 numpy 版怎么对账；哪几条线是盲听定的。
-- [Web-motion renderer](docs/architecture/web-motion-renderer.md) — a motion web page rendered into a transparent ProRes 4444 movie by the helper `skycut-web-motion`: locks, page clock, alpha, page checks, memory and time limits, versions.
+- [Web-motion renderer](docs/architecture/web-motion-renderer.md) — a motion web page rendered into a movie by the helper `skycut-web-motion`: locks, page clock, alpha, HEVC or ProRes 4444, page checks, memory and time limits, versions.
 - [画面渐入渐出](docs/architecture/video-fades.md) — 渐变露出的是下一层、alpha 斜坡两条管线同账、和声音共用夹紧规则。
 - [主轨转场：借余料与定格补足](docs/architecture/transition-handles.md) — 不挪用户片段、余料不够用首尾帧定格补、定格字段只在渲染副本里。
 - [画面段的入场 / 出场动画](docs/architecture/clip-animation.md) — 五种效果落在三种斜坡上、和画面渐变共用一个槽、铺满不露边。

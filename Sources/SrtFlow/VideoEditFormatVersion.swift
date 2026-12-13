@@ -484,5 +484,7 @@ extension TimelineState {
     /// v40 keeps the editing style the film was cut with (`TimelineState.editingStyle`, 2026-11-19, omitted when nil): an older
     /// writer would drop it, and the film would silently move to a Sky Studio style's newest version (SS5 plan D8, FL-15).
     var requiresFormatVersion40: Bool { editingStyle != nil }
-
+    /// v41 keeps the movie format somebody asked for on a web-motion clip (`WebMotionClipRecord.forcedFormat`, 2026-12-13, omitted when
+    /// SkyCut decides): an older writer would drop it, and the clip's next render would silently become HEVC.
+    var requiresFormatVersion41: Bool { allClips.contains { $0.webMotion?.forcedFormat != nil } }
 }
