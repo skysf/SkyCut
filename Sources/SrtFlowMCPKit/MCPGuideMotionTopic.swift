@@ -101,8 +101,10 @@ enum MCPGuideMotionTopic {
             two-frame empty gap between drawn frames is refused.
 
             The project stores page and parameters; the movie is a cache next to it under SkyCut/Motion. Its name includes \
-            the page, parameters, render settings, renderer and system fingerprint. If the cache is missing SkyCut can \
-            re-render it. A carried movie remains in use on another Mac until a parameter changes; different system or \
+            the page, parameters, render settings, renderer and system fingerprint. If the cache is missing SkyCut \
+            renders it again by itself, except after a clean-up the user asked for (manage_files clean_motion): then \
+            get_timeline and look list motions_without_picture with why cleaned_up, exports are refused, and restore=true, \
+            passed alone, renders them all again as one job without an undo step. A carried movie remains in use on another Mac until a parameter changes; different system or \
             missing fonts produce a warning because text pixels may change. Preview and export use the same movie.
             """)
         ],

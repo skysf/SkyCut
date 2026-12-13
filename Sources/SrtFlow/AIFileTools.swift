@@ -70,6 +70,15 @@ enum AIFileTools {
         return AIConfirmations.shared.ask(question, action: key, refused: redemption.refusal)
     }
 
+    /// manage_files clean_motion (AIMotionCleanupTool): deletes for good, so ask mode asks first. `key` names the project as it is open now, the
+    /// folder, the choice and the movies: a yes for anything else doesn't count.
+    static func confirmMotionCleanup(_ question: @autoclosure () -> String, key: String, args: AIToolArguments) throws -> AIToolResult? {
+        if AIAccessStore.shared.mode == .full { return nil }
+        let redemption = AIConfirmations.shared.redeem(try args.string("confirm_token"), for: key)
+        if redemption == .accepted { return nil }
+        return AIConfirmations.shared.ask(question(), action: key, refused: redemption.refusal)
+    }
+
     // MARK: manage_files
 
     /// 云端角色删除是库写入，不能伪称进了本机废纸篓；仍由同一确认入口按权限发码。
@@ -81,8 +90,10 @@ enum AIFileTools {
         return AIConfirmations.shared.ask("Delete this Character from the Sky Studio library? This server deletion cannot be undone in SkyCut and does not refund earlier generation.", action: action, refused: redemption.refusal)
     }
 
-    static func manageFiles(_ args: AIToolArguments, _ project: VideoEditProject) throws -> AIToolResult {
-        let names = AIFileOperations.Action.allCases.map(\.rawValue)
+    static func manageFiles(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
+        if AIProjectBinding.cleansMotion(args) { return try await AIMotionCleanupTool.clean(args, project) }
+        if args.has("project") || args.has("include_other_projects") { throw AIToolError("project and include_other_projects go with action=clean_motion only.") }
+        let names = AIFileOperations.Action.allCases.map(\.rawValue) + [AIProjectBinding.cleanMotion]
         guard let raw = try args.choice("action", from: names), let action = AIFileOperations.Action(rawValue: raw) else {
             throw AIToolError("action is required: \(names.joined(separator: ", ")).")
         }

@@ -44,6 +44,7 @@ enum AIExportTools {
         let settings = choice.settings
         var state = snapshot ?? project.stateForExport(selectionOnly: false)
         let audioOnly = VideoEditExportGraph.isAudioOnly(state)
+        if !audioOnly { try await AIMotionFiles.requirePictures(state, projectURL: project.documentURL, for: "Nothing was exported") }
         // 烧不烧和面板同一个开关：烧的是时间线上看得见的那几条轨；不烧 = 两只眼睛都关。
         var options = SubtitleExportOptions()
         options.burnIn = try args.bool("burn_subtitles") ?? true

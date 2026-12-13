@@ -9,6 +9,7 @@ enum AIMotionTool {
     static var answerWithin: Double = 25
 
     static func set(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
+        if try args.bool("restore") == true { return try await AIMotionFiles.restore(args, project) }
         let request = try AIMotionRequest(args, state: project.state, playhead: project.clock.time)
         let call = Call(request: request, project: project)
         call.start()

@@ -38,6 +38,7 @@ enum AIInspectionTool {
             file = url
             attention = AIInspectionFreshness.note(file: url, project: project)
         }
+        if file == nil { try await AIMotionFiles.requirePictures(state, projectURL: project.documentURL, for: "Nothing was inspected") }
         let style = state.subtitleStyle(appWide: EncodeQueue.burnIn.burnInStyle)
         // Frozen with the rest: does the editing style the film was cut with expect music (no music = suspect, not hint)?
         let musicStyle = AIDeliveryStyleMusic.expecting(state.editingStyle)

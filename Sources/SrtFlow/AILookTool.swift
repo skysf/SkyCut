@@ -57,7 +57,7 @@ enum AILookTool {
     private static func lookAtTimeline(
         _ args: AIToolArguments, _ project: VideoEditProject, size: AIContactSheet.Size, wantsImage: Bool
     ) async throws -> AIToolResult {
-        let state = project.state
+        let state = project.state, projectURL = project.documentURL
         guard !state.isEmpty else { throw AIToolError("The timeline is empty. Add clips first, or pass file to look at a media file.") }
         let ids = AIShortIDs(state: state)
         var times = try requestedTimes(args)
@@ -99,6 +99,7 @@ enum AILookTool {
             "canvas": ["width": .number(Double(Int(canvas.width))), "height": .number(Double(Int(canvas.height)))],
             "frames": .array(described)
         ]
+        await AIMotionFiles.reporting(state, projectURL: projectURL, at: frames.map(\.time), in: &payload)
         return finish(&payload, frames: frames, size: size, wantsImage: wantsImage, sound: try await strip)
     }
 

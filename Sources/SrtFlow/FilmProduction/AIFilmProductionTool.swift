@@ -56,6 +56,10 @@ enum AIFilmProductionTool {
     static func timeline(_ project: VideoEditProject) async throws -> AIToolResult {
         var result = AITimelineTools.timeline(project)
         let capture = AIFilmProductionCapture(project), state = capture.original
+        if case .object(var payload) = result.payload {
+            await AIMotionFiles.reporting(state, projectURL: project.documentURL, in: &payload)
+            result.payload = .object(payload)
+        }
         guard state.production != nil else { return result }
         let allowed = AIFilmProduction.allowedImages(state, project: project)
         let production = await MediaReadQueue.run(on: MediaReadQueue.analysis) {

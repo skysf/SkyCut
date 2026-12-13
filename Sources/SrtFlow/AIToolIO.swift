@@ -42,6 +42,11 @@ struct AIToolArguments {
 
     init(_ raw: JSONValue) { self.raw = raw }
 
+    /// What was passed besides these: for a call that goes alone.
+    func others(than known: Set<String>) -> [String] {
+        (raw.objectValue ?? [:]).keys.filter { !known.contains($0) && has($0) }.sorted()
+    }
+
     func has(_ key: String) -> Bool {
         guard let value = raw[key] else { return false }
         return !value.isNull

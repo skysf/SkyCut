@@ -265,7 +265,7 @@ final class AIToolRouter {
             AIRecipeLibrary.shared.refresh()
             return result
         case .craftCards: return try await AICraftCardsTool.read(args)
-        case .manageFiles: return try AIFileTools.manageFiles(args, project)
+        case .manageFiles: return try await AIFileTools.manageFiles(args, project)
         case .openProject: return try await AIProjectOpenTools.openProject(args, inFront: Self.opensInFront)
         case .newProject: return try await AIProjectOpenTools.newProject(args, inFront: Self.opensInFront)
         case .closeProject: return try await AIProjectOpenTools.closeProject(args)
