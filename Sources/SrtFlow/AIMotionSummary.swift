@@ -32,6 +32,7 @@ enum AIMotionSummary {
             })
         ]
         if let template = record.templateID { values["template"] = .string(template) }
+        if let format = record.forcedFormat { values["format"] = .string(format.rawValue) }
         if let previous = record.provenance {
             values["renderer"] = .number(Double(previous.renderer))
             values["macOS"] = .string(previous.macOS)

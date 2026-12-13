@@ -10,7 +10,23 @@ enum AIMotionReport {
         })
     }
 
-    static func success(_ placement: WebMotionActions.Placement, state: TimelineState) -> AIToolResult {
+    /// What the movie became and, when that isn't what was asked or could have been, why.
+    static func movie(_ result: WebMotionResult, bytes: Int64, asked: WebMotionFormatRequest?) -> [String: JSONValue] {
+        let movie = result.movie ?? WebMotionMovieReport(format: .prores4444)
+        var values: [String: JSONValue] = ["format": .string(movie.format.rawValue),
+                                          "movie_mb": .number((Double(bytes) / 1_000_000 * 10).rounded() / 10)]
+        if let problem = movie.hevcProblem {
+            values["format_note"] = .string("The page is opaque, but this Mac could not write HEVC (\(problem)), so the movie is ProRes 4444: "
+                + "the same picture, several times the size. Nothing to change in the page.")
+        } else if asked == .hevc, movie.format == .prores4444 {
+            let since = movie.clearAt.map { " (first at " + String(format: "%.2f", $0) + " s of the page)" } ?? ""
+            values["format_note"] = .string("The page has see-through parts\(since), which HEVC can't keep, so the movie is ProRes 4444. For HEVC "
+                + "the page must fill every frame with an opaque background.")
+        }
+        return values
+    }
+
+    static func success(_ placement: WebMotionActions.Placement, asked: WebMotionFormatRequest?, state: TimelineState) -> AIToolResult {
         let clip = placement.clip
         let rendered = placement.rendered
         let hit = clip.timelineStart + (rendered.record.hitTime - clip.sourceStart) / max(0.05, clip.speed)
@@ -25,6 +41,7 @@ enum AIMotionReport {
             "look_times": .array(times.map(AIFormat.seconds)),
             "next_step": "Use look with these times to review the motion over the picture. Parameters can be changed with set_motion and this clip_id."
         ]
+        payload.merge(movie(rendered.result, bytes: clip.info?.fileBytes ?? 0, asked: asked)) { _, new in new }
         if let track = state.location(of: clip.id)?.track { payload["track"] = .string(AITrackName.name(of: track)) }
         if !placement.warnings.isEmpty { payload["warnings"] = .array(placement.warnings.map(JSONValue.string)) }
         return .ok(.object(payload), changed: true)

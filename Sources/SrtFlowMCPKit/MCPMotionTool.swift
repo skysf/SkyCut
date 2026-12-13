@@ -34,7 +34,10 @@ enum MCPMotionTool {
                 "duration": MCPSchema.number("Page length, seconds (> 0, at most 60).", minimum: 0, maximum: 60),
                 "track": MCPSchema.string("Upper video track V2+ or new_video; default first free upper track."),
                 "name": MCPSchema.string("Name for this project's reusable page."),
-                "fonts": MCPSchema.array(of: MCPSchema.string("Installed font name."), "Fonts the page uses; recorded for portability warnings.")
+                "fonts": MCPSchema.array(of: MCPSchema.string("Installed font name."), "Fonts the page uses; recorded for portability warnings."),
+                "format": MCPSchema.string(
+                    "hevc: opaque page, a quarter of the size. prores4444: enlarged a lot, keyed or graded hard. Left out: SkyCut decides.",
+                    oneOf: ["auto", "hevc", "prores4444"])
             ])
         )
     }

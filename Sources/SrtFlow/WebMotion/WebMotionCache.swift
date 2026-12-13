@@ -21,6 +21,8 @@ enum WebMotionCache {
         var fps: Int
         var versions: WebMotionVersions
         var fonts: [String]
+        /// Left out of the identity when SkyCut decides, so only a forced format gives a movie of its own.
+        var format: String?
     }
 
     static func fingerprint(_ record: WebMotionClipRecord, versions: WebMotionVersions,
@@ -28,7 +30,7 @@ enum WebMotionCache {
         let record = try WebMotionParameters.normalized(record)
         let identity = Identity(page: record.page, parameters: try WebMotionParameters.canonical(WebMotionParameters.object(record.parametersJSON)),
                                 duration: record.duration, width: record.width, height: record.height, fps: record.fps,
-                                versions: versions, fonts: fonts)
+                                versions: versions, fonts: fonts, format: record.forcedFormat?.rawValue)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return SHA256.hash(data: try encoder.encode(identity)).map { String(format: "%02x", $0) }.joined()
@@ -61,9 +63,10 @@ enum WebMotionCache {
         try await MediaReadQueue.run(on: WebMotionCacheFiles.queue) {
             Result { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
         }.get()
-        let rendered = try await WebMotionRenderer.render(.init(page: record.page, parameters: Data(record.parametersJSON.utf8),
-                                                               duration: record.duration, width: record.width, height: record.height,
-                                                               fps: record.fps, output: movie)) { result in
+        var job = WebMotionJob(page: record.page, parameters: Data(record.parametersJSON.utf8), duration: record.duration,
+                               width: record.width, height: record.height, fps: record.fps, output: movie)
+        job.format = record.forcedFormat == .prores4444 ? .prores4444 : .auto
+        let rendered = try await WebMotionRenderer.render(job) { result in
             // Before the movie replaces anything: another system identity, or a receipt that cannot be written, keeps the
             // previous movie (docs/bugfixes/2026-11-19-web-motion-rerender-deletes-cached-movie.md).
             guard result.versions == versions else {

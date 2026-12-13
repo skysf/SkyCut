@@ -58,6 +58,8 @@ private enum MotionCheckGroup: String { case core, official }
         try await runMotionFailureRecoveryChecks(fixture)
         print("motion checks: recovery asks the drive off the main thread")
         try await runMotionRecoveryOffMainChecks(fixture)
+        print("motion checks: movie formats")
+        try await runMotionFormatChecks(root)
         print("motion checks: cache commits")
         try await runMotionCacheCommitChecks(root)
         print("motion checks: saved versions")
