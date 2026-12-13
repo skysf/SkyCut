@@ -10,6 +10,7 @@ import SrtFlowMCPKit
     @MainActor static func main() async {
         KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
         _ = isolatedRunDomain("com.srtflow.SrtFlow.exportprofilecheck")
+        RememberedSettingsChecks.seedOldSettings()
         _ = NSApplication.shared
         let root = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SRTFLOW_EXPORT_PROFILE_CHECK_DIR"]!)
         let ffmpeg = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SRTFLOW_FFMPEG"]!)
@@ -18,6 +19,7 @@ import SrtFlowMCPKit
         var count = 0, failures = 0
         func require(_ condition: Bool, _ why: String) { count += 1; if !condition { failures += 1; print("FAIL: \(why)") } }
         do {
+            RememberedSettingsChecks.run(require: require)
             try await FFmpegProcessChecks.run(root: root, require: require)
             await HardwareFallbackChecks.run(root: root, require: require)
             var base = VideoEncodeSettings.default
@@ -135,6 +137,9 @@ import SrtFlowMCPKit
                         "reported dimensions match the actual formal/review file")
                 require(detail["export_settings"]?["video_codec"] == "libx264" && detail["export_settings"]?["crf"] == .number(id == secondID ? 27 : Double(remembered.crf)),
                         "result reports the exact applied encoder and quality")
+                let lookahead = RememberedSettingsChecks.lookahead(in: file)
+                require(id == secondID || detail["export_settings"]?["software_preset"] == "medium" && lookahead == "40",
+                        "a film is encoded with medium, in the file as in the report (looked \(lookahead ?? "?") frames ahead)")
             }
             // The export panel's folder window and destination never wait on the main thread (2026-11-18 case).
             print("DESTINATION: folder window, destination checks, delivery"); fflush(stdout)
