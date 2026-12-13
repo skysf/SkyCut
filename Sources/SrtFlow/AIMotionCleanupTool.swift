@@ -28,7 +28,8 @@ enum AIMotionCleanupTool {
                 : "Every movie there is used by \(names(survey)) in the same folder. include_other_projects=true cleans those up too; ask the user first.")])
         }
         let key = "clean_motion:" + ([AIProjectBinding.token(generation: project.documentGeneration), survey.folder.path, "\(includesOthers)"]
-            + (includesOthers ? survey.sharing.map(\.url.lastPathComponent) : [])).joined(separator: "|") + "|" + goes.sorted().joined(separator: ",")
+            + (includesOthers ? survey.sharing.map(\.url.lastPathComponent) : [])).joined(separator: "|") + "|"
+            + goes.sorted().map { "\($0):\(survey.movies[$0]?.file.inode ?? 0)" }.joined(separator: ",")
         if let ask = try AIFileTools.confirmMotionCleanup(question(survey, includesOthers: includesOthers), key: key, args: args) { return ask }
         let outcome: WebMotionCleanup.Outcome
         do {
@@ -49,7 +50,7 @@ enum AIMotionCleanupTool {
     /// Another session's film beside this one is not this session's to take the pictures from.
     private static func refuseOthersAtWork(_ survey: WebMotionCleanup.Survey) throws {
         let sessions = AIProjectSessions.shared, mine = AICallContext.current?.session ?? AIProjectSessions.anonymous
-        for other in survey.others {
+        for other in survey.sharing {
             guard let open = other.open.flatMap(OpenProjects.shared.project(shortID:)), let owner = sessions.owner(of: open), owner.session != mine, sessions.ownership.isActive(owner.session, at: Date()) else { continue }
             throw AIToolError("Nothing was deleted: another AI session (\(owner.client)) is working on “\(other.name)” in the same folder. Leave include_other_projects out, or try again when it is done.")
         }

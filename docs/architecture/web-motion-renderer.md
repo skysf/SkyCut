@@ -518,12 +518,12 @@ export waits for a slow drive):
 - Only SkyCut's own: a regular file with one link, named `motion-<64 hex>.mov`, directly in a real `SkyCut/Motion`, whose page is in a project
   beside the folder or whose receipt lies beside it.
 - A project beside the folder uses a movie when its file mentions the 64 digits anywhere, so a hidden clip, a field nobody thought of and a file
-  of a newer format count. The open projects' clips in memory count too, asked again right before the deletion: their file may be two seconds
+  of a newer format count. The open projects' clips in memory count too, asked again before each single deletion: their file may be two seconds
   behind, or not exist yet.
 - **A movie that any project shows as an ordinary file, without its page, never goes**, whatever was chosen: no page would bring it back there
   (three of the user's films used a fourth one's credits movie like that). Such a project leaves word beside the movie whenever it is saved or
-  opened: `motion-<sha>.plain` (`WebMotionProjectFiles.markPlainUses`), so the movie is safe also when the project is on another drive, in
-  iCloud or nowhere to be found. For projects not opened since 2026-12-13 `ProjectFileFinder` looks: Spotlight, the recent ones, the saved
+  opened: `motion-<sha>.plain` (`WebMotionProjectFiles.markPlainUses`; the deletion itself looks for it once more), so the movie is safe also
+  when the project is on another drive, in iCloud or nowhere to be found. For projects not opened since 2026-12-13 `ProjectFileFinder` looks: Spotlight, the recent ones, the saved
   versions, the folders around; a match is by the movie's name, and one that can't be read counts as showing none (accepted). A project
   elsewhere that has the page doesn't protect the movie: it is rendered again there.
 - The folder can't be listed, or a project file beside it can't be read or is only in iCloud: nothing is deleted.
@@ -531,9 +531,11 @@ export waits for a slow drive):
 **The mark** (`WebMotionProjectFiles.CleanMark`): `motion-<sha>.cleaned` where the movie was, with when, how big and how long the render took.
 Never a list in the project or in the settings: the folder is what is shared, so the mark counts for every project beside it, travels when
 the folder is copied, and Save As carries it (a mark that can't be carried fails the save, like a movie). Written before the movie is deleted,
-removed again when that fails, removed by every render and cache hit of that fingerprint. A movie always wins over a mark.
+removed again when that fails, removed by every render and cache hit of that fingerprint.
 `WebMotionProjectFiles.cache(for:projectURL:exists:)` is the one rule for found / missing / cleaned, for the load, recovery, a save and the
-questions below; a cleaned clip keeps the path its mark lies at.
+questions below: the folder beside the project decides first, the movie there over its mark; then the stored path. So a copy cleaned up after a
+Save As stays clean although the original's movies are still there, also when an undo brings their paths back, and no save carries a movie into a
+folder that has its mark. A cleaned clip keeps the path its mark lies at.
 
 - **Recovery never renders a cleaned movie by itself**: not on open, on a preview rebuild, on activation, after a restart or an undo. A movie that
   is missing without a mark is restored at once as before: lost, deleted by hand, or an unused render an undo or a saved version names again
@@ -547,15 +549,16 @@ what no other project beside this one uses; renders nobody uses only while none 
 everything but the ordinary files. What the rules protect is computed from every project beside the folder; the dialog only shows the ones
 that share movies.
 
-- The yes is for one project in one folder: when it was saved elsewhere, replaced or closed meanwhile, nothing is deleted. The folder is looked
-  at again when it is done, only what was listed **and** still may go goes, and only while it is still the same file on the drive.
+- The yes is for one project in one folder, the projects the box named and the files that were counted: when the project was saved elsewhere,
+  replaced or closed meanwhile, nothing is deleted. The folder is looked at again when it is done, only what was listed **and** still may go goes,
+  and only while it is still the very file that was listed.
 - Every motion of the cleaned projects is marked, also one whose movie was missing already, except what a project that wasn't ticked needs too.
-  **A project that wasn't ticked is left alone altogether**: nothing it uses goes or is marked, and its recovery or Render Again goes on.
+  **A project the box didn't name, or that wasn't ticked, is left alone altogether**: nothing it uses goes or is marked, and its recovery or
+  Render Again goes on.
 - Refused, before anybody is asked and again before deleting, while an export runs or waits and while an AI job runs on an open project of the folder.
 - The cleaned projects' recovery is paused meanwhile; afterwards each looks for its movies anew and rebuilds its preview. The app's readers of
   pictures and tracks let go of the deleted files (`letGo`), or their space would stay taken until the project closes.
-- The project's file, its undo history and the small files beside the movies don't change. Right after a Save As the clips are pointed into the new
-  folder first, or the next save would carry the movies in again.
+- The project's file, its undo history and the small files beside the movies don't change.
 
 **Render Again** (`WebMotionRecovery.renderAgain`): the same run as recovery (document guards, document repairs without an undo step, one render at a
 time), each movie once however many clips show it and whatever they are called, in timeline order. A page that fails is named and the others go
@@ -563,8 +566,11 @@ on; with less than 1 GB to spare on the drive beside the next movie the run stop
 
 - One request per project: a second click or the AI joins it, the bar shows it from the click on, and Stop ends it also while it waits, without
   touching what recovery restores by itself. A render that waits for another film's gives up its place at once (`WebMotionRenderGate`).
-- **A movie that is back rebuilds the preview even when nothing about the clips changed** (the same file as before is the usual case), in every open
-  project that shows it.
+- **A movie that is back rebuilds the preview even when nothing about the clips changed** (the same file as before is the usual case): a look that
+  finds one the last look lacked (`lastMissing`) rebuilds. A project that got a movie back has the other open ones of the folder look, too; one
+  that is busy looks once more when it is done.
+- An edit of a motion isn't refused because its old movie came back or moved meanwhile: `WebMotionProjectFiles.sameEdit` compares the source and the
+  settings, not the movie.
 - What it changes in a project (a new fingerprint) is saved once, after the run: every save takes the keyboard from the field somebody is typing in.
 - `WebMotionFilesStatus` (one per open project) carries what the bar shows and changes only when that does: the editor's root reads its `isShown`,
   the project menu its `hasMotions`, never the timeline.
@@ -586,7 +592,7 @@ ffmpeg starts, so what slips through ends as an export that says why, never as a
 
 Checks: `scripts/check-motion-placement.sh`, the `cleanup` group (real App objects and renders, synthetic films); `check-project-file` (the marks' rules,
 pure); `check-mcp`; `check-e2e-gui` (the real dialog, bar and export panel, the preview's player, this process's open files); `check-e2e` (the real
-MCP helper). Reverse verification (2026-12-13): 46 rules taken out, every assertion named for them went red (27 before the review: marks ignored;
+MCP helper). Reverse verification (2026-12-13): 56 rules taken out, every assertion named for them went red (27 before the review: marks ignored;
 the ordinary files, the other projects or an open one's unused renders not kept; not looked at again or not cut to what was listed; a failed delete
 that keeps its mark; no busy check; links taken for movies; no room check; one failing page ending the run; today's movie not taken; closes
 that ignore an open film, a job, another SkyCut, an unreadable file, a moved film or what was put off; Save As without marks; the AI's yes not bound
@@ -594,7 +600,9 @@ to the movies; another session's film; `look` outside its times; a load that ask
 19 after it: no joining of two requests; Stop that stops recovery; marks or pauses for a film that wasn't ticked; a yes used in another folder; movies
 carried back in after Save As; open projects not asked; a replaced file deleted; a folder that can't be listed; no keep mark written, read or
 carried; an undo without a window; a bar for clips that are gone; one name for two clips; a save per movie; a waiting render that can't give
-up; a preview that isn't rebuilt). Pictures: `scripts/render-motion-cleanup.sh`.
+up; a preview that isn't rebuilt. 10 after the second: the original's movie shown in, or carried into, a cleaned copy; a file swapped after the
+question; films the box didn't name; no last look for the keep mark; a clean-up and a click that wait for each other; an edit refused because a
+movie came back; the other film not told; an empty folder that hides who else needs a motion). Pictures: `scripts/render-motion-cleanup.sh`.
 
 Manual regression before a release:
 

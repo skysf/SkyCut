@@ -13,6 +13,8 @@ import SrtFlowMCPKit
     try await stopMeansStop(films)
     try await undoMeanwhile(films)
     try await waitingForItsTurn()
+    try await editMeanwhile(films)
+    try await clickDuringCleanUp(films)
 }
 
 /// A cleaned film: receipts gone too, so that every movie has to be rendered for real.
@@ -228,4 +230,46 @@ private final class OnceOnly: @unchecked Sendable {
     private let lock = NSLock()
     private var done = false
     func first() -> Bool { lock.withLock { defer { done = true }; return !done } }
+}
+
+/// Somebody changes a motion's words while its old movie is being drawn again (under a new name, after an update): the edit lands.
+@MainActor private func editMeanwhile(_ films: CleanupFilms) async throws {
+    let project = try films.film("edited", in: "edited meanwhile", motions: [0]), id = project.state.allClips[0].id
+    var record = project.state.allClips[0].webMotion!
+    record.parametersJSON = ##"{"text":"NEW WORDS"}"##
+    let edit = Task { try await WebMotionActions.place(record: record, replacing: id, project: project) }
+    try await Task.sleep(for: .milliseconds(30))
+    project.applyDocumentRepair { $0.update(id) { clip in   // what recovery does when a movie comes back
+        clip.webMotion?.provenance?.renderedAt = Date()
+        clip.sourceURL = films.motions[0].movie
+        clip.info?.fileBytes += 1
+    } }
+    do {
+        _ = try await edit.value
+        motionRequire(project.state.clip(with: id)?.webMotion?.parametersJSON.contains("NEW WORDS") == true, "an edit lands although the clip's old movie came back meanwhile")
+    } catch { motionRequire(false, "an edit lands although the clip's old movie came back meanwhile (\(error))") }
+    motionRequire(OpenProjects.shared.close(project), "the edited film closes")
+}
+
+/// Render Again clicked while a clean-up waits for recovery to stop: neither waits for the other for ever, and the click counts afterwards.
+@MainActor private func clickDuringCleanUp(_ films: CleanupFilms) async throws {
+    let project = try films.film("clicked", in: "clicked meanwhile", motions: [0, 1]), home = films.folder("clicked meanwhile")
+    let survey = try await WebMotionCleanup.survey(project)
+    // Recovery is at work (a lost movie, a slow drive) when the clean-up starts.
+    try FileManager.default.removeItem(at: CleanupFilms.motionFolder(home).appendingPathComponent(films.motions[1].movie.lastPathComponent))
+    WebMotionRecovery.existsForChecks = { Thread.sleep(forTimeInterval: 0.15); return FileManager.default.fileExists(atPath: $0.path) }
+    project.revalidateMediaLocations()
+    let cleaning = Task { try await WebMotionCleanup.clean(project, survey, includingOthers: false) }
+    try await Task.sleep(for: .milliseconds(60))
+    let click = Task { await WebMotionRecovery.renderAgain(project) }
+    WebMotionRecovery.existsForChecks = nil
+    var ended = false
+    Task { @MainActor in _ = try? await cleaning.value; ended = true }
+    for _ in 0..<200 where !ended { try await Task.sleep(for: .milliseconds(50)) }
+    motionRequire(ended, "the clean-up ends although somebody clicked Render Again meanwhile")
+    if !ended { await WebMotionRecovery.stop(project) }
+    _ = await click.value
+    try await films.settle(project)
+    motionRequire(films.movies(home) == [0, 1] && !WebMotionFilesStatus.of(project).isShown, "…and the click counts: both movies are rendered again (\(films.movies(home)))")
+    motionRequire(OpenProjects.shared.close(project), "the clicked film closes")
 }

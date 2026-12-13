@@ -11,6 +11,7 @@ import SrtFlowMCPKit
     try await atQuit(films)
     try await plainUseElsewhere(films)
     try await plainUseLeavesItsMark(films)
+    try await markedAtTheLastMoment(films)
     try await olderVersionComesBack(films)
 }
 
@@ -131,6 +132,18 @@ import SrtFlowMCPKit
     motionRequire(asks("/Volumes/Disk/F.skycut", recent: ["/Volumes/Disk/G.skycut"], film: me + "/Films/One") == true && asks("/Volumes/Disk/F.skycut", film: "/Volumes/Disk/One") == false
                   && asks("/Volumes/Other/F.skycut", film: "/Volumes/Disk/One") == true, "another drive is always left alone")
     try FileManager.default.removeItem(at: file)
+}
+
+/// The keep mark can appear at the last moment (another film is saved while this one's clean-up is under way): the deletion itself looks for it.
+@MainActor private func markedAtTheLastMoment(_ films: CleanupFilms) async throws {
+    let home = films.folder("last moment"), project = try films.film("L", in: "last moment", motions: [0, 1])
+    let kept = films.motions[1].movie.lastPathComponent
+    WebMotionCleanup.beforeDeleteForChecks = { url in if url.lastPathComponent == kept { WebMotionProjectFiles.markPlainUses(of: [url]) } }
+    defer { WebMotionCleanup.beforeDeleteForChecks = nil }
+    let outcome = try await WebMotionCleanup.clean(project, try await WebMotionCleanup.survey(project), includingOthers: false)
+    try await films.settle(project)
+    motionRequire(outcome.movies == 1 && films.movies(home) == [1] && films.marks(home) == [0], "a movie marked right before its deletion stays, and isn't marked as cleaned (\(outcome))")
+    motionRequire(OpenProjects.shared.close(project), "the film of the last moment closes")
 }
 
 /// A project that shows a movie as an ordinary file leaves word beside it, so it is safe also when nobody can find or read that project; and an open

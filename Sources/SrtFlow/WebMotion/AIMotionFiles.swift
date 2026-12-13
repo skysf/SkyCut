@@ -43,7 +43,7 @@ enum AIMotionFiles {
         }
     }
 
-    static func about(_ seconds: Double) -> String { seconds < 45 ? "less than a minute" : "about \(max(1, Int((seconds / 60).rounded()))) min" }
+    static func about(_ seconds: Double) -> String { seconds < 45 ? "less than a minute" : "about \(WebMotionEstimate.minutes(seconds)) min" }
 
     // MARK: set_motion restore=true
 

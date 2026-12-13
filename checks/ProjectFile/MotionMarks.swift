@@ -24,10 +24,18 @@ func checkMotionMarks(root: URL) throws {
     checkEqual(cache(), .init(sourceURL: carried, missing: true, cleaned: true), "a mark beside the project comes first")
     checkEqual(WebMotionProjectFiles.CleanMark.read(beside: carried), mark, "the mark keeps when, how big and how long")
     try Data("m".utf8).write(to: kept)
-    checkEqual(cache(), .init(sourceURL: kept, missing: false), "a movie wins over any mark")
+    checkEqual(cache(), .init(sourceURL: carried, missing: true, cleaned: true), "cleaned up beside the project is cleaned up, also while the movie still lies where a copy came from")
+    var copied = TimelineState()
+    copied.overlayTracks = [EditLane(clips: [clip])]
+    try VideoEditProjectIO.save(copied, to: file)
+    check(!manager.fileExists(atPath: carried.path), "…and no save carries it in again (a Save As, a clean-up, then an undo)")
     try Data("m".utf8).write(to: carried)
-    checkEqual(cache(), .init(sourceURL: carried, missing: false), "…the one beside the project over the stored one")
-    for movie in [kept, carried] { try manager.removeItem(at: movie) }
+    checkEqual(cache(), .init(sourceURL: carried, missing: false), "a movie beside the project wins over its mark")
+    try manager.removeItem(at: carried)
+    try manager.removeItem(at: WebMotionClipRecord.cleanMark(beside: carried))
+    checkEqual(cache(), .init(sourceURL: kept, missing: false), "without a mark beside the project the stored movie is shown, over its own mark")
+    try manager.removeItem(at: kept)
+    try mark.write(beside: carried)
 
     var state = TimelineState()
     state.overlayTracks = [EditLane(clips: [clip])]

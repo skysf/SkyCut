@@ -55,24 +55,24 @@ enum WebMotionUnusedRenders {
                 continue
             }
             let recent = RecentProjects.known
-            var unused = await MediaReadQueue.run(on: WebMotionFolderUse.queue) { unused(in: folder, recent: recent) }
-            // What is open now, saved or not, says what it uses; asked after the drive answered.
-            for open in OpenProjects.shared.all.map(WebMotionCleanup.OpenUse.init) {
-                for used in open.needs(in: folder) { unused[used] = nil }
-            }
+            let unused = await MediaReadQueue.run(on: WebMotionFolderUse.queue) { unused(in: folder, recent: recent) }
             guard !unused.isEmpty else { continue }
             // Asked again: a project of the folder may have been opened meanwhile.
             guard mayLook(at: folder) else {
                 later.append(folder.path)
                 continue
             }
-            let movies = Array(unused.values)
-            await MediaReadQueue.run(on: WebMotionCacheFiles.queue) {
-                for movie in movies { try? WebMotionCleanup.deleteMovie(movie) }
+            for (fingerprint, movie) in unused where !needed(in: folder).contains(fingerprint) {
+                await MediaReadQueue.run(on: WebMotionCacheFiles.queue) { try? WebMotionCleanup.deleteMovie(movie) }
             }
-            await WebMotionCleanup.letGo(of: movies.map(\.url))
+            await WebMotionCleanup.letGo(of: unused.values.map(\.url))
         }
         remember(later, defaults)
+    }
+
+    /// What is open says what it uses, saved or not: asked again before each deletion.
+    private static func needed(in folder: URL) -> Set<String> {
+        OpenProjects.shared.all.map(WebMotionCleanup.OpenUse.init).reduce(into: []) { $0.formUnion($1.needs(in: folder)) }
     }
 
     private static func mayLook(at folder: URL) -> Bool {

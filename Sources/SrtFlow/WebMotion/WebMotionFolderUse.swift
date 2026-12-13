@@ -71,7 +71,7 @@ enum WebMotionFolderUse {
     static func report(folder: URL, elsewhere: [ProjectFileFinder.Found], quietly: Bool = false) -> Report {
         var report = Report()
         let files = movieFiles(in: folder)
-        guard !files.isEmpty else { return report }
+        if quietly, files.isEmpty { return report }
         let home = folder.deletingLastPathComponent().deletingLastPathComponent()
         guard let beside = projectFiles(in: home) else {
             report.unreadable = [home]
@@ -88,7 +88,7 @@ enum WebMotionFolderUse {
             case .notReadable: report.unreadable.append(project)
             }
         }
-        for project in elsewhere {
+        for project in files.isEmpty ? [] : elsewhere {
             if quietly, project.mightAsk {
                 report.unasked += 1
                 continue

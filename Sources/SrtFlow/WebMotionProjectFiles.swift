@@ -5,7 +5,8 @@ import Foundation
 // A movie cleaned up on purpose leaves a mark in its place (`CleanMark`): missing, but nobody renders it again until asked.
 enum WebMotionProjectFiles {
     /// «Cleaned up on purpose» (docs/architecture/web-motion-renderer.md, section 17): a small file where the movie was,
-    /// `motion-<sha256>.cleaned`, so it counts for every project beside the folder and travels with it. A movie always wins over its mark.
+    /// `motion-<sha256>.cleaned`, so it counts for every project beside the folder and travels with it. A movie in that folder always wins
+    /// over its mark; one that lies elsewhere (the folder a copy was made from) doesn't.
     struct CleanMark: Codable, Equatable, Sendable {
         var cleanedAt: Date
         /// What the movie took, and how long its render did: the estimates for rendering it again.
@@ -34,12 +35,12 @@ enum WebMotionProjectFiles {
     /// find later (another drive, iCloud, a folder Spotlight doesn't know).
     static func plainMark(beside movie: URL) -> URL { movie.deletingPathExtension().appendingPathExtension("plain") }
 
-    static func markPlainUses(of media: [URL], by project: URL) {
+    static func markPlainUses(of media: [URL]) {
         let manager = FileManager.default
         for movie in Set(media) where fingerprint(ofMovie: movie.lastPathComponent) != nil && movie.deletingLastPathComponent().path.hasSuffix("/SkyCut/Motion") {
             let mark = plainMark(beside: movie)
             guard manager.fileExists(atPath: movie.path), !manager.fileExists(atPath: mark.path) else { continue }
-            try? Data("\(project.path)\n".utf8).write(to: mark, options: .atomic)
+            try? Data("A SkyCut project shows this movie as a plain file: Clean Up keeps it.\n".utf8).write(to: mark, options: .atomic)
         }
     }
 
@@ -73,15 +74,22 @@ enum WebMotionProjectFiles {
     /// comparison only: the real project and version files keep their usable URLs, and ordinary imported media stays exact.
     static func normalizingCacheLocations(in original: TimelineState) -> TimelineState {
         var result = original
-        for clip in original.allClips where clip.webMotion != nil {
-            result.update(clip.id) { clip in
-                clip.sourceURL = URL(string: "srtflow-motion-cache:///movie.mov")!
-                clip.webMotion?.provenance = nil
-                clip.info = nil
-            }
-        }
+        for clip in original.allClips where clip.webMotion != nil { result.update(clip.id) { $0 = withoutItsMovie($0) } }
         return result
     }
+
+    private static func withoutItsMovie(_ original: EditClip) -> EditClip {
+        guard original.webMotion != nil else { return original }
+        var clip = original
+        clip.sourceURL = URL(string: "srtflow-motion-cache:///movie.mov")!
+        clip.webMotion?.provenance = nil
+        clip.info = nil
+        return clip
+    }
+
+    /// Still the clip somebody started to edit: the same source and settings. Where its movie lies and which render it is may change underneath
+    /// (recovery, Render Again, a Save As); that must not refuse the edit.
+    static func sameEdit(_ clip: EditClip?, _ before: EditClip?) -> Bool { clip.map(withoutItsMovie) == before.map(withoutItsMovie) }
 
     /// Save As carries movies into the new project folder before the JSON is committed, and the mark of one that was cleaned up (or the
     /// copy would render it at once). A cache or a mark causes a save failure only when it existed but could not be carried; a missing movie
@@ -91,7 +99,9 @@ enum WebMotionProjectFiles {
         var timeline = original
         for clip in original.allClips {
             guard let record = clip.webMotion, let destination = movieURL(for: record, projectURL: projectURL) else { continue }
-            if !manager.fileExists(atPath: destination.path), manager.fileExists(atPath: clip.sourceURL.path) {
+            // Cleaned up here: the movie the clip came from (a Save As, then an undo) isn't carried in again.
+            if !manager.fileExists(atPath: destination.path), !manager.fileExists(atPath: CleanMark.url(beside: destination).path),
+               manager.fileExists(atPath: clip.sourceURL.path) {
                 try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                 let temporary = destination.deletingLastPathComponent().appendingPathComponent(".motion-save-\(UUID().uuidString).mov")
                 defer { try? manager.removeItem(at: temporary) }
@@ -126,9 +136,9 @@ enum WebMotionProjectFiles {
         return missing
     }
 
-    /// Where a web-motion clip's movie is: the carried movie beside the project when it is there, else the stored file; a
-    /// missing movie points where it belongs beside the project (where recovery renders it), a cleaned one where its mark is (so the mark
-    /// is found again).
+    /// Where a web-motion clip's movie is: the carried movie beside the project when it is there, else the stored file, unless it was cleaned
+    /// up beside the project. A missing movie points where it belongs beside the project (where recovery renders it), a cleaned one where its
+    /// mark is (so the mark is found again).
     struct Cache: Equatable, Sendable {
         var sourceURL: URL
         var missing: Bool
@@ -143,10 +153,9 @@ enum WebMotionProjectFiles {
     static func cache(for clip: EditClip, projectURL: URL?, exists: (URL) -> Bool) -> Cache? {
         guard let record = clip.webMotion else { return nil }
         let carried = projectURL.flatMap { movieURL(for: record, projectURL: $0) }
-        if let carried, exists(carried) { return Cache(sourceURL: carried, missing: false) }
-        if exists(clip.sourceURL) { return Cache(sourceURL: clip.sourceURL, missing: false) }
-        for place in [carried, clip.sourceURL].compactMap({ $0 }) where exists(CleanMark.url(beside: place)) {
-            return Cache(sourceURL: place, missing: true, cleaned: true)
+        for place in [carried, clip.sourceURL].compactMap({ $0 }) {
+            if exists(place) { return Cache(sourceURL: place, missing: false) }
+            if exists(CleanMark.url(beside: place)) { return Cache(sourceURL: place, missing: true, cleaned: true) }
         }
         return Cache(sourceURL: carried ?? clip.sourceURL, missing: true)
     }

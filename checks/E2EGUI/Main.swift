@@ -21,7 +21,8 @@ import Foundation
             note("Starting web motion")
             try await MotionGUI.web(project("web-motion", in: root), page: page)
             note("Starting motion clean-up")
-            try await MotionCleanupGUI.check(project("motion-cleanup", in: root.appendingPathComponent("cleanup")), page: page)
+            let folder = root.appendingPathComponent("cleanup")
+            try await MotionCleanupGUI.check(project("Motion cleanup", in: folder), beside: project("Second cut", in: folder), page: page)
             note("Starting timeline teardown")
             try await TimelineTeardownGUI.check(window: project("teardown-window", in: root), root: project("teardown-root", in: root))
         } catch {

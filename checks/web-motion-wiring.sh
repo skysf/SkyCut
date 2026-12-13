@@ -135,7 +135,8 @@ allowed = {"WebMotionCleanup.swift": 1,      # the movie
 extra = {name: count for name, count in removing.items() if count > allowed.get(name, 0)}
 assert not extra, f"files are removed in {extra}: rendered movies only go through WebMotionCleanup.deleteMovie"
 cleanup = code[folder / "WebMotionCleanup.swift"]
-assert "nonisolated private static func delete(" in cleanup and "await MediaReadQueue.run(on: WebMotionCacheFiles.queue) { delete(" in cleanup, "the clean-up deletes on the cache queue"
+assert "nonisolated private static func delete(" in cleanup and cleanup.count("await MediaReadQueue.run(on: WebMotionCacheFiles.queue, { delete(movie, marks: marks) })") == 1, "the clean-up deletes on the cache queue, one movie at a time"
+assert "!needed().contains(fingerprint)" in cleanup and "where !needed(in: folder).contains(fingerprint)" in code[folder / "WebMotionUnusedRenders.swift"], "both ask the open projects before each deletion"
 assert cleanup.count("try refuseWhileBusy(affected(") == 2 and cleanup.count("        try stillTheSame()") == 3, "the clean-up asks before, between and after it looked again whether an export or an AI is at work and whether it is still the same film"
 unused = code[folder / "WebMotionUnusedRenders.swift"]
 assert "quietly: true" in unused and "report.unasked == 0" in unused and unused.count("mayLook(at: folder)") == 2, "the silent clean-up never opens files macOS might ask about, gives up when there are any, and asks twice whether it may"

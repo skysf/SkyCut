@@ -50,7 +50,8 @@ enum ProjectFileFinder {
         return (0..<MDQueryGetResultCount(query)).compactMap { index in
             guard let raw = MDQueryGetResultAtIndex(query, index) else { return nil }
             let item = Unmanaged<MDItem>.fromOpaque(raw).takeUnretainedValue()
-            return (MDItemCopyAttribute(item, kMDItemPath) as? String).map { URL(fileURLWithPath: $0) }
+            // Said to be no folder: asked otherwise, URL would look, and wake a drive up.
+            return (MDItemCopyAttribute(item, kMDItemPath) as? String).map { URL(fileURLWithPath: $0, isDirectory: false) }
         }
     }
 

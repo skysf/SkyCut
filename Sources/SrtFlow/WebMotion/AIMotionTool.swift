@@ -46,7 +46,7 @@ enum AIMotionTool {
             guard let job else { return }
             do {
                 guard project.isCurrentGeneration(generation), !Task.isCancelled else { throw CancellationError() }
-                guard request.replacing == nil || (project.state.clip(with: request.replacing!) == request.expectedClip
+                guard request.replacing == nil || (WebMotionProjectFiles.sameEdit(project.state.clip(with: request.replacing!), request.expectedClip)
                     && WebMotionSourceLane.capture(request.replacing, in: project.state) == request.expectedSourceLane) else {
                     throw AIToolError("The clip or its source track changed before rendering started; no edit was applied. Read get_timeline and retry.")
                 }

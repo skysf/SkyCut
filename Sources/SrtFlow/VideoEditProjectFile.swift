@@ -179,7 +179,7 @@ enum VideoEditProjectIO {
         switch motionCaches {
         case .carry:
             timeline = try WebMotionProjectFiles.preparingForSave(original, projectURL: url)
-            WebMotionProjectFiles.markPlainUses(of: timeline.mediaURLs + timeline.upscaleOriginalURLs, by: url)
+            WebMotionProjectFiles.markPlainUses(of: timeline.mediaURLs + timeline.upscaleOriginalURLs)
         case .reference: timeline = original
         }
         let directory = url.deletingLastPathComponent()
@@ -314,7 +314,7 @@ enum VideoEditProjectIO {
 
         let stills = refreshStillClips(in: &timeline)
         let motions = WebMotionProjectFiles.refreshWebMotionCaches(in: &timeline, projectURL: url)
-        WebMotionProjectFiles.markPlainUses(of: timeline.mediaURLs + timeline.upscaleOriginalURLs, by: url)
+        WebMotionProjectFiles.markPlainUses(of: timeline.mediaURLs + timeline.upscaleOriginalURLs)
         return LoadResult(
             timeline: timeline,
             missingMedia: missing,

@@ -10,6 +10,8 @@ import SrtFlowMCPKit
     try await untickedFilmKeepsRendering(films)
     try await savedElsewhereMeanwhile(films)
     try await rightAfterSaveAs(films)
+    try await onlyWhatWasListed(films)
+    try await sharedAfterAnUpdate(films)
 }
 
 @MainActor private func untickedFilm(_ films: CleanupFilms) async throws {
@@ -63,6 +65,8 @@ import SrtFlowMCPKit
 
 @MainActor private func rightAfterSaveAs(_ films: CleanupFilms) async throws {
     let new = films.folder("copy to clean"), project = try films.film("T", in: "original", motions: [0, 1])
+    AIUndoGrouping.step(project.effectiveUndoManager) { _ = project.perform { $0.masterVolume = 0.5 } }
+    motionRequire(project.saveNow() && project.ownUndoManager.canUndo, "the original has an undo step")
     try FileManager.default.createDirectory(at: new, withIntermediateDirectories: true)
     motionRequire(project.saveDocument(as: new.appendingPathComponent("T.skycut")), "Save As")
     let outcome = try await WebMotionCleanup.clean(project, try await WebMotionCleanup.survey(project), includingOthers: false)
@@ -70,6 +74,77 @@ import SrtFlowMCPKit
     motionRequire(outcome.movies == 2 && films.movies(new).isEmpty && films.marks(new) == [0, 1] && WebMotionFilesStatus.of(project).cleaned?.movies == 2,
                   "a copy cleaned right after Save As is clean, although the original's movies are still there")
     motionRequire(project.saveNow() && films.movies(new).isEmpty, "…and the next save doesn't carry them in again (\(films.movies(new)))")
+    // An undo of an edit from before the Save As brings back clips that point at the original's folder.
+    project.ownUndoManager.undo()
+    try await films.settle(project)
+    motionRequire(project.saveNow() && films.movies(new).isEmpty && WebMotionFilesStatus.of(project).cleaned?.movies == 2, "…nor does one after an undo: the copy stays clean (\(films.movies(new)))")
     motionRequire(films.movies(films.folder("original")) == [0, 1], "the original keeps its movies")
     motionRequire(OpenProjects.shared.close(project), "the copy closes")
+}
+
+/// A yes is for the films the dialog named and the files it counted. A film that wasn't named (its only motion is lost, or it appeared while the
+/// question was on the screen) keeps what it uses, unmarked; a file that took a movie's name since stays.
+@MainActor private func onlyWhatWasListed(_ films: CleanupFilms) async throws {
+    let home = films.folder("listed"), folder = CleanupFilms.motionFolder(home)
+    func file(_ index: Int) -> URL { folder.appendingPathComponent(films.motions[index].movie.lastPathComponent) }
+    let one = try films.film("A", in: "listed", motions: [0, 1]), two = try films.film("B", in: "listed", motions: [2])
+    let third = try films.film("C", in: "listed", motions: [3])
+    WebMotionRecovery.existsForChecks = { _ in true }   // nobody restores the lost one before the question
+    for suffix in ["mov", "render.json"] { try FileManager.default.removeItem(at: file(3).deletingPathExtension().appendingPathExtension(suffix)) }
+    let survey = try await WebMotionCleanup.survey(one)
+    motionRequire(survey.sharing.map(\.name) == ["B"], "the dialog names the film with movies, not the one whose only motion is lost")
+    // While the question is on the screen: a fourth film that uses motion 0 appears, and another file takes motion 1's name.
+    let late = try films.film("D", in: "listed", motions: [0])
+    motionRequire(OpenProjects.shared.close(late), "the fourth film closes")
+    let other = try Data(contentsOf: films.motions[2].movie)
+    try FileManager.default.removeItem(at: file(1))
+    try other.write(to: file(1))
+    WebMotionRecovery.existsForChecks = nil
+    let outcome = try await WebMotionCleanup.clean(one, survey, includingOthers: true)
+    for film in [one, two, third] { try await films.revalidate(film) }
+    motionRequire(outcome.movies == 1 && films.movies(home) == [0, 1, 3] && films.marks(home) == [2],
+                  "only B's movie goes: the late film's, the replaced file and the unnamed film's lost one don't (\(outcome), movies \(films.movies(home)), marks \(films.marks(home)))")
+    motionRequire(!WebMotionFilesStatus.of(third).isShown, "the unnamed film got its lost motion back by itself")
+    for film in [one, two, third] { motionRequire(OpenProjects.shared.close(film), "the listed films close") }
+
+    // The last movie disappears after the question: the other film's lost motion isn't marked either (that film is closed, only its file says so).
+    let lone = films.folder("last one"), x = try films.film("A", in: "last one", motions: [0, 1]), y = try films.film("B", in: "last one", motions: [1])
+    WebMotionRecovery.existsForChecks = { _ in true }
+    let there = CleanupFilms.motionFolder(lone)
+    for suffix in ["mov", "render.json"] { try FileManager.default.removeItem(at: there.appendingPathComponent(films.motions[1].movie.deletingPathExtension().lastPathComponent + ".\(suffix)")) }
+    motionRequire(OpenProjects.shared.close(y), "the other film closes")
+    let second = try await WebMotionCleanup.survey(x)
+    try FileManager.default.removeItem(at: there.appendingPathComponent(films.motions[0].movie.lastPathComponent))
+    WebMotionRecovery.existsForChecks = nil
+    _ = try await WebMotionCleanup.clean(x, second, includingOthers: false)
+    try await films.settle(x)
+    motionRequire(films.marks(lone) == [0] && films.movies(lone) == [1], "with the folder empty by then the other film's motion still isn't marked (marks \(films.marks(lone)), movies \(films.movies(lone)))")
+    motionRequire(OpenProjects.shared.close(x), "the last film closes")
+}
+
+/// Two open films show the same cleaned motion under its old name (SkyCut was updated since): the one that renders it tells the other.
+@MainActor private func sharedAfterAnUpdate(_ films: CleanupFilms) async throws {
+    let home = films.folder("updated"), folder = CleanupFilms.motionFolder(home), old = String(repeating: "0123456789abcdef", count: 4)
+    var both: [VideoEditProject] = []
+    for name in ["A", "B"] { both.append(try films.film(name, in: "updated", motions: [0])) }
+    for suffix in ["mov", "render.json"] {
+        try FileManager.default.removeItem(at: folder.appendingPathComponent(films.motions[0].movie.deletingPathExtension().lastPathComponent + ".\(suffix)"))
+    }
+    let movie = folder.appendingPathComponent("motion-\(old).mov")
+    try WebMotionProjectFiles.CleanMark(cleanedAt: Date(), bytes: 1_000_000, seconds: 1).write(beside: movie)
+    for film in both { film.applyDocumentRepair { state in
+        state.update(state.allClips[0].id) { clip in
+            clip.sourceURL = movie
+            clip.webMotion?.provenance?.fingerprint = old
+        }
+    } }
+    for film in both {
+        try await films.settle(film)
+        motionRequire(WebMotionFilesStatus.of(film).cleaned?.movies == 1, "both films wait for the old movie")
+    }
+    _ = await WebMotionRecovery.renderAgain(both[0])
+    for film in both { try await films.settle(film) }
+    motionRequire(both.allSatisfy { !WebMotionFilesStatus.of($0).isShown && $0.state.allClips[0].sourceURL.lastPathComponent == films.motions[0].movie.lastPathComponent },
+                  "the film that didn't ask has the new movie as well, without a click")
+    for film in both { motionRequire(OpenProjects.shared.close(film), "the updated films close") }
 }

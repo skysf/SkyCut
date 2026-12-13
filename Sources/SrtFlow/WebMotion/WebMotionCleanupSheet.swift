@@ -156,6 +156,9 @@ struct WebMotionCleanupDetails: View {
 
 /// How long rendering takes and how much space it is, in round numbers.
 enum WebMotionEstimate {
+    /// At least one, and never more than a number can say: a broken receipt can claim anything.
+    static func minutes(_ seconds: Double) -> Int { seconds.isFinite ? max(1, Int((min(seconds, 1_000_000) / 60).rounded())) : 1 }
+
     static func size(_ bytes: Int64) -> String {
         guard bytes >= 1_000_000 else { return MediaFormatting.bytes(bytes) }
         let inGB = bytes >= 1_000_000_000
@@ -163,6 +166,6 @@ enum WebMotionEstimate {
     }
 
     static func about(_ seconds: Double) -> String {
-        seconds < 45 ? L10n("less than a minute") : String(format: L10n("about %d min"), max(1, Int((seconds / 60).rounded())))
+        seconds < 45 ? L10n("less than a minute") : String(format: L10n("about %d min"), minutes(seconds))
     }
 }

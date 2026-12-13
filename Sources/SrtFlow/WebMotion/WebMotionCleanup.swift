@@ -10,8 +10,9 @@ import Foundation
 //     folder is open (its undo history may name them). With them: everything.
 //   - Never: a movie some project uses as an ordinary file, anything that isn't SkyCut's own (`WebMotionFolderUse`).
 //   - Only for the project and the folder the survey was about, and only what it listed and what still may go when it is done: the folder is
-//     looked at again, the open projects once more right before the deletion, and each file must still be the one that was looked at.
-//   - A project that wasn't ticked is left alone altogether: nothing it uses goes or is marked, and what it is rendering goes on.
+//     looked at again, the open projects once more before each deletion, and each file must still be the one that was listed.
+//   - A project the dialog didn't name, or that wasn't ticked, is left alone altogether: nothing it uses goes or is marked, and what it is
+//     rendering goes on.
 // Does not own: who uses what (WebMotionFolderUse), rendering again (WebMotionRecovery), the dialog (WebMotionCleanupSheet), the AI's
 // question (AIFileTools). Never an undo step: the project's file doesn't change.
 // Long-term rules: docs/architecture/web-motion-renderer.md, section 17.
@@ -44,8 +45,9 @@ enum WebMotionCleanup {
         /// What this project uses of them, and its motions, with or without a movie.
         var mine: Set<String>
         var motions: Set<String>
-        /// Every other project beside this one, also those without web motion (`sharing`: the ones the box is about).
+        /// Every other project beside this one, also those without web motion.
         var others: [Other]
+        /// The ones the box names. Ticking it is a yes for these and nobody else.
         var sharing: [Other] { others.filter { !$0.movies.isEmpty } }
         /// Used by some project as an ordinary file: they stay.
         var ordinary: Set<String>
@@ -53,15 +55,15 @@ enum WebMotionCleanup {
         var changed = false
 
         /// What would go.
-        func goes(includingOthers: Bool) -> Set<String> {
-            let theirs = others.reduce(into: Set<String>()) { $0.formUnion($1.movies) }
-            let unused = Set(movies.keys).subtracting(mine).subtracting(theirs)
-            var gone = Set(movies.keys).subtracting(ordinary)
-            if !includingOthers {
-                gone.subtract(theirs)
-                if others.contains(where: \.isOpen) { gone.subtract(unused) }
-            }
-            return gone
+        func goes(includingOthers: Bool) -> Set<String> { goes(ticked: includingOthers ? Set(sharing.map(\.url)) : []) }
+
+        /// What may go when these others are cleaned up with it; everybody else keeps what they use, and an open one's undo history may name
+        /// renders nobody uses now.
+        func goes(ticked: Set<URL>) -> Set<String> {
+            let spared = others.filter { !ticked.contains($0.url) }
+            let gone = Set(movies.keys).subtracting(ordinary).subtracting(spared.flatMap(\.movies))
+            guard spared.contains(where: \.isOpen) else { return gone }
+            return gone.intersection(others.reduce(into: mine) { $0.formUnion($1.movies) })
         }
 
         func freed(includingOthers: Bool) -> Int64 {
@@ -160,11 +162,11 @@ enum WebMotionCleanup {
 
     /// Deletes what `survey` listed and still may go.
     static func clean(_ project: VideoEditProject, _ survey: Survey, includingOthers: Bool) async throws -> Outcome {
-        let ticked = Set(includingOthers ? survey.others.compactMap(\.open) : [])
-        let cleaned = OpenProjects.shared.all.filter { $0 === project || ticked.contains($0.shortID) }.map { ($0, $0.documentGeneration) }
+        let others = includingOthers ? survey.sharing : [], ticked = Set(others.map(\.url)), ids = Set(others.compactMap(\.open))
+        let cleaned = OpenProjects.shared.all.filter { $0 === project || ids.contains($0.shortID) }.map { ($0, $0.documentGeneration) }
         func stillTheSame() throws {
             try refuseWhileBusy(affected(survey.folder))
-            guard cleaned.allSatisfy({ $0.isCurrentGeneration($1) }), project.documentURL == survey.project else {
+            guard cleaned.contains(where: { $0.0 === project }), cleaned.allSatisfy({ $0.isCurrentGeneration($1) }), project.documentURL == survey.project else {
                 throw Refusal(message: L10n("The project was moved or replaced meanwhile. Nothing was deleted."))
             }
         }
@@ -180,30 +182,31 @@ enum WebMotionCleanup {
         try stillTheSame()
         let now = try await self.survey(project)
         try stillTheSame()
-        var gone = now.goes(includingOthers: includingOthers).intersection(survey.goes(includingOthers: includingOthers))
-        var motions = includingOthers ? now.others.reduce(into: now.motions) { $0.formUnion($1.motions) } : now.motions
-        // Reading the drive took a moment: what is open says once more what it uses.
-        for open in OpenProjects.shared.all.map(OpenUse.init) {
-            gone.subtract(cleaned.contains { $0.0.shortID == open.id } ? open.ordinary : open.needs(in: survey.folder))
-        }
-        if !includingOthers { for other in now.others { motions.subtract(other.motions) } }
-        for (open, _) in cleaned { pointIntoFolder(open, now) }
-        let movies = now.movies.filter { gone.contains($0.key) }
-        let outcome = await MediaReadQueue.run(on: WebMotionCacheFiles.queue) { delete(movies, marking: motions, in: now) }
-        await letGo(of: movies.map(\.value.url))
-        return outcome
-    }
-
-    /// After a Save As the clips still point at the folder the film came from, and the next save would carry those movies in again.
-    private static func pointIntoFolder(_ project: VideoEditProject, _ survey: Survey) {
-        guard let url = project.documentURL else { return }
-        project.applyDocumentRepair { state in
-            for clip in state.allClips {
-                guard let record = clip.webMotion, let fingerprint = record.provenance?.fingerprint, survey.movies[fingerprint] != nil,
-                      let carried = WebMotionProjectFiles.movieURL(for: record, projectURL: url), carried != clip.sourceURL else { continue }
-                state.update(clip.id) { $0.sourceURL = carried }
+        // Listed, still free, and still the very file that was listed.
+        let gone = now.goes(ticked: ticked).intersection(survey.goes(includingOthers: includingOthers)).filter { now.movies[$0]?.file == survey.movies[$0]?.file }
+        let spared = now.others.filter { !ticked.contains($0.url) }.reduce(into: Set<String>()) { $0.formUnion($1.motions) }
+        let motions = now.others.filter { ticked.contains($0.url) }.reduce(into: now.motions) { $0.formUnion($1.motions) }.subtracting(spared)
+        /// What the open projects need at this moment: reading the drive takes a while, and so does each deletion on a slow one.
+        func needed() -> Set<String> {
+            OpenProjects.shared.all.map(OpenUse.init).reduce(into: []) { all, open in
+                all.formUnion(cleaned.contains { $0.0.shortID == open.id } ? open.ordinary : open.needs(in: survey.folder))
             }
         }
+        var outcome = Outcome()
+        for fingerprint in gone.sorted() {
+            guard let movie = now.movies[fingerprint], cleaned.allSatisfy({ $0.isCurrentGeneration($1) }), project.documentURL == survey.project,
+                  !needed().contains(fingerprint) else { continue }
+            let marks = motions.contains(fingerprint)
+            switch await MediaReadQueue.run(on: WebMotionCacheFiles.queue, { delete(movie, marks: marks) }) {
+            case .deleted: (outcome.movies, outcome.bytes) = (outcome.movies + 1, outcome.bytes + movie.bytes)
+            case .failed: outcome.failed += 1
+            case .kept: break
+            }
+        }
+        let missing = motions.filter { now.movies[$0] == nil }.subtracting(needed())
+        await MediaReadQueue.run(on: WebMotionCacheFiles.queue) { for fingerprint in missing { markMissing(fingerprint, in: now.folder) } }
+        await letGo(of: gone.compactMap { now.movies[$0]?.url })
+        return outcome
     }
 
     /// Whoever still has a deleted file open keeps its space taken: the app's readers of pictures and tracks forget it. The preview of an open
@@ -228,46 +231,43 @@ enum WebMotionCleanup {
         }
     }
 
-    nonisolated private static func delete(_ gone: [String: WebMotionFolderUse.Movie], marking motions: Set<String>, in survey: Survey) -> Outcome {
-        var outcome = Outcome()
-        for (fingerprint, movie) in gone.sorted(by: { $0.key < $1.key }) {
-            let marks = motions.contains(fingerprint)
-            if marks, (try? movie.mark.write(beside: movie.url)) == nil {
-                outcome.failed += 1
-                continue
-            }
-            do {
-                try deleteMovie(movie)
-                outcome.movies += 1
-                outcome.bytes += movie.bytes
-            } catch where !FileManager.default.fileExists(atPath: movie.url.path) {
-                // Another clean-up took it first: the mark is right.
-            } catch {
-                outcome.failed += 1
-                if marks { WebMotionProjectFiles.CleanMark.remove(beside: movie.url) }
-            }
+    private enum Deletion: Sendable { case deleted, failed, kept }
+
+    /// Runs on the cache queue. The mark first, then the movie; a movie that can't be deleted loses it again.
+    nonisolated private static func delete(_ movie: WebMotionFolderUse.Movie, marks: Bool) -> Deletion {
+        guard !FileManager.default.fileExists(atPath: WebMotionProjectFiles.plainMark(beside: movie.url).path) else { return .kept }
+        if marks, (try? movie.mark.write(beside: movie.url)) == nil { return .failed }
+        do {
+            try deleteMovie(movie)
+            return .deleted
+        } catch where !FileManager.default.fileExists(atPath: movie.url.path) {
+            return .kept   // Another clean-up took it first: the mark is right.
+        } catch {
+            if marks { WebMotionProjectFiles.CleanMark.remove(beside: movie.url) }
+            return .failed
         }
-        // A motion whose movie was missing already: without a mark recovery would go on filling the folder.
-        for fingerprint in motions where survey.movies[fingerprint] == nil {
-            let movie = survey.folder.appendingPathComponent("motion-\(fingerprint).mov")
-            guard WebMotionProjectFiles.isFingerprint(fingerprint), !FileManager.default.fileExists(atPath: movie.path),
-                  WebMotionProjectFiles.CleanMark.read(beside: movie) == nil else { continue }
-            var mark = WebMotionFolderUse.unknown
-            mark.seconds = WebMotionFolderUse.receipt(beside: movie)?.timing.totalSeconds ?? mark.seconds
-            try? mark.write(beside: movie)
-        }
-        return outcome
+    }
+
+    /// A motion whose movie was missing already: without a mark recovery would go on filling the folder.
+    nonisolated private static func markMissing(_ fingerprint: String, in folder: URL) {
+        let movie = folder.appendingPathComponent("motion-\(fingerprint).mov")
+        guard WebMotionProjectFiles.isFingerprint(fingerprint), !FileManager.default.fileExists(atPath: movie.path),
+              WebMotionProjectFiles.CleanMark.read(beside: movie) == nil else { return }
+        var mark = WebMotionFolderUse.unknown
+        mark.seconds = WebMotionFolderUse.receipt(beside: movie)?.timing.totalSeconds ?? mark.seconds
+        try? mark.write(beside: movie)
     }
 
     /// For the checks only: throwing makes this deletion fail as a locked or unplugged drive would.
     nonisolated(unsafe) static var beforeDeleteForChecks: (@Sendable (URL) throws -> Void)?
 
     /// The one way a movie is deleted (checks/web-motion-wiring.sh): by the clean-up and by WebMotionUnusedRenders, on the cache queue, and only
-    /// while it is still the file that was looked at.
+    /// while it is still the file that was looked at and no project has put its keep mark beside it.
     nonisolated static func deleteMovie(_ movie: WebMotionFolderUse.Movie) throws {
         dispatchPrecondition(condition: .notOnQueue(.main))
         try beforeDeleteForChecks?(movie.url)
-        guard WebMotionFolderUse.FileID.of(movie.url) == movie.file else { throw CocoaError(.fileWriteUnknown) }
+        guard WebMotionFolderUse.FileID.of(movie.url) == movie.file,
+              !FileManager.default.fileExists(atPath: WebMotionProjectFiles.plainMark(beside: movie.url).path) else { throw CocoaError(.fileWriteUnknown) }
         guard unlink(movie.url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     }
 }
