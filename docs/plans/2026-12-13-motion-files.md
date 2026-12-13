@@ -99,8 +99,8 @@ which format was written and, as a plain fact, why it isn't HEVC; the answer to 
   made (`keyframeInterval` 0). Quality 0.75. BT.709 tags as now. `hvc1`.
 - Profile `HEVC_Main10_AutoLevel`. No hardware HEVC encoder (CI's virtual machines): the software one, 8 frames/s at 1080p, every Mac that
   runs SkyCut has the hardware.
-- Input: `x444` buffers filled by a pure function in the kit (BGRA → 10-bit video range BT.709, rounded like exact arithmetic), VideoToolbox
-  halves the colour from there.
+- Input: buffers filled by a pure function in the kit (BGRA → 10-bit video range BT.709, rounded like exact arithmetic), the colours halved
+  there as well. (Planned as full colour for VideoToolbox to halve; the side-by-side pictures showed that it drops three of four samples.)
 - Read-back: one video track of the expected codec, no alpha channel, exactly as many samples as frames, each a whole frame at its own
   time, exactly frames / fps long.
 

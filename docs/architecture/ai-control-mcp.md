@@ -1479,6 +1479,10 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
       `fields` describes the editable text / font / colour / number controls, and `fonts` records the page's installed fonts.
       `clip_id` updates the same web-motion clip. `at` is the start, while `hit_at` places the page-relative `hit` at a timeline second;
       they are exclusive. `duration` covers the full page. Only upper video tracks are allowed; overlapping additions lift to a free track.
+    - `format` (2026-12-13, MCP-101): the AI may pick `hevc` (an opaque page, a quarter of the size) or `prores4444` (an opaque page that will
+      be enlarged a lot, keyed or graded hard); left out, SkyCut decides from the frames. A see-through page is ProRes 4444 whatever was
+      asked, and the answer says so (`format`, `movie_mb`, `format_note`). The guide's `format` section says when to pick which; the
+      contract is in [web-motion renderer](web-motion-renderer.md) section 8.
     - Official ids are `official:box_to_earth`, `official:word_collision` and `official:ice_crack_light`. They use the same tool,
       locked helper, upper-track placement and project-owned source as custom pages, with independent parameters for each placement.
       Text, installed font, colour, duration and local hit remain editable; the collision adds a second word and does not shake the

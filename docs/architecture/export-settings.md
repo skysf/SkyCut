@@ -208,7 +208,7 @@ AAC 128 kbps 和 fast start，帧率仍跟工程。显式 encoder/quality/resolu
 | audio_processing | 正式音频引擎的离线混音、限幅、响度和 f32 写盘 |
 | prerender | 确实需要的画面动画 ProRes / fill+matte 预渲染；未运行就是 0 |
 | graph_build | 素材输入表、分节和 ffmpeg 滤镜图的组装 |
-| video_encode | ffmpeg 整个进程：解码、滤镜合成、视频编码、AAC 编码和封装 |
+| video_encode | ffmpeg 整个进程：解码、滤镜合成、视频编码、AAC 编码和封装 (a second run in software counts here too, [web-motion renderer](web-motion-renderer.md) section 8) |
 | finalize | 原子交付与临时目录清理 |
 
 `timings.stages` 为累计秒数，执行中的当前段计入已流逝时间；`complete` 表示计时已冻结，

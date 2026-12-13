@@ -1,4 +1,4 @@
-# Web-motion renderer: a page becomes a transparent movie, outside SkyCut
+# Web-motion renderer: a page becomes a movie, outside SkyCut
 
 > Covers: `skycut-web-motion` (the helper process that renders a motion web page), SkyCut's API for it
 > (`WebMotionRenderer.render`), the page contract, the locks, the time and memory limits, the page clock, the transparent
@@ -12,7 +12,7 @@
 > The precondition — alpha video on upper tracks, the same in preview and export — was merged as #430
 > ([freeze frame 4a3](freeze-frame.md)). The user decided (「按建议」, 2026-11-16): the network lock is never relaxed;
 > transparency uses the fast non-public switch with a calibration before every render and switches to the public way by
-> itself when wrong; movies are ProRes 4444 until HEVC with alpha has been measured. Task G10 built the renderer.
+> itself when wrong. Task G10 built the renderer. Every movie was ProRes 4444 until 2026-12-13; opaque pages are HEVC since (section 8).
 
 ## 1. Why a helper process
 
@@ -33,9 +33,9 @@ moment; its WebKit processes (WebContent, GPU, Networking) end with it (measured
 
 - `WebMotionJob`: page HTML, parameters (a JSON object), duration, output size, fps, output URL; optional layout height
   (default 1080), seed, clock epoch, page instances (default 3), sample count for "same t twice" (default 8), alpha path
-  (default `.auto`), limits (default `WebMotionLimits.standard(frames:)`).
+  (default `.auto`), movie format (default `.auto`, section 8), limits (default `WebMotionLimits.standard(frames:)`).
 - `WebMotionRender`: the movie, the `WebMotionResult` (checks, frame hashes, alpha path and calibration, whether any frame
-  is translucent, versions, timing) and the peak memory. The movie is written next to the output first; once the helper's
+  is translucent, the movie's format and why, versions, timing) and the peak memory. The movie is written next to the output first; once the helper's
   checks and the caller's `verify` passed, it is renamed over whatever is at the output in one step
   (`WebMotionCacheFiles.install`, on `WebMotionCacheFiles.queue`). What was there is never removed first: a failed `verify`
   or install leaves it as it was ([case](../bugfixes/2026-11-19-web-motion-rerender-deletes-cached-movie.md)).
@@ -92,7 +92,7 @@ itself is refused) — content rules and CSP do not cover either.
 ## 5. Time limits
 
 `WebMotionLimits` (defaults `standard(frames:)`): load 15 s (per page instance: load, fonts, `motion.ready`), script 4 s
-(one frame's JavaScript), snapshot 15 s, total 60 s + 2 s per frame, at most 30 min. Caps: output ≤ 3840 × 2160 either
+(one frame's JavaScript), snapshot 15 s, total 60 s + 4 s per frame (a page may be drawn twice, section 8), at most 30 min. Caps: output ≤ 3840 × 2160 either
 way, even sizes ≥ 16, ≤ 60 s, 1–120 fps, page ≤ 2 MB, parameters ≤ 256 KB.
 
 - **The helper enforces them and exits.** The page's JavaScript runs in WebKit's own process, so the helper's main thread
@@ -184,7 +184,7 @@ OpenFilm's code and must not be copied or adapted; the probe tool's names (`CLOC
 `Sources/` (scan guard). Not covered: `Intl` formatting of "now", a fresh iframe realm's own `Math.random` — both make a page
 non-deterministic, which "same t twice" catches.
 
-## 8. Transparent background
+## 8. Transparent background, and which movie is written
 
 - **Fast path** (default): WebKit's non-public "draws background" switch, so snapshots carry alpha.
 - **Calibration before every render**: a 64 × 16 page (nothing / 50 % green / opaque red / 25 % white) drawn with the same
@@ -197,15 +197,45 @@ non-deterministic, which "same t twice" catches.
   what is behind them (`mix-blend-mode`).
 - Measured 2026-11-17: fast and public paths decode to identical frames on the check's alpha page, and differ by at most
   0 / 1 / 2 levels on the probe's three titles (the probe: 0 / 1 / 2).
-- **The movie**: ProRes 4444 from premultiplied BGRA (WebKit's snapshot is already sRGB premultiplied BGRA: the copy changes
-  no pixel), every buffer tagged `AlphaChannelMode = premultiplied` so AVFoundation writes the `almo` box SkyCut reads
-  (`SourceAlpha`, [freeze frame 4a3](freeze-frame.md)); BT.709 color tags like `AlphaSourceCopies`. Premultiplied on purpose:
-  the preview's compositor wants premultiplied sources, so these movies never need the premultiplied copy SkyCut makes for
-  straight-alpha files. The helper reads the file back: alpha, premultiplied tag and frames / fps length, or the render fails.
-  HEVC with alpha waits for a quality measurement.
-- **A fully opaque page** (a title card on its own background): the encoder leaves an alpha that is 255 everywhere out of the
-  file (measured). The helper accepts a movie without alpha only when no frame had a pixel below 255; the result says
-  `transparent: false` and SkyCut reads the movie as opaque video. A translucent frame in a movie without alpha fails.
+
+### The movie: HEVC for opaque pages, ProRes 4444 for the others (2026-12-13)
+
+ProRes 4444 takes about 33 MB a second at 1080p whatever is drawn, and one film's motions filled 19.6 GB. The user decided (MCP-101;
+numbers in the [plan](../plans/2026-12-13-motion-files.md)): both formats stay, the AI may pick one, SkyCut decides when it doesn't; real
+transparency is never HEVC; movies already in a project stay as they are until their clip is rendered again.
+
+- **A frame is opaque when its lowest alpha is at least 254** (`WebMotionPixels.opaqueAlpha`). Half-clear layers over an opaque fill
+  round to 254 in WebKit's 8-bit blending: 28 of 30 stored pages marked transparent were that, in every frame. 253 is see-through.
+  Frame hashes and "same t twice" stay on the pixels as drawn.
+- **Every frame opaque → HEVC; one that isn't → ProRes 4444 with alpha.** `.prores4444` writes ProRes 4444 whatever the frames are;
+  `.hevc` gives the same movie as `.auto`, because in HEVC the clear parts would be black. The result says which format was written, when
+  the first see-through frame came and what an HEVC encoder that failed said (`WebMotionMovieReport`, plain facts).
+- **HEVC** (`MovieSettings`): Main10, 4:2:0, constant quality 0.75, every frame whole (scrubbing as before, and no
+  [optimized media](optimized-media.md) is made of it). On ten real pages 7.5 MB a second on average. In the exported film it looks like
+  ProRes at the clip's own size, with slightly softer colour edges when enlarged to twice the size: that is what asking for ProRes 4444 is for.
+- **SkyCut fills HEVC's 10-bit 4:2:0 buffers itself** (`WebMotionTenBit`). Never hand the encoder BGRA or full colour instead. BGRA goes
+  through 8-bit YUV (black comes back as 1, 0, 1). Of full colour VideoToolbox keeps one sample in four and drops the rest: a one-pixel
+  coloured line on an odd column turned grey, and thin coloured letters got a fringe. Averaged over the four, colours come within 1.3 dB of
+  what an export makes of a ProRes movie; dropped, they were 1.7–3 dB below it (five real pages, 2026-12-13).
+- **ProRes 4444**: premultiplied BGRA as WebKit draws it, every buffer tagged `AlphaChannelMode = premultiplied` so AVFoundation writes the
+  `almo` box SkyCut reads (`SourceAlpha`, [freeze frame 4a3](freeze-frame.md)). Premultiplied on purpose: the preview's compositor wants
+  premultiplied sources, so these movies never need the copy SkyCut makes for straight-alpha files. A movie of only opaque frames is
+  written with alpha 255 and has no alpha channel. Both formats carry BT.709 tags like `AlphaSourceCopies`.
+- **The ProRes encoder settles with the first frame whether a movie has alpha**, and leaves it out when that frame is 255 everywhere. A
+  movie that has see-through frames later therefore gets one corner pixel of its first frame at 254 (`StoredAlpha.marked`). Before, such a
+  page was refused ([case](../bugfixes/2026-12-13-web-motion-turning-clear-refused.md)).
+- **Frames are written as they are drawn, so the format may have to change on the way** (`FramePasses`). The first frame picks the writer.
+  The first later frame that isn't opaque gives that movie up, and the page is drawn again from frame 0 into ProRes 4444 with alpha. Never
+  convert the movie given up: the new frames come from the page. A frame drawn again must hash as it did, or the page fails `same_twice`.
+- **HEVC never costs a render.** An encoder this Mac doesn't have, one that fails, and one that takes no frame or doesn't finish within
+  30 s end the same way: the page again, in ProRes 4444. Every movie begun has a staged name of its own (`WebMotionRequest.stagedPaths`): a
+  writer given up deletes its file whenever it gets through, so nothing else may ever be written there.
+- **Read back before it is accepted** (`MovieReadBack`): the format meant, in one format description; alpha with the premultiplied tag, or
+  none; one whole frame per frame, each at its time; exactly frames / fps long.
+- **An export decodes SkyCut's HEVC motions in hardware** (`hardwareDecodedMovies` in VideoEditExportPlan.swift: `-hwaccel videotoolbox`
+  before that input, nothing for footage). In software a film full of them would export 5–16 % slower than from ProRes; in hardware it is
+  faster. Both decoders give the same 10-bit frames. ffmpeg repeats the last picture when the hardware fails on one and still ends well, so
+  `VideoEditExportRun` reads its lines: such a run, or one that failed, is done again in software before anything is delivered.
 
 ## 9. Checks before a movie is accepted (MCP-75)
 
@@ -241,7 +271,8 @@ after it loads. Never size a view from a display's scale, and never assume one s
 - A WebKit without the override renders at the scale it gives each view, as before 2026-12-05. A page instance at another
   scale than the calibration page then refuses the render, naming both scales.
 
-Renderer version 2 is the first with the pin. On a Retina display, version 1 drew small text larger.
+Renderer version 2 is the first with the pin. On a Retina display, version 1 drew small text larger. Version 3 (2026-12-13) writes opaque
+pages as HEVC; the frames themselves are version 2's.
 
 Official templates are checked pages, rather than exceptions to these rules. Each shipped page is rendered completely twice in
 the App-linked motion checks and every frame hash must match; the helper's six checks also run on both renders. Their small bundled
@@ -276,6 +307,9 @@ path costs 0–35 % here, not the probe's half: the derivation is a tight loop i
 checks is several times slower on it). A small check page (320 × 180, 12 frames) takes about 1 s, most of it the lock, the
 calibration and loading three pages.
 
+HEVC costs the render nothing (2026-12-13, M1, release build): 3 s of a 1080p page took 1.2 s in all in either format. In a debug build the
+10-bit conversion is slow (a few frames a second at 1080p), so the checks render small pages.
+
 ## 12. Packaging and signing
 
 `scripts/build-app.sh` copies `skycut-web-motion` into `SkyCut.app/Contents/Helpers/` (next to ffmpeg and `skycut-mcp`);
@@ -288,7 +322,7 @@ processes, and a Developer-ID, hardened build rendered the E2E reference motion 
 
 | Check | Pins |
 | --- | --- |
-| `scripts/check-web-motion.sh` (`checks/WebMotion/`) | the clock (production script driven directly in a WKWebView); normal pages pass, two renders identical, movie tagged premultiplied; alpha values, fast = public, broken fast path switches / is refused; views given a Retina, a 1x or mixed backing scales draw the same frames at scale 1; hostile pages (loops, error, kept state, no entry, flicker, huge canvas) and an out-of-bounds request the helper refuses itself; a listener sees no connection or datagram, no file read, no permission, no surviving storage; hog killed at budget, injected pressure kills, both backstops; the check's own main thread never stalls (it stands in for SkyCut). `SRTFLOW_WEB_MOTION_CHECKS=group,…` runs some groups |
+| `scripts/check-web-motion.sh` (`checks/WebMotion/`) | the clock (production script driven directly in a WKWebView); normal pages pass, two renders identical, movie tagged premultiplied; alpha values, fast = public, broken fast path switches / is refused; which format a page becomes, its alpha from the first frame on, exact 10-bit colours, a missing / failing / stuck HEVC encoder; views given a Retina, a 1x or mixed backing scales draw the same frames at scale 1; hostile pages (loops, error, kept state, no entry, flicker, huge canvas) and an out-of-bounds request the helper refuses itself; a listener sees no connection or datagram, no file read, no permission, no surviving storage; hog killed at budget, injected pressure kills, both backstops; the check's own main thread never stalls (it stands in for SkyCut). `SRTFLOW_WEB_MOTION_CHECKS=group,…` runs some groups |
 | `checks/web-motion-wiring.sh` | packaging and signing order; pages only in the helper; one HTML loader, every load locked, every configuration from `Lockdown` with its locks; the fonts rule; no probe-tool clock names; the check in check-all |
 | `checks/release-signing.sh` | `sign-app.sh` signs four things (ffmpeg, `skycut-mcp`, `skycut-web-motion`, the app) |
 
@@ -300,7 +334,8 @@ held bytes and load deadline without emitting a process event). `SRTFLOW_WEB_MOT
 that scale before the pin, in creation order (the calibration page first, the last value repeating), as WebKit does on a
 Mac whose displays differ. A scale that does not read back fails the render: without the override nothing is simulated,
 and on CI's one display every case would pass anyway. `SRTFLOW_WEB_MOTION_TEST_BREAK_SCALE_OVERRIDE=1` acts as a WebKit
-without the override; the `scale` group requires that refusal.
+without the override; the `scale` group requires that refusal. `SRTFLOW_WEB_MOTION_TEST_HEVC=missing|fails|hangs|unfinished` breaks
+the HEVC encoder: not there, failing on its third frame, taking no frame, never finishing (its patience is then 1 s).
 
 **Reverse verification (2026-11-17)**: each lock and rule sabotaged on its own, the relevant group run, restored.
 
@@ -333,6 +368,13 @@ simulating nothing; the refusal and its negative control were added. With the re
 red. With the getter missing on one simulated 1x display, the 6 cases passed and only the control was red; with the
 refusal in place, the same simulation failed at the reference render, giving the reason.
 
+Reverse verification of the movie formats (2026-12-13), each broken on its own and restored: rounding dropped from the 10-bit conversion, its
+two lowest bits dropped, three of four colour samples dropped (as VideoToolbox does: the lines on odd columns and rows turned grey); 254
+no longer opaque; the first frame not marked ("2 descriptions", the released renderer's refusal); a see-through frame let into HEVC; frames
+drawn again not compared; an HEVC failure not answered. Each turned its own `format` check red. On the export's side: no hardware decoder, one
+for every input, ffmpeg's lines not read, a second run after Stop or on a full disk; and in the App: the forced format not passed on, not in
+the fingerprint, lost to a template, not in the project's version.
+
 ## 14. Manual regression (before a release)
 
 - [ ] Packaged app: `Contents/Helpers/skycut-web-motion` exists, is arm64, signed with the pinned certificate
@@ -352,8 +394,8 @@ rebuilding a missing movie. Splitting/copying retains the full source and local 
 The movie is absent from the imported-media/bookmark table. See [project files](video-edit-project-file.md).
 
 `WebMotionCache` writes `SkyCut/Motion/motion-<SHA256>.mov` beside the project, plus optional HTML, parameter and check-receipt sidecars.
-The key includes the page, sorted parameters, duration/hit, output geometry/fps, renderer version, OS/build, WebKit and declared/current
-font-file identities. `MOTION_PARAMS.duration` and `MOTION_PARAMS.hit` are reserved and always match the source's timing controls.
+The key includes the page, sorted parameters, duration/hit, output geometry/fps, renderer version, OS/build, WebKit, declared/current
+font-file identities and the movie format when the clip forces one. `MOTION_PARAMS.duration` and `MOTION_PARAMS.hit` are reserved and always match the source's timing controls.
 A changed input gets a new file so undo still has the previous render. A cache hit needs the movie and an accepted six-check receipt.
 Every caller reuses a hit, the inspector's Re-render included (same fingerprint, same frames); only checks that compare two real
 renders pass `force`. Rendering a fingerprint again (a missing or failing receipt, or `force`) never removes the movie that clips,
@@ -381,6 +423,9 @@ name and fixed fonts. Parameter changes merge top-level values and re-render the
 With `clip_id`, a new `page` changes only the page (values, form, fonts, name, timing and geometry stay; the template origin
 is cleared), and a `template` brings its page, form and fonts while the clip's values (over the template's defaults), name
 and timing stay; passed values override ([case](../bugfixes/2026-12-05-web-motion-page-revision-loses-values.md)).
+`format` (auto / hevc / prores4444, section 8) is kept with the clip only when it is prores4444 (`WebMotionClipRecord.forcedFormat`, project
+format v41), so every later render of it, copies and templates included, asks for it again; left out it stays, `auto` and `hevc` clear it.
+The answer carries `format`, `movie_mb` and, when the movie isn't what was asked or could have been, `format_note`.
 The clip's length comes from the checked movie, including rounding a requested duration to whole frames; a 0.51 s request at 24 fps is
 a 0.5 s source. Parameter edits keep the existing lane, including a hidden lane, whenever the new span fits; a collision on a hidden lane
 is refused rather than making the picture visible. Reusing a template for a new clip adopts the destination canvas and project fps;

@@ -151,8 +151,10 @@
   fall back to the release's identity. Case: [test apps used the user's data](../bugfixes/2026-12-03-test-apps-used-the-users-data.md).
 
 - Web-motion renderer: `scripts/check-web-motion.sh` builds the helper, compiles SkyCut's side with `checks/WebMotion/` and renders real pages
-  (needs a logged-in session for WebKit, as on CI; about a minute; `SRTFLOW_WEB_MOTION_CHECKS=pure,clock,normal,alpha,scale,hostile,reach,memory,load-memory`
+  (needs a logged-in session for WebKit, as on CI; about a minute; `SRTFLOW_WEB_MOTION_CHECKS=pure,clock,normal,alpha,format,scale,hostile,reach,memory,load-memory`
   runs some groups): the page clock driven directly in a WKWebView, normal pages and identical renders, alpha values and fast = public,
+  which movie a page becomes (opaque HEVC with every frame whole, see-through ProRes 4444 with alpha from the first frame, also when it turns
+  see-through late; 10-bit colours against exact arithmetic; an HEVC encoder that isn't there, fails or hangs),
   views given Retina, 1x or mixed backing scales (`SRTFLOW_WEB_MOTION_TEST_SCALES`) drawing the same frames and a scale
   that cannot be given refusing the render ([case](../bugfixes/2026-12-05-web-motion-mixed-display-scales.md)),
   hostile pages and a request out of bounds (refused by the helper itself, never a crash), a local listener that must see nothing, files and permissions, memory kills and the two backstops, the main-thread heartbeat.
@@ -172,7 +174,8 @@
   portable font/system warnings, over-long durations / frame rates (AI calls, a reopened project) refused before any job, and
   same-fingerprint renders that keep the cached movie (reuse, a failed install, another system identity, a Save As mid-install),
   and recovery asking the drive off the main thread (`RecoveryOffMain`: a drive slow for its first answers, no question on the main
-  thread, main-thread gaps under 0.5 s, the movie back without undo). `checks/MCP/motion-wiring.sh` and `approval-wiring.sh` are sourced by `check-mcp` scans-only; the former
+  thread, main-thread gaps under 0.5 s, the movie back without undo), and `set_motion`'s `format` (kept with the clip, its template and the
+  project file until `auto`; what the answer says). `checks/MCP/motion-wiring.sh` and `approval-wiring.sh` are sourced by `check-mcp` scans-only; the former
   pins the production router, that no web-motion file asks or reads the permission mode, jobs, document guards, undo, export
   readiness and discovery. Contract: [web motion](../architecture/web-motion-renderer.md#15-stored-motion-and-the-ai-call-mcp-74-2026-11-17).
   Core placement and the official-template suite run in mandatory separate processes, each capped at 240 seconds; either failure
