@@ -19,6 +19,8 @@ import SrtFlowMCPKit
     try await sharedFolder(films)
     print("motion cleanup: when it may not")
     try await refusals(films)
+    print("motion cleanup: the film somebody didn't tick, a film that moves")
+    try await runMotionNeighbourChecks(films)
     print("motion cleanup: rendering again")
     try await runMotionRenderAgainChecks(films)
     print("motion cleanup: who uses a folder, unused renders at close")
@@ -115,7 +117,7 @@ import SrtFlowMCPKit
     let prints = films.motions.map(\.fingerprint)
 
     var survey = try await WebMotionCleanup.survey(one)
-    motionRequire(survey.others.map(\.name) == ["B"] && survey.others.first?.movies == [prints[1], prints[2]] && survey.others.first?.isOpen == true,
+    motionRequire(survey.sharing.map(\.name) == ["B"] && survey.others.first?.movies == [prints[1], prints[2]] && survey.others.first?.isOpen == true,
                   "the dialog names the film beside it and what it uses")
     motionRequire(survey.ordinary == [prints[0]], "a movie another film uses as a plain file is known (\(survey.ordinary.count))")
     motionRequire(survey.goes(includingOthers: false).isEmpty, "box off: shared movies stay, the plain file stays, the unused one while the other film is open")
@@ -140,7 +142,7 @@ import SrtFlowMCPKit
     motionRequire(newer != String(decoding: was, as: UTF8.self), "the fixture found the format version to raise")
     try Data(newer.utf8).write(to: other)
     survey = try await WebMotionCleanup.survey(one)
-    motionRequire(survey.others.first?.movies == [prints[1], prints[2]], "a film of a newer SkyCut keeps its movies too")
+    motionRequire(survey.sharing.first?.movies == [prints[1], prints[2]], "a film of a newer SkyCut keeps its movies too")
     try was.write(to: other)
 
     survey = try await WebMotionCleanup.survey(one)
@@ -195,6 +197,18 @@ import SrtFlowMCPKit
     motionRequire(outcome.movies == 1 && outcome.failed == 1 && films.movies(home) == [1] && films.marks(home) == [0],
                   "a movie that can't be deleted stays without a mark, and is counted (\(outcome), marks \(films.marks(home)))")
     motionRequire(WebMotionFilesStatus.of(project).cleaned?.movies == 1, "the bar counts only what is gone")
+    // Another file took the movie's name after it was looked at: not what anybody said yes to.
+    let left = CleanupFilms.motionFolder(home).appendingPathComponent(stuck)
+    WebMotionCleanup.beforeDeleteForChecks = { url in
+        try FileManager.default.removeItem(at: url)
+        try Data("somebody else's".utf8).write(to: url)
+    }
+    let replaced = try await WebMotionCleanup.clean(project, try await WebMotionCleanup.survey(project), includingOthers: false)
+    motionRequire(replaced.failed == 1 && replaced.movies == 0 && (try? Data(contentsOf: left)) == Data("somebody else's".utf8) && films.marks(home) == [0],
+                  "a file that took a movie's name meanwhile is not deleted (\(replaced))")
+    WebMotionCleanup.beforeDeleteForChecks = nil
+    try FileManager.default.removeItem(at: left)
+    try films.carry(1, to: home)
     // Two clean-ups at once (the dialog and an AI): the one that comes second finds the movie gone, which is what its mark says.
     WebMotionCleanup.beforeDeleteForChecks = { try FileManager.default.removeItem(at: $0) }
     let again = try await WebMotionCleanup.survey(project), second = try await WebMotionCleanup.clean(project, again, includingOthers: false)

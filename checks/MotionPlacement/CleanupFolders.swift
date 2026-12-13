@@ -10,6 +10,7 @@ import SrtFlowMCPKit
     try await closing(films)
     try await atQuit(films)
     try await plainUseElsewhere(films)
+    try await plainUseLeavesItsMark(films)
     try await olderVersionComesBack(films)
 }
 
@@ -57,6 +58,16 @@ import SrtFlowMCPKit
     await main.startNewProject()
     await WebMotionUnusedRenders.lastRun?.value
     motionRequire(films.movies(home) == [0, 1, 3], "a project file beside it that can't be read keeps everything")
+    try FileManager.default.removeItem(at: unreadable)
+    guard let blocked = await OpenProjects.shared.open(home.appendingPathComponent("A.skycut"), placement: .background) else { throw AIToolError("A did not open") }
+    chmod(home.path, 0o311)   // may be entered, not listed
+    do {
+        _ = try await WebMotionCleanup.survey(blocked)
+        motionRequire(false, "a folder that can't be listed: nobody knows who uses its movies")
+    } catch { motionRequire("\(error.localizedDescription)".contains("close"), "a folder that can't be listed is refused by name (\(error.localizedDescription))") }
+    try await closed(blocked)
+    chmod(home.path, 0o755)
+    motionRequire(films.movies(home) == [0, 1, 3], "…and nothing goes silently either")
 
     let moved = films.folder("moved"), film = try films.film("M", in: "moved", motions: [0])
     try FileManager.default.moveItem(at: film.documentURL!, to: films.root.appendingPathComponent("M moved.txt"))
@@ -90,7 +101,7 @@ import SrtFlowMCPKit
 
 @MainActor private func plainUseElsewhere(_ films: CleanupFilms) async throws {
     let home = films.folder("plain"), project = try films.film("P", in: "plain", motions: [0])
-    let used = try films.carry(1, to: home), since = Date()
+    let used = try films.carry(1, to: home)
     try films.carry(2, to: home)
     let other = try films.film("Other", in: "plain elsewhere", motions: [], plain: [used])
     let file = other.documentURL!
@@ -100,25 +111,54 @@ import SrtFlowMCPKit
     motionRequire(films.movies(home) == [0, 1], "an unused render another film shows as a plain file stays, the other one goes (\(films.movies(home)))")
     try await closed(other)
 
-    // Where macOS would ask before SkyCut may read a file, the silent clean-up doesn't: whatever that file could name stays.
+    // Where macOS would ask before SkyCut may read a file, or on another drive, the silent clean-up touches nothing, and knows that it doesn't know.
     let folder = CleanupFilms.motionFolder(home)
-    func report(_ found: ProjectFileFinder.Found, quietly: Bool) -> WebMotionFolderUse.Report { WebMotionFolderUse.report(folder: folder, elsewhere: [found], quietly: quietly) }
-    let prints = films.motions.map(\.fingerprint)
-    let innocent = films.folder("innocent").appendingPathComponent("I.skycut")
-    try FileManager.default.createDirectory(at: innocent.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try Data(#"{"timeline":{}}"#.utf8).write(to: innocent)
-    motionRequire(report(.init(url: innocent, mightAsk: true), quietly: true).ordinary == [prints[0], prints[1]], "unread, it could name every movie that was there before it was written")
-    motionRequire(report(.init(url: innocent, mightAsk: true), quietly: false).ordinary.isEmpty, "somebody who asked for the clean-up gets it read")
-    motionRequire(report(.init(url: innocent, mightAsk: false), quietly: true).ordinary.isEmpty, "a file in an ordinary place is read")
-    try FileManager.default.setAttributes([.modificationDate: since.addingTimeInterval(-86_400 * 30)], ofItemAtPath: innocent.path)
-    motionRequire(report(.init(url: innocent, mightAsk: true), quietly: true).ordinary.isEmpty, "unread but older than every movie, it can't name any")
-    let found = ProjectFileFinder.everywhere(recent: [URL(fileURLWithPath: NSHomeDirectory() + "/Documents/Film/F.skycut"), innocent], around: home)
-    motionRequire(found.first { $0.url.lastPathComponent == "F.skycut" }?.mightAsk == true && found.first { $0.url == innocent }?.mightAsk == false,
-                  "the finder says which files those are")
-    let near = ProjectFileFinder.everywhere(recent: [URL(fileURLWithPath: NSHomeDirectory() + "/Documents/Film/F.skycut")],
-                                            around: URL(fileURLWithPath: NSHomeDirectory() + "/Documents/Film", isDirectory: true))
-    motionRequire(near.first { $0.url.lastPathComponent == "F.skycut" }?.mightAsk == false, "…a film in the same place is not one of them")
-    for done in [file, innocent] { try FileManager.default.removeItem(at: done) }
+    func report(_ mightAsk: Bool, quietly: Bool) -> WebMotionFolderUse.Report {
+        WebMotionFolderUse.report(folder: folder, elsewhere: [.init(url: file, mightAsk: mightAsk)], quietly: quietly)
+    }
+    try FileManager.default.removeItem(at: WebMotionProjectFiles.plainMark(beside: used))   // as if that film had not been opened since the mark exists
+    let print = films.motions[1].fingerprint
+    motionRequire(report(true, quietly: true).unasked == 1 && report(true, quietly: true).ordinary.isEmpty, "quietly it is left alone and counted")
+    motionRequire(report(true, quietly: false).ordinary == [print] && report(false, quietly: true).ordinary == [print], "somebody who asked gets it read, and so is one in an ordinary place")
+    func asks(_ file: String, recent: [String] = [], film: String) -> Bool? {
+        ProjectFileFinder.spotlightForChecks = { [URL(fileURLWithPath: file)] }
+        return ProjectFileFinder.everywhere(recent: recent.map { URL(fileURLWithPath: $0) }, around: URL(fileURLWithPath: film, isDirectory: true)).first { $0.url.path == file }?.mightAsk
+    }
+    let me = NSHomeDirectory(), hers = me + "/Documents/Other/F.skycut"
+    motionRequire(asks(hers, film: me + "/Films/One") == true && asks(hers, film: me + "/Documents/One") == false && asks(me + "/Films/Two/F.skycut", film: me + "/Films/One") == false,
+                  "the finder says which files those are: another protected place than the film's own")
+    motionRequire(asks(hers, recent: [me + "/Documents/Mine/G.skycut"], film: me + "/Films/One") == false, "…not where a recent project is: macOS has asked there")
+    motionRequire(asks("/Volumes/Disk/F.skycut", recent: ["/Volumes/Disk/G.skycut"], film: me + "/Films/One") == true && asks("/Volumes/Disk/F.skycut", film: "/Volumes/Disk/One") == false
+                  && asks("/Volumes/Other/F.skycut", film: "/Volumes/Disk/One") == true, "another drive is always left alone")
+    try FileManager.default.removeItem(at: file)
+}
+
+/// A project that shows a movie as an ordinary file leaves word beside it, so it is safe also when nobody can find or read that project; and an open
+/// one that was never saved counts as well.
+@MainActor private func plainUseLeavesItsMark(_ films: CleanupFilms) async throws {
+    let home = films.folder("marked"), project = try films.film("K", in: "marked", motions: [0])
+    let used = try films.carry(1, to: home), open = try films.carry(2, to: home), gone = try films.carry(3, to: home)
+    let far = try films.film("Far", in: "a/b/c/d/e/far away", motions: [], plain: [used])
+    motionRequire(FileManager.default.fileExists(atPath: WebMotionProjectFiles.plainMark(beside: used).path) && !FileManager.default.fileExists(atPath: WebMotionProjectFiles.plainMark(beside: open).path),
+                  "saving a project that shows a movie as a plain file leaves a mark beside that movie")
+    try await closed(far)
+    // Nobody can find it any more (the recent projects still could): the mark alone has to do.
+    try FileManager.default.moveItem(at: films.folder("a/b/c/d/e/far away/Far.skycut"), to: films.folder("a/b/c/d/e/far away/Far on a shelf"))
+    // Never saved, so no mark: what is open counts from memory.
+    let main = OpenProjects.shared.primary
+    motionRequire(main.isUntitled, "the main window holds an untitled project")
+    main.applyDocumentRepair { $0.mainClips = [EditClip(sourceURL: open, sourceDuration: 0.5)] }
+    try await closed(project)
+    motionRequire(films.movies(home) == [0, 1, 2] && !FileManager.default.fileExists(atPath: gone.path),
+                  "a film too far away to be found keeps its movie by the mark, an unsaved one while it is open; the third goes (\(films.movies(home)))")
+    main.applyDocumentRepair { $0.mainClips = [] }
+    guard let again = await OpenProjects.shared.open(home.appendingPathComponent("K.skycut"), placement: .background) else { throw AIToolError("K did not open") }
+    let survey = try await WebMotionCleanup.survey(again)
+    motionRequire(survey.ordinary == [films.motions[1].fingerprint] && survey.goes(includingOthers: true).contains(films.motions[1].fingerprint) == false, "Clean Up keeps it as well")
+    try await closed(again)
+    motionRequire(films.movies(home) == [0, 1], "once the unsaved project is gone its movie goes too")
+    // Its use counts by the movie's name, in every folder the next cases make (the recent projects name it).
+    try FileManager.default.removeItem(at: films.folder("a"))
 }
 
 /// Going back to a saved version whose render was unused and is gone renders it again at once: it wasn't cleaned up on purpose.

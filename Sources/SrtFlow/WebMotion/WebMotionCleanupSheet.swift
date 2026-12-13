@@ -13,13 +13,9 @@ struct WebMotionCleanupSheet: View {
     @State private var survey: WebMotionCleanup.Survey?
     @State private var problem: String?
     @State private var includesOthers = false
-    /// This Mac's macOS or fonts differ from when the motions were made.
-    @State private var changedSinceRendered = false
-
     /// `sample`: what a picture of the dialog shows (scripts/render-motion-cleanup.sh); otherwise it looks itself.
-    init(project: VideoEditProject, sample: WebMotionCleanup.Survey? = nil, includesOthers: Bool = false, changed: Bool = false, problem: String? = nil) {
+    init(project: VideoEditProject, sample: WebMotionCleanup.Survey? = nil, includesOthers: Bool = false, problem: String? = nil) {
         self.project = project
-        _changedSinceRendered = State(initialValue: changed)
         _survey = State(initialValue: sample)
         _includesOthers = State(initialValue: includesOthers)
         _problem = State(initialValue: problem)
@@ -37,7 +33,7 @@ struct WebMotionCleanupSheet: View {
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             } else if let survey {
-                WebMotionCleanupDetails(survey: survey, changed: changedSinceRendered, includesOthers: $includesOthers)
+                WebMotionCleanupDetails(survey: survey, includesOthers: $includesOthers)
             } else {
                 ProgressView()
                     .controlSize(.small)
@@ -56,7 +52,6 @@ struct WebMotionCleanupSheet: View {
         .onExitCommand { dismiss() }
         .task {
             guard survey == nil, problem == nil else { return }
-            changedSinceRendered = project.state.allClips.contains { clip in clip.webMotion.map { !WebMotionEnvironment.warnings(for: $0).isEmpty } ?? false }
             do { survey = try await WebMotionCleanup.survey(project) } catch { problem = error.localizedDescription }
         }
     }
@@ -82,7 +77,6 @@ struct WebMotionCleanupSheet: View {
 /// The numbers, and the box when other projects share the folder.
 struct WebMotionCleanupDetails: View {
     let survey: WebMotionCleanup.Survey
-    let changed: Bool
     @Binding var includesOthers: Bool
 
     var body: some View {
@@ -93,7 +87,7 @@ struct WebMotionCleanupDetails: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                if !survey.others.isEmpty { box }
+                if !survey.sharing.isEmpty { box }
                 VStack(spacing: 8) {
                     row(Text("Frees now"), WebMotionEstimate.size(survey.freed(includingOthers: includesOthers)))
                     row(renderingAgain, duration)
@@ -102,7 +96,7 @@ struct WebMotionCleanupDetails: View {
                 .padding(.vertical, 12)
                 .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
             }
-            if changed {
+            if survey.changed {
                 Text("This Mac’s macOS or fonts have changed since these motions were made: rendered again, the lettering may look slightly different.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -118,11 +112,11 @@ struct WebMotionCleanupDetails: View {
         }
     }
 
-    private var both: Bool { includesOthers && !survey.others.isEmpty }
+    private var both: Bool { includesOthers && !survey.sharing.isEmpty }
 
     private var renderingAgain: Text {
         guard both else { return Text("Rendering again, when you need it") }
-        return survey.others.count == 1 ? Text("Rendering both projects again, when you need it")
+        return survey.sharing.count == 1 ? Text("Rendering both projects again, when you need it")
             : Text("Rendering all these projects again, when you need it")
     }
 
@@ -144,13 +138,13 @@ struct WebMotionCleanupDetails: View {
     }
 
     private var boxTitle: String {
-        survey.others.count == 1 ? String(format: L10n("Also clean up “%@”"), survey.others[0].name)
-            : String(format: L10n("Also clean up the %lld other projects"), Int64(survey.others.count))
+        survey.sharing.count == 1 ? String(format: L10n("Also clean up “%@”"), survey.sharing[0].name)
+            : String(format: L10n("Also clean up the %lld other projects"), Int64(survey.sharing.count))
     }
 
     private var boxDetail: String {
-        let shared = survey.others.reduce(into: Set<String>()) { $0.formUnion($1.movies) }.intersection(survey.mine).count
-        if survey.others.count > 1 {
+        let shared = survey.sharing.reduce(into: Set<String>()) { $0.formUnion($1.movies) }.intersection(survey.mine).count
+        if survey.sharing.count > 1 {
             return String(format: L10n("They are in the same folder and share motions with this one (%lld). Unless you tick this, everything they use stays."),
                           Int64(shared))
         }

@@ -33,15 +33,16 @@ import SwiftUI
     @MainActor private static func render(_ suffix: String, to out: URL, everything: Bool) async throws {
         func file(_ name: String) -> URL { out.appendingPathComponent("\(name)-\(suffix).png") }
         let project = OpenProjects.shared.primary
-        func dialog(_ name: String, _ survey: WebMotionCleanup.Survey?, both: Bool = false, changed: Bool = false, problem: String? = nil) async throws {
-            try await Snapshot.take(WebMotionCleanupSheet(project: project, sample: survey, includesOthers: both, changed: changed, problem: problem).appTheme(),
-                                    to: file(name), looksKey: true)
+        func dialog(_ name: String, _ survey: WebMotionCleanup.Survey?, both: Bool = false, problem: String? = nil) async throws {
+            try await Snapshot.take(WebMotionCleanupSheet(project: project, sample: survey, includesOthers: both, problem: problem).appTheme(), to: file(name), looksKey: true)
         }
         try await dialog("dialog-alone", survey(others: 0))
         try await dialog("dialog-shared-off", survey(others: 1))
         try await dialog("dialog-shared-on", survey(others: 1), both: true)
         if everything {
-            try await dialog("dialog-several", survey(others: 3), changed: true)
+            var changed = survey(others: 3)
+            changed.changed = true
+            try await dialog("dialog-several", changed)
             try await dialog("dialog-nothing", survey(others: 0, movies: 0))
             try await dialog("dialog-unreadable", nil, problem: String(
                 format: L10n("“%@” in the same folder can’t be read, so SkyCut can’t tell which movies it uses. Nothing was deleted."), "海底一天 2.skycut"))
@@ -72,11 +73,11 @@ import SwiftUI
         let folder = URL(fileURLWithPath: "/tmp/Film/SkyCut/Motion", isDirectory: true)
         let movies = Dictionary(uniqueKeysWithValues: prints.map { print in
             (print, WebMotionFolderUse.Movie(url: folder.appendingPathComponent("motion-\(print).mov"), bytes: 436_000_000,
-                                             mark: .init(cleanedAt: Date(), bytes: 120_000_000, seconds: 7.2)))
+                                             mark: .init(cleanedAt: Date(), bytes: 120_000_000, seconds: 7.2), file: WebMotionFolderUse.FileID.of(URL(fileURLWithPath: "/bin/ls"))!))
         })
         let names = ["海底一天 - 竖版", "Trailer", "Teaser 2"]
         return .init(project: URL(fileURLWithPath: "/tmp/Film/Film.skycut"), folder: folder, movies: movies, mine: Set(prints.prefix(26)), motions: Set(prints),
                      others: (0..<count).map { .init(url: URL(fileURLWithPath: "/tmp/Film/\(names[$0]).skycut"), movies: Set(prints.suffix(17 - $0)),
-                                                     motions: Set(prints.suffix(17 - $0)), isOpen: false) }, ordinary: [])
+                                                     motions: Set(prints.suffix(17 - $0))) }, ordinary: [])
     }
 }

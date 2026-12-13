@@ -17,8 +17,10 @@ enum WebMotionRecovery {
     /// For the checks only: asked instead of the drive whether a movie is there (to slow the drive down and see where it runs).
     nonisolated(unsafe) static var existsForChecks: (@Sendable (URL) -> Bool)?
 
-    /// The run of a document (by generation), to stop it and to wait for it.
+    /// The run of a document (by generation), to wait for it.
     private static var runs: [Int: Task<Void, Never>] = [:]
+    /// A «Render Again» that was asked for and isn't over, waiting ones included: whoever asks again joins it, and Stop ends it.
+    private static var asked: [Int: Task<Bool, Never>] = [:]
     /// Documents whose movies are being cleaned up: nothing is looked up or rendered until that is over.
     private static var paused: Set<Int> = []
     /// The cleaned movies a document was last found to have, and when its Motion folder last changed: their pages are only looked up under
@@ -30,32 +32,47 @@ enum WebMotionRecovery {
     }
 
     /// «Render Again»: the cleaned-up movies too. Returns when they are done, stopped or failed (`WebMotionFilesStatus.failure`). Waits for a
-    /// recovery already running; false when another document took this one's place meanwhile.
+    /// recovery already running, and shows its bar from the click on; false when another document took this one's place meanwhile.
     @discardableResult
     static func renderAgain(_ project: VideoEditProject) async -> Bool {
         let generation = project.documentGeneration
-        while project.isCurrentGeneration(generation), !Task.isCancelled {
-            guard project.state.allClips.contains(where: { $0.webMotion != nil }) else { return true }
-            if let run = begin(project, again: true) {
-                await run.value
-                return project.isCurrentGeneration(generation)
+        if let one = asked[generation] { return await one.value }
+        let status = WebMotionFilesStatus.of(project)
+        if let cleaned = status.cleaned { status.show(run: .init(done: 0, total: cleaned.movies, secondsLeft: cleaned.seconds)) }
+        let one = Task { @MainActor () -> Bool in
+            defer {
+                asked[generation] = nil
+                if project.isCurrentGeneration(generation) { status.show(run: nil) }
             }
-            if let run = runs[generation] { await run.value } else { try? await Task.sleep(nanoseconds: 100_000_000) }
+            while project.isCurrentGeneration(generation), !Task.isCancelled {
+                guard project.state.allClips.contains(where: { $0.webMotion != nil }) else { return true }
+                if let run = begin(project, again: true) {
+                    await withTaskCancellationHandler { await run.value } onCancel: { run.cancel() }
+                    return project.isCurrentGeneration(generation)
+                }
+                try? await Task.sleep(nanoseconds: 50_000_000)
+            }
+            return false
         }
-        return false
+        asked[generation] = one
+        return await one.value
     }
 
-    /// Ends this document's recovery or «Render Again» (the helper at work is killed); returns once it is over.
+    /// Ends this document's «Render Again», at work or still waiting (the helper at work is killed); returns once it is over. What recovery is
+    /// restoring by itself goes on.
     static func stop(_ project: VideoEditProject) async {
-        guard let run = runs[project.documentGeneration] else { return }
-        run.cancel()
-        await run.value
+        guard let one = asked[project.documentGeneration] else { return }
+        one.cancel()
+        _ = await one.value
     }
 
-    /// While movies are cleaned up: stopped, and not started again by a preview rebuild, until `resume` has it look anew.
-    static func pause(_ project: VideoEditProject) async {
-        paused.insert(project.documentGeneration)
-        await stop(project)
+    /// While movies are cleaned up: everything stopped, and not started again by a preview rebuild, until `resume` has it look anew.
+    static func pause(_ project: VideoEditProject, generation: Int) async {
+        paused.insert(generation)
+        asked[generation]?.cancel()
+        runs[generation]?.cancel()
+        await runs[generation]?.value
+        _ = await asked[generation]?.value
     }
 
     /// `generation`: the document that was paused (another one may have taken its place).
@@ -73,14 +90,20 @@ enum WebMotionRecovery {
         guard !paused.contains(generation), WebMotionActivity.claim(key) else { return nil }
         let projectURL = project.documentURL
         let run = Task { [weak project] in
-            var lookAgain = false
+            var lookAgain = false, unsaved = false
             defer {
                 WebMotionActivity.release(key)
                 runs[generation] = nil
-                if lookAgain, let project { start(for: project) }
+                if let project {
+                    // Once for all its movies: a save takes the keyboard from the field somebody is typing in.
+                    if unsaved, project.isCurrentGeneration(generation) { project.scheduleAutosave() }
+                    if lookAgain { start(for: project) }
+                }
             }
             let (found, changed) = await locate(looked, projectURL: projectURL)
             guard let project, !Task.isCancelled, project.isCurrentGeneration(generation) else { return }
+            let revision = project.fileWriter.revision
+            defer { unsaved = project.hasUnsavedChanges && project.fileWriter.revision != revision }
             var expected = Dictionary(uniqueKeysWithValues: looked.map { ($0.id, Seen($0)) })
             var missing = repair(looked, found: found, in: project, expected: &expected)
             let now = Cleaned.Looked(records: Set(missing.cleaned.compactMap(\.webMotion)), changed: changed)
@@ -90,13 +113,15 @@ enum WebMotionRecovery {
                 missing.cleaned = await takeExisting(missing.cleaned, found, in: project, generation: generation, expected: &expected)
             }
             guard !Task.isCancelled, project.isCurrentGeneration(generation) else { return }
+            // An undo or a deletion while the drive answered: only clips that are still what was looked at.
+            missing.cleaned = missing.cleaned.filter { before in project.state.clip(with: before.id).map(Seen.init) == Seen(before) }
             show(missing.cleaned, found, for: project)
             if again { await renderCleaned(missing.cleaned, found, in: project, generation: generation, expected: &expected) }
             await render(missing.lost, in: project, generation: generation, expected: &expected)
             guard project.isCurrentGeneration(generation) else { return }
             // What a «Render Again» left, stopped or not, is looked up anew.
-            lookAgain = again || (!Task.isCancelled
-                && project.state.allClips.contains { clip in clip.webMotion != nil && expected[clip.id] != Seen(clip) })
+            let motions = project.state.allClips.filter { $0.webMotion != nil }
+            lookAgain = again || (!Task.isCancelled && (motions.contains { expected[$0.id] != Seen($0) } || motions.count != expected.count))
         }
         runs[generation] = run
         project.trackImportTask(run)
@@ -163,6 +188,7 @@ enum WebMotionRecovery {
                 let restored = try await Restored.render(record, for: project)
                 guard !Task.isCancelled, project.isCurrentGeneration(generation) else { return }
                 put(restored, into: [before], of: project, expected: &expected)
+                tellOthers(of: restored.rendered.file, but: project)
             } catch {
                 guard !Task.isCancelled, project.isCurrentGeneration(generation) else { return }
                 project.notice = String(format: L10n("Motion could not be rebuilt: %@"), WebMotionUIError.message(error))
@@ -181,28 +207,37 @@ enum WebMotionRecovery {
         }
     }
 
-    /// Only into clips that are still what was looked at; one document repair, no undo step.
+    /// Only into clips that are still what was looked at; one document repair, no undo step. The preview is built again also when nothing about the
+    /// clips changed: what changed is that the file is there.
     private static func put(
         _ restored: Restored, into clips: [EditClip], of project: VideoEditProject, expected: inout [UUID: Seen]
     ) {
-        let same = clips.filter { before in
-            guard let current = project.state.clip(with: before.id) else { return false }
-            return current.webMotion == before.webMotion && current.sourceURL == before.sourceURL
-        }
+        let same = clips.filter { before in project.state.clip(with: before.id).map(Seen.init) == Seen(before) }
         guard !same.isEmpty else { return }
+        let before = project.state
         project.applyDocumentRepair { state in
             for before in same {
                 state.update(before.id) { clip in
                     clip.sourceURL = restored.rendered.file
-                    clip.webMotion = restored.rendered.record
+                    // Its own name and form; two clips can show one movie under different names.
+                    clip.webMotion?.provenance = restored.rendered.record.provenance
+                    clip.webMotion?.parametersJSON = restored.rendered.record.parametersJSON
                     clip.info = restored.info
                 }
             }
         }
-        for before in same { if let clip = project.state.clip(with: before.id) { expected[before.id] = Seen(clip) } }
         // The timeline's picture reader may still hold the file that was not there.
         ThumbnailTileCache.shared.forget(restored.rendered.file)
-        if project.documentURL != nil { project.saveSoon() }
+        if project.state == before { project.scheduleRebuild() } else if project.documentURL != nil { project.noteUnsavedChange() }
+        for before in same { if let clip = project.state.clip(with: before.id) { expected[before.id] = Seen(clip) } }
+    }
+
+    /// The other open projects that show this movie look for it again and build their preview anew.
+    private static func tellOthers(of movie: URL, but project: VideoEditProject) {
+        for other in OpenProjects.shared.all where other !== project
+            && other.state.allClips.contains(where: { $0.webMotion != nil && $0.sourceURL.lastPathComponent == movie.lastPathComponent }) {
+            other.scheduleRebuild()
+        }
     }
 
     // MARK: Cleaned-up movies
@@ -218,17 +253,16 @@ enum WebMotionRecovery {
         }
     }
 
-    /// Each movie once, in timeline order.
+    /// Each movie once, in timeline order: clips whose mark is the same file show the same movie, whatever they are called.
     private static func movies(_ cleaned: [EditClip], _ found: [UUID: Found]) -> [Cleaned] {
-        var order: [WebMotionClipRecord] = []
-        var movies: [WebMotionClipRecord: Cleaned] = [:]
+        var order: [URL] = []
+        var movies: [URL: Cleaned] = [:]
         for clip in cleaned.sorted(by: { $0.timelineStart < $1.timelineStart }) {
-            guard let record = clip.webMotion else { continue }
-            if movies[record] == nil {
-                order.append(record)
-                movies[record] = Cleaned(clips: [], mark: found[clip.id]?.mark ?? WebMotionFolderUse.guess(for: record))
+            if movies[clip.sourceURL] == nil {
+                order.append(clip.sourceURL)
+                movies[clip.sourceURL] = Cleaned(clips: [], mark: found[clip.id]?.mark ?? WebMotionFolderUse.unknown)
             }
-            movies[record]?.clips.append(clip)
+            movies[clip.sourceURL]?.clips.append(clip)
         }
         return order.compactMap { movies[$0] }
     }
@@ -282,6 +316,7 @@ enum WebMotionRecovery {
                 let restored = try await Restored.render(record, for: project)
                 guard !Task.isCancelled, project.isCurrentGeneration(generation) else { return }
                 put(restored, into: movie.clips, of: project, expected: &expected)
+                tellOthers(of: restored.rendered.file, but: project)
             } catch {
                 guard !Task.isCancelled, project.isCurrentGeneration(generation) else { return }
                 failed = (failed.count + 1, "\(record.name): \(WebMotionUIError.message(error))")

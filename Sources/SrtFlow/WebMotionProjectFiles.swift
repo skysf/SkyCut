@@ -15,7 +15,10 @@ enum WebMotionProjectFiles {
         static func url(beside movie: URL) -> URL { WebMotionClipRecord.cleanMark(beside: movie) }
 
         static func read(beside movie: URL) -> CleanMark? {
-            (try? Data(contentsOf: url(beside: movie))).flatMap { try? VideoEditProjectIO.makeDecoder().decode(CleanMark.self, from: $0) }
+            guard var mark = (try? Data(contentsOf: url(beside: movie))).flatMap({ try? VideoEditProjectIO.makeDecoder().decode(CleanMark.self, from: $0) }) else { return nil }
+            mark.bytes = min(max(0, mark.bytes), 1_000_000_000_000)
+            mark.seconds = mark.seconds.isFinite ? min(max(0, mark.seconds), 1_000_000) : 0
+            return mark
         }
 
         func write(beside movie: URL) throws {
@@ -26,15 +29,38 @@ enum WebMotionProjectFiles {
         static func remove(beside movie: URL) { try? FileManager.default.removeItem(at: url(beside: movie)) }
     }
 
+    /// «A project shows this movie as an ordinary file, without its page»: `motion-<sha256>.plain` beside it, written when such a project is
+    /// saved or opened. No page would bring the movie back there, so nobody ever deletes one with this mark, however hard that project is to
+    /// find later (another drive, iCloud, a folder Spotlight doesn't know).
+    static func plainMark(beside movie: URL) -> URL { movie.deletingPathExtension().appendingPathExtension("plain") }
+
+    static func markPlainUses(of media: [URL], by project: URL) {
+        let manager = FileManager.default
+        for movie in Set(media) where fingerprint(ofMovie: movie.lastPathComponent) != nil && movie.deletingLastPathComponent().path.hasSuffix("/SkyCut/Motion") {
+            let mark = plainMark(beside: movie)
+            guard manager.fileExists(atPath: movie.path), !manager.fileExists(atPath: mark.path) else { continue }
+            try? Data("\(project.path)\n".utf8).write(to: mark, options: .atomic)
+        }
+    }
+
+    /// motion-<64 hex>.mov → the 64 digits; nil for any other name.
+    static func fingerprint(ofMovie name: String) -> String? {
+        guard name.hasPrefix("motion-"), name.lowercased().hasSuffix(".mov") else { return nil }
+        let middle = name.dropFirst(7).dropLast(4)
+        return isFingerprint(middle) ? String(middle) : nil
+    }
+
+    static func isFingerprint(_ text: some StringProtocol) -> Bool {
+        text.utf8.count == 64 && text.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+
     static func directory(for projectURL: URL) -> URL {
         projectURL.deletingLastPathComponent().appendingPathComponent("SkyCut/Motion", isDirectory: true)
     }
 
     /// The fingerprint is a SHA-256 digest, never an arbitrary path supplied by a stored page.
     static func filename(for record: WebMotionClipRecord) -> String? {
-        guard let fingerprint = record.provenance?.fingerprint,
-              fingerprint.utf8.count == 64,
-              fingerprint.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return nil }
+        guard let fingerprint = record.provenance?.fingerprint, isFingerprint(fingerprint) else { return nil }
         return "motion-\(fingerprint).mov"
     }
 
@@ -58,8 +84,8 @@ enum WebMotionProjectFiles {
     }
 
     /// Save As carries movies into the new project folder before the JSON is committed, and the mark of one that was cleaned up (or the
-    /// copy would render it at once). A cache causes a save failure only when it existed but could not be carried; a missing movie never
-    /// prevents saving its recoverable source page.
+    /// copy would render it at once). A cache or a mark causes a save failure only when it existed but could not be carried; a missing movie
+    /// never prevents saving its recoverable source page.
     static func preparingForSave(_ original: TimelineState, projectURL: URL) throws -> TimelineState {
         let manager = FileManager.default
         var timeline = original
@@ -75,8 +101,8 @@ enum WebMotionProjectFiles {
             } else if !manager.fileExists(atPath: destination.path) {
                 let mark = CleanMark.url(beside: clip.sourceURL), carried = CleanMark.url(beside: destination)
                 if manager.fileExists(atPath: mark.path), !manager.fileExists(atPath: carried.path) {
-                    try? manager.createDirectory(at: carried.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try? manager.copyItem(at: mark, to: carried)
+                    try manager.createDirectory(at: carried.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try manager.copyItem(at: mark, to: carried)
                 }
             }
             timeline.update(clip.id) { $0.sourceURL = destination }

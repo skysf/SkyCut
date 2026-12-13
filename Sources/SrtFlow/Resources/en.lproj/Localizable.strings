@@ -1942,3 +1942,4 @@
 "The motion files were cleaned up, so there is no picture yet. Click Render Again above the preview first (%@), then export." = "The motion files were cleaned up, so there is no picture yet. Click Render Again above the preview first (%@), then export.";
 "The motion files were cleaned up, so there is no picture yet. Click Render Again above the preview first, then export." = "The motion files were cleaned up, so there is no picture yet. Click Render Again above the preview first, then export.";
 "Save the project first." = "Save the project first.";
+"The project was moved or replaced meanwhile. Nothing was deleted." = "The project was moved or replaced meanwhile. Nothing was deleted.";

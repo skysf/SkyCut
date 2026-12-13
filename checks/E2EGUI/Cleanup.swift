@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Darwin
 import SwiftUI
 import SrtFlowWebMotionKit
@@ -26,7 +27,7 @@ import SrtFlowWebMotionKit
         OpenProjects.shared.showWindow(for: project, inFront: false)
         guard let editor = OpenProjects.shared.window(of: project) else { throw CheckFailure("The film's editor did not open") }
         editor.ignoresMouseEvents = true
-        try await poll("the editor to open the movies") { openMovies().count > 0 }
+        try await poll("the preview to show both movies") { shown(in: project) == Set(movies) }
 
         let dialog = try CheckWindow(WebMotionCleanupSheet(project: project), width: 440, height: 300)
         defer { dialog.close() }
@@ -34,7 +35,9 @@ import SrtFlowWebMotionKit
         _ = try await dialog.text("less than a minute")
         guard there() == 2 else { throw CheckFailure("The dialog deleted something before anybody clicked") }
         try await dialog.click("Clean Up")
-        try await dialog.wait("Clean Up to delete both movies and the bar to know it") { there() == 0 && status.cleaned?.movies == 2 && status.isShown }
+        do {
+            try await dialog.wait("Clean Up to delete both movies and the bar to know it") { there() == 0 && status.cleaned?.movies == 2 && status.isShown }
+        } catch { throw CheckFailure("\(error). Movies left \(there()), the project says “\(project.notice ?? "nothing")”, the bar \(String(describing: status.cleaned))") }
         try await poll("the editor to let go of the deleted movies, which frees the space") { openMovies().isEmpty }
         guard try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().appendingPathComponent("SkyCut/Motion").path)
             .filter({ $0.hasSuffix(".cleaned") }).count == 2, project.state.allClips.count == 2, project.effectiveUndoManager?.canUndo != true else {
@@ -57,7 +60,8 @@ import SrtFlowWebMotionKit
         let watch = WebMotionHelperProcess.Watch()
         let wait = Duration.seconds(2 * (WebMotionLimits.standard(frames: frames / 2).total + watch.grace + watch.teardownGrace) + 10)
         try await bar.wait("Render Again to bring both movies back and the bar to go", timeout: wait) { there() == 2 && !status.isShown }
-        try await poll("the editor to show the movies again") { openMovies().count > 0 }
+        // Not only the files: they are exactly the ones from before, so nothing in the project changed, and the preview has to notice by itself.
+        try await poll("the preview to show both movies again") { shown(in: project) == Set(movies) }
         guard await project.flushToFile() == .saved else { throw CheckFailure("The film was not saved before its window goes") }
         OpenProjects.shared.moveToBackground(project)
         print("GUI motion clean-up: cleaned a film in the dialog, the editor let go of the files, the export panel refused, Render Again in the bar brought them back")
@@ -70,6 +74,12 @@ import SrtFlowWebMotionKit
             try await Task.sleep(for: .milliseconds(50))
         }
         note("Condition met after \(ContinuousClock.now - started) (\(condition))")
+    }
+
+    /// The motion movies the preview's player has on its tracks.
+    private static func shown(in project: VideoEditProject) -> Set<URL> {
+        let tracks = (project.clock.player.currentItem?.asset as? AVComposition)?.tracks(withMediaType: .video) ?? []
+        return Set(tracks.flatMap(\.segments).compactMap(\.sourceURL).filter { $0.path.contains("/SkyCut/Motion/") })
     }
 
     /// The motion movies this process holds open, deleted ones included.

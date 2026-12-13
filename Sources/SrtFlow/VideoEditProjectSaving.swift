@@ -66,7 +66,7 @@ extension VideoEditProject {
         }
     }
 
-    /// Writes soon without waiting (relinked or recovered media, a rebuilt motion cache).
+    /// Writes soon without waiting (relinked or recovered media).
     func saveSoon() {
         Task { await saveToFile() }
     }
@@ -270,7 +270,11 @@ extension VideoEditProject {
     /// The file is written: where it is (a moved file followed), its media table, its bookmark, and the dirty mark —
     /// cleared only when nothing changed since the snapshot was taken.
     private func adoptWritten(_ url: URL, records: [String: MediaRecord], bookmark: Data?, taken request: ProjectFileWriteRequest) {
-        if documentURL != url { documentURL = url }
+        if documentURL != url {
+            documentURL = url
+            // The motion movies went along: the clips take the ones beside the new file.
+            WebMotionRecovery.start(for: self)
+        }
         if let bookmark { documentBookmark = bookmark }
         // 定位表形成「读 → 存 → 读」的闭环；the main thread may have changed entries meanwhile (a relink): those win.
         var merged = records

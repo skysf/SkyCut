@@ -37,10 +37,16 @@ enum WebMotionCacheFiles {
         await MediaReadQueue.run(on: queue) {
             var place = folder
             while !FileManager.default.fileExists(atPath: place.path), place.pathComponents.count > 1 { place.deleteLastPathComponent() }
-            let free = freeBytesForChecks ?? (try? place.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
-                .volumeAvailableCapacityForImportantUsage
-            return (free ?? 0) <= 0 || free! > bytes + 1_000_000_000
+            guard let free = freeBytesForChecks ?? free(place) else { return true }
+            return free > bytes + 1_000_000_000
         }
+    }
+
+    /// What macOS would make room for; drives it doesn't manage say 0 there and answer the plain question.
+    private static func free(_ place: URL) -> Int64? {
+        let values = try? place.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+        if let usable = values?.volumeAvailableCapacityForImportantUsage, usable > 0 { return usable }
+        return values?.volumeAvailableCapacity.map(Int64.init)
     }
 
     /// For the checks only: how much the drive says is free.

@@ -1162,7 +1162,7 @@ final class VideoEditProject {
     /// 不然每改一刀就跳回 0:00 没法干活。
     func scheduleRebuild(immediately: Bool = false) {
         // 后台工程（没有窗口）不建预览：播放条目、合成、音频引擎都不要；挂上窗口时 OpenProjects 重建一次（方案 H 节）。
-        guard OpenProjects.shared.showsEditor(self) else { return }
+        guard OpenProjects.shared.showsEditor(self) else { return WebMotionRecovery.start(for: self) }
         // 重建按旧路径开素材，文件被挪走的话对应时段会静默变黑（builder 对加载失败的 clip 只能跳过）——先把素材位置
         // 重核对一遍，跟得上的当场改引用再重建一次，跟不上的亮出丢失提示。单飞 + 无变化即收敛，不会和这里循环。
         revalidateMediaLocations()

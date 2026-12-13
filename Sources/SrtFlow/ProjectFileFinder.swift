@@ -5,13 +5,14 @@ import Foundation
 //
 // Owns: one list from four places: Spotlight (about 450 files in half a second), the recent projects, SkyCut's saved versions, and the folders
 // around a given project, for a drive Spotlight doesn't index; and for each whether macOS might ask the person before SkyCut may read it
-// (Documents, the Desktop, Downloads, iCloud, other drives). Finding never makes it ask.
+// (Documents, the Desktop, Downloads, iCloud, other drives), or a sleeping drive might have to wake up. Finding does neither: it goes by the path.
 // Does not own: what is in them (WebMotionFolderUse). Blocks its thread: only on a background queue.
 
 enum ProjectFileFinder {
     struct Found: Sendable {
         var url: URL
-        /// It lies in one of those places and the project this is for does not: reading it might put a question on the screen.
+        /// It lies in one of those places, and neither the project this is for nor a recent one does: reading it might put a question on the
+        /// screen. (Where somebody opened and saved a project, macOS has asked already.) On another drive than the project's: always.
         var mightAsk: Bool
     }
 
@@ -25,21 +26,20 @@ enum ProjectFileFinder {
     static func everywhere(recent: [URL], around folder: URL) -> [Found] {
         let above = folder.deletingLastPathComponent().standardizedFileURL
         let top = ["/", "/Users", "/Volumes", NSHomeDirectory()].contains(above.path) ? folder : above
-        let place = askedPlace(folder.standardizedFileURL.path)
+        let own = askedPlace(folder.standardizedFileURL.path + "/")
+        let answered = Set(recent.compactMap { askedPlace($0.path) }.filter { !$0.hasPrefix("Volumes/") })
         var seen: Set<String> = []
         return (recent + (spotlightForChecks ?? spotlight)() + below(ProjectVersionStore.root, levels: 2) + below(top, levels: 3))
             .filter { seen.insert($0.standardizedFileURL.path).inserted }
-            .map { url in
-                let its = askedPlace(url.standardizedFileURL.path)
-                return Found(url: url, mightAsk: its != nil && its != place)
-            }
+            .map { url in Found(url: url, mightAsk: askedPlace(url.path).map { $0 != own && !answered.contains($0) } ?? false) }
     }
 
     /// The places macOS protects with a question of their own; nil for anywhere else.
     private static func askedPlace(_ path: String) -> String? {
         let mine = ["Desktop", "Documents", "Downloads", "Library/Mobile Documents", "Library/CloudStorage", "Library/Containers", "Library/Group Containers"]
             .first { path.hasPrefix("\(NSHomeDirectory())/\($0)/") }
-        return mine ?? (path.hasPrefix("/Volumes/") ? "/Volumes" : nil)
+        guard mine == nil, path.hasPrefix("/Volumes/") else { return mine }
+        return path.split(separator: "/").prefix(2).joined(separator: "/")
     }
 
     private static func spotlight() -> [URL] {

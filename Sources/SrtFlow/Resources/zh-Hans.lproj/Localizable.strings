@@ -1944,3 +1944,4 @@
 "The motion files were cleaned up, so there is no picture yet. Click Render Again above the preview first (%@), then export." = "动画文件清理过了，还没有画面。先点预览上方的「重新渲染」（%@），做完再导出。";
 "The motion files were cleaned up, so there is no picture yet. Click Render Again above the preview first, then export." = "动画文件清理过了，还没有画面。先点预览上方的「重新渲染」，做完再导出。";
 "Save the project first." = "先存一下工程。";
+"The project was moved or replaced meanwhile. Nothing was deleted." = "这个工程中途换了位置或者换成了别的工程，什么都没删。";

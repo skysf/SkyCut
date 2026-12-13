@@ -10,6 +10,9 @@ import SrtFlowMCPKit
     try await stopsAndGoesOn(films)
     try await failuresAndNoRoom(films)
     try await takesTodaysMovie(films)
+    try await stopMeansStop(films)
+    try await undoMeanwhile(films)
+    try await waitingForItsTurn()
 }
 
 /// A cleaned film: receipts gone too, so that every movie has to be rendered for real.
@@ -46,6 +49,7 @@ import SrtFlowMCPKit
     motionRequire(project.state.allClips.map(\.webMotion) == before.allClips.map(\.webMotion) && !project.ownUndoManager.canUndo,
                   "the clips are what they were, without an undo step")
     motionRequire(ProjectVersionFiles.canonical(project.state) == ProjectVersionFiles.canonical(before), "for the saved versions nothing changed")
+    motionRequire(!project.hasUnsavedChanges, "…nor for the file: no save that takes the keyboard from somebody typing")
     motionRequire(OpenProjects.shared.close(project), "the film closes")
 }
 
@@ -63,7 +67,8 @@ import SrtFlowMCPKit
                   "…and nothing half-made lies around")
     // Closing the film while it renders stops it as well; the marks are still there.
     Task { await WebMotionRecovery.renderAgain(project) }
-    while Date() < deadline, status.run == nil { try await Task.sleep(for: .milliseconds(5)) }
+    let soon = Date().addingTimeInterval(40)
+    while Date() < soon, status.run == nil { try await Task.sleep(for: .milliseconds(5)) }
     motionRequire(OpenProjects.shared.close(project), "a film closes while it renders again")
     guard let again = await OpenProjects.shared.open(home.appendingPathComponent("stopped.skycut"), placement: .background) else { throw AIToolError("stopped did not open") }
     try await films.settle(again)
@@ -128,8 +133,99 @@ import SrtFlowMCPKit
     motionRequire(renders.value == 1 && fingerprint == films.motions[0].fingerprint && !WebMotionFilesStatus.of(project).isShown, "it comes back under today's name")
     project.ownUndoManager.undo()
     motionRequire(project.state.allClips[0].webMotion?.provenance?.fingerprint == old, "undoing the older edit brings the old name back")
-    try await films.revalidate(project)
+    // Nobody looks at a background film again by hand: the undo itself does.
+    try await films.settle(project)
     motionRequire(renders.value == 1 && project.state.allClips[0].sourceURL.lastPathComponent == films.motions[0].movie.lastPathComponent
                   && !WebMotionFilesStatus.of(project).isShown, "…and the clip takes the movie that is there, without rendering or asking")
     motionRequire(OpenProjects.shared.close(project), "the renamed film closes")
+}
+
+@MainActor private func stopMeansStop(_ films: CleanupFilms) async throws {
+    let project = try await cleaned(films, "two clicks", [0, 1]), home = films.folder("two clicks"), status = WebMotionFilesStatus.of(project)
+    // Two clicks, then Stop: the second click joined the first.
+    let first = Task { await WebMotionRecovery.renderAgain(project) }, second = Task { await WebMotionRecovery.renderAgain(project) }
+    let deadline = Date().addingTimeInterval(40)
+    while Date() < deadline, status.run == nil { try await Task.sleep(for: .milliseconds(5)) }
+    await WebMotionRecovery.stop(project)
+    (_, _) = (await first.value, await second.value)
+    try await films.settle(project)
+    try await Task.sleep(for: .milliseconds(400))
+    motionRequire(films.movies(home).isEmpty && status.run == nil && status.cleaned?.movies == 2, "Stop after two clicks stops for good (\(films.movies(home)))")
+
+    // Asked for while recovery restores a lost movie: the bar answers at once, Stop withdraws it, and the lost one still comes back.
+    let folder = CleanupFilms.motionFolder(home), lost = folder.appendingPathComponent(films.motions[0].movie.lastPathComponent)
+    for file in [WebMotionClipRecord.cleanMark(beside: lost), lost.deletingPathExtension().appendingPathExtension("render.json")] { try FileManager.default.removeItem(at: file) }
+    project.revalidateMediaLocations()
+    let asked = Task { await WebMotionRecovery.renderAgain(project) }
+    while Date() < deadline, status.run == nil { try await Task.sleep(for: .milliseconds(2)) }
+    motionRequire(status.run != nil, "the bar shows the request at once, also while it waits")
+    await WebMotionRecovery.stop(project)
+    _ = await asked.value
+    try await films.settle(project)
+    motionRequire(films.movies(home) == [0] && films.marks(home) == [1] && status.cleaned?.movies == 1, "Stop withdraws the request and leaves what recovery restores by itself (movies \(films.movies(home)), marks \(films.marks(home)))")
+    motionRequire(OpenProjects.shared.close(project), "the film of two clicks closes")
+}
+
+/// What changed while the drive answered decides what the bar says, and one movie under two names is rendered once and keeps both.
+@MainActor private func undoMeanwhile(_ films: CleanupFilms) async throws {
+    let project = try films.film("undo", in: "undo meanwhile", motions: []), home = films.folder("undo meanwhile")
+    let movie = try films.carry(0, to: home)
+    AIUndoGrouping.step(project.effectiveUndoManager) { _ = project.perform { state in
+        var other = films.clip(0, movie: movie, at: 2)
+        other.webMotion?.name = "Its own name"
+        state.overlayTracks = [EditLane(clips: [films.clip(0, movie: movie, at: 0), other])]
+    } }
+    motionRequire(project.saveNow(), "the film with one movie under two names saves")
+    _ = try await WebMotionCleanup.clean(project, try await WebMotionCleanup.survey(project), includingOthers: false)
+    try await films.settle(project)
+    let status = WebMotionFilesStatus.of(project), renders = RenderCount()
+    motionRequire(status.cleaned?.movies == 1, "one movie under two names counts once (\(String(describing: status.cleaned)))")
+    renders.start()
+    _ = await WebMotionRecovery.renderAgain(project)
+    renders.stop()
+    try await films.settle(project)
+    motionRequire(renders.value == 1 && project.state.allClips.map(\.name) == ["Motion 0", "Its own name"], "…is rendered once, and each clip keeps its name (\(project.state.allClips.map(\.name)))")
+    _ = try await WebMotionCleanup.clean(project, try await WebMotionCleanup.survey(project), includingOthers: false)
+    try await films.settle(project)
+
+    // The undo takes the clips away after recovery found them cleaned up, while it still looks whether their page has a movie under today's name.
+    let slow = OnceOnly()
+    WebMotionRecovery.existsForChecks = { url in
+        if slow.first() { WebMotionCacheFiles.queue.addOperation { Thread.sleep(forTimeInterval: 1) } }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+    defer { WebMotionRecovery.existsForChecks = nil }
+    try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: CleanupFilms.motionFolder(home).path)   // something changed there: look again
+    project.revalidateMediaLocations()
+    try await Task.sleep(for: .milliseconds(400))
+    project.ownUndoManager.undo()
+    motionRequire(project.state.allClips.isEmpty, "the undo takes the motions away")
+    try await films.settle(project)
+    motionRequire(!status.isShown && !status.hasMotions, "no bar for clips that are gone (\(String(describing: status.cleaned)))")
+    motionRequire(OpenProjects.shared.close(project), "the undone film closes")
+}
+
+/// One render at a time: one that is stopped while another film's is at work doesn't wait for it.
+@MainActor private func waitingForItsTurn() async throws {
+    let gate = WebMotionRenderGate()
+    let got = await gate.enter()
+    let stopped = Task { await gate.enter() }, next = Task { await gate.enter() }
+    try await Task.sleep(for: .milliseconds(50))
+    stopped.cancel()
+    var answer: Bool?
+    Task { @MainActor in answer = await stopped.value }
+    for _ in 0..<60 where answer == nil { try await Task.sleep(for: .milliseconds(50)) }
+    motionRequire(got && answer == false, "a render stopped while it waits gives up its place at once (\(String(describing: answer)))")
+    guard answer != nil else { return }
+    await gate.leave()
+    let turn = await next.value
+    motionRequire(turn, "…and the one behind it gets its turn")
+    await gate.leave()
+    motionRequire(await gate.enter(), "…after which the renderer is free again")
+}
+
+private final class OnceOnly: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+    func first() -> Bool { lock.withLock { defer { done = true }; return !done } }
 }

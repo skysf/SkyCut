@@ -5,24 +5,52 @@ import SrtFlowWebMotionKit
 // MARK: - Which movies of a Motion folder may be deleted, and who uses them
 //
 // Owns: the answer for one folder (`SkyCut/Motion` beside some project files), read from the drive: SkyCut's own movies, which of them the
-// project files beside it use, and which of them any project anywhere uses as an ordinary file, without its page. Those must never go:
-// on 2026-12-13 three films used a fourth one's credits movie like that, and no page could have brought it back to them.
+// project files beside it use, and which of them any project shows as an ordinary file, without its page. Those must never go: on 2026-12-13
+// three films used a fourth one's credits movie like that, and no page could have brought it back to them.
 //   - Only SkyCut's own: a regular file with one link, named motion-<64 hex>.mov, directly in a real folder, whose page is in a project beside it
 //     or whose receipt lies beside it. Anything else is never offered.
 //   - Beside: any mention of the 64 digits in a project file counts as use (a newer format, a hidden clip, a field nobody thought of).
-//   - A project file beside it that can't be read makes the answer unusable (`unreadable`): nothing may be deleted then.
-//   - `quietly` (nobody asked for this): a project file macOS might ask the person about is not opened; what it could name stays. It can only
-//     name a movie that was there when it was written, so an older one is never opened, whoever asked.
+//   - Shown as an ordinary file: the mark such a project left beside the movie (`WebMotionProjectFiles.plainMark`, since 2026-12-13), and for
+//     projects not opened since then, every project file of this Mac that can be found.
+//   - Not everything beside it could be read: the answer is unusable (`unreadable`), nothing may be deleted.
+//   - `quietly` (nobody asked for this): a project file macOS might ask the person about, or on another drive, is not touched; then the answer
+//     is incomplete (`unasked`) and nothing may go silently.
 // Does not own: deleting (WebMotionCleanup, WebMotionUnusedRenders), finding project files elsewhere (ProjectFileFinder), open projects' clips in
-// memory (their callers add them). Runs on the caller's thread: always `WebMotionCacheFiles.queue`.
+// memory (their callers add them). Runs on the caller's thread: always `queue`, never the cache folder's (renders and exports wait for that one).
 // Long-term rules: docs/architecture/web-motion-renderer.md, section 17.
 
 enum WebMotionFolderUse {
+    static let queue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "SrtFlow.webMotionFolderUse"
+        queue.maxConcurrentOperationCount = 1
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
+
     struct Movie: Equatable, Sendable {
         var url: URL
         var bytes: Int64
         /// What its mark will say: how long rendering it again takes, and about how big it gets.
         var mark: WebMotionProjectFiles.CleanMark
+        /// Which file it was when it was looked at; another one that took its name since is not deleted.
+        var file: FileID
+    }
+
+    struct FileID: Equatable, Sendable {
+        var device: Int32
+        var inode: UInt64
+
+        /// nil unless there is a regular file with this one name at the place.
+        init?(_ url: URL, _ info: inout stat) {
+            guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1 else { return nil }
+            (device, inode) = (info.st_dev, info.st_ino)
+        }
+
+        static func of(_ url: URL) -> FileID? {
+            var info = stat()
+            return FileID(url, &info)
+        }
     }
 
     struct Report: Sendable {
@@ -33,6 +61,8 @@ enum WebMotionFolderUse {
         /// Used somewhere as a file without its page: stays, whatever anybody chose.
         var ordinary: Set<String> = []
         var unreadable: [URL] = []
+        /// Only when `quietly`: project files elsewhere that were left alone.
+        var unasked = 0
     }
 
     /// - Parameters:
@@ -43,73 +73,74 @@ enum WebMotionFolderUse {
         let files = movieFiles(in: folder)
         guard !files.isEmpty else { return report }
         let home = folder.deletingLastPathComponent().deletingLastPathComponent()
-        let beside = projectFiles(in: home), besidePaths = Set(beside.map(realPath))
+        guard let beside = projectFiles(in: home) else {
+            report.unreadable = [home]
+            return report
+        }
+        let besidePaths = Set(beside.map(realPath))
         for project in beside {
-            guard let written = written(project) else { continue }
-            guard !written.inCloud, let data = try? Data(contentsOf: project, options: .mappedIfSafe), let use = ProjectMotionUse(data) else {
-                report.unreadable.append(project)
+            switch content(of: project) {
+            case .gone: continue
+            case .some(let data):
+                guard let use = ProjectMotionUse(data) else { fallthrough }
+                report.beside[project] = use
+                report.ordinary.formUnion(use.ordinary)
+            case .notReadable: report.unreadable.append(project)
+            }
+        }
+        for project in elsewhere {
+            if quietly, project.mightAsk {
+                report.unasked += 1
                 continue
             }
-            report.beside[project] = use
-            report.ordinary.formUnion(use.ordinary)
-        }
-        for project in elsewhere where !besidePaths.contains(realPath(project.url)) {
-            guard let written = written(project.url) else { continue }
-            if written.inCloud || project.mightAsk {
-                let nameable = files.filter { $0.value.since <= written.at }.keys
-                if written.inCloud || quietly { report.ordinary.formUnion(nameable) }
-                if written.inCloud || quietly || nameable.isEmpty { continue }
-            }
-            // One that can't be read here (a saved version on its way out, a file without permission) is no project of this folder.
-            guard let data = try? Data(contentsOf: project.url, options: .mappedIfSafe) else { continue }
+            // One that can't be read counts as showing none: since 2026-12-13 such a project has left its own mark.
+            guard !besidePaths.contains(realPath(project.url)), case .some(let data) = content(of: project.url) else { continue }
             report.ordinary.formUnion(ProjectMotionUse.ordinary(of: files.keys, in: data))
         }
-        let paged = report.beside.values.reduce(into: Set<String>()) { $0.formUnion($1.mentioned) }
+        let paged = report.beside.values.reduce(into: Set<String>()) { $0.formUnion($1.motions) }
         for (fingerprint, file) in files {
+            if FileManager.default.fileExists(atPath: WebMotionProjectFiles.plainMark(beside: file.url).path) { report.ordinary.insert(fingerprint) }
             let receipt = receipt(beside: file.url)
             guard receipt != nil || paged.contains(fingerprint) else { continue }
-            report.movies[fingerprint] = Movie(url: file.url, bytes: file.bytes, mark: mark(bytes: file.bytes, receipt: receipt))
+            report.movies[fingerprint] = Movie(url: file.url, bytes: file.bytes, mark: mark(bytes: file.bytes, receipt: receipt), file: file.id)
         }
         return report
     }
 
-    /// The project files directly in a folder.
-    static func projectFiles(in folder: URL) -> [URL] {
-        ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
-            .filter { VideoEditProjectFile.isProjectFile($0) }
+    /// The project files directly in a folder; nil when it can't be listed.
+    private static func projectFiles(in folder: URL) -> [URL]? {
+        (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))?.filter { VideoEditProjectFile.isProjectFile($0) }
     }
 
-    /// When a project file was last written, and whether only iCloud has its content now (reading it would download it). nil: no file.
-    private static func written(_ project: URL) -> (at: TimeInterval, inCloud: Bool)? {
+    private enum Content {
+        case some(Data)
+        /// Deleted since it was listed, or no file at all.
+        case gone
+        /// No permission, a drive that fails, or a file only iCloud has now (reading it would download it).
+        case notReadable
+    }
+
+    private static func content(of project: URL) -> Content {
         var info = stat()
-        guard stat(project.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
-        return (seconds(info.st_mtimespec), info.st_flags & UInt32(SF_DATALESS) != 0)
+        guard stat(project.path, &info) == 0 else { return errno == ENOENT ? .gone : .notReadable }
+        guard info.st_mode & S_IFMT == S_IFREG else { return .gone }
+        guard info.st_flags & UInt32(SF_DATALESS) == 0, let data = try? Data(contentsOf: project, options: .mappedIfSafe) else { return .notReadable }
+        return .some(data)
     }
 
-    private static func seconds(_ time: timespec) -> TimeInterval { TimeInterval(time.tv_sec) + TimeInterval(time.tv_nsec) / 1_000_000_000 }
-
-    /// motion-<64 hex>.mov → its file and since when it is there, when it is a regular one of this folder alone (no link, no second name
-    /// elsewhere).
-    private static func movieFiles(in folder: URL) -> [String: (url: URL, bytes: Int64, since: TimeInterval)] {
+    /// motion-<64 hex>.mov → its file, when it is a regular one of this folder alone (no link, no second name elsewhere).
+    private static func movieFiles(in folder: URL) -> [String: (url: URL, bytes: Int64, id: FileID)] {
         var info = stat()
         for place in [folder.deletingLastPathComponent(), folder] {
             guard lstat(place.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return [:] }
         }
-        var found: [String: (url: URL, bytes: Int64, since: TimeInterval)] = [:]
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] {
-            guard let fingerprint = fingerprint(ofMovie: name) else { continue }
+        var found: [String: (url: URL, bytes: Int64, id: FileID)] = [:]
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasSuffix(".mov") {
             let url = folder.appendingPathComponent(name)
-            guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1 else { continue }
-            found[fingerprint] = (url, Int64(info.st_size), min(seconds(info.st_birthtimespec), seconds(info.st_mtimespec)))
+            guard let fingerprint = WebMotionProjectFiles.fingerprint(ofMovie: name), let id = FileID(url, &info) else { continue }
+            found[fingerprint] = (url, Int64(info.st_size), id)
         }
         return found
-    }
-
-    static func fingerprint(ofMovie name: String) -> String? {
-        guard name.hasPrefix("motion-"), name.hasSuffix(".mov") else { return nil }
-        let middle = name.dropFirst(7).dropLast(4)
-        guard middle.utf8.count == 64, middle.utf8.allSatisfy(ProjectMotionUse.isHexDigit) else { return nil }
-        return String(middle)
     }
 
     private static func realPath(_ url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
@@ -123,19 +154,12 @@ enum WebMotionFolderUse {
 
     /// Movies from before HEVC (no format in the receipt) come back at about three tenths of their size (33 real ones: 8.06 → 2.46 GB).
     private static func mark(bytes: Int64, receipt: WebMotionResult?) -> WebMotionProjectFiles.CleanMark {
-        let again = receipt?.movie == nil ? bytes * 3 / 10 : bytes
+        let again = receipt?.movie == nil ? bytes / 10 * 3 : bytes
         return .init(cleanedAt: Date(), bytes: again, seconds: receipt?.timing.totalSeconds ?? Double(bytes) / 60_000_000)
     }
 
     /// For a motion without a movie or a receipt to go by.
-    static var unknown: WebMotionProjectFiles.CleanMark { .init(cleanedAt: Date(), bytes: 0, seconds: 5) }
-
-    /// For a movie nobody measured: from its length.
-    static func guess(for record: WebMotionClipRecord) -> WebMotionProjectFiles.CleanMark {
-        let frames = Double(WebMotionRequest.frameCount(duration: record.duration, fps: record.fps))
-        let pixels = Double(record.width * record.height) / Double(1_920 * 1_080)
-        return .init(cleanedAt: Date(), bytes: Int64(record.duration * 8_000_000 * pixels), seconds: 1 + frames * pixels / 30)
-    }
+    static var unknown: WebMotionProjectFiles.CleanMark { .init(cleanedAt: Date(), bytes: 50_000_000, seconds: 5) }
 }
 
 /// How one project file uses motion movies.
@@ -187,9 +211,8 @@ struct ProjectMotionUse: Sendable {
         var found: Set<String> = [], from = data.startIndex
         while let prefix = data.range(of: namePrefix, in: from..<data.endIndex) {
             from = prefix.upperBound
-            let digits = data[prefix.upperBound...].prefix(64)
-            guard digits.count == 64, digits.allSatisfy(isHexDigit), data[digits.endIndex...].starts(with: Data(".mov".utf8)) else { continue }
-            found.insert(String(decoding: digits, as: UTF8.self))
+            let name = String(decoding: data[prefix.lowerBound...].prefix(75), as: UTF8.self)
+            if let fingerprint = WebMotionProjectFiles.fingerprint(ofMovie: name) { found.insert(fingerprint) }
         }
         return found
     }
@@ -198,13 +221,11 @@ struct ProjectMotionUse: Sendable {
         data.withUnsafeBytes { bytes in
             var found: Set<String> = [], start = 0
             for index in 0...bytes.count {
-                if index < bytes.count, isHexDigit(bytes[index]) { continue }
+                if index < bytes.count, (48...57).contains(bytes[index]) || (97...102).contains(bytes[index]) { continue }
                 if index - start == 64 { found.insert(String(decoding: bytes[start..<index], as: UTF8.self)) }
                 start = index + 1
             }
             return found
         }
     }
-
-    static func isHexDigit(_ byte: UInt8) -> Bool { (48...57).contains(byte) || (97...102).contains(byte) }
 }

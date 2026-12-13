@@ -1942,3 +1942,4 @@
 "The motion files were cleaned up, so there is no picture yet. Click Render Again above the preview first (%@), then export." = "Se limpiaron los archivos de animación y aún no hay imagen. Haz clic primero en «Volver a renderizar» sobre la vista previa (%@) y exporta después.";
 "The motion files were cleaned up, so there is no picture yet. Click Render Again above the preview first, then export." = "Se limpiaron los archivos de animación y aún no hay imagen. Haz clic primero en «Volver a renderizar» sobre la vista previa y exporta después.";
 "Save the project first." = "Guarda primero el proyecto.";
+"The project was moved or replaced meanwhile. Nothing was deleted." = "El proyecto se movió o se sustituyó mientras tanto. No se ha eliminado nada.";

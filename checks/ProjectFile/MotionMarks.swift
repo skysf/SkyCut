@@ -55,6 +55,27 @@ func checkMotionMarks(root: URL) throws {
     try Data("not a mark".utf8).write(to: WebMotionClipRecord.cleanMark(beside: carried))
     check(WebMotionProjectFiles.CleanMark.read(beside: carried) == nil && cache()?.cleaned == true, "a mark that can't be read still says: on purpose")
 
+    // Where the mark can't be put the save says so, like for a movie: the copy would render by itself.
+    let blocked = root.appendingPathComponent("motion-marks-blocked")
+    try manager.createDirectory(at: blocked, withIntermediateDirectories: true)
+    try Data("not a directory".utf8).write(to: blocked.appendingPathComponent("SkyCut"))
+    var waiting = loaded.timeline
+    try mark.write(beside: carried)
+    waiting.update(clip.id) { $0.sourceURL = carried }
+    check((try? VideoEditProjectIO.save(waiting, to: blocked.appendingPathComponent("b.skycut"))) == nil, "a mark that can't be carried fails the save")
+
+    // A project that shows a movie without its page leaves word beside it, when it is saved and when it is opened.
+    let plainMovie = beside.appendingPathComponent("motion-\(String(repeating: "d", count: 64)).mov"), plain = root.appendingPathComponent("motion-marks-plain.skycut")
+    try Data("m".utf8).write(to: plainMovie)
+    var showing = TimelineState()
+    showing.mainClips = [EditClip(sourceURL: plainMovie, sourceDuration: 1)]
+    try VideoEditProjectIO.save(showing, to: plain)
+    check(manager.fileExists(atPath: WebMotionProjectFiles.plainMark(beside: plainMovie).path), "saving it leaves the mark")
+    try manager.removeItem(at: WebMotionProjectFiles.plainMark(beside: plainMovie))
+    _ = try VideoEditProjectIO.load(from: plain)
+    check(manager.fileExists(atPath: WebMotionProjectFiles.plainMark(beside: plainMovie).path), "…and so does opening one from before there were marks")
+    check(!manager.fileExists(atPath: WebMotionProjectFiles.plainMark(beside: carried).path), "a film's own motions leave none")
+
     // Rendered again: another name, place, size and system. For the saved versions the project is the same; another page is not.
     var again = state
     again.update(clip.id) { clip in

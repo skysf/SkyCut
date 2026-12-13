@@ -9,8 +9,8 @@ import Foundation
 //   - Put off while another open project uses the folder, while an export or an AI job runs (it may hold an older state of the project) and while
 //     another SkyCut runs (release and Beta side by side): the folder is remembered and looked at after the next launch, if not at a close before.
 //   - Quitting does nothing itself, so it never waits for a drive: the folders open then are remembered the same way.
-//   - Nothing goes from a folder without a project file beside it (somebody moved the film), and never a question: a project file macOS might ask
-//     the person about is not opened (`quietly`).
+//   - Nothing goes from a folder without a project file beside it (somebody moved the film), and nobody is bothered: a project file macOS might
+//     ask the person about, or on another drive, is not touched (`quietly`), and while there is one nothing goes silently.
 // Does not own: what is unused (WebMotionFolderUse), a window that only went to the background (its project stays open).
 // Long-term rules: docs/architecture/web-motion-renderer.md, section 17.
 
@@ -41,7 +41,8 @@ enum WebMotionUnusedRenders {
         guard let waiting = defaults.stringArray(forKey: key), !waiting.isEmpty else { return }
         lastRun = Task {
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            defaults.removeObject(forKey: key)
+            // Only these: a project may have been closed during the wait.
+            defaults.set((defaults.stringArray(forKey: key) ?? []).filter { !waiting.contains($0) }, forKey: key)
             await look(at: waiting.map { URL(fileURLWithPath: $0, isDirectory: true) }, defaults)
         }
     }
@@ -54,17 +55,22 @@ enum WebMotionUnusedRenders {
                 continue
             }
             let recent = RecentProjects.known
-            let unused = await MediaReadQueue.run(on: WebMotionCacheFiles.queue) { unused(in: folder, recent: recent) }
+            var unused = await MediaReadQueue.run(on: WebMotionFolderUse.queue) { unused(in: folder, recent: recent) }
+            // What is open now, saved or not, says what it uses; asked after the drive answered.
+            for open in OpenProjects.shared.all.map(WebMotionCleanup.OpenUse.init) {
+                for used in open.needs(in: folder) { unused[used] = nil }
+            }
             guard !unused.isEmpty else { continue }
-            // Asked again after the drive answered: a project of the folder may have been opened meanwhile.
+            // Asked again: a project of the folder may have been opened meanwhile.
             guard mayLook(at: folder) else {
                 later.append(folder.path)
                 continue
             }
+            let movies = Array(unused.values)
             await MediaReadQueue.run(on: WebMotionCacheFiles.queue) {
-                for movie in unused { try? WebMotionCleanup.deleteMovie(movie) }
+                for movie in movies { try? WebMotionCleanup.deleteMovie(movie) }
             }
-            await WebMotionCleanup.letGo(of: unused)
+            await WebMotionCleanup.letGo(of: movies.map(\.url))
         }
         remember(later, defaults)
     }
@@ -86,15 +92,16 @@ enum WebMotionUnusedRenders {
         }
     }
 
-    /// Nothing when there is no project file beside the folder, or one that can't be read. The rest of this Mac is searched only when something is unused here.
-    nonisolated private static func unused(in folder: URL, recent: [URL]) -> [URL] {
-        func candidates(_ elsewhere: [ProjectFileFinder.Found]) -> [URL] {
+    /// Nothing when there is no project file beside the folder, or not everything could be read. The rest of this Mac is searched only when
+    /// something is unused here.
+    nonisolated private static func unused(in folder: URL, recent: [URL]) -> [String: WebMotionFolderUse.Movie] {
+        func candidates(_ elsewhere: [ProjectFileFinder.Found]) -> [String: WebMotionFolderUse.Movie] {
             let report = WebMotionFolderUse.report(folder: folder, elsewhere: elsewhere, quietly: true)
-            guard !report.beside.isEmpty, report.unreadable.isEmpty else { return [] }
+            guard !report.beside.isEmpty, report.unreadable.isEmpty, report.unasked == 0 else { return [:] }
             let used = report.beside.values.reduce(into: report.ordinary) { $0.formUnion($1.mentioned) }
-            return report.movies.filter { !used.contains($0.key) }.map(\.value.url)
+            return report.movies.filter { !used.contains($0.key) }
         }
-        guard !candidates([]).isEmpty else { return [] }
+        guard !candidates([]).isEmpty else { return [:] }
         let home = folder.deletingLastPathComponent().deletingLastPathComponent()
         return candidates(ProjectFileFinder.everywhere(recent: recent, around: home))
     }

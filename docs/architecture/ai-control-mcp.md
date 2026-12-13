@@ -1503,7 +1503,7 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
       action=clean_motion`, only when the person asks to free space, deletes a project's rendered movies, the one thing an AI may delete for
       good (they can be made again). It is that tool's only project call: it takes `project`, waits in its line and is refused for another session's
       project; `include_other_projects` is refused while another session works on one of them. Ask mode asks with the dialog's facts
-      (`AIFileTools.confirmMotionCleanup`) and the yes holds for this project as it is open, this folder, this choice and exactly these movies; full
+      (`AIFileTools.confirmMotionCleanup`) and the yes holds for this project as it is open, this folder, this choice with the films it named and exactly these movies; full
       access does it and reports. `get_timeline` and `look` then report `motions_without_picture`, `export_video` and `inspect_video` refuse, and
       `set_motion restore=true`, alone, renders them all again as one job without an undo step (`cancel_job` keeps what is done).
     - The new tool uses a short card and a written guide from its first version. Its schema stays below 4,500 bytes and the whole

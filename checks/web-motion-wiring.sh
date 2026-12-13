@@ -136,9 +136,10 @@ extra = {name: count for name, count in removing.items() if count > allowed.get(
 assert not extra, f"files are removed in {extra}: rendered movies only go through WebMotionCleanup.deleteMovie"
 cleanup = code[folder / "WebMotionCleanup.swift"]
 assert "nonisolated private static func delete(" in cleanup and "await MediaReadQueue.run(on: WebMotionCacheFiles.queue) { delete(" in cleanup, "the clean-up deletes on the cache queue"
-assert cleanup.count("try refuseWhileBusy(affected)") == 2, "the clean-up asks before and after it looked again whether an export or an AI is at work"
+assert cleanup.count("try refuseWhileBusy(affected(") == 2 and cleanup.count("        try stillTheSame()") == 3, "the clean-up asks before, between and after it looked again whether an export or an AI is at work and whether it is still the same film"
 unused = code[folder / "WebMotionUnusedRenders.swift"]
-assert "quietly: true" in unused and unused.count("mayLook(at: folder)") == 2, "the silent clean-up never opens files macOS might ask about, and asks twice whether it may"
+assert "quietly: true" in unused and "report.unasked == 0" in unused and unused.count("mayLook(at: folder)") == 2, "the silent clean-up never opens files macOS might ask about, gives up when there are any, and asks twice whether it may"
+assert "WebMotionCleanup.OpenUse.init" in unused and "OpenProjects.shared.all.map(OpenUse.init)" in cleanup, "both ask the open projects, saved or not, right before they delete"
 PYTHON
 then
   fail "web-motion movies may only be deleted by WebMotionCleanup and WebMotionUnusedRenders, through deleteMovie on the cache queue"
