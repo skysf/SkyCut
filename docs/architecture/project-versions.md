@@ -28,8 +28,9 @@
    The comparison is of the timeline in **canonical form**: written and read back with the project file's own coder
    (`ProjectVersionFiles.canonical`, `VideoEditProjectIO.makeEncoder` / `makeDecoder`), so it sees exactly what a file can hold
    (dates keep whole seconds). Row heights are written into the version but not compared (decoration, not in undo).
-   Generated web-motion movie URLs compare by their stored fingerprint, because cache relocation is not a timeline edit;
-   `canonicalTimeline(ofFile:)` applies the same normalization. Ordinary imported media references remain exact.
+   A web-motion clip compares by its source (page, parameters, timing), not by what its movie is at the moment: where it lives, and which
+   renderer, macOS and format wrote it (`WebMotionProjectFiles.normalizingCacheLocations`; until 2026-12-13 a movie rendered again under
+   another fingerprint counted as a change). `canonicalTimeline(ofFile:)` applies the same normalization. Ordinary imported media references remain exact.
 2. **Never an empty timeline** (nothing to keep) and **never a project without a file** (a version belongs to a project file).
 3. Writing is synchronous on the main actor (a project's own file is written off it since 2026-11-19, `ProjectFileWriter`;
    versions are not yet). If it fails (full disk), that moment has no version and the round goes
@@ -90,6 +91,8 @@ One function for both sides, `ProjectVersionStore.goBack(to:)`:
 7. Image stills whose cache was cleared are converted again (`regenerateStills`).
 8. Missing web-motion movies are rebuilt from the saved page by `WebMotionRecovery`, explicitly even for a background project
    with no preview. Going back to an otherwise identical version also starts missing-cache recovery without an undo step.
+   A render only older versions name is deleted when the project closes and comes back here; a movie cleaned up on purpose waits for
+   Render Again ([web-motion renderer](web-motion-renderer.md) section 17).
 
 Command-Z returns to the state before going back. With the media where they were, the project equals the saved state field by
 field, media references included.
