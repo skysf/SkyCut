@@ -171,6 +171,15 @@
 ## 六、记住与恢复默认
 
 - 剪辑导出的编码设置**记住上次的**（`UserDefaults` 的 `videoEditExportSettings`，JSON）。
+- **A film is exported with x264 `medium` by default, not `slow`** (user, 2026-12-13: 「导出要优化尽可能的快导出」; `ExportSettingsMemory.standard`, the
+  only place that says so). Same minute of a film made of web motions: 45.0 → 31.4 s, the file 1 % bigger, the picture within 0.1 dB. Twenty seconds
+  each of two films made of footage, encoding alone: 35 to 41 % less time, 1 to 2 % bigger, 0.04 and 0.24 dB at 41 and 46 dB. **Compress and Burn In
+  keep `slow`** (`VideoEncodeSettings.default`): they re-encode a finished video once, and making it small is what they are for.
+- **A new default has to move the remembered copy too.** Changing anything in the panel stores all of it, so whoever once picked a resolution has
+  the default of that day written down. `ExportSettingsMemory.read` turns such a `slow` into `medium` once and marks the stored settings
+  (`videoEditExportSettingsDefaults` = 2); quality, resolution and every other preset stay, and a `slow` picked afterwards stays. A `slow` picked by hand
+  before that day can't be told apart and moves too (it costs 1 to 2 % of the file's size, and picking it again holds). The next change of a default does
+  the same with the next number.
 - **「恢复默认设置」只管高级区里的**；分辨率在面板外面、看得见，不动它。已经是默认时
   置灰，点了不弹确认。
 - 分辨率也记住。记住的档位这块画布给不了（换到了更小的工程）就显示「跟随工程」——
@@ -190,8 +199,8 @@
 `quality=small|balanced|high` 只影响这一单；质量映射直接用 `AIEncodeOptions`，不另抄数表。
 `preset=final`（默认）保留原设置；`preset=quick_review` 明确选择硬件、短边 720p、小体积质量、
 AAC 128 kbps 和 fast start，帧率仍跟工程。显式 encoder/quality/resolution 在预设之后覆盖。
-预设不写用户偏好、不改工程画布、帧率和字幕样式。正式默认仍是原有的软件 CRF 23 / slow，
-用户已经记住的自定义设置也不重置。硬编失败照实失败，不静默改用另一种编码器。
+预设不写用户偏好、不改工程画布、帧率和字幕样式。正式默认是软件 CRF 23 / medium（2026-12-13 起，第六节），
+用户已经记住的自定义设置不重置。硬编失败照实失败，不静默改用另一种编码器。
 
 开始和完成结果均报 `export_settings`：实际 codec、CRF 或硬件质量、软件 preset、像素格式、
 帧率、分辨率上限、AAC 码率、fast start 和元数据选择；交付尺寸另在 `video`，不得把缩略图

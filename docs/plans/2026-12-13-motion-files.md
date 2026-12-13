@@ -267,9 +267,9 @@ the user's films:
 - Bringing a movie out of another film's Motion folder in as a real web-motion clip with its page, instead of a plain file (to-do list).
 - **Export speed, measured, left out:** putting a full-screen opaque clip in place of what is under it instead of laying 33 overlays over each
   other gives the same pictures bit for bit and 6 to 8 % more speed; not worth changing how every export is put together.
-- **Asked to the user, its own PR if yes:** the film export's default encoder. x264 `slow` (today) → `medium`: 45.0 → 31.4 s for the same minute,
-  the file 1 % bigger, the picture the same within 0.1 dB. The hardware encoder by default: 6 to 7 times faster than today, but the same picture
-  needs a file up to three times as big. Compress and Burn In keep `slow`.
+- **Asked to the user, who said yes the same evening; its own PR:** the film export's default encoder. x264 `slow` → `medium`: 45.0 → 31.4 s for the
+  same minute, the file 1 % bigger, the picture the same within 0.1 dB ([export settings](../architecture/export-settings.md), section 6). The hardware
+  encoder by default: 6 to 7 times faster than today, but the same picture needs a file up to three times as big. Compress and Burn In keep `slow`.
 
 ## 10. Order of work
 

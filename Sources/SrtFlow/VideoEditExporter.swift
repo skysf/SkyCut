@@ -43,7 +43,7 @@ final class VideoEditExporter: ObservableObject {
     /// 编码设置（含导出分辨率）。**记住上次的**，下次打开还是它
     /// （docs/plans/2026-09-24-export-panel.md）；设错了用「恢复默认设置」。
     @Published var settings: VideoEncodeSettings {
-        didSet { Self.store(settings) }
+        didSet { ExportSettingsMemory.write(settings) }
     }
 
     /// 上次导出、或手动选过的文件夹。全局只记一个。Whether it is still there is checked off the main thread by the
@@ -62,21 +62,12 @@ final class VideoEditExporter: ObservableObject {
     private(set) var timings: ExportTimings?
 
     private enum Keys {
-        static let settings = "videoEditExportSettings"
         static let folder = "videoEditExportFolder"
     }
 
     private init() {
-        let defaults = UserDefaults.standard
-        settings = defaults.data(forKey: Keys.settings)
-            .flatMap { try? JSONDecoder().decode(VideoEncodeSettings.self, from: $0) }
-            ?? .default
-        exportFolder = defaults.string(forKey: Keys.folder).map { URL(fileURLWithPath: $0) }
-    }
-
-    private static func store(_ settings: VideoEncodeSettings) {
-        guard let data = try? JSONEncoder().encode(settings) else { return }
-        UserDefaults.standard.set(data, forKey: Keys.settings)
+        settings = ExportSettingsMemory.read()
+        exportFolder = UserDefaults.standard.string(forKey: Keys.folder).map { URL(fileURLWithPath: $0) }
     }
 
     /// 「恢复默认设置」只管高级区里那些；分辨率在面板外面、看得见，不动它。
@@ -87,7 +78,7 @@ final class VideoEditExporter: ObservableObject {
     var advancedSettingsAreDefault: Bool { settings == advancedDefaults }
 
     private var advancedDefaults: VideoEncodeSettings {
-        var defaults = VideoEncodeSettings.default
+        var defaults = ExportSettingsMemory.standard
         defaults.resolution = settings.resolution
         return defaults
     }

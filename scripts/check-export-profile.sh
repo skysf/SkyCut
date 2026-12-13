@@ -18,6 +18,8 @@
 # answer account_checking at once, asking nothing); exports decide by the snapshot at their project's line and the licence when
 # the encode starts, checked in the files' pixels (a fake Sky Studio on a loopback address and a fake keychain read; the account
 # writes nothing under the login home).
+# What a film is exported with when nobody chose anything (x264 medium since 2026-12-13, read in the delivered file), and settings
+# remembered under the old default (checks/ExportProfile/RememberedSettingsChecks.swift).
 # One-click Connect on the real account (checks/ExportProfile/ConnectAccountChecks.swift, 2026-12-11): a Connect in progress is
 # unsettled for AI calls (account_checking; Allow… pending: the keychain reason), the promote is one generation-checked write and
 # never migrates the voice grant, late /me and grant answers for an older generation are dropped; a paste is recorded only once
@@ -50,7 +52,7 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/M
   checks/Shared/IsolatedRun.swift \
   checks/Shared/ScratchDefaults.swift \
   checks/ExportProfile/Main.swift checks/ExportProfile/Runner.swift checks/ExportProfile/ProcessChecks.swift \
-  checks/ExportProfile/HardwareFallbackChecks.swift \
+  checks/ExportProfile/HardwareFallbackChecks.swift checks/ExportProfile/RememberedSettingsChecks.swift \
   checks/ExportProfile/FileChooserChecks.swift checks/ExportProfile/FileWindowsChecks.swift checks/ExportProfile/SaveAnswerChecks.swift \
   checks/ExportProfile/DestinationChecks.swift \
   checks/ExportProfile/AIExportFolderChecks.swift checks/ExportProfile/ExportTargetChecks.swift \
