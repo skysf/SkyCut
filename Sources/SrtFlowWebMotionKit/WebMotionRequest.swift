@@ -113,12 +113,6 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
 
     public var frameCount: Int { WebMotionRequest.frameCount(duration: duration, fps: fps) }
 
-    /// Where the helper writes the movie, one name for each time it may have to start over (the page turns see-through, the HEVC encoder is
-    /// not there or fails). A writer given up deletes its file whenever it gets through, so no two may ever share a name. The one that
-    /// proves good is renamed to `outputPath`; SkyCut removes the others when a render ends early.
-    public static func stagedPaths(for outputPath: String) -> [String] {
-        (1...3).map { String(outputPath.dropLast(4)) + "-\($0).mov" }
-    }
 
     /// Seconds into the motion of frame `index`.
     public func time(ofFrame index: Int) -> Double { Double(index) / Double(fps) }

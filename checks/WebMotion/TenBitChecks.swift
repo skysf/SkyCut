@@ -11,8 +11,6 @@ enum TenBitChecks {
         halving()
         storedAlpha()
         check(WebMotionPixels.opaqueAlpha == 254, "a frame counts as opaque from a lowest alpha of 254")
-        check(WebMotionRequest.stagedPaths(for: "/a/b/.c.mov") == ["/a/b/.c-1.mov", "/a/b/.c-2.mov", "/a/b/.c-3.mov"],
-              "each time a movie may be started over has a staged name of its own")
         let old = Data(#"{"alpha":null,"accepted":true,"checks":[],"pageErrors":[],"frameCount":1,"frameHashes":["a"],"blankFrames":[],"transparent":true,"timing":{"setupSeconds":0,"loadSeconds":0,"renderSeconds":0,"finishSeconds":0,"verifySeconds":0,"totalSeconds":0,"framesPerSecond":0,"slowestFrameSeconds":0},"webKitProcesses":[]}"#.utf8)
         let receipt = try? JSONDecoder().decode(WebMotionResult.self, from: old)
         check(receipt?.accepted == true && receipt?.movie == nil, "a receipt from before the formats still reads (no format = ProRes 4444)")

@@ -229,10 +229,12 @@ transparency is never HEVC; movies already in a project stay as they are until t
   convert the movie given up: the new frames come from the page. A frame drawn again must hash as it did, or the page fails `same_twice`, and
   frames drawn together with the one that turned the movie over count as well (their errors, their pixels).
 - **HEVC never costs a render.** An encoder this Mac doesn't have, one that fails, and one that takes no frame or doesn't finish within
-  30 s end the same way: the page again, in ProRes 4444. (One that blocks a call outright can't be answered from inside: SkyCut then stops
-  the render as it stops any helper that went silent, section 5.) Every movie begun has a staged name of its own
-  (`WebMotionRequest.stagedPaths`): a writer given up deletes its file whenever it gets through, so nothing else may ever be written there. The
-  helper takes only names that are free and removes only files it made, also when it is started by hand beside other people's files.
+  20 s end the same way: the page again, in ProRes 4444. (One that blocks a call outright can't be answered from inside: SkyCut then stops
+  the render as it stops any helper that went silent, section 5.)
+- **Movies are begun in a folder of the render's own** beside the output (`FramePasses.stagingFolder`, `mkdtemp`), each at its own name: a
+  writer given up deletes its file whenever it gets through. The finished one is renamed out. SkyCut puts a folder of its own around it
+  (`WebMotionRenderer`), so a killed helper leaves nothing. Nothing outside these two folders is ever created or deleted, also when the helper is
+  started by hand beside other files.
 - **Read back before it is accepted** (`MovieReadBack`): the format meant, in one format description; alpha with the premultiplied tag, or
   none; one whole frame per frame, each at its time (the movie's clock has a tick for every frame at any frame rate, 29 a second too); exactly
   frames / fps long.

@@ -39,7 +39,7 @@ final class FrameEncoder {
         self.hasAlpha = hasAlpha
         self.fps = Int32(fps)
         tenBit = format == .hevc ? WebMotionTenBit(width: width, height: height) : nil
-        patience = format == .hevc ? (MovieSettings.BrokenHEVC.wanted == nil ? 30 : 1) : nil
+        patience = format == .hevc ? (MovieSettings.BrokenHEVC.wanted == nil ? 20 : 1) : nil
         writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let settings = MovieSettings.output(format, width: width, height: height)
         let missing = format == .hevc && MovieSettings.BrokenHEVC.wanted == .missing
@@ -94,7 +94,7 @@ final class FrameEncoder {
     }
 
     /// Gives the movie up. `cancelWriting` may block while an encoder is stuck and deletes the file when it gets through: it runs on its own,
-    /// and nothing else is ever written at this encoder's path afterwards (`WebMotionRequest.stagedPaths`).
+    /// and nothing else is ever written at this encoder's path afterwards (`FramePasses.begin`).
     func abandon() {
         nonisolated(unsafe) let writer = writer
         DispatchQueue.global(qos: .utility).async { writer.cancelWriting() }

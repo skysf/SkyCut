@@ -29,8 +29,9 @@ final class FramePasses {
     /// The time of the first frame with a pixel below the opaque alpha (the movie must carry alpha).
     private var clearAt: Double?
     private var hevcProblem: String?
-    /// Names no movie has been begun at yet (`WebMotionRequest.stagedPaths`).
-    private var unused: [String]
+    /// Where movies are begun (`stagingFolder`), and how many have been.
+    private var staging: URL?
+    private var begun = 0
     private var drawn = 0
     private var slowest = 0.0
 
@@ -38,7 +39,6 @@ final class FramePasses {
         self.request = request
         self.workers = workers
         self.path = path
-        unused = WebMotionRequest.stagedPaths(for: request.outputPath)
         memory = FrameMemory(width: request.width, height: request.height)
         scratch = FrameMemory(width: request.width, height: request.height)
     }
@@ -104,15 +104,28 @@ final class FramePasses {
         return try begin(.prores4444)
     }
 
-    /// At the next staged name that is free: the helper never replaces or deletes a file it didn't make.
+    /// Each movie at a name of its own: a writer given up deletes its file whenever it gets through.
     private func begin(_ format: WebMotionMovieFormat) throws -> FrameEncoder {
-        unused.removeAll { FileManager.default.fileExists(atPath: $0) }
-        guard !unused.isEmpty else { throw HelperFailure(description: "No staged name is free beside \(request.outputPath).") }
-        let staged = URL(fileURLWithPath: unused.removeFirst())
-        let encoder = try FrameEncoder(url: staged, format: format, hasAlpha: clearAt != nil, width: request.width, height: request.height,
-                                       fps: request.fps)
-        report.onExit { try? FileManager.default.removeItem(at: staged) }
-        return encoder
+        let folder = try stagingFolder()
+        begun += 1
+        return try FrameEncoder(url: folder.appendingPathComponent("\(begun).mov"), format: format, hasAlpha: clearAt != nil,
+                                width: request.width, height: request.height, fps: request.fps)
+    }
+
+    /// A folder of this render's own beside the output (the same volume: the finished movie is renamed out of it). Nothing is written or
+    /// deleted outside it, whoever starts the helper and whatever lies beside the output; it goes when the helper ends, and with SkyCut's own
+    /// folder around it when the helper is killed.
+    private func stagingFolder() throws -> URL {
+        if let staging { return staging }
+        let parent = URL(fileURLWithPath: request.outputPath).deletingLastPathComponent()
+        var template = Array(parent.appendingPathComponent(".skycut-web-motion-XXXXXX").path.utf8CString)
+        guard mkdtemp(&template) != nil else {
+            throw HelperFailure(description: "No folder could be made beside \(request.outputPath): \(String(cString: strerror(errno))).")
+        }
+        let folder = URL(fileURLWithPath: String(cString: template), isDirectory: true)
+        report.onExit { try? FileManager.default.removeItem(at: folder) }
+        staging = folder
+        return folder
     }
 
     /// A file that can't even be opened again is the encoder's failure like any other.

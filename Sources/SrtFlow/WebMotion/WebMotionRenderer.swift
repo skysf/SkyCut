@@ -79,8 +79,10 @@ enum WebMotionRenderer {
     static func render(_ job: WebMotionJob, watch: WebMotionHelperProcess.Watch = .init(),
                        verify: @escaping @Sendable (WebMotionResult) throws -> Void = { _ in }) async throws -> WebMotionRender {
         guard let helper = helperURL() else { throw WebMotionRenderError.helperMissing }
-        let work = job.output.deletingLastPathComponent()
-            .appendingPathComponent(".skycut-web-motion-\(UUID().uuidString).mov")
+        // A folder of this render's own beside the output: whatever the helper leaves, killed or not, goes with it, and nothing else does.
+        let folder = job.output.deletingLastPathComponent()
+            .appendingPathComponent(".skycut-web-motion-\(UUID().uuidString)", isDirectory: true)
+        let work = folder.appendingPathComponent("movie.mov")
         let request = job.request(writingTo: work)
         let problems = request.problems()
         guard problems.isEmpty else { throw WebMotionRenderError.invalid(problems) }
@@ -88,15 +90,14 @@ enum WebMotionRenderer {
         defer { Task { await WebMotionRenderGate.shared.leave() } }
         if Task.isCancelled { throw WebMotionRenderError.cancelled }
         Quarantine.repairOwnBundleIfNeeded()
+        try await MediaReadQueue.run(on: WebMotionCacheFiles.queue) {
+            Result { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false) }
+        }.get()
         let report = await WebMotionHelperProcess().run(request, helper: helper, watch: watch)
         let output = job.output
         let installed = await MediaReadQueue.run(on: WebMotionCacheFiles.queue) {
             Result<WebMotionResult, Error> {
-                // Gone once renamed into place; a rejected, refused or failed render leaves nothing staged behind (the helper
-                // removes its own staged names unless it was killed).
-                defer {
-                    for path in [work.path] + WebMotionRequest.stagedPaths(for: work.path) { try? FileManager.default.removeItem(atPath: path) }
-                }
+                defer { try? FileManager.default.removeItem(at: folder) }
                 let result = try accepted(report.outcome)
                 try verify(result)
                 do {

@@ -40,6 +40,8 @@ enum ExportTransformChain {
             // 4:2:0 的奇数边界不能直接裁 YUV：色度仍从隔壁的采样格起，放大局部时整幅色边会错开。
             // 先转完整画面的 RGBA 再精确裁，和原生预览的像素窗口一致；偶数边界保留原轻量路径。
             if [rect.minX, rect.minY, rect.width, rect.height].contains(where: { Int($0.rounded()) % 2 != 0 }) {
+                // The turn into RGBA is a colour conversion of its own: it gets the same options.
+                if !scaleFlags.isEmpty { steps.append("scale=iw:ih" + scaleFlags) }
                 steps.append("format=rgba")
             }
             steps.append(

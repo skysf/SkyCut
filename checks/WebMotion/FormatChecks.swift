@@ -134,34 +134,42 @@ enum FormatChecks {
 
     /// 1/29 s has no place among AVFoundation's usual 600 ticks a second: every frame must still sit at its own time.
     private static func anyFrameRate() async {
-        for (fps, page) in [(29, patches), (29, sheet(alpha: 128)), (7, patches), (120, patches)] {
-            let outcome = await render(Fixture.job(page, name: "format-fps-\(fps)-\(page.count)", fps: fps))
+        for (fps, frames, page, format) in [(29, 29, patches, WebMotionMovieFormat.hevc), (29, 3, patches, .hevc), (29, 3, sheet(alpha: 128), .prores4444),
+                                            (7, 7, patches, .hevc), (120, 120, patches, .hevc)] {
+            let outcome = await render(Fixture.job(page, name: "format-fps-\(fps)-\(frames)-\(format)", fps: fps, duration: Double(frames) / Double(fps)))
             let file = await outcome.render.asyncMap { await Movie.read($0.file) } ?? nil
-            check(file?.samples == fps, "\(fps) frames a second render in \(outcome.render?.result.movie?.format.rawValue ?? "nothing") "
+            check(outcome.render?.result.movie?.format == format && file?.samples == frames, "\(frames) frames at \(fps) a second render in \(format) "
                 + "(\(file.map { "\($0)" } ?? outcome.summary))")
         }
     }
 
-    /// The helper started by hand with an ordinary name: what lies beside the output, even under a name it stages at, is not its own.
+    /// Nothing beside the output is touched: started by hand with an ordinary name (numbered copies, a folder, a link whose target is gone), and
+    /// through SkyCut's own call.
     private static func neighbours() async {
         let manager = FileManager.default, folder = Fixture.folder.appendingPathComponent("neighbours")
-        let output = folder.appendingPathComponent("title.mov"), mine = folder.appendingPathComponent("title-1.mov")
-        let myFolder = folder.appendingPathComponent("title-2.mov"), inside = myFolder.appendingPathComponent("keep.txt")
-        try? manager.createDirectory(at: myFolder, withIntermediateDirectories: true)
-        for file in [mine, inside] { try? Data("mine".utf8).write(to: file) }
-        func untouched() -> Bool { [mine, inside].allSatisfy { (try? Data(contentsOf: $0)) == Data("mine".utf8) } }
-        func start(_ page: String) async -> Bool {
+        let output = folder.appendingPathComponent("title.mov"), inside = folder.appendingPathComponent("title-2.mov/keep.txt")
+        let link = folder.appendingPathComponent("title-3.mov"), gone = folder.appendingPathComponent("gone.mov")
+        try? manager.createDirectory(at: inside.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let files = ["title-1.mov", "movie.mov", "1.mov", "2.mov"].map(folder.appendingPathComponent) + [inside]
+        for file in files { try? Data("mine".utf8).write(to: file) }
+        try? manager.createSymbolicLink(at: link, withDestinationURL: gone)
+        let before = ((try? manager.contentsOfDirectory(atPath: folder.path)) ?? []).sorted()
+        func untouched() -> Bool {
+            files.allSatisfy { (try? Data(contentsOf: $0)) == Data("mine".utf8) } && !manager.fileExists(atPath: gone.path)
+                && (try? manager.destinationOfSymbolicLink(atPath: link.path)) == gone.path
+                && ((try? manager.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() == (before + ["title.mov"]).sorted()
+        }
+        for (name, page) in [("an opaque page", patches), ("one that is started over", turningClear(at: 0.5))] {
             let request = Fixture.job(page, name: "neighbours").request(writingTo: output)
             let report = await WebMotionHelperProcess().run(request, helper: URL(fileURLWithPath: Fixture.helper), watch: .init())
-            if case .finished(let result, _, _, _) = report.outcome { return result?.accepted == true }
-            return false
+            var accepted = false
+            if case .finished(let result, _, _, _) = report.outcome { accepted = result?.accepted == true }
+            check(accepted && untouched(), "the helper started by hand, \(name): everything beside the movie is as it was")
+            var job = Fixture.job(page, name: "neighbours")
+            job.output = output
+            let outcome = await render(job)
+            check(outcome.render != nil && untouched(), "the same through SkyCut's call (\(outcome.summary))")
         }
-        let rendered = await start(patches)
-        check(rendered && manager.fileExists(atPath: output.path) && untouched(), "files that lie at two staged names stay as they are, and the page renders")
-        // Starting over would need a second free name: refused, not taken.
-        let again = await start(turningClear(at: 0.5))
-        check(!again && untouched() && (try? manager.contentsOfDirectory(atPath: folder.path).sorted()) == ["title-1.mov", "title-2.mov", "title.mov"],
-              "…also when no name is left for starting over, and nothing staged is left behind")
     }
 
     // MARK: Pages

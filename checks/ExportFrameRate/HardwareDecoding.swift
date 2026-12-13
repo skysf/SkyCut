@@ -67,12 +67,15 @@ enum HardwareDecodingChecks {
               let motion = make("flat-motion.mov", hevc, graph: flat) else { return }
         func isTagged(_ url: URL) -> Bool { run(ffmpegPath, ["-hide_banner", "-i", url.path]).1.contains("bt709") }
         check(isTagged(motion) && !isTagged(footage), "the colour case has a tagged motion over untagged footage")
-        for (name, scale) in [("full size", 1.0), ("half size", 0.5)] {
+        // Cropped at odd pixels a picture turns into RGBA first, which is a conversion of its own.
+        let odd = ClipCrop(top: 23.0 / 180, bottom: 30.0 / 180, leading: 39.0 / 320, trailing: 40.0 / 320)
+        for (name, scale, crop) in [("full size", 1.0, nil), ("half size", 0.5, nil), ("full size, cropped at odd pixels", 1.0, odd)] as [(String, Double, ClipCrop?)] {
             var state = TimelineState()
             state.frameRate = .fps24
             state.mainClips = [clip(footage, at: 0, length: 1, motion: false)]
             var over = clip(motion, at: 0, length: 1, motion: true)
             over.placement = ClipPlacement(centerX: 0.5, centerY: 0.5, width: scale, height: scale)
+            over.crop = crop
             state.overlayTracks = [EditLane(clips: [over])]
             guard let plan = await plan(state, name: "colour") else { return }
             defer { try? FileManager.default.removeItem(at: plan.workspace) }
