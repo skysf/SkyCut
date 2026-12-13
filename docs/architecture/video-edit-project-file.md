@@ -265,6 +265,12 @@ generation-checked background recovery. `refreshWebMotionCaches` also supports r
 The page, parameters and provenance survive a missing movie and subsequent saves. A clip's display name comes from the stored
 motion name, not its cache filename.
 
+A movie cleaned up on purpose leaves a mark in its place, `motion-<fingerprint>.cleaned` (2026-12-13): the load doesn't list such a clip in
+`motionsToRegenerate`, the clip points where the mark lies, and a save to another folder copies the mark when there is no movie to copy. The
+project file itself says nothing about it, so no format version changed. A project whose media table names a motion movie (shown as an ordinary
+file, without its page) leaves `motion-<fingerprint>.plain` beside that movie whenever it is saved or opened: nobody deletes it then. Rules:
+[web-motion renderer](web-motion-renderer.md) section 17.
+
 Internal saved versions use the same writer with `motionCaches: .reference`: they keep the source page and existing movie URL,
 without copying videos beside the version file. Normal saves keep the default `.carry` policy. Version comparison normalizes
 only generated cache URLs; restore explicitly starts missing-cache recovery even for projects without an editor window.

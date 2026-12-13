@@ -41,7 +41,8 @@ import Vision
         try await findControl(label) { box, _ in box }
     }
 
-    private func findControl<T>(_ label: String, match: (CGRect, CGImage) -> T?) async throws -> T {
+    /// `lowest`: of several lines with the label the one furthest down (a button under a title that starts with the same word).
+    private func findControl<T>(_ label: String, lowest: Bool = false, match: (CGRect, CGImage) -> T?) async throws -> T {
         let started = ContinuousClock.now
         let cutoff = started + Self.controlTimeout
         var captureError: String?
@@ -51,7 +52,7 @@ import Vision
             let content = host.bounds
             do {
                 let drawn = try capture()
-                let (box, lines) = try await Self.locate(label, in: drawn)
+                let (box, lines) = try await Self.locate(label, in: drawn, lowest: lowest)
                 captureError = nil
                 recognized = lines
                 if let box, host.bounds == content {
@@ -73,6 +74,11 @@ import Vision
 
     func click(_ label: String) async throws {
         try await click(text(label))
+    }
+
+    func clickLowest(_ label: String) async throws {
+        let box = try await findControl(label, lowest: true) { box, _ in box }
+        try await click(CGPoint(x: box.midX, y: box.midY))
     }
 
     func click(_ point: CGPoint) async throws {
@@ -162,7 +168,7 @@ import Vision
             + "content=\(host.bounds), scale=\(window.backingScaleFactor)"
     }
 
-    private nonisolated static func locate(_ label: String, in image: CGImage) async throws -> (CGRect?, [String]) {
+    private nonisolated static func locate(_ label: String, in image: CGImage, lowest: Bool = false) async throws -> (CGRect?, [String]) {
         try await Task.detached {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
@@ -177,6 +183,11 @@ import Vision
             for (match, bounds) in matches {
                 guard !label.isEmpty, let range = match.string.range(of: label, options: .caseInsensitive) else { continue }
                 let found = try match.boundingBox(for: range)?.boundingBox ?? bounds
+                if lowest {
+                    // Vision counts from the bottom.
+                    if partial.map({ found.minY < $0.minY }) ?? true { partial = found }
+                    continue
+                }
                 if match.string.caseInsensitiveCompare(label) == .orderedSame { return (found, lines) }
                 if partial == nil { partial = found }
             }

@@ -62,6 +62,8 @@ enum MCPGuideWorkspaceTopics {
             Move, rename, make folders or move files to the Trash, only inside folders opened with open_folder and only when the \
             user asked you to organise. Never overwrites. Trash returns needs_confirmation in approval mode; full_access proceeds \
             and notifies. Undo cannot revert these, so tell the user what you did.
+
+            clean_motion is about a project instead: it frees the disk space its rendered motion movies take (section clean_motion).
             """),
             MCPGuideSection(name: "actions", about: "move, rename, make_folder and trash, and what each takes", text: """
             Actions. move moves files or folders into to (made if missing); rename gives file a new_name (without folders; the \
@@ -76,11 +78,28 @@ enum MCPGuideWorkspaceTopics {
             """),
             MCPGuideSection(name: "projects", about: "media in the open project follows moved files", text: """
             Projects. Media used in the open project follows its moved files, so the timeline keeps working.
+            """),
+            MCPGuideSection(name: "clean_motion", about: "freeing the space of a project's rendered motion movies, and getting them back", text: """
+            clean_motion deletes the rendered movies of a project's web motions (SkyCut/Motion beside the project) to free disk \
+            space, only when the user asks for that. project picks the project. They go for good, not to the Trash, and undo does \
+            not bring them back, but nothing is lost: pages, parameters and clips stay in the project, exported videos are \
+            untouched, and the movies can be rendered again. Approval mode returns needs_confirmation with how much it frees and \
+            how long rendering again takes; pass that question on as it is. full_access does it and you report it.
+
+            Movies another project in the same folder uses are kept. include_other_projects=true cleans those projects up too: \
+            only when the user says so. Movies any project on this Mac uses as a plain file always stay. It is refused while a \
+            video is being exported or another AI works there.
+
+            Afterwards the motions have no picture, in the preview, in look and in an export, until somebody has them rendered \
+            again: the user with Render Again above the preview, you with set_motion restore=true. Do that when the user wants to \
+            see, check or export the film, not right after the clean-up. To only make an older film smaller, clean up and then \
+            restore: opaque motions come back in a format about a quarter of the size.
             """)
         ],
         examples: [
             ["action": "make_folder", "path": "Selects"],
-            ["action": "move", "files": ["clip-03.mp4"], "to": "Selects"]
+            ["action": "move", "files": ["clip-03.mp4"], "to": "Selects"],
+            ["action": "clean_motion", "project": "p1"]
         ],
         related: ["open_folder", "read_document"]
     )

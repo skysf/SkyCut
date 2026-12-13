@@ -225,6 +225,10 @@ struct VideoEditView: View {
                 MissingMediaBar(project: project)
                 Divider()
             }
+            if WebMotionFilesStatus.of(project).isShown {
+                WebMotionFilesBar(project: project, status: .of(project))
+                Divider()
+            }
             if showsStartScreen {
                 VideoEditStartScreen(project: project)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

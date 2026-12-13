@@ -86,7 +86,8 @@ enum WebMotionRenderer {
         let request = job.request(writingTo: work)
         let problems = request.problems()
         guard problems.isEmpty else { throw WebMotionRenderError.invalid(problems) }
-        await WebMotionRenderGate.shared.enter()
+        // Cancelled while another render is at work: it doesn't wait for its turn any longer.
+        guard await WebMotionRenderGate.shared.enter() else { throw WebMotionRenderError.cancelled }
         defer { Task { await WebMotionRenderGate.shared.leave() } }
         if Task.isCancelled { throw WebMotionRenderError.cancelled }
         Quarantine.repairOwnBundleIfNeeded()
@@ -152,17 +153,30 @@ enum WebMotionRenderer {
 actor WebMotionRenderGate {
     static let shared = WebMotionRenderGate()
     private var busy = false
-    private var waiting: [CheckedContinuation<Void, Never>] = []
+    private var waiting: [(id: UUID, turn: CheckedContinuation<Bool, Never>)] = []
 
-    func enter() async {
+    /// false: cancelled before its turn came; there is nothing to leave then.
+    func enter() async -> Bool {
         guard busy else {
             busy = true
-            return
+            return true
         }
-        await withCheckedContinuation { waiting.append($0) }
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { turn in
+                if Task.isCancelled { turn.resume(returning: false) } else { waiting.append((id, turn)) }
+            }
+        } onCancel: {
+            Task { await self.giveUp(id) }
+        }
+    }
+
+    private func giveUp(_ id: UUID) {
+        guard let index = waiting.firstIndex(where: { $0.id == id }) else { return }
+        waiting.remove(at: index).turn.resume(returning: false)
     }
 
     func leave() {
-        if waiting.isEmpty { busy = false } else { waiting.removeFirst().resume() }
+        if waiting.isEmpty { busy = false } else { waiting.removeFirst().turn.resume(returning: true) }
     }
 }

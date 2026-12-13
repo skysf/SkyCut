@@ -48,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MediaReadQueue.analysis.addOperation { VoiceLibraryTemp.sweepResidue() }
         // ffmpeg that a SkyCut which is gone (force quit, crash) left running: ended in the background, asking nothing.
         OrphanedFFmpegSweep.startAtLaunch()
+        // Motion movies nobody uses any more, in the folders of the projects open at the last quit (half a minute from now, in the background).
+        WebMotionUnusedRenders.startAfterLaunch()
         // Checks about a minute later, off the main thread; reopens what a Restart and Update left open
         // (docs/architecture/app-updates.md).
         AppUpdater.shared.start()
@@ -69,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Every ffmpeg still running (an export, Compress / Burn In, a conversion…) stopped and each job's own unfinished
         // files removed, within one short deadline and asking nothing (FFmpegQuitStop).
         FFmpegQuitStop.shared.stopAll()
+        MainActor.assumeIsolated { WebMotionUnusedRenders.rememberAtQuit() }
         // Last: every project was settled by the quit flow. A staged update goes in (one atomic swap), then Restart and
         // Update relaunches (docs/architecture/app-updates.md "Installing").
         MainActor.assumeIsolated { AppUpdater.shared.installAtQuit() }

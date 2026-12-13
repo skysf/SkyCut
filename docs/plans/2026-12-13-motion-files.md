@@ -194,15 +194,16 @@ mark; a movie that could not be deleted loses the mark again.
 - A page that fails is named with its reason and the others go on. Before each render the disk must have room for it and 1 GB more; if not,
   the run stops and says so.
 - Stop keeps what is done. Closing the project stops it; the marks of the rest are still there.
-- The size is an estimate: an opaque movie in the old format counts 25 % of its bytes.
+- The size is an estimate: a movie from before HEVC counts 30 % of its bytes (33 real ones: 8.06 → 2.46 GB).
 
 ### 5.3 Unused renders at close (`WebMotionUnusedRenders`)
 
 - When a project's document is really gone (New, Open and Open Recent in the main window, a project window, the AI's close_project; not a
   window that only went to the background), after its file is written: the movies in its folder that may go and that no project file beside it
   mentions are deleted. Silent, in the background, no marks.
-- **Skipped** while another open project uses the folder, while an export or an AI job is running (it may hold an older state of the
-  project), while another SkyCut (release and Beta) is running, and when anything can't be read. The next close does it.
+- **Put off** while another open project uses the folder, while an export or an AI job is running (it may hold an older state of the
+  project) and while another SkyCut (release and Beta) is running: the folder is remembered like the ones open at a quit. Not done at all when
+  anything beside it can't be read.
 - **Quitting does nothing itself**, so it never waits for a drive: the folders of the projects open at that moment are remembered and done in
   the background after the next launch.
 

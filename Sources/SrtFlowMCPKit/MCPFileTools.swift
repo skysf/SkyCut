@@ -25,15 +25,16 @@ public enum MCPFileTools {
             return MCPToolDefinition(
                 .manageFiles, title: "Organise files",
                 description: """
-                Only when asked, move, rename, make_folder or Trash within open_folder folders; never overwrite. Trash: needs_confirmation in ask mode; full_access proceeds and notifies. No undo.
+                Only when asked, move, rename, make_folder or Trash within open_folder folders; never overwrite. clean_motion, only when asked to free space: deletes a project's rendered motion movies for good (they can be rendered again). Trash and clean_motion: needs_confirmation in ask mode; full_access proceeds and notifies. No undo.
                 """,
                 input: MCPSchema.object([
-                    "action": MCPSchema.string("What to do.", oneOf: ["move", "rename", "make_folder", "trash"]),
+                    "action": MCPSchema.string("What to do.", oneOf: ["move", "rename", "make_folder", "trash", "clean_motion"]),
                     "files": MCPSchema.array(of: MCPSchema.string("Path (absolute, or relative to the opened folder)."), "move / trash: the files or folders."),
                     "file": MCPSchema.string("rename: the file or folder to rename."),
                     "new_name": MCPSchema.string("rename: the new name, no folders (the extension stays if left out)."),
                     "to": MCPSchema.string("move: the destination folder (made if missing)."),
                     "path": MCPSchema.string("make_folder: the new folder."),
+                    "include_other_projects": MCPSchema.boolean("clean_motion: also the other projects in the same folder; only if the user says so."),
                     "confirm_token": MCPSchema.confirmToken
                 ], required: ["action"]),
                 destructive: true

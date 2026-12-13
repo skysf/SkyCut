@@ -287,6 +287,8 @@ final class OpenProjects {
         AIProjectSessions.shared.release(project)   // 谁在剪它都不再归谁（AI 下一步按 id 找会被告知它关了）
         AISession.shared.forgetRound(of: project)   // 它的「这一轮」不再留着
         ProjectTeardown.close(project)
+        WebMotionFilesStatus.forget(project)
+        WebMotionUnusedRenders.projectClosed(project.documentURL)
     }
 
     // MARK: 键窗口

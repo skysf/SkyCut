@@ -9,6 +9,7 @@ enum AIMotionTool {
     static var answerWithin: Double = 25
 
     static func set(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
+        if try args.bool("restore") == true { return try await AIMotionFiles.restore(args, project) }
         let request = try AIMotionRequest(args, state: project.state, playhead: project.clock.time)
         let call = Call(request: request, project: project)
         call.start()
@@ -45,7 +46,7 @@ enum AIMotionTool {
             guard let job else { return }
             do {
                 guard project.isCurrentGeneration(generation), !Task.isCancelled else { throw CancellationError() }
-                guard request.replacing == nil || (project.state.clip(with: request.replacing!) == request.expectedClip
+                guard request.replacing == nil || (WebMotionProjectFiles.sameEdit(project.state.clip(with: request.replacing!), request.expectedClip)
                     && WebMotionSourceLane.capture(request.replacing, in: project.state) == request.expectedSourceLane) else {
                     throw AIToolError("The clip or its source track changed before rendering started; no edit was applied. Read get_timeline and retry.")
                 }

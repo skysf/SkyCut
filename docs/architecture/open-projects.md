@@ -108,6 +108,7 @@ SwiftUI 的 `.toolbar` 进了窗口的工具栏、`.sheet` 挂在这个窗口上
 
 - **认法**：`isHeadless`（主窗口以外、没挂窗口）；`showsEditor`（主窗口那个永远算，后台的不算）。
 - **不建预览**：`VideoEditProject.scheduleRebuild` 开头先问 `showsEditor`，防抖之后再问一次（摘窗口之前排上的那次重建不许把条目挂回去）。
+  It only looks for its web-motion movies there, as a rebuild does first: an undo can name one that is gone (2026-12-13).
   开 / 建工程的那几秒它还没窗口，重建被跳过；挂上窗口（`place` / `showWindow`）之后马上重建一次。
 - **挂上 / 摘下**：`showWindow(for:inFront:)` 给后台工程挂一个工程窗口并重建（AI 的 `set_view visible`、主窗口「AI 在剪的工程」里点打开）；
   `moveToBackground` 摘掉窗口（AI 的 `set_view background`）→ 控制器 `closeKeepingProject` → `windowClosed(keepsProject: true)` →

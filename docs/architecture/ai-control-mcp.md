@@ -212,7 +212,7 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
    `SkyCut/工程` 再换、结果里写 `previous_project_saved_to`）。`close_project` 关主窗口那个之前先替它存好（方案第 34 条：不问也不丢）。
 6. **批准只用于删文件、读别处的文件、预算内偏离已授权的生成规格；硬预算不能一次性绕过**（方案第 34 条，2026-09-28 用户拍板：「少问几次，越少越好。核心就是删除文件需要问」；
    2026-10-17 AI 多开方案板 9 把花钱也收进这一套 —— 当时是 fal 的美元，2026-10-28 起是 Sky Studio 的积分）：
-   - 删进废纸篓先问（`AIFileTools`）。
+   - 删进废纸篓先问（`AIFileTools`）。 So does `clean_motion`, which deletes rendered motion movies for good (item 64).
    - 读点名文件夹以外的文件**问一次**，同意了就记住那个文件夹（`AIReadGrants`：含子文件夹，重启也记得，设置 → 连接 AI 里
      列出来、能删）。文件夹太大（根目录、顶层文件夹、卷的根、个人文件夹本身）时只记那个文件 —— 不然同意读一个文件
      就放开了整个家目录。问题里写明「同意之后记住这个文件夹」。
@@ -508,6 +508,7 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
    **只在点名的文件夹里动**（不动文件夹本身、不往外挪）；**不覆盖**，撞名就报错让 AI 换名字；改名没写后缀沿用原后缀；
    **删除一律先问**（令牌绑着这一批文件）、只进废纸篓。只在用户开口让整理时才整理（写在说明里）。工程里用到的素材挪了、
    改了名，调 `revalidateMediaLocations` 按书签跟过去（和用户在访达里挪素材同一条路）。这些都不进 ⌘Z，结果里写明做了什么。
+   `clean_motion` (2026-12-13) is about a project, not files in folders: it deletes rendered motion movies for good (item 64).
    界面上照样不做文件管理（AGENTS.md 工程原则 1）。
 
 16. **访达选中（open_folder from_finder，方案第 22 条）**：用系统自带的 `osascript` 问访达选中了什么（`AIFinderSelection`）；
@@ -1498,6 +1499,13 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
       ordinary missing-media repair. Moving a project carries its rendered movie without redrawing on a different OS. A parameter
       change renders locally and updates provenance; system or font differences are reported. A missing movie can be regenerated
       from the stored page. The cache and project-file contract are in [project files](video-edit-project-file.md).
+    - Motions cleaned up on purpose (2026-12-13, MCP-101; [web-motion renderer](web-motion-renderer.md) section 17): `manage_files
+      action=clean_motion`, only when the person asks to free space, deletes a project's rendered movies, the one thing an AI may delete for
+      good (they can be made again). It is that tool's only project call: it takes `project`, waits in its line and is refused for another session's
+      project; `include_other_projects` is refused while another session works on one of them. Ask mode asks with the dialog's facts
+      (`AIFileTools.confirmMotionCleanup`) and the yes holds for this project as it is open, this folder, this choice with the films it named and exactly these movies; full
+      access does it and reports. `get_timeline` and `look` then report `motions_without_picture`, `export_video` and `inspect_video` refuse, and
+      `set_motion restore=true`, alone, renders them all again as one job without an undo step (`cancel_job` keeps what is done).
     - The new tool uses a short card and a written guide from its first version. Its schema stays below 4,500 bytes and the whole
       catalog stays below 100,000 UTF-16 units. Existing utility cards were shortened; their full previous descriptions remain verbatim
       in the corresponding written-topic overviews. No catalog budget or exception list was raised.

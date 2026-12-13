@@ -141,7 +141,8 @@ grep -q 'guard OpenProjects.shared.editorIsKey(self) else { return }' "$SAVING" 
 # 11. 后台工程（没有窗口，方案板 8）：不建预览（播放条目、合成、音频引擎），挂上窗口时重建一次；摘窗口只停预览、工程留着；
 #     用户关掉 AI 还在剪的工程的窗口 = 转到后台（先问这一句，再走落盘关工程那条路）。
 REBUILD="$(awk '/    func scheduleRebuild\(/,/^    \}/' "$PROJECT")"
-[ "$(sed -n 2,3p <<<"${REBUILD}" | grep -c 'guard OpenProjects.shared.showsEditor(self) else { return }')" -eq 1 ] \
+#     It only looks for its web-motion movies there, as a rebuild does first (an undo can name one that is gone; web-motion-renderer.md section 17).
+[ "$(sed -n 2,3p <<<"${REBUILD}" | grep -c 'guard OpenProjects.shared.showsEditor(self) else { return WebMotionRecovery.start(for: self) }')" -eq 1 ] \
   || fail "${PROJECT} 的 scheduleRebuild 开头没挡后台工程（没有窗口也建播放条目、合成、音频引擎）"
 grep -q 'guard !Task.isCancelled, generation == self.rebuildGeneration, OpenProjects.shared.showsEditor(self) else { return }' <<<"${REBUILD}" \
   || fail "${PROJECT} 的 scheduleRebuild 防抖之后没再问一次有没有窗口（摘窗口之前排上的那次重建会把条目挂回去）"

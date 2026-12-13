@@ -47,6 +47,9 @@ extension VideoEditProject {
     /// 上一条的内容撤回来、后台导入把素材追加进新工程。
     private func closeCurrentDocument() {
         let closing = documentGeneration
+        defer { WebMotionFilesStatus.of(self).show(hasMotions: false) }
+        let closed = documentURL
+        defer { WebMotionUnusedRenders.projectClosed(closed) }
         invalidateDocumentGeneration()
         fileWriter.cancelAutosave()
         clock.pause()

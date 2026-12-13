@@ -26,6 +26,9 @@ struct WebMotionClipRecord: Hashable, Sendable, Codable {
 
     enum ForcedFormat: String, Hashable, Sendable, Codable { case prores4444 }
 
+    /// Where the mark of a movie cleaned up on purpose lies (`WebMotionProjectFiles.CleanMark`).
+    static func cleanMark(beside movie: URL) -> URL { movie.deletingPathExtension().appendingPathExtension("cleaned") }
+
     init(page: String, parametersJSON: String = "{}", templateID: String? = nil, name: String = "Web Motion",
          parameterFields: [WebMotionParameterField] = [], fonts: [String] = [], duration: Double = 3, hitTime: Double = 0,
          width: Int = 1920, height: Int = 1080, fps: Int, provenance: WebMotionClipProvenance? = nil,

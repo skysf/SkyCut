@@ -13,6 +13,7 @@ struct VideoEditProjectMenu: View {
     @State private var recents: [URL] = []
     /// The saved versions sheet (docs/architecture/project-versions.md).
     @State private var showsVersions = false
+    @State private var showsMotionCleanup = false
 
     var body: some View {
         let _ = PerfCounters.body(Self.self)
@@ -43,6 +44,8 @@ struct VideoEditProjectMenu: View {
 
             Button("Show in Finder") { project.revealInFinder() }
                 .disabled(project.isUntitled)
+            Button("Clean Up Motion Files…") { showsMotionCleanup = true }
+                .disabled(project.isUntitled || !WebMotionFilesStatus.of(project).hasMotions)
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "film.stack")
@@ -57,6 +60,7 @@ struct VideoEditProjectMenu: View {
         }
         .menuStyle(.borderlessButton)
         .sheet(isPresented: $showsVersions) { ProjectVersionsSheet(project: project).appLanguage() }
+        .sheet(isPresented: $showsMotionCleanup) { WebMotionCleanupSheet(project: project).appLanguage() }
         .onAppear { recents = RecentProjects.existing() }
         // 打开/保存都会动最近列表，跟着刷新。
         .onChange(of: project.documentURL) { _, _ in recents = RecentProjects.existing() }

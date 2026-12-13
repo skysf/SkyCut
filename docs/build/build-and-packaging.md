@@ -93,6 +93,9 @@ teach the scripts swiftbuild's layout. The case: [Xcode 27.2's SwiftPM switched 
   It changes no result: stdout, where a bin path is read, stays clean; checks print
   the build output they capture (`2>&1`) only when the build fails; and the one check that reads build output,
   `scripts/check-ci-build-cache.sh`, counts lines with `Compiling` or `Emitting module`, which the warning has neither of.
+- **CI's compiler is the older one, so a green local build doesn't prove that CI can build.** Seen on #611 (2026-12-13): `let unused = await run {
+  unused(in: folder) }` builds with Swift 6.4.2; 6.3.3 takes the `unused` in the closure for the constant being declared («generic parameter 'T'
+  could not be inferred»), and every check that needs the App goes red. Give such a constant a name of its own.
 - **The guard**: `checks/native-local-checks.sh` section 5 (details in the [check catalog](../testing/check-catalog.md)).
   Every SwiftPM call in `scripts/`, `checks/` and `.github/workflows/` goes through `swiftpm` or carries
   `--build-system native`, and `swiftpm` itself is run against a fake `swift` under `/bin/bash` 3.2.

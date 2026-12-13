@@ -30,11 +30,11 @@ require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "AIJobs.shared.finish(jo
 require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "AIRoundVersions.reporting(project, in: answer)")
 require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "request.expectedSourceLane != WebMotionSourceLane.capture(placed.clip.id, in: project.state)")
 require("Sources/SrtFlow/WebMotion/WebMotionActions.swift", "project.isCurrentGeneration(generation)")
-require("Sources/SrtFlow/WebMotion/WebMotionActions.swift", "project.state.clip(with: id!) == before")
+require("Sources/SrtFlow/WebMotion/WebMotionActions.swift", "WebMotionProjectFiles.sameEdit(project.state.clip(with: id!), before)")
 require("Sources/SrtFlow/WebMotion/WebMotionActions.swift", "let sourceLane = WebMotionSourceLane.capture(id, in: project.state)")
 require("Sources/SrtFlow/WebMotion/WebMotionActions.swift", "WebMotionSourceLane.capture(id, in: project.state) == sourceLane")
 require("Sources/SrtFlow/WebMotion/AIMotionRequest.swift", "self.expectedSourceLane = WebMotionSourceLane.capture(replacing, in: state)")
-require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "project.state.clip(with: request.replacing!) == request.expectedClip")
+require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "WebMotionProjectFiles.sameEdit(project.state.clip(with: request.replacing!), request.expectedClip)")
 require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "WebMotionSourceLane.capture(request.replacing, in: project.state) == request.expectedSourceLane")
 require("Sources/SrtFlow/WebMotion/AIMotionRequest.swift", "self.expectedTargetLaneID = targetLaneID")
 require("Sources/SrtFlow/WebMotion/AIMotionRequest.swift", "state.overlayTracks.firstIndex { $0.id == id && !$0.isHidden }")
@@ -43,6 +43,21 @@ require("Sources/SrtFlow/WebMotion/WebMotionActions.swift", "AIUndoGrouping.step
 require("Sources/SrtFlow/WebMotion/WebMotionCache.swift", "WebMotionRenderer.render(")
 require("Sources/SrtFlow/VideoEditProjectDocument.swift", "WebMotionRecovery.start(for: self)")
 require("Sources/SrtFlow/VideoEditExportGraph.swift", "try requireMotionCaches(state)")
+# Motions cleaned up on purpose (web-motion-renderer.md, section 17): whoever needs their pictures asks the drive before anything else, and recovery
+# never renders them by itself.
+require("Sources/SrtFlow/AIExportTools.swift", 'if !audioOnly { try await AIMotionFiles.requirePictures(state, projectURL: project.documentURL, for: "Nothing was exported") }')
+require("Sources/SrtFlow/AIInspectionTool.swift", 'if file == nil { try await AIMotionFiles.requirePictures(state, projectURL: project.documentURL, for: "Nothing was inspected") }')
+require("Sources/SrtFlow/AILookTool.swift", "await AIMotionFiles.reporting(state, projectURL: projectURL, at: frames.map(\\.time), in: &payload)")
+require("Sources/SrtFlow/FilmProduction/AIFilmProductionTool.swift", "await AIMotionFiles.reporting(state, projectURL: project.documentURL, in: &payload)")
+require("Sources/SrtFlow/VideoEditExportSheet.swift", "motionProblem = await WebMotionReadiness.of(state, projectURL: projectURL).message")
+require("Sources/SrtFlow/WebMotion/WebMotionRecovery.swift", "if cache.cleaned { missing.cleaned.append(current) } else if cache.missing { missing.lost.append(current) }")
+require("Sources/SrtFlow/AIFileTools.swift", "static func confirmMotionCleanup(")
+require("Sources/SrtFlow/AIMotionCleanupTool.swift", "if let ask = try AIFileTools.confirmMotionCleanup(")
+for path, hook in (("Sources/SrtFlow/VideoEditProjectDocument.swift", "defer { WebMotionUnusedRenders.projectClosed(closed) }"),
+                   ("Sources/SrtFlow/OpenProjects.swift", "WebMotionUnusedRenders.projectClosed(project.documentURL)"),
+                   ("Sources/SrtFlow/SrtFlowApp.swift", "WebMotionUnusedRenders.rememberAtQuit()"),
+                   ("Sources/SrtFlow/SrtFlowApp.swift", "WebMotionUnusedRenders.startAfterLaunch()")):
+    require(path, hook)
 require("Sources/SrtFlow/AITimelineSummary.swift", 'result["motion_library"] = AIMotionSummary.library(state)')
 for consumer in ["VideoEditInspector.swift", "VideoEditTimelineClipBlock.swift"]:
     require("Sources/SrtFlow/" + consumer, "var displayName = ClipDisplayName()")
@@ -63,7 +78,7 @@ require("Sources/SrtFlow/VideoEditInspector.swift", "displayName(seam.outgoing),
 require("Sources/SrtFlow/VideoEditInspector.swift", "clipHeader(clip)")
 require("Sources/SrtFlow/VideoEditInspector+ClipHeader.swift", "clip: clip, name: displayName(clip)")
 driver = "scripts/check-motion-placement.sh"
-require(driver, 'for group in ("core", "official", "formats"):')
+require(driver, 'for group in ("core", "official", "formats", "cleanup"):')
 require(driver, 'subprocess.Popen([sys.argv[1], group], stdin=subprocess.DEVNULL, env=env)')
 require(driver, 'env["SRTFLOW_MOTION_PLACEMENT_DIR"] = os.path.join(sys.argv[2], group)')
 require(driver, 'code = check.wait(timeout=240)')
@@ -74,6 +89,7 @@ require("checks/MotionPlacement/Main.swift", "CommandLine.arguments.count == 2")
 require("checks/MotionPlacement/Main.swift", "case .core: try await runCoreChecks(root)")
 require("checks/MotionPlacement/Main.swift", "case .official: try await runMotionOfficialChecks(root)")
 require("checks/MotionPlacement/Main.swift", "case .formats: try await runMotionFormatChecks(root)")
+require("checks/MotionPlacement/Main.swift", "case .cleanup: try await runMotionCleanupChecks(root)")
 print("PASS: web motion uses the locked renderer, never asks, jobs, document guards, one undo, cache recovery and discovery")
 PYTHON
 

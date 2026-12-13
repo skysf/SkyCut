@@ -37,7 +37,8 @@ enum MCPMotionTool {
                 "fonts": MCPSchema.array(of: MCPSchema.string("Installed font name."), "Fonts the page uses; recorded for portability warnings."),
                 "format": MCPSchema.string(
                     "hevc: opaque, a quarter the size. prores4444: enlarged a lot, keyed, graded hard. Left out: SkyCut decides or as it was.",
-                    oneOf: ["auto", "hevc", "prores4444"])
+                    oneOf: ["auto", "hevc", "prores4444"]),
+                "restore": MCPSchema.boolean("true, alone: render the project's cleaned-up motions again (a job); when the user asks or before an export.")
             ])
         )
     }

@@ -31,6 +31,27 @@ enum WebMotionCacheFiles {
         return queue
     }()
 
+    /// Room for a movie of about `bytes` and 1 GB more, so that rendering never fills the drive to the brim. A drive that doesn't say how much
+    /// is free counts as having room: the render itself then fails or not.
+    static func hasRoom(for bytes: Int64, in folder: URL) async -> Bool {
+        await MediaReadQueue.run(on: queue) {
+            var place = folder
+            while !FileManager.default.fileExists(atPath: place.path), place.pathComponents.count > 1 { place.deleteLastPathComponent() }
+            guard let free = freeBytesForChecks ?? free(place) else { return true }
+            return free > bytes + 1_000_000_000
+        }
+    }
+
+    /// What macOS would make room for; drives it doesn't manage say 0 there and answer the plain question.
+    private static func free(_ place: URL) -> Int64? {
+        let values = try? place.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+        if let usable = values?.volumeAvailableCapacityForImportantUsage, usable > 0 { return usable }
+        return values?.volumeAvailableCapacity.map(Int64.init)
+    }
+
+    /// For the checks only: how much the drive says is free.
+    nonisolated(unsafe) static var freeBytesForChecks: Int64?
+
     /// Moves `staged` (written beside `destination`, so on the same volume) over `destination` in one rename(2).
     /// Runs on `queue`.
     static func install(_ staged: URL, at destination: URL) throws {

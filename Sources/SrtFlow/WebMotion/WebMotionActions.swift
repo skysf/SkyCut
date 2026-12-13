@@ -37,7 +37,7 @@ enum WebMotionActions {
         let info = try probed.get()
         try Task.checkCancellation()
         guard project.isCurrentGeneration(generation),
-              id == nil || (project.state.clip(with: id!) == before
+              id == nil || (WebMotionProjectFiles.sameEdit(project.state.clip(with: id!), before)
                 && WebMotionSourceLane.capture(id, in: project.state) == sourceLane) else {
             throw AIToolError(L10n("The project, clip, or source track changed during rendering. The movie was kept in the cache; no edit was applied."))
         }
