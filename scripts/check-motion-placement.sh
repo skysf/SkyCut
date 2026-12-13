@@ -53,7 +53,7 @@ import subprocess
 import sys
 # Always attempt every complete group, each in a fresh process with its own finite watchdog and project root.
 failures = []
-for group in ("core", "official", "formats", "cleanup"):
+for group in ("core", "official", "formats", "cleanup", "again"):
     env = os.environ.copy()
     env["SRTFLOW_MOTION_PLACEMENT_DIR"] = os.path.join(sys.argv[2], group)
     print(f"motion checks: starting {group} (240 s cap)", flush=True)

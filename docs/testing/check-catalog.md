@@ -180,10 +180,12 @@
   readiness and discovery. Contract: [web motion](../architecture/web-motion-renderer.md#15-stored-motion-and-the-ai-call-mcp-74-2026-11-17).
   The `cleanup` group (2026-12-13) makes small films from motions rendered once: what Clean Up deletes and keeps (a shared folder with the box off and
   on, a hidden clip, a newer format, a plain use elsewhere, files that aren't SkyCut's, what changed while the question was open), the marks
-  (reopen, rebuild, Save As, a failed delete), the refusals, Render Again (each movie once, stop and go on, a failing page, no room, today's movie
-  after an undo), the silent clean-up at close and after a quit, and the AI's side. Contract: section 17 of the same document.
-  Core placement, the official-template suite, the movie formats and the clean-up run in mandatory separate processes, each capped at 240 seconds; any
-  failure fails the script (the formats had been part of the core group for one CI run, which then passed its cap: they alone take 80 s there). The official group also checks every default twice, independent parameter pixels, portrait output, bundled
+  (reopen, rebuild, Save As, a failed delete), the refusals, the silent clean-up at close and after a quit, and the AI's side. The `again` group is
+  Render Again, with the same films: each movie once, stop and go on, a failing page, no room, today's movie after an undo, who goes first.
+  Contract: section 17 of the same document.
+  Core placement, the official-template suite, the movie formats, the clean-up and Render Again run in mandatory separate processes, each capped at 240
+  seconds; any failure fails the script. Why so many: on CI the formats alone take 80 s and pushed the core group past its cap, and the clean-up with
+  Render Again took 181 s on a fast runner, which would be 230 s on the slowest of the 14 runs before it (the core group: 151 to 206 s). The official group also checks every default twice, independent parameter pixels, portrait output, bundled
   preview receipts, persistence/reuse and mounted labels across language changes. All groups retain job/keep-awake cleanup checks.
 
 - 官网样式表的先后（构建按共用关系分块，覆盖规则不许排在基础规则前面）：`website/tests/css-cascade.test.mjs`（源码级）和 `npm run check:seo`（按每个构建出来的页面实际加载的样式块核对），都在 CI 的网站那一步里。

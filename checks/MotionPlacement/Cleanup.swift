@@ -3,9 +3,9 @@ import SrtFlowMCPKit
 @testable import SrtFlow
 
 // Clean Up Motion Files… (docs/architecture/web-motion-renderer.md, section 17): what goes and what stays, the mark that keeps a cleaned project from
-// rendering by itself, and when nothing may be deleted. The other files of this group: rendering again, who uses a folder's movies and the
-// silent clean-up at close, the AI's side.
-@MainActor func runMotionCleanupChecks(_ root: URL) async throws {
+// rendering by itself, and when nothing may be deleted. The other files of this group: who uses a folder's movies and the silent clean-up at close,
+// the AI's side. Rendering again is a group of its own (`again`): on CI it takes longer than all the rest.
+@MainActor func runMotionCleanupChecks(_ root: URL, renderingAgain: Bool) async throws {
     let spotlight = ProjectFileFinder.spotlightForChecks
     ProjectFileFinder.spotlightForChecks = { [] }
     // No silent clean-up at close until its own cases, the same on a Mac where a SkyCut runs and on one where none does.
@@ -13,20 +13,23 @@ import SrtFlowMCPKit
     defer { (ProjectFileFinder.spotlightForChecks, WebMotionUnusedRenders.anotherRunsForChecks) = (spotlight, nil) }
     print("motion cleanup: rendering the stock")
     let films = try await CleanupFilms(root, motions: 4)
-    print("motion cleanup: one film")
-    try await cleansOneFilm(films)
-    print("motion cleanup: two films in one folder")
-    try await sharedFolder(films)
-    print("motion cleanup: when it may not")
-    try await refusals(films)
-    print("motion cleanup: the film somebody didn't tick, a film that moves")
-    try await runMotionNeighbourChecks(films)
-    print("motion cleanup: rendering again")
-    try await runMotionRenderAgainChecks(films)
-    print("motion cleanup: who uses a folder, unused renders at close")
-    try await runMotionFolderChecks(films)
-    print("motion cleanup: the AI's side")
-    try await runMotionCleanupAIChecks(films)
+    if renderingAgain {
+        print("motion cleanup: rendering again")
+        try await runMotionRenderAgainChecks(films)
+    } else {
+        print("motion cleanup: one film")
+        try await cleansOneFilm(films)
+        print("motion cleanup: two films in one folder")
+        try await sharedFolder(films)
+        print("motion cleanup: when it may not")
+        try await refusals(films)
+        print("motion cleanup: the film somebody didn't tick, a film that moves")
+        try await runMotionNeighbourChecks(films)
+        print("motion cleanup: who uses a folder, unused renders at close")
+        try await runMotionFolderChecks(films)
+        print("motion cleanup: the AI's side")
+        try await runMotionCleanupAIChecks(films)
+    }
     motionRequire(OpenProjects.shared.others.isEmpty, "every film of the clean-up checks was closed")
 }
 
