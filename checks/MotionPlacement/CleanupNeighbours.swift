@@ -139,12 +139,25 @@ import SrtFlowMCPKit
         }
     } }
     for film in both {
+        // Each has an undo step from before the new movie: it names the old one.
+        let id = film.state.allClips[0].id
+        AIUndoGrouping.step(film.effectiveUndoManager) { _ = film.perform { $0.update(id) { $0.timelineStart = 3 } } }
         try await films.settle(film)
         motionRequire(WebMotionFilesStatus.of(film).cleaned?.movies == 1, "both films wait for the old movie")
     }
+    let renders = RenderCount()
+    renders.start()
+    defer { renders.stop() }
     _ = await WebMotionRecovery.renderAgain(both[0])
     for film in both { try await films.settle(film) }
     motionRequire(both.allSatisfy { !WebMotionFilesStatus.of($0).isShown && $0.state.allClips[0].sourceURL.lastPathComponent == films.motions[0].movie.lastPathComponent },
                   "the film that didn't ask has the new movie as well, without a click")
+    for film in both {
+        film.ownUndoManager.undo()
+        try await films.settle(film)
+        let ready = await WebMotionReadiness.of(film.state, projectURL: film.documentURL)
+        motionRequire(film.state.allClips[0].timelineStart == 0 && ready == .ready && !WebMotionFilesStatus.of(film).isShown && renders.value == 1,
+                      "an undo in \(film.projectName) keeps the picture, without rendering again (\(ready), \(renders.value) renders)")
+    }
     for film in both { motionRequire(OpenProjects.shared.close(film), "the updated films close") }
 }

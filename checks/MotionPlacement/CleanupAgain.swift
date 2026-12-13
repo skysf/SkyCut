@@ -15,6 +15,8 @@ import SrtFlowMCPKit
     try await waitingForItsTurn()
     try await editMeanwhile(films)
     try await clickDuringCleanUp(films)
+    try await requestGoesFirst(films)
+    try await stoppedRightAfterInstalling(films)
 }
 
 /// A cleaned film: receipts gone too, so that every movie has to be rendered for real.
@@ -272,4 +274,64 @@ private final class OnceOnly: @unchecked Sendable {
     try await films.settle(project)
     motionRequire(films.movies(home) == [0, 1] && !WebMotionFilesStatus.of(project).isShown, "…and the click counts: both movies are rendered again (\(films.movies(home)))")
     motionRequire(OpenProjects.shared.close(project), "the clicked film closes")
+}
+
+/// A lost movie whose page always fails keeps recovery busy, and every preview rebuild asks for one more look: a waiting Render Again goes first. And
+/// once the film is closed nothing of that goes on.
+@MainActor private func requestGoesFirst(_ films: CleanupFilms) async throws {
+    let project = try await cleaned(films, "waiting", [0, 1]), home = films.folder("waiting"), folder = CleanupFilms.motionFolder(home)
+    let lost = folder.appendingPathComponent(films.motions[1].movie.lastPathComponent), second = project.state.allClips[1].id
+    try FileManager.default.removeItem(at: WebMotionClipRecord.cleanMark(beside: lost))
+    project.applyDocumentRepair { $0.update(second) { $0.webMotion?.page = "<script>window.motion={frame(t){throw new Error('never')}}</script>" } }
+    let looks = LookCount(lost)
+    WebMotionRecovery.existsForChecks = { looks.exists($0) }
+    defer { WebMotionRecovery.existsForChecks = nil }
+    try await films.settle(project)
+    looks.reset()
+    project.revalidateMediaLocations()                                  // the look at work
+    let request = Task { await WebMotionRecovery.renderAgain(project) }
+    try await Task.sleep(for: .milliseconds(100))
+    project.revalidateMediaLocations()                                  // a rebuild asks for one more
+    let deadline = Date().addingTimeInterval(40)
+    while Date() < deadline, films.movies(home) != [0] { try await Task.sleep(for: .milliseconds(5)) }
+    motionRequire(films.movies(home) == [0] && looks.value == 2, "the waiting request runs right after the look at work, not after another one (\(looks.value) looks)")
+    _ = await request.value
+    try await films.settle(project)
+    looks.reset()
+    project.revalidateMediaLocations()
+    let soon = Date().addingTimeInterval(20)
+    while Date() < soon, looks.value == 0 { try await Task.sleep(for: .milliseconds(2)) }
+    project.revalidateMediaLocations()                                  // asked once more while the page that always fails is drawn
+    motionRequire(OpenProjects.shared.close(project), "the waiting film closes while recovery is at work")
+    try await Task.sleep(for: .seconds(2))
+    motionRequire(looks.value == 1, "once it is closed nobody looks for its movies any more (\(looks.value) looks)")
+}
+
+/// Stopped in the moment between a movie's install and its probe: it is there, so both open films that show it have it.
+@MainActor private func stoppedRightAfterInstalling(_ films: CleanupFilms) async throws {
+    let one = try await cleaned(films, "installed", [0, 1]), two = try films.film("second", in: "installed", motions: [])
+    let home = films.folder("installed"), movie = CleanupFilms.motionFolder(home).appendingPathComponent(films.motions[0].movie.lastPathComponent)
+    two.applyDocumentRepair { $0.overlayTracks = [EditLane(clips: [films.clip(0, movie: movie, at: 0)])] }
+    try await films.settle(two)
+    motionRequire(WebMotionFilesStatus.of(two).cleaned?.movies == 1, "the second film waits as well")
+    WebMotionCacheFiles.beforeInstallForChecks = { _ in DispatchQueue.main.async { Task { @MainActor in await WebMotionRecovery.stop(one) } } }
+    defer { WebMotionCacheFiles.beforeInstallForChecks = nil }
+    _ = await WebMotionRecovery.renderAgain(one)
+    for film in [one, two] { try await films.settle(film) }
+    motionRequire(films.movies(home) == [0] && films.marks(home) == [1], "Stop comes right after the first movie (movies \(films.movies(home)), marks \(films.marks(home)))")
+    motionRequire(WebMotionFilesStatus.of(one).cleaned?.movies == 1 && !WebMotionFilesStatus.of(two).isShown, "the first film waits for the rest, the second has all it needs, without a click")
+    for film in [one, two] { motionRequire(OpenProjects.shared.close(film), "the installed films close") }
+}
+
+/// How often recovery looked: each look asks for this movie first.
+private final class LookCount: @unchecked Sendable {
+    private let lock = NSLock(), name: String
+    private var count = 0
+    init(_ movie: URL) { name = movie.lastPathComponent }
+    var value: Int { lock.withLock { count } }
+    func reset() { lock.withLock { count = 0 } }
+    func exists(_ url: URL) -> Bool {
+        if url.lastPathComponent == name { lock.withLock { count += 1 } }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
 }

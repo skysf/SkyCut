@@ -153,7 +153,7 @@ enum WebMotionProjectFiles {
     static func cache(for clip: EditClip, projectURL: URL?, exists: (URL) -> Bool) -> Cache? {
         guard let record = clip.webMotion else { return nil }
         let carried = projectURL.flatMap { movieURL(for: record, projectURL: $0) }
-        for place in [carried, clip.sourceURL].compactMap({ $0 }) {
+        for place in carried == clip.sourceURL ? [clip.sourceURL] : [carried, clip.sourceURL].compactMap({ $0 }) {
             if exists(place) { return Cache(sourceURL: place, missing: false) }
             if exists(CleanMark.url(beside: place)) { return Cache(sourceURL: place, missing: true, cleaned: true) }
         }

@@ -541,7 +541,8 @@ folder that has its mark. A cleaned clip keeps the path its mark lies at.
   is missing without a mark is restored at once as before: lost, deleted by hand, or an unused render an undo or a saved version names again
   (in a project without a window too: `scheduleRebuild` starts recovery there instead of a rebuild).
 - A cleaned clip whose page has a movie under today's fingerprint takes it without rendering (`WebMotionCache.existing`): after an update of SkyCut
-  or macOS the movie comes back under a new name, and an undo brings the old name back. Looked up only when the cleaned clips or the folder changed.
+  or macOS the movie comes back under a new name, and an undo brings the old name back. What wasn't found is looked up again only when the cleaned
+  clips or the folder changed (`lastCleaned` holds only those, or an undo of something found would stay without a picture).
 - A SkyCut from before 2026-12-13 knows no marks and renders a cleaned project when it opens it.
 
 **Clean Up** (`WebMotionCleanup`): the survey behind the dialog and the AI's question, then the deletion, for good (the Trash frees nothing). Box off:
@@ -568,7 +569,7 @@ on; with less than 1 GB to spare on the drive beside the next movie the run stop
   touching what recovery restores by itself. A render that waits for another film's gives up its place at once (`WebMotionRenderGate`).
 - **A movie that is back rebuilds the preview even when nothing about the clips changed** (the same file as before is the usual case): a look that
   finds one the last look lacked (`lastMissing`) rebuilds. A project that got a movie back has the other open ones of the folder look, too; one
-  that is busy looks once more when it is done.
+  that is busy looks once more when it is done, after a Render Again that waits. A closed document looks no more.
 - An edit of a motion isn't refused because its old movie came back or moved meanwhile: `WebMotionProjectFiles.sameEdit` compares the source and the
   settings, not the movie.
 - What it changes in a project (a new fingerprint) is saved once, after the run: every save takes the keyboard from the field somebody is typing in.
@@ -592,7 +593,7 @@ ffmpeg starts, so what slips through ends as an export that says why, never as a
 
 Checks: `scripts/check-motion-placement.sh`, the `cleanup` group (real App objects and renders, synthetic films); `check-project-file` (the marks' rules,
 pure); `check-mcp`; `check-e2e-gui` (the real dialog, bar and export panel, the preview's player, this process's open files); `check-e2e` (the real
-MCP helper). Reverse verification (2026-12-13): 56 rules taken out, every assertion named for them went red (27 before the review: marks ignored;
+MCP helper). Reverse verification (2026-12-13): 60 rules taken out, every assertion named for them went red (27 before the review: marks ignored;
 the ordinary files, the other projects or an open one's unused renders not kept; not looked at again or not cut to what was listed; a failed delete
 that keeps its mark; no busy check; links taken for movies; no room check; one failing page ending the run; today's movie not taken; closes
 that ignore an open film, a job, another SkyCut, an unreadable file, a moved film or what was put off; Save As without marks; the AI's yes not bound
@@ -602,7 +603,9 @@ carried back in after Save As; open projects not asked; a replaced file deleted;
 carried; an undo without a window; a bar for clips that are gone; one name for two clips; a save per movie; a waiting render that can't give
 up; a preview that isn't rebuilt. 10 after the second: the original's movie shown in, or carried into, a cleaned copy; a file swapped after the
 question; films the box didn't name; no last look for the keep mark; a clean-up and a click that wait for each other; an edit refused because a
-movie came back; the other film not told; an empty folder that hides who else needs a motion). Pictures: `scripts/render-motion-cleanup.sh`.
+movie came back; the other film not told; an empty folder that hides who else needs a motion. 4 after the third: a found movie not looked up again
+after an undo; a request that waits behind one more look; a closed film that goes on looking; the other film not told when Stop came right after
+the install). Pictures: `scripts/render-motion-cleanup.sh`.
 
 Manual regression before a release:
 

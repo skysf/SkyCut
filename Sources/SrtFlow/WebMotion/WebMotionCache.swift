@@ -97,13 +97,14 @@ enum WebMotionCache {
             }
             try JSONEncoder().encode(result).write(to: receipt, options: .atomic)
         }
-        try Task.checkCancellation()
+        // The movie is there, stopped or not: its page goes beside it, its mark goes.
         try await MediaReadQueue.run(on: WebMotionCacheFiles.queue) {
             Result {
                 WebMotionProjectFiles.CleanMark.remove(beside: movie)
                 try writePage(record, movie: movie)
             }
         }.get()
+        try Task.checkCancellation()
         return Rendered(record: record, file: movie, result: rendered.result, cacheHit: false)
     }
 

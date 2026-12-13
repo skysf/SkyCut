@@ -47,7 +47,10 @@ enum WebMotionRecovery {
         let one = Task { @MainActor () -> Bool in
             defer {
                 asked[generation] = nil
-                if project.isCurrentGeneration(generation) { status.show(run: nil) }
+                if project.isCurrentGeneration(generation) {
+                    status.show(run: nil)
+                    if lookLater.contains(generation) { start(for: project) }
+                }
             }
             while project.isCurrentGeneration(generation), !Task.isCancelled {
                 guard project.state.allClips.contains(where: { $0.webMotion != nil }) else { return true }
@@ -107,11 +110,13 @@ enum WebMotionRecovery {
             defer {
                 WebMotionActivity.release(key)
                 runs[generation] = nil
-                if let project {
+                // Closed or replaced meanwhile: nothing more for that document.
+                if let project, project.isCurrentGeneration(generation) {
                     // Once for all its movies: a save takes the keyboard from the field somebody is typing in.
-                    if unsaved, project.isCurrentGeneration(generation) { project.scheduleAutosave() }
-                    if lookAgain || lookLater.contains(generation) { start(for: project) }
-                }
+                    if unsaved { project.scheduleAutosave() }
+                    // A «Render Again» that waits for its turn looks by itself, and goes first.
+                    if again || asked[generation] == nil, lookAgain || lookLater.contains(generation) { start(for: project) }
+                } else { lookLater.remove(generation) }
             }
             let (found, changed) = await locate(looked, projectURL: projectURL)
             guard let project, !Task.isCancelled, project.isCurrentGeneration(generation) else { return }
@@ -123,11 +128,15 @@ enum WebMotionRecovery {
             let open = Set(OpenProjects.shared.all.map(\.documentGeneration))
             (lastMissing, lastCleaned) = (lastMissing.filter { open.contains($0.key) }, lastCleaned.filter { open.contains($0.key) })
             lastMissing[generation] = lacks
-            if project.state.allClips.contains(where: { lacked.contains($0.sourceURL) && !lacks.contains($0.sourceURL) }) { project.scheduleRebuild() }
-            let now = Cleaned.Looked(records: Set(missing.cleaned.compactMap(\.webMotion)), changed: changed)
-            if !now.records.isEmpty, lastCleaned[generation] != now {
-                lastCleaned[generation] = now
+            if let back = project.state.allClips.first(where: { lacked.contains($0.sourceURL) && !lacks.contains($0.sourceURL) }) {
+                project.scheduleRebuild()
+                tellOthers(beside: back.sourceURL, but: project)
+            }
+            func records() -> Cleaned.Looked { .init(records: Set(missing.cleaned.compactMap(\.webMotion)), changed: changed) }
+            if !missing.cleaned.isEmpty, lastCleaned[generation] != records() {
                 missing.cleaned = await takeExisting(missing.cleaned, found, in: project, generation: generation, expected: &expected)
+                // Only what wasn't found: an undo can bring back one that was, under its old name, and it has to be looked up again.
+                lastCleaned[generation] = records()
             }
             guard !Task.isCancelled, project.isCurrentGeneration(generation) else { return }
             // An undo or a deletion while the drive answered: only clips that are still what was looked at.
@@ -248,7 +257,12 @@ enum WebMotionRecovery {
         if project.state == before { project.scheduleRebuild() } else if project.documentURL != nil { project.noteUnsavedChange() }
         for before in same { if let clip = project.state.clip(with: before.id) { expected[before.id] = Seen(clip) } }
         lastMissing[project.documentGeneration]?.subtract(same.map(\.sourceURL))
-        let folder = restored.rendered.file.deletingLastPathComponent().path
+        tellOthers(beside: restored.rendered.file, but: project)
+    }
+
+    /// A movie is there again: the other open projects that play from its folder look for theirs.
+    private static func tellOthers(beside movie: URL, but project: VideoEditProject) {
+        let folder = movie.deletingLastPathComponent().path
         for other in OpenProjects.shared.all where other !== project
             && other.state.allClips.contains(where: { $0.webMotion != nil && $0.sourceURL.deletingLastPathComponent().path == folder }) { start(for: other) }
     }
