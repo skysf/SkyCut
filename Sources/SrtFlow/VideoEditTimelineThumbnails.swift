@@ -197,6 +197,22 @@ final class ThumbnailTileCache: @unchecked Sendable {
         }
     }
 
+    /// The file is gone, or another one took its place: its pictures, its reader (which keeps the file open) and its requests.
+    @MainActor
+    func forget(_ url: URL) {
+        // standardizedFileURL leaves out a leading /private only while the file is there.
+        let stripped = url.path.hasPrefix("/private/") ? URL(fileURLWithPath: String(url.path.dropFirst(8))) : url
+        let bases: Set<URL> = [url, url.standardizedFileURL, stripped]
+        lock.withLock {
+            images = images.filter { !bases.contains($0.key.url) }
+            recency.removeAll { bases.contains($0.url) }
+            queue.removeAll { bases.contains($0.key.url) }
+            queued = queued.filter { !bases.contains($0.url) }
+            for base in bases { (times[base], generators[base]) = (nil, nil) }
+        }
+        announce(bases)
+    }
+
     private func next() -> (key: Key, tolerance: Double, generator: AVAssetImageGenerator)? {
         lock.lock(); defer { lock.unlock() }
         guard let job = queue.popLast() else {
@@ -288,6 +304,9 @@ actor ClipThumbnailCache {
         stills[url] = image
         return image
     }
+
+    /// The file was deleted: its reader keeps it open (and its space taken) until it goes.
+    func forget(_ url: URL) { generators[url] = nil }
 
     func thumbnails(url: URL, start: Double, duration: Double, count: Int) async -> [CGImage] {
         let key = "\(url.path)|\(Int(start * 10))|\(Int(duration * 10))|\(count)"

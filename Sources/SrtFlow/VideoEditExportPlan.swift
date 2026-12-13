@@ -10,14 +10,18 @@ import Foundation
 // 不管什么：怎么算出来（VideoEditExportGraph.plan）、怎么跑（VideoEditExporter、VideoEditExportRun）。
 
 extension VideoEditExportGraph {
-    /// Generated movies are recoverable caches, but an unavailable visible picture must never disappear from an export.
+    /// Generated movies are recoverable caches, but an unavailable visible picture must never disappear from an export. The last look, right
+    /// before ffmpeg starts; the panel and the AI ask WebMotionReadiness before anything else.
     static func requireMotionCaches(_ state: TimelineState) throws {
-        guard !visibleMotions(state).contains(where: { !FileManager.default.fileExists(atPath: $0.sourceURL.path) }) else {
-            throw PlanError(message: L10n("Motion is still being rebuilt. Wait for rendering to finish before exporting."))
-        }
+        let missing = visibleMotions(state).map(\.sourceURL).filter { !FileManager.default.fileExists(atPath: $0.path) }
+        guard !missing.isEmpty else { return }
+        let cleaned = missing.contains { FileManager.default.fileExists(atPath: WebMotionClipRecord.cleanMark(beside: $0).path) }
+        throw PlanError(message: cleaned
+            ? L10n("The motion files were cleaned up, so there is no picture yet. Click Render Again above the preview first, then export.")
+            : L10n("Motion is still being rebuilt. Wait for rendering to finish before exporting."))
     }
 
-    private static func visibleMotions(_ state: TimelineState) -> [EditClip] {
+    static func visibleMotions(_ state: TimelineState) -> [EditClip] {
         ClipVisibility.visible((state.mainHidden ? [] : state.mainClips) + state.overlayTracks.filter { !$0.isHidden }.flatMap(\.clips))
             .filter { $0.webMotion != nil }
     }

@@ -2,7 +2,30 @@ import Foundation
 
 // Project-relative files for generated motion, separate from imported media and bookmark resolution.
 // A carried render is reused on another Mac; only a missing cache is queued here. Rendering belongs to the service.
+// A movie cleaned up on purpose leaves a mark in its place (`CleanMark`): missing, but nobody renders it again until asked.
 enum WebMotionProjectFiles {
+    /// «Cleaned up on purpose» (docs/architecture/web-motion-renderer.md, section 17): a small file where the movie was,
+    /// `motion-<sha256>.cleaned`, so it counts for every project beside the folder and travels with it. A movie always wins over its mark.
+    struct CleanMark: Codable, Equatable, Sendable {
+        var cleanedAt: Date
+        /// What the movie took, and how long its render did: the estimates for rendering it again.
+        var bytes: Int64
+        var seconds: Double
+
+        static func url(beside movie: URL) -> URL { WebMotionClipRecord.cleanMark(beside: movie) }
+
+        static func read(beside movie: URL) -> CleanMark? {
+            (try? Data(contentsOf: url(beside: movie))).flatMap { try? VideoEditProjectIO.makeDecoder().decode(CleanMark.self, from: $0) }
+        }
+
+        func write(beside movie: URL) throws {
+            try VideoEditProjectIO.makeEncoder().encode(self).write(to: CleanMark.url(beside: movie), options: .atomic)
+        }
+
+        /// The movie is there again, or it never went.
+        static func remove(beside movie: URL) { try? FileManager.default.removeItem(at: url(beside: movie)) }
+    }
+
     static func directory(for projectURL: URL) -> URL {
         projectURL.deletingLastPathComponent().appendingPathComponent("SkyCut/Motion", isDirectory: true)
     }
@@ -19,21 +42,24 @@ enum WebMotionProjectFiles {
         filename(for: record).map { directory(for: projectURL).appendingPathComponent($0) }
     }
 
-    /// Version equality compares source content, not where a disposable movie currently lives. This value is comparison
-    /// only: the real project and version files keep their usable URLs, and ordinary imported media stays exact.
+    /// Version equality compares source content (page, parameters, timing), not what its disposable movie is at the moment: where it lives,
+    /// and which renderer, macOS and format wrote it (a cleaned-up one rendered again can get another name and size). This value is
+    /// comparison only: the real project and version files keep their usable URLs, and ordinary imported media stays exact.
     static func normalizingCacheLocations(in original: TimelineState) -> TimelineState {
         var result = original
-        for clip in original.allClips {
-            guard let record = clip.webMotion else { continue }
-            let name = filename(for: record) ?? "unrendered-\(clip.id.uuidString.lowercased()).mov"
-            let sentinel = URL(string: "srtflow-motion-cache:///\(name)")!
-            result.update(clip.id) { $0.sourceURL = sentinel }
+        for clip in original.allClips where clip.webMotion != nil {
+            result.update(clip.id) { clip in
+                clip.sourceURL = URL(string: "srtflow-motion-cache:///movie.mov")!
+                clip.webMotion?.provenance = nil
+                clip.info = nil
+            }
         }
         return result
     }
 
-    /// Save As carries movies into the new project folder before the JSON is committed. A cache causes a save failure only
-    /// when it existed but could not be carried; a missing movie never prevents saving its recoverable source page.
+    /// Save As carries movies into the new project folder before the JSON is committed, and the mark of one that was cleaned up (or the
+    /// copy would render it at once). A cache causes a save failure only when it existed but could not be carried; a missing movie never
+    /// prevents saving its recoverable source page.
     static func preparingForSave(_ original: TimelineState, projectURL: URL) throws -> TimelineState {
         let manager = FileManager.default
         var timeline = original
@@ -46,6 +72,12 @@ enum WebMotionProjectFiles {
                 try manager.copyItem(at: clip.sourceURL, to: temporary)
                 // Another save of the same immutable fingerprint may have finished while this copy was in progress.
                 if !manager.fileExists(atPath: destination.path) { try manager.moveItem(at: temporary, to: destination) }
+            } else if !manager.fileExists(atPath: destination.path) {
+                let mark = CleanMark.url(beside: clip.sourceURL), carried = CleanMark.url(beside: destination)
+                if manager.fileExists(atPath: mark.path), !manager.fileExists(atPath: carried.path) {
+                    try? manager.createDirectory(at: carried.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try? manager.copyItem(at: mark, to: carried)
+                }
             }
             timeline.update(clip.id) { $0.sourceURL = destination }
         }
@@ -54,6 +86,7 @@ enum WebMotionProjectFiles {
 
     /// The project-relative carried movie takes precedence over an absolute path from the original Mac. Existing movies
     /// remain valid across OS/font changes; the rendering service reports provenance differences without replacing them.
+    /// Returns the clips to render: missing, not cleaned up on purpose.
     /// Asks the drive on the caller's thread: the project load runs off the main thread; recovery asks `cache` on the cache
     /// folder's queue instead (WebMotionRecovery).
     @discardableResult
@@ -62,16 +95,18 @@ enum WebMotionProjectFiles {
         for clip in timeline.allClips {
             guard let found = cache(for: clip, projectURL: projectURL, exists: onDrive) else { continue }
             if found.sourceURL != clip.sourceURL { timeline.update(clip.id) { $0.sourceURL = found.sourceURL } }
-            if found.missing { missing.append(clip.id) }
+            if found.missing, !found.cleaned { missing.append(clip.id) }
         }
         return missing
     }
 
     /// Where a web-motion clip's movie is: the carried movie beside the project when it is there, else the stored file; a
-    /// missing movie points where it belongs beside the project (where recovery renders it).
+    /// missing movie points where it belongs beside the project (where recovery renders it), a cleaned one where its mark is (so the mark
+    /// is found again).
     struct Cache: Equatable, Sendable {
         var sourceURL: URL
         var missing: Bool
+        var cleaned = false
     }
 
     /// Whether a movie is on the drive: asked on the caller's thread, so never call it on the main thread.
@@ -84,6 +119,9 @@ enum WebMotionProjectFiles {
         let carried = projectURL.flatMap { movieURL(for: record, projectURL: $0) }
         if let carried, exists(carried) { return Cache(sourceURL: carried, missing: false) }
         if exists(clip.sourceURL) { return Cache(sourceURL: clip.sourceURL, missing: false) }
+        for place in [carried, clip.sourceURL].compactMap({ $0 }) where exists(CleanMark.url(beside: place)) {
+            return Cache(sourceURL: place, missing: true, cleaned: true)
+        }
         return Cache(sourceURL: carried ?? clip.sourceURL, missing: true)
     }
 }

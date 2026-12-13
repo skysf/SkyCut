@@ -33,6 +33,8 @@ struct VideoEditExportSheet: View {
     @StateObject private var chooser = SystemFileChooser()
     /// The look-and-write check right before an export is out.
     @State private var isCheckingBeforeExport = false
+    /// Why the last click on Export didn't start: motions without a picture (WebMotionReadiness).
+    @State private var motionProblem: String?
 
     init(project: VideoEditProject, exporter: VideoEditExporter) {
         self.project = project
@@ -326,6 +328,13 @@ struct VideoEditExportSheet: View {
             ExportWatermarkNotice(isAudioOnly: isAudioOnly)
             // 进度、报错、成片只给发起导出的那个工程看；别的工程在导时写一行在等谁（导出器全 App 一个）。
             VideoEditExportStatus(project: project, exporter: exporter)
+            if let motionProblem {
+                Label { Text(verbatim: motionProblem).fixedSize(horizontal: false, vertical: true) } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                }
+                .font(.caption)
+                .foregroundStyle(.orange)
+            }
 
             HStack {
                 Button("Close") { dismiss() }
@@ -365,8 +374,15 @@ struct VideoEditExportSheet: View {
     private func requestExport() {
         guard !isCheckingBeforeExport else { return }
         isCheckingBeforeExport = true
+        motionProblem = nil
         let (name, pathExtension) = (stem, fileExtension)
+        let (state, projectURL) = (exportState, project.documentURL)
         Task { @MainActor in
+            motionProblem = await WebMotionReadiness.of(state, projectURL: projectURL).message
+            guard motionProblem == nil else {
+                isCheckingBeforeExport = false
+                return
+            }
             let decision = await destination.exportDecision(stem: name, pathExtension: pathExtension)
             isCheckingBeforeExport = false
             switch decision {

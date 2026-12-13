@@ -85,6 +85,11 @@ enum MediaAssetCache {
         }
     }
 
+    /// The file was deleted: an asset whose tracks were loaded keeps it open, and its space is not free before that ends.
+    static func forget(_ url: URL) {
+        _ = store.withLockUnchecked { $0.entries.removeValue(forKey: url.path) }
+    }
+
     /// 全部丢掉（自检在两个场景之间用；App 里不用 —— 文件身份变了自己会重开）。
     static func removeAll() {
         store.withLockUnchecked { $0.entries.removeAll() }

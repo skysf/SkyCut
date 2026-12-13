@@ -25,11 +25,16 @@ enum RecentProjects {
         }
     }
 
+    /// The list as macOS has it, without asking the drives its projects are on.
+    @MainActor
+    static var known: [URL] {
+        NSDocumentController.shared.recentDocumentURLs.filter { VideoEditProjectFile.isProjectFile($0) }
+    }
+
     /// 还真实存在的最近工程。列表里可能留着已经被删掉的文件，进界面前过一遍。
     @MainActor
     static func existing(limit: Int = 12) -> [URL] {
-        NSDocumentController.shared.recentDocumentURLs
-            .filter { VideoEditProjectFile.isProjectFile($0) }
+        known
             .filter { FileManager.default.fileExists(atPath: $0.path) }
             .prefix(limit)
             .map { $0 }

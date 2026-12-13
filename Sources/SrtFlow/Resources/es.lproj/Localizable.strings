@@ -1908,3 +1908,37 @@
 "The configuration link has no reachable target. Repair it in the client and try again." = "El enlace del archivo de configuración no tiene un destino accesible. Repáralo en la aplicación y vuelve a intentarlo.";
 "The mcpServers setting must be a JSON object. The original configuration was preserved." = "El ajuste mcpServers debe ser un objeto JSON. Se ha conservado la configuración original.";
 "Another kind of server already uses the name skycut. Rename it in the client first." = "Otro tipo de servidor ya utiliza el nombre skycut. Cámbiale el nombre en la aplicación primero.";
+
+// Cleaning up web-motion files and rendering them again.
+"Clean Up Motion Files…" = "Limpiar archivos de animación…";
+"Clean up motion files?" = "¿Limpiar los archivos de animación?";
+"This deletes this project’s rendered motion movies. Exported videos and the project stay as they are, and the motions themselves stay in the project." = "Se eliminarán los vídeos de animación renderizados de este proyecto. Los vídeos exportados y el proyecto no cambian, y las animaciones siguen en el proyecto.";
+"There are no motion movies to delete in this project’s folder." = "No hay vídeos de animación que eliminar en la carpeta de este proyecto.";
+"Frees now" = "Espacio que se libera";
+"Rendering again, when you need it" = "Volver a renderizar cuando haga falta";
+"Rendering both projects again, when you need it" = "Volver a renderizar ambos proyectos cuando haga falta";
+"Rendering all these projects again, when you need it" = "Volver a renderizar todos estos proyectos cuando haga falta";
+"%@ in all" = "%@ en total";
+"less than a minute" = "menos de un minuto";
+"Also clean up “%@”" = "Limpiar también «%@»";
+"Also clean up the %lld other projects" = "Limpiar también los otros %lld proyectos";
+"It is in the same folder. Unless you tick this, everything it uses stays." = "Está en la misma carpeta. Si no marcas esta opción, se conserva todo lo que usa.";
+"It is in the same folder and shares motions with this one (%lld). Unless you tick this, everything it uses stays." = "Está en la misma carpeta y comparte animaciones con este (%lld). Si no marcas esta opción, se conserva todo lo que usa.";
+"They are in the same folder and share motions with this one (%lld). Unless you tick this, everything they use stays." = "Están en la misma carpeta y comparten animaciones con este (%lld). Si no marcas esta opción, se conserva todo lo que usan.";
+"This Mac’s macOS or fonts have changed since these motions were made: rendered again, the lettering may look slightly different." = "El macOS o las fuentes de este Mac han cambiado desde que se hicieron estas animaciones: al renderizarlas de nuevo, las letras pueden verse algo distintas.";
+"Clean Up" = "Limpiar";
+"Motion movies that could not be deleted: %lld." = "Vídeos de animación que no se pudieron eliminar: %lld.";
+"“%@” in the same folder can’t be read, so SkyCut can’t tell which movies it uses. Nothing was deleted." = "No se puede leer «%@», en la misma carpeta, así que SkyCut no sabe qué vídeos usa. No se ha eliminado nada.";
+"A video is being exported. Clean up when it is done." = "Se está exportando un vídeo. Limpia cuando termine.";
+"An AI is working on this project. Clean up when it is done." = "Una IA está trabajando en este proyecto. Limpia cuando termine.";
+"The motion files were cleaned up. Render them again to see the picture." = "Se limpiaron los archivos de animación. Vuelve a renderizarlos para ver la imagen.";
+"Render Again (%@, %@)" = "Volver a renderizar (%@, %@)";
+"Continue Rendering (%@, %@)" = "Seguir renderizando (%@, %@)";
+"Motions still to render: %lld. Those clips have no picture yet." = "Animaciones por renderizar: %lld. Esos clips aún no tienen imagen.";
+"Rendering the motions again: %lld of %lld" = "Renderizando de nuevo las animaciones: %lld de %lld";
+"%@ left" = "tiempo restante: %@";
+"Motions that couldn’t be rendered: %lld. %@" = "Animaciones que no se pudieron renderizar: %lld. %@";
+"There isn’t enough disk space." = "No hay espacio suficiente en el disco.";
+"The motion files were cleaned up, so there is no picture yet. Click Render Again above the preview first (%@), then export." = "Se limpiaron los archivos de animación y aún no hay imagen. Haz clic primero en «Volver a renderizar» sobre la vista previa (%@) y exporta después.";
+"The motion files were cleaned up, so there is no picture yet. Click Render Again above the preview first, then export." = "Se limpiaron los archivos de animación y aún no hay imagen. Haz clic primero en «Volver a renderizar» sobre la vista previa y exporta después.";
+"Save the project first." = "Guarda primero el proyecto.";
