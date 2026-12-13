@@ -4,14 +4,14 @@ import Foundation
 
 // Full-App integration checks for the project, AI call and recoverable web-motion cache.
 // The fixture is an isolated bundle with synthetic HTML, never the installed app or a user's project.
-private enum MotionCheckGroup: String { case core, official }
+private enum MotionCheckGroup: String { case core, official, formats }
 
 @main enum MotionPlacementChecks {
     @MainActor static func main() async {
         KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
         setbuf(stdout, nil)
         guard CommandLine.arguments.count == 2, let group = MotionCheckGroup(rawValue: CommandLine.arguments[1]) else {
-            fputs("Usage: MotionPlacementCheck <core|official>\n", stderr)
+            fputs("Usage: MotionPlacementCheck <core|official|formats>\n", stderr)
             exit(2)
         }
         print("motion checks \(group.rawValue): isolated setup")
@@ -26,6 +26,7 @@ private enum MotionCheckGroup: String { case core, official }
             switch group {
             case .core: try await runCoreChecks(root)
             case .official: try await runMotionOfficialChecks(root)
+            case .formats: try await runMotionFormatChecks(root)
             }
         } catch {
             motionRequire(false, "motion placement \(group.rawValue) checks stopped: \(error)")
@@ -58,8 +59,6 @@ private enum MotionCheckGroup: String { case core, official }
         try await runMotionFailureRecoveryChecks(fixture)
         print("motion checks: recovery asks the drive off the main thread")
         try await runMotionRecoveryOffMainChecks(fixture)
-        print("motion checks: movie formats")
-        try await runMotionFormatChecks(root)
         print("motion checks: cache commits")
         try await runMotionCacheCommitChecks(root)
         print("motion checks: saved versions")

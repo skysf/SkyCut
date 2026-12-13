@@ -49,9 +49,9 @@ python3 - "${CHECK_APP}/Contents/MacOS/MotionPlacementCheck" "${CHECK_ROOT}/work
 import os
 import subprocess
 import sys
-# Always attempt both complete groups, each in a fresh process with its own finite watchdog and project root.
+# Always attempt every complete group, each in a fresh process with its own finite watchdog and project root.
 failures = []
-for group in ("core", "official"):
+for group in ("core", "official", "formats"):
     env = os.environ.copy()
     env["SRTFLOW_MOTION_PLACEMENT_DIR"] = os.path.join(sys.argv[2], group)
     print(f"motion checks: starting {group} (240 s cap)", flush=True)
@@ -76,5 +76,5 @@ for group in ("core", "official"):
 if failures:
     print("FAIL: motion placement groups: " + "; ".join(failures), flush=True)
     sys.exit(1)
-print("PASS: both motion placement groups completed", flush=True)
+print("PASS: all motion placement groups completed", flush=True)
 PYTHON
