@@ -55,17 +55,17 @@ enum WebMotionUnusedRenders {
                 continue
             }
             let recent = RecentProjects.known
-            let unused = await MediaReadQueue.run(on: WebMotionFolderUse.queue) { unused(in: folder, recent: recent) }
-            guard !unused.isEmpty else { continue }
+            let movies = await MediaReadQueue.run(on: WebMotionFolderUse.queue) { unused(in: folder, recent: recent) }
+            guard !movies.isEmpty else { continue }
             // Asked again: a project of the folder may have been opened meanwhile.
             guard mayLook(at: folder) else {
                 later.append(folder.path)
                 continue
             }
-            for (fingerprint, movie) in unused where !needed(in: folder).contains(fingerprint) {
+            for (fingerprint, movie) in movies where !needed(in: folder).contains(fingerprint) {
                 await MediaReadQueue.run(on: WebMotionCacheFiles.queue) { try? WebMotionCleanup.deleteMovie(movie) }
             }
-            await WebMotionCleanup.letGo(of: unused.values.map(\.url))
+            await WebMotionCleanup.letGo(of: movies.values.map(\.url))
         }
         remember(later, defaults)
     }
