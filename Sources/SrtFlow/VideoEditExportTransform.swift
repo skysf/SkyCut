@@ -21,10 +21,12 @@ enum ExportTransformChain {
     ///
     /// - Parameter fades: **已经过转场仲裁**的画面渐变窗口（`VideoFade.effective`）。
     ///   渐变挂在链的最末尾，`st` 才对得上时间线秒（见 VideoEditVideoFade.swift）。
+    /// - Parameter scaleFlags: more options for the scale step (`VideoEditExportGraph.exactColours`).
     static func steps(
         clip: EditClip,
         renderSize: CGSize,
-        fades: FadeWindow
+        fades: FadeWindow,
+        scaleFlags: String = ""
     ) -> (chain: String, overlayX: String, overlayY: String) {
         let target = clip.resolvedPlacement(canvas: renderSize)
             .frame(in: renderSize)
@@ -47,7 +49,7 @@ enum ExportTransformChain {
         }
         if clip.flippedHorizontally { steps.append("hflip") }
         if clip.flippedVertically { steps.append("vflip") }
-        steps.append("scale=\(evenPixel(target.width)):\(evenPixel(target.height))")
+        steps.append("scale=\(evenPixel(target.width)):\(evenPixel(target.height))" + scaleFlags)
         if clip.sourceAlpha != .opaque { steps.append("unpremultiply=inplace=1") }
         steps.append("setsar=1")
         let rotated = abs(clip.rotationDegrees) > 0.01

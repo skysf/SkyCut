@@ -112,7 +112,7 @@ final class FFmpegProcess: @unchecked Sendable {
             while true {
                 let data = handle.availableData
                 if data.isEmpty { break }
-                stderrBuffer.append(String(data: data, encoding: .utf8) ?? "")
+                stderrBuffer.append(data)
             }
             stderrBuffer.finish()
             group.leave()
@@ -174,20 +174,20 @@ final class FFmpegProcess: @unchecked Sendable {
 private final class StderrBuffer: @unchecked Sendable {
     private let lock = NSLock()
     private var lines: [String] = []
-    private var pending = ""
+    /// Bytes, not text: a chunk may end in the middle of a character.
+    private var pending = Data()
     private let maxLines = 12
     private let onLine: (@Sendable (String) -> Void)?
 
     init(onLine: (@Sendable (String) -> Void)?) { self.onLine = onLine }
 
-    func append(_ chunk: String) {
+    func append(_ chunk: Data) {
         lock.lock()
         defer { lock.unlock() }
-        pending += chunk
-        while let newline = pending.firstIndex(of: "\n") {
-            let line = String(pending[pending.startIndex..<newline])
-            pending = String(pending[pending.index(after: newline)...])
-            keep(line)
+        pending.append(chunk)
+        while let newline = pending.firstIndex(of: UInt8(ascii: "\n")) {
+            keep(pending[..<newline])
+            pending.removeSubrange(...newline)
         }
     }
 
@@ -196,11 +196,11 @@ private final class StderrBuffer: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         keep(pending)
-        pending = ""
+        pending = Data()
     }
 
-    private func keep(_ text: String) {
-        let line = text.trimmingCharacters(in: .whitespaces)
+    private func keep(_ bytes: Data) {
+        let line = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespaces)
         guard !line.isEmpty else { return }
         onLine?(line)
         lines.append(line)

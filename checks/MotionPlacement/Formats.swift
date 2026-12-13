@@ -37,6 +37,11 @@ import SrtFlowMCPKit
     let edited = try await placed(fixture, ["clip_id": id, "parameters": ["text": "EDITED"]])
     motionRequire(edited.answer["format"] == "prores4444" && edited.clip.webMotion?.forcedFormat == .prores4444,
                   "a parameter edit that names no format keeps the forced one (\(edited.summary))")
+    let copy = try await placed(fixture, ["template": .string("project:\(first.clip.id.uuidString.lowercased())"), "at": 8])
+    motionRequire(copy.clip.id != first.clip.id && copy.clip.webMotion?.forcedFormat == .prores4444 && copy.codec == kCMVideoCodecType_AppleProRes4444,
+                  "a new clip made from its template is prores4444 too (\(copy.summary))")
+    motionRequire(AIMotionSummary.library(project.state).arrayValue?.contains { $0["kind"] == "web" && $0["format"] == "prores4444" } == true,
+                  "…which the library says beforehand")
     let official = try await placed(fixture, ["clip_id": id, "template": "official:box_to_earth"])
     motionRequire(official.clip.webMotion?.forcedFormat == .prores4444 && official.clip.webMotion?.templateID == "official:box_to_earth",
                   "a template placed on the clip keeps it too (\(official.summary))")
@@ -44,6 +49,7 @@ import SrtFlowMCPKit
     motionRequire(project.saveNow(), "the project with a forced format saves")
     let saved = try VideoEditProjectIO.load(from: project.documentURL!).timeline.clip(with: first.clip.id)
     motionRequire(saved?.webMotion?.forcedFormat == .prores4444, "…and the project file keeps it")
+    try await lostMovieComesBackForced(project, id: first.clip.id)
     let freed = try await placed(fixture, ["clip_id": id, "format": "auto"])
     motionRequire(freed.answer["format"] == "hevc" && freed.clip.webMotion?.forcedFormat == nil, "auto hands the choice back to SkyCut (\(freed.summary))")
 
@@ -64,6 +70,17 @@ import SrtFlowMCPKit
     } catch {
         motionRequire("\(error)".contains("prores4444") && project.state == before, "a format that doesn't exist is refused with the ones that do (\(error))")
     }
+}
+
+/// Recovery asks for the format the clip keeps, not for what SkyCut would decide.
+@MainActor private func lostMovieComesBackForced(_ project: VideoEditProject, id: UUID) async throws {
+    guard let movie = project.state.clip(with: id)?.sourceURL else { return motionRequire(false, "the forced clip has a movie") }
+    for file in [movie, movie.deletingPathExtension().appendingPathExtension("render.json")] { try FileManager.default.removeItem(at: file) }
+    project.revalidateMediaLocations()
+    let deadline = Date().addingTimeInterval(45)
+    while Date() < deadline, !(FileManager.default.fileExists(atPath: movie.path) && recoveryFinished(project)) { try await Task.sleep(for: .milliseconds(100)) }
+    let format = try await AVURLAsset(url: movie).loadTracks(withMediaType: .video).first?.load(.formatDescriptions).first
+    motionRequire(format.map(CMFormatDescriptionGetMediaSubType) == kCMVideoCodecType_AppleProRes4444, "a lost movie of it comes back in ProRes 4444")
 }
 
 private struct PlacedFormat {

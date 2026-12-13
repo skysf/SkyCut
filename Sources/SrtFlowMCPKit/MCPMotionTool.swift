@@ -36,7 +36,7 @@ enum MCPMotionTool {
                 "name": MCPSchema.string("Name for this project's reusable page."),
                 "fonts": MCPSchema.array(of: MCPSchema.string("Installed font name."), "Fonts the page uses; recorded for portability warnings."),
                 "format": MCPSchema.string(
-                    "hevc: opaque page, a quarter of the size. prores4444: enlarged a lot, keyed or graded hard. Left out: SkyCut decides.",
+                    "hevc: opaque, a quarter the size. prores4444: enlarged a lot, keyed, graded hard. Left out: SkyCut decides or as it was.",
                     oneOf: ["auto", "hevc", "prores4444"])
             ])
         )

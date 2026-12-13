@@ -40,7 +40,6 @@ final class FrameEncoder {
         self.fps = Int32(fps)
         tenBit = format == .hevc ? WebMotionTenBit(width: width, height: height) : nil
         patience = format == .hevc ? (MovieSettings.BrokenHEVC.wanted == nil ? 30 : 1) : nil
-        try? FileManager.default.removeItem(at: url)
         writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let settings = MovieSettings.output(format, width: width, height: height)
         let missing = format == .hevc && MovieSettings.BrokenHEVC.wanted == .missing
@@ -49,6 +48,10 @@ final class FrameEncoder {
         }
         input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         input.expectsMediaDataInRealTime = false
+        // Every frame at its exact time, whatever the frame rate: 600 a second, AVFoundation's own, has no place for 1/29 s.
+        let scale = CMTimeScale(600 / FrameEncoder.commonDivisor(600, fps) * fps)
+        input.mediaTimeScale = scale
+        writer.movieTimeScale = scale
         adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: MovieSettings.pixelFormat(format),
             kCVPixelBufferWidthKey as String: width,
@@ -96,6 +99,8 @@ final class FrameEncoder {
         nonisolated(unsafe) let writer = writer
         DispatchQueue.global(qos: .utility).async { writer.cancelWriting() }
     }
+
+    private static func commonDivisor(_ a: Int, _ b: Int) -> Int { b == 0 ? a : commonDivisor(b, a % b) }
 
     private func unfinished() -> Failure {
         Failure(description: "The movie could not be finished: \(writer.error?.localizedDescription ?? "unknown error").")

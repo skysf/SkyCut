@@ -18,6 +18,8 @@ enum FormatChecks {
         await turningClear()
         await forced()
         await brokenEncoder()
+        await anyFrameRate()
+        await neighbours()
         let left = (try? FileManager.default.contentsOfDirectory(atPath: Fixture.folder.path))?.filter { $0.hasPrefix(".skycut-web-motion") } ?? []
         check(left.isEmpty, "no staged movie is left behind (\(left))")
     }
@@ -88,6 +90,10 @@ enum FormatChecks {
         check(counting.rejected?.failure?.check == .sameTwice && counting.rejected?.failure?.time == 0,
               "a page that draws differently when started over fails \"same t twice\" at its first frame "
             + "(\(counting.rejected?.failure?.message.prefix(90) ?? "\(counting.summary)"))")
+        // Frames 6, 7 and 8 are drawn at once; frame 6 turns the movie over, frame 8 fails, but only this first time.
+        let once = await render(Fixture.job(errorOnce, name: "format-error-once", limits: Fixture.tight))
+        check(once.rejected?.failure?.check == .noPageErrors && once.rejected?.failure?.message.contains("only once") == true,
+              "an error drawn together with the first see-through frame isn't lost by starting over (\(once.rejected?.failure?.message ?? once.summary))")
     }
 
     private static func forced() async {
@@ -115,14 +121,47 @@ enum FormatChecks {
                   "an HEVC encoder that's \(broken): the page renders in ProRes 4444 and says why "
                   + "(\(movie.map { String(describing: $0) } ?? outcome.summary))")
         }
-        // The longest way round: HEVC not there, ProRes without alpha begun, then the first see-through frame.
-        Fixture.setEnvironment(breakHEVC, "missing")
-        for name in ["format-three", "format-three-again"] {
-            let outcome = await render(Fixture.job(turningClear(at: 0.5), name: name))
+        // The longest way round: HEVC not there or failing, ProRes without alpha begun, then the first see-through frame, nearly at the end.
+        for broken in ["missing", "fails"] {
+            Fixture.setEnvironment(breakHEVC, broken)
+            let outcome = await render(Fixture.job(turningClear(at: 0.9), name: "format-three-\(broken)"))
             let file = await outcome.render.asyncMap { await Movie.read($0.file) } ?? nil
-            check(outcome.render?.result.movie == WebMotionMovieReport(format: .prores4444, clearAt: 0.5) && file?.alpha == .premultiplied
-                  && file?.samples == 12, "…and a page that then turns see-through still gets its alpha (\(file.map { "\($0)" } ?? outcome.summary))")
+            check(outcome.render?.result.movie?.format == .prores4444 && (outcome.render?.result.movie?.clearAt ?? 0) > 0.9
+                  && file?.alpha == .premultiplied && file?.samples == 12,
+                  "…and a page that then turns see-through still gets its alpha (\(file.map { "\($0)" } ?? outcome.summary))")
         }
+    }
+
+    /// 1/29 s has no place among AVFoundation's usual 600 ticks a second: every frame must still sit at its own time.
+    private static func anyFrameRate() async {
+        for (fps, page) in [(29, patches), (29, sheet(alpha: 128)), (7, patches), (120, patches)] {
+            let outcome = await render(Fixture.job(page, name: "format-fps-\(fps)-\(page.count)", fps: fps))
+            let file = await outcome.render.asyncMap { await Movie.read($0.file) } ?? nil
+            check(file?.samples == fps, "\(fps) frames a second render in \(outcome.render?.result.movie?.format.rawValue ?? "nothing") "
+                + "(\(file.map { "\($0)" } ?? outcome.summary))")
+        }
+    }
+
+    /// The helper started by hand with an ordinary name: what lies beside the output, even under a name it stages at, is not its own.
+    private static func neighbours() async {
+        let manager = FileManager.default, folder = Fixture.folder.appendingPathComponent("neighbours")
+        let output = folder.appendingPathComponent("title.mov"), mine = folder.appendingPathComponent("title-1.mov")
+        let myFolder = folder.appendingPathComponent("title-2.mov"), inside = myFolder.appendingPathComponent("keep.txt")
+        try? manager.createDirectory(at: myFolder, withIntermediateDirectories: true)
+        for file in [mine, inside] { try? Data("mine".utf8).write(to: file) }
+        func untouched() -> Bool { [mine, inside].allSatisfy { (try? Data(contentsOf: $0)) == Data("mine".utf8) } }
+        func start(_ page: String) async -> Bool {
+            let request = Fixture.job(page, name: "neighbours").request(writingTo: output)
+            let report = await WebMotionHelperProcess().run(request, helper: URL(fileURLWithPath: Fixture.helper), watch: .init())
+            if case .finished(let result, _, _, _) = report.outcome { return result?.accepted == true }
+            return false
+        }
+        let rendered = await start(patches)
+        check(rendered && manager.fileExists(atPath: output.path) && untouched(), "files that lie at two staged names stay as they are, and the page renders")
+        // Starting over would need a second free name: refused, not taken.
+        let again = await start(turningClear(at: 0.5))
+        check(!again && untouched() && (try? manager.contentsOfDirectory(atPath: folder.path).sorted()) == ["title-1.mov", "title-2.mov", "title.mov"],
+              "…also when no name is left for starting over, and nothing staged is left behind")
     }
 
     // MARK: Pages
@@ -140,6 +179,10 @@ enum FormatChecks {
 
     /// Turns see-through at 0.5 s, and its colour counts the draws whatever t is.
     static let countingDraws = page("", draw: "window.n = (window.n || 0) + 1; sheet.style.background = 'rgb(' + window.n + ',64,96)'; "
+        + "sheet.style.opacity = t < 0.5 ? 1 : 0.5;")
+
+    /// Turns see-through at 0.5 s; the first time t = 0.667 s is drawn, it fails.
+    static let errorOnce = page("background:#204060", draw: "if (t > 0.6 && t < 0.7 && !window.failed) { window.failed = true; throw new Error('only once'); } "
         + "sheet.style.opacity = t < 0.5 ? 1 : 0.5;")
 
     private static func page(_ style: String, draw: String) -> String {

@@ -6,6 +6,7 @@ import SrtFlowCore
 // not footage that happens to be HEVC, not a motion movie in ProRes. Both decoders give the same 10-bit frames, and the same command without
 // hardware (what VideoEditExportRun falls back to) the same film. The clips are scaled on purpose: a full-size one is only rounded to 8
 // bits, and ffmpeg dithers the two decoders' layouts in different patterns there (one level, in 8 % of the samples of a dark gradient).
+// And the motion's colour must reach the film exactly, also over footage without colour tags, where ffmpeg converts it.
 enum HardwareDecodingChecks {
     private static let size = CGSize(width: 320, height: 180)
 
@@ -42,6 +43,9 @@ enum HardwareDecodingChecks {
         }
         check(decoded[0].count == 72 && decoded[0] == decoded[1], "hardware and software decode the motion movie to the same 10-bit frames "
             + "(\(decoded[0].count) and \(decoded[1].count))")
+        // A Mac without the decoder (a CI machine may be one) lets ffmpeg fall back by itself: the two runs are then the same one twice.
+        let log = run(ffmpegPath, ["-hide_banner", "-loglevel", "verbose", "-hwaccel", "videotoolbox", "-i", motion.path, "-frames:v", "1", "-f", "null", "-"]).1
+        print("    the motion was decoded in \(log.contains("pixfmt:p010le") ? "hardware" : "software only: this Mac has no HEVC decoder for it")")
         let hard = film(plan, plan.arguments), soft = film(plan, software)
         check(hard?.count == 48 && hard == soft, "hardware and software decoding give the same film (\(hard?.count ?? 0) and \(soft?.count ?? 0) "
             + "frames, \(zip(hard ?? [], soft ?? []).filter { $0 != $1 }.count) differ)")
@@ -50,6 +54,34 @@ enum HardwareDecodingChecks {
         guard let plain = await self.plan(state, name: "software") else { return }
         defer { try? FileManager.default.removeItem(at: plain.workspace) }
         check(plain.softwareArguments == nil && !plain.arguments.contains("-hwaccel"), "a film without HEVC motion has one command, as before")
+        await colour()
+    }
+
+    /// A flat dark BT.709 colour as a motion over footage without tags. The film then has no tags either, ffmpeg takes it for BT.601 and turns the
+    /// motion into that: 54, 138, 116 becomes 53, 140, 116. ffmpeg's usual conversion gave 50, 140, 115.
+    private static func colour() async {
+        let hevc = ["-c:v", "libx265", "-x265-params", "keyint=1:log-level=error:qp=4", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1"]
+        let flat = "color=black:size=320x180:rate=24:duration=1,format=yuv420p10le,geq=lum=216:cb=552:cr=464,"
+            + "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
+        guard let footage = make("untagged.mp4", ["-c:v", "libx264", "-pix_fmt", "yuv420p"], graph: "testsrc2=size=320x180:rate=24:duration=1"),
+              let motion = make("flat-motion.mov", hevc, graph: flat) else { return }
+        func isTagged(_ url: URL) -> Bool { run(ffmpegPath, ["-hide_banner", "-i", url.path]).1.contains("bt709") }
+        check(isTagged(motion) && !isTagged(footage), "the colour case has a tagged motion over untagged footage")
+        for (name, scale) in [("full size", 1.0), ("half size", 0.5)] {
+            var state = TimelineState()
+            state.frameRate = .fps24
+            state.mainClips = [clip(footage, at: 0, length: 1, motion: false)]
+            var over = clip(motion, at: 0, length: 1, motion: true)
+            over.placement = ClipPlacement(centerX: 0.5, centerY: 0.5, width: scale, height: scale)
+            state.overlayTracks = [EditLane(clips: [over])]
+            guard let plan = await plan(state, name: "colour") else { return }
+            defer { try? FileManager.default.removeItem(at: plan.workspace) }
+            guard run(ffmpegPath, plan.arguments).0 == 0 else { return check(false, "the colour film exports") }
+            let spot = bytes(["-i", plan.tempOutput.path, "-vf", "select=eq(n\\,12),crop=2:2:iw/2:ih/2,format=yuv444p", "-frames:v", "1", "-f", "rawvideo", "-"])
+            let got = spot.count == 12 ? [spot[0], spot[4], spot[8]].map(Int.init) : []
+            check(got.count == 3 && zip(got, [53, 140, 116]).allSatisfy { abs($0 - $1) <= 1 }, "a motion at \(name) keeps its colour over untagged "
+                + "footage: \(got), exact 53, 140, 116")
+        }
     }
 
     private static func clip(_ url: URL, at start: Double, length: Double, motion: Bool) -> EditClip {
@@ -86,9 +118,22 @@ enum HardwareDecodingChecks {
         return sums(["-i", plan.tempOutput.path, "-map", "0:v"])
     }
 
-    /// Each decoded frame's checksum.
+    /// Each decoded frame's checksum; empty when ffmpeg failed.
     private static func sums(_ input: [String]) -> [String] {
-        run(ffmpegPath, ["-hide_banner", "-loglevel", "error"] + input + ["-f", "framemd5", "-"]).1
+        String(decoding: bytes(input + ["-f", "framemd5", "-"]), as: UTF8.self)
             .split(separator: "\n").filter { !$0.hasPrefix("#") }.map { String($0.split(separator: ",").last ?? "") }
+    }
+
+    /// What ffmpeg writes to stdout alone: its log may have lines of its own (no hardware decoder here) and is no picture.
+    private static func bytes(_ input: [String]) -> Data {
+        let process = Process(), out = Pipe()
+        process.executableURL = URL(fileURLWithPath: ffmpegPath)
+        process.arguments = ["-hide_banner", "-loglevel", "error", "-nostdin"] + input
+        process.standardOutput = out
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return Data() }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return process.terminationStatus == 0 ? data : Data()
     }
 }

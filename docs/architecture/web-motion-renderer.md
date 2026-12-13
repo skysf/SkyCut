@@ -226,16 +226,23 @@ transparency is never HEVC; movies already in a project stay as they are until t
   page was refused ([case](../bugfixes/2026-12-13-web-motion-turning-clear-refused.md)).
 - **Frames are written as they are drawn, so the format may have to change on the way** (`FramePasses`). The first frame picks the writer.
   The first later frame that isn't opaque gives that movie up, and the page is drawn again from frame 0 into ProRes 4444 with alpha. Never
-  convert the movie given up: the new frames come from the page. A frame drawn again must hash as it did, or the page fails `same_twice`.
+  convert the movie given up: the new frames come from the page. A frame drawn again must hash as it did, or the page fails `same_twice`, and
+  frames drawn together with the one that turned the movie over count as well (their errors, their pixels).
 - **HEVC never costs a render.** An encoder this Mac doesn't have, one that fails, and one that takes no frame or doesn't finish within
-  30 s end the same way: the page again, in ProRes 4444. Every movie begun has a staged name of its own (`WebMotionRequest.stagedPaths`): a
-  writer given up deletes its file whenever it gets through, so nothing else may ever be written there.
+  30 s end the same way: the page again, in ProRes 4444. (One that blocks a call outright can't be answered from inside: SkyCut then stops
+  the render as it stops any helper that went silent, section 5.) Every movie begun has a staged name of its own
+  (`WebMotionRequest.stagedPaths`): a writer given up deletes its file whenever it gets through, so nothing else may ever be written there. The
+  helper takes only names that are free and removes only files it made, also when it is started by hand beside other people's files.
 - **Read back before it is accepted** (`MovieReadBack`): the format meant, in one format description; alpha with the premultiplied tag, or
-  none; one whole frame per frame, each at its time; exactly frames / fps long.
+  none; one whole frame per frame, each at its time (the movie's clock has a tick for every frame at any frame rate, 29 a second too); exactly
+  frames / fps long.
 - **An export decodes SkyCut's HEVC motions in hardware** (`hardwareDecodedMovies` in VideoEditExportPlan.swift: `-hwaccel videotoolbox`
   before that input, nothing for footage). In software a film full of them would export 5–16 % slower than from ProRes; in hardware it is
   faster. Both decoders give the same 10-bit frames. ffmpeg repeats the last picture when the hardware fails on one and still ends well, so
   `VideoEditExportRun` reads its lines: such a run, or one that failed, is done again in software before anything is delivered.
+- **Their scale step keeps the colours exact** (`exactColours`). A film takes the colour standard of its first clip. When that has no tag (most
+  generated footage) or BT.601's, ffmpeg turns the motion's BT.709 into it, and its usual way leaves 10-bit 4:2:0 two levels darker. Exact
+  rounding costs 15 ms a frame there and nothing where no colour has to be converted.
 
 ## 9. Checks before a movie is accepted (MCP-75)
 
@@ -372,7 +379,8 @@ Reverse verification of the movie formats (2026-12-13), each broken on its own a
 two lowest bits dropped, three of four colour samples dropped (as VideoToolbox does: the lines on odd columns and rows turned grey); 254
 no longer opaque; the first frame not marked ("2 descriptions", the released renderer's refusal); a see-through frame let into HEVC; frames
 drawn again not compared; an HEVC failure not answered. Each turned its own `format` check red. On the export's side: no hardware decoder, one
-for every input, ffmpeg's lines not read, a second run after Stop or on a full disk; and in the App: the forced format not passed on, not in
+for every input, ffmpeg's lines not read, a second run after Stop or on a full disk, the plain scale step (54, 138, 116 arrived as
+50, 139, 115 instead of 53, 140, 116); and in the App: the forced format not passed on, not in
 the fingerprint, lost to a template, not in the project's version.
 
 ## 14. Manual regression (before a release)

@@ -48,7 +48,9 @@ final class FramePasses {
         let start = report.elapsed
         var written: WebMotionMovieFormat?
         while written == nil {
-            do { written = try await writeMovie() } catch is StartOver {}
+            do { written = try await writeMovie() } catch is StartOver {
+                report.progress("frames", done: 0, total: request.frameCount)
+            }
         }
         report.frameHashes = hashes
         report.timing.renderSeconds = report.elapsed - start - report.timing.finishSeconds
@@ -79,8 +81,7 @@ final class FramePasses {
             guard let encoder else { throw HelperFailure(description: "No frame was drawn.") }
             let finishing = report.elapsed
             try await encoder.finish(frames: request.frameCount)
-            try await MovieReadBack.verify(encoder.url, format: encoder.format, hasAlpha: encoder.hasAlpha, frames: request.frameCount,
-                                           fps: request.fps)
+            try await readBack(encoder)
             try install(encoder)
             report.timing.finishSeconds = report.elapsed - finishing
             return encoder.format
@@ -103,12 +104,27 @@ final class FramePasses {
         return try begin(.prores4444)
     }
 
+    /// At the next staged name that is free: the helper never replaces or deletes a file it didn't make.
     private func begin(_ format: WebMotionMovieFormat) throws -> FrameEncoder {
-        guard !unused.isEmpty else { throw HelperFailure(description: "The movie was started over more often than it can be.") }
+        unused.removeAll { FileManager.default.fileExists(atPath: $0) }
+        guard !unused.isEmpty else { throw HelperFailure(description: "No staged name is free beside \(request.outputPath).") }
         let staged = URL(fileURLWithPath: unused.removeFirst())
+        let encoder = try FrameEncoder(url: staged, format: format, hasAlpha: clearAt != nil, width: request.width, height: request.height,
+                                       fps: request.fps)
         report.onExit { try? FileManager.default.removeItem(at: staged) }
-        return try FrameEncoder(url: staged, format: format, hasAlpha: clearAt != nil, width: request.width, height: request.height,
-                                fps: request.fps)
+        return encoder
+    }
+
+    /// A file that can't even be opened again is the encoder's failure like any other.
+    private func readBack(_ encoder: FrameEncoder) async throws {
+        do {
+            try await MovieReadBack.verify(encoder.url, format: encoder.format, hasAlpha: encoder.hasAlpha, frames: request.frameCount,
+                                           fps: request.fps)
+        } catch let failure as FrameEncoder.Failure {
+            throw failure
+        } catch {
+            throw FrameEncoder.Failure(description: "The written movie could not be read back: \(error.localizedDescription)")
+        }
     }
 
     private func install(_ encoder: FrameEncoder) throws {
@@ -124,17 +140,28 @@ final class FramePasses {
             let captured = try await drawBatch(from: first, count: min(workers.count, frames - first))
             for (offset, result) in captured.enumerated() {
                 // Frames of a batch are drawn at once; when several fail, the earliest is the one to report.
-                let index = first + offset
-                let pixels = try FrameCapture.write(try result.get(), into: memory.base, bytesPerRow: memory.bytesPerRow, scratch: scratch)
-                let alpha = WebMotionPixels.alphaRange(pixels)
-                let opaque = alpha.min >= WebMotionPixels.opaqueAlpha
-                try note(index, hash: WebMotionPixels.digest(pixels), blank: alpha.max == 0)
-                if !opaque, clearAt == nil { clearAt = request.time(ofFrame: index) }
-                try await write(pixels, opaque, index)
+                let (pixels, opaque) = try take(result, index: first + offset)
+                do {
+                    try await write(pixels, opaque, first + offset)
+                } catch {
+                    // This movie is given up. The rest of the batch is drawn already: its errors and its pixels count all the same.
+                    for later in captured.indices.dropFirst(offset + 1) { _ = try take(captured[later], index: first + later) }
+                    throw error
+                }
             }
             first += captured.count
             report.progress("frames", done: first, total: frames)
         }
+    }
+
+    /// One drawn frame: its errors, its pixels in `memory`, whether it counts as opaque.
+    private func take(_ result: Result<CapturedFrame, Error>, index: Int) throws -> (WebMotionFrameBytes, Bool) {
+        let pixels = try FrameCapture.write(try result.get(), into: memory.base, bytesPerRow: memory.bytesPerRow, scratch: scratch)
+        let alpha = WebMotionPixels.alphaRange(pixels)
+        let opaque = alpha.min >= WebMotionPixels.opaqueAlpha
+        try note(index, hash: WebMotionPixels.digest(pixels), blank: alpha.max == 0)
+        if !opaque, clearAt == nil { clearAt = request.time(ofFrame: index) }
+        return (pixels, opaque)
     }
 
     /// A frame drawn for the second time (the pass that started over) must be the one of the first time.

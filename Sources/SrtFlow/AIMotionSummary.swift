@@ -13,9 +13,12 @@ enum AIMotionSummary {
                         "tool": "set_motion", "duration": .number(template.duration), "hit": .number(template.hit),
                         "parameters": .object(template.parameters)]
             case .web(_, let record, _):
-                return ["id": .string(entry.id), "kind": "web", "name": .string(record.name), "tool": "set_motion",
-                        "duration": .number(record.duration), "hit": .number(record.hitTime),
-                        "parameters": .object(WebMotionParameters.object(record.parametersJSON))]
+                var value: [String: JSONValue] = [
+                    "id": .string(entry.id), "kind": "web", "name": .string(record.name), "tool": "set_motion",
+                    "duration": .number(record.duration), "hit": .number(record.hitTime),
+                    "parameters": .object(WebMotionParameters.object(record.parametersJSON))]
+                if let format = record.forcedFormat { value["format"] = .string(format.rawValue) }
+                return .object(value)
             }
         })
     }

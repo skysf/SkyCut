@@ -26,7 +26,7 @@ enum VideoEditExportRun {
         do {
             try await run(plan.arguments, watch: watch)
             guard watch.failed else { return }
-        } catch FFmpegProcessError.exited(_, let log) where !log.contains("No space left on device") {
+        } catch FFmpegProcessError.exited where !watch.diskFull {
             // Whatever it was, the run without hardware decides; a full disk would only fill up again.
         }
         // Stop may fall between the two runs.
@@ -35,22 +35,21 @@ enum VideoEditExportRun {
     }
 }
 
-/// ffmpeg's own words for a hardware decoder that failed on a picture (8.1). A damaged clip decoded in software says none of these.
+/// Reads ffmpeg's lines as they come: its own words for a hardware decoder that failed on a picture (8.1; a damaged clip decoded in software
+/// says none of these), and for a full disk.
 final class HardwareDecodingWatch: @unchecked Sendable {
-    static let failures = ["hardware accelerator failed to decode", "Failed to transfer data to output frame"]
+    private static let failures = ["hardware accelerator failed to decode", "Failed to transfer data to output frame"]
     private let lock = NSLock()
-    private var seen = false
+    private var sawFailure = false
+    private var sawFullDisk = false
 
     func read(_ line: String) {
-        guard HardwareDecodingWatch.failures.contains(where: line.contains) else { return }
-        lock.lock()
-        seen = true
-        lock.unlock()
-    }
-
-    var failed: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return seen
+        if HardwareDecodingWatch.failures.contains(where: line.contains) { sawFailure = true }
+        if line.contains("No space left on device") { sawFullDisk = true }
     }
+
+    var failed: Bool { lock.withLock { sawFailure } }
+    var diskFull: Bool { lock.withLock { sawFullDisk } }
 }

@@ -12,15 +12,21 @@ import Foundation
 extension VideoEditExportGraph {
     /// Generated movies are recoverable caches, but an unavailable visible picture must never disappear from an export.
     static func requireMotionCaches(_ state: TimelineState) throws {
-        let clips = ClipVisibility.visible((state.mainHidden ? [] : state.mainClips)
-            + state.overlayTracks.filter { !$0.isHidden }.flatMap(\.clips))
-        guard !clips.contains(where: { $0.webMotion != nil && !FileManager.default.fileExists(atPath: $0.sourceURL.path) }) else {
+        guard !visibleMotions(state).contains(where: { !FileManager.default.fileExists(atPath: $0.sourceURL.path) }) else {
             throw PlanError(message: L10n("Motion is still being rebuilt. Wait for rendering to finish before exporting."))
         }
     }
 
+    private static func visibleMotions(_ state: TimelineState) -> [EditClip] {
+        ClipVisibility.visible((state.mainHidden ? [] : state.mainClips) + state.overlayTracks.filter { !$0.isHidden }.flatMap(\.clips))
+            .filter { $0.webMotion != nil }
+    }
+
     /// What goes before such a movie's `-i`.
     static let hardwareDecoding = ["-hwaccel", "videotoolbox"]
+    /// What its scale step gets. Over footage without colour tags, or with BT.601's, ffmpeg turns the motion's BT.709 into that: its usual way
+    /// leaves 10-bit 4:2:0 two levels darker (ProRes lost one at random), this one is exact. Where nothing has to be converted it costs nothing.
+    static let exactColours = ":flags=bicubic+accurate_rnd+full_chroma_int"
 
     /// The web-motion movies of this timeline that are HEVC (SkyCut's own, docs/architecture/web-motion-renderer.md, section 8), by path:
     /// decoded in hardware, or a film full of them would export slower than it did from ProRes. Hardware and software give the same bits.
@@ -28,7 +34,7 @@ extension VideoEditExportGraph {
     static func hardwareDecodedMovies(in state: TimelineState) async -> Set<String> {
         var checked: Set<String> = []
         var found: Set<String> = []
-        for clip in state.allClips where clip.webMotion != nil && checked.insert(clip.sourceURL.path).inserted {
+        for clip in visibleMotions(state) where checked.insert(clip.sourceURL.path).inserted {
             guard let track = try? await MediaAssetCache.asset(for: clip.sourceURL).asset.loadTracks(withMediaType: .video).first,
                   let format = try? await track.load(.formatDescriptions).first,
                   CMFormatDescriptionGetMediaSubType(format) == kCMVideoCodecType_HEVC else { continue }

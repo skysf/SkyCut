@@ -5,14 +5,18 @@ import Foundation
 // on a full disk. A shell script stands in for ffmpeg: it notes its arguments and behaves as told when it is given a hardware decoder.
 @MainActor enum HardwareFallbackChecks {
     static func run(root: URL, require: (Bool, String) -> Void) async {
-        let failedPicture = "echo '[hevc @ 0x1] hardware accelerator failed to decode picture' >&2; "
-            + "i=0; while [ $i -lt 40 ]; do echo \"a later line $i\" >&2; i=$((i+1)); done; exit 0"
+        let later = "i=0; while [ $i -lt 40 ]; do echo \"a later line $i\" >&2; i=$((i+1)); done; "
+        let failedPicture = "echo '[hevc @ 0x1] hardware accelerator failed to decode picture' >&2; " + later + "exit 0"
+        // The line arrives in two pieces, cut inside a Chinese character of the file's name.
+        let cutInTwo = #"printf '[\344\270' >&2; sleep 0.2; printf '\255.mov] hardware accelerator failed to decode picture\n' >&2; exit 0"#
         let cases: [(name: String, hardware: String, software: String, runs: Int, error: String?)] = [
             ("a clean run", "exit 0", "exit 0", 1, nil),
             ("a picture the hardware failed on, buried under 40 later lines", failedPicture, "exit 0", 2, nil),
             ("a hardware decoder that can't be made", "echo 'Device creation failed' >&2; exit 1", "exit 0", 2, nil),
             ("both runs failing", "echo first >&2; exit 1", "echo second >&2; exit 1", 2, "second"),
             ("a full disk", "echo 'No space left on device' >&2; exit 1", "exit 0", 1, "No space left on device"),
+            ("a full disk, buried under 40 later lines", "echo 'No space left on device' >&2; " + later + "exit 1", "exit 0", 1, "a later line 39"),
+            ("the hardware's failure cut inside a character", cutInTwo, "exit 0", 2, nil),
             ("damaged footage", "echo '[h264 @ 0x1] error while decoding MB 3 4, bytestream -5' >&2; exit 0", "exit 0", 1, nil),
         ]
         for (index, item) in cases.enumerated() {

@@ -40,8 +40,8 @@ enum TenBitChecks {
                 }
             }
         }
-        let clean = luma.indices.allSatisfy { luma[$0] & 63 == 0 || $0 % lumaRow >= width && luma[$0] == 7 }
-            && chroma.indices.allSatisfy { chroma[$0] & 63 == 0 || $0 % chromaRow >= width && chroma[$0] == 7 }
+        let clean = luma.indices.allSatisfy { $0 % lumaRow < width ? luma[$0] & 63 == 0 : luma[$0] == 7 }
+            && chroma.indices.allSatisfy { $0 % chromaRow < width ? chroma[$0] & 63 == 0 : chroma[$0] == 7 }
         if !clean { check(false, "the values sit in the high 10 bits and nothing is written beside the picture") }
         return ((0..<height).flatMap { y in (0..<width).map { Int(luma[y * lumaRow + $0] >> 6) } },
                 (0..<height / 2).flatMap { y in (0..<width / 2).map { (Int(chroma[y * chromaRow + $0 * 2] >> 6), Int(chroma[y * chromaRow + $0 * 2 + 1] >> 6)) } })

@@ -58,8 +58,9 @@ enum MCPGuideMotionTopic {
             those parts black. The result says which format it became (format), its size (movie_mb) and, when that isn't what \
             you asked for, why (format_note).
 
-            With clip_id, leaving it out keeps a prores4444 the clip was given; auto hands the choice back to SkyCut. \
-            Movies already in a project stay as they are until their clip is rendered again.
+            A prores4444 stays with its clip: leaving format out keeps it with clip_id, and a project: template brings it \
+            along (get_timeline shows it on both). auto hands the choice back to SkyCut. Movies already in a project stay as \
+            they are until their clip is rendered again.
             """),
             MCPGuideSection(name: "official_templates", about: "the three bundled web designs, editable words and the collision's stable picture", text: """
             The shared library also contains three original SkyCut web templates. Use the exact official: id returned by \
