@@ -159,11 +159,12 @@ enum VideoEditExportGraph {
         var inputs: [String] = []
         var inputArguments: [String] = []
         var inputIndex: [String: Int] = [:]
+        let hardwareDecoded = await hardwareDecodedMovies(in: state)
         func input(for url: URL) -> Int {
             if let existing = inputIndex[url.path] { return existing }
             let index = inputs.count
             inputs.append(url.path)
-            inputArguments += ["-i", url.path]
+            inputArguments += (hardwareDecoded.contains(url.path) ? hardwareDecoding : []) + ["-i", url.path]
             inputIndex[url.path] = index
             return index
         }
