@@ -13,6 +13,7 @@ import time
 
 from fixture_license import KEY, license_server
 from mix_export import make_media, verify_mix_export
+from motion_cleanup import check_motion_cleanup
 from project_focus import check_focus, focus_enabled, helper_environment
 from reference_edits import add_picture, add_titles, check_delivery_marks, check_freeze_and_ripple, check_save_and_versions, edit_sound
 from reference_media import make_reference_media
@@ -201,6 +202,7 @@ def run_reference(session, work, ffmpeg, update_goldens):
     check_save_and_versions(session, document)
     print("MCP reference cut: sound edits, motion and saved versions passed", flush=True)
     check_reference_output(session, work, ffmpeg, update_goldens)
+    check_motion_cleanup(session, work, ffmpeg, document)
 
 
 if __name__ == "__main__":

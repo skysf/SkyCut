@@ -12,6 +12,8 @@
 #      settles: the render hung until its load limit).
 #   6. The clock takeover was written for SkyCut: the probe tool's names (derived from OpenFilm) appear nowhere in Sources.
 #   7. scripts/check-web-motion.sh runs in check-all (CI).
+#   9. A rendered movie is deleted in one place (WebMotionCleanup.deleteMovie), called only by the clean-up the person asked for and by the
+#      silent one at close, both on the cache folder's queue; nothing else in the App's web-motion code removes files (marks: CleanMark.remove).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -114,6 +116,32 @@ assert "await finishWatch(timer)" in parent, "watch handlers must drain before t
 PYTHON
 then
   fail "web-motion process discovery/identity lifecycle wiring drifted"
+fi
+
+echo "==> 9. One place deletes rendered movies, on the cache queue, and only two ask it to"
+if ! python3 - <<'PYTHON'
+import re
+from pathlib import Path
+app = Path("Sources/SrtFlow")
+folder = app / "WebMotion"
+code = {path: "\n".join(re.sub(r"//.*", "", line) for line in path.read_text().splitlines()) for path in app.rglob("*.swift")}
+callers = {path.name: text.count("deleteMovie(") for path, text in code.items() if "deleteMovie(" in text}
+assert callers == {"WebMotionCleanup.swift": 2, "WebMotionUnusedRenders.swift": 1}, f"deleteMovie is declared and called in {callers}"
+removing = {path.name: len(re.findall(r"removeItem\(|trashItem\(|unlink\(", text)) for path, text in code.items()
+            if path.parent == folder and re.search(r"removeItem\(|trashItem\(|unlink\(", text)}
+allowed = {"WebMotionCleanup.swift": 1,      # the movie
+           "WebMotionRenderer.swift": 1,     # its own private folder
+           "WebMotionMoviePreview.swift": 1, "OfficialWebMotionPresetCard.swift": 1}
+extra = {name: count for name, count in removing.items() if count > allowed.get(name, 0)}
+assert not extra, f"files are removed in {extra}: rendered movies only go through WebMotionCleanup.deleteMovie"
+cleanup = code[folder / "WebMotionCleanup.swift"]
+assert "nonisolated private static func delete(" in cleanup and "await MediaReadQueue.run(on: WebMotionCacheFiles.queue) { delete(" in cleanup, "the clean-up deletes on the cache queue"
+assert cleanup.count("try refuseWhileBusy(affected)") == 2, "the clean-up asks before and after it looked again whether an export or an AI is at work"
+unused = code[folder / "WebMotionUnusedRenders.swift"]
+assert "quietly: true" in unused and unused.count("mayLook(at: folder)") == 2, "the silent clean-up never opens files macOS might ask about, and asks twice whether it may"
+PYTHON
+then
+  fail "web-motion movies may only be deleted by WebMotionCleanup and WebMotionUnusedRenders, through deleteMovie on the cache queue"
 fi
 
 if [ "${FAILED}" -ne 0 ]; then

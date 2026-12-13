@@ -185,6 +185,10 @@ private func runUsesProjectChecks() {
     check(!AIProjectBinding.usesProject(.look, args(["file": file])), "look at a file does not use the project")
     check(!AIProjectBinding.usesProject(.look, args(["files": [file]])), "look at files does not use the project")
     check(AIProjectBinding.usesProject(.look, args(["time": 3])), "look at the timeline uses the project")
+    check(AIProjectBinding.usesProject(.manageFiles, args(["action": "clean_motion"])) && AIProjectBinding.usesProject(.manageFiles, args(["action": "Clean_Motion"])),
+          "manage_files clean_motion deletes a project's movies, so it is checked and queued like any project call")
+    check(["move", "rename", "make_folder", "trash"].allSatisfy { !AIProjectBinding.usesProject(.manageFiles, args(["action": .string($0)])) },
+          "…its other actions only touch files")
     check(!AIProjectBinding.usesProject(.listen, args(["file": file])), "listen to a file does not use the project")
     check(!AIProjectBinding.usesProject(.transcribe, args(["file": file])), "transcribe a file does not use the project")
     check(!AIProjectBinding.usesProject(.addVoiceover, args(["download_voices": true])), "downloading voices does not use the project")

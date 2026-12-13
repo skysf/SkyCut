@@ -42,6 +42,8 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/M
   checks/MotionPlacement/Versions.swift checks/MotionPlacement/Editor.swift checks/MotionPlacement/DurationBounds.swift \
   checks/MotionPlacement/CacheCommit.swift checks/MotionPlacement/RecoveryOffMain.swift checks/MotionPlacement/Formats.swift \
   checks/MotionPlacement/Official.swift checks/MotionPlacement/OfficialPreviews.swift checks/MotionPlacement/ClipNames.swift \
+  checks/Shared/ScratchDefaults.swift checks/MotionPlacement/Cleanup.swift checks/MotionPlacement/CleanupFixture.swift checks/MotionPlacement/CleanupAgain.swift \
+  checks/MotionPlacement/CleanupFolders.swift checks/MotionPlacement/CleanupAI.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${CHECK_APP}/Contents/MacOS/MotionPlacementCheck"
 SRTFLOW_WEB_MOTION_HELPER="${CHECK_APP}/Contents/Helpers/skycut-web-motion" \
 SRTFLOW_SMOKE_SCRIPT="${CHECK_ROOT}/isolated" SRTFLOW_SMOKE_MUTE=1 \
@@ -51,7 +53,7 @@ import subprocess
 import sys
 # Always attempt every complete group, each in a fresh process with its own finite watchdog and project root.
 failures = []
-for group in ("core", "official", "formats"):
+for group in ("core", "official", "formats", "cleanup"):
     env = os.environ.copy()
     env["SRTFLOW_MOTION_PLACEMENT_DIR"] = os.path.join(sys.argv[2], group)
     print(f"motion checks: starting {group} (240 s cap)", flush=True)

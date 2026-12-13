@@ -155,6 +155,7 @@ xcrun swiftc \
   checks/ProjectFile/VoiceBand.swift \
   checks/ProjectFile/SoundRole.swift \
   checks/ProjectFile/MotionFormat.swift \
+  checks/ProjectFile/MotionMarks.swift \
   checks/ProjectFile/EditingStyle.swift \
   checks/ProjectFile/EmptyProject.swift \
   "$BUILD_DIR"/SrtFlowCore.build/*.o

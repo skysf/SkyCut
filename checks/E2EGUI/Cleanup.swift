@@ -1,0 +1,87 @@
+import AppKit
+import Darwin
+import SwiftUI
+import SrtFlowWebMotionKit
+@testable import SrtFlow
+
+// Press Clean Up in the real dialog, see the export panel refuse, then press Render Again in the real bar over the preview
+// (docs/architecture/web-motion-renderer.md, section 17). Two motions rendered by the real helper in a film of its own, with its editor open behind
+// everything: the space is only free once the preview and the timeline have let go of the deleted files.
+@MainActor enum MotionCleanupGUI {
+    static func check(_ project: VideoEditProject, page: String) async throws {
+        ProjectFileFinder.spotlightForChecks = { [] }   // not this Mac's films
+        defer { ProjectFileFinder.spotlightForChecks = nil }
+        var frames = 0
+        for (index, ink) in ["#DE18B0", "#20BC48"].enumerated() {
+            let record = WebMotionClipRecord(page: page, parametersJSON: try WebMotionParameters.canonical(["ink": .string(ink)]), name: "Plate \(index + 1)",
+                                             duration: 0.5, hitTime: 0.25, width: 320, height: 180, fps: 24)
+            frames += WebMotionRequest.frameCount(duration: record.duration, fps: record.fps)
+            _ = try await WebMotionActions.place(record: record, at: Double(index), project: project)
+        }
+        project.effectiveUndoManager?.removeAllActions()
+        guard project.saveNow(), let file = project.documentURL else { throw CheckFailure("The film to clean up was not saved") }
+        let movies = project.state.allClips.map(\.sourceURL), status = WebMotionFilesStatus.of(project)
+        func there() -> Int { movies.filter { FileManager.default.fileExists(atPath: $0.path) }.count }
+        guard movies.count == 2, there() == 2 else { throw CheckFailure("The film needs two rendered motions: \(movies)") }
+        OpenProjects.shared.showWindow(for: project, inFront: false)
+        guard let editor = OpenProjects.shared.window(of: project) else { throw CheckFailure("The film's editor did not open") }
+        editor.ignoresMouseEvents = true
+        try await poll("the editor to open the movies") { openMovies().count > 0 }
+
+        let dialog = try CheckWindow(WebMotionCleanupSheet(project: project), width: 440, height: 300)
+        defer { dialog.close() }
+        _ = try await dialog.text("Frees now")
+        _ = try await dialog.text("less than a minute")
+        guard there() == 2 else { throw CheckFailure("The dialog deleted something before anybody clicked") }
+        try await dialog.click("Clean Up")
+        try await dialog.wait("Clean Up to delete both movies and the bar to know it") { there() == 0 && status.cleaned?.movies == 2 && status.isShown }
+        try await poll("the editor to let go of the deleted movies, which frees the space") { openMovies().isEmpty }
+        guard try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().appendingPathComponent("SkyCut/Motion").path)
+            .filter({ $0.hasSuffix(".cleaned") }).count == 2, project.state.allClips.count == 2, project.effectiveUndoManager?.canUndo != true else {
+            throw CheckFailure("The film lost more than its movies, or they left no marks")
+        }
+
+        let exporter = VideoEditExporter.shared
+        let panel = try CheckWindow(VideoEditExportSheet(project: project, exporter: exporter), width: 420, height: 560)
+        defer { panel.close() }
+        // V1 is empty in this film, which keeps Export disabled: a clip of black, so that only the motions are missing.
+        project.perform { $0.mainClips = [EditClip(sourceURL: movies[0].deletingPathExtension().appendingPathExtension("html"), sourceDuration: 2)] }
+        try await panel.clickLowest("Export")
+        _ = try await panel.text("The motion files were cleaned up")
+        guard !exporter.isExporting else { throw CheckFailure("The export started although the motions have no picture") }
+
+        let bar = try CheckWindow(WebMotionFilesBar(project: project, status: status), width: 700, height: 60)
+        defer { bar.close() }
+        _ = try await bar.text("The motion files were cleaned up")
+        try await bar.click("Render Again")
+        let watch = WebMotionHelperProcess.Watch()
+        let wait = Duration.seconds(2 * (WebMotionLimits.standard(frames: frames / 2).total + watch.grace + watch.teardownGrace) + 10)
+        try await bar.wait("Render Again to bring both movies back and the bar to go", timeout: wait) { there() == 2 && !status.isShown }
+        try await poll("the editor to show the movies again") { openMovies().count > 0 }
+        guard await project.flushToFile() == .saved else { throw CheckFailure("The film was not saved before its window goes") }
+        OpenProjects.shared.moveToBackground(project)
+        print("GUI motion clean-up: cleaned a film in the dialog, the editor let go of the files, the export panel refused, Render Again in the bar brought them back")
+    }
+
+    private static func poll(_ condition: String, until reached: @MainActor () -> Bool) async throws {
+        let started = ContinuousClock.now
+        while !reached() {
+            guard ContinuousClock.now < started + CheckWindow.controlTimeout else { throw CheckFailure("Timed out waiting for \(condition): \(openMovies())") }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        note("Condition met after \(ContinuousClock.now - started) (\(condition))")
+    }
+
+    /// The motion movies this process holds open, deleted ones included.
+    private static func openMovies() -> [String] {
+        let pid = getpid(), bytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
+        var list = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(bytes) / MemoryLayout<proc_fdinfo>.stride)
+        let used = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &list, bytes)
+        return list.prefix(Int(used) / MemoryLayout<proc_fdinfo>.stride).filter { $0.proc_fdtype == UInt32(PROX_FDTYPE_VNODE) }.compactMap { open in
+            var info = vnode_fdinfowithpath()
+            guard proc_pidfdinfo(pid, open.proc_fd, PROC_PIDFDVNODEPATHINFO, &info, Int32(MemoryLayout<vnode_fdinfowithpath>.size)) > 0 else { return nil }
+            let path = withUnsafeBytes(of: info.pvip.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            return path.hasSuffix(".mov") && path.contains("/SkyCut/Motion/") ? path : nil
+        }
+    }
+}

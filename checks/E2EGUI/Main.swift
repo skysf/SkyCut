@@ -20,6 +20,8 @@ import Foundation
             try await MotionGUI.native(project("native-motion", in: root))
             note("Starting web motion")
             try await MotionGUI.web(project("web-motion", in: root), page: page)
+            note("Starting motion clean-up")
+            try await MotionCleanupGUI.check(project("motion-cleanup", in: root.appendingPathComponent("cleanup")), page: page)
             note("Starting timeline teardown")
             try await TimelineTeardownGUI.check(window: project("teardown-window", in: root), root: project("teardown-root", in: root))
         } catch {
@@ -35,6 +37,7 @@ import Foundation
     static let completionLine = "GUI E2E: every case ran"
 
     @MainActor private static func project(_ name: String, in root: URL) async throws -> VideoEditProject {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         guard let project = await OpenProjects.shared.createProject(
             savingAs: root.appendingPathComponent(name).appendingPathExtension("skycut"), placement: .background
         ) else { throw CheckFailure(OpenProjects.shared.failure ?? "Could not create \(name)") }
