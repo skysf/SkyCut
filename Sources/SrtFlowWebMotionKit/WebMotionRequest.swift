@@ -37,9 +37,10 @@ public struct WebMotionLimits: Codable, Sendable, Equatable {
     }
 
     /// The defaults for a render of `frames` frames: an endless loop in a frame stops within `script` seconds; the
-    /// total grows with the length (heavy pages measured 5–25 frames/s on a busy M1) and is capped at 30 minutes.
+    /// total grows with the length (heavy pages measured 5–25 frames/s on a busy M1) and is capped at 30 minutes. 4 s a frame: a page that
+    /// turns see-through near its end is drawn twice (`WebMotionFormatRequest`).
     public static func standard(frames: Int) -> WebMotionLimits {
-        WebMotionLimits(load: 15, script: 4, snapshot: 15, total: min(1_800, 60 + 2 * Double(max(frames, 1))))
+        WebMotionLimits(load: 15, script: 4, snapshot: 15, total: min(1_800, 60 + 4 * Double(max(frames, 1))))
     }
 }
 
@@ -66,6 +67,8 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
     /// How many frames are drawn a second time, on another page instance, for the "same t, same image" check.
     public var samples: Int
     public var alpha: WebMotionAlphaPath
+    /// What the movie may be (docs/architecture/web-motion-renderer.md, section 8).
+    public var format: WebMotionFormatRequest
     public var limits: WebMotionLimits
     /// Where the helper writes the movie (SkyCut passes a work path and moves the file into place after a pass).
     public var outputPath: String
@@ -75,7 +78,7 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
                 seed: UInt32 = WebMotionCaps.defaultSeed,
                 clockEpochMilliseconds: Double = WebMotionCaps.defaultClockEpochMilliseconds,
                 workers: Int = WebMotionCaps.defaultWorkers, samples: Int = WebMotionCaps.defaultSamples,
-                alpha: WebMotionAlphaPath = .auto, limits: WebMotionLimits? = nil) {
+                alpha: WebMotionAlphaPath = .auto, format: WebMotionFormatRequest = .auto, limits: WebMotionLimits? = nil) {
         self.html = html
         self.parametersJSON = parametersJSON
         self.duration = duration
@@ -89,6 +92,7 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
         self.workers = workers
         self.samples = samples
         self.alpha = alpha
+        self.format = format
         let count = WebMotionRequest.frameCount(duration: duration, fps: fps)
         self.limits = limits ?? .standard(frames: count)
     }
@@ -108,6 +112,13 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
     }
 
     public var frameCount: Int { WebMotionRequest.frameCount(duration: duration, fps: fps) }
+
+    /// Where the helper writes the movie, one name for each time it may have to start over (the page turns see-through, the HEVC encoder is
+    /// not there or fails). A writer given up deletes its file whenever it gets through, so no two may ever share a name. The one that
+    /// proves good is renamed to `outputPath`; SkyCut removes the others when a render ends early.
+    public static func stagedPaths(for outputPath: String) -> [String] {
+        (1...3).map { String(outputPath.dropLast(4)) + "-\($0).mov" }
+    }
 
     /// Seconds into the motion of frame `index`.
     public func time(ofFrame index: Int) -> Double { Double(index) / Double(fps) }

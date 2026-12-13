@@ -51,6 +51,35 @@ public enum WebMotionPixels {
         return (low, high)
     }
 
+    /// What becomes of a frame's alpha in a movie buffer.
+    public enum StoredAlpha: Sendable {
+        /// As the page drew it.
+        case kept
+        /// 255 everywhere: a frame that counts as opaque (`opaqueAlpha`) in a movie without an alpha channel.
+        case full
+        /// As drawn, and the corner pixel at most 254 (one level, invisible). ProRes 4444 settles with the first frame whether a movie has an
+        /// alpha channel and leaves it out when that frame is all 255; one that turns see-through later would lose it.
+        case marked
+    }
+
+    /// Copies a frame into a movie buffer.
+    public static func copy(_ frame: WebMotionFrameBytes, to base: UnsafeMutableRawPointer, bytesPerRow: Int, alpha: StoredAlpha) {
+        for y in 0..<frame.height {
+            let target = base.advanced(by: y * bytesPerRow)
+            target.copyMemory(from: frame.row(y), byteCount: frame.width * 4)
+            guard alpha == .full else { continue }
+            let bytes = target.assumingMemoryBound(to: UInt8.self)
+            var x = 3
+            while x < frame.width * 4 {
+                bytes[x] = 255
+                x += 4
+            }
+        }
+        guard alpha == .marked else { return }
+        let corner = base.assumingMemoryBound(to: UInt8.self)
+        for channel in 0..<4 { corner[channel] = min(corner[channel], 254) }
+    }
+
     /// SHA-256 of the visible bytes, row by row (padding excluded), as lowercase hex.
     public static func digest(_ frame: WebMotionFrameBytes) -> String {
         var hasher = SHA256()

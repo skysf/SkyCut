@@ -1,11 +1,11 @@
 import Foundation
 import SrtFlowWebMotionKit
 
-// MARK: - Rendering a motion web page into a transparent movie
+// MARK: - Rendering a motion web page into a movie
 //
-// `WebMotionRenderer.render(job)` → a ProRes 4444 movie with premultiplied alpha at `job.output`, the page checks
-// (MCP-75: loads, frame entry, same t twice, no empty frame, no page error, no timeout) and the renderer / system
-// versions to store with the clip. A page that fails a check comes back as `.rejected` with the page's own error text
+// `WebMotionRenderer.render(job)` → a movie at `job.output` (HEVC when every frame is opaque, else ProRes 4444 with
+// premultiplied alpha: `WebMotionFormatRequest`), the page checks (MCP-75: loads, frame entry, same t twice, no empty
+// frame, no page error, no timeout) and the renderer / system versions to store with the clip. A page that fails a check comes back as `.rejected` with the page's own error text
 // (the AI fixes the page with it). The page runs in the helper process `skycut-web-motion`, never in SkyCut; SkyCut
 // watches its memory and time and kills it when needed. One render at a time (three helpers at once measured slower
 // than one helper drawing three pages).
@@ -29,6 +29,7 @@ struct WebMotionJob: Sendable {
     var workers = WebMotionCaps.defaultWorkers
     var samples = WebMotionCaps.defaultSamples
     var alpha: WebMotionAlphaPath = .auto
+    var format: WebMotionFormatRequest = .auto
     /// nil = `WebMotionLimits.standard(frames:)`.
     var limits: WebMotionLimits?
 
@@ -36,7 +37,7 @@ struct WebMotionJob: Sendable {
         WebMotionRequest(html: page, parametersJSON: String(decoding: parameters, as: UTF8.self), duration: duration,
                          width: width, height: height, fps: fps, outputPath: path.path, layoutHeight: layoutHeight,
                          seed: seed, clockEpochMilliseconds: clockEpochMilliseconds, workers: workers, samples: samples,
-                         alpha: alpha, limits: limits)
+                         alpha: alpha, format: format, limits: limits)
     }
 }
 
@@ -91,8 +92,11 @@ enum WebMotionRenderer {
         let output = job.output
         let installed = await MediaReadQueue.run(on: WebMotionCacheFiles.queue) {
             Result<WebMotionResult, Error> {
-                // Gone once renamed into place; a rejected, refused or failed render leaves nothing staged behind.
-                defer { try? FileManager.default.removeItem(at: work) }
+                // Gone once renamed into place; a rejected, refused or failed render leaves nothing staged behind (the helper
+                // removes its own staged names unless it was killed).
+                defer {
+                    for path in [work.path] + WebMotionRequest.stagedPaths(for: work.path) { try? FileManager.default.removeItem(atPath: path) }
+                }
                 let result = try accepted(report.outcome)
                 try verify(result)
                 do {

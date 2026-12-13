@@ -74,8 +74,8 @@ enum PureChecks {
         check(!request(fps: 0).problems().isEmpty, "zero fps is refused")
         check(!request(parameters: "[1]").problems().isEmpty, "parameters that are not a JSON object are refused")
         check(!request(output: "relative.mov").problems().isEmpty, "a relative output path is refused")
-        check(WebMotionLimits.standard(frames: 96).total == 252 && WebMotionLimits.standard(frames: 7200).total == 1800,
-              "the total time limit grows with the frames and stops at 30 minutes")
+        check(WebMotionLimits.standard(frames: 96).total == 444 && WebMotionLimits.standard(frames: 7200).total == 1800,
+              "the total time limit grows with the frames (4 s each: a page may be drawn twice) and stops at 30 minutes")
         oversizedTiming()
     }
 

@@ -1,95 +1,175 @@
+import Darwin
 import Foundation
 import SrtFlowWebMotionKit
 
 // MARK: - Drawing every frame, then the checks that need the frames (MCP-75)
 //
-// Owns: the main pass (frame i drawn by page instance i mod k, k frames in flight, written in order), the per-frame
-// limits and page errors, "no empty frame", "same t twice" (sample frames drawn again in reverse order on the next page
-// instance, compared by SHA-256 of their pixels), finishing and reading back the movie.
-// Does not own: loading and calibration (`HelperRun`), what a page is allowed to do (`Lockdown`, `PageClock`).
+// Owns: the main pass (frame i drawn by page instance i mod k, k frames in flight, written in order) and which movie it becomes, the
+// per-frame limits and page errors, "no empty frame", "same t twice" (sample frames drawn again in reverse order on the next page
+// instance, compared by SHA-256 of their pixels).
+// Which movie (docs/architecture/web-motion-renderer.md, section 8): HEVC as long as every frame is opaque, ProRes 4444 otherwise. Frames are
+// written as they are drawn, so a page that turns see-through later starts over from frame 0 in ProRes 4444 with alpha, and one whose HEVC
+// encoder fails in ProRes 4444 — always from the page, never from the movie given up. Frames drawn again must come out as they did.
+// Does not own: loading and calibration (`HelperRun`), what a page is allowed to do (`Lockdown`, `PageClock`), writing (`FrameEncoder`),
+// reading the movie back (`MovieReadBack`).
 
 @MainActor
 final class FramePasses {
+    /// This movie can't be the one; what was learned (`clearAt`, `hevcProblem`) picks the next. At most twice: each is learned once.
+    private struct StartOver: Error {}
+
     private let request: WebMotionRequest
     private let workers: [PageWorker]
     private let path: WebMotionAlphaPath
     private let report = HelperReport.shared
+    private let memory: FrameMemory
     private let scratch: FrameMemory
     private var hashes: [String] = []
     private var blank: [Bool] = []
-    /// Some frame has a pixel below alpha 255 (the movie must carry alpha).
-    private var translucent = false
+    /// The time of the first frame with a pixel below the opaque alpha (the movie must carry alpha).
+    private var clearAt: Double?
+    private var hevcProblem: String?
+    /// Names no movie has been begun at yet (`WebMotionRequest.stagedPaths`).
+    private var unused: [String]
+    private var drawn = 0
     private var slowest = 0.0
 
     init(request: WebMotionRequest, workers: [PageWorker], path: WebMotionAlphaPath) {
         self.request = request
         self.workers = workers
         self.path = path
+        unused = WebMotionRequest.stagedPaths(for: request.outputPath)
+        memory = FrameMemory(width: request.width, height: request.height)
         scratch = FrameMemory(width: request.width, height: request.height)
     }
 
     func run() async throws {
-        let frames = request.frameCount
-        report.frameCount = frames
-        let url = URL(fileURLWithPath: request.outputPath)
-        let encoder = try FrameEncoder(url: url, width: request.width, height: request.height, fps: request.fps)
-        try await mainPass(encoder)
+        report.frameCount = request.frameCount
+        let start = report.elapsed
+        var written: WebMotionMovieFormat?
+        while written == nil {
+            do { written = try await writeMovie() } catch is StartOver {}
+        }
+        report.frameHashes = hashes
+        report.timing.renderSeconds = report.elapsed - start - report.timing.finishSeconds
+        report.timing.framesPerSecond = Double(drawn) / max(report.timing.renderSeconds, 0.001)
+        report.timing.slowestFrameSeconds = slowest
+        report.transparent = clearAt != nil
+        report.movie = WebMotionMovieReport(format: written ?? .prores4444, clearAt: clearAt, hevcProblem: clearAt == nil ? hevcProblem : nil)
         report.pass(.noPageErrors, "No page errors.")
-        let finishing = report.elapsed
-        try await encoder.finish(frames: frames)
-        report.timing.finishSeconds = report.elapsed - finishing
         try checkBlankFrames()
         try await drawSamplesAgain()
-        try await FrameEncoder.verify(url, frames: frames, fps: request.fps, translucent: translucent)
-        report.transparent = translucent
         report.pass(.noTimeout, "Slowest frame " + String(format: "%.2f", slowest) + " s (limits: script "
             + "\(Deadline.format(request.limits.script)) s, snapshot \(Deadline.format(request.limits.snapshot)) s, total "
             + "\(Deadline.format(request.limits.total)) s).")
     }
 
-    private func mainPass(_ encoder: FrameEncoder) async throws {
+    // MARK: The movie
+
+    /// Draws every frame into one movie and reads it back; the movie is at `request.outputPath` afterwards.
+    private func writeMovie() async throws -> WebMotionMovieFormat {
+        var encoder: FrameEncoder?
+        do {
+            try await drawEveryFrame { frame, opaque, index in
+                let current = try encoder ?? self.makeEncoder()
+                encoder = current
+                guard current.hasAlpha || opaque else { throw StartOver() }
+                try await current.append(frame, index: index)
+            }
+            guard let encoder else { throw HelperFailure(description: "No frame was drawn.") }
+            let finishing = report.elapsed
+            try await encoder.finish(frames: request.frameCount)
+            try await MovieReadBack.verify(encoder.url, format: encoder.format, hasAlpha: encoder.hasAlpha, frames: request.frameCount,
+                                           fps: request.fps)
+            try install(encoder)
+            report.timing.finishSeconds = report.elapsed - finishing
+            return encoder.format
+        } catch let failure as FrameEncoder.Failure where encoder?.format == .hevc {
+            encoder?.abandon()
+            hevcProblem = failure.description
+            throw StartOver()
+        } catch {
+            encoder?.abandon()
+            throw error
+        }
+    }
+
+    /// Made at the first frame, from what is known by then: a see-through frame (this one, or one of the pass before) needs alpha; HEVC is for
+    /// the others, unless it was refused or has failed.
+    private func makeEncoder() throws -> FrameEncoder {
+        if clearAt == nil, request.format.allowsHEVC, hevcProblem == nil {
+            do { return try begin(.hevc) } catch { hevcProblem = "\(error)" }
+        }
+        return try begin(.prores4444)
+    }
+
+    private func begin(_ format: WebMotionMovieFormat) throws -> FrameEncoder {
+        guard !unused.isEmpty else { throw HelperFailure(description: "The movie was started over more often than it can be.") }
+        let staged = URL(fileURLWithPath: unused.removeFirst())
+        report.onExit { try? FileManager.default.removeItem(at: staged) }
+        return try FrameEncoder(url: staged, format: format, hasAlpha: clearAt != nil, width: request.width, height: request.height,
+                                fps: request.fps)
+    }
+
+    private func install(_ encoder: FrameEncoder) throws {
+        guard rename(encoder.url.path, request.outputPath) != 0 else { return }
+        throw FrameEncoder.Failure(description: "The movie could not be moved into place: \(String(cString: strerror(errno))).")
+    }
+
+    /// Every frame, in order, to `write`: its pixels (valid during the call), whether it counts as opaque, its index.
+    private func drawEveryFrame(_ write: (WebMotionFrameBytes, Bool, Int) async throws -> Void) async throws {
         let frames = request.frameCount
-        let start = report.elapsed
         var first = 0
         while first < frames {
-            let batch = min(workers.count, frames - first)
-            var captured = [Result<CapturedFrame, Error>?](repeating: nil, count: batch)
-            await withTaskGroup(of: (Int, Result<CapturedFrame, Error>, Double).self) { group in
-                for offset in 0..<batch {
-                    let worker = workers[(first + offset) % workers.count]
-                    let t = request.time(ofFrame: first + offset)
-                    group.addTask { @MainActor in
-                        let began = ProcessInfo.processInfo.systemUptime
-                        do {
-                            let frame = try await self.draw(worker, t: t)
-                            return (offset, .success(frame), ProcessInfo.processInfo.systemUptime - began)
-                        } catch {
-                            return (offset, .failure(error), ProcessInfo.processInfo.systemUptime - began)
-                        }
-                    }
-                }
-                for await (offset, frame, seconds) in group {
-                    captured[offset] = frame
-                    slowest = max(slowest, seconds)
-                }
+            let captured = try await drawBatch(from: first, count: min(workers.count, frames - first))
+            for (offset, result) in captured.enumerated() {
+                // Frames of a batch are drawn at once; when several fail, the earliest is the one to report.
+                let index = first + offset
+                let pixels = try FrameCapture.write(try result.get(), into: memory.base, bytesPerRow: memory.bytesPerRow, scratch: scratch)
+                let alpha = WebMotionPixels.alphaRange(pixels)
+                let opaque = alpha.min >= WebMotionPixels.opaqueAlpha
+                try note(index, hash: WebMotionPixels.digest(pixels), blank: alpha.max == 0)
+                if !opaque, clearAt == nil { clearAt = request.time(ofFrame: index) }
+                try await write(pixels, opaque, index)
             }
-            // Frames of a batch are drawn at once; when several fail, the earliest is the one to report.
-            for offset in 0..<batch {
-                guard let frame = try captured[offset]?.get() else { throw HelperFailure(description: "A frame went missing.") }
-                let buffer = try encoder.makeBuffer()
-                let (hash, isBlank, isOpaque) = try FrameCapture.write(frame, into: buffer, scratch: scratch)
-                hashes.append(hash)
-                blank.append(isBlank)
-                translucent = translucent || !isOpaque
-                try await encoder.append(buffer, frame: first + offset)
-            }
-            first += batch
+            first += captured.count
             report.progress("frames", done: first, total: frames)
         }
-        report.frameHashes = hashes
-        report.timing.renderSeconds = report.elapsed - start
-        report.timing.framesPerSecond = Double(frames) / max(report.timing.renderSeconds, 0.001)
-        report.timing.slowestFrameSeconds = slowest
+    }
+
+    /// A frame drawn for the second time (the pass that started over) must be the one of the first time.
+    private func note(_ index: Int, hash: String, blank isBlank: Bool) throws {
+        drawn += 1
+        guard index < hashes.count else {
+            hashes.append(hash)
+            blank.append(isBlank)
+            return
+        }
+        guard hashes[index] == hash else { throw changed(index, how: "after other frames") }
+    }
+
+    private func drawBatch(from first: Int, count: Int) async throws -> [Result<CapturedFrame, Error>] {
+        var captured = [Result<CapturedFrame, Error>?](repeating: nil, count: count)
+        await withTaskGroup(of: (Int, Result<CapturedFrame, Error>, Double).self) { group in
+            for offset in 0..<count {
+                let worker = workers[(first + offset) % workers.count]
+                let t = request.time(ofFrame: first + offset)
+                group.addTask { @MainActor in
+                    let began = ProcessInfo.processInfo.systemUptime
+                    do {
+                        let frame = try await self.draw(worker, t: t)
+                        return (offset, .success(frame), ProcessInfo.processInfo.systemUptime - began)
+                    } catch {
+                        return (offset, .failure(error), ProcessInfo.processInfo.systemUptime - began)
+                    }
+                }
+            }
+            for await (offset, frame, seconds) in group {
+                captured[offset] = frame
+                slowest = max(slowest, seconds)
+            }
+        }
+        return captured.map { $0 ?? .failure(HelperFailure(description: "A frame went missing.")) }
     }
 
     /// One frame on one page instance, under the script and snapshot limits. The page's errors from this frame fail
@@ -128,6 +208,8 @@ final class FramePasses {
         }
     }
 
+    // MARK: The checks
+
     private func checkBlankFrames() throws {
         let verdict = WebMotionBlankFrames.verdict(blank: blank)
         report.blankFrames = verdict.blank
@@ -142,26 +224,28 @@ final class FramePasses {
     private func drawSamplesAgain() async throws {
         let picks = FramePasses.samples(frames: request.frameCount, count: request.samples)
         let start = report.elapsed
-        let memory = FrameMemory(width: request.width, height: request.height)
         for (done, index) in picks.reversed().enumerated() {
-            let firstWorker = index % workers.count
             let secondWorker = (index + 1) % workers.count
-            let t = request.time(ofFrame: index)
-            let frame = try await draw(workers[secondWorker], t: t)
+            let frame = try await draw(workers[secondWorker], t: request.time(ofFrame: index))
             let bytes = try FrameCapture.write(frame, into: memory.base, bytesPerRow: memory.bytesPerRow, scratch: scratch)
             guard WebMotionPixels.digest(bytes) == hashes[index] else {
                 let instances = workers.count == 1 ? "on the same page instance" :
-                    "first on page instance \(firstWorker + 1), then on \(secondWorker + 1)"
-                throw PageFailure(check: .sameTwice, message: "The frame at t = " + String(format: "%.3f", t)
-                    + " s came out different when drawn a second time (\(instances), after other frames). A motion page must "
-                    + "draw only from t: no state carried between frames, randomness only from Math.random (SkyCut seeds it), "
-                    + "and images and fonts ready before drawing (wait for them in motion.ready).", time: t)
+                    "first on page instance \(index % workers.count + 1), then on \(secondWorker + 1)"
+                throw changed(index, how: "\(instances), after other frames")
             }
             report.progress("verify", done: done + 1, total: picks.count)
         }
         report.timing.verifySeconds = report.elapsed - start
         report.pass(.sameTwice, "\(picks.count) frame\(picks.count == 1 ? "" : "s") drawn a second time (last first, on "
             + "\(workers.count == 1 ? "the same page instance" : "another page instance")) came out identical.")
+    }
+
+    private func changed(_ index: Int, how: String) -> PageFailure {
+        let t = request.time(ofFrame: index)
+        return PageFailure(check: .sameTwice, message: "The frame at t = " + String(format: "%.3f", t)
+            + " s came out different when drawn a second time (\(how)). A motion page must "
+            + "draw only from t: no state carried between frames, randomness only from Math.random (SkyCut seeds it), "
+            + "and images and fonts ready before drawing (wait for them in motion.ready).", time: t)
     }
 
     /// `count` frames spread evenly from the first to the last.

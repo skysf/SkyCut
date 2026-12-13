@@ -72,7 +72,8 @@ public enum WebMotionVersion {
     /// zoom / layout, capture or encoding settings. Stored with a rendered clip (the next task), so a bump means "render
     /// again on purpose", never by accident. 2 (2026-12-05): every page instance is pinned to backing scale 1; a Retina
     /// display used to draw at 2, where WebKit enlarged small text (docs/bugfixes/2026-12-05-web-motion-mixed-display-scales.md).
-    public static let renderer = 2
+    /// 3 (2026-12-13): opaque pages are written as HEVC, and a lowest alpha of 254 counts as opaque.
+    public static let renderer = 3
 }
 
 /// What drew the pixels: the same page, parameters and versions draw the same pixels (to store with the clip later).
@@ -115,9 +116,11 @@ public struct WebMotionResult: Codable, Sendable, Equatable {
     public var frameHashes: [String]
     public var blankFrames: [Int]
     public var alpha: WebMotionAlphaReport?
-    /// Some frame has a translucent or transparent pixel, so the movie carries alpha. False: every frame is fully
-    /// opaque and the movie has no alpha channel (the encoder leaves an all-255 alpha out); SkyCut reads it as opaque.
+    /// Some frame has a translucent or transparent pixel (alpha below `WebMotionPixels.opaqueAlpha`), so the movie carries alpha. False:
+    /// every frame is opaque and the movie has no alpha channel; SkyCut reads it as opaque.
     public var transparent: Bool
+    /// The movie's format and why; nil in receipts from before 2026-12-13 (ProRes 4444).
+    public var movie: WebMotionMovieReport?
     public var versions: WebMotionVersions?
     public var timing: WebMotionTiming
     /// The WebKit processes (WebContent, GPU, Networking) the helper's pages used.
@@ -127,7 +130,8 @@ public struct WebMotionResult: Codable, Sendable, Equatable {
 
     public init(accepted: Bool, checks: [WebMotionCheck], failure: WebMotionFailure?, pageErrors: [String],
                 frameCount: Int, frameHashes: [String], blankFrames: [Int], alpha: WebMotionAlphaReport?,
-                transparent: Bool = true, versions: WebMotionVersions?, timing: WebMotionTiming, webKitProcesses: [Int32]) {
+                transparent: Bool = true, movie: WebMotionMovieReport? = nil, versions: WebMotionVersions?, timing: WebMotionTiming,
+                webKitProcesses: [Int32]) {
         self.accepted = accepted
         self.checks = checks
         self.failure = failure
@@ -137,6 +141,7 @@ public struct WebMotionResult: Codable, Sendable, Equatable {
         self.blankFrames = blankFrames
         self.alpha = alpha
         self.transparent = transparent
+        self.movie = movie
         self.versions = versions
         self.timing = timing
         self.webKitProcesses = webKitProcesses
