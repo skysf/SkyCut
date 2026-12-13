@@ -1704,6 +1704,62 @@ Publish:
 
 No git tag and no GitHub release for 0.18.84, as before. Sky Studio's `min_version`, the Beta and the website are unchanged.
 
+2026-12-13, publish **0.18.85**: smaller motion files, «Clean Up Motion Files…», and faster exports. The user's OK:
+「可以，改成 medium」 to «switch the default encoder to medium, merge, then publish 0.18.85», then 「可以」 to the five Chinese
+notes. Release and verification facts by Claude.
+
+Build:
+- Source: main `bb95de154653a72832a3eaf4db7e9e375f91406b` (#613); its main run 49124510178 was green (`check-all`).
+  - #610: opaque web motions are written as HEVC (see-through ones stay ProRes 4444), `set_motion` takes `format`,
+    exports decode them in hardware.
+  - #611: cleaning up a film's motion files, rendering them again, unused ones gone after a close, the AI's side
+    (`manage_files action=clean_motion`, `set_motion restore=true`).
+  - #613: films are exported with x264 `medium` by default, settings remembered under the old default included.
+  - #612 touches only checks. The tool count is unchanged.
+- Toolchain: Xcode 27.2 (27B52), Swift 6.4.2, SDK 27.2, as for 0.18.84.
+- In a fresh worktree detached at that commit (`vendor/ffmpeg` cloned from the main checkout: the same ffmpeg 8.1
+  binary, SHA-256 `9a08d61f…`):
+  `VERSION=0.18.85 nice -n 10 arch -arm64 /bin/bash scripts/build-app.sh` (Release compile 238 s), built once. Its log
+  has «✓ no pointer outlives its call: … of the current release build read (control passed)».
+
+Product:
+- `SkyCut-0.18.85-arm64.dmg`, 43,169,271 bytes; SHA-256
+  `c1147f01dbee286c9ae8a963bf62a6cd5ea5d937a961964d6d888cf9e7cc53ef`; the App's CDHash `862fe6d7…`.
+- Notarization: the App `4b0c5d7e-52c6-4fa3-8245-4726cab6bbce`, the DMG `3fb614c8-a518-4304-81d1-25b9d8338616`; both
+  Accepted and stapled.
+- Libraries (`otool -l`) against 0.18.84: the main binary gained CoreServices (62, 13 weak), `skycut-web-motion`
+  gained VideoToolbox and `libswift_errno` (33, 14 weak), `skycut-mcp` is the same (12, 5 weak); `minos` 15.0, `sdk`
+  27.2.
+
+Checks: as for 0.18.71, all passed (`skycut` / `0.18.85`, 64 tools; 60 points). The Release build's core checks passed
+all 5,171 assertions.
+- New: the packaged, signed `skycut-web-motion` rendered two synthetic pages from the mounted DMG, an opaque one as
+  HEVC Main 10 and a see-through one as ProRes 4444 with alpha, 12 frames each.
+- The clean-up's strings are in the packaged tables (en, zh-Hans, es), `clean_motion` and `prores4444` in the App and
+  its helpers.
+- The packaged `tools/list` differs from 0.18.84's only in `manage_files` and `set_motion` (99,133 UTF-16 units).
+
+The macOS 15 smoke: run 49125637466 (`workflow_dispatch` on main `bb95de15`, found by its title with the version and
+the whole SHA-256), green. The runner was macOS 15.8.3, the App's minimum 15.0.
+- Libraries: 62 (13 weak), 0 not loadable on 15.8.3. ffmpeg and `skycut-web-motion` start.
+- The App was alive after 45 s with one on-screen window of its own. `skycut-mcp` answered with 64 tools. No crash,
+  hang or spin report.
+
+Publish:
+- Public object: `skycut/SkyCut-0.18.85-c1147f01dbee-arm64.dmg`, uploaded from the session that made the change (200
+  in 11.8 s), read back in full with `--url`; the feed was written only after the smoke passed and the user had
+  approved the notes.
+- The feed has five notes per language, all new. 0.18.84's notes are no longer carried.
+- Personal site [skystudio PR #41](https://github.com/skysf/skystudio/pull/41) (merge `c281118`), merged from the same
+  session. Pages run 49125958769. Live: both entries (302 to this DMG) and `--feed` passed, the live feed byte for
+  byte the written one, `cache-control: no-cache`; the download buttons on skycut.app's eight language pages lead to
+  it.
+- Tool vocabulary: `skycut-0.18.85.json` from `bb95de15`: 64 tools, 69 guide topics, 944 known names; put next to the
+  earlier ones in the content root's `vocab/` folder. Against 0.18.84 it gains the clean-up and the movie formats.
+
+No git tag and no GitHub release for 0.18.85, as before. Sky Studio's `min_version`, the Beta and the website are
+unchanged.
+
 ## CI（.github/workflows/checks.yml）
 
 CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runner 上并行跑。
