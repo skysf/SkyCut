@@ -1652,6 +1652,55 @@ Publish:
 No git tag and no GitHub release for 0.18.83, as before. Sky Studio's `min_version` and the Beta are unchanged; the website's
 update for this release is its own PR.
 
+2026-12-13, publish **0.18.84**: a marker's time and whole note under the pointer, the time that follows the pointer over the
+timeline, and clip names and numbers to copy for the AI. The user's OK: 「发」, then 「可以」 to the five Chinese notes. Release and
+verification facts by Claude.
+
+Build:
+- Source: main `501553d0fb24a4daef99b7fa7631a07b0b2caf7f` (#608); its main run 49011530971 was green (`check-all`).
+  - #608: notes and times of markers in the shared tooltip panel; the paused transport follows the pointer; the inspector
+    header copies a clip's name, library ID and clip ID; library sounds show their title on the timeline and in
+    get_timeline (`title`); a marker's note and a subtitle line being typed are kept when their popover closes while
+    SkyCut isn't the active app.
+  - Since 0.18.83 main also gained #602 and #606 (website), #605 and #607 (docs). The tool count is unchanged.
+- Toolchain: Xcode 27.2 (27B52), Swift 6.4.2, SDK 27.2, as for 0.18.83.
+- In a fresh worktree detached at that commit (`vendor/ffmpeg` cloned from the main checkout: the same ffmpeg 8.1 binary,
+  SHA-256 `9a08d61f…`): `VERSION=0.18.84 nice -n 10 arch -arm64 /bin/bash scripts/build-app.sh` (Release compile 234 s), built
+  once. Its log has «✓ no pointer outlives its call: … of the current release build read (control passed)».
+
+Product:
+- `SkyCut-0.18.84-arm64.dmg`, 42,894,216 bytes; SHA-256
+  `02ea66c0f099dc70bb67cf8b8dd705605309037468fab963126ac4898494f231`; the App's CDHash `396decc9…`.
+- Notarization: the App `845cd55e-ab66-48fc-a737-4c7ba9aa8f73`, the DMG `b0abd21d-dd99-4baf-b857-38de756b5a18`; both
+  Accepted and stapled.
+- Libraries (`otool -l`): the same sets as 0.18.83 for the main binary (61, 13 weak), `skycut-mcp` (12, 5 weak) and
+  `skycut-web-motion` (31, 14 weak); `minos` 15.0, `sdk` 27.2.
+
+Checks: as for 0.18.71, all passed (`skycut` / `0.18.84`, 64 tools). The Release build's core checks passed all 5,171
+assertions.
+- #608: the inspector header's strings are in the packaged tables (en, zh-Hans, es), the guide's sentence on pasted names and
+  numbers in the App and in `skycut-mcp`.
+- The packaged `tools/list` is the same as 0.18.83's, entry for entry (98,411 UTF-16 units).
+
+The macOS 15 smoke: run 49049251899 (`workflow_dispatch` on main `501553d0`, found by its title with the version and the
+whole SHA-256), green without a wait for a runner. The runner was macOS 15.8.3, the App's minimum 15.0.
+- The DMG and the App: stapled tickets valid, Gatekeeper «Notarized Developer ID», `codesign --verify --deep --strict` valid.
+- Libraries: 61 (13 weak), 0 not loadable on 15.8.3.
+- ffmpeg and `skycut-web-motion` start. The App was alive after 45 s with one on-screen window of its own.
+- `skycut-mcp` answered `skycut` / `0.18.84` with 64 tools. No crash, hang or spin report.
+
+Publish:
+- Public object: `skycut/SkyCut-0.18.84-02ea66c0f099-arm64.dmg`, uploaded from the release session (200 in 9.5 s), read
+  back in full with `--url`; the feed was written only after the smoke passed and the user had approved the notes.
+- The feed has five notes per language, all new. 0.18.83's notes are no longer carried.
+- Personal site [skystudio PR #40](https://github.com/skysf/skystudio/pull/40) (merge `007bc4c`), merged from the release
+  session. Pages run 49049496256. Live: both entries (302 to this DMG) and `--feed` passed, the live feed byte for byte the
+  written one, `cache-control: no-cache`; the download buttons on skycut.app's eight language pages lead to it.
+- Tool vocabulary: `skycut-0.18.84.json` from `501553d0`: 64 tools, 69 guide topics, 935 known names; put next to the
+  earlier ones in the content root's `vocab/` folder. Against 0.18.83 only the version and the commit differ.
+
+No git tag and no GitHub release for 0.18.84, as before. Sky Studio's `min_version`, the Beta and the website are unchanged.
+
 ## CI（.github/workflows/checks.yml）
 
 CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runner 上并行跑。
