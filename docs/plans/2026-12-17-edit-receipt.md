@@ -490,12 +490,16 @@ It writes timelines.
 
 - **PR 1, E2E.** Every seeded defect in item 12 is caught, and nothing outside the edited spans is reported. The no-op edits
   report zero changes.
-- **PR 1 on the WhyWithSky copy.** Deleting one sentence returns:
-  - its words;
-  - the true verdicts for the two cuts;
+- **PR 1 on the WhyWithSky copy.** The step-0 edit (one A1 narration sentence deleted without a ripple, step 0 section 3)
+  returns:
+  - its words, lost;
+  - the orphaned subtitle line, now over music and an effect only, as no longer matching the words heard;
+  - the A1 gap: 2.63 s with nothing heard on A1 where 0.656 s were;
+  - no new cut (both neighbours' edges met silence before and after);
   - "unchanged" for the rest.
 
-  Then compare with the step-0 numbers, warm and cold.
+  Then compare with the step-0 numbers, warm and cold. (Acceptance 2026-12-17, report section 12: the words, no new cut
+  and the rest held; the orphaned line and the gap were missed, fixed in fix round 1.)
 - **macOS 15–25.** With no carried index, the receipt answers with sound-only verdicts and says that words need macOS 26.
   With a carried index, it uses that index.
 - **Guards.** Every new guard is reverse-verified: break it, see red, restore.
@@ -611,4 +615,41 @@ Where the code's facts differ from the plan above:
 15. **Check scripts**: no script that compiles App files on its own needed SrtFlowShared's build and link lines; only full-App
     builds compile the adapters. The App side is checked by the new full-App `scripts/check-edit-receipt.sh`.
 16. **Not in PR 1**: the step-0 rerun and the WhyWithSky acceptance (section 13) wait for the PR's review build.
+
+Fix round 1 (Codex CXRCPT1 and the WhyWithSky acceptance, report section 12), where the code now differs from sections 3-7:
+
+17. **A shift is explained only by material removed or added before it on its track, or by V1's picture under it**
+    (linkage carries what sits on a shot). A gap that only grew or shrank explains nothing: those runs come back under
+    `moves` with the edges that moved, and the spots mark the edges, never the whole gap. Holes that removed or added
+    material opened or closed between two runs that stayed (V1's picture, sound tracks) come back under `gaps`.
+18. **Only `in_pause` is clean.** `file_edge` (the judge's name for a cut within one frame of the file's edge) is checked
+    by the word times like any unmeasured side. The index must cover a second around each new cut's side, else those
+    words are unknown and transcribed first. Each edge before stands for one edge after (with its fades and transitions);
+    a join inside one continuous stretch of a file is no cut.
+19. **Lineage first** for pairs and repeated words: the runs keeping one of a run's clips, else the run matched to it,
+    then runs of the same source nobody else lives on in. A pair whose two runs live on but no longer share a link group
+    is `unlinked`.
+20. **Every stored field is classified** (`EditSnapshotFields`), and a picture edge carries the transition's kind and the
+    entrance or exit; both subtitle tracks, each cue's hiding and the subtitles' look are compared; numbers compared before
+    they are printed; the layer order by lane ids.
+21. **Each side's media are resolved from the files it was taken with** (identities stat'ed with the baseline and with the
+    frozen "after"); for `since`, a file changed after the version was saved is unproven; a digest is never given for a
+    file that changed while it was read; the waveform readings carry their file's identity. Unproven runs are never
+    counted unchanged.
+22. **Words are never destroyed and never borrowed**: only a missing file starts empty; a Save As carry only fills gaps
+    (and follows in the background for media not hashed yet); the receipt's transcription is trusted (no cached range
+    counts) and stores words only for the file it read; each harvested window goes alone, bound to the projects and file
+    version of its read.
+23. **Off the main thread, and retried rather than skipped**: the word scan, the cut judge and the cache writes; a read
+    whose words a later read can get (a busy slot) keeps its baseline; a cancelled read stops only its own
+    transcription; `since` writes nothing.
+24. **`suggested_source_in` / `suggested_source_out`** per side, as the other tools name them; the guide says the
+    baseline belongs to the project (any read, any session, moves it).
+25. **The E2E suites keep their 300 s limit**: measured, the receipt adds about 6 s to the MCP suite's 94–115 s.
+26. **Left as they are** (recorded here, not redesigned): identical repeated takes can still be matched across their ids
+    by the in-order matching (its ties are local), so a moved twin may be listed as the other one moving (pairs and words
+    follow lineage and stay right); a word whose midpoint is past a cut counts as lost and as clipped (both are true: a
+    fragment stays audible); an upscaled clip's levels are read from its movie, whose identity isn't captured (its sound
+    is the original's); the receipt job's cancellation and a real recognizer's trusted run are in the manual list (checks
+    never download a speech model).
 

@@ -146,3 +146,9 @@ a carried index is used.
 - [ ] A voice change on a talking shot: `replaced_sound` says needs_look for that span.
 - [ ] A click hint on a real hard cut: check by ear that the line (−45 dBFS within 5 ms) is neither noisy nor deaf; note the
       levels for tuning.
+- [ ] With a speech model (macOS 26): replace a take at the same path with a re-export of the same size and length, then
+      read the changes: the words come from new recognition (trusted), not from the old per-Mac cache.
+- [ ] Start a read that transcribes, then `cancel_job` it: the transcription stops and the slot frees (a `transcribe` right
+      after runs); nothing else that was transcribing is cancelled.
+- [ ] While `generate_subtitles` runs, read the changes of a project with words missing: the note says to read again, and
+      the next read after it finished compares the same change, now with words.
