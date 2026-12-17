@@ -33,6 +33,10 @@ final class AIRound: ObservableObject {
 
     /// 这一轮落在哪个工程上（短 id）。
     let projectID: String
+    /// This round's id, new each time a round begins (never reused in a run): the router puts it in the call's context
+    /// (`AICallContext.round`), and a landing counts as this round's only with it (Codex CXRCPT3 A).
+    private(set) var id = 0
+    private static var lastID = 0
 
     @Published private(set) var phase: Phase = .idle
     /// 横幅上的客户端名字（「Claude」「Codex」……）。
@@ -108,11 +112,12 @@ final class AIRound: ObservableObject {
         settleBeforeVersion()
     }
 
-    /// A commit made by the AI's own work (`AICallContext` for this project: a tool's own perform, or a job it started landing
-    /// later, as generated subtitles or a translation do): when the timeline was as the AI left it just before, what it left
-    /// is now this. A commit landing on someone else's edit doesn't cover that edit (the refusal still sees it).
-    func noteLanding(from previous: TimelineState, project: VideoEditProject) {
-        guard let leftByAI, project.documentGeneration == snapshotGeneration, previous == leftByAI else { return }
+    /// A commit made by the AI's own work in this round (`AICallContext` for this project naming this round: a tool's own
+    /// perform, or a job it started landing later, as generated subtitles or a translation do): when the timeline was as the
+    /// AI left it just before, what it left is now this. A commit landing on someone else's edit doesn't cover that edit (the
+    /// refusal still sees it), nor does a job of an earlier round (any session's): the round undo would take it back.
+    func noteLanding(from previous: TimelineState, project: VideoEditProject, round: Int?) {
+        guard round == id, let leftByAI, project.documentGeneration == snapshotGeneration, previous == leftByAI else { return }
         self.leftByAI = project.state
     }
 
@@ -141,6 +146,8 @@ final class AIRound: ObservableObject {
     }
 
     private func startOver(from project: VideoEditProject) {
+        Self.lastID += 1
+        id = Self.lastID
         snapshot = project.state
         snapshotGeneration = project.documentGeneration
         leftByAI = nil
@@ -201,5 +208,15 @@ final class AIRound: ObservableObject {
         guard let project = OpenProjects.shared.project(shortID: projectID),
               project.documentGeneration == snapshotGeneration else { return }
         ProjectVersionStore.for(project).save(project.state, kind: .afterRound)
+    }
+}
+
+extension AICallContext {
+    /// This call's context inside `round`: what the call and the jobs it starts commit counts as that round's own
+    /// (`AIRound.noteLanding`). The router binds it once the call's round has begun.
+    @MainActor func within(_ round: AIRound) -> AICallContext {
+        var context = self
+        context.round = round.id
+        return context
     }
 }

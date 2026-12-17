@@ -25,6 +25,9 @@ struct AICallContext: Sendable {
     /// The project the helper remembers for this session (`Request.project`): get_status's editing_target decides a call
     /// without `project` with it, as the router does (a stamp from before a restart is refused). Who, not a copy of state.
     var remembered: MCPBridge.ProjectStamp?
+    /// The round this call runs in (`AIRound.id`, set by the router once the call's round has begun): what the call and the jobs
+    /// it starts commit counts as that round's own, and only that round's (`AIRound.noteLanding`).
+    var round: Int?
 
     @TaskLocal static var current: AICallContext?
 }

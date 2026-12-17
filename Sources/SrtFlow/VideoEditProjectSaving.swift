@@ -34,9 +34,10 @@ extension VideoEditProject {
     func documentDidChange(from previous: TimelineState? = nil) {
         guard !isLoadingDocument else { return }
         if let previous { EditReceiptBaselines.shared.noteCommit(self, before: previous) }
-        // The AI's own work landing (a tool, or a job it started: generated subtitles, a translation) is its round's.
-        if let previous, AICallContext.current?.project == shortID {
-            AISession.shared.round(for: self).noteLanding(from: previous, project: self)
+        // The AI's own work landing (a tool, or a job it started: generated subtitles, a translation) is its round's, only for
+        // the round the call ran in (the context names it).
+        if let previous, let context = AICallContext.current, context.project == shortID {
+            AISession.shared.round(for: self).noteLanding(from: previous, project: self, round: context.round)
         }
         noteUnsavedChange()
         scheduleAutosave()
@@ -182,8 +183,12 @@ extension VideoEditProject {
     ///    退出那条路仍有残留窗口。彻底解决要把那些输入框也改成工程级草稿，
     ///    那是独立于本次改动的一轮（这些输入框在本次改动之前就是这样）。
     func endPendingTextEditing() {
-        commitMarkerDraft()
-        commitSubtitleDraft()
+        // A draft is the person's typing, never the AI's work, even when an AI save or the autosave its edit scheduled (which
+        // inherits the call's context) settles it: the round undo then refuses rather than take it back (Codex CXRCPT3 A).
+        AICallContext.$current.withValue(nil) {
+            commitMarkerDraft()
+            commitSubtitleDraft()
+        }
         // 只让**这个工程的剪辑页**里的输入框辞职：后台工程自动存盘时去踢键窗口，会打断用户在别的窗口里正打的字（open-projects.md）。
         guard OpenProjects.shared.editorIsKey(self) else { return }
         NSApp.keyWindow?.makeFirstResponder(nil)

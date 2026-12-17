@@ -224,7 +224,11 @@ final class AIToolRouter {
             }
             // 录屏只留文件（不入轨）也开一轮：横幅和停止键照旧出来（同以前）。「撤销这一轮」的快照在开 / 建工程时换成那个工程。
             if call.policy.startsRound { AISession.shared.round(for: project).beginIfNeeded(project: project) }
-            var result = try await dispatch(call.tool, call.arguments, project, exportState: exportState)
+            // This call and the jobs it starts belong to the round it runs in, and only to it (AIRound.noteLanding).
+            let inRound = onProject ? AICallContext.current?.within(AISession.shared.round(for: project)) : AICallContext.current
+            var result = try await AICallContext.$current.withValue(inRound) {
+                try await dispatch(call.tool, call.arguments, project, exportState: exportState)
+            }
             if onProject { result.payload = Self.stamped(result.payload, with: project) }
             guard result.changedProject, onProject else { return Outcome(json: result.json, stamp: result.stamp) }
             if !call.policy.undoesRound { AISession.shared.round(for: project).noteChange() }

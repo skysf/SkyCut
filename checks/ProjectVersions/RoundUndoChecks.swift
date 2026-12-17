@@ -6,7 +6,8 @@ import SrtFlowMCPKit
 // the router used to start a new round for the undo call itself, which replaced the round's snapshot and zeroed its change
 // count, so the undo found "nothing from this round". Also: a second undo changes nothing, and a project whose document was
 // replaced since keeps its new content; a hand edit after the round is refused (never with undo steps advice), while the
-// round's own job landing later (AICallContext of that call) is not (Codex CXRCPT2 A).
+// round's own job landing later (AICallContext of that call, naming its round) is not (Codex CXRCPT2 A). A person's draft
+// settled by an AI save, and an earlier round's job landing in a newer round, are not the round's own (Codex CXRCPT3 A).
 
 @MainActor
 func runRoundUndoChecks(_ checks: Checks, media: Media) async throws {
@@ -80,10 +81,11 @@ func runRoundUndoChecks(_ checks: Checks, media: Media) async throws {
     checks.require(edited.state == start, "the banner's Undo This Round is the person's own choice and still restores")
 
     // The AI's own job landing after the round ended (generated subtitles, a translation): a task the call started commits
-    // later, in that call's context. It is the round's own change: undo round=true is not refused and takes it back too.
+    // later, in that call's context (the router binds the round it ran in). It is the round's own change: undo round=true is
+    // not refused and takes it back too.
     _ = await callEdited(.setText, ["text": "Job's round", "start": 1, "duration": 1])
     editedRound.finishRound()
-    let context = AICallContext(session: session, client: "RoundUndoCheck", project: edited.shortID)
+    let context = AICallContext(session: session, client: "RoundUndoCheck", project: edited.shortID).within(editedRound)
     let landing = AICallContext.$current.withValue(context) {
         Task { @MainActor in edited.perform { $0.textOverlays.append(TextOverlay(text: "Landed later", timelineStart: 3, duration: 1, row: 0)) } }
     }
@@ -99,4 +101,63 @@ func runRoundUndoChecks(_ checks: Checks, media: Media) async throws {
     let afterStop = await callEdited(.undo, ["round": true])
     checks.require(failed(afterStop) && afterStop.encodedString().contains("pressed Stop") && edited.state == stopped,
                    "after Stop, undo round=true is refused and nothing changes (\(afterStop.encodedString().prefix(160)))")
+}
+
+// What counts as the round's own (Codex CXRCPT3 A): a person's draft settled by the AI's save (or by the autosave its edit
+// scheduled, which inherits the call's context) is the person's, and a job of an earlier round landing in a newer round is not
+// the newer round's. Either way undo round=true is refused and nothing is taken back.
+@MainActor
+func runRoundOwnershipChecks(_ checks: Checks, media: Media) async throws {
+    var start = media.startingState()
+    let marker = ClipMarker(sourceTime: 0.1)
+    start.textOverlays[0].markers = [marker]
+    let project = try makeProject("RoundOwnership.skycut", in: media.work.appendingPathComponent("round-ownership"), state: start)
+    let session = "round-ownership-\(UUID())"
+    AIProjectSessions.shared.own(project, session: session, client: "RoundUndoCheck")
+    defer {
+        AIProjectSessions.shared.release(project)
+        close(project)
+    }
+    let router = AIToolRouter(lines: AICallLines())
+    func call(_ tool: MCPToolName, _ arguments: [String: JSONValue]) async -> JSONValue {
+        var named = arguments
+        named["project"] = .string(project.shortID)
+        let request = MCPBridge.Request(tool: tool.rawValue, arguments: .object(named), client: "RoundUndoCheck", session: session)
+        return await router.routeValidated(request, tool: tool, begin: { true }).result
+    }
+    func failed(_ result: JSONValue) -> Bool { result["isError"]?.boolValue == true }
+    let round = AISession.shared.round(for: project)
+
+    // The round is over; the person types a marker note; the AI saves the project, which settles the draft first.
+    _ = await call(.setText, ["text": "AI edit", "start": 1, "duration": 1])
+    round.finishRound()
+    let ref = MarkerRef(owner: .text(start.textOverlays[0].id), markerID: marker.id)
+    project.updateMarkerDraft(ref, text: "Typed by hand")
+    let saved = await call(.saveProject, [:])
+    checks.require(!failed(saved) && project.state.marker(ref)?.text == "Typed by hand",
+                   "save_project settles the person's marker note (\(saved.encodedString().prefix(160)))")
+    let draftUndo = await call(.undo, ["round": true])
+    checks.require(failed(draftUndo) && draftUndo.encodedString().contains("changed after your last edit")
+                   && project.state.marker(ref)?.text == "Typed by hand",
+                   "a draft settled by the AI's save is the person's: undo round=true is refused and the note stays "
+                   + "(\(draftUndo.encodedString().prefix(160)))")
+
+    // A job started in one round lands after the next round began: it is not the newer round's own.
+    _ = await call(.setText, ["text": "Round two", "start": 2, "duration": 1])
+    let roundTwo = round.id
+    let job = AICallContext(session: session, client: "RoundUndoCheck", project: project.shortID).within(round)
+    round.finishRound()
+    _ = await call(.setText, ["text": "Round three", "start": 3, "duration": 1])
+    checks.require(round.id != roundTwo && round.phase == .working, "a new round began")
+    let landing = AICallContext.$current.withValue(job) {
+        Task { @MainActor in
+            project.perform { $0.textOverlays.append(TextOverlay(text: "Round two's job", timelineStart: 4, duration: 1, row: 0)) }
+        }
+    }
+    _ = await landing.value
+    let landed = project.state
+    let lateUndo = await call(.undo, ["round": true])
+    checks.require(failed(lateUndo) && project.state == landed,
+                   "an earlier round's job landing in a newer round is not its own: undo round=true is refused and keeps it "
+                   + "(\(lateUndo.encodedString().prefix(160)))")
 }
