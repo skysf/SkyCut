@@ -32,8 +32,9 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
 
 1. **The module imports Foundation only**, asks no platform (`#if os`, `canImport` of an Apple framework) and has no
    dependencies. `checks/shared-module-imports.sh` (with `--self-test`) pins it, reading the imports with Swift's own parser
-   (`swiftc -frontend -dump-parse`, every `#if` branch included; a file it can't read, or no swiftc, is red); it is a proxy,
-   the real proof is a build on another platform (the Windows work, step R1).
+   (`swiftc -frontend -dump-parse`, every `#if` branch included; a file it can't read, a directive sharing its line with a
+   comment or code, or no swiftc, is red); it is a proxy, the real proof is a build on another platform (the Windows work,
+   step R1).
 2. **Sound runs come from the audio engine's own list of what plays** (`AudioEngineConfig.make`, fed the raw state: it expands
    transition handles itself), each with its effective level (master × track × clip at its loudest). A muted master or a track
    at 0 means not heard. `SubtitleAudibleClips` ignores faders and is not used here. Picture runs come from the render copy

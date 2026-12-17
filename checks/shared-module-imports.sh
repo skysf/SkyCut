@@ -6,7 +6,8 @@
 #    @preconcurrency, @_implementationOnly), with an access level (`internal import Darwin` compiles; public, package,
 #    fileprivate and private too), or one declaration such as `import struct CoreGraphics.CGPoint`, wherever the statement
 #    sits (after a `;`, its module on the next line, after any literal, in any `#if` branch): Swift's own parser reads
-#    them, and a file it can't read (or a Mac without swiftc) is red. Foundation's own parts on other platforms,
+#    them, and a file it can't read (or a Mac without swiftc), or a `#if`, `#elseif`, `#else` or `#endif` not on a line of
+#    its own, is red. Foundation's own parts on other platforms,
 #    FoundationEssentials and FoundationNetworking, count as Foundation (a Windows or Linux build gets URLSession from there);
 # 2. a file there asks which platform it is on: `#if os(...)`, `#if targetEnvironment(...)`, `#if arch(...)`, or
 #    `#if canImport(...)` of anything but Foundation's own parts (FoundationEssentials, FoundationNetworking...);
@@ -111,6 +112,11 @@ self_test() {
   expect regexquote red "imports Darwin"
   fresh ifdebug; plant ifdebug "$(printf '#if DEBUG\nimport Darwin\n#else\nimport Foundation\n#endif')"
   expect ifdebug red "imports Darwin"
+  # Codex CXRCPT4 3: a directive that shares its line with a comment or code can't be blanked, so the guard fails closed.
+  fresh commentdirective; plant commentdirective "$(printf '/* Debug */ #if DEBUG\nimport Darwin\nlet pid = getpid()\n/* Debug */ #endif')"
+  expect commentdirective red "on a line of its own"
+  fresh codedirective; plant codedirective "$(printf 'let a = 1; #if DEBUG\nimport Darwin\nlet pid = getpid()\nlet b = 2; #endif')"
+  expect codedirective red "on a line of its own"
   fresh unparsed; plant unparsed 'let broken = ('
   expect unparsed red "could not read"
   fresh noswiftc
@@ -128,7 +134,7 @@ self_test() {
     echo "✗ shared-module-imports --self-test: ${failures} scenario(s) wrong" >&2
     exit 1
   fi
-  echo "✓ shared-module-imports --self-test: 31 scenarios, 25 red and 6 green, each where it should be"
+  echo "✓ shared-module-imports --self-test: 33 scenarios, 27 red and 6 green, each where it should be"
 }
 
 if [ "${1:-}" = "--self-test" ]; then
@@ -149,7 +155,8 @@ fail() {
 # `swiftc -frontend -dump-parse` prints one `(import_decl … module="X")` line per import declaration, whatever form it takes
 # and whatever literal sits before it (a raw string `##"a"#b"##`, a regex with a quote: a scan of tokens missed the import
 # after both, Codex CXRCPT3 M). It prints nothing of `#if` blocks, so their directive lines are blanked first: every
-# branch's imports are read (line numbers kept). A file it can't read, or swiftc not running, is red: no file passes unread.
+# branch's imports are read (line numbers kept). A directive left after that (one sharing its line with a comment or code,
+# Codex CXRCPT4 3), a file it can't read, or swiftc not running, is red: no file passes unread.
 # ---- 2: platform questions: compiler directives, whole lines (an awk program in a quoted heredoc: nothing in it passes
 # through the shell, docs/bugfixes/2026-08-06-build-version-and-shell-traps.md, trap 5) ----
 read -r -d '' PLATFORM <<'AWK' || true
@@ -183,6 +190,11 @@ if [ -d "${SOURCES}" ]; then
     HITS="$(LC_ALL=C awk "${PLATFORM}" "${file}")"
     COPY="${PARSED}/${FILES}.swift"
     sed -E 's/^[[:space:]]*#[[:space:]]*(if|elseif|else|endif)([^A-Za-z0-9_].*)?$//' "${file}" > "${COPY}"
+    LEFT="$(grep -nE '#[[:space:]]*(if|elseif|else|endif)([^A-Za-z0-9_]|$)' "${COPY}" | cut -d: -f1 | paste -sd, - || true)"
+    if [ -n "${LEFT}" ]; then
+      fail "${file#"${ROOT}"/} line ${LEFT}: a #if, #elseif, #else or #endif that shares its line with a comment or code can't be blanked, so its branches would go unread: put the directive on a line of its own (and keep such words out of comments and strings in this module)"
+      continue
+    fi
     if ! DUMP="$(xcrun swiftc -frontend -dump-parse "${COPY}" 2>&1)"; then
       fail "Swift's parser could not read ${file#"${ROOT}"/} (or swiftc does not run here): $(printf '%s\n' "${DUMP}" | sed "s|${COPY}|${file#"${ROOT}"/}|g" | head -n 3)"
       continue
