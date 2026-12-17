@@ -7,7 +7,8 @@ import SrtFlowCore
 // SHA-256 and is remembered per file identity; a word file merges per locale and keeps the others; a file of another schema
 // or one that can't be read is never overwritten (Codex CXRCPT1 finding 4); two writes at once both land; Save As carries
 // words into a folder that already has some, filling only what it doesn't cover (finding 3), and media not hashed yet
-// follow in the background (S1).
+// follow in the background (S1); recognition times survive the file, and the follow at the switch merges by them
+// (CXRCPT3 J).
 
 @MainActor
 func runWordStoreChecks(_ checks: Checks, media: Media) async throws {
@@ -63,6 +64,21 @@ func runWordStoreChecks(_ checks: Checks, media: Media) async throws {
     later.updatedAt = Date(timeIntervalSince1970: 300)
     stamped.merge(later)
     checks.require(stamped.entries.first?.words.isEmpty == true, "a newer recognition of the range replaces it")
+    // Codex CXRCPT3 J: the times survive the file. A word recognized at 100.9 s, written and read back, keeps against an
+    // older empty recognition from 100.1 s; a file written with whole seconds is still read.
+    var precise = newer
+    precise.updatedAt = Date(timeIntervalSince1970: 100.9)
+    var written = ProjectWordFile(hash: "p")
+    written.merge(precise)
+    var reread = try ProjectWordFile.decoder().decode(ProjectWordFile.self, from: ProjectWordFile.encoder().encode(written))
+    var older = stale
+    older.updatedAt = Date(timeIntervalSince1970: 100.1)
+    reread.merge(older)
+    checks.require(reread.entries.first?.words.map(\.text) == ["NEWER"],
+                   "a word recognized at 100.9 s, read back from its file, survives an older empty result from 100.1 s")
+    let wholeSeconds = Data(#"{"entries":[{"configVersion":1,"covered":[{"end":4,"start":0}],"locale":"en-US","recognizer":"r","updatedAt":"2026-12-17T10:00:00Z","words":[]}],"hash":"w","schema":1}"#.utf8)
+    checks.require((try? ProjectWordFile.decoder().decode(ProjectWordFile.self, from: wholeSeconds))?.entries.first?.updatedAt
+                   == Date(timeIntervalSince1970: 1_797_501_600), "a words file written with whole seconds is still read")
 
     // The store: two writes at once both land; a file of another schema is left alone.
     let folder = media.work.appendingPathComponent("store/SkyCut/Words", isDirectory: true)
@@ -160,4 +176,31 @@ private func checkCarry(_ checks: Checks, media: Media, expected: String) async 
         try await Task.sleep(nanoseconds: 50_000_000)
     }
     checks.require(carriedLate.contains("de-DE"), "a write still on its way to the old folder is carried once it lands (\(carriedLate))")
+
+    // Codex CXRCPT3 J: the follow at the switch runs whatever was on its way and merges by recognition time. The carry copied
+    // "old"; the old folder then recognized "latest" for that range, the new folder "mine" later still for another: the new
+    // folder ends with "latest" and keeps "mine".
+    let timedFrom = media.work.appendingPathComponent("timed-from", isDirectory: true)
+    let timedTo = media.work.appendingPathComponent("timed-to", isDirectory: true)
+    let timedSource = ProjectWordStore.forFolder(timedFrom.appendingPathComponent("SkyCut/Words", isDirectory: true))
+    let timedTarget = ProjectWordStore.forFolder(timedTo.appendingPathComponent("SkyCut/Words", isDirectory: true))
+    func timed(_ text: String, from start: Double, at seconds: Double) -> ProjectWordFile.Entry {
+        ProjectWordFile.Entry(locale: "en-US", recognizer: "timed", configVersion: 1, covered: [SourceRange(start: start, end: start + 4)],
+                              words: [TimedWord(text: text, start: start + 0.5, end: start + 0.8)], updatedAt: Date(timeIntervalSince1970: seconds))
+    }
+    await timedSource.merge(timed("old", from: 0, at: 1000), hash: expected)
+    await timedSource.merge(timed("old2", from: 4, at: 1000), hash: expected)
+    let (oldProject, newProject) = (timedFrom.appendingPathComponent("F.skycut"), timedTo.appendingPathComponent("G.skycut"))
+    ProjectWordIndexing.carry(state, from: oldProject, to: newProject)
+    await timedSource.merge(timed("latest", from: 0, at: 2000), hash: expected)
+    await timedTarget.merge(timed("mine", from: 4, at: 3000), hash: expected)
+    ProjectWordIndexing.followPending(state, from: oldProject, to: newProject)
+    var followed: [String] = []
+    for _ in 0..<100 {
+        followed = await timedTarget.read([expected]).files[expected]?.entries.first { $0.recognizer == "timed" }?.words.map(\.text) ?? []
+        if followed.contains("latest") { break }
+        try await Task.sleep(nanoseconds: 50_000_000)
+    }
+    checks.require(followed == ["latest", "mine"],
+                   "the follow after Save As takes the old folder's newer words and keeps the new folder's own newer ones (\(followed))")
 }

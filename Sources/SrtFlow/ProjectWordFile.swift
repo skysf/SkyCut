@@ -9,7 +9,8 @@ import SrtFlowShared
 // and its config version, and when each covered range was recognized. Two ways in (ProjectWordRanges). Fresh recognition
 // (`merge`): a newly analysed range replaces the words whose midpoint falls in it and is recorded as covered, even when it had
 // no words, except where a newer recognition covers it (a late write of an older one never erases newer words). Words carried
-// from another folder (`fill`, Save As) only fill what this file doesn't cover: a range it has, it keeps.
+// from another folder at Save As (`fill`) only fill what this file doesn't cover: a range it has, it keeps; the follow after
+// the switch merges them by their own recognition times (`merge`). The times are stored with their fractional seconds.
 // An entry that doesn't match is kept beside. The edit receipt reads one entry per file (`assetWords`): the one that covers
 // the most.
 // What it doesn't: where and when files are written (ProjectWordStore), who writes them (ProjectWordIndexing).
@@ -111,16 +112,30 @@ struct ProjectWordFile: Codable, Equatable, Sendable {
         }
     }
 
+    /// Recognition times keep their fractional seconds: two recognitions within one second keep their order on disk, so an
+    /// older one read back never passes for the newer (Codex CXRCPT3 J). Files written with whole seconds are still read.
     static func encoder() -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(date.formatted(fractional))
+        }
         return encoder
     }
 
     static func decoder() -> JSONDecoder {
         let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let text = try container.decode(String.self)
+            guard let date = (try? fractional.parse(text)) ?? (try? Date.ISO8601FormatStyle().parse(text)) else {
+                throw DecodingError.dataCorruptedError(in: container, debugDescription: "not an ISO 8601 time: \(text)")
+            }
+            return date
+        }
         return decoder
     }
+
+    private static let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 }

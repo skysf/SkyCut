@@ -8,8 +8,9 @@ import SrtFlowCore
 // it), into the word index of every open, saved project whose timeline used that file when the window was read, keyed by
 // the content hash of the file as it was read (a file replaced meanwhile gives none) and bound to those folders. Reads never
 // write words. Save As carries the files of the project's media into the new folder, filling only what a file already there
-// doesn't cover (its own words are never replaced), without blocking the save on hashing; words of windows still being read
-// or hashed for the old folder follow once they land (each window holds a reservation there from before it is read).
+// doesn't cover, without blocking the save on hashing; once the project switched and the old folder's reservations settled
+// (each window holds one there from before it is read), the old folder's files follow, merged by recognition time: what
+// it recognized later replaces what was copied, and the new folder's own later words stay.
 // What it doesn't: the files and their merge (ProjectWordFile, ProjectWordStore), the transcriber (TranscriptHarvester).
 
 enum ProjectWordIndexing {
@@ -65,8 +66,8 @@ enum ProjectWordIndexing {
     /// Save As from `old` to `new` (on the project file writer's queue, after the project file is written): the words files
     /// of the timeline's media go along, each only filling what the new folder's file doesn't cover. A file whose hash this
     /// Mac remembers goes at once, read through the old folder's queue (after any write queued there). When the old folder
-    /// holds words files for media not hashed yet, those media are hashed in the background first and follow. Words still on
-    /// their way follow at the switch (`followPending`).
+    /// holds words files for media not hashed yet, those media are hashed in the background first and follow. Everything
+    /// follows again once the project switched (`followPending`).
     static func carry(_ state: TimelineState, from old: URL, to new: URL) {
         let source = ProjectWordStore.forProject(old), target = ProjectWordStore.forProject(new)
         guard source.folder.path != target.folder.path else { return }
@@ -87,22 +88,26 @@ enum ProjectWordIndexing {
     }
 
     /// Save As just moved the project (main thread, where every window's reservation is taken, so every window read for
-    /// the old folder is known here): words still on their way there (a window being read or hashed) follow once they
-    /// land, so none ends up only in the old folder (Codex CXRCPT2 J). The one place that waits for them.
+    /// the old folder is known here): once, whatever was on its way at the switch, the old folder's files follow when its
+    /// reservations settle, so no word ends up only there and a recognition newer than the carry's copy wins (a write that
+    /// landed between the carry and the switch included: Codex CXRCPT2 J, CXRCPT3 J). The one place that waits for them.
     @MainActor
     static func followPending(_ state: TimelineState, from old: URL, to new: URL) {
         let source = ProjectWordStore.forProject(old), target = ProjectWordStore.forProject(new)
-        guard source.folder.path != target.folder.path, source.hasPending else { return }
+        guard source.folder.path != target.folder.path else { return }
         follow(Array(Set(state.allClips.compactMap { EditAssetKeys.media(of: $0)?.url.standardizedFileURL })), from: source, to: target)
     }
 
-    /// In the background, once no write to `source` is on its way: each medium's words file there fills the one in `target`.
+    /// In the background, once no write to `source` is on its way: each medium's words file there merges into the one in
+    /// `target` by recognition time. Nothing is hashed when the old folder holds no words file.
     private static func follow(_ media: [URL], from source: ProjectWordStore, to target: ProjectWordStore) {
         Task.detached(priority: .utility) {
             await source.settled()
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: source.folder.path)) ?? []
+            guard names.contains(where: { $0.hasSuffix(".json") }) else { return }
             for url in media {
                 guard let hash = await EditContentHashes.shared.hash(url), let file = await source.read([hash]).files[hash] else { continue }
-                await target.fill(file)
+                await target.merge(file)
             }
         }
     }
