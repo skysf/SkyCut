@@ -24,7 +24,8 @@
 #   不设单条上限的小节 —— 只多一条：列表项不许以链接开头（那是索引条目的写法，条目放进索引小节才有每条的上限）。
 # 不管什么：链接指向的文件在不在、漏没漏索引、顺序和重复（judge.sh）；AGENTS.md 整份多大（主文件）。
 #
-# 输入变量：tag（A = AGENTS.md，B = INDEX.md）、whole（1 = 整份按索引管）、max、intro_max；
+# Input variables: tag (the file's path; every row below names the file by it), kind (agents = AGENTS.md, read section
+#           by section; cases = docs/bugfixes/INDEX.md, the whole file one index), max, intro_max;
 #           环境变量 DRIFT_FREE_SECTIONS / DRIFT_INDEX_SECTIONS / DRIFT_POINTER_SECTION / DRIFT_DASH。
 # 输出（字段用 \037 隔开 —— TAB 是 IFS 里的空白，空的一栏会被并掉）：
 #   E  tag  行号  代号  附带的值  -  -          一个问题（代号的意思见 messages.sh）
@@ -84,6 +85,7 @@ BEGIN {
   # a visible letter in link text, named positively (D6R-14): ASCII letter or digit, or a Han character
   # U+3400..U+9FFF (UTF-8 E3 90 80 .. E9 BF BF); whitespace is not listed because it cannot be listed in full
   letter = "[A-Za-z0-9]|\343[\220-\277][\200-\277]|[\344-\351][\200-\277][\200-\277]"
+  whole = (kind == "cases")
   mode = (whole ? "index" : "free")
   prevk = "blank"; tstate = 0; seen_entry = 0; extra = 0
 }

@@ -14,19 +14,26 @@
 #     这一段相同的再按日期。放错了说出是哪一条、该排在谁上面。
 # 不管什么：链接和条目的写法（lines.sh）。
 #
-# 输入（标准输入，字段用 \037 隔开；K 行要排在最前面）：
-#   K  路径                                       磁盘上一份普通的 .md 文件（docs/ 下的全部 + 仓库根目录的）
-#   A|B  行号  free|index|pointer  entry|text  路径    lines.sh 认出来的链接（A = AGENTS.md，B = INDEX.md）
-#   别的行（lines.sh 的 E 行）不看。
-# 输入变量：bug_dir（docs/bugfixes）。
-# 输出：
-#   E  A|B  行号  代号  值 1  值 2  值 3            一个问题（代号的意思见 messages.sh；没有行号的写 0）
-#   X  A|B  行号  规范后的路径  链接里写的路径        指向 docs/ 和根目录以外的链接：在不在交给主文件逐段核对
-#   J  文档数  AGENTS.md 的链接数  INDEX.md 的链接数   最后一行：主文件靠它认「真的核过了」（扫空 = 假绿）
+# Input (standard input, fields split by \037; the K and T rows come before the link rows):
+#   K  path                                      a plain .md file on disk (all of docs/ and the repository root's)
+#   T  file  agents|cases                        an index file the guard scanned, and its kind (lines.sh)
+#   file  line  free|index|pointer  entry|text  path    a link lines.sh found in that file (its rows are named by the
+#                                                file's path, which is also what the messages print)
+#   Other rows (lines.sh's E and N rows) are skipped.
+# 输入变量：bug_dir（docs/bugfixes）、agents（AGENTS.md）。
+# Output:
+#   E  file|F  line  code  value 1  value 2  value 3    a problem (codes: messages.sh; 0 when there is no line)
+#   X  file  line  resolved path  path as written       a link outside docs/ and the root: the main file checks it segment by segment
+#   J  docs  links in AGENTS.md  links in INDEX.md      the last row: the main file reads it as "really checked" (nothing scanned = false green)
 
 read -r -d '' JUDGE_AWK <<'AWK' || true
 function out(tg, n, code, d1, d2, d3) {
   print "E" S tg S n S code S (d1 == "" ? "-" : d1) S (d2 == "" ? "-" : d2) S (d3 == "" ? "-" : d3)
+}
+# the folder a file's links are resolved from: "" for a file at the root
+function dir_of(f,   i) {
+  for (i = length(f); i > 0; i--) if (substr(f, i, 1) == "/") return substr(f, 1, i - 1)
+  return ""
 }
 function resolve(base, p,   n, parts, i, m, stack, r) {
   m = 0
@@ -45,35 +52,37 @@ function less(i, j) {
   return ((bdate[i] "") < (bdate[j] ""))
 }
 function place(c,   j) {
-  for (j = 1; j <= bn; j++) if (j != c && less(c, j)) { out("B", bline[c], "order", bname[c], bline[j], bname[j]); return }
-  out("B", bline[c], "order_last", bname[c])
+  for (j = 1; j <= bn; j++) if (j != c && less(c, j)) { out(bug_index, bline[c], "order", bname[c], bline[j], bname[j]); return }
+  out(bug_index, bline[c], "order_last", bname[c])
 }
 BEGIN {
   FS = "\037"; S = "\037"
   bug_prefix = bug_dir "/"; bug_index = bug_dir "/INDEX.md"; bug_template = bug_dir "/TEMPLATE.md"
 }
 $1 == "K" { if ($2 != "" && !($2 in known)) { known[$2] = 1; korder[++kn] = $2 } next }
-$1 == "A" || $1 == "B" {
-  seen[$1]++
-  r = resolve(($1 == "A" ? "" : bug_dir), $5)
-  if (r == "") { out($1, $2, "escape", $5); next }
+$1 == "T" { kind[$2] = $3; next }
+($1 in kind) {
+  file = $1
+  seen[file]++
+  r = resolve(dir_of(file), $5)
+  if (r == "") { out(file, $2, "escape", $5); next }
   if (!(r in known)) {
-    if (index(r, "docs/") == 1 || index(r, "/") == 0) { out($1, $2, "dead", $5); next }
-    print "X" S $1 S $2 S r S $5
+    if (index(r, "docs/") == 1 || index(r, "/") == 0) { out(file, $2, "dead", $5); next }
+    print "X" S file S $2 S r S $5
   }
-  if ($1 == "A") {
+  if (kind[file] == "agents") {
     a_linked[r] = 1
-    if ($3 != "free" && index(r, bug_prefix) == 1 && r != bug_index && r != bug_template) out("A", $2, "stray_case", $5)
+    if ($3 != "free" && index(r, bug_prefix) == 1 && r != bug_index && r != bug_template) out(file, $2, "stray_case", $5)
     if ($3 == "index" && $4 == "entry") {
-      if (r in a_entry) out("A", $2, "dup_agents", $5, a_entry[r])
+      if (r in a_entry) out(file, $2, "dup_agents", $5, a_entry[r])
       else a_entry[r] = $2
     }
     next
   }
-  if ($4 != "entry") { if (index(r, bug_prefix) == 1) out("B", $2, "intro_case", $5); next }
-  if (r in b_entry) { out("B", $2, "dup", $5, b_entry[r]); next }
+  if ($4 != "entry") { if (index(r, bug_prefix) == 1) out(file, $2, "intro_case", $5); next }
+  if (r in b_entry) { out(file, $2, "dup", $5, b_entry[r]); next }
   b_entry[r] = $2
-  if (r == bug_template) { if (bn > 0) out("B", $2, "template_first", $5); next }
+  if (r == bug_template) { if (bn > 0) out(file, $2, "template_first", $5); next }
   bn++; bname[bn] = $5; bline[bn] = $2; bdate[bn] = substr($5, 1, 10); bslug[bn] = substr($5, 12)
   next
 }
@@ -82,8 +91,8 @@ END {
     p = korder[i]
     if (index(p, "docs/") != 1) continue
     if (index(p, bug_prefix) == 1 && p != bug_index) {
-      if (!(p in b_entry)) out("B", 0, "unindexed_case", p, substr(p, length(bug_prefix) + 1))
-    } else if (!(p in a_linked)) out("A", 0, (p == bug_index ? "no_index_link" : "unindexed"), p)
+      if (!(p in b_entry)) out(bug_index, 0, "unindexed_case", p, substr(p, length(bug_prefix) + 1))
+    } else if (!(p in a_linked)) out(agents, 0, (p == bug_index ? "no_index_link" : "unindexed"), p)
   }
   last = 0; last2 = 0
   for (i = 1; i <= bn; i++) {
@@ -94,6 +103,6 @@ END {
     else c = i
     place(c)
   }
-  print "J" S (kn + 0) S (seen["A"] + 0) S (seen["B"] + 0)
+  print "J" S (kn + 0) S (seen[agents] + 0) S (seen[bug_index] + 0)
 }
 AWK

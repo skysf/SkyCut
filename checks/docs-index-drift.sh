@@ -77,9 +77,9 @@ SEP="$(printf '\037')"
 NL='
 '
 FAILED=0
-FOUND=""   # 攒下来的问题，一行一个：E␟A|B|F␟行号␟代号␟值 1␟值 2␟值 3
+FOUND=""   # problems collected so far, one per row: E␟<file's path, or F for a file on disk>␟line␟code␟value 1␟value 2␟value 3
 
-# found <A|B|F> <行号> <代号> [值 1] [值 2] [值 3]
+# found <file's path|F> <line> <code> [value 1] [value 2] [value 3]
 found() {
   FOUND="${FOUND}E${SEP}$1${SEP}$2${SEP}$3${SEP}${4:--}${SEP}${5:--}${SEP}${6:--}${NL}"
 }
@@ -132,21 +132,23 @@ for file in "${INDEX}" "${BUG_INDEX}"; do
     found F 0 nul "${file}"
   fi
 done
+# scan_lines <file> <kind>: every row it prints names the file by its path (lines.sh)
 scan_lines() {
   DRIFT_FREE_SECTIONS="${FREE_SECTIONS}" DRIFT_INDEX_SECTIONS="${INDEX_SECTIONS}" DRIFT_POINTER_SECTION="${POINTER_SECTION}" \
-    DRIFT_DASH=" — " LC_ALL=C awk -v tag="$2" -v whole="$3" -v max="${ENTRY_MAX_BYTES}" -v intro_max="${INTRO_MAX_LINES}" \
+    DRIFT_DASH=" — " LC_ALL=C awk -v tag="$1" -v kind="$2" -v max="${ENTRY_MAX_BYTES}" -v intro_max="${INTRO_MAX_LINES}" \
     "${LINES_AWK}" "$1"
 }
-A_OUT="$(scan_lines "${INDEX}" A 0)"
-B_OUT="$(scan_lines "${BUG_INDEX}" B 1)"
+A_OUT="$(scan_lines "${INDEX}" agents)"
+B_OUT="$(scan_lines "${BUG_INDEX}" cases)"
 LINES_OUT="${A_OUT}${NL}${B_OUT}"
+KINDS="T${SEP}${INDEX}${SEP}agents${NL}T${SEP}${BUG_INDEX}${SEP}cases"
 
 # ── 3. 链接对着磁盘：死链、漏索引、重复、顺序（docs-index-drift/judge.sh）──
 JUDGE_OUT="$({
   sed "s/^/K${SEP}/" <<< "${DOCS_ALL}"
   sed "s/^/K${SEP}/" <<< "${ROOT_MD}"
-  printf '%s\n' "${LINES_OUT}"
-} | LC_ALL=C awk -v bug_dir="${BUG_DIR}" "${JUDGE_AWK}")"
+  printf '%s\n' "${KINDS}" "${LINES_OUT}"
+} | LC_ALL=C awk -v bug_dir="${BUG_DIR}" -v agents="${INDEX}" "${JUDGE_AWK}")"
 
 # 指向 docs/ 和根目录以外的链接（平时没有）：一段一段对着目录里真实的名字核，大小写不对也算死链。
 exists_exact() {
@@ -159,9 +161,9 @@ exists_exact() {
   done
   [ -n "$(find "${dir}" -mindepth 1 -maxdepth 1 -type f -name "${rest}" 2>/dev/null | head -n 1)" ]
 }
-while IFS="${SEP}" read -r kind tag nr resolved written; do
-  [ "${kind}" = "X" ] || continue
-  exists_exact "${resolved}" || found "${tag}" "${nr}" dead "${written}"
+while IFS="${SEP}" read -r row file nr resolved written; do
+  [ "${row}" = "X" ] || continue
+  exists_exact "${resolved}" || found "${file}" "${nr}" dead "${written}"
 done <<< "${JUDGE_OUT}"
 
 # 扫空 = 假绿：两份索引都真的读过（各有一行 N）、文档清单和两份里的链接都不是空的（一行 J），才往下算。
@@ -179,7 +181,7 @@ fi
 SIZE_NOW="$(wc -c < "${INDEX}" | tr -d ' ')"
 SIZE_LIMIT=$((SIZE_BASE_BYTES + SIZE_PER_DOC_BYTES * DOC_COUNT))
 if [ "${SIZE_NOW}" -gt "${SIZE_LIMIT}" ]; then
-  found A 0 size "${SIZE_NOW}" "${SIZE_LIMIT}" "${DOC_COUNT}"
+  found "${INDEX}" 0 size "${SIZE_NOW}" "${SIZE_LIMIT}" "${DOC_COUNT}"
 fi
 
 # ── 5. 把问题说出来 ──────────────────────────────────────────────────
@@ -191,11 +193,11 @@ $1 == "E" { n++; row[n] = $0; key[n] = $2 FS $4; seq[n] = ++count[key[n]] }
 END { for (i = 1; i <= n; i++) print row[i], seq[i], count[key[i]] }
 AWK
 ALL="$(printf '%s\n' "${FOUND}" "${LINES_OUT}" "${JUDGE_OUT}" | LC_ALL=C awk "${TALLY_AWK}")"
-while IFS="${SEP}" read -r kind tag nr code d1 d2 d3 seq total; do
-  [ "${kind}" = "E" ] || continue
+while IFS="${SEP}" read -r row file nr code d1 d2 d3 seq total; do
+  [ "${row}" = "E" ] || continue
   FAILED=1
   if [ "${seq}" -le "${SHOWN_MAX}" ]; then
-    echo "✗ [${code}] $(explain "${tag}" "${nr}" "${code}" "${d1}" "${d2}" "${d3}")" >&2
+    echo "✗ [${code}] $(explain "${file}" "${nr}" "${code}" "${d1}" "${d2}" "${d3}")" >&2
   elif [ "${seq}" -eq $((SHOWN_MAX + 1)) ]; then
     echo "✗ [${code}] 同样的问题还有 $((total - SHOWN_MAX)) 处（上面只列了前 ${SHOWN_MAX} 处）" >&2
   fi

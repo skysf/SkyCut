@@ -5,13 +5,12 @@
 # config.sh 的几个数。代号是 lines.sh、judge.sh 和主文件报出来的；自测（self-test.sh）按「[代号]」认红在哪一条上，
 # 所以代号改名要连自测的场景一起改。话里不写反引号（双引号里它是命令替换），代码样的字用「」括起来。
 
-# explain <A|B|F> <行号，没有写 0> <代号> <值 1> <值 2> <值 3>
+# explain <the file's path, or F for a file on disk> <line, 0 when there is none> <code> <value 1> <value 2> <value 3>
 explain() {
-  local tag="$1" nr="$2" code="$3" d1="$4" d2="$5" d3="$6" file="" where
-  case "${tag}" in
-    A) file="${INDEX}" ;;
-    B) file="${BUG_INDEX}" ;;
-  esac
+  local file="$1" nr="$2" code="$3" d1="$4" d2="$5" d3="$6" where
+  if [ "${file}" = "F" ]; then
+    file=""
+  fi
   where="${file}"
   if [ "${nr}" != "0" ]; then
     where="${file} 第 ${nr} 行"
