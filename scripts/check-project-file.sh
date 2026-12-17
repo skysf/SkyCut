@@ -97,6 +97,7 @@ xcrun swiftc \
   Sources/SrtFlow/VideoEditClipVisibility.swift \
   Sources/SrtFlow/VideoEditTransitionHandles.swift \
   Sources/SrtFlow/VideoEditTimelineLinkage.swift \
+  Sources/SrtFlow/TimelineLineage.swift \
   Sources/SrtFlow/VideoEditTimelineCaptionSource.swift \
   Sources/SrtFlow/VideoEditTimelineCueFollow.swift \
   Sources/SrtFlow/VideoEditTimelineLinkageLanding.swift \

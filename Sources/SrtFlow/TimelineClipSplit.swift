@@ -44,9 +44,18 @@ enum TimelineClipSplit {
         // 藏起来的段切开，两半都还藏着（2026-09-26 以前右半段会冒出来，进预览也进成片）。
         right.isHidden = left.isHidden
         right.isScreenRecording = left.isScreenRecording
-        // 预设的入/出场**不抄给右半**：它的时长就是 `videoFade*`，而那两个字段
-        // 切开之后本来就不跟过来（切口右边没有"头尾渐变"可言），只抄效果会留下
-        // 一个时长为 0 的空壳。左半照旧留着自己那份。
+        // The clip's ends keep what happens at them; the cut gets none of it (B138,
+        // docs/bugfixes/2026-12-17-split-moves-fades-and-drops-subtitles.md): the left piece keeps the head's sound fade-in, picture
+        // fade-in and entrance, the right piece takes the tail's sound fade-out, picture fade-out and exit. Until then the left piece
+        // kept every fade, so a split moved the fade-out (a narration's 16 ms de-click) to the cut and left the real end without it.
+        // An entrance or exit is its `videoFade*` length (ClipPresetAnimation's invariant), so each goes with its own length.
+        right.fadeOutDuration = left.fadeOutDuration
+        right.videoFadeOutDuration = left.videoFadeOutDuration
+        right.presetAnimation = ClipPresetAnimation(entrance: .none, exit: left.presetAnimation.exit,
+                                                    intensity: left.presetAnimation.intensity)
+        left.fadeOutDuration = 0
+        left.videoFadeOutDuration = 0
+        left.presetAnimation.exit = .none
         // 标记同样锚在源时间上，所以两半各带一份**完整**的标记表，各自只画落在
         // 自己窗口里的那些 —— 切口两边谁也不会丢标记，跟关键帧一个处理法。
         right.markers = left.markers
@@ -60,6 +69,8 @@ enum TimelineClipSplit {
         // upscale 的来源也要跟过来（从旧段构造新段漏字段的老坑：docs/bugfixes/2026-09-26-split-drops-hidden-and-library-key.md）。
         right.upscale = left.upscale
         right.webMotion = left.webMotion
+        // Where it came from, for this edit's linkage: what sat on the original's words now sits on this piece (TimelineLineage).
+        right.cutFrom = left.id
         left.sourceDuration = leftSourceLength
         // 切口是硬切，原来的转场跟着右半走。
         left.transitionAfter = .none

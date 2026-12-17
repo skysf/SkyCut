@@ -30,6 +30,10 @@ final class TranscriptionTask: ObservableObject {
     /// 源语言 Picker 里「自动检测」的哨兵值。
     static let autoDetectLocaleID = "auto"
 
+    /// Whether `transcribeOnly` may run: this Mac's speech recognizer. The edit receipt's checks stand one in, so its retry and
+    /// cancel paths run on every runner; nothing is recognized there (they cancel or fail before the recognizer is asked).
+    static var speechIsAvailable: () -> Bool = { SpeechTranscriptionService.isAvailable }
+
     @Published private(set) var stage: Stage = .idle
     /// 总进度 0–1，单调不倒退（计划 10.2）。
     @Published private(set) var progress: Double = 0
@@ -215,16 +219,18 @@ final class TranscriptionTask: ObservableObject {
     /// 和生成字幕共用这一个串行槽：在跑就报忙 —— 两边同时跑会互相删临时目录（`sweepTempResidue`）、抢同一份缓存。
     /// 跑的时候面板上照样看得见阶段和进度；结束（成、败、取消）阶段都回 idle，面板上不会冒出「生成了 0 句」。
     func transcribeOnly(
-        clips: [SubtitleAudibleClips.SoundClip], sourceLocaleID: String
+        clips: [SubtitleAudibleClips.SoundClip], sourceLocaleID: String, trusted: Bool = false,
+        started: (ExportCancellationToken) -> Void = { _ in }
     ) async throws -> TranscriptHarvester.Harvest {
         guard !isRunning else {
             throw TaskError(message: "SkyCut is already transcribing (generating subtitles or another transcript).")
         }
-        guard SpeechTranscriptionService.isAvailable else {
+        guard Self.speechIsAvailable() else {
             throw TaskError(message: L10n("Speech transcription isn't available on this Mac."))
         }
         let token = ExportCancellationToken()
         self.token = token
+        started(token)   // the caller's handle on this run (cancel(owning:)), before the first await
         boundGeneration = nil
         // 第一个 await 之前就占住槽（isRunning 看的是阶段）。
         stage = .preparingModels
@@ -240,7 +246,20 @@ final class TranscriptionTask: ObservableObject {
             stage = .idle
             progress = 0
         }
-        return try await harvester(token: token).harvest(clips: clips, sourceLocaleID: sourceLocaleID)
+        // A run its owner cancelled as it started (a cancelled receipt read) stops before the recognizer is asked anything.
+        if token.isCancelled { throw CancellationError() }
+        var harvester = harvester(token: token)
+        harvester.trusted = trusted   // the edit receipt's own job: no cached range counts (TranscriptHarvester.trusted)
+        return try await harvester.harvest(clips: clips, sourceLocaleID: sourceLocaleID)
+    }
+
+    /// Cancels the run `token` names and only what it owns (its token, its model download, the recognizer's current pass):
+    /// never another run since, never the translation coordinator, which has its own queue (Codex CXRCPT2 K).
+    func cancel(owning token: ExportCancellationToken) {
+        guard self.token === token else { return }
+        token.cancel()
+        installProgress?.cancel()
+        service.cancelCurrent()
     }
 
     func cancel() {

@@ -13,7 +13,9 @@ import threading
 import time
 
 
-# Multiple healthy fixture jobs can take more than three minutes on a shared Mac.
+# Multiple healthy fixture jobs can take more than three minutes on a shared Mac. Measured on GitHub's runners before the
+# edit receipt (five PR runs, 2026-12-12/13): the MCP suite 94-115 s, the GUI suite 24-45 s. The receipt's part adds about
+# 6 s (run.py --receipt-only: 5.5-5.7 s with the App's start, debug build, 2026-12-18), so both stay well inside 300 s.
 SUITE_TIMEOUT = 300
 HOME_PROFILE = '(version 1) (allow default) (deny file-write* (subpath (param "REAL_HOME")))'
 
@@ -32,6 +34,8 @@ def isolated_environment(root, ffmpeg):
         "SRTFLOW_FFMPEG": str(ffmpeg),
         "SRTFLOW_SMOKE_MUTE": "1",
         "SRTFLOW_VERSIONS_ROOT": str(root / "versions"),
+        # The edit receipt never transcribes here (no speech model download on a runner): missing words stay unknown.
+        "SRTFLOW_RECEIPT_TRANSCRIBE": "0",
     }
     # The MCP suite's project focus step takes the front and the keyboard: passed on to the driver, with the runner it may run
     # on, only where focus_allowed says.

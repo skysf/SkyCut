@@ -160,6 +160,9 @@ enum VideoEditProjectIO {
         var records: [String: MediaRecord]
         /// 每条轨自己的行高（老工程是空的 = 全部走默认值）。
         var rowHeights: TimelineRowHeights
+        /// The media found somewhere else than where the file says (bookmark, relative path, a search by name), by
+        /// standardized path: the edit receipt can't prove one is the file a saved version played (Codex CXRCPT3 I).
+        var relinked: Set<String> = []
     }
 
     // MARK: 存
@@ -221,7 +224,9 @@ enum VideoEditProjectIO {
     /// 每素材一份预算意味着最坏 20 × 5 × 4000 次 stat，能把打开工程拖到卡死。
     private static let searchEntryBudget = 4000
 
-    nonisolated static func load(from url: URL) throws -> LoadResult {
+    /// `markingPlainUses: false` reads without writing anything (the edit receipt comparing with a saved version): the
+    /// motion movies' "shown as a plain file" marks are only for a project being opened.
+    nonisolated static func load(from url: URL, markingPlainUses: Bool = true) throws -> LoadResult {
         let data = try Data(contentsOf: url)
         let file: VideoEditProjectFile
         do {
@@ -278,6 +283,7 @@ enum VideoEditProjectIO {
         var records: [String: MediaRecord] = [:]
 
         var missing: [URL] = []
+        var relinked: Set<String> = []
         var didRelink = remoteRelinked
         // 已经找到的素材所在目录：后面找不到的素材优先去这些地方碰运气 ——
         // 素材通常整批一起搬，找到一个就等于找到一窝。
@@ -297,6 +303,7 @@ enum VideoEditProjectIO {
                 if moved {
                     timeline.replaceMedia(original, with: resolved)
                     didRelink = true
+                    relinked.insert(resolved.standardizedFileURL.path)
                 }
                 records[resolved.path] = MediaRecord(
                     url: resolved,
@@ -314,7 +321,7 @@ enum VideoEditProjectIO {
 
         let stills = refreshStillClips(in: &timeline)
         let motions = WebMotionProjectFiles.refreshWebMotionCaches(in: &timeline, projectURL: url)
-        WebMotionProjectFiles.markPlainUses(of: timeline.mediaURLs + timeline.upscaleOriginalURLs)
+        if markingPlainUses { WebMotionProjectFiles.markPlainUses(of: timeline.mediaURLs + timeline.upscaleOriginalURLs) }
         return LoadResult(
             timeline: timeline,
             missingMedia: missing,
@@ -322,7 +329,8 @@ enum VideoEditProjectIO {
             stillsToRegenerate: stills,
             motionsToRegenerate: motions,
             records: records,
-            rowHeights: file.rowHeights.pruned(keeping: timeline.laneIDs)
+            rowHeights: file.rowHeights.pruned(keeping: timeline.laneIDs),
+            relinked: relinked
         )
     }
 

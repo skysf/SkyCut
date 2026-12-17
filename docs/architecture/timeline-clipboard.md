@@ -78,6 +78,11 @@ cuts only its target and moves the right piece on by the hold while the partners
 group (2026-11-17, [case](../bugfixes/2026-11-17-freeze-tail-ripple-drags-its-clip.md); before that it kept the group, and deleting
 the tail deleted the clip and its sound). 代价：链接关着时把一对拉开到不重叠，之后再切其中一段，拉开的那一边会落单。
 
+**The ends keep what happens at them** (`TimelineClipSplit.make`, 2026-12-17): the left piece keeps the head's sound fade-in,
+picture fade-in and entrance, the right piece takes the tail's sound fade-out, picture fade-out and exit; the cut gets none,
+so a split changes nothing heard or seen ([B138](../bugfixes/2026-12-17-split-moves-fades-and-drops-subtitles.md): the left
+piece used to keep every fade, moving a narration's de-click fade-out to the cut).
+
 ## 四、回归
 
 | 守什么 | 在哪 |

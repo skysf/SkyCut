@@ -79,6 +79,27 @@ enum TranscriptSidecarStore {
         return entry
     }
 
+    /// The harvester's writes, in order, off the caller's thread (a whole file's words encoded, hashed and written per
+    /// window is too much for the main thread).
+    private static let writes = DispatchQueue(label: "SrtFlow.TranscriptSidecar", qos: .utility)
+
+    /// `save` on the writes queue: returns at once; saves land in the order they were asked for.
+    static func saveSoon(_ entry: TranscriptCacheEntry) {
+        writes.async { save(entry) }
+    }
+
+    /// `load` after every save already asked for (the harvester's next run must see its last window), off the caller's thread.
+    static func loadAfterWrites(
+        fingerprint: String, localeIdentifier: String, transcriber: String, configVersion: Int
+    ) async -> TranscriptCacheEntry? {
+        await withCheckedContinuation { continuation in
+            writes.async {
+                continuation.resume(returning: load(fingerprint: fingerprint, localeIdentifier: localeIdentifier,
+                                                    transcriber: transcriber, configVersion: configVersion))
+            }
+        }
+    }
+
     /// 原子写盘（紧凑编码 + 校验和信封），随手做一次容量清理。写失败不抛——
     /// 缓存写不进只影响下次要重转，不值得中断生成任务。
     static func save(_ entry: TranscriptCacheEntry) {

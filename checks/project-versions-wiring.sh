@@ -32,6 +32,12 @@ report_at = router.find('AIRoundVersions.reporting(project, in: saved)')
 require(router.count('AIRoundVersions.reporting(') == 1 and 0 <= save_at < report_at,
         'the router reports the round\'s starting version once, after a never-saved project got its file (else it is never named)')
 require('case .undo: return try await AIProjectTools.undo(args, project)' in router, 'undo is dispatched as the async tool (version= loads a file)')
+run = body(router, 'private func run(')
+begin_at = run.find('beginIfNeeded(project: project)')
+bind_at = run.find('AICallContext.current?.within(AISession.shared.round(for: project))')
+dispatch_at = run.find('try await dispatch(call.tool')
+require(0 <= begin_at < bind_at < dispatch_at and 'AICallContext.$current.withValue(inRound)' in run,
+        'the router names the round a call runs in, after the round began and around the tool (else its jobs are no round\'s own)')
 
 tools = body(read('Sources/SrtFlow/AIProjectTools.swift'), 'static func undo(')
 version_at = tools.find('AIRoundVersions.goBack(args, project)')

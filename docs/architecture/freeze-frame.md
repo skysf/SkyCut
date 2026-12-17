@@ -323,6 +323,12 @@ nothing); wiring in `checks/project-file-wiring.sh` (called at launch, only the 
 其余静态变换（placement / crop / rotation / flip / opacity / overlay*）一律照抄
 —— PNG 是**未裁剪的原始帧**，继承 crop 之后画面才对得上。
 
+**The hold's edges** (2026-12-18, B138 and Codex CXRCPT2 C; `insertFreeze`): each end of the clip keeps what happens at it,
+the hold in between has hard edges. The hold takes the entrance and fade-in only as the clip's new head (a freeze at the
+first frame; the clip after it then has none), and the exit and fade-out only when nothing of the clip follows (the
+remainder was a dropped sliver). Before, the hold copied both from the clip, so the exit played twice and a freeze at the
+start faded in twice. `scripts/check-freeze-frame.sh` checks the three cases.
+
 ## 7. 纯值变换要留在 `VideoEditTimelineEdits.swift`
 
 `split` / `insertFreeze` / `isInsideMainTransition` / `makeFreezeClip` 都不碰

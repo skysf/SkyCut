@@ -42,6 +42,8 @@ struct ProjectFileWriteRequest: Sendable {
     /// question; the AI saving the project back to its own file). Otherwise a file already there, or one that appears during
     /// the write, is never touched: `.occupied` (ExclusivePlacement.create).
     var replacesExisting = true
+    /// Save As only: the project file the words come from (its folder's `SkyCut/Words`), carried into the new folder.
+    var wordsFrom: URL?
     /// Stamped by the writer: a result older than one already applied is dropped.
     fileprivate(set) var sequence = 0
 }
@@ -247,6 +249,8 @@ final class ProjectFileWriter {
             } else {
                 records = try save(url)
             }
+            // Save As into another folder: the word index of the project's media goes along (merged into what is there).
+            if request.kind == .saveAs, let old = request.wordsFrom { ProjectWordIndexing.carry(request.state, from: old, to: url) }
             // A fresh bookmark after every write: the atomic write gives the file a new inode, and a bookmark made before it
             // can't find the file once it is moved in Finder (2026-11-19: it used to be made once, at the first save).
             let bookmark = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)

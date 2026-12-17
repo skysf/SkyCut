@@ -25,6 +25,7 @@
 - [时间线上的复制 / 剪切 / 粘贴](timeline-clipboard.md) — 剪贴板只有一套且不写纯文本、换新身份走编码往返、落点鼠标优先、撞上往上抬。
 - [工程文件与素材重链接](video-edit-project-file.md) — Formats through v39, media paths, dirty state, autosave and upscale source records.
 - [Saved project versions](project-versions.md) — Versions saved around each AI round: when (only if changed), where (per project file), pruning (30, 60 days), going back in one undo step, the AI's contract.
+- [The edit receipt](edit-receipt.md) — What a round changed, checked from the timeline: the shared module and its adapters, contracts, tolerances, what it may claim.
 - [App updates](app-updates.md) — the feed, who updates, the atomic install, the quiet pill.
 - [时间线拖动手势](timeline-drag-gestures.md) — 坐标系、吸附与对齐线、唯一落点、拖动会话不进 `@State`、框选、整条时间线只许一个拖放落点、插入缝与整轨换位。
 - [预览自由变换](preview-free-transform.md) — `ClipPlacement` 与预览 / 导出同账；合成的一份时间账。

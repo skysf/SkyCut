@@ -14,7 +14,10 @@ import SrtFlowCore
 // 段换了声音文件（同 id、入点变了）按改之前的素材和入点记账（`Piece.rebased`）：字幕原地不动。
 // 联动开关关着时不跟（调用方 `TimelineLinkage.follow` 只在开着时被调）。
 // 由来：2026-10-06 盲测，AI 挪了配音段，字幕留在原地，只好一句句再挪（docs/bugfixes/2026-10-14-voiceover-subtitles-stay-behind.md）。
-// 不管什么：被分割之后右半段的字幕（来源记的还是左半段的 id，跟着左半段）。
+// An edit that cuts the clip keeps every subtitle whose speech survives: the pieces it cut from that clip (TimelineLineage)
+// count after the same-id clip, even when the original id is gone (a head cut), and never another playback's pieces (B138,
+// docs/bugfixes/2026-12-17-split-moves-fades-and-drops-subtitles.md; Codex CXRCPT2 B).
+// 不管什么：被分割之后右半段的字幕的下一次改动（来源记的还是左半段的 id，跟着画面走：timeline-linkage.md 四）。
 
 enum CaptionSourceFollow {
     struct Plan: Equatable {
@@ -72,25 +75,36 @@ enum CaptionSourceFollow {
         let oldCues = Dictionary(before.allSubtitleCues.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let originals = Dictionary(before.subtitleCues(of: .original).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let links = before.subtitleCompanion?.translationLinks ?? [:]
+        // Each clip looked up once per edit (a long project's live updates call this on every step: Codex CXRCPT2 L).
+        let beforeByID = Dictionary(before.allClips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let afterByID = Dictionary(after.allClips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // The pieces this edit cut from each clip (a split's right half, cut_speech's keeps, a head cut's remainder whose
+        // original id is gone): a cue's words may sit on one of them now. Only that clip's own pieces, after the same-id
+        // clip: never a piece of another playback of the same recording (B138; Codex CXRCPT2 B).
+        let lineage = TimelineLineage(before: before, after: after)
         var plan = Plan()
         for cue in after.allSubtitleCues {
             // 这次碰过的不碰：只看时间（改了别的句子、字幕表会重新编号，编号变了不算碰过这一句）。
             guard let hostID = voices[cue.id]?.clip, let old = oldCues[cue.id], old.start == cue.start, old.end == cue.end,
-                  let host = before.clip(with: hostID) else { continue }
-            guard let moved = after.clip(with: hostID) else {
+                  let host = beforeByID[hostID] else { continue }
+            // 换了声音文件的（edit_clip 换文件）按改之前的素材和入点记账（`Piece.rebased`，同主轨那条）：字幕不跟着新入点跑。
+            let was = TimelineLinkage.Piece(host)
+            let same = afterByID[hostID].map { TimelineLinkage.Piece($0).rebased(onto: was) }
+            let pieces = (same.map { [$0] } ?? []) + lineage.cut(from: hostID)
+            guard !pieces.isEmpty else {
                 if deletesContent { plan.deletes.insert(cue.id) } else { plan.left.insert(cue.id) }
                 continue
             }
-            // 换了声音文件的（edit_clip 换文件）按改之前的素材和入点记账（`Piece.rebased`，同主轨那条）：字幕不跟着新入点跑。
-            let was = TimelineLinkage.Piece(host)
-            let now = TimelineLinkage.Piece(moved).rebased(onto: was)
             let outcome = LinkageCueFollow.outcome(
                 old, speech: LinkageCueFollow.speech(of: old, originals: originals, links: links),
-                hosts: [was], survivors: { _ in [now] },
+                hosts: [was], survivors: { _ in pieces },
                 deletesContent: deletesContent,
                 fallback: {
-                    // 字幕开头对着素材的哪一秒，按段改过之后的位置换回时间线。
-                    let start = now.time(atSource: was.source(at: old.start))
+                    // 字幕开头对着素材的哪一秒，按段改过之后的位置换回时间线（the piece holding that second, else the same clip).
+                    let second = was.source(at: old.start)
+                    guard let now = pieces.first(where: { $0.sourceStart - epsilon <= second && second < $0.sourceEnd }) ?? same
+                    else { return .stay }
+                    let start = now.time(atSource: second)
                     return abs(start - old.start) > epsilon ? .move(by: start - old.start) : .stay
                 }
             )

@@ -1,0 +1,181 @@
+# The edit receipt: what a round of edits changed, checked from the timeline
+
+> Since 2026-12-17 (PR 1 of the [edit receipt plan](../plans/2026-12-17-edit-receipt.md): the AI reads the receipt; fixes and the
+> user's view are PR 2). **Read before changing** the shared module `Sources/SrtFlowShared`, the receipt's adapters
+> (`EditSnapshotAdapter`, `EditSnapshotSettings`, `EditCutVerdictAdapter`, `EditContentHashes`), the word index
+> (`ProjectWordFile`, `ProjectWordStore`, `ProjectWordIndexing`, `EditReceiptTranscription`), the rolling baseline
+> (`EditReceiptBaselines`), `get_timeline changes=true` (`EditReceiptTool`, `EditReceiptAnalysis`), or anything they read:
+> the audio engine's segment list, transition handles, link groups, the cut judge.
+
+## 1. What it answers
+
+`get_timeline changes=true` answers "what changed since my last look?" for one project, instead of the whole timeline:
+output changes; words lost, added, clipped or maybe clipped, and unknown; every new cut with the cut judge's verdict on each
+side and a click hint; pictures out of step with their own sound; replaced sound; subtitles that no longer match the words
+heard; added material at another frame rate; every run change with its times; the runs proven unchanged; spots to watch;
+what could not be checked; a summary line; its time. `since=<version id>` compares with a saved version instead. The
+guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTimelineEditTopics`).
+
+## 2. Where the code is
+
+- **`Sources/SrtFlowShared`**: Foundation only, no dependencies, fed plain values (the Windows plan's shared module).
+  Snapshot types (`EditSnapshot`), runs (`EditRuns`), in-order matching (`EditRunMatch`), the diff with output and items
+  (`EditDiff`), moves and holes (`EditMoves`), pairs (`EditPairs`), words (`EditWords`), cuts (`EditCuts`), the receipt and its JSON (`EditReceipt`,
+  `EditReceiptParts`, `EditReceiptSummary`), the tolerances and seam rules (`EditTolerances`). Checked by
+  `SrtFlowSharedChecks`.
+- **The App's adapters**, which hold every Mac-side rule and pass its results in: the snapshot from `TimelineState`
+  (`EditSnapshotAdapter`), settings in canonical form (`EditSnapshotSettings`), content hashes (`EditContentHashes`), the
+  word index, the cut judge and levels (`EditCutVerdictAdapter`). `FrameGrid`, `TranscriptLedger` / `TranscriptCacheEntry.merge`,
+  `AICutCheck` and `AISpeechCutPoints` stay where they are: the module never holds a second copy of a rule.
+
+## 3. Contracts (each must stay true)
+
+1. **The module imports Foundation only**, asks no platform (`#if os`, `canImport` of an Apple framework) and has no
+   dependencies. `checks/shared-module-imports.sh` (with `--self-test`) pins it, reading the imports with Swift's own parser
+   (`swiftc -frontend -dump-parse`, every `#if` branch included; a file it can't read, a directive sharing its line with a
+   comment or code, or no swiftc, is red); it is a proxy, the real proof is a build on another platform (the Windows work,
+   step R1).
+2. **Sound runs come from the audio engine's own list of what plays** (`AudioEngineConfig.make`, fed the raw state: it expands
+   transition handles itself), each with its effective level (master × track × clip at its loudest). A muted master or a track
+   at 0 means not heard. `SubtitleAudibleClips` ignores faders and is not used here. Picture runs come from the render copy
+   (`expandingTransitionHandles`), hidden ones marked. Every edge's fade and animation windows, picture and sound, are the
+   render copy's as well (a black fade between touching shots is two fades there, its transition gone); the person's own
+   clips give only their own source windows.
+3. **Media identity is the content hash**, never the path: a relink or rename is no change. A still is its PNG, an upscaled
+   clip its original file plus `upscale.sourceOffset`, a web-motion clip its page (the record without provenance). Each
+   side is resolved from the files' identities captured with it (`EditAssetKeys`: path, inode, device, size, time, stat'ed
+   off the main thread when the baseline or the frozen "after" was taken; for `since`, a file touched after the version was
+   saved, by its modification or status-change time, counts as not captured, so an older take renamed or copied into place
+   is unproven): the "after" side's files are hashed only as they were frozen, and a digest of a file
+   that changed while it was read is never given; the "before" side takes the hash of the very file it captured (the same
+   file now, the hash this Mac remembers for it, or the same file object renamed). Anything else is unproven: compared by
+   path, named under `could_not_check`, and never counted unchanged. For `since`, a file the version loader found
+   elsewhere (a bookmark, the relative path, a file of the same name) is unproven too (`LoadResult.relinked`). The levels a
+   cut is judged by must come from the frozen version of the file: only a whole reading carries the identity of the file it
+   was read from, checked at its end (`WaveformPeaks.fileIdentity`: none on a part, none when the file changed during the
+   read); another version is read again once, else unheard, and a file with no frozen identity (the files whose sound plays
+   are frozen too) is never trusted.
+4. **Runs join only at a neutral edge** (continuous on both axes within the epsilon, same asset, speed, settings and link
+   relation, both heard or both shown, no fade or transition at the join): a split that changes nothing is no change, one
+   that moves a fade to the cut is. Link relations count what a clip is linked to (pictures, sounds), never raw group ids.
+5. **Matching is in order** per track (a longest common subsequence over exact content keys, ties to surviving clip ids).
+   A matched run's shift is explained only by material removed or added before it on its track, by exactly the timeline
+   seconds its coverage gained or lost, overlaps counted once (a ripple; a centred dissolve adds none, a dissolve the magnet
+   packed its overlap), or by none (the gap took them; a settings change adds none), or by V1's picture under it (linkage
+   carries what sits on a shot); explained shifts are moves, not changes (the user's decision 2).
+   A shift nothing explains (a gap that only grew or shrank) is reported under `moves` with the edges that moved, never as
+   "No changes", and its runs are not counted unchanged; the spots mark those edges, not the whole gap (`EditMoves`).
+   A hole that material removed or added opened or closed between two runs that stayed, on V1's picture or a sound
+   track, is reported under `gaps` with the seconds of nothing before and after. Two runs swapped are a change. One frozen
+   word revision serves both sides.
+6. **Subtitles are checked where their heard words changed** (the original track, cues drawn): music, effects, ambience
+   and objects (each sound's role, as the delivery checks name it: a saved role, else where it came from) carry no words,
+   so without word data they don't stop a line from being checked, and nothing of them is asked for words or transcribed
+   (no language detection on them); speech without words leaves a line unchecked, and a line near a change is then named
+   under `could_not_check`.
+7. **Words count per playback** by raw midpoint; a word heard as often after as before is neither lost nor added. A
+   playback cancels against what it lives on in first, then the rest in time order: of two repeats, the deleted one loses
+   its words even when the other was changed.
+8. **Cuts are the new edges only**: an edge is old when the same material met the same way before (with the same fades
+   and transitions), wherever it sits now, and each edge before stands for one edge after (a duplicated cut is new). A
+   join inside one continuous stretch of a file is no cut. Verdicts come from the same judge as `cut_speech` and
+   `listen cuts=true` (`AICutCheck.side`, `speechJudged`) on the original position, with the frozen revision's words, but
+   without their snapping tolerance (a cut is in a pause only inside it); the index must cover a second around each new
+   side, inside the file, on sounds that may carry words (`EditReceipt.missingWords`, transcribed first), else its words are
+   unknown. A word split on both sides of one cut is named once, its text trimmed.
+9. **Reading changes nothing**: it starts no round and writes no timeline. The only write it may cause is words into the
+   word index, by its own transcription job.
+10. **The rolling baseline** is captured where the timeline's state is written (`VideoEditProject.state`'s didSet →
+   `documentDidChange(from:)`), so jobs landing outside router calls count; it moves only to what a completed read compared,
+   only forward, per document generation; after a restart or a new document there is none (`no_baseline`, asks for `since`).
+   It stays for a retry only when the transcription slot was busy; a recognizer that failed says so and the baseline moves.
+11. **Off the line**: the call freezes its inputs and lets the project's line go before its first await
+    (`AICallLines.letGo()`); the router times it like a slow look (about 25 s from arrival, then a job of kind `changes`).
+    Its work stays off the main thread too: the files' identities, the word scan, the snapshots and diff, the cut judge's
+    levels and verdicts (`EditCutVerdictAdapter` is not on the main actor; only the waveform request hops there), the
+    receipt; the harvester's transcript cache writes go in order on their own queue. A read whose words a later read can
+    still get (the transcription slot busy) keeps the baseline, so that read compares the same change again; a recognition
+    that failed is not retried (it would fail the same way: contract 10); cancelling a read stops the transcription it
+    started, and only that one. `since` reads the version without writing anything (no motion marks).
+12. **Every stored field is seen or left out on purpose** (`EditSnapshotFields`): each field of `TimelineState`, `EditClip`,
+    `EditLane`, the subtitle cue, document and companion, texts, shapes and filters is a setting (canonical form), compared in
+    its own way (named), or left out with the reason; `scripts/check-edit-receipt.sh` is red while a field is missing from
+    its table. So a new field is reported once someone says how it shows, never silently "unchanged". Numbers are compared
+    as numbers before they are printed (a master moved by 0.0004 shows); the layer order by the lanes' own ids. A picture
+    edge carries the transition's kind and the entrance or exit animation (a split leaves them at their ends); both subtitle
+    tracks, each cue's hiding and its place among the lines drawn with it (its source's lane orders them: cueMeta), and the
+    subtitles' visibility, layout, styles and highlight are compared, whole values before any description is shortened.
+13. **Pairs are followed by lineage** (`EditLineage`): a run lives on in the runs keeping one of its clips, else in the run
+    matched to it unless another run keeps that one. A pair is checked piece by piece: every run its picture lives on in
+    against every run its sound lives on in, over the media both play, placed where that media was before the round, so
+    neither a run that stayed, a repeated take nor a copy laid in its place vouches for one that moved. The runs that stand
+    for the clips are compared as they are, each only with runs of its clips' link groups before the round where those are
+    known (two linked pairs of one take that now share media are not each other's); a new run of the same media (a split's
+    new half, a copy) only with what it is linked to, and new runs that disagree are `unverified`; a run of the pair left
+    with no counterpart while the other side still plays is `unverified` too. Clip by clip, a picture clip and the sound
+    clip it was linked to, both still there, no longer in one link group are `unlinked` (joined pieces can swap partners). None of their runs counts as unchanged. Words in a run matched by content count as settled
+    only when a clip of it stayed; otherwise they go through the lineage (the deleted twin loses its words, not the moved one).
+
+## 4. Tolerances
+
+| What | Tolerance | From |
+| --- | --- | --- |
+| Source ranges, anchors and offsets | 0.0005 s | `TimelineLinkage.epsilon` |
+| Seams and gaps | each pipeline's own 10 ms rule: V1's picture the export's `>`, V1's sound the engine's `<`; other tracks touching only | `TimelineState.mainGapTolerance` |
+| A replacement covering its picture | 0.05 s | `VoiceChangeLanding.slack` |
+| Click hint | −45 dBFS in the 5 ms next to a hard edge, from the source's finest waveform peaks (64-sample buckets) | `EditTolerances` |
+| Spots | 1 s before and after, merged; at most 12, the rest counted | `EditTolerances` |
+| Cut suggestions | frames through `FrameGrid`, as the judge gives them | the cut judge |
+
+## 5. What it may claim
+
+- **Unchanged** only for runs matched in order whose pairs did not drift and whose shift is explained.
+- **Clean** for a cut only inside a measured pause on every side, not beside one; the file's own edge is not (the judge
+  calls a cut within one frame of it the edge, so a word there is checked by its times). `SrtFlowSharedChecks` reads the
+  JSON for every pair of verdicts and fails if `clean` appears without `in_pause` on every side; `check-edit-receipt` cuts
+  36 ms into a word just after a pause and expects speech, not a pause.
+- **Unverified** wherever an input is missing or ambiguous: no trusted words, levels not ready, an unclear pair, an identity
+  not proven. The summary line names them; the default is never "clean".
+- Click hints are hints, with their levels, never proof.
+
+## 6. The word index
+
+Stored next to the project (`<folder>/SkyCut/Words/<content hash>.json`), described in
+[the project file](video-edit-project-file.md) "The word index travels with the project". The old per-Mac transcript cache is
+not trusted by the receipt (it is keyed by path, size and length and can't prove the file is the same one). Missing coverage
+is transcribed by the receipt's own job on macOS 26 (`EditReceiptTranscription`; checks turn it off with
+`SRTFLOW_RECEIPT_TRANSCRIBE=0`): the harvester runs trusted (`TranscriptWindowPlan`: no cached range counts, only what was
+recognized now comes back, the cache is still saved as always), and the words are stored under the frozen file's hash only
+if that file is still the one read. Every harvested window of any run goes to the index alone, never the cached ranges
+around it, for the projects that used the file when it was read and under the hash of the file as it was read
+(`ProjectWordIndexing.Destination`). Each covered range keeps the time it was recognized (`coveredAt`, `ProjectWordRanges`,
+stored exactly: Date's own seconds since 2001): fresh recognition replaces only what no newer recognition covers, so a write
+landing late never erases newer words. A window reserves a write in its folders before it is read; once Save As moved the
+project, the old folder's files follow when its reservations settle, whatever was on its way at the switch, merged by
+recognition time: newer wins, the new folder's own words stay when newer or recognized at the same time
+(`ProjectWordIndexing.followPending`). On macOS 15–25 the receipt says words need macOS 26 and
+judges cuts by sound only, but a carried index is used.
+
+## 7. Checks
+
+- `SrtFlowSharedChecks`: the pure rules, and a two-hour timeline (2,000 segments, 20,000 words, 200 cut sides) within 1 s.
+- `scripts/check-edit-receipt.sh`: the adapters on real timelines and media, hashes, the word store and Save As carry, the
+  baseline and `get_timeline changes=true` / `since` through the real router.
+- `scripts/check-e2e.sh` (`scripts/gui-smoke/e2e/edit_receipt.py`): seeded defects through the real MCP helper.
+- `checks/shared-module-imports.sh`.
+
+## 8. Manual regression list (before a release)
+
+- [ ] On a real talking-head take (10 minutes or more), delete a sentence with the AI and read `get_timeline changes=true`:
+      its words, the true verdicts for the two cuts, unchanged for the rest; time a warm and a cold read.
+- [ ] On macOS 15–25 without a carried index: sound-only verdicts and the note that words need macOS 26; with an index
+      copied from a macOS 26 Mac, its words are used.
+- [ ] A voice change on a talking shot: `replaced_sound` says needs_look for that span.
+- [ ] A click hint on a real hard cut: check by ear that the line (−45 dBFS within 5 ms) is neither noisy nor deaf; note the
+      levels for tuning.
+- [ ] With a speech model (macOS 26): replace a take at the same path with a re-export of the same size and length, then
+      read the changes: the words come from new recognition (trusted), not from the old per-Mac cache.
+- [ ] Start a read that transcribes, then `cancel_job` it: the transcription stops and the slot frees (a `transcribe` right
+      after runs); nothing else that was transcribing is cancelled.
+- [ ] While `generate_subtitles` runs, read the changes of a project with words missing: the note says to read again, and
+      the next read after it finished compares the same change, now with words.

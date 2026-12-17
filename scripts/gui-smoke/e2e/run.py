@@ -18,6 +18,7 @@ from project_focus import check_focus, focus_enabled, helper_environment
 from reference_edits import add_picture, add_titles, check_delivery_marks, check_freeze_and_ripple, check_save_and_versions, edit_sound
 from reference_media import make_reference_media
 from reference_output import check_reference_output
+from edit_receipt import check_edit_receipt
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mcpclient import MCP
@@ -159,13 +160,15 @@ class Session:
         raise TimeoutError(f"Isolated SkyCut did not read the fixture license: {plan}")
 
 
-def main(bundle, ffmpeg, update_goldens):
+def main(bundle, ffmpeg, update_goldens, receipt_only=False):
     work = bundle.parent / "work"
     work.mkdir()
-    make_media(work, ffmpeg)
+    if not receipt_only:
+        make_media(work, ffmpeg)
     reference = work / "reference"
     reference.mkdir()
-    make_reference_media(reference, ffmpeg)
+    if not receipt_only:
+        make_reference_media(reference, ffmpeg)
     socket = bundle.parent / "bridge/mcp.sock"
     marker = socket.with_name("mcp-providers.json")
     with license_server() as base, app_process(bundle, base, socket):
@@ -176,9 +179,14 @@ def main(bundle, ffmpeg, update_goldens):
         try:
             session.authorized()
             assert json.loads(marker.read_text())["providers"] == ["skystudio"], "Expected the isolated provider marker"
+            if receipt_only:   # a developer's run of the edit receipt's part alone (CI always runs the whole suite)
+                check_edit_receipt(session, work, ffmpeg)
+                return
             verify_mix_export(session, work, ffmpeg)
             session.edit("close_project")
             run_reference(session, reference, ffmpeg, update_goldens)
+            session.edit("close_project")
+            check_edit_receipt(session, work, ffmpeg)
             # Last: it takes the front and the keyboard (project_focus.py says where it may run).
             if focus_enabled():
                 check_focus(session, bundle)
@@ -212,7 +220,8 @@ if __name__ == "__main__":
     parser.add_argument("bundle", type=Path)
     parser.add_argument("ffmpeg", type=Path)
     parser.add_argument("--update-goldens", action="store_true")
+    parser.add_argument("--receipt-only", action="store_true", help="only the edit receipt scenario (a developer's quick run)")
     args = parser.parse_args()
     started = time.monotonic()
-    main(args.bundle.resolve(strict=True), args.ffmpeg.resolve(strict=True), args.update_goldens)
+    main(args.bundle.resolve(strict=True), args.ffmpeg.resolve(strict=True), args.update_goldens, args.receipt_only)
     print(f"E2E fixture and workflows completed in {time.monotonic() - started:.1f}s")

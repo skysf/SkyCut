@@ -22,9 +22,16 @@ final class AILookCall {
 
     typealias Work = @MainActor (_ begin: @escaping @Sendable () -> Bool) async -> AIToolRouter.Answer
 
-    static let nextStep = "This look is taking longer than usual (it may be waiting behind earlier calls on this project, or the Mac "
+    nonisolated static let nextStep = "This look is taking longer than usual (it may be waiting behind earlier calls on this project, or the Mac "
         + "is busy). Call get_job with this job_id and wait_seconds 30 until the status is done: its result and the picture come back "
         + "there. Do not send the same look again; cancel_job stops it."
+
+    /// What the call becomes past `answerWithin`: a look, or another read timed the same way (get_timeline changes=true).
+    struct JobShape: Sendable {
+        let kind: AIJobs.Kind
+        let nextStep: String
+        static let look = JobShape(kind: .look, nextStep: AILookCall.nextStep)
+    }
 
     typealias Prepare = @MainActor (_ waiting: @escaping @MainActor (AICallLines.Place?) -> Void) async -> AICallLines.Place
 
@@ -34,15 +41,17 @@ final class AILookCall {
     private let client: String
     private let lines: AICallLines
     private let gate: Gate
+    private let shape: JobShape
     private var task: Task<Void, Never>?
     private var answer: AIToolRouter.Answer?
     private var job: AIJobs.Job?
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
-    private init(lines: AICallLines, session: String, client: String, begin: @escaping @Sendable () -> Bool) {
+    private init(lines: AICallLines, session: String, client: String, shape: JobShape, begin: @escaping @Sendable () -> Bool) {
         self.session = session
         self.client = client
         self.lines = lines
+        self.shape = shape
         gate = Gate(helper: begin)
     }
 
@@ -56,10 +65,10 @@ final class AILookCall {
 
     /// Start the timer before asynchronous line selection (including an implicit project's pending switch).
     static func run(
-        in lines: AICallLines, session: String, client: String, begin: @escaping @Sendable () -> Bool,
+        in lines: AICallLines, session: String, client: String, begin: @escaping @Sendable () -> Bool, shape: JobShape = .look,
         prepare: @escaping Prepare, work: @escaping Work
     ) async -> AIToolRouter.Answer {
-        let call = AILookCall(lines: lines, session: session, client: client, begin: begin)
+        let call = AILookCall(lines: lines, session: session, client: client, shape: shape, begin: begin)
         call.start(prepare, work)
         if await call.waitForAnswer(upTo: answerWithin), let answer = call.answer { return answer }
         return call.becomeJob()
@@ -115,12 +124,12 @@ final class AILookCall {
     private func becomeJob() -> AIToolRouter.Answer {
         gate.becomeJob()
         let job = AICallContext.$current.withValue(owner()) {
-            AIJobs.shared.start(.look, progress: { nil }, cancel: { [weak self] in self?.cancel() })
+            AIJobs.shared.start(shape.kind, progress: { nil }, cancel: { [weak self] in self?.cancel() })
         }
         job.inLine = { [weak self] in self?.lineStanding() }
         self.job = job
         var payload = AIJobs.shared.json(job).objectValue ?? [:]
-        payload["next_step"] = .string(Self.nextStep)
+        payload["next_step"] = .string(shape.nextStep)
         return AIToolRouter.Answer(result: AIToolResult.ok(.object(payload)).json, project: nil)
     }
 

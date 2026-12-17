@@ -1,0 +1,128 @@
+import Foundation
+import SrtFlowCore
+import SrtFlowMCPKit
+@testable import SrtFlow
+
+// A read that can be retried keeps its baseline, and a comparison writes nothing (Codex CXRCPT1 S6, S7):
+// - the transcription slot busy (another job transcribing): the receipt says to read again, and the rolling baseline stays,
+//   so the next read compares the same change; once words are not to be had for that reason it moves on; a recognizer that
+//   failed fails the same way next time: the baseline moves on at once (CXRCPT2 H);
+// - since=<version> reads the version without writing the motion marks an opened project writes;
+// - cancelling the receipt's transcription cancels only what its run owns, never a translation beside it (CXRCPT2 K).
+// They are deterministic and run on every runner (Codex CXRCPT3 CI): a recognizer is stood in as available
+// (`TranscriptionTask.speechIsAvailable`) and is never asked anything (the slot is stood in busy, the recognition stood in
+// failing, the cancel stops the run before the recognizer). They need macOS 26 (CI's runners have it): elsewhere they fail.
+
+@MainActor
+func runRetryChecks(_ checks: Checks, media: Media) async throws {
+    try checkComparisonWritesNothing(checks, media: media)
+    guard #available(macOS 26.0, *) else {
+        checks.require(false, "the busy-slot retry, the failed recognizer and the owned cancel need macOS 26")
+        return
+    }
+    let available = TranscriptionTask.speechIsAvailable
+    TranscriptionTask.speechIsAvailable = { true }
+    defer { TranscriptionTask.speechIsAvailable = available }
+    await checkCancelLeavesTranslation(checks)
+    let folder = try media.seededFolder("retry")
+    var start = TimelineState()
+    start.mainClips = [media.talkClip()]
+    start.audioTracks = [EditLane(clips: [EditClip(sourceURL: media.music, isAudioOnly: true, sourceDuration: 6, timelineStart: 0)])]
+    let project = try makeProject("Retry.skycut", in: folder, state: start)
+    project.invalidateDocumentGeneration()   // a fresh document: its baseline is taken at the change below
+    let session = "edit-receipt-retry-\(UUID())"
+    AIProjectSessions.shared.own(project, session: session, client: "EditReceiptCheck")
+    let busy = EditReceiptTranscription.slotIsBusy
+    defer {
+        EditReceiptTranscription.slotIsBusy = busy
+        setenv("SRTFLOW_RECEIPT_TRANSCRIBE", "0", 1)
+        AIProjectSessions.shared.release(project)
+        _ = OpenProjects.shared.close(project)
+    }
+    let router = AIToolRouter(lines: AICallLines())
+    func read() async -> JSONValue {
+        let request = MCPBridge.Request(tool: MCPToolName.getTimeline.rawValue, arguments: ["project": .string(project.shortID), "changes": true],
+                                        client: "EditReceiptCheck", session: session)
+        let result = await router.routeValidated(request, tool: .getTimeline, begin: { true }).result
+        let text = result["content"]?.arrayValue?.first?["text"]?.stringValue ?? ""
+        return (try? JSONValue.decode(Data(text.utf8))) ?? result
+    }
+    // The audio file's head trimmed (no role: it may carry words): its heard source changed, and it has no words in the
+    // index (missing words).
+    project.perform { $0.audioTracks[0].clips[0].sourceStart = 1; $0.audioTracks[0].clips[0].sourceDuration = 5 }
+    setenv("SRTFLOW_RECEIPT_TRANSCRIBE", "1", 1)
+    EditReceiptTranscription.slotIsBusy = { true }
+    let first = await read()
+    checks.require(first["notes"]?.arrayValue?.contains { $0.stringValue?.contains("read the changes again later") == true } == true,
+                   "a busy transcription slot: the read says to read again (\(first.encodedString().prefix(240)))")
+    let second = await read()
+    checks.require(second["changes"]?["changes"]?.arrayValue?.isEmpty == false,
+                   "and the next read compares the same change again: the baseline stayed (\(second.encodedString().prefix(240)))")
+    setenv("SRTFLOW_RECEIPT_TRANSCRIBE", "0", 1)
+    EditReceiptTranscription.slotIsBusy = busy
+    _ = await read()
+    let settled = await read()
+    checks.require(settled["changes"]?["summary"]?.stringValue?.hasPrefix("No changes") == true,
+                   "once no read could do better, the baseline moves on (\(settled.encodedString().prefix(200)))")
+
+    // Codex CXRCPT2 H: a recognizer that fails (no language detected in it) fails the same way next time: the read says so
+    // and the baseline moves on at once.
+    let recognize = EditReceiptTranscription.recognize
+    defer { EditReceiptTranscription.recognize = recognize }
+    EditReceiptTranscription.recognize = { _, _ in throw AIToolError("no language was detected") }
+    setenv("SRTFLOW_RECEIPT_TRANSCRIBE", "1", 1)
+    project.perform { $0.audioTracks[0].clips[0].sourceStart = 2; $0.audioTracks[0].clips[0].sourceDuration = 4 }
+    let failed = await read()
+    checks.require(failed["notes"]?.arrayValue?.contains { $0.stringValue?.contains("missing words failed") == true } == true,
+                   "a recognizer that failed: the read says so (\(failed["notes"]?.encodedString() ?? "no notes"))")
+    let after = await read()
+    checks.require(after["changes"]?["summary"]?.stringValue?.hasPrefix("No changes") == true,
+                   "and the baseline moved on: the next read has nothing new (\(after.encodedString().prefix(200)))")
+}
+
+/// Codex CXRCPT2 K: the receipt cancelling its transcription (`cancel(owning:)`) leaves a translation job beside it alone.
+@available(macOS 26.0, *)
+@MainActor
+private func checkCancelLeavesTranslation(_ checks: Checks) async {
+    let coordinator = TranslationJobCoordinator.shared
+    let translation = Task { @MainActor in
+        try await coordinator.translate([.init(cueID: UUID(), text: "hello")], source: nil, target: Locale.Language(identifier: "de"))
+    }
+    for _ in 0..<50 where !coordinator.isBusy { try? await Task.sleep(nanoseconds: 20_000_000) }
+    let waiting = coordinator.isBusy
+    var taken: ExportCancellationToken?
+    var ended: Error?
+    do {
+        _ = try await TranscriptionTask.shared.transcribeOnly(clips: [], sourceLocaleID: "en-US") { token in
+            taken = token
+            TranscriptionTask.shared.cancel(owning: token)
+        }
+    } catch {
+        ended = error
+    }
+    checks.require(taken?.isCancelled == true && ended is CancellationError,
+                   "the receipt's cancel took its run's token and cancelled it: the run stopped (\(String(describing: ended)))")
+    checks.require(waiting && coordinator.isBusy, "cancelling the receipt's transcription leaves a translation beside it running")
+    coordinator.cancel()
+    _ = try? await translation.value
+}
+
+/// A saved version read for since=… writes no motion mark beside a motion movie it plays (opening the project would).
+@MainActor
+private func checkComparisonWritesNothing(_ checks: Checks, media: Media) throws {
+    let folder = media.work.appendingPathComponent("since-read", isDirectory: true)
+    let motion = folder.appendingPathComponent("SkyCut/Motion", isDirectory: true)
+    try FileManager.default.createDirectory(at: motion, withIntermediateDirectories: true)
+    let movie = motion.appendingPathComponent("motion-" + String(repeating: "ab", count: 32) + ".mov")
+    try FileManager.default.copyItem(at: media.talk, to: movie)
+    var state = TimelineState()
+    state.mainClips = [EditClip(sourceURL: movie, sourceDuration: 9, timelineStart: 0, info: media.talkInfo)]
+    let file = folder.appendingPathComponent("Version.skycut")
+    _ = try VideoEditProjectIO.save(state, to: file, motionCaches: .reference)
+    let mark = WebMotionProjectFiles.plainMark(beside: movie)
+    try? FileManager.default.removeItem(at: mark)
+    _ = try VideoEditProjectIO.load(from: file, markingPlainUses: false)
+    checks.require(!FileManager.default.fileExists(atPath: mark.path), "reading a version to compare writes no motion mark")
+    _ = try VideoEditProjectIO.load(from: file)
+    checks.require(FileManager.default.fileExists(atPath: mark.path), "(opening it does: the mark is the loader's own)")
+}

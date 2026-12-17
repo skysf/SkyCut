@@ -143,6 +143,20 @@ extension TimelineState {
         }
         var placed = freeze
         placed.timelineStart = time
+        // The ends keep what happens at them, the hold in between has hard edges (B138; Codex CXRCPT2 C: the copied exit played
+        // twice): its entrance only as the clip's new head (then the clip itself no longer starts there), its exit only when
+        // nothing of the clip follows (the remainder was a dropped sliver).
+        if retainedLeft != nil {
+            placed.videoFadeInDuration = 0
+            placed.presetAnimation.entrance = .none
+        } else if clips.indices.contains(insertionIndex), clips[insertionIndex].id == original.id {
+            clips[insertionIndex].videoFadeInDuration = 0
+            clips[insertionIndex].presetAnimation.entrance = .none
+        }
+        if retainedLeft == nil || sliver == 0 {
+            placed.videoFadeOutDuration = 0
+            placed.presetAnimation.exit = .none
+        }
         clips.insert(placed, at: insertionIndex)
         self[track: location.track] = clips
     }

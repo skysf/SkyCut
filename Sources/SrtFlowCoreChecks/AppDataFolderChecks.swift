@@ -36,6 +36,7 @@ private let releasePaths: [AppDataFolder.Store: String] = [
     .alphaSources: "/Users/someone/Library/Caches/SrtFlow/AlphaSources",
     .optimizedMedia: "/Users/someone/Library/Caches/SrtFlow/OptimizedMedia",
     .transcripts: "/Users/someone/Library/Caches/SrtFlow/Transcripts",
+    .contentHashes: "/Users/someone/Library/Caches/SrtFlow/ContentHashes",
     .previewBases: "/Users/someone/Library/Caches/SrtFlowPreview",
 ]
 
@@ -46,7 +47,7 @@ private let releasePathsWithoutSystemFolder: [AppDataFolder.Store: String?] = [
     .updates: "/Users/someone/Library/Application Support/SrtFlow/Updates",
     .stillClips: "/private/var/folders/xy/abc/T/SrtFlow/StillClips",
     .optimizedMedia: "/private/var/folders/xy/abc/T/SrtFlow/OptimizedMedia",
-    .alphaSources: nil, .transcripts: nil, .previewBases: nil,
+    .alphaSources: nil, .transcripts: nil, .contentHashes: nil, .previewBases: nil,
 ]
 
 /// Identities that get folders of their own under Application Support/<id>/ and Caches/<id>/.

@@ -38,6 +38,8 @@ func catalogKnownNames() -> Set<String> {
     // Saved versions (2026-11-17, the undo topic's versions section): the round's first change returns before_round_version,
     // undo version= returns saved_before_going_back (AIRoundVersions).
     names.formUnion(["before_round_version", "saved_before_going_back"])
+    // The edit receipt (get_timeline changes=true, 2026-12-17; EditReceipt's JSON): the guide's changes section names these.
+    names.formUnion(["could_not_check", "more_spots", "replaced_sound", "in_pause", "quiet_spot", "moves", "gaps", "unlinked"])
     // set_transition explains shortened picture transitions with the native ceiling (MCP-6).
     names.formUnion(["max_duration", "shortened_from", "shortened_reason"])
     // Saved project ending and timed generation feedback (MCP-17 / MCP-9).

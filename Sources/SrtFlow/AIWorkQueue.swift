@@ -25,6 +25,9 @@ final class AIWorkQueue {
         let jobID: String
         let lane: Lane
         let start: @MainActor () -> Void
+        /// Whose call queued it: the work starts with that call's context (its project, session, folder), never the context of
+        /// whatever happens to start the pump (an AI job landing later is its own round's work: AIRound.noteLanding).
+        let context: AICallContext?
     }
 
     private var waiting: [Entry] = []
@@ -43,7 +46,7 @@ final class AIWorkQueue {
             start()
             return nil
         }
-        waiting.append(Entry(jobID: jobID, lane: lane, start: start))
+        waiting.append(Entry(jobID: jobID, lane: lane, start: start, context: AICallContext.current))
         schedulePump()
         return position(of: jobID)
     }
@@ -94,7 +97,7 @@ final class AIWorkQueue {
                     guard let index = self.waiting.firstIndex(where: { $0.lane == lane }) else { continue }
                     let next = self.waiting.remove(at: index)
                     self.active[lane] = next.jobID
-                    next.start()
+                    AICallContext.$current.withValue(next.context) { next.start() }
                 }
                 try? await Task.sleep(nanoseconds: 500_000_000)
             }

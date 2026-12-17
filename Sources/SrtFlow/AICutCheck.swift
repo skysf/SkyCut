@@ -106,10 +106,11 @@ struct AICutCheck {
     /// `clip` 这一头在时间线 `at` 上；声音从 `sound` 来（自己或链接的那段），`points` 是在 `sound` 的源时间轴上建的（要带着量出来的停顿）。
     /// `frame`：工程一帧多长，建议的那一刻对齐到它（cut_speech 落刀也对齐到帧）；0 = 不对齐。
     static func side(
-        of clip: EditClip, end: AISpeechCutPoints.Side, at: Double, sound: EditClip, points: AISpeechCutPoints, frame: Double = 0
+        of clip: EditClip, end: AISpeechCutPoints.Side, at: Double, sound: EditClip, points: AISpeechCutPoints, frame: Double = 0,
+        pauseTolerance: Double = AISpeechCutPoints.edgeTolerance
     ) -> Side {
         let sourceAt = sound.sourceTime(atTimeline: at)
-        let point = points.point(sourceAt, end)
+        let point = points.point(sourceAt, end, pauseTolerance: pauseTolerance)
         var side = Side(clipID: clip.id, end: end, at: at, verdict: .inPause)
         guard let why = point.why else { return side }
         // cut_speech 会把它挪进一段真的停顿：这一刀就不在停顿里，哪怕正落在一个安静的窗上（尾音里的低谷）。quiet_spot 只给

@@ -46,6 +46,7 @@ enum MCPGuideOutputTopics {
         sections: [
             MCPGuideWrittenTopics.overview(MCPGuidePreviousCards.inspectVideo, """
             inspect_video gives one pre-delivery report. Inspection never edits or blocks export; explicit intentional marks save a review decision.
+            After each round of edits, first read get_timeline changes=true: what changed, cut by cut, in seconds (topic get_timeline).
             """),
             MCPGuideSection(name: "range", about: "the timeline or a matching export, and the range checked", text: """
             What it checks. By default the whole timeline; from and to choose a range in \

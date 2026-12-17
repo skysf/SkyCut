@@ -291,6 +291,7 @@
 - [2026-11-19 A clip only the shallow start of a duck's ramp reaches stacks another dip on every call](2026-11-19-speech-duck-stacks-on-shallow-ramp.md) — A measure-then-set rule must read every case the drawing reaches: a filter on the reader (only points half way down) left a whole case reading 0.
 - [2026-09-26 分割丢了隐藏和音频库的键](2026-09-26-split-drops-hidden-and-library-key.md) — 从旧段构造新段别手写逐字段：加字段时每一处都要过一遍。
 - [2026-09-28 删掉分割出来的一块，整条素材连声音全没了](2026-09-28-split-links-every-piece-together.md) — 从旧段构造新段时身份类字段（id、组号）不能照抄：分割走 `LinkRegrouping.split`。
+- [2026-12-17 Splitting a narration clip moved its fade to the cut and deleted a subtitle line](2026-12-17-split-moves-fades-and-drops-subtitles.md) — A split must change nothing: what sits at an end stays at that end, and rules that follow clips by id count the pieces an edit made.
 - [2026-11-29 Stacked blur covers stall export before the first frame](2026-11-29-stacked-covers-stall-export.md) — Declare each cover's crop branch before its split so frame requests meet there.
 - [2026-09-26 字幕叠在一起时点英文落到中文上](2026-09-26-stacked-subtitle-frame-lands-on-translation.md) — `PreferenceKey.reduce` 不许写成 `value = nextValue()`。
 - [2026-08-06 包内授权声明过期](2026-08-06-stale-bundled-license-notice.md) — 生成器与忽略产物。
@@ -355,6 +356,7 @@
 - [2026-11-18 A turned clip that fills the frame bared its corners while it rose or popped in](2026-11-18-turned-clip-entrance-bares-edges.md) — The renderer's "does it cover" must use the AI's geometry; a moving picture grows to cover its own resting place.
 - [2026-11-18 A narration line next to another one on a second track is called two voices](2026-11-18-two-voices-from-a-neighbouring-line.md) — A window padded for one measurement is the wrong one for another question: ask whether someone else is talking over the line itself.
 - [2026-10-28 停不下来的 upscale 没人再查](2026-10-28-uncancellable-upscale-left-unfinished.md) — 没有长轮询：取消不了的那单接着查到底（`followToEnd`）。
+- [2026-12-17 `undo round=true` found nothing to undo once the round had ended](2026-12-17-undo-round-after-round-ended.md) — A call that acts on the current round must not start a new one: a tool's policy takes its arguments.
 - [2026-10-02 「撤销这一轮」退不回 V1](2026-10-02-undo-round-repacks-v1.md) — 「换回某一刻」不是一次编辑，别走编辑的收尾（磁吸、联动）。
 - [2026-10-27 AI 传了说明上没有的参数，悄悄丢掉、照样做](2026-10-27-unknown-tool-arguments-silently-ignored.md) — 「读得宽」只能对值、不能对名字：参数名按说明核对，有不认识的整个调用不做；null、`project`、没写字段的里层对象、登记的别名照收。
 - [2026-11-27 An untitled project with only ruler markers and their notes closed without asking](2026-11-27-untitled-project-with-only-markers-closes-unasked.md) — What counts as empty is a list of what the project file keeps: a new field goes on one side of it in the same change, decided by what its own feature still shows.

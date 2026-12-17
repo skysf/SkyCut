@@ -87,11 +87,13 @@ struct AISpeechCutPoints {
 
     // MARK: 一处切口
 
-    /// `time` 是问的那条轴上的秒（`clip` 给了就是时间线秒），回来的也是。
-    func point(_ time: Double, _ side: Side) -> Point {
+    /// `time` 是问的那条轴上的秒（`clip` 给了就是时间线秒），回来的也是。`pauseTolerance`: how close to a measured pause still
+    /// counts as in it (cut_speech and listen: about one level window, `edgeTolerance`; the edit receipt certifies a cut clean
+    /// only inside one: 0, Codex CXRCPT2 G).
+    func point(_ time: Double, _ side: Side, pauseTolerance: Double = Self.edgeTolerance) -> Point {
         guard snaps else { return Point(time: time) }
         let at = source(time)
-        if let pauses, pauses.contains(where: { Self.holds($0, at, tolerance: Self.edgeTolerance) }) { return Point(time: time) }
+        if let pauses, pauses.contains(where: { Self.holds($0, at, tolerance: pauseTolerance) }) { return Point(time: time) }
         let proposed = side == .start
             ? AISpeechCuts.startPoint(at, words: words) : AISpeechCuts.endPoint(at, words: words)
         guard let pauses else {

@@ -2,6 +2,7 @@
 
 每份一行：链接 + 一句话，按日期从新到旧。方案记录目标和拍过的板；已实施功能的真实状态看报告（[报告索引](../reports/INDEX.md)）、代码和检查结果。
 
+- [Edit receipt: what an AI round changed, checked from the timeline](2026-12-17-edit-receipt.md) — 2026-12-17 user's decisions: words, cuts, pairs and the unchanged proof per round; the word index with the project; two PRs; fix round 1's changes in section 17.
 - [Motion files](2026-12-13-motion-files.md) — HEVC for opaque pages, cleaning on request, unused ones gone at close: the decisions.
 - [Marker notes, hover time and copyable names](2026-12-13-marker-notes-hover-time-copy-names.md) — Marker help, the readout, library titles and clip ids.
 - [Markers for the AI: get_timeline lists every marker](2026-12-09-markers-for-ai.md) — 2026-12-09 user decisions: one kind of marker for people and the AI, read-only first, notes followed only when the user asks.

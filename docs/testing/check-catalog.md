@@ -67,7 +67,8 @@
   uses the staged helper. MCP polls each fixture job for up to 120 s, covering the 18-frame renderer's 96 s plus the
   App backstop and teardown. A timeout prints the last job or GUI operation, the App output and window information.
   Suite output streams live, so a CI job cancelled mid-suite still shows the last phase.
-  One 300 s watchdog bounds each suite's execution after build, within the existing CI shard timeout.
+  One 300 s watchdog bounds each suite's execution after build, within the existing CI shard timeout (measured on
+  GitHub's runners, 2026-12-12/13: the MCP suite 94–115 s, the GUI suite 24–45 s; the edit receipt's part adds about 6 s).
   `checks/E2E/Harness.py` also probes late jobs and deadline diagnostics, live output, scratch-only writes and
   candidate updates.
 

@@ -10,6 +10,7 @@
 # 用法：
 #   scripts/check-local.sh timeline-snap project-file   # 扫描守卫 + scripts/check-timeline-snap.sh + scripts/check-project-file.sh
 #   scripts/check-local.sh checks/foo.sh core           # 也可以写路径；core = swift run SrtFlowCoreChecks（改了核心库时）
+#   scripts/check-local.sh shared                       # shared = swift run SrtFlowSharedChecks (the shared module SrtFlowShared)
 #   scripts/check-local.sh                              # 只跑扫描守卫
 # 名字先找 scripts/check-<名字>.sh，再找 checks/<名字>.sh。哪一项红了都照样跑完，最后退出码非 0。
 set -euo pipefail
@@ -43,6 +44,8 @@ run_one "扫描守卫（scripts/check-guards.sh）" /bin/bash scripts/check-guar
 for name in "$@"; do
   if [ "${name}" = "core" ]; then
     run_one "SrtFlowCoreChecks" swiftpm run --arch arm64 SrtFlowCoreChecks
+  elif [ "${name}" = "shared" ]; then
+    run_one "SrtFlowSharedChecks" swiftpm run --arch arm64 SrtFlowSharedChecks
   elif [ -f "${name}" ]; then
     if [ "${name%.py}" != "${name}" ]; then
       run_one "${name}" python3 "${name}"

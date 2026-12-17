@@ -36,9 +36,13 @@ let package = Package(
         // What SkyCut and the web-motion helper say to each other (request, result, events) and the pure rules both
         // sides use (validation, pixel math, alpha calibration, memory policy). Foundation + CryptoKit only.
         .target(name: "SrtFlowWebMotionKit"),
+        // What a round of edits changed, checked from the timeline (docs/plans/2026-12-17-edit-receipt.md): snapshots, runs and
+        // in-order matching, pairs, heard words, cuts and the receipt. Foundation only and no dependencies, fed plain values by
+        // the App's adapters, so a Windows build can use it (checks/shared-module-imports.sh pins both).
+        .target(name: "SrtFlowShared"),
         .executableTarget(
             name: "SrtFlow",
-            dependencies: ["SrtFlowCore", "SrtFlowMCPKit", "SrtFlowKokoro", "SrtFlowWebMotionKit"],
+            dependencies: ["SrtFlowCore", "SrtFlowMCPKit", "SrtFlowKokoro", "SrtFlowWebMotionKit", "SrtFlowShared"],
             resources: [.process("Resources")]
         ),
         .executableTarget(
@@ -52,6 +56,10 @@ let package = Package(
         .executableTarget(
             name: "SrtFlowCoreChecks",
             dependencies: ["SrtFlowCore"]
+        ),
+        .executableTarget(
+            name: "SrtFlowSharedChecks",
+            dependencies: ["SrtFlowShared"]
         )
     ]
 )
