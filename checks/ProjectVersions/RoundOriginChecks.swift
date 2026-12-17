@@ -7,8 +7,8 @@ import SrtFlowMCPKit
 // or by the banner's Undo This Round:
 // - an AI edit, a hand edit, another AI edit (the second AI edit used to make the timeline "as the AI left it" again);
 // - a job of an earlier round landing inside this round, then an AI edit (noteChange used to absorb it);
-// - but the person's own undo and redo inside the round don't count (they only put back states that were there before), and a
-//   round with only the AI's own changes is still taken back in one step.
+// - but the person's own undo and redo inside the round don't count (they only put back states that were there before), nor
+//   does a gesture that changed nothing, and a round with only the AI's own changes is still taken back in one step.
 
 @MainActor
 func runRoundOriginChecks(_ checks: Checks, media: Media) async throws {
@@ -72,9 +72,13 @@ func runRoundOriginChecks(_ checks: Checks, media: Media) async throws {
     _ = await call(.setText, ["text": "Round three 1", "start": 6, "duration": 1])
     project.effectiveUndoManager?.undo()
     project.effectiveUndoManager?.redo()
+    // A gesture that puts back what was there (a trim handle grabbed and let go) changes nothing: not others' change either.
+    project.beginLiveEdit()
+    project.liveApply { _ in }
+    project.cancelLiveEdit()
     _ = await call(.setText, ["text": "Round three 2", "start": 7, "duration": 1])
     checks.require(round.undoRefusal(project, byAI: true) == nil && round.undoRefusal(project, byAI: false) == nil,
-                   "the person's undo and redo inside the round are not others' changes")
+                   "the person's undo and redo, and a gesture that changed nothing, are not others' changes")
     let undone = await call(.undo, ["round": true])
     checks.require(!failed(undone) && project.state == roundStart,
                    "a round of the AI's own changes is still taken back in one step (\(undone.encodedString().prefix(160)))")

@@ -35,8 +35,11 @@ extension VideoEditProject {
         guard !isLoadingDocument else { return }
         if let previous {
             EditReceiptBaselines.shared.noteCommit(self, before: previous)
-            // Who made it (EditOrigin): the AI's own work (a tool, or a job it started) is its round's, only for the round the
-            // call ran in; anyone else's change inside a round stops it from being undone as a whole (AIRound, B139).
+        }
+        // Who made it (EditOrigin), for a real change (a gesture that put back what was there changes nothing): the AI's own work
+        // (a tool, or a job it started) is its round's, only for the round the call ran in; anyone else's change inside a round
+        // stops it from being undone as a whole (AIRound, B139).
+        if let previous, previous != state {
             let origin = EditOrigin.of(commitOn: self)
             if case .ai = origin {
                 AISession.shared.round(for: self).noteCommit(from: previous, project: self, origin: origin)
