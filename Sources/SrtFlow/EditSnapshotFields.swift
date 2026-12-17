@@ -143,7 +143,7 @@ enum EditSnapshotFields {
         "sourceLanguage": .excluded("a label for the original's language: its cues are compared"),
         "origin": .excluded("where the subtitles came from: not drawn"),
         "generation": .excluded("how they were generated: the cues are compared"),
-        "cueMeta": .excluded("each line's recognition confidence and source: not drawn"),
+        "cueMeta": .compared("each line's place among the lines drawn with it (its source's lane orders them: the cue's stack)"),
         "translationLinks": .excluded("which original line a translated line comes from: not drawn"),
         "hiddenCueIDs": .compared("each cue's hidden flag")
     ]

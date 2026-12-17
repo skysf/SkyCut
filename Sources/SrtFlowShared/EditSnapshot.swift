@@ -224,9 +224,11 @@ public struct SnapshotCue: Codable, Equatable, Sendable {
     public var hidden: Bool
     /// Everything else drawn with it (style name, margins, override, word times), in canonical form.
     public var settings: String
+    /// Its place among the lines of its track drawn at the same time (0: drawn first), in the order the App stacks them.
+    public var stack: Int
 
     public init(id: String, start: Double, end: Double, text: String, track: Track = .original, hidden: Bool = false,
-                settings: String = "") {
+                settings: String = "", stack: Int = 0) {
         self.track = track
         self.id = id
         self.start = start
@@ -234,6 +236,7 @@ public struct SnapshotCue: Codable, Equatable, Sendable {
         self.text = text
         self.hidden = hidden
         self.settings = settings
+        self.stack = stack
     }
 }
 

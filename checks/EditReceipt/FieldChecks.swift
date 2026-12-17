@@ -115,6 +115,34 @@ private func checkFieldsShow(_ checks: Checks, media: Media) throws {
     checks.require(lookChanges.contains("subtitle_visible") && lookChanges.contains("subtitle_style"),
                    "hiding the subtitles and giving the project its own style are output changes (\(lookChanges))")
 
+    // A style change past the first 200 characters of its canonical form (Codex CXRCPT2 D: outline 3 → 8 read unchanged).
+    var styled = subtitled
+    styled.projectSubtitleStyle = BurnInStyle(name: "Project", outlineWidth: 3)
+    var outlined = styled
+    outlined.projectSubtitleStyle?.outlineWidth = 8
+    let outline = try diff(styled, outlined, media: media).output.first { $0.what == "subtitle_style" }
+    checks.require(outline != nil && outline?.before != outline?.after && outline?.after.contains("8") == true,
+                   "a style's outline 3 → 8 is an output change, told where it differs (\(String(describing: outline)))")
+
+    // The order of two overlapping lines comes from their sources' lanes (cueMeta): swapping the sources reverses them.
+    var stacked = TimelineState()
+    let voice = EditClip(sourceURL: media.music, isAudioOnly: true, sourceDuration: 6, timelineStart: 0)
+    stacked.mainClips = [media.talkClip()]
+    stacked.audioTracks = [EditLane(clips: [voice])]
+    let upper = SubtitleCue(start: 1, end: 3, text: "from the picture"), lower = SubtitleCue(start: 1, end: 3, text: "from the voice")
+    var stackDocument = SubtitleDocumentModel(format: .srt)
+    stackDocument.cues = [upper, lower]
+    stacked.subtitle = stackDocument
+    var meta = SubtitleCompanion(origin: .generated)
+    meta.cueMeta[upper.id] = CueMeta(provenance: CueProvenance(clipID: stacked.mainClips[0].id))
+    meta.cueMeta[lower.id] = CueMeta(provenance: CueProvenance(clipID: voice.id))
+    stacked.subtitleCompanion = meta
+    var swappedSources = stacked
+    swappedSources.subtitleCompanion?.cueMeta[upper.id] = CueMeta(provenance: CueProvenance(clipID: voice.id))
+    swappedSources.subtitleCompanion?.cueMeta[lower.id] = CueMeta(provenance: CueProvenance(clipID: stacked.mainClips[0].id))
+    let reordered = try diff(stacked, swappedSources, media: media).items.filter { $0.item == "subtitle" && $0.kind == .changed }
+    checks.require(reordered.count == 2, "two overlapping lines whose sources were swapped are drawn in the other order: both changed")
+
     var mastered = subtitled
     mastered.masterVolume = 1.0004
     let master = try diff(subtitled, mastered, media: media).output.first { $0.what == "master_volume" }

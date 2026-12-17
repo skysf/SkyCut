@@ -133,13 +133,28 @@ enum EditOutputDiff {
             let name = { (lane: String) in old[lane]?.name ?? lane }
             note("layer_order", orderBefore.map(name).joined(separator: ","), orderAfter.map(name).joined(separator: ","))
         }
+        // Whole values compared, then told by the part that differs (a style's outline 3 → 8 sits past its first 200 characters).
         for key in Set(before.properties.keys).union(after.properties.keys).sorted() {
-            note(key, shortened(before.properties[key] ?? "none"), shortened(after.properties[key] ?? "none"))
-            if result.last?.what == key, result.last?.before == result.last?.after {
-                result[result.count - 1].after += " (changed past the first \(shortLength) characters)"
-            }
+            let was = before.properties[key] ?? "none", now = after.properties[key] ?? "none"
+            guard was != now else { continue }
+            let told = differing(was, now)
+            result.append(OutputChange(what: key, lane: nil, before: told.0, after: told.1))
         }
         return result
+    }
+
+    /// Two different texts shown by where they differ: whole when short, else `shortLength` characters from a little before
+    /// the first difference, marked with "…".
+    static func differing(_ was: String, _ now: String) -> (String, String) {
+        guard was.count > shortLength || now.count > shortLength else { return (was, now) }
+        let common = zip(was, now).prefix { $0 == $1 }.count
+        let from = max(0, common - 40)
+        func window(_ text: String) -> String {
+            let start = text.index(text.startIndex, offsetBy: min(from, text.count))
+            let piece = text[start...].prefix(shortLength)
+            return (from > 0 ? "…" : "") + piece + (text.distance(from: start, to: text.endIndex) > shortLength ? "…" : "")
+        }
+        return (window(was), window(now))
     }
 
     /// Two different numbers printed so they read different: by the first of `formats` that tells them apart.
@@ -152,10 +167,6 @@ enum EditOutputDiff {
     }
 
     static let shortLength = 200
-    /// A property's canonical form, cut to `shortLength` characters for the receipt.
-    static func shortened(_ text: String) -> String {
-        text.count > shortLength ? String(text.prefix(shortLength)) + "…" : text
-    }
 
     /// Texts, shapes, filters and subtitle cues by id. A timing change equal to how far V1's picture under it moved is no change.
     static func items(_ before: EditSnapshot, _ after: EditSnapshot, picture track: EditTrackDiff?, epsilon: Double) -> [ItemChange] {
@@ -165,7 +176,7 @@ enum EditOutputDiff {
             snapshot.items.map { ($0.kind.rawValue, $0.id, SourceSpan(start: $0.start, end: $0.end), $0.settings) }
                 + snapshot.subtitles.map { cue in
                     (cue.track == .original ? "subtitle" : "translation", cue.id, SourceSpan(start: cue.start, end: cue.end),
-                     [cue.text, cue.settings, cue.hidden ? "hidden" : "shown"].joined(separator: "\u{1}"))
+                     [cue.text, cue.settings, cue.hidden ? "hidden" : "shown", String(cue.stack)].joined(separator: "\u{1}"))
                 }
         }
         let old = Dictionary(entries(before).map { ($0.item + ":" + $0.id, $0) }, uniquingKeysWith: { first, _ in first })

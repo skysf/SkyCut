@@ -31,16 +31,30 @@ enum EditSnapshotAdapter {
         (clip.soundRole.map(DeliverySoundRole.init) ?? DeliverySoundRole(provenance.kind(of: clip))).rawValue
     }
 
-    /// Both subtitle tracks' cues, each with its hiding and its other settings.
+    /// Both subtitle tracks' cues, each with its hiding, its other settings and its place among the lines drawn with it.
     static func subtitles(_ state: TimelineState) -> [SnapshotCue] {
         let hidden = state.subtitleCompanion?.hiddenCueIDs ?? []
-        func cues(_ document: SubtitleDocumentModel?, _ track: SnapshotCue.Track) -> [SnapshotCue] {
-            (document?.cues ?? []).map { cue in
+        func cues(_ document: SubtitleDocumentModel?, _ track: SnapshotCue.Track, _ order: SubtitleTrack) -> [SnapshotCue] {
+            let stacks = stacking(state.orderedSubtitleCues(of: order))
+            return (document?.cues ?? []).map { cue in
                 SnapshotCue(id: cue.id.uuidString, start: cue.start, end: cue.end, text: cue.text, track: track,
-                            hidden: hidden.contains(cue.id), settings: EditSnapshotSettings.cue(cue))
+                            hidden: hidden.contains(cue.id), settings: EditSnapshotSettings.cue(cue), stack: stacks[cue.id] ?? 0)
             }
         }
-        return cues(state.subtitle, .original) + cues(state.subtitleCompanion?.translation, .translation)
+        return cues(state.subtitle, .original, .original) + cues(state.subtitleCompanion?.translation, .translation, .translation)
+    }
+
+    /// For each line, how many lines drawn before it (in the App's stacking order: start, then the lane its source sits on,
+    /// cueMeta's provenance) are on screen at the same time. A provenance swap that reverses two overlapping lines shows.
+    static func stacking(_ ordered: [SubtitleCue]) -> [UUID: Int] {
+        var result: [UUID: Int] = [:]
+        var showing: [SubtitleCue] = []
+        for cue in ordered {
+            showing.removeAll { $0.end <= cue.start }
+            result[cue.id] = showing.filter { $0.start < cue.end }.count
+            showing.append(cue)
+        }
+        return result
     }
 
     static func output(_ state: TimelineState) -> SnapshotOutput {

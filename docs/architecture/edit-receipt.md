@@ -89,7 +89,8 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
     its table. So a new field is reported once someone says how it shows, never silently "unchanged". Numbers are compared
     as numbers before they are printed (a master moved by 0.0004 shows); the layer order by the lanes' own ids. A picture
     edge carries the transition's kind and the entrance or exit animation (a split leaves them at their ends); both subtitle
-    tracks, each cue's hiding, and the subtitles' visibility, layout, styles and highlight are compared.
+    tracks, each cue's hiding and its place among the lines drawn with it (its source's lane orders them: cueMeta), and the
+    subtitles' visibility, layout, styles and highlight are compared, whole values before any description is shortened.
 13. **Pairs are followed by lineage** (`EditPairs.Lineage`): a run lives on in the runs keeping one of its clips, else in
     the run matched to it, then in runs of the same source no other run lives on in (a split's new half, a copy). A
     repeated take never stands in for the one that moved; a pair whose picture and sound live on but no longer share a
