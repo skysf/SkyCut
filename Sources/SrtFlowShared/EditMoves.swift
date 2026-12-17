@@ -110,10 +110,20 @@ public enum EditMoves {
     }
 
     /// The timeline seconds the runs left over between two matched runs gained (+) or lost (−): what a ripple moves the rest by.
+    /// Seconds covered, overlaps counted once: a centred dissolve overlaps its two shots without adding time, so it explains
+    /// no move after it (Codex CXRCPT3 E), and a dissolve the magnet packed explains exactly the time its overlap took.
     static func materialChange(_ track: EditTrackDiff, between previous: RunPair?, and next: RunPair) -> Double {
-        let before = track.before[((previous?.before ?? -1) + 1)..<next.before].reduce(0) { $0 + $1.duration }
-        let after = track.after[((previous?.after ?? -1) + 1)..<next.after].reduce(0) { $0 + $1.duration }
-        return after - before
+        covered(track.after[((previous?.after ?? -1) + 1)..<next.after]) - covered(track.before[((previous?.before ?? -1) + 1)..<next.before])
+    }
+
+    /// Timeline seconds the runs cover, overlaps counted once.
+    static func covered(_ runs: ArraySlice<EditRun>) -> Double {
+        var total = 0.0, cursor = -Double.infinity
+        for run in runs.sorted(by: { $0.start < $1.start }) {
+            total += max(0, run.end - max(run.start, cursor))
+            cursor = max(cursor, run.end)
+        }
+        return total
     }
 
     /// One track's holes that changed: between two matched runs with material removed or added between them. Only V1's

@@ -9,6 +9,7 @@ import SrtFlowShared
 func runMoveChecks() {
     checkOverlayMoved()
     checkMoveBehindAnEdit()
+    checkMoveBehindADissolve()
     checkShotMovedWithItsSounds()
     checkHoles()
 }
@@ -52,6 +53,29 @@ private func checkMoveBehindAnEdit() {
     check(receipt(before, trimmed).moves.isEmpty, "a trim the gap took moves nothing after it")
     let rippled = overlays([Fixture.piece("o1", "O", 1, 3, source: 0), Fixture.piece("o2", "P", 5, 8, source: 0)])
     check(receipt(before, rippled).moves.isEmpty, "a trim that rippled moves what follows by exactly the time it removed: explained")
+}
+
+/// Codex CXRCPT3 E: a 1 s dissolve between A and B overlaps them without adding time (the render copy lends each 0.5 s), so
+/// it explains no move: C moved 1 s on its own is reported, and D, which stayed, is not reported moving +0.000 s. A dissolve
+/// the magnet packed (B and what follows 1 s earlier) explains exactly the time its overlap took: nothing moved.
+private func checkMoveBehindADissolve() {
+    let dissolve = SnapshotEdge(transition: 1, kind: "crossFade")
+    let before = Fixture.snapshot([Fixture.picture([
+        Fixture.piece("a", "A", 0, 5, source: 0), Fixture.piece("b", "B", 5, 10, source: 1),
+        Fixture.piece("c", "C", 10, 15, source: 0), Fixture.piece("d", "D", 20, 25, source: 0)
+    ])])
+    let centred = Fixture.snapshot([Fixture.picture([
+        Fixture.piece("a", "A", 0, 5.5, source: 0, tail: dissolve), Fixture.piece("b", "B", 4.5, 10, source: 0.5, head: dissolve),
+        Fixture.piece("c", "C", 11, 16, source: 0), Fixture.piece("d", "D", 20, 25, source: 0)
+    ])])
+    let moved = receipt(before, centred)
+    checkEqual(moved.moves.map(\.clip), ["c"], "a shot moved 1 s beside an added dissolve is a move; the shot after it stayed")
+    checkClose(moved.moves.first?.shift, 1, "of 1 s")
+    let packed = Fixture.snapshot([Fixture.picture([
+        Fixture.piece("a", "A", 0, 5, source: 0, tail: dissolve), Fixture.piece("b", "B", 4, 9, source: 1, head: dissolve),
+        Fixture.piece("c", "C", 9, 14, source: 0), Fixture.piece("d", "D", 19, 24, source: 0)
+    ])])
+    check(receipt(before, packed).moves.isEmpty, "a dissolve the magnet packed moves what follows by its overlap: explained")
 }
 
 /// V1: three shots; the middle one (28.25–33.25) linked to a voice on A2 and an effect on A5 that sits on it.
