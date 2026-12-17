@@ -43,7 +43,7 @@ enum EditReceiptAnalysis {
         mark = Date()
         var words = await revision(projectURL, assets: assets)
         if projectURL == nil { notes.append("This project was never saved, so it has no word index: words are unverified.") }
-        let missing = EditWords.changes(diff, words: words).unknown
+        let missing = EditReceipt.missingWords(diff, words: words)
         if !missing.isEmpty, let projectURL, EditReceiptTranscription.enabled {
             if let note = await EditReceiptTranscription.fill(missing, before: before, after: after, keys: keys, projectURL: projectURL) {
                 notes.append(note)

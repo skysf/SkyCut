@@ -54,9 +54,12 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
 6. **Words count per playback** by raw midpoint; a word heard as often after as before is neither lost nor added. A
    playback cancels against what it lives on in first, then the rest in time order: of two repeats, the deleted one loses
    its words even when the other was changed.
-7. **Cuts are the new edges only**: an edge is old when the same material met the same way before, wherever it sits now.
-   Verdicts come from the same judge as `cut_speech` and `listen cuts=true` (`AICutCheck.side`, `speechJudged`) on the
-   original position, with the frozen revision's words.
+7. **Cuts are the new edges only**: an edge is old when the same material met the same way before (with the same fades
+   and transitions), wherever it sits now, and each edge before stands for one edge after (a duplicated cut is new). A
+   join inside one continuous stretch of a file is no cut. Verdicts come from the same judge as `cut_speech` and
+   `listen cuts=true` (`AICutCheck.side`, `speechJudged`) on the original position, with the frozen revision's words; the
+   index must cover a second around each new side (`EditReceipt.missingWords`, transcribed first), else its words are
+   unknown. A word split on both sides of one cut is named once, its text trimmed.
 8. **Reading changes nothing**: it starts no round and writes no timeline. The only write it may cause is words into the
    word index, by its own transcription job.
 9. **The rolling baseline** is captured where the timeline's state is written (`VideoEditProject.state`'s didSet →
@@ -90,7 +93,9 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
 ## 5. What it may claim
 
 - **Unchanged** only for runs matched in order whose pairs did not drift and whose shift is explained.
-- **Clean** for a cut only on a measured pause (or the file's own edge) on every side.
+- **Clean** for a cut only on a measured pause on every side; the file's own edge is not (the judge calls a cut within one
+  frame of it the edge, so a word there is checked by its times). `SrtFlowSharedChecks` reads the JSON for every pair of
+  verdicts and fails if `clean` appears without `in_pause` on every side.
 - **Unverified** wherever an input is missing or ambiguous: no trusted words, levels not ready, an unclear pair, an identity
   not proven. The summary line names them; the default is never "clean".
 - Click hints are hints, with their levels, never proof.

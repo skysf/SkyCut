@@ -93,7 +93,8 @@ enum EditCutVerdictAdapter {
         switch side.verdict {
         case .inPause: verdict = CutVerdict(kind: .inPause)
         case .quietSpot: verdict = CutVerdict(kind: .quietSpot, why: "no full pause within reach: the quietest moment between two words")
-        case .onSpeech(let word, let why): verdict = CutVerdict(kind: .onSpeech, word: word, why: why)
+        case .onSpeech(let word, let why):
+            verdict = CutVerdict(kind: .onSpeech, word: word?.trimmingCharacters(in: .whitespacesAndNewlines), why: why)
         case .onSound(let checked):
             verdict = CutVerdict(kind: .onSound, why: checked ? "sound plays here, but no word is there"
                                  : "sound plays here and this clip has no words: transcribe it to know whether it is speech")

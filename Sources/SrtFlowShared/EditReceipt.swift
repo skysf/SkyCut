@@ -89,7 +89,8 @@ public struct EditReceipt: Codable, Equatable, Sendable {
         }
         var receipt = EditReceipt(
             summary: "", wordsRevision: words.revision, output: diff.output,
-            words: Words(lost: changes.lost, added: changes.added, clipped: clipped, unknown: changes.unknown),
+            words: Words(lost: changes.lost, added: changes.added, clipped: clipped,
+                         unknown: EditWords.merged(changes.unknown + EditCuts.uncoveredEdges(judged, words: words, reach: tolerances.edgeReach))),
             cuts: cuts, sync: pairs.sync, replacedSound: pairs.replaced,
             subtitles: EditReceiptParts.subtitleMismatches(diff, words: words),
             frameRate: EditReceiptParts.frameRateMismatches(diff),
@@ -103,6 +104,13 @@ public struct EditReceipt: Codable, Equatable, Sendable {
         receipt.couldNotCheck = EditReceiptSummary.couldNotCheck(receipt, diff: diff)
         receipt.summary = EditReceiptSummary.summary(receipt)
         return receipt
+    }
+
+    /// The heard source the frozen revision has no words for: the changed runs (removed material included) and the
+    /// seconds around every new cut's side. The App transcribes exactly these before it reads the revision again.
+    public static func missingWords(_ diff: EditDiff, words: WordRevision) -> [UnknownWords] {
+        EditWords.merged(EditWords.changes(diff, words: words).unknown
+            + EditCuts.uncoveredEdges(EditCuts.exposed(diff), words: words, reach: diff.tolerances.edgeReach))
     }
 
     static func unchanged(_ diff: EditDiff, unsettled: Set<String>) -> Unchanged {

@@ -31,9 +31,42 @@ private func receipt(_ before: EditSnapshot, _ after: EditSnapshot, verdict: Cut
 
 func runReceiptChecks() {
     checkClaims()
+    checkCleanOnlyOnPause()
     checkSpots()
     checkSubtitlesAndFrameRates()
     checkJSON()
+}
+
+/// The receipt's JSON never says clean without a measured pause on every side (Codex CXRCPT1 finding 11, sweep (b)): every
+/// pair of verdicts, including none, through the JSON as the AI reads it.
+private func checkCleanOnlyOnPause() {
+    let kinds: [CutVerdict.Kind?] = [nil, .inPause, .quietSpot, .onSpeech, .onSound, .fileEdge, .unverified]
+    let deleted = Fixture.snapshot([Fixture.sound([Fixture.piece("a", "T", 0, 3, source: 0),
+                                                   Fixture.piece("c", "T", 3, 7, source: 6, settings: "c")])])
+    let diff = Fixture.diff(sentences, deleted)
+    var wrong: [String] = []
+    for outgoing in kinds {
+        for incoming in kinds {
+            let cuts = EditCuts.exposed(diff).map { cut -> EditCut in
+                var judged = cut
+                judged.outgoing?.verdict = outgoing.map { CutVerdict(kind: $0) }
+                judged.incoming?.verdict = incoming.map { CutVerdict(kind: $0) }
+                return judged
+            }
+            guard let data = try? EditReceipt.make(diff: diff, cuts: cuts, words: take).json(),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let listed = object["cuts"] as? [[String: Any]] else {
+                wrong.append("unreadable JSON")
+                continue
+            }
+            for cut in listed where cut["clean"] as? Bool == true {
+                let sides = ["outgoing", "incoming"].compactMap { cut[$0] as? [String: Any] }
+                let verdicts = sides.map { ($0["verdict"] as? [String: Any])?["kind"] as? String }
+                if sides.isEmpty || verdicts.contains(where: { $0 != "in_pause" }) { wrong.append("\(verdicts)") }
+            }
+        }
+    }
+    check(wrong.isEmpty, "the JSON says clean only where every side is a measured pause: \(wrong)")
 }
 
 private func checkClaims() {

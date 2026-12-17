@@ -4,12 +4,15 @@ import Foundation
 //
 // What it covers: every exposed edge on an audible track that this round created or moved: the boundary between two runs
 // (a seam by that track's own rule), a head or tail next to a gap, and the film's start and end. An edge stays out when the
-// same material met the same way before (that run end against that run start, or against silence), wherever it sits now:
-// a ripple delete makes one new cut, a film end that only moved earlier is not judged again. The App judges each side with
-// the cut judge `cut_speech` and `listen cuts=true` use, and reads the level next to it; the verdict values are here
-// (`CutVerdict`), so is the click rule: a hard edge (no fade, no transition) is a click hint when either side is louder than
-// the line next to it. A hint, never proof; the receipt gives the levels. Then the words a cut splits: on speech "clipped",
-// on a quiet spot, other sound or without a measured verdict "maybe clipped"; never clean without measured evidence.
+// same material met the same way before (that run end against that run start, or against silence, with the same fades),
+// wherever it sits now, each edge before standing for one edge after: a ripple delete makes one new cut, a film end that
+// only moved earlier is not judged again, a passage cut inside a word and then duplicated makes one more. A join inside one
+// continuous stretch of a file (the same file going on from the same second) is no cut at all: nothing is cut out there.
+// The App judges each side with the cut judge `cut_speech` and `listen cuts=true` use, and reads the level next to it; the
+// verdict values are here (`CutVerdict`), so is the click rule: a hard edge (no fade, no transition) is a click hint when
+// either side is louder than the line next to it. A hint, never proof; the receipt gives the levels. Then the words a cut
+// splits, each once per cut: on speech "clipped"; on a quiet spot, other sound, the file's own edge or without a measured
+// verdict "maybe clipped"; only a measured pause is clean. And the words around each new side the index doesn't cover.
 // What it doesn't: measuring (the App's CutVerdictAdapter), which words are heard (EditWords).
 
 /// A verdict on one side of a cut, from the cut judge (the App's `AICutCheck.side` and `speechJudged`).
@@ -40,8 +43,9 @@ public struct CutVerdict: Codable, Equatable, Sendable {
         self.suggestedSource = suggestedSource
     }
 
-    /// Only a pause from measured levels is clean (section 4.7).
-    public var isClean: Bool { kind == .inPause || kind == .fileEdge }
+    /// Only a pause from measured levels is clean (section 4.7). The file's own edge is not: nothing was cut there, but
+    /// nothing measured says the sound there is quiet (the judge calls a cut within one frame of it the file's edge).
+    public var isClean: Bool { kind == .inPause }
 }
 
 /// One side of a cut: the run ending there (outgoing) or starting there (incoming).
@@ -116,9 +120,9 @@ public enum EditCuts {
     static func exposed(_ track: EditTrackDiff, diff: EditDiff) -> [EditCut] {
         let epsilon = diff.tolerances.epsilon, length = diff.after.output.length
         let seam = diff.after.track(track.track)?.seam ?? .touching, seamBefore = diff.before.track(track.track)?.seam ?? seam
-        let known = EdgeIndex(edges(of: track.before, seam: seamBefore), epsilon: epsilon)
+        var known = EdgeIndex(edges(of: track.before, seam: seamBefore), epsilon: epsilon)
         var cuts: [EditCut] = []
-        for edge in edges(of: track.after, seam: seam) where !known.contains(edge) {
+        for edge in edges(of: track.after, seam: seam) where !continuous(edge, epsilon: epsilon) && !known.consume(edge) {
             let place: EditCut.Place
             if edge.outgoing != nil, edge.incoming != nil {
                 place = .between
@@ -158,21 +162,32 @@ public enum EditCuts {
         let incoming: EditRun?
     }
 
-    /// The edges before the round, found by their material: which assets meet, at which of their own seconds.
+    /// The same file going on from the same second across the join (a split that kept a setting apart): nothing is cut out.
+    static func continuous(_ edge: Edge, epsilon: Double) -> Bool {
+        guard let outgoing = edge.outgoing, let incoming = edge.incoming else { return false }
+        return outgoing.asset == incoming.asset && outgoing.speed == incoming.speed
+            && abs(outgoing.sourceEnd - incoming.sourceStart) <= epsilon
+    }
+
+    /// The edges before the round, found by their material (which assets meet, at which of their own seconds, with which
+    /// fades and transitions): each stands for one edge after the round, so a repeat of an edge is a new one.
     struct EdgeIndex {
-        private var byAssets: [String: [(time: Double, other: Double?)]] = [:]
+        private var byAssets: [String: [(time: Double, other: Double?, used: Bool)]] = [:]
         private let epsilon: Double
 
         init(_ edges: [Edge], epsilon: Double) {
             self.epsilon = epsilon
             for edge in edges {
-                byAssets[Self.key(edge), default: []].append(Self.times(edge))
+                let times = Self.times(edge)
+                byAssets[Self.key(edge), default: []].append((times.time, times.other, false))
             }
             for key in byAssets.keys { byAssets[key]?.sort { $0.time < $1.time } }
         }
 
-        func contains(_ edge: Edge) -> Bool {
-            guard let list = byAssets[Self.key(edge)] else { return false }
+        /// Whether `edge` met the same way before; the edge before it matches is used up.
+        mutating func consume(_ edge: Edge) -> Bool {
+            let key = Self.key(edge)
+            guard let list = byAssets[key] else { return false }
             let wanted = Self.times(edge)
             var low = 0, high = list.count
             while low < high {
@@ -180,16 +195,28 @@ public enum EditCuts {
                 if list[middle].time < wanted.time - epsilon { low = middle + 1 } else { high = middle }
             }
             while low < list.count, list[low].time <= wanted.time + epsilon {
+                let same: Bool
                 switch (list[low].other, wanted.other) {
-                case (nil, nil): return true
-                case let (known?, sought?) where abs(known - sought) <= epsilon: return true
-                default: low += 1
+                case (nil, nil): same = true
+                case let (known?, sought?): same = abs(known - sought) <= epsilon
+                default: same = false
                 }
+                if same, !list[low].used {
+                    byAssets[key]?[low].used = true
+                    return true
+                }
+                low += 1
             }
             return false
         }
 
-        private static func key(_ edge: Edge) -> String { "\(edge.outgoing?.asset ?? "-")|\(edge.incoming?.asset ?? "-")" }
+        /// The assets that meet and how each side's edge is shaped (fade, transition, kind, effect).
+        private static func key(_ edge: Edge) -> String {
+            func shape(_ side: SnapshotEdge?) -> String {
+                side.map { "\($0.fade),\($0.transition),\($0.kind),\($0.effect)" } ?? "-"
+            }
+            return "\(edge.outgoing?.asset ?? "-")|\(edge.incoming?.asset ?? "-")|\(shape(edge.outgoing?.tail))|\(shape(edge.incoming?.head))"
+        }
         /// The outgoing run's source end (or the incoming start when there is none), and the incoming start beside it.
         private static func times(_ edge: Edge) -> (time: Double, other: Double?) {
             if let outgoing = edge.outgoing { return (outgoing.sourceEnd, edge.incoming?.sourceStart) }
@@ -213,23 +240,56 @@ public enum EditCuts {
     }
 
     /// The words each side of each cut splits (a raw word span around the side's media second), with the judge's verdict on
-    /// that side as it is (never a suggestion's).
+    /// that side as it is (never a suggestion's). Only a measured pause clips nothing; the file's own edge is checked by
+    /// the word times like any unmeasured side. A word split on both sides of one cut is named once (the clipped verdict
+    /// wins), its text trimmed.
     public static func clipped(_ cuts: [EditCut], words: WordRevision) -> [ClippedWord] {
         var result: [ClippedWord] = []
         for cut in cuts {
+            var named: [String: Int] = [:]
             for side in cut.sides {
                 guard let index = words.assets[side.asset] else { continue }
                 let verdict = side.verdict?.kind ?? .unverified
                 let state: ClippedWord.State
                 switch verdict {
-                case .inPause, .fileEdge: continue
+                case .inPause: continue
                 case .onSpeech: state = .clipped
-                case .quietSpot, .onSound, .unverified: state = .maybeClipped
+                case .quietSpot, .onSound, .fileEdge, .unverified: state = .maybeClipped
                 }
                 let first = EditWords.firstIndex(in: index.words) { $0.start >= side.sourceTime - 60 }
                 for word in index.words[first...].prefix(while: { $0.start < side.sourceTime })
                 where word.start < side.sourceTime && side.sourceTime < word.end {
-                    result.append(ClippedWord(state: state, word: word.text, clip: side.clip, at: side.at, verdict: verdict))
+                    let found = ClippedWord(state: state, word: word.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                                            clip: side.clip, at: side.at, verdict: verdict)
+                    let identity = "\(side.asset)#\(word.start)"
+                    if let earlier = named[identity] {
+                        if state == .clipped { result[earlier] = found }
+                    } else {
+                        named[identity] = result.count
+                        result.append(found)
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    /// The source seconds around each new side (`reach` before and after its media second) that the index doesn't cover:
+    /// a word there could be cut by it, so the receipt's transcription reads them and the summary says when it couldn't.
+    public static func uncoveredEdges(_ cuts: [EditCut], words: WordRevision, reach: Double) -> [UnknownWords] {
+        var result: [UnknownWords] = []
+        for cut in cuts {
+            for side in cut.sides {
+                let window = SourceSpan(start: max(0, side.sourceTime - reach), end: side.sourceTime + reach)
+                var cursor = window.start
+                for covered in words.assets[side.asset]?.covered ?? [] where covered.end > cursor && covered.start < window.end {
+                    if covered.start > cursor {
+                        result.append(UnknownWords(file: side.file, asset: side.asset, source: SourceSpan(start: cursor, end: covered.start), side: "after"))
+                    }
+                    cursor = max(cursor, covered.end)
+                }
+                if cursor < window.end - 1e-6 {
+                    result.append(UnknownWords(file: side.file, asset: side.asset, source: SourceSpan(start: cursor, end: window.end), side: "after"))
                 }
             }
         }

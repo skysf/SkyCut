@@ -24,9 +24,11 @@ public struct EditTolerances: Codable, Equatable, Sendable {
     public var maxSpots: Int
     /// Lost or added words further apart than this (seconds) start a new passage.
     public var passageGap: Double
+    /// How far around a new cut's side (source seconds, each way) the word index must cover for its words to be known.
+    public var edgeReach: Double
 
     public init(epsilon: Double, replacementSlack: Double, clickLineDB: Double = -45, clickWindow: Double = 0.005,
-                spotPadding: Double = 1, maxSpots: Int = 12, passageGap: Double = 1) {
+                spotPadding: Double = 1, maxSpots: Int = 12, passageGap: Double = 1, edgeReach: Double = 1) {
         self.epsilon = epsilon
         self.replacementSlack = replacementSlack
         self.clickLineDB = clickLineDB
@@ -34,6 +36,7 @@ public struct EditTolerances: Codable, Equatable, Sendable {
         self.spotPadding = spotPadding
         self.maxSpots = maxSpots
         self.passageGap = passageGap
+        self.edgeReach = edgeReach
     }
 }
 
