@@ -1581,6 +1581,16 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
     adds `editing_target` (where a call without `project` goes, decided as the router decides it) and `frontmost` (the
     app in front, `skycut_active`, SkyCut's front project window). No other tool activates SkyCut; the macOS translation
     download dialog (item 4's other exception, `AITranslationReadiness`) is the only other place that does.
+71. **The edit receipt's fixes: `edit_clips apply_fixes=<revision>`** (2026-12-18, edit receipt PR 2; the contracts:
+    [the edit receipt](edit-receipt.md) contracts 15–17). A parameter of edit_clips, not a new tool (the catalog had 605 units
+    left; with `apply_fixes` and `confirm_token` it is at 99,672 of 100,000). It goes alone, without `clips`, and applies the
+    ready fixes of the project's latest `get_timeline changes=true` read (its `fixes.revision`), only while the project still
+    equals that read. By permission mode (the user, 2026-12-17: 「这里是全部权限就不问了，因为用户这么选择，就是相信我们，想省力」):
+    full access applies at once and says what it fixed; request approval answers `needs_confirmation` with the list and a
+    `confirm_token` bound to the project, the revision and the ready ids (`EditFixApproval`, the fifth file allowed to ask,
+    `checks/MCP/approval-wiring.sh`). The banner's "Fix these" takes the same path in either mode. A stale or busy project
+    applies nothing (`stale_revision`, `busy`, `stopped`, `nothing_to_fix`) and says to read the changes again; the result lists
+    `fixed`, `held` and `before_fixes_version`; the fixes are one undo step ("Apply AI Fixes") and count as the round's own.
 
 ## 五、这一轮、停止、撤销这一轮
 
@@ -1594,7 +1604,11 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
   `undo round=true` itself starts no round and is no change of its own (the router's `Policy`): after the round ended (30 s)
   it used to start a new one for itself and find nothing to undo ([case](../bugfixes/2026-12-17-undo-round-after-round-ended.md);
   `scripts/check-project-versions.sh` calls it through the real router). It is refused when the timeline changed after the
-  round's last AI change (a hand edit while the AI waited): the snapshot would take that back too; the banner's button is not.
+  round's last AI change (a hand edit while the AI waited): the snapshot would take that back too. Since 2026-12-18 (B139,
+  [case](../bugfixes/2026-12-18-round-undo-takes-back-hand-edits.md)) every change is marked with who made it as it commits
+  (`EditOrigin`): a round with anyone else's change inside it (a hand edit, a saved state put back, a job of another round; not
+  the person's own undo or redo) is never undone as a whole: `undo round=true` answers `changed_during_round`, and the banner
+  shows why instead of its button (step back with ⌘Z, or go back to the version saved before the round).
   The round's own jobs landing later (generated subtitles, a translation: commits in that call's `AICallContext`, which names
   the round the call ran in) are the round's changes, not someone else's; a job of an earlier round is not, and a person's
   draft (a subtitle or marker note being typed) is always settled as the person's, even by an AI save or the autosave an AI

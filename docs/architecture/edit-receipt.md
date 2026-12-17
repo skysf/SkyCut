@@ -1,11 +1,14 @@
 # The edit receipt: what a round of edits changed, checked from the timeline
 
-> Since 2026-12-17 (PR 1 of the [edit receipt plan](../plans/2026-12-17-edit-receipt.md): the AI reads the receipt; fixes and the
-> user's view are PR 2). **Read before changing** the shared module `Sources/SrtFlowShared`, the receipt's adapters
+> Since 2026-12-17 (PR 1 of the [edit receipt plan](../plans/2026-12-17-edit-receipt.md): the AI reads the receipt); since
+> 2026-12-18 PR 2 part A: who made each change, hands-off ranges, the receipt's fixes and the one path that applies them (the
+> user's view is part B). **Read before changing** the shared module `Sources/SrtFlowShared`, the receipt's adapters
 > (`EditSnapshotAdapter`, `EditSnapshotSettings`, `EditCutVerdictAdapter`, `EditContentHashes`), the word index
 > (`ProjectWordFile`, `ProjectWordStore`, `ProjectWordIndexing`, `EditReceiptTranscription`), the rolling baseline
-> (`EditReceiptBaselines`), `get_timeline changes=true` (`EditReceiptTool`, `EditReceiptAnalysis`), or anything they read:
-> the audio engine's segment list, transition handles, link groups, the cut judge.
+> (`EditReceiptBaselines`), `get_timeline changes=true` (`EditReceiptTool`, `EditReceiptAnalysis`), who made a change
+> (`EditOrigin`, `AIRound.noteCommit`), hands-off ranges (`HandsOffRecorder`, `ProjectHandsOff`, `EditHandsOff`), the fixes
+> (`EditFixes`, `EditFixRules`, `EditFixDryRun`, `EditFixLedger`, `EditFixApply`, `EditFixApproval`), how a change settles
+> (`TimelineSettlement`), or anything they read: the audio engine's segment list, transition handles, link groups, the cut judge.
 
 ## 1. What it answers
 
@@ -13,8 +16,10 @@
 output changes; words lost, added, clipped or maybe clipped, and unknown; every new cut with the cut judge's verdict on each
 side and a click hint; pictures out of step with their own sound; replaced sound; subtitles that no longer match the words
 heard; added material at another frame rate; every run change with its times; the runs proven unchanged; spots to watch;
-what could not be checked; a summary line; its time. `since=<version id>` compares with a saved version instead. The
-guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTimelineEditTopics`).
+what could not be checked; the fixes that keep every heard word (ready, with the revision to apply them by, and held, with
+why); a summary line; its time. `since=<version id>` compares with a saved version instead. The guide's wording:
+`skycut_guide topic=get_timeline section=changes` and `topic=edit_clips section=fixes` (`MCPGuideTimelineEditTopics`,
+`MCPGuideBatchTopics`).
 
 ## 2. Where the code is
 
@@ -27,6 +32,10 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
   (`EditSnapshotAdapter`), settings in canonical form (`EditSnapshotSettings`), content hashes (`EditContentHashes`), the
   word index, the cut judge and levels (`EditCutVerdictAdapter`). `FrameGrid`, `TranscriptLedger` / `TranscriptCacheEntry.merge`,
   `AICutCheck` and `AISpeechCutPoints` stay where they are: the module never holds a second copy of a rule.
+- **PR 2's pieces**: in the module, what an edit touched and the hands-off test (`EditHandsOff`), the fixes offered and held
+  (`EditFixes`) and the dry run's test (`EditFixRules`, `EditFixes.refusal`); in the App, who made a change (`EditOrigin`), the
+  hand edits recorded (`HandsOffRecorder`) and stored (`ProjectHandsOff`, project format 42), the dry run (`EditFixDryRun`), the
+  latest read's fixes (`EditFixLedger`), the one apply path (`EditFixApply`) and asking by permission mode (`EditFixApproval`).
 
 ## 3. Contracts (each must stay true)
 
@@ -116,6 +125,36 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
     clip it was linked to, both still there, no longer in one link group are `unlinked` (joined pieces can swap partners). None of their runs counts as unchanged. Words in a run matched by content count as settled
     only when a clip of it stayed; otherwise they go through the lineage (the deleted twin loses its words, not the moved one).
 
+14. **Who made each change** is marked as it commits (`EditOrigin`, asked by `documentDidChange` for every change that really
+    changes the timeline): the AI's, under an AI call context for the project with its round; otherwise the person's: a hand
+    edit (drafts included), their undo or redo, or a saved state put back outside an AI call (`restoreTimeline`). A round with a
+    change that is not its own (a hand edit, a state put back, a job of another round; not the person's undo or redo) is never
+    undone as a whole, by the AI's `undo round=true` (`changed_during_round`) or by the banner's Undo This Round (B139,
+    [case](../bugfixes/2026-12-18-round-undo-takes-back-hand-edits.md)).
+15. **Hands-off ranges**: every hand edit (a burst of them is one, closed after a second's rest with no gesture open, or when
+    anything else commits) is diffed with the shared snapshot code off the main thread, media keyed by the hashes this Mac
+    remembers, into what it touched (`EditHandsOff.ranges`: asset plus the media's own seconds; a run removed, added, reordered
+    or slid on its own whole; a run that kept its clip and mapping only where its ends or their fades changed; a ripple's
+    explained shift nothing). They are kept with the project (format 42, beside the timeline, never in it: undo never takes one
+    back; a range is never removed), every save settles them first, and no automatic fix touches one: a fix whose own span or
+    any media its dry run touches meets a range (ends included; a range kept by path is placed by the file's identity once
+    known, one whose file is gone meets every asset) is held. The person's undo, redo and restores record nothing (what they
+    bring back was recorded when made). A damaged stored range holds back every fix.
+16. **Fixes keep every heard word** (the user's decision 3): only a cut on speech moved to the judge's own suggestion inside a
+    measured pause within its 0.3 s reach (hard edges; the words known there; no word's midpoint crossed, none cut at the new
+    place), the shortest fade the audio-fade clamp allows on the loud side of a hard edge with a click hint (10 ms; never a
+    crossfade), and a picture's sound slid back to its offset from before the round (same speed, neither trimmed, the edges as
+    before). Each is dry-run on a copy first: edit_clip's own edit, the whole settled transaction (`TimelineSettlement`, the one
+    `perform` runs), the shared diff; refused when it changes anything beyond its own span (only a cut's ripple may change the
+    length), opens black on V1, touches a hands-off range, loses or adds a heard word, or leaves the pair out of step.
+17. **One path applies them** (`EditFixApply`), for the AI (`edit_clips apply_fixes=<revision>`: full access applies at once,
+    request approval answers `needs_confirmation` with the list and a `confirm_token`) and for the banner (`fromBanner`, either
+    mode, on the project's line). Right before the commit and after every wait: the same document, Stop not pressed, no job
+    that lands on the timeline running, no gesture or draft open, the same Linkage switch, the project equal to the revision
+    (canonical form); anything different applies nothing and says to read again. The dry run runs again on the project as it is
+    with the latest hands-off ranges; the state before is saved as a version (`before_fixes`); the fixes land as one undo step of
+    their own ("Apply AI Fixes"), the settled state the dry run checked, adopted as it is, as the round's own change.
+
 ## 4. Tolerances
 
 | What | Tolerance | From |
@@ -126,6 +165,9 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
 | Click hint | −45 dBFS in the 5 ms next to a hard edge, from the source's finest waveform peaks (64-sample buckets) | `EditTolerances` |
 | Spots | 1 s before and after, merged; at most 12, the rest counted | `EditTolerances` |
 | Cut suggestions | frames through `FrameGrid`, as the judge gives them | the cut judge |
+| A fix moving a cut | within the judge's reach, 0.3 s of media | `AISpeechCuts.maxShift` (`EditTolerances.fixReach`) |
+| A click fix's fade | 10 ms, shortened by the audio-fade clamp on a short clip; none below 2 ms | `EditTolerances.clickFade`, `FadeWindow.clamped` |
+| A hand edit's burst | closed after 1 s of rest with no gesture open | `HandsOffRecorder.quiet` |
 
 ## 5. What it may claim
 
@@ -160,7 +202,10 @@ judges cuts by sound only, but a carried index is used.
 
 - `SrtFlowSharedChecks`: the pure rules, and a two-hour timeline (2,000 segments, 20,000 words, 200 cut sides) within 1 s.
 - `scripts/check-edit-receipt.sh`: the adapters on real timelines and media, hashes, the word store and Save As carry, the
-  baseline and `get_timeline changes=true` / `since` through the real router.
+  baseline and `get_timeline changes=true` / `since` through the real router; hands-off ranges from real commits, saved and
+  reopened; the fixes through the real router (full access, request approval, a stale revision, a hand cut held, the banner).
+- `scripts/check-project-versions.sh`: who made each change and the round's refusals (B139); `scripts/check-project-file.sh`:
+  format 42.
 - `scripts/check-e2e.sh` (`scripts/gui-smoke/e2e/edit_receipt.py`): seeded defects through the real MCP helper.
 - `checks/shared-module-imports.sh`.
 
@@ -179,3 +224,9 @@ judges cuts by sound only, but a carried index is used.
       after runs); nothing else that was transcribing is cancelled.
 - [ ] While `generate_subtitles` runs, read the changes of a project with words missing: the note says to read again, and
       the next read after it finished compares the same change, now with words.
+- [ ] By hand in the editor (a real drag): during an AI round trim a clip, let the AI edit again, then open the banner's
+      popover: it says the round can't be undone as a whole; ⌘Z still steps back.
+- [ ] By hand, cut inside a word, then let the AI read the changes: the fix is held ("by hand"); apply_fixes applies nothing and
+      the cut stays. Quit and reopen: the next read still holds it (format 42).
+- [ ] On a real take, a round that cut inside a word: apply the ready fix, listen at the cut (the word whole, no click), then
+      one ⌘Z; in request approval the AI asks first.

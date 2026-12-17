@@ -22,6 +22,7 @@
 | The round's first change | the round's starting point (the snapshot taken when the round began) | `AIRound.noteChange` → `settleBeforeVersion`; for a never-saved project again in `AIRoundVersions.reporting`, after the router's `saveIfNeverSaved` gave it a file |
 | The round ends: 30 s without calls (`finishRound`) or the user's Stop | the project as the round left it, if the round changed it | `AIRound.saveEndVersion`, only for the document the round began on (the user may have opened another file into the main window) |
 | Before going back | the state being left | `undo version=`, the sheet's Go Back, and "Undo This Round" (banner and `undo round=true`) |
+| Before fixes (2026-12-18) | the state just before the edit receipt's fixes land | `EditFixApply` (`edit_clips apply_fixes`, the banner's "Fix these"); the fixes then are one undo step ([edit receipt](edit-receipt.md) contract 17) |
 
 1. **Only when the project changed since its newest version.** Otherwise nothing is written and the newest version is reused — so
    when the user did nothing between two rounds, the second round's "before" version is the first round's "after" version.
@@ -104,7 +105,7 @@ field, media references included.
 - **`undo version=<id>`** (parameter on the existing tool, no new tool): one undo step; the result has `undone: "version"`,
   `version`, and `saved_before_going_back` (the version holding the state it left). Already that version: `changed: false` and a note.
 - **`get_status`** → `project.versions` (newest 10: `id`, `kind` = `before_ai_round` / `after_ai_round` / `before_going_back` /
-  `saved`, `saved_at`) and `project.before_round_version` while the round has one.
+  `before_fixes` / `saved`, `saved_at`) and `project.before_round_version` while the round has one.
 - **Errors** ([parameter contract](mcp-edit-parameters.md)): an unknown id → `invalid_parameter` with `requested`, `allowed` (every
   id), `suggested` (this round's starting version, else the newest), `retryable: false`; no versions at all → `allowed: []` and a
   `suggestion`, no made-up id; `version` with `round=true` or `steps` → refused; unreadable file or a replaced project → a plain error.

@@ -2,7 +2,8 @@
 
 > Status (2026-12-17): plan. The user approved the list it details. Codex reviewed this plan once (gpt-6.2-sol at xhigh, the
 > user's call: at most once). It said "revise first", and all 13 findings are worked in (section 16). PR 1 is implemented
-> on branch feat/edit-receipt (where its code differs from this plan: section 17); the rules it settled live in
+> on branch feat/edit-receipt (where its code differs from this plan: section 17); PR 2 part A (who made each change,
+> hands-off ranges, the fixes) on feat/edit-receipt-2 (section 17 items 48–57); the rules they settled live in
 > [the edit receipt](../architecture/edit-receipt.md).
 > What it covers: block 1 of the work decided on 2026-12-17. After a round of AI edits, SkyCut tells the AI, and later the
 > user, what changed:
@@ -722,3 +723,35 @@ Fix round 3 (Codex CXRCPT3, 2026-12-18), the last fix round for these problems (
 47. **Fix round 4** (Codex CXRCPT4, 2026-12-18, narrow): recognition times are stored exactly (Date's own seconds since 2001;
     ISO 8601 still read), and Save As's follow keeps the new folder's words on a tie; a pair's surviving pieces meet only
     their clips' own link groups (where known); a directive sharing its line with code or a comment fails the import guard.
+
+PR 2 part A (2026-12-18: who made each change, hands-off ranges, the fixes and their one path; the popover is part B), where
+the code's facts differ from or add to sections 8 and 12:
+
+48. **Origin is the call context, not the undo group**: a change is the AI's when an AI call context for that project is
+    current as it commits (`EditOrigin`), whether or not it is inside `AIUndoGrouping.step`; the person's undo and redo
+    (the undo manager replaying) and a saved state put back outside an AI call (`restoreTimeline`) are kinds of their own, and
+    a change that changes nothing is no one's. Only hand edits become hands-off; undo, redo and restores record nothing.
+49. **B139's answer refuses more than the sandwich**: any change in the round that is not its own (a hand edit, a state put
+    back, a job of another round) stops `undo round=true` (`changed_during_round`) and the banner's Undo This Round, so the
+    banner now refuses a hand edit after the AI's last change too (PR 1 let it restore). The person's undo and redo don't count.
+50. **Hand edits are recorded for every document, not only during or after a round**: the rolling baseline can start at the
+    person's first change, so a later read may list their cuts. A burst is one edit (closed after 1 s of rest with no gesture
+    open, or when anything else commits), diffed off the main thread with the hashes this Mac remembers; every save waits for
+    the diffs (`saveToFile`), so the file holds every hand edit so far.
+51. **What an edit touched** (`EditHandsOff.ranges`) is also the dry run's measure of what a fix touched; a trim counts only the
+    seconds it gained or lost, a ripple's second half (a new clip after a split) is counted whole (the safe side).
+52. **The fixes use the judge's own suggestion** (`CutVerdict.suggestedInPause`, `suggestedMediaTime`): it keeps a word whose
+    midpoint is heard whole and takes out a fragment that is not, so the words heard never change; a suggestion outside a
+    measured pause, beyond 0.3 s, on a soft edge or where the words aren't known is held. A click fade goes only on the loud
+    side(s) and not on a side whose cut is moved. A resync needs both clips untrimmed this round.
+53. **"Cut-sound planning" needs nothing of its own**: fixes never touch a soft edge (a fade, a transition or a cut-sound join),
+    so the dry run is edit_clip's own edit plus `TimelineSettlement` (perform's magnet, linkage, reframe and colors, moved
+    out of `perform` so both run the same code).
+54. **Every read lists fixes, `since` reads too**: only the latest read's can be applied (`EditFixLedger`, revision
+    `<project>-r<receipt>`), and the AI's next step names `edit_clips apply_fixes`.
+55. **The catalog**: `apply_fixes` and `confirm_token` on edit_clips (`clips` no longer required there), 99,672 of 100,000;
+    the card says it may answer needs_confirmation (446 of 450).
+56. **The banner's entry point** is `EditFixApply.fromBanner(project)` (on the project's line, in the round's call context so
+    the fixes are the round's own; `BannerOutcome`); the latest read's receipt for the popover is `EditFixLedger.latest(for:)`.
+57. **The E2E can't make a hand edit** (every MCP call is the AI's): "a hand edit after a round stays untouched" is checked on
+    real App objects through the real router (`checks/EditReceipt/FixChecks.swift`); the E2E covers the rest of section 13.
