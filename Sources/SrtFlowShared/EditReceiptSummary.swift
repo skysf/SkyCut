@@ -54,8 +54,16 @@ enum EditReceiptSummary {
         return spots
     }
 
-    static func couldNotCheck(_ receipt: EditReceipt, diff: EditDiff) -> [String] {
+    static func couldNotCheck(_ receipt: EditReceipt, diff: EditDiff, uncheckedCues: [SnapshotCue] = []) -> [String] {
         var result: [String] = []
+        if !uncheckedCues.isEmpty {
+            let named = uncheckedCues.prefix(5).map { cue -> String in
+                let text = cue.text.count > 40 ? String(cue.text.prefix(40)) + "…" : cue.text
+                return "\(seconds(cue.start))–\(seconds(cue.end)) s “\(text)” (\(cue.id))"
+            }
+            result.append("subtitles: \(uncheckedCues.count) line(s) not checked against the words heard, speech under them has no "
+                + "word data: \(named.joined(separator: "; "))\(uncheckedCues.count > 5 ? "; …" : "")")
+        }
         let unproven = Set(diff.tracks.flatMap { $0.before + $0.after }.filter { !$0.assetProven }.map(\.file)).sorted()
         if !unproven.isEmpty {
             result.append("media identity not proven (compared by path): \(unproven.joined(separator: ", "))")

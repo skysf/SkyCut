@@ -35,9 +35,10 @@ enum EditReceiptAnalysis {
         waiting += Date().timeIntervalSince(mark)
         try Task.checkCancellation()
         let tolerances = Self.tolerances
+        let provenance = AIListenVoiceCheck.provenance()
         let diff = await Task.detached(priority: .userInitiated) {
-            EditDiff.make(before: EditSnapshotAdapter.snapshot(of: before, keys: keys),
-                          after: EditSnapshotAdapter.snapshot(of: after, keys: keys), tolerances: tolerances)
+            EditDiff.make(before: EditSnapshotAdapter.snapshot(of: before, keys: keys, provenance: provenance),
+                          after: EditSnapshotAdapter.snapshot(of: after, keys: keys, provenance: provenance), tolerances: tolerances)
         }.value
         let assets = Set(diff.tracks.flatMap { $0.before + $0.after }.map(\.asset))
         mark = Date()

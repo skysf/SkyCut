@@ -80,6 +80,7 @@ public struct EditReceipt: Codable, Equatable, Sendable {
         let moves = diff.tracks.flatMap { track in
             EditMoves.moved(track, picture: track.track == "picture:main" ? nil : picture, epsilon: tolerances.epsilon)
         }
+        let subtitles = EditReceiptParts.subtitleMismatches(diff, moves: moves, words: words)
         let changes = EditWords.changes(diff, words: words)
         let clipped = EditCuts.clipped(judged, words: words)
         let cuts = judged.map { cut in
@@ -92,7 +93,7 @@ public struct EditReceipt: Codable, Equatable, Sendable {
             words: Words(lost: changes.lost, added: changes.added, clipped: clipped,
                          unknown: EditWords.merged(changes.unknown + EditCuts.uncoveredEdges(judged, words: words, reach: tolerances.edgeReach))),
             cuts: cuts, sync: pairs.sync, replacedSound: pairs.replaced,
-            subtitles: EditReceiptParts.subtitleMismatches(diff, words: words),
+            subtitles: subtitles.found,
             frameRate: EditReceiptParts.frameRateMismatches(diff),
             changes: EditReceiptParts.runChanges(diff), moves: moves, gaps: diff.tracks.flatMap { EditMoves.gaps($0, epsilon: diff.tolerances.epsilon) },
             items: diff.items, unchanged: unchanged(diff, unsettled: pairs.unsettled),
@@ -101,7 +102,7 @@ public struct EditReceipt: Codable, Equatable, Sendable {
         let spots = EditReceiptSummary.spots(receipt, diff: diff)
         receipt.spots = Array(spots.prefix(tolerances.maxSpots))
         receipt.moreSpots = max(0, spots.count - tolerances.maxSpots)
-        receipt.couldNotCheck = EditReceiptSummary.couldNotCheck(receipt, diff: diff)
+        receipt.couldNotCheck = EditReceiptSummary.couldNotCheck(receipt, diff: diff, uncheckedCues: subtitles.unchecked)
         receipt.summary = EditReceiptSummary.summary(receipt)
         return receipt
     }

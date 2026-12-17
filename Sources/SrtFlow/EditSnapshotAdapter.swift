@@ -65,9 +65,17 @@ struct EditAssetKeys: Sendable {
 }
 
 enum EditSnapshotAdapter {
-    static func snapshot(of state: TimelineState, keys: EditAssetKeys) -> EditSnapshot {
-        EditSnapshot(output: output(state), tracks: pictureTracks(state, keys) + soundTracks(state, keys),
+    /// `provenance`: where the sounds came from (`AIListenVoiceCheck.provenance()`, read on the main actor), for each sound's
+    /// role: a clip's saved role first, as the delivery checks name it.
+    static func snapshot(of state: TimelineState, keys: EditAssetKeys,
+                         provenance: AIListenVoicePlan.Provenance = AIListenVoicePlan.Provenance()) -> EditSnapshot {
+        EditSnapshot(output: output(state), tracks: pictureTracks(state, keys) + soundTracks(state, keys, provenance: provenance),
                      subtitles: subtitles(state), items: items(state))
+    }
+
+    /// What a clip's sound is, as the delivery checks name it (its saved role, else where it came from).
+    static func role(of clip: EditClip, provenance: AIListenVoicePlan.Provenance) -> String {
+        (clip.soundRole.map(DeliverySoundRole.init) ?? DeliverySoundRole(provenance.kind(of: clip))).rawValue
     }
 
     /// Both subtitle tracks' cues, each with its hiding and its other settings.
@@ -161,7 +169,8 @@ enum EditSnapshotAdapter {
 
     // MARK: Sound
 
-    static func soundTracks(_ state: TimelineState, _ keys: EditAssetKeys) -> [SnapshotTrack] {
+    static func soundTracks(_ state: TimelineState, _ keys: EditAssetKeys,
+                            provenance: AIListenVoicePlan.Provenance = AIListenVoicePlan.Provenance()) -> [SnapshotTrack] {
         let config = AudioEngineConfig.make(from: state, measuringSceneCompensation: false)
         var copy = state
         copy.sortMainClipsByStart()
@@ -190,7 +199,8 @@ enum EditSnapshotAdapter {
                                        transition: index.map { $0 > 0 ? copy.transitionOverlap(afterMainIndex: $0 - 1) : 0 } ?? 0),
                     tail: SnapshotEdge(fade: clip.fadeOutDuration, transition: index.map { copy.transitionOverlap(afterMainIndex: $0) } ?? 0),
                     link: clip.linkGroup?.uuidString, level: Double(config.master) * Double(track.fader) * Double(loudest),
-                    isAudioOnly: clip.isAudioOnly, ownSource: ownWindow(clip, offset: key.offset)
+                    isAudioOnly: clip.isAudioOnly, ownSource: ownWindow(clip, offset: key.offset),
+                    role: role(of: clip, provenance: provenance)
                 )
             }
             let seam = isMain ? SeamRule(tolerance: TimelineState.mainGapTolerance, inclusive: false) : .touching

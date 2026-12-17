@@ -187,14 +187,16 @@ public enum EditRunMatch {
             let gapChange = next == nil ? 0 : (afterTo - afterFrom) - (beforeTo - beforeFrom)
             if beforeRuns.isEmpty, afterRuns.isEmpty, abs(gapChange) <= epsilon { continue }
             // Where something was removed (or added) on one side only, its place on the other side: moved with the run
-            // before it and kept inside the gap there (a ripple delete leaves a point; a delete without one, its own time).
+            // before it and kept inside the gap there (a ripple delete leaves a point; a delete without one, its own time;
+            // after the last run that stayed there is no end to keep it inside).
             let shift = previous.map { diff.after[$0.after].end - diff.before[$0.before].end } ?? 0
             let removed = beforeRuns.isEmpty ? nil : extent(beforeRuns.map { diff.before[$0] }, or: SourceSpan(start: beforeFrom, end: beforeTo))
             let added = afterRuns.isEmpty ? nil : extent(afterRuns.map { diff.after[$0] }, or: SourceSpan(start: afterFrom, end: afterTo))
+            let beforeLimit = next == nil ? Double.infinity : beforeTo, afterLimit = next == nil ? Double.infinity : afterTo
             result.append(EditedSpan(
                 track: diff.track,
-                before: removed ?? added.map { clamp($0, by: -shift, within: beforeFrom, beforeTo) } ?? SourceSpan(start: beforeFrom, end: beforeTo),
-                after: added ?? removed.map { clamp($0, by: shift, within: afterFrom, afterTo) } ?? SourceSpan(start: afterFrom, end: afterTo),
+                before: removed ?? added.map { clamp($0, by: -shift, within: beforeFrom, beforeLimit) } ?? SourceSpan(start: beforeFrom, end: beforeTo),
+                after: added ?? removed.map { clamp($0, by: shift, within: afterFrom, afterLimit) } ?? SourceSpan(start: afterFrom, end: afterTo),
                 beforeRuns: beforeRuns, afterRuns: afterRuns,
                 gapChange: beforeRuns.isEmpty && afterRuns.isEmpty ? gapChange : 0
             ))

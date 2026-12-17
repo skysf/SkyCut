@@ -76,6 +76,10 @@ private func checkRippleDelete() {
     let left = Fixture.diff(before, gapLeft).track("sound:main")!
     checkClose(left.spans.first?.after.start, 5, "a delete without a ripple: the span after is where the clip was")
     checkClose(left.spans.first?.after.end, 10, "for as long as it was")
+    let lastGone = Fixture.snapshot(Fixture.talkingHead([("a", "A", 0, 5, 0), ("b", "A", 5, 10, 20)]))
+    let last = Fixture.diff(before, lastGone).track("sound:main")!
+    checkClose(last.spans.first?.after.start, 10, "the last clip deleted: the span after is still where it was")
+    checkClose(last.spans.first?.after.end, 15, "not a point where the track now ends")
 }
 
 private func checkSwapAndTrim() {

@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - Every stored field the edit receipt sees, and how (docs/architecture/edit-receipt.md, contract 11)
+// MARK: - Every stored field the edit receipt sees, and how (docs/architecture/edit-receipt.md, "Every stored field")
 //
 // What it covers: one table per stored type of a timeline (TimelineState, EditClip, EditLane, the subtitle cue, document and
 // companion, texts, shapes, filters). Each field is a setting (compared in the clip's or item's canonical form), compared by

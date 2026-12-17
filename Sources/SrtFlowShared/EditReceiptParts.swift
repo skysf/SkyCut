@@ -3,8 +3,9 @@ import Foundation
 // MARK: - The receipt's smaller parts: run changes, subtitles, frame rates, spots, what could not be checked, the summary
 //
 // What it covers (docs/plans/2026-12-17-edit-receipt.md section 3): each run that changed with its times before and after;
-// subtitle cues in an edited span whose text no longer matches the words heard there (less than half of a cue's letters and
-// digits are among them; only where every heard second has words, and dropped if it proves noisy, risk 7); material added
+// subtitle cues whose heard words changed and whose text no longer matches them (less than half of a cue's letters and
+// digits are among them; music and effects without words count as wordless, speech without words leaves the cue
+// unchecked and named; dropped if it proves noisy, risk 7); material added
 // this round whose frame rate doesn't fit the project's; the spots (edited spans and findings padded by a second each side,
 // merged, in order); the list of what could not be checked and why; the one-line summary.
 // What it doesn't: assembly (EditReceipt), the findings themselves (EditPairs, EditWords, EditCuts).
@@ -92,35 +93,54 @@ enum EditReceiptParts {
     }
 
     /// Cues whose heard words changed this round (the cue moved, or the sound under it did) and whose text now matches less
-    /// than half of the words heard in its window. Cues over a heard second without word data are left out (unverified).
-    static func subtitleMismatches(_ diff: EditDiff, words: WordRevision) -> [SubtitleMismatch] {
+    /// than half of the words heard in its window, and the cues where something changed but speech under them has no word
+    /// data (unchecked: the receipt names them). Music and effects without words never stop a cue from being checked.
+    static func subtitleMismatches(_ diff: EditDiff, moves: [MovedRuns], words: WordRevision)
+        -> (found: [SubtitleMismatch], unchecked: [SnapshotCue]) {
         let soundsBefore = diff.tracks.filter { $0.kind == .sound }.flatMap { $0.before.filter(\.isActive) }
         let soundsAfter = diff.tracks.filter { $0.kind == .sound }.flatMap { $0.after.filter(\.isActive) }
+        // Where the sound changed this round: a cue there, or a cue itself changed, is one whose words may have changed.
+        let changed = diff.tracks.filter { $0.kind == .sound }.flatMap { $0.spans.map(\.after) }
+            + moves.filter { $0.kind == .sound }.map(\.after)
+        let touchedCues = Set(diff.items.filter { $0.item == "subtitle" }.map(\.id))
         // The original track only (a translation never matches the words heard), and only the cues drawn.
         let old = Dictionary(diff.before.subtitles.filter { $0.track == .original }.map { ($0.id, $0) },
                              uniquingKeysWith: { first, _ in first })
         var result: [SubtitleMismatch] = []
+        var unchecked: [SnapshotCue] = []
         for cue in diff.after.subtitles where cue.track == .original && !cue.hidden {
             let window = SourceSpan(start: cue.start, end: cue.end)
-            guard let now = heard(in: window, runs: soundsAfter, words: words) else { continue }
+            guard let now = heard(in: window, runs: soundsAfter, words: words) else {
+                if touchedCues.contains(cue.id) || changed.contains(where: { $0.start <= window.end && window.start <= $0.end }) {
+                    unchecked.append(cue)
+                }
+                continue
+            }
             let was = old[cue.id].flatMap { heard(in: SourceSpan(start: $0.start, end: $0.end), runs: soundsBefore, words: words) }
             guard was != now, matchingShare(cue.text, EditWords.joined(now)) < 0.5 else { continue }
             result.append(SubtitleMismatch(cue: cue.id, at: window, text: cue.text, heard: EditWords.joined(now)))
         }
-        return result
+        return (result, unchecked)
     }
 
-    /// The words heard in a timeline window, in order (raw midpoints inside it); nil when a heard second in it has no word data.
+    /// The words heard in a timeline window, in order (raw midpoints inside it); nil when sound that may carry words plays
+    /// there without word data. Music, effects, ambience and objects without words are wordless, not unknown.
     static func heard(in window: SourceSpan, runs: [EditRun], words: WordRevision) -> [String]? {
         var found: [(Double, String)] = []
         for run in runs where run.start < window.end && window.start < run.end {
-            guard let index = words.assets[run.asset] else { return nil }
+            guard let index = words.assets[run.asset] else {
+                if run.mayCarryWords { return nil }
+                continue
+            }
             let from = run.sourceTime(atTimeline: max(window.start, run.start)), to = run.sourceTime(atTimeline: min(window.end, run.end))
             var probe = run
             probe.sourceStart = from
             probe.start = max(window.start, run.start)
             probe.end = min(window.end, run.end)
-            if !EditWords.missing(probe, side: "after", words: words).isEmpty { return nil }
+            if !EditWords.missing(probe, side: "after", words: words).isEmpty {
+                if run.mayCarryWords { return nil }
+                continue
+            }
             var position = EditWords.firstIndex(in: index.words) { $0.start >= from - 60 }
             while position < index.words.count, index.words[position].start < to {
                 let word = index.words[position]

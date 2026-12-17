@@ -51,30 +51,34 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
    A hole that material removed or added opened or closed between two runs that stayed, on V1's picture or a sound
    track, is reported under `gaps` with the seconds of nothing before and after. Two runs swapped are a change. One frozen
    word revision serves both sides.
-6. **Words count per playback** by raw midpoint; a word heard as often after as before is neither lost nor added. A
+6. **Subtitles are checked where their heard words changed** (the original track, cues drawn): music, effects, ambience
+   and objects (each sound's role, as the delivery checks name it: a saved role, else where it came from) carry no words,
+   so without word data they don't stop a line from being checked; speech without words leaves a line unchecked, and a
+   line near a change is then named under `could_not_check`.
+7. **Words count per playback** by raw midpoint; a word heard as often after as before is neither lost nor added. A
    playback cancels against what it lives on in first, then the rest in time order: of two repeats, the deleted one loses
    its words even when the other was changed.
-7. **Cuts are the new edges only**: an edge is old when the same material met the same way before (with the same fades
+8. **Cuts are the new edges only**: an edge is old when the same material met the same way before (with the same fades
    and transitions), wherever it sits now, and each edge before stands for one edge after (a duplicated cut is new). A
    join inside one continuous stretch of a file is no cut. Verdicts come from the same judge as `cut_speech` and
    `listen cuts=true` (`AICutCheck.side`, `speechJudged`) on the original position, with the frozen revision's words; the
    index must cover a second around each new side (`EditReceipt.missingWords`, transcribed first), else its words are
    unknown. A word split on both sides of one cut is named once, its text trimmed.
-8. **Reading changes nothing**: it starts no round and writes no timeline. The only write it may cause is words into the
+9. **Reading changes nothing**: it starts no round and writes no timeline. The only write it may cause is words into the
    word index, by its own transcription job.
-9. **The rolling baseline** is captured where the timeline's state is written (`VideoEditProject.state`'s didSet →
+10. **The rolling baseline** is captured where the timeline's state is written (`VideoEditProject.state`'s didSet →
    `documentDidChange(from:)`), so jobs landing outside router calls count; it moves only to what a completed read compared,
    only forward, per document generation; after a restart or a new document there is none (`no_baseline`, asks for `since`).
-10. **Off the line**: the call freezes its inputs and lets the project's line go before its first await
+11. **Off the line**: the call freezes its inputs and lets the project's line go before its first await
     (`AICallLines.letGo()`); the router times it like a slow look (about 25 s from arrival, then a job of kind `changes`).
-11. **Every stored field is seen or left out on purpose** (`EditSnapshotFields`): each field of `TimelineState`, `EditClip`,
+12. **Every stored field is seen or left out on purpose** (`EditSnapshotFields`): each field of `TimelineState`, `EditClip`,
     `EditLane`, the subtitle cue, document and companion, texts, shapes and filters is a setting (canonical form), compared in
     its own way (named), or left out with the reason; `scripts/check-edit-receipt.sh` is red while a field is missing from
     its table. So a new field is reported once someone says how it shows, never silently "unchanged". Numbers are compared
     as numbers before they are printed (a master moved by 0.0004 shows); the layer order by the lanes' own ids. A picture
     edge carries the transition's kind and the entrance or exit animation (a split leaves them at their ends); both subtitle
     tracks, each cue's hiding, and the subtitles' visibility, layout, styles and highlight are compared.
-12. **Pairs are followed by lineage** (`EditPairs.Lineage`): a run lives on in the runs keeping one of its clips, else in
+13. **Pairs are followed by lineage** (`EditPairs.Lineage`): a run lives on in the runs keeping one of its clips, else in
     the run matched to it, then in runs of the same source no other run lives on in (a split's new half, a copy). A
     repeated take never stands in for the one that moved; a pair whose picture and sound live on but no longer share a
     link group is `unlinked`; one whose descendants disagree is `unverified`. None of their runs counts as unchanged.

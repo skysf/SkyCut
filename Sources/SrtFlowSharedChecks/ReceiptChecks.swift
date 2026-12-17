@@ -32,6 +32,7 @@ private func receipt(_ before: EditSnapshot, _ after: EditSnapshot, verdict: Cut
 func runReceiptChecks() {
     checkClaims()
     checkCleanOnlyOnPause()
+    checkStaleSubtitleOverMusic()
     checkSpots()
     checkSubtitlesAndFrameRates()
     checkJSON()
@@ -103,6 +104,28 @@ private func checkClaims() {
     let blind = receipt(sentences, deleted, words: .empty)
     check(blind.words.lost.isEmpty && !blind.words.unknown.isEmpty, "without words, nothing is claimed lost; the stretch is unknown")
     check(blind.summary.contains("Unverified"), "and the summary names it: \(blind.summary)")
+}
+
+/// The WhyWithSky step-0 miss (acceptance 12.5, miss 1): a narration sentence deleted, its subtitle line left over music and
+/// an effect that have no word data. Music and effects carry no words, so the line is checked, and it no longer matches.
+/// A sound nobody named might be speech: then the line is unchecked, and named.
+private func checkStaleSubtitleOverMusic() {
+    func scene(narration: Bool, bed: String?) -> EditSnapshot {
+        var tracks = [Fixture.sound(narration ? [Fixture.piece("n", "T", 146.761, 148.735, source: 3.2, audioOnly: true, role: "voice")] : [],
+                                    lane: "a1", name: "A1"),
+                      Fixture.sound([Fixture.piece("m", "MUSIC", 0, 300, source: 0, audioOnly: true, role: bed)], lane: "a3", name: "A3"),
+                      Fixture.sound([Fixture.piece("e", "SFX", 148.135, 148.6, source: 0, audioOnly: true, role: "effects")],
+                                    lane: "a5", name: "A5")]
+        tracks.insert(Fixture.picture([Fixture.piece("v", "V", 0, 300, source: 0)]), at: 0)
+        return Fixture.snapshot(tracks, subtitles: [SnapshotCue(id: "line", start: 146.749, end: 148.704, text: "w3 w4")])
+    }
+    let stale = receipt(scene(narration: true, bed: "music"), scene(narration: false, bed: "music"))
+    checkEqual(stale.subtitles.map(\.cue), ["line"], "a line left over music and an effect without words is checked, and no longer matches")
+    checkEqual(stale.subtitles.first?.heard, "", "nothing is said there now")
+    let unknownBed = receipt(scene(narration: true, bed: "other"), scene(narration: false, bed: "other"))
+    check(unknownBed.subtitles.isEmpty, "over a sound nobody named (it may be speech) the line can't be checked")
+    check(unknownBed.couldNotCheck.contains { $0.hasPrefix("subtitles: 1 line(s) not checked") && $0.contains("(line)") },
+          "and the receipt names it: \(unknownBed.couldNotCheck)")
 }
 
 private func checkSpots() {

@@ -3,7 +3,7 @@ import SrtFlowCore
 import SrtFlowShared
 @testable import SrtFlow
 
-// No false "unchanged" (Codex CXRCPT1 sweep (a), docs/architecture/edit-receipt.md contract 11):
+// No false "unchanged" (Codex CXRCPT1 sweep (a), docs/architecture/edit-receipt.md "Every stored field"):
 // - every stored field of TimelineState, EditClip, EditLane, the subtitle cue, document and companion, texts, shapes and
 //   filters is in EditSnapshotFields, compared or left out with a reason; a new field is red until it is classified, and a
 //   table naming a field that is gone is red too;
@@ -101,6 +101,15 @@ private func checkFieldsShow(_ checks: Checks, media: Media) throws {
     mastered.masterVolume = 1.0004
     let master = try diff(subtitled, mastered, media: media).output.first { $0.what == "master_volume" }
     checks.require(master != nil && master?.before != master?.after, "the master moved from 1 to 1.0004 shows, and reads different (\(String(describing: master)))")
+
+    // Each sound's role, as the delivery checks name it: a picture's own sound is the camera's, a saved role wins.
+    var scored = TimelineState()
+    scored.mainClips = [media.talkClip()]
+    var bed = EditClip(sourceURL: media.music, isAudioOnly: true, sourceDuration: 6, timelineStart: 0)
+    bed.soundRole = .music
+    scored.audioTracks = [EditLane(clips: [bed])]
+    let roles = EditSnapshotAdapter.soundTracks(scored, EditAssetKeys()).flatMap(\.pieces).map(\.role)
+    checks.require(roles.contains("camera") && roles.contains("music"), "each sound carries its role: \(roles)")
 
     var lanes = TimelineState()
     lanes.mainClips = [media.talkClip()]

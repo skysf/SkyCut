@@ -136,11 +136,15 @@ public struct SnapshotPiece: Codable, Equatable, Sendable {
     /// The clip's own source window as the person set it, before transition handles widen what renders (nil: the same as
     /// what plays). A run whose rendered range changed while this did not was changed by its neighbour's transition.
     public var ownSource: SourceSpan?
+    /// What the sound is (voice, music, effects, ambience, object, camera, other; nil: not known), as the App's delivery
+    /// checks name it. Music, effects, ambience and objects carry no words: without word data they don't stop a subtitle
+    /// from being checked.
+    public var role: String?
 
     public init(id: String, asset: String, assetProven: Bool = true, file: String, start: Double, end: Double,
                 sourceStart: Double, speed: Double = 1, settings: String = "", head: SnapshotEdge = .hard,
                 tail: SnapshotEdge = .hard, link: String? = nil, level: Double = 1, isAudioOnly: Bool = false,
-                frameRate: Double? = nil, ownSource: SourceSpan? = nil) {
+                frameRate: Double? = nil, ownSource: SourceSpan? = nil, role: String? = nil) {
         self.id = id
         self.asset = asset
         self.assetProven = assetProven
@@ -157,6 +161,7 @@ public struct SnapshotPiece: Codable, Equatable, Sendable {
         self.isAudioOnly = isAudioOnly
         self.frameRate = frameRate
         self.ownSource = ownSource
+        self.role = role
     }
 
     /// The media's own seconds at `end`.
