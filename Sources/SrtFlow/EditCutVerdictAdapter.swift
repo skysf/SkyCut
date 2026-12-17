@@ -101,10 +101,12 @@ enum EditCutVerdictAdapter {
         let at = clip.timelineTime(atSource: source)
         let judged = AICutCheck.speechJudged(AICutCheck.side(of: clip, end: end, at: at, sound: clip, points: points, frame: frame),
                                              sound: clip, words: words, subtitles: subtitles, tolerance: frame).side
-        return (value(judged), level(peaks, around: source, before: end == .end, window: clickWindow))
+        return (value(judged, end: end), level(peaks, around: source, before: end == .end, window: clickWindow))
     }
 
-    static func value(_ side: AICutCheck.Side) -> CutVerdict {
+    /// The judge's side as the receipt's verdict; its suggestion named for the end it moves (source_in at a head,
+    /// source_out at a tail), as cut_speech and listen cuts=true name it.
+    static func value(_ side: AICutCheck.Side, end: AISpeechCutPoints.Side) -> CutVerdict {
         var verdict: CutVerdict
         switch side.verdict {
         case .inPause: verdict = CutVerdict(kind: .inPause)
@@ -118,7 +120,7 @@ enum EditCutVerdictAdapter {
         case .unheard(let reason): verdict = CutVerdict(kind: .unverified, why: reason)
         }
         verdict.suggestedAt = side.suggestedAt
-        verdict.suggestedSource = side.suggestedSource
+        if end == .start { verdict.suggestedSourceIn = side.suggestedSource } else { verdict.suggestedSourceOut = side.suggestedSource }
         return verdict
     }
 

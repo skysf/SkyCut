@@ -31,16 +31,21 @@ public struct CutVerdict: Codable, Equatable, Sendable {
     /// The word it cuts into, when the judge names one.
     public var word: String?
     public var why: String?
-    /// Where the judge would cut instead: timeline seconds (frame-aligned by the App) and the clip's own source seconds.
+    /// Where the judge would cut instead: timeline seconds (frame-aligned by the App), and the clip's own source seconds as
+    /// edit_clip takes them, under the name every SkyCut tool uses: `suggested_source_in` on an incoming side (the clip's
+    /// head), `suggested_source_out` on an outgoing side (its tail).
     public var suggestedAt: Double?
-    public var suggestedSource: Double?
+    public var suggestedSourceIn: Double?
+    public var suggestedSourceOut: Double?
 
-    public init(kind: Kind, word: String? = nil, why: String? = nil, suggestedAt: Double? = nil, suggestedSource: Double? = nil) {
+    public init(kind: Kind, word: String? = nil, why: String? = nil, suggestedAt: Double? = nil, suggestedSourceIn: Double? = nil,
+                suggestedSourceOut: Double? = nil) {
         self.kind = kind
         self.word = word
         self.why = why
         self.suggestedAt = suggestedAt
-        self.suggestedSource = suggestedSource
+        self.suggestedSourceIn = suggestedSourceIn
+        self.suggestedSourceOut = suggestedSourceOut
     }
 
     /// Only a pause from measured levels is clean (section 4.7). The file's own edge is not: nothing was cut there, but

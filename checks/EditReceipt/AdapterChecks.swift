@@ -1,5 +1,6 @@
 import Foundation
 import SrtFlowCore
+import SrtFlowMCPKit
 import SrtFlowShared
 @testable import SrtFlow
 
@@ -45,6 +46,13 @@ func runAdapterChecks(_ checks: Checks, media: Media) async throws {
     checks.require(inWord.receipt.cuts.contains { $0.outgoing?.verdict?.kind == .onSpeech && $0.outgoing?.verdict?.word == "s2w2" },
                    "the cut judge names the word it is on")
     checks.require(inWord.receipt.cuts.contains { $0.clickHint != nil }, "a hard cut on a loud tone is a click hint, with its levels")
+    // The suggestion is named as the guide names it, and as cut_speech and listen cuts=true do (Codex CXRCPT1 S8).
+    let serialized = inWord.json.encodedString()
+    checks.require(serialized.contains("\"suggested_source_out\"") && !serialized.contains("\"suggested_source\""),
+                   "a tail's suggestion is suggested_source_out in the JSON (\(serialized.prefix(200)))")
+    let guide = MCPGuideTopics.topic(for: .getTimeline).sections.first { $0.name == "changes" }?.text ?? ""
+    checks.require(guide.contains("suggested_source_out") && guide.contains("suggested_source_in") && !guide.contains("suggested_source "),
+                   "and the guide names the keys the JSON has")
 
     var muted = take
     muted.masterVolume = 0

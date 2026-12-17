@@ -183,7 +183,8 @@ enum EditReceiptRounding {
         copy.verdict = value.verdict.map { verdict in
             var rounded = verdict
             rounded.suggestedAt = verdict.suggestedAt.map(ms)
-            rounded.suggestedSource = verdict.suggestedSource.map(ms)
+            rounded.suggestedSourceIn = verdict.suggestedSourceIn.map(ms)
+            rounded.suggestedSourceOut = verdict.suggestedSourceOut.map(ms)
             return rounded
         }
         return copy
