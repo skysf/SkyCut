@@ -40,6 +40,7 @@ runToleranceChecks()
 runRunChecks()
 runPairChecks()
 runWordChecks()
+runCutChecks()
 
 if failures == 0 {
     print("All \(checks) checks passed.")

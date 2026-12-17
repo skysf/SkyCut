@@ -1,0 +1,238 @@
+import Foundation
+
+// MARK: - The cuts a round made, their verdicts, the click hint and the words they split (plan sections 4.4, 4.5)
+//
+// What it covers: every exposed edge on an audible track that this round created or moved: the boundary between two runs
+// (a seam by that track's own rule), a head or tail next to a gap, and the film's start and end. An edge stays out when the
+// same material met the same way before (that run end against that run start, or against silence), wherever it sits now:
+// a ripple delete makes one new cut, a film end that only moved earlier is not judged again. The App judges each side with
+// the cut judge `cut_speech` and `listen cuts=true` use, and reads the level next to it; the verdict values are here
+// (`CutVerdict`), so is the click rule: a hard edge (no fade, no transition) is a click hint when either side is louder than
+// the line next to it. A hint, never proof; the receipt gives the levels. Then the words a cut splits: on speech "clipped",
+// on a quiet spot, other sound or without a measured verdict "maybe clipped"; never clean without measured evidence.
+// What it doesn't: measuring (the App's CutVerdictAdapter), which words are heard (EditWords).
+
+/// A verdict on one side of a cut, from the cut judge (the App's `AICutCheck.side` and `speechJudged`).
+public struct CutVerdict: Codable, Equatable, Sendable {
+    public enum Kind: String, Codable, Sendable {
+        case inPause = "in_pause"
+        case quietSpot = "quiet_spot"
+        case onSpeech = "on_speech"
+        case onSound = "on_sound"
+        case fileEdge = "file_edge"
+        /// Not measured (levels not ready, no sound): never clean.
+        case unverified
+    }
+
+    public var kind: Kind
+    /// The word it cuts into, when the judge names one.
+    public var word: String?
+    public var why: String?
+    /// Where the judge would cut instead: timeline seconds (frame-aligned by the App) and the clip's own source seconds.
+    public var suggestedAt: Double?
+    public var suggestedSource: Double?
+
+    public init(kind: Kind, word: String? = nil, why: String? = nil, suggestedAt: Double? = nil, suggestedSource: Double? = nil) {
+        self.kind = kind
+        self.word = word
+        self.why = why
+        self.suggestedAt = suggestedAt
+        self.suggestedSource = suggestedSource
+    }
+
+    /// Only a pause from measured levels is clean (section 4.7).
+    public var isClean: Bool { kind == .inPause || kind == .fileEdge }
+}
+
+/// One side of a cut: the run ending there (outgoing) or starting there (incoming).
+public struct CutSide: Codable, Equatable, Sendable {
+    public var clip: String
+    public var asset: String
+    public var file: String
+    /// Timeline seconds of this side's edge.
+    public var at: Double
+    /// The media's own seconds at the edge.
+    public var sourceTime: Double
+    public var edge: SnapshotEdge
+    /// Filled by the App.
+    public var verdict: CutVerdict?
+    /// The loudest sound in the click window next to the edge (dBFS), read from the media; filled by the App.
+    public var levelDB: Double?
+}
+
+/// One exposed edge this round created or moved.
+public struct EditCut: Codable, Equatable, Sendable {
+    public enum Place: String, Codable, Sendable {
+        case between
+        case gap
+        case filmStart = "film_start"
+        case filmEnd = "film_end"
+    }
+
+    public var track: String
+    public var trackName: String
+    public var at: Double
+    public var place: Place
+    public var outgoing: CutSide?
+    public var incoming: CutSide?
+
+    public var sides: [CutSide] { [outgoing, incoming].compactMap { $0 } }
+}
+
+/// The click rule's answer for one cut.
+public struct ClickHint: Codable, Equatable, Sendable {
+    public var levelsDB: [Double]
+    public var lineDB: Double
+}
+
+/// A word a cut splits.
+public struct ClippedWord: Codable, Equatable, Sendable {
+    public enum State: String, Codable, Sendable {
+        case clipped
+        case maybeClipped = "maybe_clipped"
+    }
+
+    public var state: State
+    public var word: String
+    public var clip: String
+    /// Timeline seconds of the cut.
+    public var at: Double
+    public var verdict: CutVerdict.Kind
+}
+
+public enum EditCuts {
+    /// The edges this round created or moved, on every sound track, in timeline order.
+    public static func exposed(_ diff: EditDiff) -> [EditCut] {
+        var cuts: [EditCut] = []
+        for track in diff.tracks where track.kind == .sound {
+            cuts += exposed(track, diff: diff)
+        }
+        return cuts.sorted { ($0.at, $0.track) < ($1.at, $1.track) }
+    }
+
+    /// One track's new edges. An edge is old when the same material met the same way before: the same run end against the
+    /// same run start (a seam), or against silence (a gap, the film's start or end), wherever it sits now. So a ripple delete
+    /// makes one new cut, and the film's end that only moved earlier is not judged again.
+    static func exposed(_ track: EditTrackDiff, diff: EditDiff) -> [EditCut] {
+        let epsilon = diff.tolerances.epsilon, length = diff.after.output.length
+        let seam = diff.after.track(track.track)?.seam ?? .touching, seamBefore = diff.before.track(track.track)?.seam ?? seam
+        let known = EdgeIndex(edges(of: track.before, seam: seamBefore), epsilon: epsilon)
+        var cuts: [EditCut] = []
+        for edge in edges(of: track.after, seam: seam) where !known.contains(edge) {
+            let place: EditCut.Place
+            if edge.outgoing != nil, edge.incoming != nil {
+                place = .between
+            } else if let incoming = edge.incoming, incoming.start <= epsilon {
+                place = .filmStart
+            } else if let outgoing = edge.outgoing, outgoing.end >= length - epsilon {
+                place = .filmEnd
+            } else {
+                place = .gap
+            }
+            cuts.append(EditCut(track: track.track, trackName: track.name, at: edge.incoming?.start ?? edge.outgoing?.end ?? 0,
+                                place: place, outgoing: edge.outgoing.map { side($0, atEnd: true) },
+                                incoming: edge.incoming.map { side($0, atEnd: false) }))
+        }
+        return cuts
+    }
+
+    /// Every exposed edge of a track's heard runs: a seam (both sides), or a run's end or start next to silence.
+    static func edges(of runs: [EditRun], seam: SeamRule) -> [Edge] {
+        let active = runs.filter(\.isActive)
+        var result: [Edge] = []
+        for (position, run) in active.enumerated() {
+            let previous = position > 0 ? active[position - 1] : nil
+            if let previous, seam.isSeam(gap: run.start - previous.end) {
+                result.append(Edge(outgoing: previous, incoming: run))
+            } else {
+                if let previous { result.append(Edge(outgoing: previous, incoming: nil)) }
+                result.append(Edge(outgoing: nil, incoming: run))
+            }
+            if position == active.count - 1 { result.append(Edge(outgoing: run, incoming: nil)) }
+        }
+        return result
+    }
+
+    struct Edge {
+        let outgoing: EditRun?
+        let incoming: EditRun?
+    }
+
+    /// The edges before the round, found by their material: which assets meet, at which of their own seconds.
+    struct EdgeIndex {
+        private var byAssets: [String: [(time: Double, other: Double?)]] = [:]
+        private let epsilon: Double
+
+        init(_ edges: [Edge], epsilon: Double) {
+            self.epsilon = epsilon
+            for edge in edges {
+                byAssets[Self.key(edge), default: []].append(Self.times(edge))
+            }
+            for key in byAssets.keys { byAssets[key]?.sort { $0.time < $1.time } }
+        }
+
+        func contains(_ edge: Edge) -> Bool {
+            guard let list = byAssets[Self.key(edge)] else { return false }
+            let wanted = Self.times(edge)
+            var low = 0, high = list.count
+            while low < high {
+                let middle = (low + high) / 2
+                if list[middle].time < wanted.time - epsilon { low = middle + 1 } else { high = middle }
+            }
+            while low < list.count, list[low].time <= wanted.time + epsilon {
+                switch (list[low].other, wanted.other) {
+                case (nil, nil): return true
+                case let (known?, sought?) where abs(known - sought) <= epsilon: return true
+                default: low += 1
+                }
+            }
+            return false
+        }
+
+        private static func key(_ edge: Edge) -> String { "\(edge.outgoing?.asset ?? "-")|\(edge.incoming?.asset ?? "-")" }
+        /// The outgoing run's source end (or the incoming start when there is none), and the incoming start beside it.
+        private static func times(_ edge: Edge) -> (time: Double, other: Double?) {
+            if let outgoing = edge.outgoing { return (outgoing.sourceEnd, edge.incoming?.sourceStart) }
+            return (edge.incoming?.sourceStart ?? 0, nil)
+        }
+    }
+
+    static func side(_ run: EditRun, atEnd: Bool) -> CutSide {
+        CutSide(clip: atEnd ? run.pieces[run.pieces.count - 1] : run.pieces[0], asset: run.asset, file: run.file,
+                at: atEnd ? run.end : run.start, sourceTime: atEnd ? run.sourceEnd : run.sourceStart,
+                edge: atEnd ? run.tail : run.head, verdict: nil, levelDB: nil)
+    }
+
+    /// A hard edge (no fade or transition on any side) where a side is louder than the line next to it. nil when the edge is
+    /// soft, or a side's level was not read (no hint either way).
+    public static func clickHint(_ cut: EditCut, tolerances: EditTolerances) -> ClickHint? {
+        guard !cut.sides.isEmpty, cut.sides.allSatisfy({ $0.edge.isNeutral }) else { return nil }
+        let levels = cut.sides.compactMap(\.levelDB)
+        guard levels.count == cut.sides.count, levels.contains(where: { $0 > tolerances.clickLineDB }) else { return nil }
+        return ClickHint(levelsDB: levels, lineDB: tolerances.clickLineDB)
+    }
+
+    /// The words each side of each cut splits (a raw word span around the side's media second), with the judge's verdict on
+    /// that side as it is (never a suggestion's).
+    public static func clipped(_ cuts: [EditCut], words: WordRevision) -> [ClippedWord] {
+        var result: [ClippedWord] = []
+        for cut in cuts {
+            for side in cut.sides {
+                guard let index = words.assets[side.asset] else { continue }
+                let verdict = side.verdict?.kind ?? .unverified
+                let state: ClippedWord.State
+                switch verdict {
+                case .inPause, .fileEdge: continue
+                case .onSpeech: state = .clipped
+                case .quietSpot, .onSound, .unverified: state = .maybeClipped
+                }
+                let first = EditWords.firstIndex(in: index.words) { $0.start >= side.sourceTime - 60 }
+                for word in index.words[first...].prefix(while: { $0.start < side.sourceTime })
+                where word.start < side.sourceTime && side.sourceTime < word.end {
+                    result.append(ClippedWord(state: state, word: word.text, clip: side.clip, at: side.at, verdict: verdict))
+                }
+            }
+        }
+        return result
+    }
+}
