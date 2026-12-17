@@ -24,26 +24,36 @@ enum EditReceiptTool {
     static func changes(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
         let arrived = Date()
         let after = project.state, generation = project.documentGeneration, folder = project.documentURL
+        let afterFiles = EditAssetKeys.mediaURLs(of: after)
         let receipt = EditReceiptBaselines.shared.nextReceipt()
         let before: TimelineState, compared: String
+        let beforeIdentities: [String: EditAssetKeys.Identity]
         if let since = try args.string("since")?.trimmingCharacters(in: .whitespaces) {
             let version = try savedVersion(since, of: project)
             AICallLines.letGo()   // read off the line: a version file may sit on a slow drive
             before = try await Task.detached(priority: .userInitiated) { try VideoEditProjectIO.load(from: version.url).timeline }.value
+            // A file changed after the version was saved can't prove it is the one the version played: unproven.
+            let files = EditAssetKeys.mediaURLs(of: before), savedAt = version.savedAt.timeIntervalSince1970
+            beforeIdentities = await Task.detached(priority: .userInitiated) {
+                EditAssetKeys.identities(of: files).filter { $0.value.modified <= savedAt }
+            }.value
             compared = "saved version \(version.id)"
         } else if let baseline = EditReceiptBaselines.shared.baseline(of: project) {
             AICallLines.letGo()
             before = baseline.state
+            beforeIdentities = await baseline.identities.value
             compared = baseline.receipt == 0 ? "before the first change since SkyCut opened this project" : "your last read of the changes"
         } else {
             AICallLines.letGo()
             return .ok(noBaseline(project))
         }
         let frozen = Date()
-        let outcome = try await EditReceiptAnalysis.run(before: before, after: after, projectURL: folder)
+        let afterIdentities = await Task.detached(priority: .userInitiated) { EditAssetKeys.identities(of: afterFiles) }.value
+        let outcome = try await EditReceiptAnalysis.run(before: before, after: after, projectURL: folder,
+                                                        beforeIdentities: beforeIdentities, afterIdentities: afterIdentities)
         try Task.checkCancellation()
         if args.has("since") == false {
-            EditReceiptBaselines.shared.advance(project, generation: generation, to: after, receipt: receipt)
+            EditReceiptBaselines.shared.advance(project, generation: generation, to: after, identities: afterIdentities, receipt: receipt)
         }
         var payload: [String: JSONValue] = [
             "changes": outcome.json,
@@ -92,7 +102,11 @@ enum EditReceiptTool {
     }
 
     private static func nextStep(_ receipt: EditReceipt) -> String {
-        if receipt.isEmpty { return "Nothing changed. Report to the user that the rest is unchanged." }
+        if receipt.isEmpty, receipt.couldNotCheck.isEmpty { return "Nothing changed. Report to the user that the rest is unchanged." }
+        if receipt.isEmpty {
+            return "Nothing changed that SkyCut could check, but could_not_check lists what it couldn't: tell the user, and "
+                + "transcribe or relink what it names before you call the rest unchanged."
+        }
         var steps = ["look or listen at the spots"]
         if receipt.cuts.contains(where: { [$0.outgoing, $0.incoming].contains { $0?.verdict?.kind == .onSpeech } }) {
             steps.append("move cuts on speech to their suggested_source_in / suggested_source_out with edit_clip")

@@ -8,8 +8,9 @@ import SrtFlowShared
 // never disagree: the sound's whole-file levels and the frozen revision's words (`AISpeechHearing`), the verdict on the
 // original position (`AICutCheck.side`), then speech evidence (`AICutCheck.speechJudged`, as inspect_video). The suggestion is
 // the judge's own (frame-aligned there). And the click hint's input: the loudest sample in the 5 ms next to the edge, from the
-// finest level of the same peaks the judge read (64-sample buckets of the source's own samples). A side that can't be
-// measured (no sound, levels still reading or unreadable) is "unverified", never clean.
+// finest level of the same peaks the judge read (64-sample buckets of the source's own samples). The peaks must be of the
+// file version the "after" side was frozen with (WaveformStore stamps each reading). A side that can't be measured (no
+// sound, levels still reading or unreadable, another version of the file) is "unverified", never clean.
 // What it doesn't: which cuts (EditCuts.exposed), the click rule (EditCuts.clickHint), the judge itself (AICutCheck).
 
 @MainActor
@@ -31,7 +32,7 @@ enum EditCutVerdictAdapter {
                     continue
                 }
                 if heard[clip.sourceURL] == nil {
-                    heard[clip.sourceURL] = await hear(clip, words: wordsOf(clip, words, keys), deadline: deadline)
+                    heard[clip.sourceURL] = await hear(clip, words: wordsOf(clip, words, keys), keys: keys, deadline: deadline)
                 }
                 (side.verdict, side.levelDB) = verdict(side, end: end, clip: clip, heard: heard[clip.sourceURL] ?? .unheard("not read"),
                                                        words: wordsOf(clip, words, keys), subtitles: subtitles[clip.sourceURL],
@@ -61,7 +62,21 @@ enum EditCutVerdictAdapter {
         return asset.words.map { TimedWord(text: $0.text, start: $0.start - key.offset, end: $0.end - key.offset, confidence: $0.confidence) }
     }
 
-    private static func hear(_ clip: EditClip, words: [TimedWord]?, deadline: Date) async -> Heard {
+    /// The file's levels, read from the version of the file the "after" side was frozen with: a reading of an older version
+    /// is dropped and read again once; still another version (the file changed since the freeze) is unheard.
+    private static func hear(_ clip: EditClip, words: [TimedWord]?, keys: EditAssetKeys, deadline: Date) async -> Heard {
+        let frozen = keys.identities[clip.sourceURL.standardizedFileURL.path]?.objectKey
+        if let frozen, let read = await WaveformStore.shared.identity(of: clip.sourceURL), read != frozen {
+            await WaveformStore.shared.forget(clip.sourceURL)
+        }
+        let heard = await levels(of: clip, words: words, deadline: deadline)
+        if let frozen, await WaveformStore.shared.identity(of: clip.sourceURL) != frozen {
+            return .unheard("this clip's file changed since the changes were frozen: its levels can't be trusted")
+        }
+        return heard
+    }
+
+    private static func levels(of clip: EditClip, words: [TimedWord]?, deadline: Date) async -> Heard {
         switch await AISpeechCutTool.wholeFile(of: clip, until: deadline) {
         case .unreadable: return .unheard("unreadable: SkyCut could not read this clip's audio")
         case .reading: return .unheard("still reading this file's audio")

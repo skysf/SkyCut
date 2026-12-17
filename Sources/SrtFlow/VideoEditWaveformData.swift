@@ -135,6 +135,9 @@ actor WaveformStore {
         var failed = false
         /// 最近一次被要的时间（LRU 淘汰用）。
         var lastUsed = Date()
+        /// The file it was read from: inode, device, size and modification time when the read began (the same form as
+        /// `EditContentHashes.FileIdentity.objectKey`), so a reader can tell a reading of an older version of the file.
+        var identity: String?
     }
 
     private var entries: [URL: Entry] = [:]
@@ -160,6 +163,7 @@ actor WaveformStore {
             return stream
         }
         let isNew = entries[key] == nil
+        if isNew { entry.identity = Self.identity(ofFile: key) }
         entry.continuations[token] = continuation
         entries[key] = entry
         continuation.onTermination = { [weak self] _ in
@@ -181,6 +185,24 @@ actor WaveformStore {
 
     private func dropContinuation(_ token: UUID, for key: URL) {
         entries[key]?.continuations[token] = nil
+    }
+
+    /// Which version of the file this store's reading of it came from (nil: none read or a file that isn't there).
+    func identity(of url: URL) -> String? { entries[url.standardizedFileURL]?.identity }
+
+    /// Drops a finished reading nobody is waiting on (the file changed since it was read), so the next request reads it again.
+    func forget(_ url: URL) {
+        let key = url.standardizedFileURL
+        guard let entry = entries[key], entry.continuations.isEmpty, entry.failed || entry.latest?.isComplete == true else { return }
+        entries[key] = nil
+    }
+
+    /// inode|device|size|modification time of a regular file, or nil.
+    nonisolated static func identity(ofFile url: URL) -> String? {
+        var info = stat()
+        guard stat(url.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return nil }
+        let modified = Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1e9
+        return "\(UInt64(info.st_ino))|\(Int64(info.st_dev))|\(Int64(info.st_size))|\(modified)"
     }
 
     private func publish(_ snapshot: WaveformPeaks, for key: URL) {

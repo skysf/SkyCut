@@ -38,8 +38,14 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
    at 0 means not heard. `SubtitleAudibleClips` ignores faders and is not used here. Picture runs come from the render copy
    (`expandingTransitionHandles`), hidden ones marked.
 3. **Media identity is the content hash**, never the path: a relink or rename is no change. A still is its PNG, an upscaled
-   clip its original file plus `upscale.sourceOffset`, a web-motion clip its page (the record without provenance). A file
-   never hashed and no longer readable is compared by path and named under `could_not_check`.
+   clip its original file plus `upscale.sourceOffset`, a web-motion clip its page (the record without provenance). Each
+   side is resolved from the files' identities captured with it (`EditAssetKeys`: path, inode, device, size, time, stat'ed
+   off the main thread when the baseline or the frozen "after" was taken; for `since`, a file changed after the version was
+   saved counts as not captured): the "after" side's files are hashed only as they were frozen, and a digest of a file
+   that changed while it was read is never given; the "before" side takes the hash of the very file it captured (the same
+   file now, the hash this Mac remembers for it, or the same file object renamed). Anything else is unproven: compared by
+   path, named under `could_not_check`, and never counted unchanged. The levels a cut is judged by must come from the
+   frozen version of the file (WaveformStore stamps each reading; another version is read again once, else unheard).
 4. **Runs join only at a neutral edge** (continuous on both axes within the epsilon, same asset, speed, settings and link
    relation, both heard or both shown, no fade or transition at the join): a split that changes nothing is no change, one
    that moves a fade to the cut is. Link relations count what a clip is linked to (pictures, sounds), never raw group ids.

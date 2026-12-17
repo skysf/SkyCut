@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import SrtFlowCore
 import SrtFlowShared
@@ -15,54 +14,8 @@ import SrtFlowShared
 // the transition's kind and the entrance or exit animation; a sound's, its fades. Each pipeline's seam rule goes with its
 // tracks: the export's `>` for V1's picture, the engine's `<` for V1's sound. Which stored field is compared where:
 // EditSnapshotFields.
-// What it doesn't: comparing (SrtFlowShared), hashing (EditContentHashes), what counts as a setting (EditSnapshotSettings).
-
-/// The media identities of a timeline's clips, resolved off the main thread before a snapshot is built.
-struct EditAssetKeys: Sendable {
-    /// Standardized path → content hash.
-    var hashes: [String: String] = [:]
-
-    struct Key: Equatable {
-        var asset: String
-        var proven: Bool
-        /// Added to the clip's source times: an upscaled clip's are its original's.
-        var offset: Double
-        var file: String
-    }
-
-    /// The media a clip's identity is read from, and its offset.
-    static func media(of clip: EditClip) -> (url: URL, offset: Double)? {
-        if clip.webMotion != nil { return nil }
-        if let upscale = clip.upscale { return (upscale.originalURL, upscale.sourceOffset) }
-        return (clip.stillImageURL ?? clip.sourceURL, 0)
-    }
-
-    func key(for clip: EditClip) -> Key {
-        if let record = clip.webMotion {
-            let page = EditSnapshotSettings.canonical(record, dropping: ["provenance"])
-            let digest = SHA256.hash(data: Data(page.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
-            return Key(asset: "motion:" + digest, proven: true, offset: 0, file: clip.sourceURL.path)
-        }
-        guard let media = Self.media(of: clip) else { return Key(asset: "", proven: false, offset: 0, file: clip.sourceURL.path) }
-        let path = media.url.standardizedFileURL.path
-        if let hash = hashes[path] { return Key(asset: "sha256:" + hash, proven: true, offset: media.offset, file: path) }
-        return Key(asset: "path:" + path, proven: false, offset: media.offset, file: path)
-    }
-
-    /// Every media file of these timelines, hashed now when `compute` (a job), or only what this Mac remembers.
-    static func resolve(_ states: [TimelineState], compute: Bool) async -> EditAssetKeys {
-        var urls: [String: URL] = [:]
-        for clip in states.flatMap(\.allClips) {
-            if let media = media(of: clip) { urls[media.url.standardizedFileURL.path] = media.url }
-        }
-        var keys = EditAssetKeys()
-        for (path, url) in urls {
-            let hash = compute ? await EditContentHashes.shared.hash(url) : EditContentHashes.shared.known(url)
-            if let hash { keys.hashes[path] = hash }
-        }
-        return keys
-    }
-}
+// What it doesn't: comparing (SrtFlowShared), which file is which (EditAssetKeys, EditContentHashes), what counts as a setting
+// (EditSnapshotSettings).
 
 enum EditSnapshotAdapter {
     /// `provenance`: where the sounds came from (`AIListenVoiceCheck.provenance()`, read on the main actor), for each sound's

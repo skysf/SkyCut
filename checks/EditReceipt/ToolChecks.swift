@@ -72,7 +72,7 @@ func runToolChecks(_ checks: Checks, media: Media) async throws {
     let older = baselines.nextReceipt(), newer = baselines.nextReceipt()
     var newerState = project.state
     newerState.masterVolume = 0.9
-    baselines.advance(project, generation: project.documentGeneration, to: newerState, receipt: newer)
-    baselines.advance(project, generation: project.documentGeneration, to: start, receipt: older)
+    baselines.advance(project, generation: project.documentGeneration, to: newerState, identities: [:], receipt: newer)
+    baselines.advance(project, generation: project.documentGeneration, to: start, identities: [:], receipt: older)
     checks.require(baselines.baseline(of: project)?.state.masterVolume == 0.9, "a receipt that finishes after a newer one doesn't move the baseline back")
 }

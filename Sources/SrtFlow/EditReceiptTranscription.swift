@@ -20,15 +20,16 @@ enum EditReceiptTranscription {
     nonisolated static var enabled: Bool { ProcessInfo.processInfo.environment["SRTFLOW_RECEIPT_TRANSCRIBE"] != "0" }
 
     /// Transcribes the missing spans and writes their words into the project's index. Returns a note when it could not.
-    static func fill(_ missing: [UnknownWords], before: TimelineState, after: TimelineState, keys: EditAssetKeys,
-                     projectURL: URL) async -> String? {
+    static func fill(_ missing: [UnknownWords], before: TimelineState, after: TimelineState, beforeKeys: EditAssetKeys,
+                     afterKeys: EditAssetKeys, projectURL: URL) async -> String? {
         guard #available(macOS 26.0, *) else {
             return "Words for \(missing.count) heard stretch(es) are missing and transcribing needs macOS 26 on this Mac: cuts were judged by sound only."
         }
         guard SpeechTranscriptionService.isAvailable else { return "Speech transcription is not available on this Mac: words are unverified." }
         var sounds: [(sound: SubtitleAudibleClips.SoundClip, offset: Double, hash: String)] = []
         for span in missing {
-            guard let found = sound(for: span, in: span.side == "before" ? before : after, keys: keys) else { continue }
+            let (state, keys) = span.side == "before" ? (before, beforeKeys) : (after, afterKeys)
+            guard let found = sound(for: span, in: state, keys: keys) else { continue }
             sounds.append(found)
         }
         guard !sounds.isEmpty else { return nil }

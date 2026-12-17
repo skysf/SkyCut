@@ -120,12 +120,15 @@ public struct EditReceipt: Codable, Equatable, Sendable {
         let picture = diff.track("picture:main")
         for track in diff.tracks {
             let movers = EditMoves.movers(track, picture: track.track == "picture:main" ? nil : picture, epsilon: diff.tolerances.epsilon)
-            for pair in track.unchanged where !unsettled.contains("\(track.track)#\(pair.after)") && !movers.contains(pair.after) {
+            // A run whose media identity isn't proven on both sides can't be called unchanged (named under could_not_check).
+            let unproven = Set(track.unchanged.filter { !track.before[$0.before].assetProven || !track.after[$0.after].assetProven }.map(\.after))
+            for pair in track.unchanged where !unsettled.contains("\(track.track)#\(pair.after)") && !movers.contains(pair.after)
+                && !unproven.contains(pair.after) {
                 runs += 1
                 if abs(track.after[pair.after].start - track.before[pair.before].start) > diff.tolerances.epsilon { moved += 1 }
             }
             let touched = !track.spans.isEmpty || diff.crossMoves.contains { $0.beforeTrack == track.track || $0.afterTrack == track.track }
-                || track.unchanged.contains { unsettled.contains("\(track.track)#\($0.after)") } || !movers.isEmpty
+                || track.unchanged.contains { unsettled.contains("\(track.track)#\($0.after)") } || !movers.isEmpty || !unproven.isEmpty
             if !touched { quiet.append(track.name + (track.kind == .sound ? " sound" : " picture")) }
         }
         return Unchanged(runs: runs, moved: moved, tracks: quiet)

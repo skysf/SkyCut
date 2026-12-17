@@ -32,7 +32,7 @@ ditto "${BUILD_DIR}/SrtFlow_SrtFlow.bundle" "${APP}/Contents/MacOS/SrtFlow_SrtFl
 xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/Modules" \
   checks/Shared/IsolatedRun.swift \
   checks/EditReceipt/Main.swift checks/EditReceipt/FieldChecks.swift checks/EditReceipt/AdapterChecks.swift \
-  checks/EditReceipt/WordStoreChecks.swift checks/EditReceipt/ToolChecks.swift \
+  checks/EditReceipt/IdentityChecks.swift checks/EditReceipt/WordStoreChecks.swift checks/EditReceipt/ToolChecks.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/EditReceiptCheck"
 FFMPEG="${SRTFLOW_FFMPEG:-${PWD}/vendor/ffmpeg}"
 # A take that sounds like speech without words: three sentences of four 0.3 s tone bursts, a word every 0.5 s, a second of

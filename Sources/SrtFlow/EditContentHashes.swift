@@ -7,7 +7,10 @@ import SrtFlowCore
 // What it covers: the identity the edit receipt matches media by and the project's word index is keyed by. Computed once per
 // file, off the main thread and off Swift's thread pool (one file at a time on `MediaReadQueue.hashing`: reading a whole
 // file blocks), and remembered on this Mac per path, inode, device, size and modification time (AppDataFolder
-// .contentHashes); computed again when any of those changes. A Python test computes the same hex digest (hashlib.sha256).
+// .contentHashes); computed again when any of those changes. A digest is given only for the file as it was when asked:
+// one that changed while it was read (or since the identity the caller froze) gets none, so a hash never belongs to another
+// version of the file. A file that moved keeps its inode, size and time: `known(identity:)` finds its hash under its old
+// path too. A Python test computes the same hex digest (hashlib.sha256).
 // `known` answers from memory and one `stat`, never reading the file: a save, a word write or a snapshot can ask it freely.
 // What it doesn't: which files to hash (the receipt's adapters), the word index (ProjectWordStore).
 
@@ -32,6 +35,8 @@ final class EditContentHashes: @unchecked Sendable {
         }
 
         var key: String { "\(path)|\(inode)|\(device)|\(size)|\(modified)" }
+        /// The file object whatever its path: a move or rename keeps it (the waveform store stamps its readings the same way).
+        var objectKey: String { "\(inode)|\(device)|\(size)|\(modified)" }
     }
 
     /// The most remembered files; past it the memo is cut back to half (a hash is cheap to compute again, a memo is not data).
@@ -39,6 +44,8 @@ final class EditContentHashes: @unchecked Sendable {
 
     private let lock = NSLock()
     private var memo: [String: String] = [:]
+    /// The same hashes by `objectKey` (a moved file's old identity finds them).
+    private var byObject: [String: String] = [:]
     private var loaded = false
     private var running: [String: Task<String?, Never>] = [:]
     private let folder: URL?
@@ -58,9 +65,20 @@ final class EditContentHashes: @unchecked Sendable {
         }
     }
 
+    /// The hash of the file that had this identity, from memory: under its path, or (moved since) under its inode, device,
+    /// size and time.
+    func known(identity: FileIdentity) -> String? {
+        lock.withLock {
+            loadIfNeeded()
+            return memo[identity.key] ?? byObject[identity.objectKey]
+        }
+    }
+
     /// The file's hash, computed now when not remembered (one file at a time; the same file asked twice shares one read).
-    func hash(_ url: URL) async -> String? {
-        guard let identity = FileIdentity.of(url) else { return nil }
+    /// nil when the file isn't the one `expecting` names, or changed while it was read: a digest is only for the file as it
+    /// was when asked.
+    func hash(_ url: URL, expecting: FileIdentity? = nil) async -> String? {
+        guard let identity = FileIdentity.of(url), expecting == nil || expecting == identity else { return nil }
         let task: Task<String?, Never> = lock.withLock {
             loadIfNeeded()
             if let known = memo[identity.key] { return Task { known } }
@@ -72,12 +90,17 @@ final class EditContentHashes: @unchecked Sendable {
             return task
         }
         let digest = await task.value
+        // Given (and remembered) only when the file is still the one that was read.
+        let unchanged = FileIdentity.of(url) == identity
         lock.withLock {
             running[identity.key] = nil
-            // Remembered only when the file is still the one that was read.
-            if let digest, FileIdentity.of(url) == identity { memo[identity.key] = digest }
+            if let digest, unchanged {
+                memo[identity.key] = digest
+                byObject[identity.objectKey] = digest
+            }
         }
-        if digest != nil { saveSoon() }
+        guard unchanged, let digest else { return nil }
+        saveSoon()
         return digest
     }
 
@@ -108,6 +131,10 @@ final class EditContentHashes: @unchecked Sendable {
         guard let file, let data = try? Data(contentsOf: file),
               let stored = try? JSONDecoder().decode([String: String].self, from: data) else { return }
         memo = stored
+        for (key, hash) in stored {
+            let parts = key.split(separator: "|", omittingEmptySubsequences: false)
+            if parts.count >= 5 { byObject[parts.suffix(4).joined(separator: "|")] = hash }
+        }
     }
 
     private var saving = false
@@ -124,7 +151,14 @@ final class EditContentHashes: @unchecked Sendable {
             try? await Task.sleep(nanoseconds: 500_000_000)
             let snapshot: [String: String] = lock.withLock {
                 saving = false
-                if memo.count > Self.limit { memo = Dictionary(uniqueKeysWithValues: memo.prefix(Self.limit / 2).map { ($0.key, $0.value) }) }
+                if memo.count > Self.limit {
+                    memo = Dictionary(uniqueKeysWithValues: memo.prefix(Self.limit / 2).map { ($0.key, $0.value) })
+                    byObject = [:]
+                    for (key, hash) in memo {
+                        let parts = key.split(separator: "|", omittingEmptySubsequences: false)
+                        if parts.count >= 5 { byObject[parts.suffix(4).joined(separator: "|")] = hash }
+                    }
+                }
                 return memo
             }
             guard let folder, let file else { return }
