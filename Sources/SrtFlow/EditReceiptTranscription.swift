@@ -49,7 +49,9 @@ enum EditReceiptTranscription {
         guard #available(macOS 26.0, *) else {
             return Outcome(note: "Words for \(missing.count) heard stretch(es) are missing and transcribing needs macOS 26 on this Mac: cuts were judged by sound only.")
         }
-        guard SpeechTranscriptionService.isAvailable else { return Outcome(note: "Speech transcription is not available on this Mac: words are unverified.") }
+        guard TranscriptionTask.speechIsAvailable() else {
+            return Outcome(note: "Speech transcription is not available on this Mac: words are unverified.")
+        }
         var sounds: [Found] = []
         for span in missing {
             let (state, keys) = span.side == "before" ? (before, beforeKeys) : (after, afterKeys)

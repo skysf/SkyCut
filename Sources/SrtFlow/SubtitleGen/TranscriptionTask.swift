@@ -30,6 +30,10 @@ final class TranscriptionTask: ObservableObject {
     /// 源语言 Picker 里「自动检测」的哨兵值。
     static let autoDetectLocaleID = "auto"
 
+    /// Whether `transcribeOnly` may run: this Mac's speech recognizer. The edit receipt's checks stand one in, so its retry and
+    /// cancel paths run on every runner; nothing is recognized there (they cancel or fail before the recognizer is asked).
+    static var speechIsAvailable: () -> Bool = { SpeechTranscriptionService.isAvailable }
+
     @Published private(set) var stage: Stage = .idle
     /// 总进度 0–1，单调不倒退（计划 10.2）。
     @Published private(set) var progress: Double = 0
@@ -221,7 +225,7 @@ final class TranscriptionTask: ObservableObject {
         guard !isRunning else {
             throw TaskError(message: "SkyCut is already transcribing (generating subtitles or another transcript).")
         }
-        guard SpeechTranscriptionService.isAvailable else {
+        guard Self.speechIsAvailable() else {
             throw TaskError(message: L10n("Speech transcription isn't available on this Mac."))
         }
         let token = ExportCancellationToken()
@@ -242,6 +246,8 @@ final class TranscriptionTask: ObservableObject {
             stage = .idle
             progress = 0
         }
+        // A run its owner cancelled as it started (a cancelled receipt read) stops before the recognizer is asked anything.
+        if token.isCancelled { throw CancellationError() }
         var harvester = harvester(token: token)
         harvester.trusted = trusted   // the edit receipt's own job: no cached range counts (TranscriptHarvester.trusted)
         return try await harvester.harvest(clips: clips, sourceLocaleID: sourceLocaleID)

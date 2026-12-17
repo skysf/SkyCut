@@ -9,16 +9,20 @@ import SrtFlowMCPKit
 //   failed fails the same way next time: the baseline moves on at once (CXRCPT2 H);
 // - since=<version> reads the version without writing the motion marks an opened project writes;
 // - cancelling the receipt's transcription cancels only what its run owns, never a translation beside it (CXRCPT2 K).
-// The busy slot and the cancel need the speech recognizer to be available on this Mac (macOS 26); elsewhere those parts say
-// they didn't run. The cancel stops the run before any speech model is looked for (the token is cancelled at once).
+// They are deterministic and run on every runner (Codex CXRCPT3 CI): a recognizer is stood in as available
+// (`TranscriptionTask.speechIsAvailable`) and is never asked anything (the slot is stood in busy, the recognition stood in
+// failing, the cancel stops the run before the recognizer). They need macOS 26 (CI's runners have it): elsewhere they fail.
 
 @MainActor
 func runRetryChecks(_ checks: Checks, media: Media) async throws {
     try checkComparisonWritesNothing(checks, media: media)
-    guard #available(macOS 26.0, *), SpeechTranscriptionService.isAvailable else {
-        print("NOTE: the busy-slot retry and the owned cancel were not run: speech transcription is not available on this Mac")
+    guard #available(macOS 26.0, *) else {
+        checks.require(false, "the busy-slot retry, the failed recognizer and the owned cancel need macOS 26")
         return
     }
+    let available = TranscriptionTask.speechIsAvailable
+    TranscriptionTask.speechIsAvailable = { true }
+    defer { TranscriptionTask.speechIsAvailable = available }
     await checkCancelLeavesTranslation(checks)
     let folder = try media.seededFolder("retry")
     var start = TimelineState()
@@ -86,9 +90,18 @@ private func checkCancelLeavesTranslation(_ checks: Checks) async {
     }
     for _ in 0..<50 where !coordinator.isBusy { try? await Task.sleep(nanoseconds: 20_000_000) }
     let waiting = coordinator.isBusy
-    _ = try? await TranscriptionTask.shared.transcribeOnly(clips: [], sourceLocaleID: "en-US") { token in
-        TranscriptionTask.shared.cancel(owning: token)
+    var taken: ExportCancellationToken?
+    var ended: Error?
+    do {
+        _ = try await TranscriptionTask.shared.transcribeOnly(clips: [], sourceLocaleID: "en-US") { token in
+            taken = token
+            TranscriptionTask.shared.cancel(owning: token)
+        }
+    } catch {
+        ended = error
     }
+    checks.require(taken?.isCancelled == true && ended is CancellationError,
+                   "the receipt's cancel took its run's token and cancelled it: the run stopped (\(String(describing: ended)))")
     checks.require(waiting && coordinator.isBusy, "cancelling the receipt's transcription leaves a translation beside it running")
     coordinator.cancel()
     _ = try? await translation.value
