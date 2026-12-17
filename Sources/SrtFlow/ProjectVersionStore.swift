@@ -105,8 +105,8 @@ final class ProjectVersionStore: ObservableObject {
             // Media records as the project last wrote them: nothing here asks a media file anything (it may be on a
             // sleeping drive, and this runs on the main thread).
             try VideoEditProjectIO.save(state, to: url, knownRecords: project.mediaRecords, rowHeights: project.rowHeights,
-                                        motionCaches: .reference, mediaRecords: .known,
-                                        handsOff: HandsOffRecorder.of(project).stored(for: project))
+                                        handsOff: HandsOffRecorder.of(project).stored(for: project),
+                                        motionCaches: .reference, mediaRecords: .known)
         } catch {
             return .notSaved(.failed(error.localizedDescription))
         }

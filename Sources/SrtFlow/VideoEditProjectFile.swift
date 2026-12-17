@@ -187,9 +187,9 @@ enum VideoEditProjectIO {
         to url: URL,
         knownRecords: [String: MediaRecord] = [:],
         rowHeights: TimelineRowHeights = TimelineRowHeights(),
+        handsOff: ProjectHandsOff = ProjectHandsOff(),
         motionCaches: MotionCacheWritePolicy = .carry,
-        mediaRecords: MediaRecordSource = .fresh,
-        handsOff: ProjectHandsOff = ProjectHandsOff()
+        mediaRecords: MediaRecordSource = .fresh
     ) throws -> [String: MediaRecord] {
         let timeline: TimelineState
         switch motionCaches {
