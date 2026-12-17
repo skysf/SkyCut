@@ -13,8 +13,8 @@ import threading
 import time
 
 
-# Multiple healthy fixture jobs can take more than three minutes on a shared Mac.
-SUITE_TIMEOUT = 300
+# Multiple healthy fixture jobs can take more than three minutes on a shared Mac; the edit receipt's rounds add about a minute.
+SUITE_TIMEOUT = 420
 HOME_PROFILE = '(version 1) (allow default) (deny file-write* (subpath (param "REAL_HOME")))'
 
 
@@ -32,6 +32,8 @@ def isolated_environment(root, ffmpeg):
         "SRTFLOW_FFMPEG": str(ffmpeg),
         "SRTFLOW_SMOKE_MUTE": "1",
         "SRTFLOW_VERSIONS_ROOT": str(root / "versions"),
+        # The edit receipt never transcribes here (no speech model download on a runner): missing words stay unknown.
+        "SRTFLOW_RECEIPT_TRANSCRIBE": "0",
     }
     # The MCP suite's project focus step takes the front and the keyboard: passed on to the driver, with the runner it may run
     # on, only where focus_allowed says.

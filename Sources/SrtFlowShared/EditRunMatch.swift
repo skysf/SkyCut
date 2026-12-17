@@ -186,15 +186,26 @@ public enum EditRunMatch {
             let afterTo = next.map { diff.after[$0.after].start } ?? (afterRuns.map { diff.after[$0].end }.max() ?? afterFrom)
             let gapChange = next == nil ? 0 : (afterTo - afterFrom) - (beforeTo - beforeFrom)
             if beforeRuns.isEmpty, afterRuns.isEmpty, abs(gapChange) <= epsilon { continue }
+            // Where something was removed (or added) on one side only, its place on the other side: moved with the run
+            // before it and kept inside the gap there (a ripple delete leaves a point; a delete without one, its own time).
+            let shift = previous.map { diff.after[$0.after].end - diff.before[$0.before].end } ?? 0
+            let removed = beforeRuns.isEmpty ? nil : extent(beforeRuns.map { diff.before[$0] }, or: SourceSpan(start: beforeFrom, end: beforeTo))
+            let added = afterRuns.isEmpty ? nil : extent(afterRuns.map { diff.after[$0] }, or: SourceSpan(start: afterFrom, end: afterTo))
             result.append(EditedSpan(
                 track: diff.track,
-                before: extent(beforeRuns.map { diff.before[$0] }, or: SourceSpan(start: beforeFrom, end: beforeTo)),
-                after: extent(afterRuns.map { diff.after[$0] }, or: SourceSpan(start: afterFrom, end: afterTo)),
+                before: removed ?? added.map { clamp($0, by: -shift, within: beforeFrom, beforeTo) } ?? SourceSpan(start: beforeFrom, end: beforeTo),
+                after: added ?? removed.map { clamp($0, by: shift, within: afterFrom, afterTo) } ?? SourceSpan(start: afterFrom, end: afterTo),
                 beforeRuns: beforeRuns, afterRuns: afterRuns,
                 gapChange: beforeRuns.isEmpty && afterRuns.isEmpty ? gapChange : 0
             ))
         }
         return result
+    }
+
+    /// `span` moved by `shift`, then kept inside `from…to`.
+    private static func clamp(_ span: SourceSpan, by shift: Double, within from: Double, _ to: Double) -> SourceSpan {
+        let start = min(max(span.start + shift, from), to)
+        return SourceSpan(start: start, end: min(max(span.end + shift, start), to))
     }
 
     /// The stretch the runs cover, or `fallback` when there are none.
