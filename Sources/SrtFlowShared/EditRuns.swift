@@ -5,7 +5,8 @@ import Foundation
 // What it covers: joining a track's pieces into runs. Pieces join only when they are continuous on both axes (timeline and
 // source, within the epsilon), have the same asset, speed and settings, are both heard (or both shown), meet at a neutral
 // edge (no fade or transition at the join), and have the same link relations. So a split that changes nothing is no change,
-// and a split that adds a fade at the join is one. A link relation is what a clip is linked to (pictures, sounds), never the
+// and a split that adds a fade at the join is one (an entrance or exit animation sits at its end like a fade, so a split leaves
+// it there). A link relation is what a clip is linked to (pictures, sounds), never the
 // raw group id: splits mint new ones.
 // What it doesn't: matching before with after (EditRunMatch), what the relation means for pairs (EditPairs).
 
@@ -61,9 +62,9 @@ public struct EditRun: Equatable, Sendable {
 
     /// Everything of `sameContent` that is compared exactly: runs with different keys are never the same content.
     var contentKey: String {
-        [asset, settings, String(speed), String(head.fade), String(head.transition), String(tail.fade),
-         String(tail.transition), relation.joined(separator: ","), isActive ? "on" : "off", isAudioOnly ? "a" : "v"]
-            .joined(separator: "|")
+        [asset, settings, String(speed), String(head.fade), String(head.transition), head.kind, head.effect, String(tail.fade),
+         String(tail.transition), tail.kind, tail.effect, relation.joined(separator: ","), isActive ? "on" : "off",
+         isAudioOnly ? "a" : "v"].joined(separator: "|")
     }
 
     /// Shares a clip with `other` (a surviving clip id).

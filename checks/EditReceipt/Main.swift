@@ -6,6 +6,7 @@ import SrtFlowMCPKit
 @testable import SrtFlow
 
 // The edit receipt's App side on real App objects (scripts/check-edit-receipt.sh; docs/architecture/edit-receipt.md):
+// - FieldChecks.swift: every stored field compared or left out with a reason; the fields once unseen now show.
 // - AdapterChecks.swift: snapshots of real timelines and the whole analysis (hashes, word index, the cut judge, levels).
 // - WordStoreChecks.swift: content hashes, the word file's merge, the store's writes, the Save As carry.
 // - ToolChecks.swift: the rolling baseline and get_timeline changes=true / since through the real router.
@@ -39,6 +40,7 @@ final class Checks {
         let checks = Checks()
         do {
             let media = try await Media(work: URL(fileURLWithPath: workPath, isDirectory: true).resolvingSymlinksInPath())
+            try runFieldChecks(checks, media: media)
             try await runWordStoreChecks(checks, media: media)
             try await runAdapterChecks(checks, media: media)
             try await runToolChecks(checks, media: media)

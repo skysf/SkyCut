@@ -143,9 +143,16 @@ private func checkLanesAndRelink() {
 
     let muted = Fixture.snapshot(before.tracks, master: 0)
     check(Fixture.diff(before, muted).output.contains { $0.what == "master_volume" && $0.after == "0" }, "a master mute is an output change")
+    // Lanes swapped, named by their new places as the App names them (V2 is whichever lane is second): told by their ids.
     var reordered = Fixture.snapshot(before.tracks)
     reordered.output.lanes.reverse()
-    check(Fixture.diff(before, reordered).output.contains { $0.what == "layer_order" }, "the order of layers changed")
+    for index in reordered.output.lanes.indices { reordered.output.lanes[index].name = "A\(index + 1)" }
+    let order = Fixture.diff(before, reordered).output.first { $0.what == "layer_order" }
+    checkEqual(order?.before, "A1,A2", "the order of layers changed: before, by the names the lanes had")
+    checkEqual(order?.after, "A2,A1", "after, the same names in their new order")
+    let nudged = Fixture.snapshot(before.tracks, master: 1.0004)
+    let master = Fixture.diff(before, nudged).output.first { $0.what == "master_volume" }
+    check(master != nil && master?.before != master?.after, "the master moved by 0.0004 shows, and reads different: \(String(describing: master))")
     var fader = before
     fader.output.lanes[0].fader = 0.5
     check(Fixture.diff(before, fader).output.contains { $0.what == "fader" && $0.lane == "A1" }, "a lane's fader is an output change")

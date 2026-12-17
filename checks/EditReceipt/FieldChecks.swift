@@ -1,0 +1,113 @@
+import Foundation
+import SrtFlowCore
+import SrtFlowShared
+@testable import SrtFlow
+
+// No false "unchanged" (Codex CXRCPT1 sweep (a), docs/architecture/edit-receipt.md contract 11):
+// - every stored field of TimelineState, EditClip, EditLane, the subtitle cue, document and companion, texts, shapes and
+//   filters is in EditSnapshotFields, compared or left out with a reason; a new field is red until it is classified, and a
+//   table naming a field that is gone is red too;
+// - each of the fields CXRCPT1 found unseen now shows: a transition's kind at the same length, an entrance or exit split
+//   off its clip (no change at all), a hidden cue, a translated line, the subtitles' visibility and style, the master moved
+//   by 0.0004, two picture lanes swapped.
+
+@MainActor
+func runFieldChecks(_ checks: Checks, media: Media) throws {
+    func covered(_ name: String, _ value: Any, _ table: [String: EditSnapshotFields.Use]) {
+        let fields = Set(Mirror(reflecting: value).children.compactMap(\.label))
+        let missing = fields.subtracting(table.keys).sorted(), stale = Set(table.keys).subtracting(fields).sorted()
+        checks.require(missing.isEmpty, "\(name): every stored field is compared or left out with a reason; not classified: \(missing)")
+        checks.require(stale.isEmpty, "\(name): the table names only fields \(name) has; gone: \(stale)")
+    }
+    covered("TimelineState", TimelineState(), EditSnapshotFields.timeline)
+    covered("EditClip", media.talkClip(), EditSnapshotFields.clip)
+    covered("EditLane", EditLane(clips: []), EditSnapshotFields.lane)
+    covered("SubtitleCue", SubtitleCue(), EditSnapshotFields.cue)
+    covered("SubtitleDocumentModel", SubtitleDocumentModel(format: .srt), EditSnapshotFields.subtitleDocument)
+    covered("SubtitleCompanion", SubtitleCompanion(), EditSnapshotFields.companion)
+    covered("TextOverlay", TextOverlay(text: "T", timelineStart: 0, duration: 1, row: 0), EditSnapshotFields.text)
+    covered("ShapeAnnotation", ShapeAnnotation(kind: .rectangle, timelineStart: 0, duration: 1), EditSnapshotFields.shape)
+    covered("FilterClip", FilterClip(preset: .coldIron, strength: 1, timelineStart: 0, duration: 1, layer: 0), EditSnapshotFields.filter)
+    // Every key a clip writes to the project file is classified too (a field written under another name would slip by).
+    if let data = try? VideoEditProjectIO.makeEncoder().encode(media.talkClip()),
+       let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
+        let unknown = Set(object.keys).subtracting(EditSnapshotFields.clip.keys).sorted()
+        checks.require(unknown.isEmpty, "every key of a clip in the project file is classified; not: \(unknown)")
+    }
+    try checkFieldsShow(checks, media: media)
+}
+
+/// The diff of two timelines through the real adapter, with the take's identity proven.
+@MainActor
+private func diff(_ before: TimelineState, _ after: TimelineState, media: Media) throws -> EditDiff {
+    var keys = EditAssetKeys()
+    keys.hashes[media.talk.standardizedFileURL.path] = try media.talkHash
+    return EditDiff.make(before: EditSnapshotAdapter.snapshot(of: before, keys: keys),
+                         after: EditSnapshotAdapter.snapshot(of: after, keys: keys), tolerances: EditReceiptAnalysis.tolerances)
+}
+
+@MainActor
+private func checkFieldsShow(_ checks: Checks, media: Media) throws {
+    var two = TimelineState()
+    var first = media.talkClip(from: 0, to: 4.5)
+    first.transitionAfter = .crossFade
+    first.transitionDuration = 0.5
+    two.mainClips = [first, media.talkClip(from: 4.5, to: 9, at: 4.5)]
+    var wiped = two
+    wiped.mainClips[0].transitionAfter = .wipeLeft
+    let kind = try diff(two, wiped, media: media).track("picture:main")
+    checks.require(kind.map { !$0.changed.isEmpty || !$0.removed.isEmpty } == true,
+                   "a dissolve changed to a wipe of the same length is a change of the picture")
+
+    // An entrance and an exit stay at their clip's ends through a split: nothing changes.
+    var animated = TimelineState()
+    var clip = media.talkClip()
+    clip.presetAnimation = ClipPresetAnimation(entrance: .rise, exit: .fade, intensity: 0.4)
+    clip.videoFadeInDuration = 0.6
+    clip.videoFadeOutDuration = 0.6
+    animated.mainClips = [clip]
+    var split = animated
+    split.split(clipID: clip.id, at: 4.5)
+    let splitDiff = try diff(animated, split, media: media)
+    checks.require(splitDiff.tracks.allSatisfy { $0.spans.isEmpty && $0.unchanged.count == $0.before.count },
+                   "a split of a clip with an entrance and an exit changes nothing")
+
+    var subtitled = TimelineState()
+    subtitled.mainClips = [media.talkClip()]
+    let line = SubtitleCue(start: 1, end: 2, text: "hello")
+    let translated = SubtitleCue(start: 1, end: 2, text: "bonjour")
+    var original = SubtitleDocumentModel(format: .srt)
+    original.cues = [line]
+    subtitled.subtitle = original
+    var translation = SubtitleDocumentModel(format: .srt)
+    translation.cues = [translated]
+    subtitled.subtitleCompanion = SubtitleCompanion(translation: translation)
+    var hidden = subtitled
+    hidden.subtitleCompanion?.hiddenCueIDs = [line.id]
+    checks.require(try diff(subtitled, hidden, media: media).items.contains { $0.item == "subtitle" && $0.kind == .changed },
+                   "a cue hidden on its own is a change of that cue")
+    var retranslated = subtitled
+    retranslated.subtitleCompanion?.translation?.cues[0].text = "salut"
+    checks.require(try diff(subtitled, retranslated, media: media).items.contains { $0.item == "translation" && $0.kind == .changed },
+                   "a translated line rewritten is a change of the translation track")
+    var look = subtitled
+    look.subtitleHidden = true
+    look.projectSubtitleStyle = BurnInStyle(name: "Project")
+    let lookChanges = try diff(subtitled, look, media: media).output.map(\.what)
+    checks.require(lookChanges.contains("subtitle_visible") && lookChanges.contains("subtitle_style"),
+                   "hiding the subtitles and giving the project its own style are output changes (\(lookChanges))")
+
+    var mastered = subtitled
+    mastered.masterVolume = 1.0004
+    let master = try diff(subtitled, mastered, media: media).output.first { $0.what == "master_volume" }
+    checks.require(master != nil && master?.before != master?.after, "the master moved from 1 to 1.0004 shows, and reads different (\(String(describing: master)))")
+
+    var lanes = TimelineState()
+    lanes.mainClips = [media.talkClip()]
+    lanes.overlayTracks = [EditLane(clips: [media.talkClip(from: 0, to: 2)]), EditLane(clips: [media.talkClip(from: 2, to: 4)])]
+    var swapped = lanes
+    swapped.overlayTracks.reverse()
+    let order = try diff(lanes, swapped, media: media).output.first { $0.what == "layer_order" }
+    checks.require(order?.before.hasPrefix("V1,V2,V3") == true && order?.after.hasPrefix("V1,V3,V2") == true,
+                   "two picture lanes swapped are a new layer order, told by the names they had (\(String(describing: order)))")
+}

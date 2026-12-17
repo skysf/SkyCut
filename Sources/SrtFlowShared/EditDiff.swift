@@ -5,8 +5,10 @@ import Foundation
 // What it covers (docs/plans/2026-12-17-edit-receipt.md sections 3, 4.1, 4.2): runs built on both sides, each track matched
 // in order (EditRunMatch), a run that left one track for another with its content unchanged (moved to another lane, as a
 // cut's sound does when it collides), the output properties that changed (canvas, frame rate, length, the explicit ending,
-// the master fader, a lane's fader or hiding, the order of layers), and the items by id: removed, added, changed, or retimed
-// (a timing change that the picture under it does not explain; one that moved with V1's picture is no change).
+// the master fader, a lane's fader or hiding, the order of layers by the lanes' own ids, the subtitles' visibility, layout,
+// style and highlight; numbers compared as numbers before they are printed), and the items by id (texts, shapes, filters,
+// and the cues of both subtitle tracks with their hiding): removed, added, changed, or retimed (a timing change that the
+// picture under it does not explain; one that moved with V1's picture is no change).
 // What it doesn't: pairs (EditPairs), words (EditWords), cuts (EditCuts), what the receipt may claim (EditReceipt).
 
 /// A run that left one track for another of the same kind, its content unchanged.
@@ -19,7 +21,8 @@ public struct CrossTrackMove: Equatable, Sendable {
 
 /// One of the whole film's properties that changed.
 public struct OutputChange: Codable, Equatable, Sendable {
-    /// canvas, frame_rate, length, ending, master_volume, fader, hidden, layer_order.
+    /// canvas, frame_rate, length, ending, master_volume, fader, hidden, layer_order, or a property's name
+    /// (`SnapshotOutput.properties`: subtitle_visible, subtitle_style…).
     public var what: String
     /// The lane's name for a lane's own switch (V2, A1); nil for the whole film.
     public var lane: String?
@@ -34,7 +37,7 @@ public struct ItemChange: Codable, Equatable, Sendable {
     }
 
     public var kind: Kind
-    /// text, shape, filter or subtitle.
+    /// text, shape, filter, subtitle (the original track) or translation.
     public var item: String
     public var id: String
     /// Timeline seconds before and after (nil on the side it is not on).
@@ -103,24 +106,55 @@ enum EditOutputDiff {
         func note(_ what: String, lane: String? = nil, _ old: String, _ new: String) {
             if old != new { result.append(OutputChange(what: what, lane: lane, before: old, after: new)) }
         }
+        /// Numbers compared as numbers, then printed with as many digits as it takes to tell them apart.
+        func note(_ what: String, lane: String? = nil, number old: Double, _ new: Double, beyond tolerance: Double = 0,
+                  seconds: Bool = false) {
+            guard abs(old - new) > tolerance else { return }
+            let (was, now) = distinct(old, new, formats: seconds ? ["%.3f", "%.6f", "%.9f"] : ["%.4g", "%.6g", "%.9g", "%.17g"])
+            result.append(OutputChange(what: what, lane: lane, before: was, after: now))
+        }
         note("canvas", before.canvas, after.canvas)
-        note("frame_rate", number(before.frameRate), number(after.frameRate))
-        if abs(before.length - after.length) > epsilon { note("length", seconds(before.length), seconds(after.length)) }
-        if abs(before.ending - after.ending) > epsilon { note("ending", seconds(before.ending), seconds(after.ending)) }
-        note("master_volume", number(before.masterVolume), number(after.masterVolume))
+        note("frame_rate", number: before.frameRate, after.frameRate)
+        note("length", number: before.length, after.length, beyond: epsilon, seconds: true)
+        note("ending", number: before.ending, after.ending, beyond: epsilon, seconds: true)
+        note("master_volume", number: before.masterVolume, after.masterVolume)
         let old = Dictionary(before.lanes.map { ($0.lane, $0) }, uniquingKeysWith: { first, _ in first })
         for lane in after.lanes {
             guard let was = old[lane.lane] else { continue }
-            note("fader", lane: lane.name, number(was.fader), number(lane.fader))
+            note("fader", lane: lane.name, number: was.fader, lane.fader)
             note("hidden", lane: lane.name, String(was.hidden), String(lane.hidden))
         }
+        // The order by the lanes' own ids (their names are their places: V2 is whichever lane is second), told with the names
+        // they had: "V1,V3,V2" after "V1,V2,V3" says the third lane moved up one.
         let common = Set(before.lanes.map(\.lane)).intersection(after.lanes.map(\.lane))
-        let orderBefore = before.lanes.filter { common.contains($0.lane) }
-        let orderAfter = after.lanes.filter { common.contains($0.lane) }
-        if orderBefore.map(\.lane) != orderAfter.map(\.lane) {
-            note("layer_order", orderBefore.map(\.name).joined(separator: ","), orderAfter.map(\.name).joined(separator: ","))
+        let orderBefore = before.lanes.map(\.lane).filter(common.contains)
+        let orderAfter = after.lanes.map(\.lane).filter(common.contains)
+        if orderBefore != orderAfter {
+            let name = { (lane: String) in old[lane]?.name ?? lane }
+            note("layer_order", orderBefore.map(name).joined(separator: ","), orderAfter.map(name).joined(separator: ","))
+        }
+        for key in Set(before.properties.keys).union(after.properties.keys).sorted() {
+            note(key, shortened(before.properties[key] ?? "none"), shortened(after.properties[key] ?? "none"))
+            if result.last?.what == key, result.last?.before == result.last?.after {
+                result[result.count - 1].after += " (changed past the first \(shortLength) characters)"
+            }
         }
         return result
+    }
+
+    /// Two different numbers printed so they read different: by the first of `formats` that tells them apart.
+    static func distinct(_ old: Double, _ new: Double, formats: [String]) -> (String, String) {
+        for format in formats {
+            let was = String(format: format, old), now = String(format: format, new)
+            if was != now { return (was, now) }
+        }
+        return (String(describing: old), String(describing: new))
+    }
+
+    static let shortLength = 200
+    /// A property's canonical form, cut to `shortLength` characters for the receipt.
+    static func shortened(_ text: String) -> String {
+        text.count > shortLength ? String(text.prefix(shortLength)) + "…" : text
     }
 
     /// Texts, shapes, filters and subtitle cues by id. A timing change equal to how far V1's picture under it moved is no change.
@@ -128,7 +162,10 @@ enum EditOutputDiff {
         typealias Entry = (item: String, id: String, span: SourceSpan, settings: String)
         func entries(_ snapshot: EditSnapshot) -> [Entry] {
             snapshot.items.map { ($0.kind.rawValue, $0.id, SourceSpan(start: $0.start, end: $0.end), $0.settings) }
-                + snapshot.subtitles.map { ("subtitle", $0.id, SourceSpan(start: $0.start, end: $0.end), $0.text) }
+                + snapshot.subtitles.map { cue in
+                    (cue.track == .original ? "subtitle" : "translation", cue.id, SourceSpan(start: cue.start, end: cue.end),
+                     [cue.text, cue.settings, cue.hidden ? "hidden" : "shown"].joined(separator: "\u{1}"))
+                }
         }
         let old = Dictionary(entries(before).map { ($0.item + ":" + $0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let new = Dictionary(entries(after).map { ($0.item + ":" + $0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -164,6 +201,4 @@ enum EditOutputDiff {
         return nil
     }
 
-    static func number(_ value: Double) -> String { String(format: "%.4g", value) }
-    static func seconds(_ value: Double) -> String { String(format: "%.3f", value) }
 }

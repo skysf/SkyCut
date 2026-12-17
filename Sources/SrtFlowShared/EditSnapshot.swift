@@ -4,7 +4,7 @@ import Foundation
 //
 // What it covers: the snapshot the App's adapter builds from a timeline. The whole film's output properties; every track's
 // pieces (picture from the render copy, sound from the audio engine's own list of what plays, each with its effective
-// level); subtitles and the other items (texts, shapes, filters) in canonical form. Every value is already measured,
+// level); both subtitle tracks and the other items (texts, shapes, filters) in canonical form. Every value is already measured,
 // frame-aligned and canonical when it arrives: this module only compares.
 // What it doesn't: building it (the App's EditSnapshotAdapter), runs (EditRuns), matching (EditRunMatch).
 
@@ -13,7 +13,7 @@ public struct EditSnapshot: Codable, Equatable, Sendable {
     public var output: SnapshotOutput
     /// Picture tracks (V1, V2…) and sound tracks (the engine's main, V2…, A1…), in layer order within each kind.
     public var tracks: [SnapshotTrack]
-    /// The original-language subtitle cues (translations never match the words heard).
+    /// The subtitle cues of both tracks (only the original's are checked against the words heard).
     public var subtitles: [SnapshotCue]
     /// Texts, shapes and filters.
     public var items: [SnapshotItem]
@@ -41,15 +41,19 @@ public struct SnapshotOutput: Codable, Equatable, Sendable {
     public var masterVolume: Double
     /// Every timeline lane in layer order (V1, V2…, A1…).
     public var lanes: [SnapshotLane]
+    /// Everything else drawn on the whole film, by name, in canonical form: the subtitles' visibility, layout, style and
+    /// highlight (`subtitle_visible`, `translation_layout`…). A name on one side only changed too.
+    public var properties: [String: String]
 
     public init(canvas: String, frameRate: Double, length: Double, ending: Double = 0, masterVolume: Double = 1,
-                lanes: [SnapshotLane] = []) {
+                lanes: [SnapshotLane] = [], properties: [String: String] = [:]) {
         self.canvas = canvas
         self.frameRate = frameRate
         self.length = length
         self.ending = ending
         self.masterVolume = masterVolume
         self.lanes = lanes
+        self.properties = properties
     }
 }
 
@@ -176,34 +180,55 @@ public struct SourceSpan: Codable, Equatable, Hashable, Sendable {
     public func overlaps(_ other: SourceSpan) -> Bool { start < other.end && other.start < end }
 }
 
-/// What happens at one end of a piece: a fade and a transition overlap, in timeline seconds. Neutral when both are zero.
+/// What happens at one end of a piece: a fade, a transition overlap and its kind, and an entrance or exit animation, in
+/// timeline seconds. Neutral when there is none of them.
 public struct SnapshotEdge: Codable, Equatable, Hashable, Sendable {
     public var fade: Double
     public var transition: Double
+    /// The transition's kind (a dissolve, a wipe…), "" without one: another kind of the same length is a change.
+    public var kind: String
+    /// The entrance (at a head) or exit (at a tail) animation and its intensity, "" without one. It belongs to its end like a
+    /// fade: a split leaves it there, so the join stays neutral.
+    public var effect: String
 
-    public init(fade: Double = 0, transition: Double = 0) {
+    public init(fade: Double = 0, transition: Double = 0, kind: String = "", effect: String = "") {
         self.fade = fade
         self.transition = transition
+        self.kind = kind
+        self.effect = effect
     }
 
     public static let hard = SnapshotEdge()
 
-    /// No fade and no transition: a join here sounds and looks like no join at all.
-    public var isNeutral: Bool { fade <= 1e-9 && transition <= 1e-9 }
+    /// No fade, no transition, no animation: a join here sounds and looks like no join at all.
+    public var isNeutral: Bool { fade <= 1e-9 && transition <= 1e-9 && effect.isEmpty }
 }
 
-/// One subtitle cue (original language).
+/// One subtitle cue, on the original track or the translation track.
 public struct SnapshotCue: Codable, Equatable, Sendable {
+    public enum Track: String, Codable, Sendable {
+        case original, translation
+    }
+
+    public var track: Track
     public var id: String
     public var start: Double
     public var end: Double
     public var text: String
+    /// Hidden on its own (V): not drawn.
+    public var hidden: Bool
+    /// Everything else drawn with it (style name, margins, override, word times), in canonical form.
+    public var settings: String
 
-    public init(id: String, start: Double, end: Double, text: String) {
+    public init(id: String, start: Double, end: Double, text: String, track: Track = .original, hidden: Bool = false,
+                settings: String = "") {
+        self.track = track
         self.id = id
         self.start = start
         self.end = end
         self.text = text
+        self.hidden = hidden
+        self.settings = settings
     }
 }
 

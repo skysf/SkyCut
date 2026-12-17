@@ -96,9 +96,11 @@ enum EditReceiptParts {
     static func subtitleMismatches(_ diff: EditDiff, words: WordRevision) -> [SubtitleMismatch] {
         let soundsBefore = diff.tracks.filter { $0.kind == .sound }.flatMap { $0.before.filter(\.isActive) }
         let soundsAfter = diff.tracks.filter { $0.kind == .sound }.flatMap { $0.after.filter(\.isActive) }
-        let old = Dictionary(diff.before.subtitles.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // The original track only (a translation never matches the words heard), and only the cues drawn.
+        let old = Dictionary(diff.before.subtitles.filter { $0.track == .original }.map { ($0.id, $0) },
+                             uniquingKeysWith: { first, _ in first })
         var result: [SubtitleMismatch] = []
-        for cue in diff.after.subtitles {
+        for cue in diff.after.subtitles where cue.track == .original && !cue.hidden {
             let window = SourceSpan(start: cue.start, end: cue.end)
             guard let now = heard(in: window, runs: soundsAfter, words: words) else { continue }
             let was = old[cue.id].flatMap { heard(in: SourceSpan(start: $0.start, end: $0.end), runs: soundsBefore, words: words) }

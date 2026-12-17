@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The edit receipt's App side (docs/plans/2026-12-17-edit-receipt.md, docs/architecture/edit-receipt.md), on real App objects:
-# the snapshot adapter and the whole analysis on real timelines and media (a no-op split, a deleted sentence with its clean
+# every stored timeline field compared or left out with a reason (EditSnapshotFields); the snapshot adapter and the whole
+# analysis on real timelines and media (a no-op split, a deleted sentence with its clean
 # cut, a cut inside a word, a muted master, an upscaled clip's identity), content hashes, the project word store (merge per
 # locale, a file of another schema left alone, two writes at once, Save As carrying words into a folder that has some), the
 # rolling baseline (captured at commit, only forward) and get_timeline changes=true / since through the real router.
@@ -30,8 +31,8 @@ ditto "${BUILD_DIR}/SrtFlow_SrtFlow.bundle" "${APP}/Contents/Resources/SrtFlow_S
 ditto "${BUILD_DIR}/SrtFlow_SrtFlow.bundle" "${APP}/Contents/MacOS/SrtFlow_SrtFlow.bundle"
 xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/Modules" \
   checks/Shared/IsolatedRun.swift \
-  checks/EditReceipt/Main.swift checks/EditReceipt/AdapterChecks.swift checks/EditReceipt/WordStoreChecks.swift \
-  checks/EditReceipt/ToolChecks.swift \
+  checks/EditReceipt/Main.swift checks/EditReceipt/FieldChecks.swift checks/EditReceipt/AdapterChecks.swift \
+  checks/EditReceipt/WordStoreChecks.swift checks/EditReceipt/ToolChecks.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/EditReceiptCheck"
 FFMPEG="${SRTFLOW_FFMPEG:-${PWD}/vendor/ffmpeg}"
 # A take that sounds like speech without words: three sentences of four 0.3 s tone bursts, a word every 0.5 s, a second of

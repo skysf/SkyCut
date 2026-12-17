@@ -57,6 +57,13 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
    only forward, per document generation; after a restart or a new document there is none (`no_baseline`, asks for `since`).
 10. **Off the line**: the call freezes its inputs and lets the project's line go before its first await
     (`AICallLines.letGo()`); the router times it like a slow look (about 25 s from arrival, then a job of kind `changes`).
+11. **Every stored field is seen or left out on purpose** (`EditSnapshotFields`): each field of `TimelineState`, `EditClip`,
+    `EditLane`, the subtitle cue, document and companion, texts, shapes and filters is a setting (canonical form), compared in
+    its own way (named), or left out with the reason; `scripts/check-edit-receipt.sh` is red while a field is missing from
+    its table. So a new field is reported once someone says how it shows, never silently "unchanged". Numbers are compared
+    as numbers before they are printed (a master moved by 0.0004 shows); the layer order by the lanes' own ids. A picture
+    edge carries the transition's kind and the entrance or exit animation (a split leaves them at their ends); both subtitle
+    tracks, each cue's hiding, and the subtitles' visibility, layout, styles and highlight are compared.
 
 ## 4. Tolerances
 
