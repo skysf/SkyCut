@@ -175,7 +175,11 @@ run_check "sky-studio-wiring（扫描守卫：Sky Studio 的地址、机器号�
 run_check "cloud-task-projects（扫描守卫：生成任务带工程归属，卡片和 MCP 共用分组）" checks/cloud-task-projects.sh
 run_check "region-framing-wiring（扫描守卫：源矩形取景接进现有编辑 / 批量和原生渲染）" checks/region-framing-wiring.sh
 run_check "voiceover-sync-wiring（扫描守卫：旁白同步复用生产路径、只有一处提交）" checks/voiceover-sync-wiring.sh
+run_check "shared-module-imports (scan guard: the shared module SrtFlowShared imports Foundation only, asks no platform, has no dependencies)" checks/shared-module-imports.sh
+run_check "shared-module-imports-self-test (each planted violation red, the clean copy green)" checks/shared-module-imports.sh --self-test
 run_check "check-script-source-lists（扫描守卫）" checks/check-script-source-lists.sh
+# The shared module alone (SwiftPM builds only it and its checks, not the App): seconds.
+run_check "SrtFlowSharedChecks (the shared module: snapshots, runs and matching, pairs, words, cuts, the receipt and its two-hour budget)" swiftpm run --arch arm64 SrtFlowSharedChecks
 # 小包上真走一遍 CI 的 .build 缓存：改过的文件（时间拨早了）照样重编、新 checkout 按内容设时间放回 .build 重编 0 样。
 run_check "ci-build-cache（.build 缓存不拿旧目标文件测新代码，也真省得下编译）" scripts/check-ci-build-cache.sh
 run_check "waveform（波形多级峰值：声道 / 尖峰 / 跨块 / 5.1 / 很多文件同时读）" scripts/check-waveform.sh
