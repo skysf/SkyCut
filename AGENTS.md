@@ -103,8 +103,8 @@ session reads this file whole, so a rule here is one or two sentences and a link
    （既有决策：界面上的文件管理交给 Finder，混合模式不自建 Metal 合成器）：[写代码的规范](docs/architecture/coding-standards.md)第七节。
 2. **复用优先，抽象克制。** 同一模式出现第二次时才抽成共享组件，没有真实第二用例时不提前制造泛型和框架（同一份规范第三节第 5 条）。
 3. **代码要模块化，单文件不许太长**（2026-09-24 用户定，**写代码前必读** [写代码的规范](docs/architecture/coding-standards.md)）：
-   一个文件只管一件事；单文件目标 ≤ 400 行、超过 600 行就红（`checks/source-file-size.sh`），超了就拆、不许靠删注释挤行凑数；
-   老文件的基线只许降不许涨。
+   一个文件只管一件事；单文件目标 ≤ 400 行、超过 600 行就红（Swift / shell / Python，测试和检查脚本也算：`checks/source-file-size.sh`），
+   超了就拆、不许靠删注释挤行凑数；老文件的基线只许降不许涨。
 
 ### 验证纪律
 

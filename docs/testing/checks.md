@@ -88,7 +88,7 @@ Every check in one line, moved out of AGENTS.md on 2026-12-17.
 - `checks/cloud-task-projects.sh` — 生成任务带工程归属，卡片和 MCP 共用分组。
 - `checks/copy-project-guard.sh` — 冒烟拷工程不整夹拷「下载」这类大文件夹。
 - `checks/dmg-packaging.sh` — DMG 安装引导的接线与模板。
-- `checks/docs-index-drift.sh` — 本文件和 `docs/bugfixes/INDEX.md` 的索引是全的、没有死链、每条一行、只有规定的几种写法，`INDEX.md` 按文件名里日期后面那一段排、一份案例只列一次，本文件总大小不超上限；`--self-test` 跑它自带的负例。
+- `checks/docs-index-drift.sh` — the nine index files (AGENTS.md, each folder's `INDEX.md`, the must-read table, this list): every doc an entry of its own folder's `INDEX.md`, once in all of them; no dead links; only the allowed shapes, tables whose cells GitHub keeps; `docs/bugfixes/INDEX.md` in the order of the part after the date; AGENTS.md, the must-read table and this list under their caps; `--self-test` runs its negative cases.
 - `checks/encode-settings-memory.sh` — 压缩 / 烧录记住的设置在队列创建时读回来；字幕样式都经 `subtitleStyle(appWide:)`。
 - `checks/export-audio-single-pipeline.sh` — 导出图里不许出现声音滤镜。
 - `checks/export-watermark-wiring.sh` — 加不加水印只问 `WatermarkPolicy`、落在烧字幕之后缩小之前。
