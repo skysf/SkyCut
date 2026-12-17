@@ -2047,14 +2047,28 @@ label order, or not at all ("Batches" below).
 - **Why.** Merge-when-green let two PRs land minutes apart, neither tested on top of the other: on 11-18 #476 and #481
   left main uncompilable for about 1.5 hours. Staying current cost even more. In the week to 11-19, authors merged main
   into their branches 85 times; 57 of those merges had no conflict, and each cancelled the run in progress.
-- **Author procedure** (AGENTS.md 「合并与分支」): add the label `merge-slot` when the PR is ready to merge: as you
-  open it if no review is pending, otherwise once the review (Codex, or the coordinator's read under
-  [Code review rounds](../testing/code-review.md)) clears it. From then on, don't push or merge main unless the slot
-  sends the PR back; it removes the label and comments why. Red: fix, push, label again.
-  Known flake: re-run the failed jobs of the run it names, label again once green. Conflict: merge `origin/main`,
-  push, label again. Done when the PR is MERGED. `scripts/merge-slot-wait.sh N [max minutes]` waits: exit 0 merged,
-  1 sent back (it prints the slot's comment), 2 closed, 3 still queued at the time limit (run it again). While it
-  waits it also starts the slot when nothing else does ("Starting it" below).
+- **Author procedure** (AGENTS.md 「合并与分支」 points here; the user's calls of 2026-09-29, 2026-11-20 and 2026-12-17):
+  - **One PR per block.** A PR is one block that can go live alone (merging is going live), built from several small
+    commits (user, 2026-12-17: fewer PRs, fewer CI runs; it replaced 2026-09-29's "one PR does one thing and stays
+    small"). Commit each step once its local checks pass, push when the block is done, and send a check's fixes in one
+    push: every push is a full CI run.
+  - **From the newest main.** Start each task from the newest main, never on an old branch. Before opening the PR,
+    `git fetch origin`, merge the newest `origin/main` once, resolve every conflict and verify again: nothing merged in
+    parallel (the user's other windows too) may be lost.
+  - **Label it** (`gh pr edit N --add-label merge-slot`) when the PR is ready to merge: as you open it if no review is
+    pending, otherwise once the review (Codex, or the coordinator's read under
+    [Code review rounds](../testing/code-review.md)) clears it. The slot merges it with `--merge` after a green run and
+    deletes the branch. Never squash, never merge red; don't merge it yourself unless the task names who labels or
+    merges; PRs that change `.github/workflows/` take the by-hand path (below).
+  - **After labeling**, don't push or merge main (a push restarts its checks) unless the slot sends the PR back; it
+    removes the label and comments why. Red: fix, push, label again. Known flake (the perf ratchet, the playback
+    benchmark, `check-audio-fade` group 7b; see their docs): re-run the failed jobs of the run it names
+    (`gh run rerun <run> --failed`), label again once green. Conflict: merge `origin/main`, keep both sides (two edits
+    of one line become one line), push, label again.
+  - **Done when the PR is MERGED.** `scripts/merge-slot-wait.sh N [max minutes]` waits: exit 0 merged, 1 sent back (it
+    prints the slot's comment), 2 closed, 3 still queued at the time limit (run it again). While it waits it also
+    starts the slot when nothing else does ("Starting it" below). The local worktree and branch go as the task says; if
+    it says nothing, keep them; never delete a worktree you're in.
 - **Starting it** (since 2026-12-05, [case](../bugfixes/2026-12-05-merge-slot-label-runs-blocked.md)). A run of
   `merge-slot.yml` starts in four ways. Each run reads the whole queue, and the job's concurrency keeps one running.
   - **The label.** The trigger is `pull_request` with `types: [labeled]`; the job's `if` skips other labels. It was
