@@ -1,7 +1,10 @@
 """The edit receipt end to end (docs/plans/2026-12-17-edit-receipt.md section 12 item 12): get_timeline changes=true after
 seeded defects, through the real MCP helper, on speech-like media (tone bursts as words between measured pauses) with a word
 index seeded to match. Every seeded defect must be caught; a split that changes nothing, a relink, a Save As and a save and
-reopen must report no change; unknown coverage and spots beyond the cap are reported."""
+reopen must report no change; unknown coverage and spots beyond the cap are reported. PR 2's fixes (section 13): a round that
+cut inside a heard word gets the cut moved into the pause, applied through edit_clips apply_fixes (asking first in request
+approval, the App's default here), the word is whole again and one undo step takes it back; a stale revision applies nothing.
+(A hand edit is not an MCP call: that a fix never touches one is checked on real App objects, scripts/check-edit-receipt.sh.)"""
 
 import hashlib
 import json
@@ -107,10 +110,48 @@ def check_edit_receipt(session, work, ffmpeg):
     assert any(word["word"] == "s2w2" and word["state"] == "clipped" for word in trimmed["words"]["clipped"]), trimmed["words"]
     print("MCP edit receipt: a no-op split, a deleted sentence with its clean cut and a cut inside a word passed", flush=True)
 
+    check_fixes(session)
+    print("MCP edit receipt: a ready fix applied with the user's yes, the word whole again, one undo step back, a stale revision refused",
+          flush=True)
+
     check_pairs_and_order(session, folder)
     check_spots_and_mute(session, folder)
     check_relink_save_reopen(session, folder, digest)
     print("MCP edit receipt: drift, swap, repeats, unknown words, spots cap, master mute, relink, Save As and reopen passed", flush=True)
+
+
+def apply_fixes(session, revision):
+    """edit_clips apply_fixes as the AI calls it: in request approval it asks first, and the user agrees."""
+    arguments = {"project": session.project, "apply_fixes": revision}
+    data, error, _ = session.client.call_with_content("edit_clips", arguments)
+    if not error and data.get("status") == "needs_confirmation":
+        assert data.get("confirm_token") and "fix" in data.get("question", ""), data
+        data, error, _ = session.client.call_with_content("edit_clips", dict(arguments, confirm_token=data["confirm_token"]))
+    return data, error
+
+
+def check_fixes(session):
+    # The take's last clip cut at 7.3 s, inside "s2w2" (7.1-7.4 s; its midpoint 7.25 s is heard): the cut goes into the pause after.
+    last = clips(session, "V1")[-1]["id"]
+    session.edit("edit_clip", clip_id=last, source_out=7.3)
+    found = receipt(session)
+    fixes = found.get("fixes") or {}
+    ready = [fix for fix in fixes.get("ready", []) if fix["kind"] == "cut_into_pause" and fix.get("word") == "s2w2"]
+    assert len(ready) == 1 and 7.4 <= ready[0]["to"] <= 7.6, found.get("fixes")
+    applied, error = apply_fixes(session, fixes["revision"])
+    assert not error and [fix["id"] for fix in applied["fixed"]] == [ready[0]["id"]] and applied.get("before_fixes_version"), applied
+    whole = receipt(session)
+    assert not [word for word in whole["words"]["clipped"] if word["word"] == "s2w2"], whole["words"]
+    assert not whole["words"]["lost"] and not whole["words"]["added"], whole["words"]
+    session.edit("undo", steps=1)
+    assert abs(clips(session, "V1")[-1]["source_out"] - 7.3) < 0.001, "one undo step takes the fix back"
+    # A stale revision: the project changed after the read.
+    stale = receipt(session)
+    session.edit("edit_clip", clip_id=last, source_out=7.2)
+    refused, error = apply_fixes(session, (stale.get("fixes") or {}).get("revision", fixes["revision"]))
+    assert error and refused.get("status") == "stale_revision", refused
+    assert abs(clips(session, "V1")[-1]["source_out"] - 7.2) < 0.001, "a stale revision applies nothing"
+    receipt(session)
 
 
 def check_pairs_and_order(session, folder):
