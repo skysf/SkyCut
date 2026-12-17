@@ -1,9 +1,10 @@
 # 检查细目：每项检查具体验什么
 
-> 2026-11-13 从 AGENTS.md 的「构建与检查入口」搬来。AGENTS.md 那一节现在每个脚本只留一行（哪个脚本、管什么、在不在
+> 2026-11-13 从 AGENTS.md 的「构建与检查入口」搬来。那一节现在每个脚本只留一行（哪个脚本、管什么、在不在
 > `check-all.sh` 里、要不要图形会话）；这里是细目：每项检查验哪些情形、用例放在哪个文件、哪些要图形会话或真设备、偶发怎么认。
+> Since 2026-12-17 that one-line list is its own file, [构建与检查入口](checks.md), no longer a section of AGENTS.md.
 >
-> **新加或改了一项检查**：在 AGENTS.md 那一节补 / 改一行，细节写在这里（或写进对应架构文档的「守卫 / 回归」一节，再从这里链过去）。
+> **新加或改了一项检查**：在[构建与检查入口](checks.md)补 / 改一行，细节写在这里（或写进对应架构文档的「守卫 / 回归」一节，再从这里链过去）。
 > 分组只以 `scripts/check-all.sh` 为准，下面提到的组号是写下那一条时的位置。条目的顺序是当时往 AGENTS.md 里加的顺序，没有重排；
 > 找某个脚本直接搜它的名字。
 
@@ -1029,31 +1030,59 @@
   `scripts/check-upscale.sh`; the Sky Studio smoke and `smoke-env.sh assemble` without their builds; the in-process
   smoke with its build after the bin path; the workflow's build line with a later `--build-system swiftbuild`, and with
   `--build-system=swiftbuild`.
-- AGENTS.md 和 Bug 案例索引（`docs/bugfixes/INDEX.md`）必须是全的、每条一行、只有规定的几种写法，AGENTS.md 整份不许再长回去 —— `checks/docs-index-drift.sh`
+- AGENTS.md 和它指向的索引（Bug 案例索引 `docs/bugfixes/INDEX.md`；since 2026-12-17 also each folder's `INDEX.md`, `docs/must-read.md`
+  and `docs/testing/checks.md`）必须是全的、每条一行、只有规定的几种写法，整份读的几份不许再长回去 —— `checks/docs-index-drift.sh`
   （主文件只串起来；名单和数字、逐行认写法、链接对着磁盘、每个代号的那句话、自测和场景分在 `checks/docs-index-drift/` 下，都不单独跑）：
-  - **白名单**（2026-11-13 起）：两份索引里只许出现规定的几种写法，别的一律红、并说出是哪一行；每条报错开头带一个「[代号]」。
+  - **The layout of 2026-12-17** (the user: AGENTS.md is only a table of contents; [文档索引怎么写](../architecture/doc-indexes.md)
+    section 2). Every doc outside `docs/bugfixes/` is an entry of its own folder's `INDEX.md` (`docs/<folder>/<…>.md` in
+    `docs/<folder>/INDEX.md`, subfolders included), once in all the index files together (`[dup_entry]`: a doc listed in its
+    `INDEX.md` and again in AGENTS.md is named at AGENTS.md's line), and a folder's `INDEX.md` lists only its own folder's docs
+    (`[foreign_entry]`). A doc only linked from AGENTS.md, the must-read table or another doc is `[unindexed]`, and so are the
+    docs of a folder with no `INDEX.md` (the message says to create one). Every `docs/<folder>/INDEX.md` and every doc
+    directly in `docs/` is linked from AGENTS.md (`[no_index_link]`). The folder `INDEX.md` files follow the old index
+    sections' rules (entries of at most 400 bytes, tables allowed, at most 5 lines besides entries counting the title, no
+    link to a case: `[stray_case]`). `docs/must-read.md` and `docs/testing/checks.md` (`FREE_FILES`) follow the free sections'
+    whitelist with no per-line limit and must exist (`[missing]`). Dead links are checked in all nine index files, each
+    link resolved from its own file's folder. AGENTS.md, the must-read table and the checks have fixed caps (13,000,
+    47,000 and 23,000 bytes: `[size]`, `SIZE_CAPS` in `config.sh` with the reasons); a capped file that is missing is
+    `[missing]` rather than skipped (no scenario: with today's config every capped file is also one of the required ones).
+    AGENTS.md's 「Bug 修复案例索引」 section went, and its rules with it (`[pointer_shape]`, `[pointer_missing]`);
+    `--self-test --against` went too (the single-file guard of 2026-11-13 cannot read this layout).
+    Reverse verification (2026-12-17, `/bin/bash`): each rule taken out of a copy of the guard, and the self-test run
+    against the copy, went red on the scenarios that hold it, and only those: the foreign-folder entry (1 scenario); the
+    duplicate check (5: within one `INDEX.md`, AGENTS.md against `INDEX.md`, twice in AGENTS.md, a table row twice);
+    counting any AGENTS.md link as an index line again (2); `[no_index_link]` (5: the case index, a new folder's `INDEX.md`,
+    a folder's `INDEX.md`, the must-read table, a doc directly in `docs/`); not scanning `FREE_FILES` (7: the fences of
+    D6R-12, CRLF in the must-read table, entries moved into the checks and under the table); not reporting a missing
+    `FREE_FILES` index (2, exit 2 instead of red); `[stray_case]` outside the case index (5); counting only two scanned
+    files as "not empty" (1); resolving links from the root again (48, the baseline among them); reading a folder's
+    `INDEX.md` as a free file (81); not enforcing the caps (5: each file one byte over, a new doc, a new case). With the guard
+    restored, all 238 pass.
+  - **白名单**（2026-11-13 起；since 2026-12-17 in every index file）：两份索引里只许出现规定的几种写法，别的一律红、并说出是哪一行；每条报错开头带一个「[代号]」。
     整份文件：链接只有 `[字](相对路径.md)`（可带 `#锚点`）一种，方括号只许用在这种链接里，行内代码只许一对反引号、不跨行；
     代码围栏、行内代码以外的 `<` / 反斜杠 / `$` / HTML 实体、控制字符、看不见的字符、开头的 front matter、不接在列表项后面的缩进行都红；
     不设单条上限的小节里，列表项不许以链接开头（索引条目挪进去就不受每条的上限了）。
     许写什么、不许写什么、为什么，见 [文档索引怎么写](../architecture/doc-indexes.md)第六节。
   - `docs/bugfixes/` 下每一份（`INDEX.md` 自己除外）都要在 `docs/bugfixes/INDEX.md` 里**当条目**列着；`docs/` 下其余每一份、连同 `docs/bugfixes/INDEX.md`，
-    都要能从 AGENTS.md 的链接找到。只读 AGENTS.md 的代理打不开索引外的文档，所以漏一行等于那份文档不存在。漏索引、死链、算上限用同一份清单：
+    都要能从 AGENTS.md 的链接找到 (until 2026-12-17; now each in its folder's `INDEX.md`, see the layout above)。只读 AGENTS.md 的代理打不开索引外的文档，所以漏一行等于那份文档不存在。漏索引、死链、算上限用同一份清单：
     `docs/` 下名字只有字母、数字、`.` `_` `-` 的普通 `.md` 文件（叫 `xxx.md` 的文件夹不算文档；符号链接、`.MD`、名字带空格或括号的红）；
     `docs/bugfixes/` 下只放 `YYYY-MM-DD-<slug>.md`、`TEMPLATE.md`、`INDEX.md`。
     No doc on that list and no `.md` file at the root is empty (only whitespace counts): an emptied doc still opens, so its index
     line and the dead-link check stayed green when a script emptied one (PR #555, 2026-11-25; `[empty_doc]`, three self-test cases).
   - 两份都没有死链（大小写也要一字不差）；`INDEX.md` 里的链接按它所在的文件夹解析（同文件夹写 `xxx.md`，别的文件夹写 `../architecture/xxx.md`）。
-    AGENTS.md 的「Bug 修复案例索引」一节只留指路的话（每行 ≤ 400 字节、≤ 5 行，只许普通的一行或 `- ` 开头的一行）；这一节和 AGENTS.md 的索引小节里，
+    AGENTS.md 的「Bug 修复案例索引」一节只留指路的话 (the section went on 2026-12-17)（每行 ≤ 400 字节、≤ 5 行，只许普通的一行或 `- ` 开头的一行）；这一节和 AGENTS.md 的索引小节里，
     任何指向 `docs/bugfixes/` 下案例的链接都红（`INDEX.md`、`TEMPLATE.md` 除外），不管前面是什么记号（开工早的会话还会照旧规矩往那里补一行）。
   - 索引小节（AGENTS.md 的规划与实施报告索引、架构与长期约束索引、根目录文档 —— 这三节的标题也在守卫的名单里，以后新加的「## 」小节也算；
+    since 2026-12-17 the first two are `docs/plans/INDEX.md`, `docs/reports/INDEX.md` and `docs/architecture/INDEX.md`, with the same rules；
     整份 `docs/bugfixes/INDEX.md`）里，一条索引只有一种写法：顶格的 `- [标题](路径.md) — 一句话`，一条正好一个链接；AGENTS.md 的索引小节另许成形的表格
     （表头 + 紧跟的分隔行、列数一样，每行正好一个链接），`INDEX.md` 是纯列表。别的列表记号（`+`、`*`、`1.`）、缩进的行、`>` 引用、分隔线、
     不成表格的竖线行、接在条目或表格后面的行都红；同一份文档在 AGENTS.md 的索引小节里只当一次条目。
     这些小节里每一行（列表行、表格行、开头的说明、小标题）不超过 400 字节（链接 + 一句话），条目以外的行（说明、小标题、表头）每节最多 5 行。
-    唯一入口约定、开始任务前、全局规则、文档目录职责、按修改范围选必读文档、构建与检查入口是守卫名单里不设单条上限的小节：必读表和检查入口
+    唯一入口约定、开始任务前、全局规则、文档目录职责、按修改范围选必读文档、构建与检查入口是守卫名单里不设单条上限的小节 (since 2026-12-17
+    the last two are the `FREE_FILES` and「Where to look」joined the list)：必读表和检查入口
     **有意只受整份上限**（一行要带检索线索和几份链接，设每行上限只会逼人删检索词）；改了这些小节的标题要同步改守卫的名单，不然守卫先说找不到它。
     写法和收成一句话时不能丢的东西见 [文档索引怎么写](../architecture/doc-indexes.md)。
-  - AGENTS.md 整份不超过 71,000 + 250 × `docs/bugfixes/` 以外的文档数 字节（只数普通文件：叫 `xxx.md` 的文件夹、符号链接不算）。
+  - (Until 2026-12-17; since then the fixed caps above.) AGENTS.md 整份不超过 71,000 + 250 × `docs/bugfixes/` 以外的文档数 字节（只数普通文件：叫 `xxx.md` 的文件夹、符号链接不算）。
     2026-11-13 之前每条索引都带一大段摘要，AGENTS.md 有 339 KB，每个会话一开就读约 14.7 万 token；那天收成每条一行（400 份文档、153 KB）。
     同一天又把 Bug 案例的索引搬去 `docs/bugfixes/INDEX.md`（AGENTS.md 100 KB），案例不再往 AGENTS.md 里加一行，所以文档数只数 `docs/bugfixes/` 以外的；
     基数里留了约 5 KB 余量，给新案例在必读表里加的链接（怎么算的写在 `checks/docs-index-drift/config.sh` 的注释里）。
@@ -1084,7 +1113,7 @@
     来历：Codex 2026-11-13 实跑出的 4 类（带锚点的死链、引用式链接、`<a href>` 不查；注释和代码围栏里的路径算作有索引；表格里的条目不查顺序和重复、
     `./x.md` 当成另一份；行首一个 `|` 就算表格行；叫 `xxx.md` 的目录被说成没索引），加上写守卫的人当对手试出来的
     （缩进的代码块、反斜杠转义、空的或看不见的链接文字、HTML 实体、`$$` 公式、front matter、列表记号后面空五格、大小写不对的路径、任务框冒充条目…）。
-    `--self-test --against <另一份守卫>` 拿老守卫跑同一批场景打表（写「改之前 / 改之后」用）。
+    `--self-test --against <另一份守卫>` 拿老守卫跑同一批场景打表（写「改之前 / 改之后」用；removed 2026-12-17, see the layout above）。
     改成白名单那一轮（2026-11-13，PR #424）：改之前的守卫（上一版）在链接和形状两组的 147 个场景里有 83 个该红的退出 0、2 个该绿的红了（顺序那一组只对新顺序有意义，没拿它跑）；改之后当时的 190 个全对。
     整份副本上 Codex 的 9 个输入（L1–L4、T1–T3、S1–S2）改之前都退出 0、改之后都红；它报的两处误报（唯一的索引带 `#锚点`、`mkdir docs/fake.md`）改之后绿。
 - Slow looks (2026-11-17, [case](../bugfixes/2026-11-17-look-hangs-and-dropped-calls.md)): `scripts/check-look-jobs.sh` (shard 1, real App objects, synthetic

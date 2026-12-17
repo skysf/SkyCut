@@ -6,7 +6,7 @@
 - [SkyCut 官网](skycut-website.md) — `website/`：只在本地预览、合并 main 后才部署；首屏静图与渐进增强、样式表的先后、小字读得清、SEO / GEO、Guides 文章、对外不提 GitHub。
 - [MCP 功能发现与升级后的重连](mcp-discovery.md) — 分别核对 App、helper 与客户端实际的 schema；最小示例、重连步骤。
 - [写代码的规范](coding-standards.md) — 模块化六条、单文件目标 400 / 上限 600 行、老文件只许降的基线、审查清单。
-- [文档索引怎么写](doc-indexes.md) — AGENTS.md 和 `docs/bugfixes/INDEX.md` 里许写什么、不许写什么（白名单）、三类小节、整份上限和超了怎么收；收成一句话时例外、条件、适用范围不能丢；Bug 案例索引按文件名里日期后面那一段排，并行的 PR 别撞在同一行（为什么不用 `merge=union`）。
+- [文档索引怎么写](doc-indexes.md) — 索引文件里许写什么、不许写什么（白名单）、哪些文件是索引、几份整份读的文件的上限和超了怎么收；收成一句话时例外、条件、适用范围不能丢；Bug 案例索引按文件名里日期后面那一段排，并行的 PR 别撞在同一行（为什么不用 `merge=union`）。
 - [开着的工程（OpenProjects）](open-projects.md) — 工程不再是单例：注册表、短 id、全 App 一个代号计数、每个工程自己的撤销、工程窗口、后台工程；谁该找哪一个工程。
 - [签名与系统权限](code-signing-and-permissions.md) — since 2026-11-26 the Developer ID of team 26TVX3S9FR (pinned SHA-1), the hardened runtime with two entitlements and notarization; system grants keyed to the team's requirement; the self-signed history.
 - [产品名与代码名](product-name.md) — 看得见的叫 SkyCut；身份（bundle id、UTType、钥匙串、数据文件夹…）和代码名永远沿用 SrtFlow。

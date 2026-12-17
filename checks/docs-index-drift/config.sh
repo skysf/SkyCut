@@ -24,7 +24,7 @@
 #     each its size that day plus a margin (SIZE_CAPS below):
 #       AGENTS.md 11,874 → 13,000. The rules in one or two sentences each, with links; read by every session, so the margin
 #         is about one more rule (about 1.1 KB, what PR #615 changed in「合并与分支」), not room for a list.
-#       docs/must-read.md 42,564 → 47,000. The same margin as 2026-11-13's (about 5 KB then; 4,436 bytes now): about 40 new
+#       docs/must-read.md 42,688 → 47,000. The same margin as 2026-11-13's (about 5 KB then; 4,312 bytes now): about 40 new
 #         case links of about 107 bytes (the 112 bytes of 11-13 less the "docs/" each link lost), about a month and a half
 #         at that day's pace. It used to be paid out of AGENTS.md's cap; without a cap of its own nothing would bound it.
 #       docs/testing/checks.md 21,229 → 23,000: about ten new checks of about 170 bytes; details go to the catalog.
