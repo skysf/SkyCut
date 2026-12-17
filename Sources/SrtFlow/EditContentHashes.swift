@@ -17,22 +17,36 @@ import SrtFlowCore
 final class EditContentHashes: @unchecked Sendable {
     static let shared = EditContentHashes()
 
-    /// Where a file is and which file it is: a hash is valid only for exactly this.
+    /// Where a file is and which file it is: a hash is valid only for exactly this. `statusChanged` (ctime: any write,
+    /// rename or replacement into place moves it) is evidence about history, not identity: it takes no part in equality.
     struct FileIdentity: Hashable, Codable, Sendable {
         var path: String
         var inode: UInt64
         var device: Int64
         var size: Int64
         var modified: Double
+        var statusChanged: Double = 0
 
         /// `stat` the file now; nil when it is not a readable regular file.
         static func of(_ url: URL) -> FileIdentity? {
             var info = stat()
             guard stat(url.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return nil }
             let modified = Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1e9
+            let changed = Double(info.st_ctimespec.tv_sec) + Double(info.st_ctimespec.tv_nsec) / 1e9
             return FileIdentity(path: url.standardizedFileURL.path, inode: UInt64(info.st_ino), device: Int64(info.st_dev),
-                                size: Int64(info.st_size), modified: modified)
+                                size: Int64(info.st_size), modified: modified, statusChanged: changed)
         }
+
+        /// Nothing happened to this file at this path after `date` (seconds since 1970): no write, no rename or copy into
+        /// place (a replacement keeping an older modification time still moves the status-change time).
+        func untouched(since date: Double) -> Bool { modified <= date && statusChanged <= date }
+
+        static func == (lhs: FileIdentity, rhs: FileIdentity) -> Bool {
+            lhs.path == rhs.path && lhs.inode == rhs.inode && lhs.device == rhs.device && lhs.size == rhs.size
+                && lhs.modified == rhs.modified
+        }
+
+        func hash(into hasher: inout Hasher) { hasher.combine(key) }
 
         var key: String { "\(path)|\(inode)|\(device)|\(size)|\(modified)" }
         /// The file object whatever its path: a move or rename keeps it (the waveform store stamps its readings the same way).

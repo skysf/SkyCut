@@ -60,6 +60,14 @@ struct EditAssetKeys: Sendable {
         return urls
     }
 
+    /// The files a side is taken with: every identity's media, and every file whose sound is read (an upscaled clip plays its
+    /// own movie: its levels must match that file's version too, Codex CXRCPT2 I).
+    static func capturedURLs(of state: TimelineState) -> [String: URL] {
+        var urls = mediaURLs(of: state)
+        for clip in state.allClips where clip.hasAudio { urls[clip.sourceURL.standardizedFileURL.path] = clip.sourceURL }
+        return urls
+    }
+
     /// Each file's identity now (a `stat` each; a missing file has none). Blocking: off the main thread.
     static func identities(of urls: [String: URL]) -> [String: Identity] {
         var result: [String: Identity] = [:]
@@ -69,7 +77,7 @@ struct EditAssetKeys: Sendable {
 
     /// The identities of a timeline's files stat'ed off the main thread.
     static func capture(_ state: TimelineState) -> Task<[String: Identity], Never> {
-        let urls = mediaURLs(of: state)
+        let urls = capturedURLs(of: state)
         return Task.detached(priority: .utility) { identities(of: urls) }
     }
 

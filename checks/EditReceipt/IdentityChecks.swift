@@ -61,6 +61,19 @@ func runIdentityChecks(_ checks: Checks, media: Media) async throws {
     let changed = await EditContentHashes.shared.hash(renamed, expecting: stale.with(path: renamed))
     checks.require(changed == nil, "a file changed since its identity was frozen gets no hash")
 
+    // since=<version>: a file put in place after the version was saved, even with an older modification time, is not the
+    // version's file (Codex CXRCPT2 I): its status-change time says so.
+    let versioned = folder.appendingPathComponent("versioned.mov")
+    try? manager.removeItem(at: versioned)
+    try manager.copyItem(at: media.talk, to: versioned)
+    let savedAt = Date().timeIntervalSince1970 + 0.5
+    try await Task.sleep(nanoseconds: 1_200_000_000)
+    checks.require(EditAssetKeys.Identity.of(versioned)?.untouched(since: savedAt) == true, "a file untouched since the version is its file")
+    try Data(try Data(contentsOf: media.music).prefix(50_000)).write(to: versioned)
+    try manager.setAttributes([.modificationDate: Date(timeIntervalSince1970: savedAt - 100)], ofItemAtPath: versioned.path)
+    checks.require(EditAssetKeys.Identity.of(versioned)?.untouched(since: savedAt) == false,
+                   "a replacement with an older modification time is still touched after the version")
+
     // The levels: the waveform store's stamp is EditContentHashes' file object, and a stale one makes a side unheard.
     var take = TimelineState()
     take.mainClips = [media.talkClip()]
@@ -68,6 +81,7 @@ func runIdentityChecks(_ checks: Checks, media: Media) async throws {
     let stamp = await WaveformStore.shared.identity(of: media.talk)
     checks.require(peaks != nil && stamp != nil && stamp == EditAssetKeys.Identity.of(media.talk)?.objectKey,
                    "the waveform store stamps a reading with the file object EditContentHashes names (\(stamp ?? "none"))")
+    checks.require(peaks?.fileIdentity == stamp, "and the reading itself carries it")
     var ripple = take
     ripple.mainClips = [media.talkClip(from: 0, to: 3.05), media.talkClip(from: 5.95, to: 9, at: 3.05)]
     guard let current = EditAssetKeys.Identity.of(media.talk) else { return checks.require(false, "the take has an identity") }
@@ -80,6 +94,10 @@ func runIdentityChecks(_ checks: Checks, media: Media) async throws {
     checks.require(!sides.isEmpty && sides.allSatisfy { $0.verdict?.kind == .unverified && $0.verdict?.why?.contains("changed since") == true },
                    "levels read from another version of the file make each side unheard: \(sides.map { $0.verdict?.why ?? "-" })")
     checks.require(other.receipt.unchanged.runs == 0, "and nothing on an unproven file counts as unchanged")
+    let unrecorded = try await EditReceiptAnalysis.run(before: take, after: ripple, projectURL: nil, beforeIdentities: [:], afterIdentities: [:])
+    let blind = unrecorded.receipt.cuts.flatMap { [$0.outgoing, $0.incoming].compactMap { $0 } }
+    checks.require(!blind.isEmpty && blind.allSatisfy { $0.verdict?.kind == .unverified && $0.verdict?.why?.contains("no record") == true },
+                   "without a frozen identity for the file the levels are never trusted: \(blind.map { $0.verdict?.why ?? "-" })")
 }
 
 extension EditAssetKeys.Identity {

@@ -26,7 +26,7 @@ enum EditReceiptTool {
     static func changes(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
         let arrived = Date()
         let after = project.state, generation = project.documentGeneration, folder = project.documentURL
-        let afterFiles = EditAssetKeys.mediaURLs(of: after)
+        let afterFiles = EditAssetKeys.capturedURLs(of: after)
         let receipt = EditReceiptBaselines.shared.nextReceipt()
         let before: TimelineState, compared: String
         let beforeIdentities: [String: EditAssetKeys.Identity]
@@ -37,10 +37,11 @@ enum EditReceiptTool {
             before = try await Task.detached(priority: .userInitiated) {
                 try VideoEditProjectIO.load(from: version.url, markingPlainUses: false).timeline
             }.value
-            // A file changed after the version was saved can't prove it is the one the version played: unproven.
-            let files = EditAssetKeys.mediaURLs(of: before), savedAt = version.savedAt.timeIntervalSince1970
+            // A file touched after the version was saved (written, renamed or copied into place, even with an older
+            // modification time) can't prove it is the one the version played: unproven (Codex CXRCPT2 I).
+            let files = EditAssetKeys.capturedURLs(of: before), savedAt = version.savedAt.timeIntervalSince1970
             beforeIdentities = await Task.detached(priority: .userInitiated) {
-                EditAssetKeys.identities(of: files).filter { $0.value.modified <= savedAt }
+                EditAssetKeys.identities(of: files).filter { $0.value.untouched(since: savedAt) }
             }.value
             compared = "saved version \(version.id)"
         } else if let baseline = EditReceiptBaselines.shared.baseline(of: project) {

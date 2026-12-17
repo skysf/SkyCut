@@ -65,13 +65,18 @@ enum EditCutVerdictAdapter {
 
     /// The file's levels, read from the version of the file the "after" side was frozen with: a reading of an older version
     /// is dropped and read again once; still another version (the file changed since the freeze) is unheard.
+    /// The reading itself says which version of the file it is (`WaveformPeaks.fileIdentity`); one that doesn't match the
+    /// frozen identity, or a file with no frozen identity, is never trusted (Codex CXRCPT2 I).
     private static func hear(_ clip: EditClip, words: [TimedWord]?, keys: EditAssetKeys, deadline: Date) async -> Heard {
-        let frozen = keys.identities[clip.sourceURL.standardizedFileURL.path]?.objectKey
-        if let frozen, let read = await WaveformStore.shared.identity(of: clip.sourceURL), read != frozen {
-            await WaveformStore.shared.forget(clip.sourceURL)
+        guard let frozen = keys.identities[clip.sourceURL.standardizedFileURL.path]?.objectKey else {
+            return .unheard("SkyCut has no record of which version of this clip's file the changes were frozen with")
         }
-        let heard = await levels(of: clip, words: words, deadline: deadline)
-        if let frozen, await WaveformStore.shared.identity(of: clip.sourceURL) != frozen {
+        var heard = await levels(of: clip, words: words, deadline: deadline)
+        if case .points(_, let peaks) = heard, peaks.fileIdentity != frozen {
+            await WaveformStore.shared.forget(clip.sourceURL)   // an older reading: read this version once more
+            heard = await levels(of: clip, words: words, deadline: deadline)
+        }
+        if case .points(_, let peaks) = heard, peaks.fileIdentity != frozen {
             return .unheard("this clip's file changed since the changes were frozen: its levels can't be trusted")
         }
         return heard

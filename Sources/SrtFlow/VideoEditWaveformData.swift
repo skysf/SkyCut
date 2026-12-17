@@ -55,6 +55,9 @@ struct WaveformPeaks: Sendable {
     let channelCount: Int
     var chunks: [WaveformChunk]
     var isComplete: Bool
+    /// Which version of the file this reading is of (inode|device|size|modification time, as `EditContentHashes.FileIdentity
+    /// .objectKey`), stamped by WaveformStore when the read began; nil when unknown or when the file changed during the read.
+    var fileIdentity: String?
 
     /// 已经写完的那部分覆盖到第几个采样帧。
     var framesAvailable: Int {
@@ -207,6 +210,8 @@ actor WaveformStore {
 
     private func publish(_ snapshot: WaveformPeaks, for key: URL) {
         guard var entry = entries[key] else { return }
+        var snapshot = snapshot
+        snapshot.fileIdentity = entry.identity
         entry.latest = snapshot
         for continuation in entry.continuations.values { continuation.yield(snapshot) }
         entries[key] = entry
@@ -215,6 +220,11 @@ actor WaveformStore {
     private func finish(_ key: URL) {
         guard var entry = entries[key] else { return }
         if entry.latest == nil { entry.failed = true }
+        // The file changed while it was read: the reading is of no one version, so it carries no identity.
+        if entry.identity != Self.identity(ofFile: key) {
+            entry.identity = nil
+            entry.latest?.fileIdentity = nil
+        }
         for continuation in entry.continuations.values { continuation.finish() }
         entry.continuations = [:]
         entries[key] = entry
