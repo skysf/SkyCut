@@ -742,6 +742,8 @@ Safari 检查中文桌面，Chrome for Testing 检查英文桌面和中英文 39
 - 开发期间禁止 `vercel deploy`、`vercel --prod`、云端 Redeploy 或 Preview 部署；
   功能分支 push、PR 创建或更新不应产生 Vercel 构建。最终 PR 的 CI 通过并合并到
   `main` 后，才由合并后的 `main` 提交触发一次正式部署。不能上传本地未合并工作区。
+- 文案、配色、布局、交互调整不发布到 Vercel；不用反复部署替代本地验收。官网上线与 Mac App 发版分别管理
+  （AGENTS.md「官网本地预览与部署成本」, 2026-11-04 用户定; its details live here since 2026-12-17）。
 - `website/vercel.json` 的 `git.deploymentEnabled` 用 `**: false` 关闭所有分支，
   仅 `main: true` 放行；`**` 覆盖带斜杠的功能分支。这是 Git 集成的分支过滤，不能
   阻止手动 CLI 部署，后者由上述协作规则禁止。规则语义按

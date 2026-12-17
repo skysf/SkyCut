@@ -35,6 +35,9 @@ scripts/check-local.sh timeline-snap             # 推之前：全部扫描守�
 先跑 `scripts/check-guards.sh`，再一项一项跑点名的检查（名字先找 `scripts/check-<名字>.sh`，再找 `checks/<名字>.sh`；
 也可以写路径；`core` 是 `swiftpm run --arch arm64 SrtFlowCoreChecks`）。CI 在每个 PR 上 5 台 runner 全跑 `scripts/check-all.sh`，绿了才合，
 所以每一项照样会在合并之前跑到；本地全跑一遍要满载十几到三十分钟，笔记本烫，还和 CI 重复。想在本地全跑也可以。
+搬代码 / 改名之后尤其要跑：守卫按文件名找接线，挑着跑几条漏掉的那条只会在 CI 上红
+（[PR #132 首跑](../bugfixes/2026-10-01-pr132-first-ci-run-guard-in-moved-insert.md)，同一个坑第三次）；
+`check-local.sh` 每次都先跑全部扫描守卫就是为这个（moved here from AGENTS.md「验证纪律」on 2026-12-17）。
 
 **一律用原生 arm64、`/bin/bash` 跑**。在用户的 M1 上量的（2026-11-04）：
 
