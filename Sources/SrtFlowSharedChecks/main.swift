@@ -38,6 +38,7 @@ func checkClose(_ actual: Double?, _ expected: Double, _ message: @autoclosure (
 
 runToleranceChecks()
 runRunChecks()
+runPairChecks()
 
 if failures == 0 {
     print("All \(checks) checks passed.")
