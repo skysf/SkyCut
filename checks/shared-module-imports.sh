@@ -3,8 +3,9 @@
 # rule: docs/architecture/edit-receipt.md). The receipt's logic lives there so a Windows build can use it, fed plain values by
 # the App's adapters. Red when:
 # 1. a file in Sources/SrtFlowShared imports anything but Foundation: plain, with attributes (@testable, @_exported,
-#    @preconcurrency), with an access level (`internal import Darwin` compiles; public, package, fileprivate and private too),
-#    or one declaration such as `import struct CoreGraphics.CGPoint`. Foundation's own parts on other platforms,
+#    @preconcurrency, @_implementationOnly), with an access level (`internal import Darwin` compiles; public, package,
+#    fileprivate and private too), or one declaration such as `import struct CoreGraphics.CGPoint`, wherever the statement
+#    sits (after a `;`, its module on the next line). Foundation's own parts on other platforms,
 #    FoundationEssentials and FoundationNetworking, count as Foundation (a Windows or Linux build gets URLSession from there);
 # 2. a file there asks which platform it is on: `#if os(...)`, `#if targetEnvironment(...)`, `#if arch(...)`, or
 #    `#if canImport(...)` of anything but Foundation's own parts (FoundationEssentials, FoundationNetworking...);
@@ -89,6 +90,18 @@ self_test() {
   expect networking green "Foundation only"
   fresh commented; plant commented "$(printf '// import AppKit\nimport Foundation // not import UIKit')"
   expect commented green "Foundation only"
+  fresh semicolon; plant semicolon 'import Foundation; import Darwin'
+  expect semicolon red "imports Darwin"
+  fresh semicolonfirst; plant semicolonfirst 'import Darwin; import Foundation'
+  expect semicolonfirst red "imports Darwin"
+  fresh nextline; plant nextline "$(printf 'import\n    Darwin')"
+  expect nextline red "imports Darwin"
+  fresh onlyimpl; plant onlyimpl '@_implementationOnly import Darwin'
+  expect onlyimpl red "imports Darwin"
+  fresh blockcomment; plant blockcomment "$(printf '/* import Darwin\n /* nested */ import AppKit */\nimport Foundation')"
+  expect blockcomment green "Foundation only"
+  fresh literals; plant literals "$(printf 'let a = "import Darwin"\nlet b = """\nimport AppKit\n"""\nlet c = #"import UIKit"#')"
+  expect literals green "Foundation only"
   fresh dependency; target dependency '.target(name: "SrtFlowShared", dependencies: ["SrtFlowCore"]),'
   expect dependency red "gained dependencies"
   fresh multiline; target multiline '.target(\n        name: "SrtFlowShared"),'
@@ -102,7 +115,7 @@ self_test() {
     echo "✗ shared-module-imports --self-test: ${failures} scenario(s) wrong" >&2
     exit 1
   fi
-  echo "✓ shared-module-imports --self-test: 20 scenarios, 16 red and 4 green, each where it should be"
+  echo "✓ shared-module-imports --self-test: 26 scenarios, 20 red and 6 green, each where it should be"
 }
 
 if [ "${1:-}" = "--self-test" ]; then
@@ -119,22 +132,19 @@ fail() {
   FAILED=1
 }
 
-# ---- 1 and 2: every file's imports and platform questions (line comments cut off first) ----
+# ---- 1 and 2: every file's imports and platform questions ----
+# Imports are read as Swift reads them: from the file's tokens, outside comments (nested /* */ included) and string literals,
+# across statements and lines (`import Darwin; import Foundation`, or `import` with Darwin on the next line, are two legal
+# ways past a line-based scan: Codex CXRCPT2 M). Platform questions are compiler directives, which are whole lines.
 # The awk program in a quoted heredoc: nothing in it passes through the shell (docs/bugfixes/2026-08-06-build-version-and-shell-traps.md, trap 5).
 read -r -d '' SCAN <<'AWK' || true
+function flush() {
+  if (tok != "") { ntok++; toks[ntok] = tok; lines[ntok] = tokline; tok = "" }
+}
 {
+  text = text $0 "\n"
   line = $0
   sub(/\/\/.*$/, "", line)
-}
-line ~ /^[[:space:]]*(@[A-Za-z_]+(\([^)]*\))?[[:space:]]+)*((public|package|internal|fileprivate|private)[[:space:]]+)?import[[:space:]]+/ {
-  rest = line
-  sub(/^.*import[[:space:]]+/, "", rest)
-  sub(/^(struct|class|enum|protocol|func|var|let|typealias)[[:space:]]+/, "", rest)
-  module = rest
-  sub(/[.[:space:]].*$/, "", module)
-  if (module != "Foundation" && module != "FoundationEssentials" && module != "FoundationNetworking") {
-    print FILENAME ":" FNR ": imports " module
-  }
 }
 line ~ /#[[:space:]]*(if|elseif)[[:space:]].*(os|targetEnvironment|arch)[[:space:]]*\(/ {
   print FILENAME ":" FNR ": asks which platform it is on (" line ")"
@@ -150,6 +160,47 @@ line ~ /#[[:space:]]*(if|elseif)[[:space:]].*canImport[[:space:]]*\(/ {
   }
   if (!ok) print FILENAME ":" FNR ": asks which platform it is on (" line ")"
 }
+END {
+  n = length(text); i = 1; row = 1; state = "code"; depth = 0; tok = ""; tokline = 1; ntok = 0
+  while (i <= n) {
+    c = substr(text, i, 1); two = substr(text, i, 2); three = substr(text, i, 3)
+    if (state == "line") { if (c == "\n") { state = "code"; row++ } i++; continue }
+    if (state == "block") {
+      if (two == "/*") { depth++; i += 2; continue }
+      if (two == "*/") { depth--; i += 2; if (depth == 0) state = "code"; continue }
+      if (c == "\n") row++
+      i++; continue
+    }
+    if (state == "string" || state == "multi" || state == "raw") {
+      if (state != "raw" && c == "\\") { if (substr(text, i + 1, 1) == "\n") row++; i += 2; continue }
+      if (state == "string" && c == "\"") { state = "code"; i++; continue }
+      if (state == "multi" && three == "\"\"\"") { state = "code"; i += 3; continue }
+      if (state == "raw" && two == "\"#") { state = "code"; i += 2; continue }
+      if (c == "\n") row++
+      i++; continue
+    }
+    if (two == "//") { flush(); state = "line"; i += 2; continue }
+    if (two == "/*") { flush(); state = "block"; depth = 1; i += 2; continue }
+    if (three == "\"\"\"") { flush(); state = "multi"; i += 3; continue }
+    if (two == "#\"") { flush(); state = "raw"; i += 2; continue }
+    if (c == "\"") { flush(); state = "string"; i++; continue }
+    if (c ~ /[A-Za-z0-9_@.`#$]/) { if (tok == "") tokline = row; tok = tok c; i++; continue }
+    flush()
+    if (c == "\n") row++
+    i++
+  }
+  flush()
+  for (k = 1; k <= ntok; k++) {
+    if (toks[k] != "import") continue
+    j = k + 1
+    if (j <= ntok && toks[j] ~ /^(struct|class|enum|protocol|func|var|let|typealias)$/) j++
+    module = j <= ntok ? toks[j] : "(nothing)"
+    sub(/\..*$/, "", module)
+    if (module != "Foundation" && module != "FoundationEssentials" && module != "FoundationNetworking") {
+      print FILENAME ":" lines[k] ": imports " module
+    }
+  }
+}
 AWK
 
 FILES=0
@@ -157,7 +208,7 @@ if [ -d "${SOURCES}" ]; then
   while IFS= read -r file; do
     [ -n "${file}" ] || continue
     FILES=$((FILES + 1))
-    HITS="$(awk "${SCAN}" "${file}")"
+    HITS="$(LC_ALL=C awk "${SCAN}" "${file}")"   # bytes: the tokens are ASCII, other text is skipped
     if [ -n "${HITS}" ]; then
       fail "only Foundation, and no platform questions, in the shared module:"
       printf '%s\n' "${HITS}" | sed "s|^${ROOT}/|    |" >&2
