@@ -109,10 +109,12 @@ if BODY="$(require_func 'func setMagnet(' "$PROJECT")"; then
   grep -q 'perform(rebuildsPreview: on) { $0.mainMagnet = on }' <<<"$BODY" \
     || fail "setMagnet 没走 perform 改 state.mainMagnet（拨磁吸要一步撤销、拨开时 perform 收尾把 V1 排紧）"
 fi
-for entry in 'func perform(' 'func liveApply('; do
-  if BODY="$(require_func "$entry" "$PROJECT")"; then
-    grep -q 'MainMagnet.settle(&next, after:' <<<"$BODY" || fail "${entry} 收尾没经 MainMagnet.settle（改字幕 / 音量也会把 V1 合拢）"
-    if grep -q 'packMain()' <<<"$BODY"; then fail "${entry} 里又直接 packMain 了：要不要排只许 MainMagnet 判"; fi
+# perform settles through TimelineSettlement.settle since 2026-12-18 (the edit receipt's fixes run it on a copy first).
+for entry in "func perform(|${PROJECT}" "func liveApply(|${PROJECT}" "static func settle(|Sources/SrtFlow/TimelineSettlement.swift"; do
+  if BODY="$(require_func "${entry%%|*}" "${entry#*|}")"; then
+    grep -q 'MainMagnet.settle(&next, after:\|TimelineSettlement.settle(&next, after:' <<<"$BODY" \
+      || fail "${entry%%|*} 收尾没经 MainMagnet.settle（改字幕 / 音量也会把 V1 合拢）"
+    if grep -q 'packMain()' <<<"$BODY"; then fail "${entry%%|*} 里又直接 packMain 了：要不要排只许 MainMagnet 判"; fi
   fi
 done
 grep_code 'replaceStateForDocument(MainMagnet.newTimeline(remembered: EditorToggles.read(.magnet)))' "$DOCUMENT" \

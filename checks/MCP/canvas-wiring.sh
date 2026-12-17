@@ -4,10 +4,16 @@
 # reports it. Rule: docs/architecture/preview-free-transform.md; case: docs/bugfixes/2026-11-17-canvas-change-stretches-framed-clips.md.
 
 echo "==> Canvas change: perform keeps clips' shapes, set_canvas says what it reframed"
-PERFORM_FILE="Sources/SrtFlow/VideoEditProject.swift"
-PERFORM_BODY="$(awk '/^    func perform\(/{inside=1} inside{print} inside&&/^    }$/{exit}' "${PERFORM_FILE}" || true)"
+# perform's transaction lives in TimelineSettlement.settle since 2026-12-18 (the edit receipt's fixes run it on a copy first).
+PROJECT_PERFORM="$(awk '/^    func perform\(/{inside=1} inside{print} inside&&/^    }$/{exit}' Sources/SrtFlow/VideoEditProject.swift || true)"
+if ! printf '%s\n' "${PROJECT_PERFORM}" | grep -qF 'TimelineSettlement.settle(&next, after: before'; then
+  echo "✗ Sources/SrtFlow/VideoEditProject.swift: perform does not settle through TimelineSettlement.settle" >&2
+  exit 1
+fi
+PERFORM_FILE="Sources/SrtFlow/TimelineSettlement.swift"
+PERFORM_BODY="$(awk '/^    static func settle\(/{inside=1} inside{print} inside&&/^    }$/{exit}' "${PERFORM_FILE}" || true)"
 if [ -z "${PERFORM_BODY}" ]; then
-  echo "✗ ${PERFORM_FILE}: perform not found; this scan lost its target (renamed? update checks/MCP/canvas-wiring.sh)" >&2
+  echo "✗ ${PERFORM_FILE}: settle not found; this scan lost its target (renamed? update checks/MCP/canvas-wiring.sh)" >&2
   exit 1
 fi
 MAGNET_LINE="$(printf '%s\n' "${PERFORM_BODY}" | grep -n 'MainMagnet.settle(&next, after: before)' | head -1 | cut -d: -f1 || true)"
@@ -15,7 +21,7 @@ REFRAME_LINE="$(printf '%s\n' "${PERFORM_BODY}" | grep -n 'CanvasReframe.keepSha
 LINKAGE_LINE="$(printf '%s\n' "${PERFORM_BODY}" | grep -n 'TimelineLinkage.follow(from: before' | head -1 | cut -d: -f1 || true)"
 REFRAME_COUNT="$(printf '%s\n' "${PERFORM_BODY}" | grep -c 'CanvasReframe.keepShapes(' || true)"
 if [ -z "${REFRAME_LINE}" ] || [ "${REFRAME_COUNT}" -ne 1 ]; then
-  echo "✗ ${PERFORM_FILE}: perform does not run CanvasReframe.keepShapes once: a canvas change stretches framed clips again" >&2
+  echo "✗ ${PERFORM_FILE}: settle does not run CanvasReframe.keepShapes once: a canvas change stretches framed clips again" >&2
   exit 1
 fi
 # After the magnet: packing V1 can change the first clip, and with it an auto canvas.
