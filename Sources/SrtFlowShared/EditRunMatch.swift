@@ -112,15 +112,22 @@ public enum EditRunMatch {
             cursor = nodes[cursor].previous
         }
         chain.reverse()
-        // Ties: among the candidates that keep the order, a pair sharing a surviving clip wins.
+        // Ties: among the candidates that keep the order, a pair sharing a surviving clip wins (another run after for the
+        // same run before, or another run before for the same run after).
         for position in chain.indices where !before[chain[position].before].sharesPiece(with: after[chain[position].after]) {
-            let low = position > 0 ? chain[position - 1].after : -1
-            let high = position + 1 < chain.count ? chain[position + 1].after : after.count
-            let used = Set(chain.map(\.after))
-            if let better = candidates[chain[position].before].first(where: {
-                $0 > low && $0 < high && !used.contains($0) && before[chain[position].before].sharesPiece(with: after[$0])
+            let pair = chain[position]
+            let lowBefore = position > 0 ? chain[position - 1].before : -1
+            let highBefore = position + 1 < chain.count ? chain[position + 1].before : before.count
+            let lowAfter = position > 0 ? chain[position - 1].after : -1
+            let highAfter = position + 1 < chain.count ? chain[position + 1].after : after.count
+            if let better = candidates[pair.before].first(where: {
+                $0 > lowAfter && $0 < highAfter && before[pair.before].sharesPiece(with: after[$0])
             }) {
                 chain[position].after = better
+            } else if let better = ((lowBefore + 1)..<highBefore).first(where: {
+                candidates[$0].contains(pair.after) && before[$0].sharesPiece(with: after[pair.after])
+            }) {
+                chain[position].before = better
             }
         }
         return chain
