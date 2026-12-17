@@ -719,3 +719,6 @@ Fix round 3 (Codex CXRCPT3, 2026-12-18), the last fix round for these problems (
     - from the brief, not touched: swapped source windows between surviving ids report the same words lost and added (over);
       B139 (AI edit, hand edit, AI edit in one round: PR 2); B140 (a split inside an effect window); the freeze hold's V1
       same-asset fallback; a stale empty word write still bumps the folder revision.
+47. **Fix round 4** (Codex CXRCPT4, 2026-12-18, narrow): recognition times are stored exactly (Date's own seconds since 2001;
+    ISO 8601 still read), and Save As's follow keeps the new folder's words on a tie; a pair's surviving pieces meet only
+    their clips' own link groups (where known); a directive sharing its line with code or a comment fails the import guard.
