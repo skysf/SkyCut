@@ -50,8 +50,8 @@ public enum EditMoves {
         var tailMoved = false
     }
 
-    /// One track's moved blocks, as the receipt reports them. `picture` is V1's picture track (nil on V1's picture itself).
-    public static func moved(_ track: EditTrackDiff, picture: EditTrackDiff?, epsilon: Double) -> [MovedRuns] {
+    /// One track's moved blocks, as the receipt reports them. `picture`: V1's picture shifts (nil on V1's picture itself).
+    static func moved(_ track: EditTrackDiff, picture: PictureShifts?, epsilon: Double) -> [MovedRuns] {
         blocks(track, picture: picture, epsilon: epsilon).map { block in
             let first = track.unchanged[block.first], last = track.unchanged[block.last]
             let head = track.after[first.after], tail = track.after[last.after]
@@ -65,13 +65,13 @@ public enum EditMoves {
     }
 
     /// The runs (indices after the round) in moved blocks: never counted as unchanged.
-    static func movers(_ track: EditTrackDiff, picture: EditTrackDiff?, epsilon: Double) -> Set<Int> {
+    static func movers(_ track: EditTrackDiff, picture: PictureShifts?, epsilon: Double) -> Set<Int> {
         Set(blocks(track, picture: picture, epsilon: epsilon).flatMap { block in
             (block.first...block.last).map { track.unchanged[$0].after }
         })
     }
 
-    static func blocks(_ track: EditTrackDiff, picture: EditTrackDiff?, epsilon: Double) -> [Block] {
+    static func blocks(_ track: EditTrackDiff, picture: PictureShifts?, epsilon: Double) -> [Block] {
         let anchors = track.unchanged
         var result: [Block] = []
         var reference = 0.0
@@ -80,7 +80,7 @@ public enum EditMoves {
             let shift = track.after[pair.after].start - track.before[pair.before].start
             let material = hasMaterial(track, between: position > 0 ? anchors[position - 1] : nil, and: pair)
             if material { reference = shift }
-            let followsPicture = picture.flatMap { EditOutputDiff.pictureShift(at: track.before[pair.before].start, in: $0, epsilon: epsilon) }
+            let followsPicture = picture?.shift(at: track.before[pair.before].start, epsilon: epsilon)
                 .map { abs($0 - shift) <= epsilon } == true
             let moves = abs(shift - reference) > epsilon && !followsPicture
             if moves, let current = block, current.last == position - 1, !material, abs(current.shift - shift) <= epsilon {

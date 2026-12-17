@@ -76,7 +76,7 @@ public struct EditReceipt: Codable, Equatable, Sendable {
     public static func make(diff: EditDiff, cuts judged: [EditCut], words: WordRevision) -> EditReceipt {
         let tolerances = diff.tolerances
         let pairs = EditPairs.check(diff)
-        let picture = diff.track("picture:main")
+        let picture = PictureShifts(diff.track("picture:main"))
         let moves = diff.tracks.flatMap { track in
             EditMoves.moved(track, picture: track.track == "picture:main" ? nil : picture, epsilon: tolerances.epsilon)
         }
@@ -117,7 +117,7 @@ public struct EditReceipt: Codable, Equatable, Sendable {
     static func unchanged(_ diff: EditDiff, unsettled: Set<String>) -> Unchanged {
         var runs = 0, moved = 0
         var quiet: [String] = []
-        let picture = diff.track("picture:main")
+        let picture = PictureShifts(diff.track("picture:main"))
         for track in diff.tracks {
             let movers = EditMoves.movers(track, picture: track.track == "picture:main" ? nil : picture, epsilon: diff.tolerances.epsilon)
             // A run whose media identity isn't proven on both sides can't be called unchanged (named under could_not_check).

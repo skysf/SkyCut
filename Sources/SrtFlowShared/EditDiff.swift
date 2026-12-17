@@ -158,7 +158,8 @@ enum EditOutputDiff {
     }
 
     /// Texts, shapes, filters and subtitle cues by id. A timing change equal to how far V1's picture under it moved is no change.
-    static func items(_ before: EditSnapshot, _ after: EditSnapshot, picture: EditTrackDiff?, epsilon: Double) -> [ItemChange] {
+    static func items(_ before: EditSnapshot, _ after: EditSnapshot, picture track: EditTrackDiff?, epsilon: Double) -> [ItemChange] {
+        let picture = PictureShifts(track)
         typealias Entry = (item: String, id: String, span: SourceSpan, settings: String)
         func entries(_ snapshot: EditSnapshot) -> [Entry] {
             snapshot.items.map { ($0.kind.rawValue, $0.id, SourceSpan(start: $0.start, end: $0.end), $0.settings) }
@@ -185,20 +186,44 @@ enum EditOutputDiff {
             let startShift = entry.span.start - was.span.start, endShift = entry.span.end - was.span.end
             guard abs(startShift) > epsilon || abs(endShift) > epsilon else { continue }
             let followed = abs(startShift - endShift) <= epsilon
-                && pictureShift(at: was.span.start, in: picture, epsilon: epsilon).map { abs($0 - startShift) <= epsilon } == true
+                && picture.shift(at: was.span.start, epsilon: epsilon).map { abs($0 - startShift) <= epsilon } == true
             if !followed { result.append(ItemChange(kind: .retimed, item: entry.item, id: entry.id, before: was.span, after: entry.span)) }
         }
         return result
     }
 
-    /// How far V1's unchanged picture at timeline second `time` (before) moved; nil where V1 changed or has nothing.
-    static func pictureShift(at time: Double, in picture: EditTrackDiff?, epsilon: Double) -> Double? {
-        guard let picture else { return nil }
+}
+
+/// V1's unchanged picture runs by their time before the round, and how far each moved, for "how far did V1's picture under
+/// this second move" in log time: the items and every other track ask it once per run (a two-hour film has thousands).
+struct PictureShifts {
+    private var starts: [Double] = [], ends: [Double] = [], shifts: [Double] = []
+
+    init(_ picture: EditTrackDiff?) {
+        guard let picture else { return }
         for pair in picture.unchanged {
             let run = picture.before[pair.before]
-            if time >= run.start - epsilon, time < run.end { return picture.after[pair.after].start - run.start }
+            starts.append(run.start)
+            ends.append(run.end)
+            shifts.append(picture.after[pair.after].start - run.start)
         }
-        return nil
     }
 
+    /// The first run (in order) whose span holds `time` (its start within `epsilon`), as a scan from the start would find it.
+    /// V1's runs follow each other (a transition overlaps two at most), so the ones still running at `time` sit just
+    /// before the last one starting by then.
+    func shift(at time: Double, epsilon: Double) -> Double? {
+        var low = 0, high = starts.count
+        while low < high {
+            let middle = (low + high) / 2
+            if starts[middle] - epsilon <= time { low = middle + 1 } else { high = middle }
+        }
+        var found: Int?
+        var index = low - 1
+        while index >= 0, ends[index] > time {
+            found = index
+            index -= 1
+        }
+        return found.map { shifts[$0] }
+    }
 }
