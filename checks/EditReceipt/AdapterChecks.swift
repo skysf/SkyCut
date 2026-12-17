@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import SrtFlowCore
 import SrtFlowMCPKit
@@ -54,6 +55,8 @@ func runAdapterChecks(_ checks: Checks, media: Media) async throws {
     checks.require(guide.contains("suggested_source_out") && guide.contains("suggested_source_in") && !guide.contains("suggested_source "),
                    "and the guide names the keys the JSON has")
 
+    try await checkCutBesideAPause(checks, media: media)
+
     var muted = take
     muted.masterVolume = 0
     let silent = try await EditReceiptAnalysis.run(before: take, after: muted, projectURL: project)
@@ -75,3 +78,32 @@ func runAdapterChecks(_ checks: Checks, media: Media) async throws {
     let relink = try await EditReceiptAnalysis.run(before: take, after: relinked, projectURL: project)
     checks.require(relink.receipt.isEmpty, "a relink to a copy of the same file is no change: \(relink.receipt.summary)")
 }
+
+/// Codex CXRCPT2 G, through the judge and the receipt together: silence until 1.024 s, a word at −6 dBFS from there, the clip's
+/// head trimmed to 1.060 s. 36 ms into the word is within the snapping tolerance of the pause (cut_speech's), never in it.
+@MainActor
+private func checkCutBesideAPause(_ checks: Checks, media: Media) async throws {
+    let edge = media.work.appendingPathComponent("edge.wav")
+    let folder = media.work.appendingPathComponent("pause-edge", isDirectory: true)
+    let words = folder.appendingPathComponent("SkyCut/Words", isDirectory: true)
+    try FileManager.default.createDirectory(at: words, withIntermediateDirectories: true)
+    let hash = SHA256.hash(data: try Data(contentsOf: edge)).map { String(format: "%02x", $0) }.joined()
+    let entry = ProjectWordFile.Entry(locale: "en-US", recognizer: "seeded", configVersion: 1, covered: [SourceRange(start: 0, end: 2.5)],
+                                      words: [TimedWord(text: "loud", start: 1.024, end: 1.4)], updatedAt: Date())
+    try ProjectWordFile.encoder().encode(ProjectWordFile(hash: hash, entries: [entry])).write(to: words.appendingPathComponent("\(hash).json"))
+    var before = TimelineState()
+    before.mainClips = [media.talkClip()]
+    before.audioTracks = [EditLane(clips: [EditClip(sourceURL: edge, isAudioOnly: true, sourceDuration: 2.5, timelineStart: 0,
+                                                    audioAssetDuration: 2.5)])]
+    var after = before
+    after.audioTracks[0].clips[0].sourceStart = 1.06
+    after.audioTracks[0].clips[0].sourceDuration = 1.44
+    after.audioTracks[0].clips[0].timelineStart = 1.06
+    let outcome = try await EditReceiptAnalysis.run(before: before, after: after, projectURL: folder.appendingPathComponent("Edge.skycut"))
+    let head = outcome.receipt.cuts.first { $0.incoming?.file.hasSuffix("edge.wav") == true }
+    checks.require(head != nil && head?.clean == false && head?.incoming?.verdict?.kind != .inPause,
+                   "a cut 36 ms into a word beside a pause is not in the pause, and not clean (\(String(describing: head?.incoming?.verdict)))")
+    checks.require(outcome.receipt.words.clipped.contains { $0.word == "loud" },
+                   "and the word it cuts is named (\(outcome.receipt.words.clipped.map(\.word)))")
+}
+

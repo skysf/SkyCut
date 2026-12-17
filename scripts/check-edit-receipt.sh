@@ -57,6 +57,19 @@ PYTHON
   -t 9 -c:v libx264 -g 1 -pix_fmt yuv420p -c:a pcm_s16le "${ROOT}/work/talk.mov"
 "${FFMPEG}" -hide_banner -loglevel error -nostdin -f lavfi -i "sine=frequency=220:sample_rate=48000:duration=6" \
   -c:a pcm_s16le "${ROOT}/work/music.wav"
+# Codex CXRCPT2 G's numbers: silence until 1.024 s (24 level windows of 2,048 samples), then a word at -6 dBFS to 2.5 s.
+python3 -I - "${ROOT}/work/edge.wav" <<'PYTHON'
+import math, struct, sys, wave
+rate, seconds, quiet = 48000, 2.5, 49152
+frames = bytearray()
+for n in range(int(rate * seconds)):
+    frames += struct.pack("<h", 0 if n < quiet else int(16384 * math.sin(2 * math.pi * 440 * n / rate)))
+with wave.open(sys.argv[1], "wb") as out:
+    out.setnchannels(1)
+    out.setsampwidth(2)
+    out.setframerate(rate)
+    out.writeframes(bytes(frames))
+PYTHON
 SRTFLOW_EDIT_RECEIPT_CHECK_DIR="${ROOT}/work" SRTFLOW_VERSIONS_ROOT="${ROOT}/versions" SRTFLOW_FFMPEG="${FFMPEG}" \
 SRTFLOW_RECEIPT_TRANSCRIBE=0 SRTFLOW_SMOKE_SCRIPT="${ROOT}/isolated" SRTFLOW_SMOKE_MUTE=1 \
 python3 - "${APP}/Contents/MacOS/EditReceiptCheck" <<'PYTHON'

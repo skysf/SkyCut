@@ -99,7 +99,10 @@ enum EditCutVerdictAdapter {
         // The side's position in the clip's own mapping (the engine's seam rule may have moved a sound by a few ms).
         let source = side.sourceTime - keys.key(for: clip).offset
         let at = clip.timelineTime(atSource: source)
-        let judged = AICutCheck.speechJudged(AICutCheck.side(of: clip, end: end, at: at, sound: clip, points: points, frame: frame),
+        // In a pause only when inside one: the snapping tolerance cut_speech and listen use (a level window) lets a cut 36 ms
+        // into a loud word pass as "in pause" (Codex CXRCPT2 G); here the judge goes on to what is really there.
+        let judged = AICutCheck.speechJudged(AICutCheck.side(of: clip, end: end, at: at, sound: clip, points: points, frame: frame,
+                                                             pauseTolerance: 0),
                                              sound: clip, words: words, subtitles: subtitles, tolerance: frame).side
         return (value(judged, end: end), level(peaks, around: source, before: end == .end, window: clickWindow))
     }
