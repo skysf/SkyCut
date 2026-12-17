@@ -32,9 +32,12 @@ struct VideoEditProjectFile: Codable {
     /// 旧版丢掉这一段，用户损失的只是几条轨的高度 —— 成片一帧不变，再拖一下就
     /// 回来了，不像 v8 的标记那样是丢了就没有的手工输入。
     var rowHeights: TimelineRowHeights
+    /// The media the person changed by hand, which no automatic fix may touch (format 42, ProjectHandsOff). Beside the timeline,
+    /// not in it: undo never takes a range back.
+    var handsOff: ProjectHandsOff
 
     /// reader 认识的最高版本（闸门比较对象）。
-    static let latestFormatVersion = 41
+    static let latestFormatVersion = 42
     /// writer 的基线版本：没有任何高版本 only 数据的工程一律写它，旧版照常能开。
     /// 具体判据见 `TimelineState.requiresFormatVersion4` / `...5` / `...6` /
     /// `...7` … `...14`（登记清单在那边）。
@@ -48,13 +51,14 @@ struct VideoEditProjectFile: Codable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case formatVersion, savedAt, timeline, media, rowHeights
+        case formatVersion, savedAt, timeline, media, rowHeights, handsOff
     }
 
     init(
         timeline: TimelineState,
         media: [MediaRecord],
-        rowHeights: TimelineRowHeights = TimelineRowHeights()
+        rowHeights: TimelineRowHeights = TimelineRowHeights(),
+        handsOff: ProjectHandsOff = ProjectHandsOff()
     ) {
         // 定版：帧率是无条件的 v5 数据（每个工程都有帧率，且旧版会按 30 硬编码
         // 渲染），所以**新版 writer 一律写 latest**，不再降级。
@@ -96,6 +100,7 @@ struct VideoEditProjectFile: Codable {
         _ = timeline.requiresFormatVersion39
         _ = timeline.requiresFormatVersion40
         _ = timeline.requiresFormatVersion41
+        _ = handsOff.requiresFormatVersion42
         formatVersion = Self.latestFormatVersion
         savedAt = Date()
         self.timeline = timeline
@@ -103,6 +108,7 @@ struct VideoEditProjectFile: Codable {
         // 删掉的轨不留在文件里。**只清这一份拷贝**，内存里的那份留着 ——
         // 删轨会触发自动保存，连内存一起清的话，用户 ⌘Z 把轨撤回来高度就没了。
         self.rowHeights = rowHeights.pruned(keeping: timeline.laneIDs)
+        self.handsOff = handsOff
     }
 
     init(from decoder: Decoder) throws {
@@ -114,6 +120,9 @@ struct VideoEditProjectFile: Codable {
         // 老工程（和被旧版存过一轮的工程）没有这一段：所有轨走默认行高。
         rowHeights = try c.decodeIfPresent(TimelineRowHeights.self, forKey: .rowHeights)
             ?? TimelineRowHeights()
+        // Older files have none; a key that can't be read holds back every fix rather than stop the project from opening.
+        handsOff = (try? c.decodeIfPresent(ProjectHandsOff.self, forKey: .handsOff)) ?? (c.contains(.handsOff)
+            ? ProjectHandsOff(ranges: [ProjectHandsOff.everything]) : ProjectHandsOff())
     }
 
     /// 按需写键：没人调过行高的工程，文件里连这个键都不该出现
@@ -125,6 +134,7 @@ struct VideoEditProjectFile: Codable {
         try c.encode(timeline, forKey: .timeline)
         try c.encode(media, forKey: .media)
         if !rowHeights.isEmpty { try c.encode(rowHeights, forKey: .rowHeights) }
+        if !handsOff.isEmpty { try c.encode(handsOff, forKey: .handsOff) }
     }
 }
 
@@ -163,6 +173,8 @@ enum VideoEditProjectIO {
         /// The media found somewhere else than where the file says (bookmark, relative path, a search by name), by
         /// standardized path: the edit receipt can't prove one is the file a saved version played (Codex CXRCPT3 I).
         var relinked: Set<String> = []
+        /// The media the person changed by hand (format 42; none in an older file).
+        var handsOff = ProjectHandsOff()
     }
 
     // MARK: 存
@@ -176,7 +188,8 @@ enum VideoEditProjectIO {
         knownRecords: [String: MediaRecord] = [:],
         rowHeights: TimelineRowHeights = TimelineRowHeights(),
         motionCaches: MotionCacheWritePolicy = .carry,
-        mediaRecords: MediaRecordSource = .fresh
+        mediaRecords: MediaRecordSource = .fresh,
+        handsOff: ProjectHandsOff = ProjectHandsOff()
     ) throws -> [String: MediaRecord] {
         let timeline: TimelineState
         switch motionCaches {
@@ -193,7 +206,7 @@ enum VideoEditProjectIO {
             case .known: return MediaRecord(known: knownRecords[media.path], for: media)
             }
         }
-        let file = VideoEditProjectFile(timeline: timeline, media: media, rowHeights: rowHeights)
+        let file = VideoEditProjectFile(timeline: timeline, media: media, rowHeights: rowHeights, handsOff: handsOff)
         let data = try makeEncoder().encode(file)
         // 原子写：中途崩了也不会把上一份好工程截断成半截。
         try data.write(to: url, options: .atomic)
@@ -330,7 +343,8 @@ enum VideoEditProjectIO {
             motionsToRegenerate: motions,
             records: records,
             rowHeights: file.rowHeights.pruned(keeping: timeline.laneIDs),
-            relinked: relinked
+            relinked: relinked,
+            handsOff: file.handsOff
         )
     }
 

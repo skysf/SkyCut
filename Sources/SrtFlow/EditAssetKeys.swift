@@ -81,6 +81,19 @@ struct EditAssetKeys: Sendable {
         return Task.detached(priority: .utility) { identities(of: urls) }
     }
 
+    /// Keys for timelines taken a moment apart (a hand edit's two ends, a fix's dry run), from the hashes this Mac remembers for
+    /// the files as they are now: a `stat` each, never reading a file; a file not hashed yet is keyed by its path (unproven).
+    /// Blocking: off the main thread.
+    static func remembered(for states: [TimelineState]) -> EditAssetKeys {
+        var keys = EditAssetKeys()
+        for state in states {
+            for (path, url) in mediaURLs(of: state) where keys.hashes[path] == nil {
+                if let hash = EditContentHashes.shared.known(url) { keys.hashes[path] = hash }
+            }
+        }
+        return keys
+    }
+
     // MARK: Resolving
 
     /// The keys of both sides. `afterIdentities`: the files as the frozen "after" was taken; `beforeIdentities`: as the

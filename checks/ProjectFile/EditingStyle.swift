@@ -25,7 +25,7 @@ func checkEditingStyle(root: URL) throws {
     let file = dir.appendingPathComponent("styled.skycut")
     try VideoEditProjectIO.save(state, to: file)
     let raw = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
-    checkEqual(raw?["formatVersion"] as? Int, 41, "a film with an editing style writes v41")
+    checkEqual(raw?["formatVersion"] as? Int, 42, "a film with an editing style writes v42")
     checkEqual(try VideoEditProjectIO.load(from: file).timeline.editingStyle, pinned, "a pinned Sky Studio style survives a round trip")
 
     state.editingStyle = preset

@@ -32,6 +32,8 @@ struct ProjectFileWriteRequest: Sendable {
     var url: URL
     var knownRecords: [String: MediaRecord]
     var rowHeights: TimelineRowHeights
+    /// The media the person changed by hand (format 42, ProjectHandsOff), as recorded when this was taken.
+    var handsOff = ProjectHandsOff()
     /// The project file's own bookmark (follows a renamed / moved file); nil for Save As.
     var documentBookmark: Data?
     /// The project's change counter when this was taken (`ProjectFileWriter.revision`).
@@ -237,7 +239,8 @@ final class ProjectFileWriter {
         let exclusive = request.kind == .saveAs && !request.replacesExisting
         if exclusive, NewFileClaim.isTaken(url) { return .occupied(NewFileClaim.occupiedReason(url)) }
         let save = { (target: URL) in
-            try VideoEditProjectIO.save(request.state, to: target, knownRecords: request.knownRecords, rowHeights: request.rowHeights)
+            try VideoEditProjectIO.save(request.state, to: target, knownRecords: request.knownRecords, rowHeights: request.rowHeights,
+                                        handsOff: request.handsOff)
         }
         do {
             let records: [String: MediaRecord]

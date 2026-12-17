@@ -43,6 +43,8 @@ extension VideoEditProject {
             } else {
                 AISession.shared.existingRound(for: self)?.noteCommit(from: previous, project: self, origin: origin)
             }
+            // A hand edit becomes hands-off for every automatic fix (HandsOffRecorder).
+            HandsOffRecorder.of(self).noteCommit(from: previous, origin: origin, project: self)
         }
         noteUnsavedChange()
         scheduleAutosave()
@@ -71,6 +73,8 @@ extension VideoEditProject {
     func saveToFile(deadline: TimeInterval = ProjectFileWriter.deadline) async -> ProjectSaveOutcome {
         // 定时自动保存、另存为、重链接回存都直接进这里，也要先落定输入。
         endPendingTextEditing()
+        // Every hand edit so far goes into the file's hands-off ranges with it (a diff off the main thread, waited for here).
+        await HandsOffRecorder.of(self).settle(self)
         guard let request = writeRequest(.save) else { return .failed }
         switch await connectedWriter().write(request, deadline: deadline) {
         case .saved?: return .saved      // applied by `applyWrite` before this caller resumed
@@ -236,6 +240,7 @@ extension VideoEditProject {
         guard let url = target ?? documentURL else { return nil }
         return ProjectFileWriteRequest(
             kind: kind, state: state, url: url, knownRecords: mediaRecords, rowHeights: rowHeights,
+            handsOff: HandsOffRecorder.of(self).stored(for: self),
             documentBookmark: kind == .save ? documentBookmark : nil,
             revision: fileWriter.revision, generation: documentGeneration, replacesExisting: kind == .save || replacing,
             wordsFrom: kind == .saveAs ? documentURL : nil
