@@ -18,13 +18,27 @@
 #     用完了照下面「超了怎么收」收，别抬基数。
 #   · 复审之后（条目识别能绕过去，docs/bugfixes/2026-11-13-index-entry-limit-bypassed.md）：400、71,000、250 都没动；
 #     新加 INTRO_MAX_LINES —— 那时条目以外的行最多的是「Bug 修复案例索引」一节的 4 行（一段话 + 三条要点），留一行。
+#   · 2026-12-17 (the user: AGENTS.md is only a table of contents): the four lists left AGENTS.md (108,807 bytes then,
+#     against 71,000 + 250 × 156 = 110,000), so the formula went. A doc's index line is now in its folder's INDEX.md (400
+#     bytes an entry, no cap on the file: it grows with the docs it lists), and the three files read whole got fixed caps,
+#     each its size that day plus a margin (SIZE_CAPS below):
+#       AGENTS.md 11,874 → 13,000. The rules in one or two sentences each, with links; read by every session, so the margin
+#         is about one more rule (about 1.1 KB, what PR #615 changed in「合并与分支」), not room for a list.
+#       docs/must-read.md 42,564 → 47,000. The same margin as 2026-11-13's (about 5 KB then; 4,436 bytes now): about 40 new
+#         case links of about 107 bytes (the 112 bytes of 11-13 less the "docs/" each link lost), about a month and a half
+#         at that day's pace. It used to be paid out of AGENTS.md's cap; without a cap of its own nothing would bound it.
+#       docs/testing/checks.md 21,229 → 23,000: about ten new checks of about 170 bytes; details go to the catalog.
 # 超了怎么收（2026-11-13 用户定），只有两种：① 摘要挪进它指向的文档；② 撤掉必读表里的旧案例链接，但**只许撤这一种**：
 #   同一行链着的架构文档已经写了那条规矩，并且那份架构文档里链着这份案例 —— 规矩和案例都还找得到，只是不在入口上重复；
 #   案例本身照旧留在 docs/bugfixes/INDEX.md。别的链接（规矩只写在案例里的、架构文档没链它的）不许撤；这几个数也不许抬。
+#   Since 2026-12-17 ① is the way for AGENTS.md (a rule's detail into the doc that owns it) and for the checks (a check's
+#   detail into docs/testing/check-catalog.md); ① and ② for the must-read table. None of the caps is raised.
 ENTRY_MAX_BYTES=400       # 索引小节里每一行（条目、表格行、说明、小标题）
 INTRO_MAX_LINES=5         # 每个索引小节里条目以外的行（说明、小标题、表头）
-SIZE_BASE_BYTES=71000     # AGENTS.md 整份 = 基数 + 每份文档 × docs/bugfixes/ 以外的文档数
-SIZE_PER_DOC_BYTES=250
+# Whole-file caps in bytes, one "path cap" per line (since 2026-12-17; the numbers' reasons are above).
+SIZE_CAPS="AGENTS.md 13000
+docs/must-read.md 47000
+docs/testing/checks.md 23000"
 
 # ── 不设单条上限的索引文件（2026-12-17 起）────────────────────────────
 # The two indexes that moved out of AGENTS.md on 2026-12-17 and have **no per-line limit**: the must-read table (a row

@@ -135,7 +135,16 @@ explain() {
     empty_doc)
       echo "${d1} is empty (only whitespace): its index line still opens it, so nothing else notices the doc is gone — restore it from git (git log -p -- ${d1} shows the commit that emptied it), or delete it together with its index line" ;;
     size)
-      echo "${INDEX} 有 ${d1} 字节，超过上限 ${d2}（${SIZE_BASE_BYTES} + ${SIZE_PER_DOC_BYTES} × ${d3} 份 ${BUG_DIR}/ 以外的文档）：每个会话一开就整份读它 —— 必读表右列只留链接和一两条硬约束、检查入口每个脚本一行、索引每条一句话，细节挪进文档（docs/testing/check-catalog.md 或对应的架构文档），Bug 案例的条目只进 ${BUG_INDEX}；必读表里的旧案例链接只许撤一种：同一行链着的架构文档已经写了那条规矩、并且那份架构文档里链着这份案例（案例照旧留在 ${BUG_INDEX}）；别抬上限" ;;
+      case "${file}" in
+        "${INDEX}")
+          echo "${INDEX} 有 ${d1} 字节，超过上限 ${d2}：每个会话一开就整份读它 —— a rule here is one or two sentences with a link: move its detail into the doc that owns it (add it there first if it is missing); lists and indexes belong in docs/ (「Where to look」). 别抬上限" ;;
+        docs/must-read.md)
+          echo "${file} 有 ${d1} 字节，超过上限 ${d2}：改代码的任务都读它 —— 必读表右列只留链接和一两条硬约束，摘要挪进它指向的文档；旧案例链接只许撤一种：同一行链着的架构文档已经写了那条规矩、并且那份架构文档里链着这份案例（案例照旧留在 ${BUG_INDEX}）；别抬上限" ;;
+        docs/testing/checks.md)
+          echo "${file} 有 ${d1} 字节，超过上限 ${d2}：每个脚本只留一行 —— 一项检查的细节挪进 docs/testing/check-catalog.md 或对应的架构文档；别抬上限" ;;
+        *)
+          echo "${file} 有 ${d1} 字节，超过上限 ${d2}（checks/docs-index-drift/config.sh 的 SIZE_CAPS）：细节挪进它指向的文档；别抬上限" ;;
+      esac ;;
     *)
       echo "${where}：守卫自己认不出的代号「${code}」（检查脚本写错了）" ;;
   esac

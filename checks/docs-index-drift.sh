@@ -197,13 +197,18 @@ if [ "${SCANNED}" != "yes" ]; then
   exit 1
 fi
 
-# ── 4. AGENTS.md 整份的大小 ──────────────────────────────────────────
-# 文档数只数 docs/bugfixes/ 以外的普通文件（Bug 案例的条目在 INDEX.md 里，不占 AGENTS.md；没进索引的那些第 3 步已经红了）。
-SIZE_NOW="$(wc -c < "${INDEX}" | tr -d ' ')"
-SIZE_LIMIT=$((SIZE_BASE_BYTES + SIZE_PER_DOC_BYTES * DOC_COUNT))
-if [ "${SIZE_NOW}" -gt "${SIZE_LIMIT}" ]; then
-  found "${INDEX}" 0 size "${SIZE_NOW}" "${SIZE_LIMIT}" "${DOC_COUNT}"
-fi
+# ── 4. 整份的大小：AGENTS.md and the two FREE_FILES each have a fixed cap (config.sh SIZE_CAPS, since 2026-12-17) ──
+# Each is read whole when it is needed (AGENTS.md by every session). A capped file that is missing was reported above.
+SIZES=""
+while read -r capped cap; do
+  [ -n "${capped}" ] || continue
+  [ -f "${capped}" ] || { echo "✗ [missing] ${capped} has a cap in ${PARTS}/config.sh (SIZE_CAPS) but is not on disk: a cap on nothing is a false green — restore the file or update SIZE_CAPS" >&2; exit 1; }
+  size="$(wc -c < "${capped}" | tr -d ' ')"
+  SIZES="${SIZES}${SIZES:+, }${capped} ${size} bytes (cap ${cap})"
+  if [ "${size}" -gt "${cap}" ]; then
+    found "${capped}" 0 size "${size}" "${cap}"
+  fi
+done <<< "${SIZE_CAPS}"
 
 # ── 5. 把问题说出来 ──────────────────────────────────────────────────
 # 同一份文件上同一种问题最多说 SHOWN_MAX 处，再说一共还有几处（整份换了顺序、整份带回车时一行一处，会刷屏）。
@@ -227,4 +232,4 @@ done <<< "${ALL}"
 if [ "${FAILED}" -ne 0 ]; then
   exit 1
 fi
-echo "✓ docs-index-drift: the ${BUG_COUNT} files in ${BUG_DIR}/ are entries of ${BUG_INDEX} (ordered by the part after the date, none twice); the other ${DOC_COUNT} docs are each an entry of their folder's INDEX.md, and every INDEX.md and doc directly in docs/ is linked from ${INDEX}; the ${FILE_COUNT} index files have no dead links, only the allowed shapes and one line per entry; ${INDEX} ${SIZE_NOW} bytes (cap ${SIZE_LIMIT})"
+echo "✓ docs-index-drift: the ${BUG_COUNT} files in ${BUG_DIR}/ are entries of ${BUG_INDEX} (ordered by the part after the date, none twice); the other ${DOC_COUNT} docs are each an entry of their folder's INDEX.md, and every INDEX.md and doc directly in docs/ is linked from ${INDEX}; the ${FILE_COUNT} index files have no dead links, only the allowed shapes and one line per entry; ${SIZES}"

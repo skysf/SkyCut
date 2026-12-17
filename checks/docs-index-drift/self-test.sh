@@ -201,7 +201,6 @@ pad_to() {
   }')"
 }
 pad_agents() { pad_to "${A}" "规则二" "$1"; }
-size_limit() { echo $((SIZE_BASE_BYTES + SIZE_PER_DOC_BYTES * $1)); }
 
 # ── 跑一个场景 ────────────────────────────────────────────────────────
 # scenario <green|red> <红在哪个代号上，绿的写 -> <场景的名字> <改副本的命令…>
