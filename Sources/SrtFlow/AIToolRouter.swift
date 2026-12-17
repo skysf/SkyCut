@@ -130,6 +130,14 @@ final class AIToolRouter {
         return ["project:" + id]
     }
 
+    /// The person's "Fix these" waits its turn on the project's line like an AI call, so it never lands inside one (EditFixApply).
+    func onProjectLine<T>(_ project: VideoEditProject, _ work: @MainActor () async -> T) async -> T {
+        let place = lines.join(["project:" + project.shortID], tool: "fix_these", session: "banner", client: "SkyCut")
+        await lines.waitForTurn(place)
+        defer { place.letGo() }
+        return await work()
+    }
+
     private func enqueue(_ keys: [String], _ call: Call, _ work: @escaping @MainActor () async -> Answer) async -> Answer {
         let place = lines.join(keys, tool: call.tool.rawValue, session: call.session, client: call.client)
         await lines.waitForTurn(place)
@@ -332,6 +340,8 @@ final class AIToolRouter {
             // 先看画面、再校验；和批量共用提交点，通过后才开撤销组（失败不留空组）。
             let plan = try await AIClipTools.plan(args, project)
             return try AIClipTools.apply(plan, project)
+        // The receipt's fixes: one path for the AI and the banner, asking first in request-approval mode (EditFixApply).
+        case .editClips where args.has("apply_fixes"): return try await EditFixApply.fromAI(args, project)
         case .editClips:
             let plan = try await AIBatchEditTools.planClips(args, project)
             return try AIBatchEditTools.applyClips(plan, project)

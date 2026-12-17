@@ -11,6 +11,7 @@ import Foundation
 // What it may claim: "unchanged" only for runs matched in order whose pairs did not drift and whose shift is explained;
 // "clean" for a cut only on a measured pause; "unverified" wherever an input is missing or ambiguous. The default is never
 // "clean".
+// The fixes it offers (EditFixes) are proposed from it and checked by the App's dry run, which fills `fixes`.
 // What it doesn't: the steps it is made of (EditDiff, EditPairs, EditWords, EditCuts), the smaller parts (EditReceiptParts,
 // EditReceiptSummary), timing and the next step (the App adds those).
 
@@ -35,6 +36,8 @@ public struct EditReceipt: Codable, Equatable, Sendable {
     public var spots: [Spot]
     public var moreSpots: Int
     public var couldNotCheck: [String]
+    /// Fixes that keep every heard word, for this receipt's frozen "after" (EditFixes; filled by the App after its dry run).
+    public var fixes: ReceiptFixes?
 
     public struct Words: Codable, Equatable, Sendable {
         public var lost: [WordPassage]
@@ -105,6 +108,12 @@ public struct EditReceipt: Codable, Equatable, Sendable {
         receipt.couldNotCheck = EditReceiptSummary.couldNotCheck(receipt, diff: diff, uncheckedCues: subtitles.unchecked)
         receipt.summary = EditReceiptSummary.summary(receipt)
         return receipt
+    }
+
+    /// The fixes the App's dry run found ready (and the held ones), with the summary line saying how many are ready.
+    public mutating func setFixes(_ fixes: ReceiptFixes?) {
+        self.fixes = fixes
+        summary = EditReceiptSummary.summary(self)
     }
 
     /// The heard source the frozen revision has no words for: the changed runs (removed material included) and the

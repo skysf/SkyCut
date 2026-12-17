@@ -69,7 +69,12 @@ enum MCPGuideTimelineEditTopics {
             unchanged; spots to watch (at most 12, more_spots counts the rest) and could_not_check. Only in_pause is \
             clean; file_edge and anything not measured are not.
 
-            Then fix what is listed, read the changes again, and tell the user the spots to watch.
+            fixes lists the fixes that keep every heard word: a cut on speech moved into the pause next to it, a short fade \
+            at a loud hard cut, a picture's sound slid back in step as before the round. ready ones go in one call, \
+            edit_clips apply_fixes=<fixes.revision> (skycut_guide topic=edit_clips section=fixes); held ones say why (what \
+            the user changed by hand is never touched). Only the latest read's fixes can be applied.
+
+            Then apply the ready fixes, fix what is listed, read the changes again, and tell the user the spots to watch.
             """)
         ],
         examples: [["project": "p2"], ["changes": true], ["changes": true, "since": "v3"]],

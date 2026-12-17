@@ -140,7 +140,7 @@ final class HandsOffRecorder {
     nonisolated static func touched(_ before: TimelineState, _ after: TimelineState) async -> [HandsOffRange] {
         await Task.detached(priority: .utility) {
             let keys = EditAssetKeys.remembered(for: [before, after])
-            let tolerances = EditTolerances(epsilon: TimelineLinkage.epsilon, replacementSlack: VoiceChangeLanding.slack)
+            let tolerances = EditReceiptAnalysis.tolerances
             let diff = EditDiff.make(before: EditSnapshotAdapter.snapshot(of: before, keys: keys),
                                      after: EditSnapshotAdapter.snapshot(of: after, keys: keys), tolerances: tolerances)
             return EditHandsOff.ranges(diff)

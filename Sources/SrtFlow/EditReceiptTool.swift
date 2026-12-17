@@ -10,7 +10,9 @@ import SrtFlowShared
 // for get_job: AILookCall). Read-only: it starts no round and writes no timeline or file (a saved version is read without
 // the motion marks an opened project writes; the word index may gain words from the receipt's own transcription). A completed
 // receipt moves the rolling baseline to the state it compared, unless its words can still be got by reading again (a busy
-// transcription slot); `since` leaves it.
+// transcription slot); `since` leaves it. Every read also lists the fixes that keep every heard word, for its frozen "after"
+// (revision `<project>-r<receipt>`), with what the person changed by hand held back; the latest read's are kept for
+// `edit_clips apply_fixes` and the banner (EditFixLedger).
 // What it doesn't: the baseline (EditReceiptBaselines), the analysis, the guide's wording (MCPGuideTimelineEditTopics).
 
 @MainActor
@@ -26,7 +28,7 @@ enum EditReceiptTool {
     static func changes(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
         let arrived = Date()
         let after = project.state, generation = project.documentGeneration, folder = project.documentURL
-        let afterFiles = EditAssetKeys.capturedURLs(of: after)
+        let afterFiles = EditAssetKeys.capturedURLs(of: after), linkage = project.linkageEnabled
         let receipt = EditReceiptBaselines.shared.nextReceipt()
         let before: TimelineState, compared: String
         let beforeIdentities: [String: EditAssetKeys.Identity]
@@ -58,12 +60,22 @@ enum EditReceiptTool {
         }
         let frozen = Date()
         let afterIdentities = await Task.detached(priority: .userInitiated) { EditAssetKeys.identities(of: afterFiles) }.value
+        // The fixes for the frozen "after": what the person changed by hand so far is held back (HandsOffRecorder).
+        await HandsOffRecorder.of(project).settle(project)
+        let fixing = EditReceiptAnalysis.Fixing(revision: "\(project.shortID)-r\(receipt)", linkage: linkage,
+                                                handsOff: HandsOffRecorder.of(project).stored(for: project))
         let outcome = try await EditReceiptAnalysis.run(before: before, after: after, projectURL: folder,
-                                                        beforeIdentities: beforeIdentities, afterIdentities: afterIdentities)
+                                                        beforeIdentities: beforeIdentities, afterIdentities: afterIdentities,
+                                                        fixing: fixing)
         try Task.checkCancellation()
         // Words a later read can still get (a busy transcription slot): the baseline stays, so that read compares this again.
         if args.has("since") == false, !outcome.retryable {
             EditReceiptBaselines.shared.advance(project, generation: generation, to: after, identities: afterIdentities, receipt: receipt)
+        }
+        if let dry = outcome.fixes, let inputs = outcome.fixInputs {
+            EditFixLedger.shared.record(.init(project: project.shortID, generation: generation, receipt: receipt, revision: fixing.revision,
+                                              after: after, canonical: outcome.canonicalAfter, inputs: inputs, ready: dry.ready,
+                                              held: outcome.receipt.fixes?.held ?? [], report: outcome.receipt))
         }
         var payload: [String: JSONValue] = [
             "changes": outcome.json,
@@ -118,8 +130,16 @@ enum EditReceiptTool {
                 + "transcribe or relink what it names before you call the rest unchanged."
         }
         var steps = ["look or listen at the spots"]
-        if receipt.cuts.contains(where: { [$0.outgoing, $0.incoming].contains { $0?.verdict?.kind == .onSpeech } }) {
-            steps.append("move cuts on speech to their suggested_source_in / suggested_source_out with edit_clip")
+        if let fixes = receipt.fixes, !fixes.ready.isEmpty {
+            steps.insert("apply the \(fixes.ready.count) ready fix(es) with edit_clips apply_fixes=\(fixes.revision) (in request-approval "
+                + "mode it asks you to ask the user first)", at: 0)
+        }
+        // Cuts on speech a ready fix doesn't move: by hand, as before.
+        let fixed = Set(receipt.fixes?.ready.filter { $0.kind == .cutIntoPause }.map { "\($0.clip)@\($0.at)" } ?? [])
+        let onSpeech = receipt.cuts.flatMap { [$0.outgoing, $0.incoming].compactMap { $0 } }.filter { $0.verdict?.kind == .onSpeech }
+        if onSpeech.contains(where: { !fixed.contains("\($0.clip)@\($0.at)") }) {
+            steps.append("move \(fixed.isEmpty ? "" : "the other ")cuts on speech to their suggested_source_in / suggested_source_out "
+                + "with edit_clip")
         }
         if receipt.sync.contains(where: { $0.status != .unlinked }) { steps.append("put pictures and their sound back in step") }
         if receipt.sync.contains(where: { $0.status == .unlinked }) {

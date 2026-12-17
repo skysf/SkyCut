@@ -1,0 +1,190 @@
+import Foundation
+import SrtFlowMCPKit
+import SrtFlowShared
+
+// MARK: - The one path that applies the receipt's fixes (plan section 8; the user's decision, 2026-12-17)
+//
+// What it covers: applying the ready fixes of a project's latest changes read (EditFixLedger), for the AI
+// (`edit_clips apply_fixes=<revision>`, asking first in request-approval mode: EditFixApproval) and for the person (the banner's
+// "Fix these", `fromBanner`: either mode, on the project's line like an AI call). Right before anything is applied, and again
+// after every wait: the same document; Stop not pressed; no job that lands on the timeline running for it; no gesture, subtitle
+// or marker note open; the same Linkage switch; the project still equal to the read's frozen "after" (canonical form).
+// Anything different: nothing applied, and the answer says to read the changes again. Then every hand edit so far becomes a
+// hands-off range (HandsOffRecorder.settle), the whole dry run runs again on the project as it is (EditFixDryRun: a fix that
+// now touches a hands-off range or anything beyond its span is held), the state before is saved as a version
+// (`before_fixes`), and the fixes land as one undo step of their own ("Apply AI Fixes"), the settled state the dry run checked,
+// adopted as it is. They count as the round's own change (the AI's call context; the banner's runs in the round's), so Undo
+// This Round still takes the whole round back.
+// What it doesn't: which fixes there are (EditFixes, EditReceiptAnalysis), the buttons (part B of PR 2).
+
+@MainActor
+enum EditFixApply {
+    struct Outcome {
+        var revision: String
+        var applied: [ReceiptFix]
+        /// Ready at the read, held now (the dry run on the project as it is), with why.
+        var held: [HeldFix]
+        var version: String?
+        var versionNote: String?
+    }
+
+    /// What the banner's "Fix these" ended with.
+    enum BannerOutcome: Equatable {
+        case applied(Int)
+        /// Nothing applied: the status (stale_revision, busy, stopped, nothing_to_fix, nothing_applied) and why, in English.
+        case refused(status: String, why: String)
+    }
+
+    /// The fixes' own undo step, as the Edit menu names it.
+    static var undoName: String { L10n("Apply AI Fixes") }
+
+    // MARK: The AI
+
+    /// `edit_clips apply_fixes=<revision>` (with `confirm_token` once the user agreed, in request-approval mode).
+    static func fromAI(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
+        if args.has("clips") { throw AIToolError("apply_fixes goes alone: leave clips out and edit clips in another call.") }
+        guard let revision = try args.string("apply_fixes")?.trimmingCharacters(in: .whitespaces), !revision.isEmpty else {
+            throw AIToolError("apply_fixes takes the revision of a changes read: get_timeline changes=true, its fixes.revision.")
+        }
+        let entry = try latest(revision, project)
+        try ensureUnchanged(project, entry)
+        if let question = try EditFixApproval.check(args, project: project, entry: entry) { return question }
+        return result(try await apply(entry, project))
+    }
+
+    // MARK: The person
+
+    /// The banner's "Fix these": the latest read's ready fixes, in either permission mode, through the same path as the AI's.
+    static func fromBanner(_ project: VideoEditProject) async -> BannerOutcome {
+        await AIToolRouter.shared.onProjectLine(project) {
+            let round = AISession.shared.round(for: project)
+            let context = AICallContext(client: round.clientName.isEmpty ? "AI" : round.clientName, project: project.shortID,
+                                        stopsWith: project.shortID).within(round)
+            do {
+                let outcome = try await AICallContext.$current.withValue(context) { () async throws -> Outcome in
+                    guard let entry = EditFixLedger.shared.latest(for: project) else {
+                        throw stale("SkyCut has no list of fixes for this project.")
+                    }
+                    return try await apply(try latest(entry.revision, project), project)
+                }
+                guard !outcome.applied.isEmpty else {
+                    return .refused(status: "nothing_applied", why: "every fix was held: " + outcome.held.map(\.why).joined(separator: "; "))
+                }
+                round.noteChange()
+                return .applied(outcome.applied.count)
+            } catch let error as AIToolError {
+                return .refused(status: error.details["status"]?.stringValue ?? "refused", why: error.message)
+            } catch {
+                return .refused(status: "refused", why: error.localizedDescription)
+            }
+        }
+    }
+
+    // MARK: The one path
+
+    private static func latest(_ revision: String, _ project: VideoEditProject) throws -> EditFixLedger.Entry {
+        guard let entry = EditFixLedger.shared.latest(for: project) else {
+            throw stale("SkyCut has no list of fixes for this project (lists don't survive a restart or another document).")
+        }
+        guard entry.revision == revision else { throw stale("\(revision) is not the latest list of fixes for this project (\(entry.revision) is).") }
+        guard entry.applied.isEmpty else { throw stale("the fixes of \(revision) were already applied.") }
+        guard !entry.ready.isEmpty else {
+            throw AIToolError("\(revision) has no ready fixes; its held ones say why.", details: ["status": "nothing_to_fix", "retryable": false])
+        }
+        return entry
+    }
+
+    private static func apply(_ entry: EditFixLedger.Entry, _ project: VideoEditProject) async throws -> Outcome {
+        try ensureUnchanged(project, entry)
+        let recorder = HandsOffRecorder.of(project)
+        await recorder.settle(project)
+        try ensureUnchanged(project, entry)
+        let stored = recorder.stored(for: project), base = entry.inputs, state = project.state, proposals = entry.ready
+        let result = await Task.detached(priority: .userInitiated) { () -> EditFixDryRun.Result in
+            var inputs = base
+            inputs.handsOff = HandsOffRecorder.placed(stored)
+            return EditFixDryRun.run(proposals, on: state, base: nil, inputs: inputs)
+        }.value
+        try ensureUnchanged(project, entry)
+        guard project.state == state else { throw stale("the project changed while SkyCut was checking the fixes.") }
+        var outcome = Outcome(revision: entry.revision, applied: [], held: result.held)
+        guard !result.ready.isEmpty else { return outcome }
+        switch ProjectVersionStore.for(project).save(project.state, kind: .beforeFixes) {
+        case .written(let version), .unchanged(let version): outcome.version = version.id
+        case .notSaved(let reason): outcome.versionNote = "The state before the fixes could not be saved as a version (\(reason))."
+        }
+        _ = AIUndoGrouping.step(project.effectiveUndoManager) {
+            project.restoreTimeline(result.state)
+            project.effectiveUndoManager?.setActionName(undoName)
+        }
+        outcome.applied = result.ready.map(\.fix)
+        EditFixLedger.shared.markApplied(outcome.applied, project: project, revision: entry.revision)
+        return outcome
+    }
+
+    /// Everything that must hold right before fixes are applied; throws why not (nothing applied).
+    static func ensureUnchanged(_ project: VideoEditProject, _ entry: EditFixLedger.Entry) throws {
+        guard project.documentGeneration == entry.generation else { throw stale("another document is open in this project now.") }
+        if AISession.shared.existingRound(for: project)?.phase == .stopped {
+            throw AIToolError("The user pressed Stop on this project. Nothing was applied.", details: ["status": "stopped", "retryable": false])
+        }
+        if let job = landingJob(project) { throw busy("\(job) is still running on this project and may change it") }
+        if project.liveEditOrigin != nil || project.subtitleDraft != nil || project.markerDraft != nil {
+            throw busy("the user is in the middle of an edit (a drag, or typing a subtitle or a marker note)")
+        }
+        guard project.linkageEnabled == entry.inputs.linkage else { throw stale("Linkage was switched since that read.") }
+        guard project.state == entry.after || ProjectVersionFiles.canonical(project.state) == entry.canonical else {
+            throw stale("the project changed since that read.")
+        }
+    }
+
+    /// A job that lands on this project's timeline still running: generated subtitles, a translation, an upscale, a voice, a
+    /// screen recording, a voice change, a motion page (the AI's), or the person's own subtitle generation or translation.
+    static func landingJob(_ project: VideoEditProject) -> String? {
+        let landing: Set<AIJobs.Kind> = [.subtitles, .translation, .upscale, .voiceover, .screenRecording, .voiceChange, .motion]
+        if let job = AIJobs.shared.running.first(where: { $0.project == project.shortID && landing.contains($0.kind) }) {
+            return "a \(job.kind.rawValue) job (\(job.id))"
+        }
+        if #available(macOS 26.0, *), TranscriptionTask.shared.isRunning,
+           TranscriptionTask.shared.boundGeneration == project.documentGeneration { return "subtitle generation" }
+        if #available(macOS 15.0, *), TranslationJobCoordinator.shared.isOwned(by: project.documentGeneration) { return "a translation" }
+        return nil
+    }
+
+    static func stale(_ why: String) -> AIToolError {
+        AIToolError("Nothing was applied: \(why) Read get_timeline changes=true again for a fresh list of fixes.",
+                    details: ["status": "stale_revision", "retryable": true])
+    }
+
+    static func busy(_ why: String) -> AIToolError {
+        AIToolError("Nothing was applied: \(why). Read get_timeline changes=true again once it is done.",
+                    details: ["status": "busy", "retryable": true])
+    }
+
+    // MARK: The answer
+
+    static func result(_ outcome: Outcome) -> AIToolResult {
+        var payload: [String: JSONValue] = ["revision": .string(outcome.revision), "fixed": .array(outcome.applied.map(json))]
+        if !outcome.held.isEmpty { payload["held"] = .array(outcome.held.map(json)) }
+        if let version = outcome.version { payload["before_fixes_version"] = .string(version) }
+        if let note = outcome.versionNote { payload["version_note"] = .string(note) }
+        payload["next_step"] = .string(outcome.applied.isEmpty
+            ? "Nothing was applied: every fix was held (see held). Tell the user; fix by hand only what they ask for."
+            : "Applied as one undo step (\(undoName)). Read get_timeline changes=true again, then tell the user what was fixed and the spots to watch.")
+        return .ok(.object(payload), changed: !outcome.applied.isEmpty)
+    }
+
+    static func json<T: Encodable>(_ value: T) -> JSONValue {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(value), var json = try? JSONValue.decode(data) else { return .null }
+        if case .object(var object) = json {
+            for key in ["at", "from", "to"] {
+                if let number = object[key]?.doubleValue { object[key] = .number((number * 1000).rounded() / 1000) }
+            }
+            json = .object(object)
+        }
+        return json
+    }
+}

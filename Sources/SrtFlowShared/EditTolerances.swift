@@ -26,9 +26,14 @@ public struct EditTolerances: Codable, Equatable, Sendable {
     public var passageGap: Double
     /// How far around a new cut's side (source seconds, each way) the word index must cover for its words to be known.
     public var edgeReach: Double
+    /// How far a fix may move a cut (media seconds): the cut judge's own reach (the App passes `AISpeechCuts.maxShift`).
+    public var fixReach: Double
+    /// The fade a click fix puts on a hard edge (timeline seconds), before the audio-fade clamp shortens it on a short clip.
+    public var clickFade: Double
 
     public init(epsilon: Double, replacementSlack: Double, clickLineDB: Double = -45, clickWindow: Double = 0.005,
-                spotPadding: Double = 1, maxSpots: Int = 12, passageGap: Double = 1, edgeReach: Double = 1) {
+                spotPadding: Double = 1, maxSpots: Int = 12, passageGap: Double = 1, edgeReach: Double = 1,
+                fixReach: Double = 0.3, clickFade: Double = 0.01) {
         self.epsilon = epsilon
         self.replacementSlack = replacementSlack
         self.clickLineDB = clickLineDB
@@ -37,6 +42,8 @@ public struct EditTolerances: Codable, Equatable, Sendable {
         self.maxSpots = maxSpots
         self.passageGap = passageGap
         self.edgeReach = edgeReach
+        self.fixReach = fixReach
+        self.clickFade = clickFade
     }
 }
 

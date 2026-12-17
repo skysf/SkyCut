@@ -14,6 +14,7 @@ import SrtFlowMCPKit
 // - ToolChecks.swift: the rolling baseline and get_timeline changes=true / since through the real router.
 // - RetryChecks.swift: a read whose words can be had later keeps its baseline; a since read writes nothing.
 // - HandsOffChecks.swift: the person's hand edits recorded as hands-off ranges (not the AI's, not undo / redo / restores), saved.
+// - FixChecks.swift: the receipt's fixes through the real router (full access, request approval, stale, by hand, the banner).
 // Never touches the user's SkyCut, keychain or Application Support (an isolated bundle id and temporary folders).
 
 @MainActor
@@ -52,6 +53,7 @@ final class Checks {
             try await runToolChecks(checks, media: media)
             try await runRetryChecks(checks, media: media)
             try await runHandsOffChecks(checks, media: media)
+            try await runFixChecks(checks, media: media)
         } catch {
             checks.require(false, "unexpected error: \(error)")
         }

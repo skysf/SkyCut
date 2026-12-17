@@ -8,8 +8,10 @@ import SrtFlowShared
 // identities captured with that side (EditAssetKeys: a whole file read on its own queue when this Mac doesn't know it yet;
 // a file changed since is unproven), both snapshots and the diff (off the main thread), one frozen revision
 // of the project's word index (filled first by the receipt's transcription job where heard words are missing), the new
-// cuts judged by the cut judge with their levels, then SrtFlowShared's receipt. It reports its time: the analysis as a
-// whole, and how much of it was waiting for inputs (hashes, words, levels).
+// cuts judged by the cut judge with their levels, then SrtFlowShared's receipt. When asked (`Fixing`), also the fixes that
+// keep every heard word (EditFixes) and their dry run on the frozen "after" (EditFixDryRun), with what the person changed by
+// hand as hands-off ranges. It reports its time: the analysis as a whole, and how much of it was waiting for inputs (hashes,
+// words, levels).
 // What it doesn't: what is frozen or when the baseline moves (EditReceiptTool), the comparison itself (SrtFlowShared).
 
 @MainActor
@@ -24,18 +26,30 @@ enum EditReceiptAnalysis {
         /// Words could not be filled for a reason a later read can get past (the transcription slot was busy, recognition
         /// failed): the rolling baseline must not move, so that read compares the same change again.
         var retryable = false
+        /// The fixes' dry run and what it was measured with, when they were asked for.
+        var fixes: EditFixDryRun.Result?
+        var fixInputs: EditFixDryRun.Inputs?
+        var canonicalAfter: TimelineState?
     }
 
-    /// The rules the receipt applies, each from where it lives in the App.
-    static var tolerances: EditTolerances {
-        EditTolerances(epsilon: TimelineLinkage.epsilon, replacementSlack: VoiceChangeLanding.slack)
+    /// What the fixes are proposed with: the revision they are for, the Linkage switch frozen with the "after", and what the
+    /// person changed by hand (settled).
+    struct Fixing: Sendable {
+        var revision: String
+        var linkage: Bool
+        var handsOff: ProjectHandsOff
+    }
+
+    /// The rules the receipt applies, each from where it lives in the App (also what a hand edit and a fix are measured with).
+    nonisolated static var tolerances: EditTolerances {
+        EditTolerances(epsilon: TimelineLinkage.epsilon, replacementSlack: VoiceChangeLanding.slack, fixReach: AISpeechCuts.maxShift)
     }
 
     /// `beforeIdentities` / `afterIdentities`: each side's media files as they were when it was taken (EditAssetKeys); nil
     /// takes them now (two states whose files didn't change since, as in the checks).
     static func run(before: TimelineState, after: TimelineState, projectURL: URL?,
                     beforeIdentities: [String: EditAssetKeys.Identity]? = nil,
-                    afterIdentities: [String: EditAssetKeys.Identity]? = nil) async throws -> Outcome {
+                    afterIdentities: [String: EditAssetKeys.Identity]? = nil, fixing: Fixing? = nil) async throws -> Outcome {
         let started = Date()
         var waiting = 0.0, notes: [String] = [], retryable = false
         var mark = Date()
@@ -78,12 +92,24 @@ enum EditReceiptAnalysis {
         }.value
         waiting += Date().timeIntervalSince(mark)
         let frozenWords = words
-        let (receipt, json) = await Task.detached(priority: .userInitiated) { () -> (EditReceipt, JSONValue) in
-            let receipt = EditReceipt.make(diff: diff, cuts: cuts, words: frozenWords)
-            return (receipt, (try? receipt.json()).flatMap { try? JSONValue.decode($0) } ?? .string(receipt.summary))
+        let made = await Task.detached(priority: .userInitiated) { () -> (EditReceipt, JSONValue, EditFixDryRun.Result?, EditFixDryRun.Inputs?, TimelineState?) in
+            var receipt = EditReceipt.make(diff: diff, cuts: cuts, words: frozenWords)
+            var fixes: EditFixDryRun.Result?, inputs: EditFixDryRun.Inputs?
+            if let fixing {
+                let placed = HandsOffRecorder.placed(fixing.handsOff)
+                let found = EditFixes.propose(diff: diff, cuts: cuts, words: frozenWords, sync: receipt.sync, handsOff: placed)
+                inputs = EditFixDryRun.Inputs(keys: afterKeys, words: frozenWords, roundBefore: diff.before, provenance: provenance,
+                                              tolerances: tolerances, linkage: fixing.linkage, handsOff: placed)
+                let dry = EditFixDryRun.run(found.proposed, on: after, base: diff.after, inputs: inputs!)
+                fixes = dry
+                receipt.setFixes(ReceiptFixes(revision: fixing.revision, ready: dry.ready.map(\.fix),
+                                              held: (found.held + dry.held).sorted { ($0.at, $0.id) < ($1.at, $1.id) }))
+            }
+            let json = (try? receipt.json()).flatMap { try? JSONValue.decode($0) } ?? .string(receipt.summary)
+            return (receipt, json, fixes, inputs, fixing == nil ? nil : ProjectVersionFiles.canonical(after))
         }.value
-        return Outcome(receipt: receipt, json: json, analysis: Date().timeIntervalSince(started), waiting: waiting, notes: notes,
-                       retryable: retryable)
+        return Outcome(receipt: made.0, json: made.1, analysis: Date().timeIntervalSince(started), waiting: waiting, notes: notes,
+                       retryable: retryable, fixes: made.2, fixInputs: made.3, canonicalAfter: made.4)
     }
 
     private static func identities(_ given: [String: EditAssetKeys.Identity]?, _ state: TimelineState) async

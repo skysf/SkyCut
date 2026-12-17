@@ -32,8 +32,10 @@ public struct HandsOffRange: Codable, Equatable, Hashable, Sendable {
 }
 
 public enum EditHandsOff {
-    /// What the edit `diff` compares touched, merged.
-    public static func ranges(_ diff: EditDiff) -> [HandsOffRange] {
+    /// What the edit `diff` compares touched, merged. `slipping`: clips whose head may have slipped in place (a fix that moves a
+    /// cut by the clip's own in point: its start on the timeline stays, its tail's media too, so its body plays a little earlier
+    /// or later): for their runs only the seconds gained or lost at the head count. A person's edit is measured without it.
+    public static func ranges(_ diff: EditDiff, slipping: Set<String> = []) -> [HandsOffRange] {
         let epsilon = diff.tolerances.epsilon
         let picture = PictureShifts(diff.track("picture:main"))
         var result: [HandsOffRange] = []
@@ -48,7 +50,10 @@ public enum EditHandsOff {
                 whole(track.before[pair.before])
                 whole(track.after[pair.after])
             }
-            for change in track.changed { result += changed(track.before[change.before], track.after[change.after], epsilon: epsilon) }
+            for change in track.changed {
+                let before = track.before[change.before], after = track.after[change.after]
+                result += slipped(before, after, clips: slipping, epsilon: epsilon) ?? changed(before, after, epsilon: epsilon)
+            }
             for index in track.removed { whole(track.before[index]) }
             for index in track.added { whole(track.after[index]) }
         }
@@ -78,6 +83,22 @@ public enum EditHandsOff {
             let reach = max(edgeSeconds(before.tail), edgeSeconds(after.tail)) * after.speed
             result.append(range(after, from: min(before.sourceEnd, after.sourceEnd) - reach,
                                 to: max(before.sourceEnd, after.sourceEnd)))
+        }
+        return result
+    }
+
+    /// A run of `clips` whose head slipped in place (same asset, speed, settings, level and relation; its start on the timeline
+    /// and its tail's media second kept): the seconds its head gained or lost, and its tail's window when its tail's shape changed.
+    static func slipped(_ before: EditRun, _ after: EditRun, clips: Set<String>, epsilon: Double) -> [HandsOffRange]? {
+        guard !clips.isDisjoint(with: before.pieces + after.pieces), before.asset == after.asset, before.speed == after.speed,
+              before.settings == after.settings, before.isActive == after.isActive, before.isAudioOnly == after.isAudioOnly,
+              before.relation == after.relation, abs(before.start - after.start) <= epsilon,
+              abs(before.sourceEnd - after.sourceEnd) <= epsilon, abs(before.sourceStart - after.sourceStart) > epsilon else { return nil }
+        let reach = max(edgeSeconds(before.head), edgeSeconds(after.head)) * after.speed
+        var result = [range(after, from: min(before.sourceStart, after.sourceStart), to: max(before.sourceStart, after.sourceStart) + reach)]
+        if before.tail != after.tail {
+            let tail = max(edgeSeconds(before.tail), edgeSeconds(after.tail)) * after.speed
+            result.append(range(after, from: after.sourceEnd - tail, to: after.sourceEnd))
         }
         return result
     }

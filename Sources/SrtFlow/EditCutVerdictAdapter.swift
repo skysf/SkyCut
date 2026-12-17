@@ -109,7 +109,14 @@ enum EditCutVerdictAdapter {
         let judged = AICutCheck.speechJudged(AICutCheck.side(of: clip, end: end, at: at, sound: clip, points: points, frame: frame,
                                                              pauseTolerance: 0),
                                              sound: clip, words: words, subtitles: subtitles, tolerance: frame).side
-        return (value(judged, end: end), level(peaks, around: source, before: end == .end, window: clickWindow))
+        var verdict = value(judged, end: end)
+        // For the receipt's fixes: whether the suggestion (frame-aligned, the clip's own seconds) is inside a measured pause, and
+        // where it is in the media identity's seconds.
+        if let suggested = judged.suggestedSource {
+            verdict.suggestedInPause = points.pauses?.contains { suggested >= $0.lowerBound && suggested <= $0.upperBound } ?? false
+            verdict.suggestedMediaTime = suggested + keys.key(for: clip).offset
+        }
+        return (verdict, level(peaks, around: source, before: end == .end, window: clickWindow))
     }
 
     /// The judge's side as the receipt's verdict; its suggestion named for the end it moves (source_in at a head,

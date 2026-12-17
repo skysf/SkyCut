@@ -123,6 +123,7 @@ enum EditReceiptSummary {
         if spots > 0 { line += " \(spots) spot(s) to watch." }
         line += " Unchanged: \(receipt.unchanged.runs) run(s)."
         if !receipt.couldNotCheck.isEmpty { line += " Unverified: \(receipt.couldNotCheck.count) part(s), see could_not_check." }
+        if let ready = receipt.fixes?.ready, !ready.isEmpty { line += " \(ready.count) fix(es) ready, see fixes." }
         return line
     }
 }
@@ -161,6 +162,11 @@ enum EditReceiptRounding {
         copy.gaps = receipt.gaps.map { var item = $0; item.at = span(item.at); item.before = ms(item.before); item.after = ms(item.after); return item }
         copy.items = receipt.items.map { var item = $0; item.before = item.before.map(span); item.after = item.after.map(span); return item }
         copy.spots = receipt.spots.map { Spot(from: ms($0.from), to: ms($0.to), reasons: $0.reasons) }
+        copy.fixes = receipt.fixes.map { fixes in
+            ReceiptFixes(revision: fixes.revision,
+                         ready: fixes.ready.map { var fix = $0; fix.at = ms(fix.at); fix.from = ms(fix.from); fix.to = ms(fix.to); return fix },
+                         held: fixes.held.map { var held = $0; held.at = ms(held.at); return held })
+        }
         return copy
     }
 
