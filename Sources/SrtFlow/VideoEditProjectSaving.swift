@@ -220,7 +220,8 @@ extension VideoEditProject {
         return ProjectFileWriteRequest(
             kind: kind, state: state, url: url, knownRecords: mediaRecords, rowHeights: rowHeights,
             documentBookmark: kind == .save ? documentBookmark : nil,
-            revision: fileWriter.revision, generation: documentGeneration, replacesExisting: kind == .save || replacing
+            revision: fileWriter.revision, generation: documentGeneration, replacesExisting: kind == .save || replacing,
+            wordsFrom: kind == .saveAs ? documentURL : nil
         )
     }
 

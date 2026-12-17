@@ -303,6 +303,8 @@ struct TranscriptHarvester {
                 entries[plan.fingerprint]?.merge(words: owned, analyzed: window)
                 if let entry = entries[plan.fingerprint] {
                     TranscriptSidecarStore.save(entry)
+                    // And the word index of each open project using this file (the edit receipt reads it there).
+                    ProjectWordIndexing.harvested(entry, url: plan.url)
                 }
                 doneDuration += window.duration
                 if totalWindowDuration > 0 {
