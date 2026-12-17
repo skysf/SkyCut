@@ -45,13 +45,15 @@ public enum AppDataFolder {
         case alphaSources = "SrtFlow/AlphaSources"
         case optimizedMedia = "SrtFlow/OptimizedMedia"
         case transcripts = "SrtFlow/Transcripts"
+        /// Each media file's content hash, remembered by its path and file identity (the edit receipt's word index keys).
+        case contentHashes = "SrtFlow/ContentHashes"
         /// The preview's plain black and white base movies.
         case previewBases = "SrtFlowPreview"
 
         public var domain: Domain {
             switch self {
             case .recipes, .skyStudioContent, .versions, .updates, .audioLibrary, .kokoroVoices: return .applicationSupport
-            case .stillClips, .alphaSources, .optimizedMedia, .transcripts, .previewBases: return .caches
+            case .stillClips, .alphaSources, .optimizedMedia, .transcripts, .contentHashes, .previewBases: return .caches
             }
         }
 
@@ -62,7 +64,7 @@ public enum AppDataFolder {
             case .stillClips, .optimizedMedia: return .temporaryDirectory
             case .alphaSources: return .noFolder
             case .updates: return .homeLibrary
-            case .recipes, .skyStudioContent, .versions, .audioLibrary, .kokoroVoices, .transcripts, .previewBases: return .stops
+            case .recipes, .skyStudioContent, .versions, .audioLibrary, .kokoroVoices, .transcripts, .contentHashes, .previewBases: return .stops
             }
         }
     }

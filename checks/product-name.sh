@@ -71,6 +71,7 @@ store_folder stillClips SrtFlow/StillClips Sources/SrtFlow/StillImageClipFactory
 store_folder alphaSources SrtFlow/AlphaSources Sources/SrtFlow/AlphaSourceCopies.swift "copies of videos with transparency"
 store_folder optimizedMedia SrtFlow/OptimizedMedia Sources/SrtFlow/OptimizedMedia/OptimizedMediaStore.swift "优化媒体缓存"
 store_folder transcripts SrtFlow/Transcripts Sources/SrtFlow/SubtitleGen/TranscriptSidecarStore.swift "转写缓存"
+store_folder contentHashes SrtFlow/ContentHashes Sources/SrtFlow/EditContentHashes.swift "each media file's content hash (the word index keys)"
 store_folder previewBases SrtFlowPreview Sources/SrtFlow/VideoEditBlackBaseVideo.swift "the preview's base movies"
 require Sources/SrtFlow/ScreenRecordingCoordinator.swift 'bundleIdentifier: AppDataFolder.current.name' "录屏账本按原 bundle id 隔离，不改产品身份（a process without a bundle id never uses the release's）"
 require Sources/SrtFlow/MainThreadWatchdog.swift '"Logs/SrtFlow"' "卡顿日志的位置（docs/testing/main-thread-stalls.md）"
