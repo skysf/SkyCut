@@ -3,7 +3,7 @@
 > Status (2026-12-17): plan. The user approved the list it details. Codex reviewed this plan once (gpt-6.2-sol at xhigh, the
 > user's call: at most once). It said "revise first", and all 13 findings are worked in (section 16). PR 1 is implemented
 > on branch feat/edit-receipt (where its code differs from this plan: section 17); PR 2 part A (who made each change,
-> hands-off ranges, the fixes) on feat/edit-receipt-2 (section 17 items 48–57); the rules they settled live in
+> hands-off ranges, the fixes) on feat/edit-receipt-2 (section 17 items 48–58); the rules they settled live in
 > [the edit receipt](../architecture/edit-receipt.md).
 > What it covers: block 1 of the work decided on 2026-12-17. After a round of AI edits, SkyCut tells the AI, and later the
 > user, what changed:
@@ -746,7 +746,8 @@ the code's facts differ from or add to sections 8 and 12:
     side(s) and not on a side whose cut is moved. A resync needs both clips untrimmed this round.
 53. **"Cut-sound planning" needs nothing of its own**: fixes never touch a soft edge (a fade, a transition or a cut-sound join),
     so the dry run is edit_clip's own edit plus `TimelineSettlement` (perform's magnet, linkage, reframe and colors, moved
-    out of `perform` so both run the same code).
+    out of `perform` so both run the same code). A cut on V1 moves with edit_clip's ripple: without it, extending a V1 clip
+    into its neighbour is refused as an overlap, magnet or not.
 54. **Every read lists fixes, `since` reads too**: only the latest read's can be applied (`EditFixLedger`, revision
     `<project>-r<receipt>`), and the AI's next step names `edit_clips apply_fixes`.
 55. **The catalog**: `apply_fixes` and `confirm_token` on edit_clips (`clips` no longer required there), 99,672 of 100,000;
@@ -755,3 +756,5 @@ the code's facts differ from or add to sections 8 and 12:
     the fixes are the round's own; `BannerOutcome`); the latest read's receipt for the popover is `EditFixLedger.latest(for:)`.
 57. **The E2E can't make a hand edit** (every MCP call is the AI's): "a hand edit after a round stays untouched" is checked on
     real App objects through the real router (`checks/EditReceipt/FixChecks.swift`); the E2E covers the rest of section 13.
+58. **"Still equal to the revision" includes the media files**: a file replaced at its path leaves the timeline equal, so the
+    files' identities frozen with the read (path, inode, device, size, time) must still hold before anything is applied.
