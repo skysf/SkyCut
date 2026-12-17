@@ -92,6 +92,7 @@ xcrun swiftc \
   Sources/SrtFlow/VideoEditTimelineTrim.swift \
   Sources/SrtFlow/VideoEditTimelineTrimSnap.swift \
   Sources/SrtFlow/VideoEditTimelineLinkage.swift \
+  Sources/SrtFlow/TimelineLineage.swift \
   Sources/SrtFlow/VideoEditTimelineCaptionSource.swift \
   Sources/SrtFlow/VideoEditTimelineCueFollow.swift \
   Sources/SrtFlow/VideoEditTimelineLinkageLanding.swift \
@@ -125,6 +126,7 @@ xcrun swiftc \
   checks/TimelineSnap/LinkagePartner.swift \
   checks/TimelineSnap/LinkageVoiceCues.swift \
   checks/TimelineSnap/LinkageMergedTranslation.swift \
+  checks/TimelineSnap/LinkageLineage.swift \
   checks/TimelineSnap/Magnet.swift \
   "$BUILD_DIR"/SrtFlowCore.build/*.o
 

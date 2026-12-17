@@ -55,3 +55,20 @@ Two causes, both in code older than the receipt.
 - Every linkage rule that follows clips by id needs the clips an edit makes (splits, cut_speech's pieces), ranked after the
   same-id clip. The long-term rules: [linkage](../architecture/timeline-linkage.md) rule 11 and
   [copy, cut and paste](../architecture/timeline-clipboard.md) section 3.2.
+
+## Follow-up (2026-12-18, Codex CXRCPT2 B and L)
+
+The first fix took "any new piece of the same file" as the cue's new home. Two cases still lost or moved subtitles:
+
+- a head cut (`cut_speech keep` on the start of a narration) deletes the original id, so the cue's host was "gone" and the
+  line and its translation were deleted although their speech survived on the remaining piece;
+- two overlapping playbacks of one recording split at the same second: a piece of the other playback could take a line.
+
+Each new piece now knows the clip it was cut from (`EditClip.cutFrom`, set by `TimelineClipSplit`, never saved;
+`TimelineLineage` leads chains of pieces made in one edit back to a clip that was there before). Rule 11 takes only the
+host's own pieces (the same-id clip first), whether or not the original id survived; rule 1's ledger takes a V1 clip's own
+pieces before any piece of no known origin. The rule also looks each clip up once per edit: with 2,000 clips one live update
+took 2.08 s in the check's debug build before, 0.018 s now. Group 1m of `check-timeline-snap` covers the head cut with its
+translation, the overlapping playbacks, a cut in the middle, two V1 playbacks of one file and the scale; each was red with
+the old rule (the V1 case with the old piece order).
+

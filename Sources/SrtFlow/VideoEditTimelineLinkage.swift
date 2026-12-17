@@ -110,8 +110,9 @@ enum TimelineLinkage {
         let before: [Piece]
         /// 改之后同 id 的段在哪（不管在哪条轨：主轨块拖去上层轨照样认）。
         let afterByID: [UUID: Piece]
-        /// 改之后主轨上这次**新出来**的段（分割 / 定格切出来的右半）。
-        let fresh: [Piece]
+        /// 改之后主轨上这次**新出来**的段：cut from a clip (`TimelineLineage`: a split's right half, cut_speech's pieces, a
+        /// freeze's right piece) by that clip, the rest (pasted, added) by nobody's lineage.
+        let fresh: TimelineLineage
 
         init(before: TimelineState, after: TimelineState) {
             self.before = before.mainClips.map(Piece.init)
@@ -121,7 +122,13 @@ enum TimelineLinkage {
                 after.allClips.map { clip in (clip.id, was[clip.id].map { Piece(clip).rebased(onto: $0) } ?? Piece(clip)) },
                 uniquingKeysWith: { first, _ in first }
             )
-            fresh = after.mainClips.filter { was[$0.id] == nil }.map(Piece.init)
+            fresh = TimelineLineage(before: before, after: after, clips: \.mainClips)
+        }
+
+        /// This edit's new V1 pieces that may hold `host`'s picture: the ones cut from it, then the ones of no known origin of
+        /// the same file (a piece cut from another playback of the same recording never does).
+        func freshPieces(for host: Piece) -> [Piece] {
+            fresh.cut(from: host.id) + fresh.unrooted.filter { $0.asset == host.asset }
         }
 
         /// 占着 `span` 的东西该怎么办（规矩 2–4）。
@@ -140,7 +147,7 @@ enum TimelineLinkage {
                     survivors.append(same)
                     continue
                 }
-                for piece in fresh where piece.asset == host.asset {
+                for piece in freshPieces(for: host) {
                     if let found = survivor(piece, host: host, lo: lo, hi: hi) { survivors.append(found) }
                 }
             }
@@ -153,7 +160,7 @@ enum TimelineLinkage {
 
         /// 一段画面改之后可能在哪几段里：同 id 的那段在前（不管在哪条轨），再是这次新出来的同素材段。
         func survivors(of host: Piece) -> [Piece] {
-            (afterByID[host.id].map { [$0] } ?? []) + fresh.filter { $0.asset == host.asset }
+            (afterByID[host.id].map { [$0] } ?? []) + freshPieces(for: host)
         }
 
         /// `piece` 还盖着 `host` 的素材 `[lo, hi)` 里的哪一截；盖着就给出那截最早一点改之前在哪、挪了多少。

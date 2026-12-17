@@ -97,7 +97,8 @@ enum EditSnapshotFields {
         "remoteKey": .excluded("the audio library's key: where to fetch the file again, not what plays"),
         "needsStillConversion": .excluded("temporary: a still still being converted"),
         "renderHoldHead": .excluded("only in the render copy, which the snapshot reads its pieces from"),
-        "renderHoldTail": .excluded("only in the render copy, which the snapshot reads its pieces from")
+        "renderHoldTail": .excluded("only in the render copy, which the snapshot reads its pieces from"),
+        "cutFrom": .excluded("which clip an edit cut this one from, for that edit's linkage; never saved")
     ]
 
     static let lane: [String: Use] = [

@@ -128,6 +128,8 @@ struct EditClip: Identifiable, Hashable, Sendable {
     /// 就定格补足，见 VideoEditTransitionHandles.swift 的 `transitionExtension`。
     var renderHoldHead = 0.0
     var renderHoldTail = 0.0
+    /// The clip an edit cut this one from (a split's right piece), for linkage in that same edit (TimelineLineage); never saved.
+    var cutFrom: UUID?
 
     init(
         id: UUID = UUID(),

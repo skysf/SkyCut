@@ -69,6 +69,8 @@ enum TimelineClipSplit {
         // upscale 的来源也要跟过来（从旧段构造新段漏字段的老坑：docs/bugfixes/2026-09-26-split-drops-hidden-and-library-key.md）。
         right.upscale = left.upscale
         right.webMotion = left.webMotion
+        // Where it came from, for this edit's linkage: what sat on the original's words now sits on this piece (TimelineLineage).
+        right.cutFrom = left.id
         left.sourceDuration = leftSourceLength
         // 切口是硬切，原来的转场跟着右半走。
         left.transitionAfter = .none
