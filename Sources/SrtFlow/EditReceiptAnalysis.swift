@@ -51,7 +51,7 @@ enum EditReceiptAnalysis {
         }.value
         let assets = Set(diff.tracks.flatMap { $0.before + $0.after }.map(\.asset))
         mark = Date()
-        var words = await revision(projectURL, assets: assets)
+        var (words, unusable) = await revision(projectURL, assets: assets)
         if projectURL == nil { notes.append("This project was never saved, so it has no word index: words are unverified.") }
         let missing = EditReceipt.missingWords(diff, words: words)
         if !missing.isEmpty, let projectURL, EditReceiptTranscription.enabled {
@@ -59,10 +59,11 @@ enum EditReceiptAnalysis {
                                                               afterKeys: keys, projectURL: projectURL) {
                 notes.append(note)
             }
-            words = await revision(projectURL, assets: assets)
+            (words, unusable) = await revision(projectURL, assets: assets)
         } else if !missing.isEmpty, projectURL != nil {
             notes.append("Transcribing is off for this run: \(missing.count) heard stretch(es) without words are unverified.")
         }
+        notes += unusable.map { "Words index: \($0); its words are unknown." }
         waiting += Date().timeIntervalSince(mark)
         try Task.checkCancellation()
         mark = Date()
@@ -83,8 +84,8 @@ enum EditReceiptAnalysis {
         return await EditAssetKeys.capture(state).value
     }
 
-    private static func revision(_ projectURL: URL?, assets: Set<String>) async -> WordRevision {
-        guard let projectURL else { return .empty }
+    private static func revision(_ projectURL: URL?, assets: Set<String>) async -> (WordRevision, [String]) {
+        guard let projectURL else { return (.empty, []) }
         return await ProjectWordStore.forProject(projectURL).revision(for: assets)
     }
 }

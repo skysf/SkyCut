@@ -6,10 +6,12 @@ import SrtFlowShared
 //
 // What it covers: the file `<project folder>/SkyCut/Words/<content hash>.json`: its own schema version, and entries per
 // locale (a second language never overwrites the first), each with its covered source ranges and its words, the recognizer
-// and its config version. Merging an entry of the same locale, recognizer and config follows the transcript cache's one rule
+// and its config version. Two ways in. Fresh recognition (`merge`) follows the transcript cache's one rule
 // (`TranscriptCacheEntry.merge`, SrtFlowCore): a newly analysed range replaces the words whose midpoint falls in it and is
-// recorded as covered, even when it had no words. An entry that doesn't match is kept beside. The edit receipt reads one
-// entry per file (`assetWords`): the one that covers the most.
+// recorded as covered, even when it had no words. Words carried from another folder (`fill`, Save As) only fill what this
+// file doesn't cover: a range it has, it keeps (the same file content and recognizer gave it; the one here may be newer).
+// An entry that doesn't match is kept beside. The edit receipt reads one entry per file (`assetWords`): the one that covers
+// the most.
 // What it doesn't: where and when files are written (ProjectWordStore), who writes them (ProjectWordIndexing).
 
 struct ProjectWordFile: Codable, Equatable, Sendable {
@@ -82,9 +84,31 @@ struct ProjectWordFile: Codable, Equatable, Sendable {
         entries[index].updatedAt = max(entries[index].updatedAt, incoming.updatedAt)
     }
 
-    /// Every entry of `other` taken in (a carried file merging into the one already there).
-    mutating func merge(_ other: ProjectWordFile) {
-        for entry in other.entries { merge(entry) }
+    /// What `other` (carried from another folder) knows and this file doesn't: an entry of another kind whole; of the same
+    /// kind, only the ranges this one doesn't cover, with the words whose midpoint falls in them. Nothing here is replaced.
+    /// Returns whether anything was added.
+    @discardableResult
+    mutating func fill(from other: ProjectWordFile) -> Bool {
+        var added = false
+        for incoming in other.entries {
+            guard let index = entries.firstIndex(where: { $0.sameKind(as: incoming) }) else {
+                entries.append(incoming)
+                added = true
+                continue
+            }
+            let gaps = TranscriptLedger.gaps(desired: TranscriptLedger.normalize(incoming.covered), covered: entries[index].covered)
+                .filter { $0.duration > 0.001 }
+            guard !gaps.isEmpty else { continue }
+            let words = incoming.words.filter { word in
+                let middle = (word.start + word.end) / 2
+                return gaps.contains { middle >= $0.start && middle < $0.end }
+            }
+            entries[index].covered = TranscriptLedger.normalize(entries[index].covered + gaps)
+            entries[index].words = (entries[index].words + words).sorted { $0.start < $1.start }
+            entries[index].updatedAt = max(entries[index].updatedAt, incoming.updatedAt)
+            added = true
+        }
+        return added
     }
 
     /// The entry the receipt reads: the one covering the most media seconds (the newest on a tie), as plain values.

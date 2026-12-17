@@ -40,15 +40,16 @@ enum EditReceiptTranscription {
         do {
             let harvest = try await task.transcribeOnly(clips: sounds.map(\.sound), sourceLocaleID: TranscriptionTask.autoDetectLocaleID)
             let store = ProjectWordStore.forProject(projectURL)
+            var kept: [String] = []
             for found in sounds {
                 guard let entry = harvest.entries[found.sound.fingerprint] else { continue }
                 var words = ProjectWordFile.Entry(entry)
                 words.covered = words.covered.map { SourceRange(start: $0.start + found.offset, end: $0.end + found.offset) }
                 words.words = words.words.map { TimedWord(text: $0.text, start: $0.start + found.offset, end: $0.end + found.offset,
                                                           confidence: $0.confidence) }
-                await store.merge(words, hash: found.hash)
+                if case .kept(let why) = await store.merge(words, hash: found.hash) { kept.append(why) }
             }
-            return nil
+            return kept.isEmpty ? nil : "New words were not stored: " + kept.joined(separator: "; ")
         } catch {
             return "Transcribing the missing words failed (\(error.localizedDescription)): they are unverified."
         }

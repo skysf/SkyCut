@@ -5,9 +5,12 @@ import SrtFlowShared
 //
 // What it covers: the folder `<project folder>/SkyCut/Words` (several projects in one folder share it: that is the point,
 // the media are the same). One serial queue per folder does every read, merge and atomic replace, off the main thread, so
-// two writes never race and a read sees whole files. A write names its folder when it starts (the project's folder then):
-// a late write lands there, never in a project that took the window since. A write merges and never overwrites (a file of
-// another schema is left alone). The revision counts this run's writes to the folder, so a receipt can say which one it read.
+// two writes never race and a read sees whole files (a carry reads its source through that folder's queue, after any write
+// still pending there). A write names its folder when it starts (the project's folder then): a late write lands there,
+// never in a project that took the window since. A write never destroys: only a file confirmed missing starts empty; a
+// file that can't be read, of another schema or of another hash is left alone and the write says so. Fresh recognition
+// merges by its own rule, a carry only fills gaps (ProjectWordFile). The revision counts this run's writes to the folder,
+// so a receipt can say which one it read.
 // What it doesn't: the file format and its merge rule (ProjectWordFile), who writes (ProjectWordIndexing, the receipt's
 // transcription job), hashing (EditContentHashes).
 
@@ -47,65 +50,125 @@ final class ProjectWordStore: @unchecked Sendable {
 
     // MARK: Writing
 
-    /// Merges `entry` into the file of `hash`. Waits for the folder's queue.
-    func merge(_ entry: ProjectWordFile.Entry, hash: String) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            queue.async {
-                self.write(ProjectWordFile(hash: hash, entries: [entry]))
-                continuation.resume()
-            }
-        }
+    /// What a write did.
+    enum Outcome: Equatable, Sendable {
+        case written
+        /// Nothing new for the file.
+        case unchanged
+        /// The file there was left as it is, and why (unreadable, another schema, another hash, a failed write).
+        case kept(String)
     }
 
-    /// Merges a whole file (a Save As carrying it in). Blocks the caller: only off the main thread (the project file writer).
-    func mergeBlocking(_ file: ProjectWordFile) {
-        queue.sync { write(file) }
+    /// Fresh recognition of `hash`: merged by the recognizer's rule. Waits for the folder's queue.
+    @discardableResult
+    func merge(_ entry: ProjectWordFile.Entry, hash: String) async -> Outcome {
+        await onQueue { self.write(ProjectWordFile(hash: hash, entries: [entry]), carried: false) }
     }
 
-    /// On `queue`: read what is there, merge, replace atomically. A file this SkyCut can't read is never overwritten.
-    private func write(_ incoming: ProjectWordFile) {
+    /// A whole file carried in from another folder (Save As): it only fills what the file here doesn't cover.
+    @discardableResult
+    func fill(_ file: ProjectWordFile) async -> Outcome {
+        await onQueue { self.write(file, carried: true) }
+    }
+
+    /// The same, blocking the caller: only off the main thread (the project file writer's queue).
+    @discardableResult
+    func fillBlocking(_ file: ProjectWordFile) -> Outcome {
+        queue.sync { write(file, carried: true) }
+    }
+
+    private func onQueue<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await withCheckedContinuation { continuation in queue.async { continuation.resume(returning: work()) } }
+    }
+
+    /// On `queue`: read what is there, merge or fill, replace atomically. Only a file confirmed missing starts empty.
+    private func write(_ incoming: ProjectWordFile, carried: Bool) -> Outcome {
         let url = url(for: incoming.hash)
         var file = ProjectWordFile(hash: incoming.hash)
-        if let data = try? Data(contentsOf: url) {
-            guard let existing = try? ProjectWordFile.decoder().decode(ProjectWordFile.self, from: data),
-                  existing.schema == ProjectWordFile.currentSchema, existing.hash == incoming.hash else { return }
-            file = existing
+        switch Self.load(url, hash: incoming.hash) {
+        case .missing: break
+        case .file(let existing): file = existing
+        case .unusable(let why): return .kept(why)
         }
-        file.merge(incoming)
+        if carried {
+            guard file.fill(from: incoming) else { return .unchanged }
+        } else {
+            for entry in incoming.entries { file.merge(entry) }
+        }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try ProjectWordFile.encoder().encode(file).write(to: url, options: .atomic)
             revision += 1
+            return .written
         } catch {
-            return
+            return .kept("could not write \(url.lastPathComponent): \(error.localizedDescription)")
         }
+    }
+
+    /// A words file as it is on the drive.
+    enum Loaded {
+        /// Confirmed not there (no such file): the only case that may start an empty one.
+        case missing
+        case file(ProjectWordFile)
+        /// There, but this SkyCut can't use it (unreadable, another schema, another hash): never overwritten.
+        case unusable(String)
+    }
+
+    /// Blocking: on a store's queue, or for a file no store writes.
+    static func load(_ url: URL, hash: String) -> Loaded {
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return .missing
+        } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT) {
+            return .missing
+        } catch {
+            return .unusable("\(url.lastPathComponent) can't be read (\(error.localizedDescription)); it was left as it is")
+        }
+        guard let file = try? ProjectWordFile.decoder().decode(ProjectWordFile.self, from: data) else {
+            return .unusable("\(url.lastPathComponent) isn't a words file this SkyCut can read; it was left as it is")
+        }
+        guard file.schema == ProjectWordFile.currentSchema, file.hash == hash else {
+            return .unusable("\(url.lastPathComponent) is of another schema or file; it was left as it is")
+        }
+        return .file(file)
     }
 
     // MARK: Reading
 
-    /// The files of these hashes as they are now (missing or unreadable ones left out), and the revision they are from.
-    func read(_ hashes: Set<String>) async -> (revision: Int, files: [String: ProjectWordFile]) {
-        await withCheckedContinuation { continuation in
-            queue.async {
-                var files: [String: ProjectWordFile] = [:]
-                for hash in hashes {
-                    guard let data = try? Data(contentsOf: self.url(for: hash)),
-                          let file = try? ProjectWordFile.decoder().decode(ProjectWordFile.self, from: data),
-                          file.schema == ProjectWordFile.currentSchema, file.hash == hash else { continue }
-                    files[hash] = file
+    /// The files of these hashes as they are now, the revision they are from, and the ones there but unusable (why).
+    func read(_ hashes: Set<String>) async -> (revision: Int, files: [String: ProjectWordFile], unusable: [String]) {
+        await onQueue {
+            var files: [String: ProjectWordFile] = [:]
+            var unusable: [String] = []
+            for hash in hashes {
+                switch Self.load(self.url(for: hash), hash: hash) {
+                case .missing: continue
+                case .file(let file): files[hash] = file
+                case .unusable(let why): unusable.append(why)
                 }
-                continuation.resume(returning: (self.revision, files))
             }
+            return (self.revision, files, unusable.sorted())
         }
     }
 
-    /// One frozen revision of the index for the receipt: every asset key of the form `sha256:<hash>` that has a file.
-    func revision(for assets: Set<String>) async -> WordRevision {
+    /// One file read after every write already queued for this folder (a carry's source). Blocking: off the main thread.
+    func readBlocking(_ hash: String) -> ProjectWordFile? {
+        queue.sync {
+            if case .file(let file) = Self.load(url(for: hash), hash: hash) { return file }
+            return nil
+        }
+    }
+
+    /// One frozen revision of the index for the receipt: every asset key of the form `sha256:<hash>` that has a file, and
+    /// the files there that couldn't be read (their words count as unknown).
+    func revision(for assets: Set<String>) async -> (words: WordRevision, unusable: [String]) {
         let hashes = Set(assets.compactMap { $0.hasPrefix("sha256:") ? String($0.dropFirst(7)) : nil })
         let read = await read(hashes)
         var words: [String: AssetWords] = [:]
         for (hash, file) in read.files { words["sha256:" + hash] = file.assetWords }
         let label = "\(folder.lastPathComponent) r\(read.revision) (\(read.files.count) of \(hashes.count) files)"
-        return WordRevision(revision: label, assets: words)
+        return (WordRevision(revision: label, assets: words), read.unusable)
     }
 }

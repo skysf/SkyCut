@@ -5,7 +5,9 @@ import SrtFlowCore
 
 // Content hashes and the project word store (docs/plans/2026-12-17-edit-receipt.md section 5.1): the hash is the whole file's
 // SHA-256 and is remembered per file identity; a word file merges per locale and keeps the others; a file of another schema
-// is never overwritten; two writes at once both land; Save As carries words into a folder that already has some.
+// or one that can't be read is never overwritten (Codex CXRCPT1 finding 4); two writes at once both land; Save As carries
+// words into a folder that already has some, filling only what it doesn't cover (finding 3), and media not hashed yet
+// follow in the background (S1).
 
 @MainActor
 func runWordStoreChecks(_ checks: Checks, media: Media) async throws {
@@ -50,16 +52,30 @@ func runWordStoreChecks(_ checks: Checks, media: Media) async throws {
     // The store: two writes at once both land; a file of another schema is left alone.
     let folder = media.work.appendingPathComponent("store/SkyCut/Words", isDirectory: true)
     let store = ProjectWordStore.forFolder(folder)
-    async let one: Void = store.merge(english, hash: "aa")
-    async let two: Void = store.merge(chinese, hash: "aa")
+    async let one = store.merge(english, hash: "aa")
+    async let two = store.merge(chinese, hash: "aa")
     _ = await (one, two)
     let read = await store.read(["aa"])
     checks.require(read.files["aa"]?.entries.count == 2 && read.revision == 2, "two writes at once both land (\(read.revision))")
     let future = folder.appendingPathComponent("bb.json")
     let futureBytes = Data(#"{"schema":9,"hash":"bb","entries":[]}"#.utf8)
     try futureBytes.write(to: future)
-    await store.merge(english, hash: "bb")
+    let futureOutcome = await store.merge(english, hash: "bb")
     checks.require(try Data(contentsOf: future) == futureBytes, "a file of another schema (a newer SkyCut's) is never overwritten")
+    if case .kept = futureOutcome {} else { checks.require(false, "and the write says it kept the file (\(futureOutcome))") }
+    // A file there that can't be read (no permission) is not "missing": it is kept, and the write says so.
+    let locked = folder.appendingPathComponent("cc.json")
+    let lockedBytes = try ProjectWordFile.encoder().encode(ProjectWordFile(hash: "cc", entries: [chinese]))
+    try lockedBytes.write(to: locked)
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+    let lockedOutcome = await store.merge(english, hash: "cc")
+    try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: locked.path)
+    checks.require(try Data(contentsOf: locked) == lockedBytes, "a words file that can't be read is never replaced by an empty one")
+    if case .kept(let why) = lockedOutcome {
+        checks.require(why.contains("can't be read"), "the write says why: \(why)")
+    } else {
+        checks.require(false, "a write over an unreadable file is kept, not \(lockedOutcome)")
+    }
 
     try await checkCarry(checks, media: media, expected: expected)
 }
@@ -82,4 +98,29 @@ private func checkCarry(_ checks: Checks, media: Media, expected: String) async 
     checks.require(Set(carried.entries.map(\.locale)) == ["en-US", "fr-FR"],
                    "Save As merges the carried words into the file already there (\(carried.entries.map(\.locale)))")
     checks.require(carried.entries.first { $0.locale == "en-US" }?.words.count == 12, "with all of the take's words")
+
+    // The new folder's own recognition of the same kind is newer for 0–4 s: the carry keeps it and fills only 4–9 s.
+    let newer = media.work.appendingPathComponent("carry-newer", isDirectory: true)
+    let newerFile = newer.appendingPathComponent("SkyCut/Words/\(expected).json")
+    try FileManager.default.createDirectory(at: newerFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let own = ProjectWordFile.Entry(locale: "en-US", recognizer: "seeded", configVersion: 1, covered: [SourceRange(start: 0, end: 4)],
+                                    words: [TimedWord(text: "NEWER", start: 1, end: 1.4)], updatedAt: Date().addingTimeInterval(1000))
+    try ProjectWordFile.encoder().encode(ProjectWordFile(hash: expected, entries: [own])).write(to: newerFile)
+    ProjectWordIndexing.carry(state, from: from.appendingPathComponent("A.skycut"), to: newer.appendingPathComponent("C.skycut"))
+    let filled = try ProjectWordFile.decoder().decode(ProjectWordFile.self, from: Data(contentsOf: newerFile)).entries.first
+    checks.require(filled?.words.map(\.text) == ["NEWER", "s1w2", "s1w3", "s2w0", "s2w1", "s2w2", "s2w3"],
+                   "a carry keeps the folder's own words and fills only what it doesn't cover (\(filled?.words.map(\.text) ?? []))")
+    checks.require(filled?.covered == [SourceRange(start: 0, end: 9)], "and its coverage joins")
+
+    // A file this Mac never hashed: hashed in the background, then carried (the save never waits for it).
+    let unhashed = media.work.appendingPathComponent("talk never hashed.mov")
+    try? FileManager.default.removeItem(at: unhashed)
+    try FileManager.default.copyItem(at: media.talk, to: unhashed)
+    var fresh = TimelineState()
+    fresh.mainClips = [EditClip(sourceURL: unhashed, sourceDuration: 9, timelineStart: 0, info: media.talkInfo)]
+    let later = media.work.appendingPathComponent("carry-later", isDirectory: true)
+    let laterFile = later.appendingPathComponent("SkyCut/Words/\(expected).json")
+    ProjectWordIndexing.carry(fresh, from: from.appendingPathComponent("A.skycut"), to: later.appendingPathComponent("D.skycut"))
+    for _ in 0..<100 where !FileManager.default.fileExists(atPath: laterFile.path) { try await Task.sleep(nanoseconds: 50_000_000) }
+    checks.require(FileManager.default.fileExists(atPath: laterFile.path), "media not hashed yet are hashed in the background and carried")
 }
