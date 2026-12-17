@@ -4,11 +4,12 @@ import SrtFlowShared
 // Pairs and drift, and replaced sound (docs/plans/2026-12-17-edit-receipt.md 4.3): a separated sound that stays with its
 // picture is in step; a picture moved without its sound drifts (also once they no longer overlap); a J/L cut moves an edge,
 // not the mapping; a speed change drifts; a voice change (own sound muted, another file's voice and stem in the group) needs
-// a look, and one that starts 100 ms early is unverified.
+// a look, and one that starts 100 ms early is unverified; each piece against its own counterpart (CXRCPT3 F).
 
 func runPairChecks() {
     checkDrift()
     checkRepeatedPairs()
+    checkPiecesApart()
     checkReplacedSound()
 }
 
@@ -55,6 +56,60 @@ private func checkRepeatedPairs() {
     checkEqual(Set(swapped.sync.map(\.status)), [.unlinked], "link partners swapped between repeats are reported unlinked")
     checkEqual(swapped.sync.count, 2, "both pairs")
     checkEqual(swapped.unsettled.count, 4, "and none of their runs is counted unchanged")
+}
+
+/// Codex CXRCPT3 F: each piece is checked against its counterpart over the media both play, never vouched for by another
+/// pair's overlap or left out because it is new.
+private func checkPiecesApart() {
+    // Two contiguous linked pairs (one run each side), the second picture moved from 5 s to 12 s.
+    func contiguous(second: Double) -> EditSnapshot {
+        Fixture.snapshot([
+            Fixture.picture([Fixture.piece("p1", "A", 0, 5, source: 0, link: "g1"),
+                             Fixture.piece("p2", "A", second, second + 5, source: 5, link: "g2")]),
+            Fixture.sound([], lane: "main"),
+            Fixture.sound([Fixture.piece("s1", "A", 0, 5, source: 0, link: "g1", audioOnly: true),
+                           Fixture.piece("s2", "A", 5, 10, source: 5, link: "g2", audioOnly: true)], lane: "a1", name: "A1")
+        ])
+    }
+    let moved = EditPairs.check(Fixture.diff(contiguous(second: 5), contiguous(second: 12)))
+    checkEqual(moved.sync.map { "\($0.picture)-\($0.status.rawValue)" }, ["p2-drift"],
+               "the second of two joined pairs moved away drifts; the first pair's overlap does not vouch for it")
+    checkClose(moved.sync.first?.offsetAfter, -7, "its sound now plays 7 s early against it")
+    check(moved.unsettled.contains("sound:a1#0"), "and the sound run is not counted unchanged (\(moved.unsettled.sorted()))")
+
+    // A one-sided split, its second picture shifted 1 s, the sound left whole: the new half against the sound it is linked to.
+    let whole = separated(picture: (0, 10, 0), sound: (0, 10, 0))
+    var shifted = whole
+    shifted.tracks[0].pieces = [Fixture.piece("v", "A", 0, 5, source: 0, link: "g"), Fixture.piece("v2", "A", 6, 11, source: 5, link: "g")]
+    let oneSided = EditPairs.check(Fixture.diff(whole, shifted))
+    checkEqual(oneSided.sync.map { "\($0.picture)-\($0.status.rawValue)" }, ["v2-drift"], "a split's new half shifted 1 s drifts")
+    check(oneSided.unsettled.contains("sound:a1#0"), "and the sound run is not counted unchanged (\(oneSided.unsettled.sorted()))")
+
+    // A plain split of picture and sound at one point stays in step with no noise, also when the halves don't join.
+    var split = whole
+    split.tracks[0].pieces = [Fixture.piece("v", "A", 0, 5, source: 0, link: "g"), Fixture.piece("v2", "A", 5, 10, source: 5, link: "g2")]
+    split.tracks[2].pieces = [Fixture.piece("s", "A", 0, 5, source: 0, link: "g", audioOnly: true),
+                              Fixture.piece("s2", "A", 5, 10, source: 5, link: "g2", audioOnly: true)]
+    let plain = EditPairs.check(Fixture.diff(whole, split))
+    check(plain.sync.isEmpty && plain.unsettled.isEmpty, "a plain split of picture and sound stays in step: \(plain.sync.map(\.why))")
+    var apart = split
+    apart.tracks[0].pieces[1].settings = "louder"
+    apart.tracks[2].pieces[1].settings = "louder"
+    let halves = EditPairs.check(Fixture.diff(whole, apart))
+    check(halves.sync.isEmpty, "its halves checked apart (new pieces, linked) stay in step: \(halves.sync.map(\.why))")
+    // Its sound deleted: nothing is left to play out of step. A new half still linked to the sound, which no longer plays that
+    // half's media (trimmed off): its counterpart can't be resolved, so it is unverified and its run never unchanged.
+    var silent = whole
+    silent.tracks[2].pieces = []
+    check(EditPairs.check(Fixture.diff(whole, silent)).sync.isEmpty, "a picture whose sound was deleted has nothing out of step")
+    var trimmed = whole
+    trimmed.tracks[0].pieces = [Fixture.piece("v", "A", 0, 5, source: 0, link: "g"),
+                                Fixture.piece("v2", "A", 5, 10, source: 5, settings: "louder", link: "g")]
+    trimmed.tracks[2].pieces = [Fixture.piece("s", "A", 0, 5, source: 0, link: "g", audioOnly: true)]
+    let lonely = EditPairs.check(Fixture.diff(whole, trimmed))
+    checkEqual(lonely.sync.map { "\($0.picture)-\($0.status.rawValue)" }, ["v2-unverified"],
+               "a half linked to a sound that no longer plays its media is unverified")
+    check(lonely.unsettled.contains("picture:main#1"), "and its run is not counted unchanged (\(lonely.unsettled.sorted()))")
 }
 
 /// V1 picture "v" (muted, so only its separated sound "s" on A1 is heard) and its sound, linked.
