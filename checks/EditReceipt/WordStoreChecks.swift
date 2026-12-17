@@ -52,8 +52,9 @@ func runWordStoreChecks(_ checks: Checks, media: Media) async throws {
     // The store: two writes at once both land; a file of another schema is left alone.
     let folder = media.work.appendingPathComponent("store/SkyCut/Words", isDirectory: true)
     let store = ProjectWordStore.forFolder(folder)
+    let second = chinese
     async let one = store.merge(english, hash: "aa")
-    async let two = store.merge(chinese, hash: "aa")
+    async let two = store.merge(second, hash: "aa")
     _ = await (one, two)
     let read = await store.read(["aa"])
     checks.require(read.files["aa"]?.entries.count == 2 && read.revision == 2, "two writes at once both land (\(read.revision))")

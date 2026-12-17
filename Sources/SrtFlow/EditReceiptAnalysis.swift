@@ -21,6 +21,9 @@ enum EditReceiptAnalysis {
         var analysis: Double
         var waiting: Double
         var notes: [String]
+        /// Words could not be filled for a reason a later read can get past (the transcription slot was busy, recognition
+        /// failed): the rolling baseline must not move, so that read compares the same change again.
+        var retryable = false
     }
 
     /// The rules the receipt applies, each from where it lives in the App.
@@ -34,7 +37,7 @@ enum EditReceiptAnalysis {
                     beforeIdentities: [String: EditAssetKeys.Identity]? = nil,
                     afterIdentities: [String: EditAssetKeys.Identity]? = nil) async throws -> Outcome {
         let started = Date()
-        var waiting = 0.0, notes: [String] = []
+        var waiting = 0.0, notes: [String] = [], retryable = false
         var mark = Date()
         let resolved = await EditAssetKeys.resolve(
             before: before, beforeIdentities: await identities(beforeIdentities, before),
@@ -53,12 +56,13 @@ enum EditReceiptAnalysis {
         mark = Date()
         var (words, unusable) = await revision(projectURL, assets: assets)
         if projectURL == nil { notes.append("This project was never saved, so it has no word index: words are unverified.") }
-        let missing = EditReceipt.missingWords(diff, words: words)
+        let scanned = words
+        let missing = await Task.detached(priority: .userInitiated) { EditReceipt.missingWords(diff, words: scanned) }.value
         if !missing.isEmpty, let projectURL, EditReceiptTranscription.enabled {
-            if let note = await EditReceiptTranscription.fill(missing, before: before, after: after, beforeKeys: beforeKeys,
-                                                              afterKeys: keys, projectURL: projectURL) {
-                notes.append(note)
-            }
+            let filled = try await EditReceiptTranscription.fill(missing, before: before, after: after, beforeKeys: beforeKeys,
+                                                                 afterKeys: keys, projectURL: projectURL)
+            if let note = filled.note { notes.append(note) }
+            retryable = filled.retryable
             (words, unusable) = await revision(projectURL, assets: assets)
         } else if !missing.isEmpty, projectURL != nil {
             notes.append("Transcribing is off for this run: \(missing.count) heard stretch(es) without words are unverified.")
@@ -67,15 +71,19 @@ enum EditReceiptAnalysis {
         waiting += Date().timeIntervalSince(mark)
         try Task.checkCancellation()
         mark = Date()
-        let cuts = await EditCutVerdictAdapter.judge(EditCuts.exposed(diff), after: after, words: words, keys: keys,
-                                                     clickWindow: tolerances.clickWindow, deadline: Date().addingTimeInterval(40))
+        let judged = words, afterKeys = keys
+        let cuts = await Task.detached(priority: .userInitiated) {
+            await EditCutVerdictAdapter.judge(EditCuts.exposed(diff), after: after, words: judged, keys: afterKeys,
+                                              clickWindow: tolerances.clickWindow, deadline: Date().addingTimeInterval(40))
+        }.value
         waiting += Date().timeIntervalSince(mark)
         let frozenWords = words
         let (receipt, json) = await Task.detached(priority: .userInitiated) { () -> (EditReceipt, JSONValue) in
             let receipt = EditReceipt.make(diff: diff, cuts: cuts, words: frozenWords)
             return (receipt, (try? receipt.json()).flatMap { try? JSONValue.decode($0) } ?? .string(receipt.summary))
         }.value
-        return Outcome(receipt: receipt, json: json, analysis: Date().timeIntervalSince(started), waiting: waiting, notes: notes)
+        return Outcome(receipt: receipt, json: json, analysis: Date().timeIntervalSince(started), waiting: waiting, notes: notes,
+                       retryable: retryable)
     }
 
     private static func identities(_ given: [String: EditAssetKeys.Identity]?, _ state: TimelineState) async

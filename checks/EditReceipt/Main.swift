@@ -12,6 +12,7 @@ import SrtFlowMCPKit
 // - TranscriptionChecks.swift: trusted recognition and the harvester's windows into the index, bound to the file read.
 // - WordStoreChecks.swift: content hashes, the word file's merge, the store's writes, the Save As carry.
 // - ToolChecks.swift: the rolling baseline and get_timeline changes=true / since through the real router.
+// - RetryChecks.swift: a read whose words can be had later keeps its baseline; a since read writes nothing.
 // Never touches the user's SkyCut, keychain or Application Support (an isolated bundle id and temporary folders).
 
 @MainActor
@@ -48,6 +49,7 @@ final class Checks {
             try await runIdentityChecks(checks, media: media)
             try await runTranscriptionChecks(checks, media: media)
             try await runToolChecks(checks, media: media)
+            try await runRetryChecks(checks, media: media)
         } catch {
             checks.require(false, "unexpected error: \(error)")
         }

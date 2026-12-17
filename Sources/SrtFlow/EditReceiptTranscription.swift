@@ -20,29 +20,51 @@ enum EditReceiptTranscription {
     /// receipt then reports the missing words as unknown, as on macOS 15–25.
     nonisolated static var enabled: Bool { ProcessInfo.processInfo.environment["SRTFLOW_RECEIPT_TRANSCRIBE"] != "0" }
 
-    /// Transcribes the missing spans and writes their words into the project's index. Returns a note when it could not.
+    /// Whether the one transcription slot is taken (checks stand in a busy slot without running a recognizer).
+    static var slotIsBusy: () -> Bool = {
+        if #available(macOS 26.0, *) { return TranscriptionTask.shared.isRunning }
+        return false
+    }
+
+    /// How filling went: a note when it could not fill everything, and whether reading again later can (the slot was busy,
+    /// recognition failed): then the receipt keeps its baseline, so the next read compares the same change again.
+    struct Outcome {
+        var note: String?
+        var retryable = false
+    }
+
+    /// Transcribes the missing spans and writes their words into the project's index. A cancelled receipt stops the run it
+    /// started (and only that run) and throws CancellationError.
     static func fill(_ missing: [UnknownWords], before: TimelineState, after: TimelineState, beforeKeys: EditAssetKeys,
-                     afterKeys: EditAssetKeys, projectURL: URL) async -> String? {
+                     afterKeys: EditAssetKeys, projectURL: URL) async throws -> Outcome {
         guard #available(macOS 26.0, *) else {
-            return "Words for \(missing.count) heard stretch(es) are missing and transcribing needs macOS 26 on this Mac: cuts were judged by sound only."
+            return Outcome(note: "Words for \(missing.count) heard stretch(es) are missing and transcribing needs macOS 26 on this Mac: cuts were judged by sound only.")
         }
-        guard SpeechTranscriptionService.isAvailable else { return "Speech transcription is not available on this Mac: words are unverified." }
+        guard SpeechTranscriptionService.isAvailable else { return Outcome(note: "Speech transcription is not available on this Mac: words are unverified.") }
         var sounds: [Found] = []
         for span in missing {
             let (state, keys) = span.side == "before" ? (before, beforeKeys) : (after, afterKeys)
             guard let found = sound(for: span, in: state, keys: keys) else { continue }
             sounds.append(found)
         }
-        guard !sounds.isEmpty else { return nil }
+        guard !sounds.isEmpty else { return Outcome() }
         let task = TranscriptionTask.shared
-        guard !task.isRunning else {
-            return "SkyCut is transcribing something else, so \(sounds.count) heard stretch(es) have no words yet: read the changes again later."
+        guard !slotIsBusy() else {
+            return Outcome(note: "SkyCut is transcribing something else, so \(sounds.count) heard stretch(es) have no words yet: "
+                + "read the changes again later; the comparison stays the same until they are in.", retryable: true)
         }
         do {
             // Trusted: every missing range is recognized now (the per-Mac cache can't prove it is of this very file), and only
-            // what was recognized now comes back.
-            let harvest = try await task.transcribeOnly(clips: sounds.map(\.sound), sourceLocaleID: TranscriptionTask.autoDetectLocaleID,
-                                                        trusted: true)
+            // what was recognized now comes back. Cancelling the receipt stops this run, never another one started since.
+            let owner = TokenBox()
+            let clips = sounds.map(\.sound)
+            let harvest = try await withTaskCancellationHandler {
+                try await task.transcribeOnly(clips: clips, sourceLocaleID: TranscriptionTask.autoDetectLocaleID, trusted: true,
+                                              started: { owner.token = $0 })
+            } onCancel: {
+                Task { @MainActor in if let token = owner.token { TranscriptionTask.shared.cancel(owning: token) } }
+            }
+            try Task.checkCancellation()
             let store = ProjectWordStore.forProject(projectURL)
             var kept: [String] = []
             for found in sounds {
@@ -58,9 +80,21 @@ enum EditReceiptTranscription {
                                                           confidence: $0.confidence) }
                 if case .kept(let why) = await store.merge(words, hash: found.hash) { kept.append(why) }
             }
-            return kept.isEmpty ? nil : "New words were not stored: " + kept.joined(separator: "; ")
+            return Outcome(note: kept.isEmpty ? nil : "New words were not stored: " + kept.joined(separator: "; "))
         } catch {
-            return "Transcribing the missing words failed (\(error.localizedDescription)): they are unverified."
+            if error is CancellationError || Task.isCancelled { throw CancellationError() }
+            return Outcome(note: "Transcribing the missing words failed (\(error.localizedDescription)): they are unverified; "
+                + "read the changes again later.", retryable: true)
+        }
+    }
+
+    /// The run's token, set when it starts (on the main actor) and read when the receipt is cancelled.
+    private final class TokenBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: ExportCancellationToken?
+        var token: ExportCancellationToken? {
+            get { lock.withLock { stored } }
+            set { lock.withLock { stored = newValue } }
         }
     }
 

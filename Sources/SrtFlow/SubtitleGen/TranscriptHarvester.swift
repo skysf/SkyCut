@@ -230,7 +230,7 @@ struct TranscriptHarvester {
                 transcriber: SpeechTranscriptionService.transcriberKind,
                 configVersion: TranscriptSidecarStore.configVersion
             )
-            cached[fingerprint] = TranscriptSidecarStore.load(
+            cached[fingerprint] = await TranscriptSidecarStore.loadAfterWrites(
                 fingerprint: fingerprint,
                 localeIdentifier: locale.identifier,
                 transcriber: SpeechTranscriptionService.transcriberKind,
@@ -309,7 +309,7 @@ struct TranscriptHarvester {
                 entries[plan.fingerprint]?.merge(words: owned, analyzed: window)
                 if trusted { cached[plan.fingerprint]?.merge(words: owned, analyzed: window) }
                 if let entry = trusted ? cached[plan.fingerprint] : entries[plan.fingerprint] {
-                    TranscriptSidecarStore.save(entry)
+                    TranscriptSidecarStore.saveSoon(entry)   // in order, off the main thread
                     // And this window alone into the word index of each project that used the file when it was read (the
                     // edit receipt reads it there), if the file is still the one read.
                     index.harvested(window: window, words: owned, of: entry)

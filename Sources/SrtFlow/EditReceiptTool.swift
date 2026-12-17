@@ -7,8 +7,10 @@ import SrtFlowShared
 // What it covers: the AI's way to the edit receipt. On the project's line it only freezes its inputs (the timeline now, the
 // rolling baseline or the saved version named by `since`, the project's folder) and lets the line go at once; the analysis
 // runs off the line (EditReceiptAnalysis). The router times the call like a slow look (about 25 s from arrival, then a job
-// for get_job: AILookCall). Read-only: it starts no round and writes no timeline (the word index may gain words from the
-// receipt's own transcription). A completed receipt moves the rolling baseline to the state it compared; `since` leaves it.
+// for get_job: AILookCall). Read-only: it starts no round and writes no timeline or file (a saved version is read without
+// the motion marks an opened project writes; the word index may gain words from the receipt's own transcription). A completed
+// receipt moves the rolling baseline to the state it compared, unless its words can still be got by reading again (a busy
+// transcription slot); `since` leaves it.
 // What it doesn't: the baseline (EditReceiptBaselines), the analysis, the guide's wording (MCPGuideTimelineEditTopics).
 
 @MainActor
@@ -31,7 +33,10 @@ enum EditReceiptTool {
         if let since = try args.string("since")?.trimmingCharacters(in: .whitespaces) {
             let version = try savedVersion(since, of: project)
             AICallLines.letGo()   // read off the line: a version file may sit on a slow drive
-            before = try await Task.detached(priority: .userInitiated) { try VideoEditProjectIO.load(from: version.url).timeline }.value
+            // Read only: no motion mark or anything else written for a comparison.
+            before = try await Task.detached(priority: .userInitiated) {
+                try VideoEditProjectIO.load(from: version.url, markingPlainUses: false).timeline
+            }.value
             // A file changed after the version was saved can't prove it is the one the version played: unproven.
             let files = EditAssetKeys.mediaURLs(of: before), savedAt = version.savedAt.timeIntervalSince1970
             beforeIdentities = await Task.detached(priority: .userInitiated) {
@@ -52,7 +57,8 @@ enum EditReceiptTool {
         let outcome = try await EditReceiptAnalysis.run(before: before, after: after, projectURL: folder,
                                                         beforeIdentities: beforeIdentities, afterIdentities: afterIdentities)
         try Task.checkCancellation()
-        if args.has("since") == false {
+        // Words a later read can still get (a busy transcription slot): the baseline stays, so that read compares this again.
+        if args.has("since") == false, !outcome.retryable {
             EditReceiptBaselines.shared.advance(project, generation: generation, to: after, identities: afterIdentities, receipt: receipt)
         }
         var payload: [String: JSONValue] = [

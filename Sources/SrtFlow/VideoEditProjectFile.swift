@@ -221,7 +221,9 @@ enum VideoEditProjectIO {
     /// 每素材一份预算意味着最坏 20 × 5 × 4000 次 stat，能把打开工程拖到卡死。
     private static let searchEntryBudget = 4000
 
-    nonisolated static func load(from url: URL) throws -> LoadResult {
+    /// `markingPlainUses: false` reads without writing anything (the edit receipt comparing with a saved version): the
+    /// motion movies' "shown as a plain file" marks are only for a project being opened.
+    nonisolated static func load(from url: URL, markingPlainUses: Bool = true) throws -> LoadResult {
         let data = try Data(contentsOf: url)
         let file: VideoEditProjectFile
         do {
@@ -314,7 +316,7 @@ enum VideoEditProjectIO {
 
         let stills = refreshStillClips(in: &timeline)
         let motions = WebMotionProjectFiles.refreshWebMotionCaches(in: &timeline, projectURL: url)
-        WebMotionProjectFiles.markPlainUses(of: timeline.mediaURLs + timeline.upscaleOriginalURLs)
+        if markingPlainUses { WebMotionProjectFiles.markPlainUses(of: timeline.mediaURLs + timeline.upscaleOriginalURLs) }
         return LoadResult(
             timeline: timeline,
             missingMedia: missing,

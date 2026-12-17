@@ -215,7 +215,8 @@ final class TranscriptionTask: ObservableObject {
     /// 和生成字幕共用这一个串行槽：在跑就报忙 —— 两边同时跑会互相删临时目录（`sweepTempResidue`）、抢同一份缓存。
     /// 跑的时候面板上照样看得见阶段和进度；结束（成、败、取消）阶段都回 idle，面板上不会冒出「生成了 0 句」。
     func transcribeOnly(
-        clips: [SubtitleAudibleClips.SoundClip], sourceLocaleID: String, trusted: Bool = false
+        clips: [SubtitleAudibleClips.SoundClip], sourceLocaleID: String, trusted: Bool = false,
+        started: (ExportCancellationToken) -> Void = { _ in }
     ) async throws -> TranscriptHarvester.Harvest {
         guard !isRunning else {
             throw TaskError(message: "SkyCut is already transcribing (generating subtitles or another transcript).")
@@ -225,6 +226,7 @@ final class TranscriptionTask: ObservableObject {
         }
         let token = ExportCancellationToken()
         self.token = token
+        started(token)   // the caller's handle on this run (cancel(owning:)), before the first await
         boundGeneration = nil
         // 第一个 await 之前就占住槽（isRunning 看的是阶段）。
         stage = .preparingModels
@@ -243,6 +245,12 @@ final class TranscriptionTask: ObservableObject {
         var harvester = harvester(token: token)
         harvester.trusted = trusted   // the edit receipt's own job: no cached range counts (TranscriptHarvester.trusted)
         return try await harvester.harvest(clips: clips, sourceLocaleID: sourceLocaleID)
+    }
+
+    /// Cancels the run `token` names, and only that one (a caller's own job stopping it, never another run since).
+    func cancel(owning token: ExportCancellationToken) {
+        guard self.token === token else { return }
+        cancel()
     }
 
     func cancel() {

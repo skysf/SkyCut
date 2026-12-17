@@ -13,7 +13,8 @@ import SrtFlowShared
 // sound, levels still reading or unreadable, another version of the file) is "unverified", never clean.
 // What it doesn't: which cuts (EditCuts.exposed), the click rule (EditCuts.clickHint), the judge itself (AICutCheck).
 
-@MainActor
+/// Not on the main actor: the levels, the judge's points over a whole file and each verdict are computed on the caller's
+/// background thread; only the waveform request hops to the main actor (AISpeechCutTool) and back.
 enum EditCutVerdictAdapter {
     /// Fills every cut side's verdict and level. `after` is the timeline the cuts are on; `words` the frozen revision; reading a
     /// file's levels waits until `deadline` at most.
