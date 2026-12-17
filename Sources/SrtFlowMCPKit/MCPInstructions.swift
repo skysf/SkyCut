@@ -19,8 +19,8 @@ public enum MCPInstructions {
     public static let text = """
     SkyCut edits video projects on this Mac. Start: get_status, get_settings section=ai, skycut_guide (free map of every \
     tool by task). Then open_folder, open_project/new_project; get_timeline for fresh ids; look/listen/transcribe before \
-    edits. Batch: edit_clips/set_texts/set_shapes. Replace narration + retime: sync_voiceover. Check output/seams: \
-    inspect_video. Review: export_video preset=quick_review, then get_job.
+    edits. Batch: edit_clips/set_texts/set_shapes. Replace narration + retime: sync_voiceover. After a round of edits: \
+    get_timeline changes=true; output/seams: inspect_video. Review: export_video preset=quick_review, then get_job.
 
     Rules:
     - Use only SkyCut tools and given/returned files: no ffmpeg, scripts or terminal on media; do not download media \

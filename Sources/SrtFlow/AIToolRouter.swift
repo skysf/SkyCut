@@ -91,6 +91,14 @@ final class AIToolRouter {
                 return self.lines.join(keys, tool: call.tool.rawValue, session: call.session, client: call.client)
             }) { begin in await self.execute(call, begin) }
         }
+        // get_timeline changes=true is timed like a look: about 25 s from arrival, then a job (EditReceiptTool).
+        if EditReceiptTool.asksForChanges(call.tool, call.arguments) {
+            return await AILookCall.run(in: lines, session: call.session, client: call.client, begin: begin, shape: EditReceiptTool.job,
+                                        prepare: { waiting in
+                let keys = await self.queueKeys(call, awaitingSwitch: waiting)
+                return self.lines.join(keys, tool: call.tool.rawValue, session: call.session, client: call.client)
+            }) { begin in await self.execute(call, begin) }
+        }
         let keys = await queueKeys(call)
         return await enqueue(keys, call) { await self.execute(call, begin) }
     }
@@ -273,6 +281,7 @@ final class AIToolRouter {
         case .saveProject: return try await AIFilmProductionTool.save(args, project)
         case .undo: return try await AIProjectTools.undo(args, project)
         case .seek: return try AIProjectTools.seek(args, project)
+        case .getTimeline where EditReceiptTool.asksForChanges(tool, args): return try await EditReceiptTool.changes(args, project)
         case .getTimeline: return try await AIFilmProductionTool.timeline(project)
         case .look: return try await AILookTool.look(args, project)
         case .listen: return try await AIListenTool.listen(args, project)

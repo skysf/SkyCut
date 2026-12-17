@@ -26,7 +26,7 @@ final class VideoEditProject {
             pruneMarkerSelection()
             pruneTransitionSeamSelection()
             pruneFilterSelection()
-            documentDidChange()
+            documentDidChange(from: oldValue)
         }
     }
 

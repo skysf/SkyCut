@@ -21,8 +21,10 @@ func runArgumentCheckChecks() {
     // 报错指到说明书（方案 3.3）：那个工具的主题里有每个字段的类型、可选的值和范围。
     check((MCPArgumentCheck.problem(tool: .editClip, arguments: ["clip_id": "c1", "end": 2]) ?? "").hasSuffix("Fields: skycut_guide topic=edit_clip."),
           "an unknown parameter points at the tool's guide topic")
+    let close = MCPArgumentCheck.problem(tool: .closeProject, arguments: ["verbose": true])
+    check(close?.contains("Its parameters: project.") == true, "a tool that only takes project lists it: \(close ?? "nil")")
     let timeline = MCPArgumentCheck.problem(tool: .getTimeline, arguments: ["verbose": true])
-    check(timeline?.contains("Its parameters: project.") == true, "a tool that only takes project lists it: \(timeline ?? "nil")")
+    check(timeline?.contains("Its parameters: changes, project, since.") == true, "get_timeline lists changes and since: \(timeline ?? "nil")")
 
     // 大小写、下划线写得不一样：猜一个。
     let camel = MCPArgumentCheck.problem(tool: .setText, arguments: ["text": "Hi", "fontSize": 40])

@@ -16,6 +16,10 @@ public enum MCPTimelineTools {
                 whether out-of-range values fail or clamp. Read it before editing for fresh ids; music_credits lists library music to \
                 credit. Before working from markers: skycut_guide topic=get_timeline.
                 """,
+                input: MCPSchema.object([
+                    "changes": MCPSchema.boolean("Only what changed since your last changes read: skycut_guide topic=get_timeline section=changes."),
+                    "since": MCPSchema.string("With changes: compare with this saved version (before_round_version) instead.")
+                ]),
                 readOnly: true
             )
         case .addClips:

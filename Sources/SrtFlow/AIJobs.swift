@@ -28,6 +28,8 @@ final class AIJobs {
         case look
         /// A checked web page rendered to an upper-track clip by set_motion.
         case motion
+        /// get_timeline changes=true not done within about 25 s (EditReceiptTool, timed like a look): the receipt comes with get_job.
+        case changes
     }
 
     enum Status: String {
@@ -107,7 +109,8 @@ final class AIJobs {
 
     /// A look that became a job during switch selection binds only after its actual line is known.
     func bindLook(_ job: Job, to context: AICallContext) {
-        guard job.kind == .look, job.status == .running, job.session == context.session, job.project == nil else { return }
+        guard job.kind == .look || job.kind == .changes, job.status == .running, job.session == context.session, job.project == nil
+        else { return }
         job.project = context.project
         job.stopsWith = context.stopsWith
     }

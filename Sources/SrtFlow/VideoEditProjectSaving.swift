@@ -29,8 +29,11 @@ enum ProjectSaveOutcome: Equatable {
 }
 
 extension VideoEditProject {
-    func documentDidChange() {
+    /// `previous`: the timeline just before this change (its one writer, `state`'s didSet, passes it): the edit receipt's
+    /// rolling baseline is captured from it before the first change of this document (EditReceiptBaselines).
+    func documentDidChange(from previous: TimelineState? = nil) {
         guard !isLoadingDocument else { return }
+        if let previous { EditReceiptBaselines.shared.noteCommit(self, before: previous) }
         noteUnsavedChange()
         scheduleAutosave()
     }

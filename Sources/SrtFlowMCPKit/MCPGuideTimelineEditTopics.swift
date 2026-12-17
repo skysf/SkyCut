@@ -48,9 +48,27 @@ enum MCPGuideTimelineEditTopics {
             MCPGuideSection(name: "credits", about: "music_credits for library music", text: """
             Music credits. music_credits lists the library music on the timeline with its credit line; pass the CC-BY credits \
             on to the user when you deliver.
+            """),
+            // The edit receipt: docs/architecture/edit-receipt.md (what it may claim, tolerances).
+            MCPGuideSection(name: "changes", about: "changes=true: what a round changed, cut by cut and word by word", text: """
+            Changes. After a round of edits, call get_timeline changes=true: instead of the timeline it answers what changed \
+            since your last changes read (since=<id> compares with a saved version, such as the round's before_round_version). \
+            It changes nothing. Past about 25 s it answers with a job: wait with get_job. After SkyCut restarted there is no \
+            last read: pass since.
+
+            It holds: output (canvas, frame rate, length, master and track faders); words lost, added, clipped or maybe \
+            clipped, and unknown (heard but without word data: transcribe those files); every new cut with a verdict on each \
+            side (in_pause, quiet_spot, on_speech with suggested_source_in or suggested_source_out for edit_clip, on_sound, \
+            file_edge, unverified) and click hints at hard cuts; sync (a picture and its own sound out of step); replaced_sound \
+            (a voice change: check the lips); subtitles that no longer match the words heard; added clips at another frame \
+            rate; changes (each run removed, added, changed, reordered, with times); unchanged (runs proven unchanged); spots \
+            to watch (at most 12, more_spots counts the rest) and could_not_check. Only a measured pause is clean; anything \
+            not measured says unverified.
+
+            Then fix what is listed, read the changes again, and tell the user the spots to watch.
             """)
         ],
-        examples: [["project": "p2"]],
+        examples: [["project": "p2"], ["changes": true], ["changes": true, "since": "v3"]],
         related: ["edit_clip", "look", "conventions"]
     )
 

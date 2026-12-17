@@ -1,0 +1,73 @@
+import Foundation
+import SrtFlowMCPKit
+import SrtFlowShared
+
+// MARK: - The edit receipt's analysis, off the project's line (docs/plans/2026-12-17-edit-receipt.md sections 5.2, 6)
+//
+// What it covers: from two frozen timelines to the receipt's JSON. The media's content hashes (computed when this Mac doesn't
+// know them yet: a whole file read on its own queue), both snapshots and the diff (off the main thread), one frozen revision
+// of the project's word index (filled first by the receipt's transcription job where heard words are missing), the new
+// cuts judged by the cut judge with their levels, then SrtFlowShared's receipt. It reports its time: the analysis as a
+// whole, and how much of it was waiting for inputs (hashes, words, levels).
+// What it doesn't: what is frozen or when the baseline moves (EditReceiptTool), the comparison itself (SrtFlowShared).
+
+@MainActor
+enum EditReceiptAnalysis {
+    struct Outcome {
+        var receipt: EditReceipt
+        var json: JSONValue
+        /// Seconds: the whole analysis, and the part spent waiting for hashes, words and levels.
+        var analysis: Double
+        var waiting: Double
+        var notes: [String]
+    }
+
+    /// The rules the receipt applies, each from where it lives in the App.
+    static var tolerances: EditTolerances {
+        EditTolerances(epsilon: TimelineLinkage.epsilon, replacementSlack: VoiceChangeLanding.slack)
+    }
+
+    static func run(before: TimelineState, after: TimelineState, projectURL: URL?) async throws -> Outcome {
+        let started = Date()
+        var waiting = 0.0, notes: [String] = []
+        var mark = Date()
+        let keys = await EditAssetKeys.resolve([before, after], compute: true)
+        waiting += Date().timeIntervalSince(mark)
+        try Task.checkCancellation()
+        let tolerances = Self.tolerances
+        let diff = await Task.detached(priority: .userInitiated) {
+            EditDiff.make(before: EditSnapshotAdapter.snapshot(of: before, keys: keys),
+                          after: EditSnapshotAdapter.snapshot(of: after, keys: keys), tolerances: tolerances)
+        }.value
+        let assets = Set(diff.tracks.flatMap { $0.before + $0.after }.map(\.asset))
+        mark = Date()
+        var words = await revision(projectURL, assets: assets)
+        if projectURL == nil { notes.append("This project was never saved, so it has no word index: words are unverified.") }
+        let missing = EditWords.changes(diff, words: words).unknown
+        if !missing.isEmpty, let projectURL, EditReceiptTranscription.enabled {
+            if let note = await EditReceiptTranscription.fill(missing, before: before, after: after, keys: keys, projectURL: projectURL) {
+                notes.append(note)
+            }
+            words = await revision(projectURL, assets: assets)
+        } else if !missing.isEmpty, projectURL != nil {
+            notes.append("Transcribing is off for this run: \(missing.count) heard stretch(es) without words are unverified.")
+        }
+        waiting += Date().timeIntervalSince(mark)
+        try Task.checkCancellation()
+        mark = Date()
+        let cuts = await EditCutVerdictAdapter.judge(EditCuts.exposed(diff), after: after, words: words, keys: keys,
+                                                     clickWindow: tolerances.clickWindow, deadline: Date().addingTimeInterval(40))
+        waiting += Date().timeIntervalSince(mark)
+        let frozenWords = words
+        let (receipt, json) = await Task.detached(priority: .userInitiated) { () -> (EditReceipt, JSONValue) in
+            let receipt = EditReceipt.make(diff: diff, cuts: cuts, words: frozenWords)
+            return (receipt, (try? receipt.json()).flatMap { try? JSONValue.decode($0) } ?? .string(receipt.summary))
+        }.value
+        return Outcome(receipt: receipt, json: json, analysis: Date().timeIntervalSince(started), waiting: waiting, notes: notes)
+    }
+
+    private static func revision(_ projectURL: URL?, assets: Set<String>) async -> WordRevision {
+        guard let projectURL else { return .empty }
+        return await ProjectWordStore.forProject(projectURL).revision(for: assets)
+    }
+}

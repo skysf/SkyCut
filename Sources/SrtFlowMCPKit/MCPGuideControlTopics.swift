@@ -27,7 +27,8 @@ enum MCPGuideControlTopics {
             """),
             MCPGuideSection(name: "round", about: "undoing this whole round of AI edits", text: """
             Round. round=true puts the project back to how it was before this round of AI edits began, as one undo step of its \
-            own. Use it when the user wants everything you did undone.
+            own, also after the round ended. Use it when the user wants everything you did undone. To see what a round changed \
+            first, read get_timeline changes=true (skycut_guide topic=get_timeline section=changes).
             """),
             // Saved versions (2026-11-17): docs/architecture/project-versions.md, ai-control-mcp.md section 5.
             MCPGuideSection(name: "versions", about: "saved versions from before and after each round, and going back to one", text: """
