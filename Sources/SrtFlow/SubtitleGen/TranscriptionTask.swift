@@ -247,10 +247,13 @@ final class TranscriptionTask: ObservableObject {
         return try await harvester.harvest(clips: clips, sourceLocaleID: sourceLocaleID)
     }
 
-    /// Cancels the run `token` names, and only that one (a caller's own job stopping it, never another run since).
+    /// Cancels the run `token` names and only what it owns (its token, its model download, the recognizer's current pass):
+    /// never another run since, never the translation coordinator, which has its own queue (Codex CXRCPT2 K).
     func cancel(owning token: ExportCancellationToken) {
         guard self.token === token else { return }
-        cancel()
+        token.cancel()
+        installProgress?.cancel()
+        service.cancelCurrent()
     }
 
     func cancel() {

@@ -7,16 +7,19 @@ import SrtFlowMCPKit
 // - the transcription slot busy (another job transcribing): the receipt says to read again, and the rolling baseline stays,
 //   so the next read compares the same change; once words are not to be had for that reason it moves on; a recognizer that
 //   failed fails the same way next time: the baseline moves on at once (CXRCPT2 H);
-// - since=<version> reads the version without writing the motion marks an opened project writes.
-// The busy slot needs the speech recognizer to be available on this Mac (macOS 26); elsewhere that part says it didn't run.
+// - since=<version> reads the version without writing the motion marks an opened project writes;
+// - cancelling the receipt's transcription cancels only what its run owns, never a translation beside it (CXRCPT2 K).
+// The busy slot and the cancel need the speech recognizer to be available on this Mac (macOS 26); elsewhere those parts say
+// they didn't run. The cancel stops the run before any speech model is looked for (the token is cancelled at once).
 
 @MainActor
 func runRetryChecks(_ checks: Checks, media: Media) async throws {
     try checkComparisonWritesNothing(checks, media: media)
     guard #available(macOS 26.0, *), SpeechTranscriptionService.isAvailable else {
-        print("NOTE: the busy-slot retry was not run: speech transcription is not available on this Mac")
+        print("NOTE: the busy-slot retry and the owned cancel were not run: speech transcription is not available on this Mac")
         return
     }
+    await checkCancelLeavesTranslation(checks)
     let folder = try media.seededFolder("retry")
     var start = TimelineState()
     start.mainClips = [media.talkClip()]
@@ -71,6 +74,24 @@ func runRetryChecks(_ checks: Checks, media: Media) async throws {
     let after = await read()
     checks.require(after["changes"]?["summary"]?.stringValue?.hasPrefix("No changes") == true,
                    "and the baseline moved on: the next read has nothing new (\(after.encodedString().prefix(200)))")
+}
+
+/// Codex CXRCPT2 K: the receipt cancelling its transcription (`cancel(owning:)`) leaves a translation job beside it alone.
+@available(macOS 26.0, *)
+@MainActor
+private func checkCancelLeavesTranslation(_ checks: Checks) async {
+    let coordinator = TranslationJobCoordinator.shared
+    let translation = Task { @MainActor in
+        try await coordinator.translate([.init(cueID: UUID(), text: "hello")], source: nil, target: Locale.Language(identifier: "de"))
+    }
+    for _ in 0..<50 where !coordinator.isBusy { try? await Task.sleep(nanoseconds: 20_000_000) }
+    let waiting = coordinator.isBusy
+    _ = try? await TranscriptionTask.shared.transcribeOnly(clips: [], sourceLocaleID: "en-US") { token in
+        TranscriptionTask.shared.cancel(owning: token)
+    }
+    checks.require(waiting && coordinator.isBusy, "cancelling the receipt's transcription leaves a translation beside it running")
+    coordinator.cancel()
+    _ = try? await translation.value
 }
 
 /// A saved version read for since=… writes no motion mark beside a motion movie it plays (opening the project would).
