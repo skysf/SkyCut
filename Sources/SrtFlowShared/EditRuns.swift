@@ -38,12 +38,14 @@ public struct EditRun: Equatable, Sendable {
     /// its last clip's end.
     public var ownSourceStart: Double
     public var ownSourceEnd: Double
-    /// Its first clip's sound role (`SnapshotPiece.role`).
+    /// Its first clip's sound role (`SnapshotPiece.role`) and how long its media is (`SnapshotPiece.mediaEnd`).
     public var role: String?
+    public var mediaEnd: Double?
 
     /// Music, effects, ambience and objects carry no words; everything else (a voice, a camera's sound, a file nobody
     /// named) may.
-    public var mayCarryWords: Bool { !["music", "effects", "ambience", "object"].contains(role ?? "") }
+    public var mayCarryWords: Bool { !Self.wordless(role) }
+    static func wordless(_ role: String?) -> Bool { ["music", "effects", "ambience", "object"].contains(role ?? "") }
 
     public var duration: Double { end - start }
     public var sourceEnd: Double { sourceStart + duration * speed }
@@ -128,7 +130,7 @@ public enum EditRuns {
                     settings: piece.settings, head: piece.head, tail: piece.tail, relation: relation,
                     links: piece.link.map { [$0] } ?? [], level: piece.level, isAudioOnly: piece.isAudioOnly,
                     frameRate: piece.frameRate, ownSourceStart: piece.ownSourceStart, ownSourceEnd: piece.ownSourceEnd,
-                    role: piece.role
+                    role: piece.role, mediaEnd: piece.mediaEnd
                 ))
             }
         }

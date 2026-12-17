@@ -5,7 +5,8 @@ import SrtFlowMCPKit
 
 // A read that can be retried keeps its baseline, and a comparison writes nothing (Codex CXRCPT1 S6, S7):
 // - the transcription slot busy (another job transcribing): the receipt says to read again, and the rolling baseline stays,
-//   so the next read compares the same change; once words are not to be had for that reason it moves on;
+//   so the next read compares the same change; once words are not to be had for that reason it moves on; a recognizer that
+//   failed fails the same way next time: the baseline moves on at once (CXRCPT2 H);
 // - since=<version> reads the version without writing the motion marks an opened project writes.
 // The busy slot needs the speech recognizer to be available on this Mac (macOS 26); elsewhere that part says it didn't run.
 
@@ -39,7 +40,8 @@ func runRetryChecks(_ checks: Checks, media: Media) async throws {
         let text = result["content"]?.arrayValue?.first?["text"]?.stringValue ?? ""
         return (try? JSONValue.decode(Data(text.utf8))) ?? result
     }
-    // The music's head trimmed: its heard source changed, and the music has no words in the index (missing words).
+    // The audio file's head trimmed (no role: it may carry words): its heard source changed, and it has no words in the
+    // index (missing words).
     project.perform { $0.audioTracks[0].clips[0].sourceStart = 1; $0.audioTracks[0].clips[0].sourceDuration = 5 }
     setenv("SRTFLOW_RECEIPT_TRANSCRIBE", "1", 1)
     EditReceiptTranscription.slotIsBusy = { true }
@@ -55,6 +57,20 @@ func runRetryChecks(_ checks: Checks, media: Media) async throws {
     let settled = await read()
     checks.require(settled["changes"]?["summary"]?.stringValue?.hasPrefix("No changes") == true,
                    "once no read could do better, the baseline moves on (\(settled.encodedString().prefix(200)))")
+
+    // Codex CXRCPT2 H: a recognizer that fails (no language detected in it) fails the same way next time: the read says so
+    // and the baseline moves on at once.
+    let recognize = EditReceiptTranscription.recognize
+    defer { EditReceiptTranscription.recognize = recognize }
+    EditReceiptTranscription.recognize = { _, _ in throw AIToolError("no language was detected") }
+    setenv("SRTFLOW_RECEIPT_TRANSCRIBE", "1", 1)
+    project.perform { $0.audioTracks[0].clips[0].sourceStart = 2; $0.audioTracks[0].clips[0].sourceDuration = 4 }
+    let failed = await read()
+    checks.require(failed["notes"]?.arrayValue?.contains { $0.stringValue?.contains("missing words failed") == true } == true,
+                   "a recognizer that failed: the read says so (\(failed["notes"]?.encodedString() ?? "no notes"))")
+    let after = await read()
+    checks.require(after["changes"]?["summary"]?.stringValue?.hasPrefix("No changes") == true,
+                   "and the baseline moved on: the next read has nothing new (\(after.encodedString().prefix(200)))")
 }
 
 /// A saved version read for since=… writes no motion mark beside a motion movie it plays (opening the project would).

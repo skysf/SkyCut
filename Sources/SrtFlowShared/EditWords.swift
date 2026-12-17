@@ -102,13 +102,14 @@ public enum EditWords {
             // is not, so its words go through the lineage below (Codex CXRCPT2 F: [A, X, B] → [B, X] loses A's words, not B's).
             let settled = track.unchanged.filter { track.before[$0.before].sharesPiece(with: track.after[$0.after]) }
             let settledBefore = Set(settled.map(\.before)), settledAfter = Set(settled.map(\.after))
+            // A sound that carries no words (music, effects) leaves nothing unknown: nothing of it is transcribed (CXRCPT2 H).
             for (index, run) in track.before.enumerated() where run.isActive && !settledBefore.contains(index) {
                 lost += heard(run, track: track, words: words).map { var item = $0; item.key = "\(track.track)#\(index)"; return item }
-                unknown += missing(run, side: "before", words: words)
+                if run.mayCarryWords { unknown += missing(run, side: "before", words: words) }
             }
             for (index, run) in track.after.enumerated() where run.isActive && !settledAfter.contains(index) {
                 added += heard(run, track: track, words: words).map { var item = $0; item.key = "\(track.track)#\(index)"; return item }
-                unknown += missing(run, side: "after", words: words)
+                if run.mayCarryWords { unknown += missing(run, side: "after", words: words) }
             }
         }
         cancel(&lost, &added, lineage: EditLineage(diff))

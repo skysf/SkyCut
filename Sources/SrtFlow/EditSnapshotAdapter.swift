@@ -180,7 +180,8 @@ enum EditSnapshotAdapter {
                     tail: SnapshotEdge(fade: window.fadeOut, transition: transitionOut),
                     link: clip.linkGroup?.uuidString, level: Double(config.master) * Double(track.fader) * Double(loudest),
                     isAudioOnly: clip.isAudioOnly, ownSource: ownWindow(clip, offset: key.offset),
-                    role: role(of: clip, provenance: provenance)
+                    role: role(of: clip, provenance: provenance),
+                    mediaEnd: clip.upscale.map { $0.originalInfo?.duration } ?? (clip.info?.duration ?? clip.audioAssetDuration)
                 )
             }
             let seam = isMain ? SeamRule(tolerance: TimelineState.mainGapTolerance, inclusive: false) : .touching

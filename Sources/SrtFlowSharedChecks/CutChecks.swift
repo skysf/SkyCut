@@ -140,4 +140,15 @@ private func checkRepeatsJoinsAndCoverage() {
     let missing = EditReceipt.missingWords(Fixture.diff(threeSentences, ripple), words: middleOnly)
     check(missing.contains { $0.source.start <= 4 && $0.source.end >= 5 } && missing.contains { $0.source.start <= 40 && $0.source.end >= 41 },
           "the seconds around both sides of the new join are missing words: \(missing.map { [$0.source.start, $0.source.end] })")
+
+    // Codex CXRCPT2 H: a fully indexed 10 s file asked for seconds 10–11, and music without words went to transcription.
+    let indexed = WordRevision(revision: "r", assets: ["V": AssetWords(covered: [SourceSpan(start: 0, end: 10)], words: [])])
+    let lastTwo = voice([Fixture.piece("v", "V", 0, 10, source: 0, role: "voice", mediaEnd: 10), Fixture.piece("n", "N", 10, 15, source: 0)])
+    let lastAlone = voice([Fixture.piece("v", "V", 0, 10, source: 0, role: "voice", mediaEnd: 10)])
+    let past = EditReceipt.missingWords(Fixture.diff(lastTwo, lastAlone), words: indexed)
+    check(!past.contains { $0.asset == "V" }, "a side at the end of a fully indexed file asks for nothing past the file: \(past.map { [$0.source.start, $0.source.end] })")
+    let bed = voice([Fixture.piece("m", "M", 0, 5, source: 0, role: "music"), Fixture.piece("m2", "M", 5, 10, source: 20, role: "music")])
+    let bedCut = voice([Fixture.piece("m", "M", 0, 5, source: 0, role: "music")])
+    check(EditReceipt.missingWords(Fixture.diff(bed, bedCut), words: .empty).isEmpty,
+          "music carries no words: nothing of it is missing words, so nothing is transcribed")
 }

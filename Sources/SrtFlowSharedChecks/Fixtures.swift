@@ -9,10 +9,10 @@ enum Fixture {
     static func piece(_ id: String, _ asset: String, _ start: Double, _ end: Double, source: Double, speed: Double = 1,
                       settings: String = "s", head: SnapshotEdge = .hard, tail: SnapshotEdge = .hard, link: String? = nil,
                       level: Double = 1, audioOnly: Bool = false, own: SourceSpan? = nil, file: String? = nil,
-                      frameRate: Double? = nil, proven: Bool = true, role: String? = nil) -> SnapshotPiece {
+                      frameRate: Double? = nil, proven: Bool = true, role: String? = nil, mediaEnd: Double? = nil) -> SnapshotPiece {
         SnapshotPiece(id: id, asset: asset, assetProven: proven, file: file ?? "/media/\(asset).mov", start: start, end: end,
                       sourceStart: source, speed: speed, settings: settings, head: head, tail: tail, link: link, level: level,
-                      isAudioOnly: audioOnly, frameRate: frameRate, ownSource: own, role: role)
+                      isAudioOnly: audioOnly, frameRate: frameRate, ownSource: own, role: role, mediaEnd: mediaEnd)
     }
 
     static func picture(_ pieces: [SnapshotPiece], lane: String = "main", name: String = "V1") -> SnapshotTrack {

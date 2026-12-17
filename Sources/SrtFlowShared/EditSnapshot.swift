@@ -138,13 +138,15 @@ public struct SnapshotPiece: Codable, Equatable, Sendable {
     public var ownSource: SourceSpan?
     /// What the sound is (voice, music, effects, ambience, object, camera, other; nil: not known), as the App's delivery
     /// checks name it. Music, effects, ambience and objects carry no words: without word data they don't stop a subtitle
-    /// from being checked.
+    /// from being checked, and nothing of them is transcribed.
     public var role: String?
+    /// How long the media is, in the identity's seconds (nil: not known): nothing past it is asked for.
+    public var mediaEnd: Double?
 
     public init(id: String, asset: String, assetProven: Bool = true, file: String, start: Double, end: Double,
                 sourceStart: Double, speed: Double = 1, settings: String = "", head: SnapshotEdge = .hard,
                 tail: SnapshotEdge = .hard, link: String? = nil, level: Double = 1, isAudioOnly: Bool = false,
-                frameRate: Double? = nil, ownSource: SourceSpan? = nil, role: String? = nil) {
+                frameRate: Double? = nil, ownSource: SourceSpan? = nil, role: String? = nil, mediaEnd: Double? = nil) {
         self.id = id
         self.asset = asset
         self.assetProven = assetProven
@@ -162,6 +164,7 @@ public struct SnapshotPiece: Codable, Equatable, Sendable {
         self.frameRate = frameRate
         self.ownSource = ownSource
         self.role = role
+        self.mediaEnd = mediaEnd
     }
 
     /// The media's own seconds at `end`.

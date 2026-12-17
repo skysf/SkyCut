@@ -26,8 +26,17 @@ enum EditReceiptTranscription {
         return false
     }
 
-    /// How filling went: a note when it could not fill everything, and whether reading again later can (the slot was busy,
-    /// recognition failed): then the receipt keeps its baseline, so the next read compares the same change again.
+    /// The trusted recognition of `clips`, each one's words by fingerprint (checks stand in a recognizer that fails without
+    /// running one, as they stand in a busy slot).
+    static var recognize: ([SubtitleAudibleClips.SoundClip], (ExportCancellationToken) -> Void) async throws -> [String: TranscriptCacheEntry] = { clips, started in
+        guard #available(macOS 26.0, *) else { return [:] }
+        return try await TranscriptionTask.shared.transcribeOnly(clips: clips, sourceLocaleID: TranscriptionTask.autoDetectLocaleID,
+                                                                 trusted: true, started: started).entries
+    }
+
+    /// How filling went: a note when it could not fill everything, and whether reading again later can (only when the slot
+    /// was busy): then the receipt keeps its baseline, so the next read compares the same change again. A recognizer that
+    /// failed fails the same way next time: the note says so and the baseline moves on (Codex CXRCPT2 H).
     struct Outcome {
         var note: String?
         var retryable = false
@@ -48,7 +57,6 @@ enum EditReceiptTranscription {
             sounds.append(found)
         }
         guard !sounds.isEmpty else { return Outcome() }
-        let task = TranscriptionTask.shared
         guard !slotIsBusy() else {
             return Outcome(note: "SkyCut is transcribing something else, so \(sounds.count) heard stretch(es) have no words yet: "
                 + "read the changes again later; the comparison stays the same until they are in.", retryable: true)
@@ -58,9 +66,8 @@ enum EditReceiptTranscription {
             // what was recognized now comes back. Cancelling the receipt stops this run, never another one started since.
             let owner = TokenBox()
             let clips = sounds.map(\.sound)
-            let harvest = try await withTaskCancellationHandler {
-                try await task.transcribeOnly(clips: clips, sourceLocaleID: TranscriptionTask.autoDetectLocaleID, trusted: true,
-                                              started: { owner.token = $0 })
+            let entries = try await withTaskCancellationHandler {
+                try await recognize(clips) { owner.token = $0 }
             } onCancel: {
                 Task { @MainActor in if let token = owner.token { TranscriptionTask.shared.cancel(owning: token) } }
             }
@@ -68,7 +75,7 @@ enum EditReceiptTranscription {
             let store = ProjectWordStore.forProject(projectURL)
             var kept: [String] = []
             for found in sounds {
-                guard let entry = harvest.entries[found.sound.fingerprint] else { continue }
+                guard let entry = entries[found.sound.fingerprint] else { continue }
                 // Stored under the frozen file's hash only if that file is still the one read.
                 guard await Task.detached(priority: .utility, operation: { EditAssetKeys.Identity.of(found.media) }).value == found.identity else {
                     kept.append("\(found.media.lastPathComponent) changed while it was transcribed")
@@ -83,8 +90,10 @@ enum EditReceiptTranscription {
             return Outcome(note: kept.isEmpty ? nil : "New words were not stored: " + kept.joined(separator: "; "))
         } catch {
             if error is CancellationError || Task.isCancelled { throw CancellationError() }
-            return Outcome(note: "Transcribing the missing words failed (\(error.localizedDescription)): they are unverified; "
-                + "read the changes again later.", retryable: true)
+            // Only a busy slot is worth reading again for (above); a recognizer that failed (no language detected, nothing
+            // readable, no model) fails the same way next time: say so and move on, never hold the baseline on it (CXRCPT2 H).
+            return Outcome(note: "Transcribing the missing words failed (\(error.localizedDescription)): they stay unverified; "
+                + "transcribe those files with a language to check them.", retryable: false)
         }
     }
 

@@ -63,6 +63,9 @@ public struct CutSide: Codable, Equatable, Sendable {
     /// The media's own seconds at the edge.
     public var sourceTime: Double
     public var edge: SnapshotEdge
+    /// Its run's sound role and media length (words are needed only around a side that may carry them, and only inside the file).
+    public var role: String?
+    public var mediaEnd: Double?
     /// Filled by the App.
     public var verdict: CutVerdict?
     /// The loudest sound in the click window next to the edge (dBFS), read from the media; filled by the App.
@@ -232,7 +235,7 @@ public enum EditCuts {
     static func side(_ run: EditRun, atEnd: Bool) -> CutSide {
         CutSide(clip: atEnd ? run.pieces[run.pieces.count - 1] : run.pieces[0], asset: run.asset, file: run.file,
                 at: atEnd ? run.end : run.start, sourceTime: atEnd ? run.sourceEnd : run.sourceStart,
-                edge: atEnd ? run.tail : run.head, verdict: nil, levelDB: nil)
+                edge: atEnd ? run.tail : run.head, role: run.role, mediaEnd: run.mediaEnd, verdict: nil, levelDB: nil)
     }
 
     /// A hard edge (no fade or transition on any side) where a side is louder than the line next to it. nil when the edge is
@@ -279,13 +282,15 @@ public enum EditCuts {
         return result
     }
 
-    /// The source seconds around each new side (`reach` before and after its media second) that the index doesn't cover:
-    /// a word there could be cut by it, so the receipt's transcription reads them and the summary says when it couldn't.
+    /// The source seconds around each new side (`reach` before and after its media second, inside the file) that the index
+    /// doesn't cover: a word there could be cut by it, so the receipt's transcription reads them and the summary says when it
+    /// couldn't. Sounds that carry no words (music, effects: `role`) need none (Codex CXRCPT2 H).
     public static func uncoveredEdges(_ cuts: [EditCut], words: WordRevision, reach: Double) -> [UnknownWords] {
         var result: [UnknownWords] = []
         for cut in cuts {
-            for side in cut.sides {
-                let window = SourceSpan(start: max(0, side.sourceTime - reach), end: side.sourceTime + reach)
+            for side in cut.sides where EditRun.wordless(side.role) == false {
+                let window = SourceSpan(start: max(0, side.sourceTime - reach), end: min(side.sourceTime + reach, side.mediaEnd ?? .infinity))
+                guard window.end > window.start + 1e-6 else { continue }
                 var cursor = window.start
                 for covered in words.assets[side.asset]?.covered ?? [] where covered.end > cursor && covered.start < window.end {
                     if covered.start > cursor {

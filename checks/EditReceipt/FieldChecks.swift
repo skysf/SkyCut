@@ -154,8 +154,11 @@ private func checkFieldsShow(_ checks: Checks, media: Media) throws {
     var bed = EditClip(sourceURL: media.music, isAudioOnly: true, sourceDuration: 6, timelineStart: 0)
     bed.soundRole = .music
     scored.audioTracks = [EditLane(clips: [bed])]
-    let roles = EditSnapshotAdapter.soundTracks(scored, EditAssetKeys()).flatMap(\.pieces).map(\.role)
+    let soundPieces = EditSnapshotAdapter.soundTracks(scored, EditAssetKeys()).flatMap(\.pieces)
+    let roles = soundPieces.map(\.role)
     checks.require(roles.contains("camera") && roles.contains("music"), "each sound carries its role: \(roles)")
+    checks.require(soundPieces.contains { $0.mediaEnd.map { abs($0 - 9) < 0.05 } == true },
+                   "and how long its media is, so nothing past the file is asked for (\(soundPieces.map(\.mediaEnd)))")
 
     var lanes = TimelineState()
     lanes.mainClips = [media.talkClip()]
