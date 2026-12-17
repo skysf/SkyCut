@@ -5,9 +5,11 @@ import SrtFlowMCPKit
 // `undo round=true` through the real router, after the round ended (docs/bugfixes/2026-12-17-undo-round-after-round-ended.md):
 // the router used to start a new round for the undo call itself, which replaced the round's snapshot and zeroed its change
 // count, so the undo found "nothing from this round". Also: a second undo changes nothing, and a project whose document was
-// replaced since keeps its new content; a hand edit after the round is refused (never with undo steps advice), while the
-// round's own job landing later (AICallContext of that call, naming its round) is not (Codex CXRCPT2 A). A person's draft
-// settled by an AI save, and an earlier round's job landing in a newer round, are not the round's own (Codex CXRCPT3 A).
+// replaced since keeps its new content; a hand edit after the round is refused (never with undo steps advice), by the AI's
+// undo round=true and, since B139 (edit receipt PR 2), by the banner's Undo This Round too, while the round's own job landing
+// later (AICallContext of that call, naming its round) is not (Codex CXRCPT2 A). A person's draft settled by an AI save, and
+// an earlier round's job landing in a newer round, are not the round's own (Codex CXRCPT3 A). B139 itself (a hand edit or an
+// earlier round's job inside the round, followed by an AI edit): RoundOriginChecks.swift.
 
 @MainActor
 func runRoundUndoChecks(_ checks: Checks, media: Media) async throws {
@@ -70,15 +72,27 @@ func runRoundUndoChecks(_ checks: Checks, media: Media) async throws {
     _ = await callEdited(.setText, ["text": "AI edit", "start": 1, "duration": 1])
     let editedRound = AISession.shared.round(for: edited)
     editedRound.finishRound()
-    edited.perform { $0.textOverlays[0].text = "Changed by hand" }
+    // A hand edit (no AI context; the step only closes its undo group, as a run loop pass would after a real event).
+    AIUndoGrouping.step(edited.effectiveUndoManager) { edited.perform { $0.textOverlays[0].text = "Changed by hand" } }
     let byHand = edited.state
     let refused = await callEdited(.undo, ["round": true])
-    checks.require(failed(refused) && refused.encodedString().contains("changed after your last edit") && edited.state == byHand,
+    checks.require(failed(refused) && refused.encodedString().contains("changed_during_round") && edited.state == byHand,
                    "a hand edit after the round: undo round=true is refused and the hand edit stays (\(refused.encodedString().prefix(160)))")
     checks.require(!refused.encodedString().contains("undo steps"),
                    "and it never advises undo steps, which would pop the person's own edit first")
-    editedRound.undoRound(project: edited)
-    checks.require(edited.state == start, "the banner's Undo This Round is the person's own choice and still restores")
+    checks.require(!editedRound.undoRound(project: edited) && edited.state == byHand
+                   && editedRound.undoRefusal(edited, byAI: false) == .othersChanged,
+                   "the banner's Undo This Round refuses too (B139): it would take the person's hand edit back")
+    // The person takes their own edit back with ⌘Z: the round is the AI's alone again, and both undos take it back.
+    edited.effectiveUndoManager?.undo()
+    checks.require(editedRound.undoRefusal(edited, byAI: false) == .othersChanged,
+                   "a hand edit undone by the person still counts: the round saw it (the person can redo it)")
+    editedRound.finishRound()
+    _ = await callEdited(.setText, ["text": "A new round", "start": 2, "duration": 1])
+    checks.require(editedRound.undoRefusal(edited, byAI: true) == nil && editedRound.undoRound(project: edited),
+                   "a new round without others' changes: the banner's Undo This Round takes it back")
+    editedRound.finishRound()
+    _ = AIUndoGrouping.step(edited.effectiveUndoManager) { edited.restoreTimeline(start) }   // back to the start for what follows
 
     // The AI's own job landing after the round ended (generated subtitles, a translation): a task the call started commits
     // later, in that call's context (the router binds the round it ran in). It is the round's own change: undo round=true is
@@ -137,7 +151,7 @@ func runRoundOwnershipChecks(_ checks: Checks, media: Media) async throws {
     checks.require(!failed(saved) && project.state.marker(ref)?.text == "Typed by hand",
                    "save_project settles the person's marker note (\(saved.encodedString().prefix(160)))")
     let draftUndo = await call(.undo, ["round": true])
-    checks.require(failed(draftUndo) && draftUndo.encodedString().contains("changed after your last edit")
+    checks.require(failed(draftUndo) && draftUndo.encodedString().contains("changed_during_round")
                    && project.state.marker(ref)?.text == "Typed by hand",
                    "a draft settled by the AI's save is the person's: undo round=true is refused and the note stays "
                    + "(\(draftUndo.encodedString().prefix(160)))")

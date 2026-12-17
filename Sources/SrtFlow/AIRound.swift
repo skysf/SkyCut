@@ -54,9 +54,14 @@ final class AIRound: ObservableObject {
     private var snapshotGeneration: Int?
     /// The timeline as the AI's last change of this round left it (its own jobs' later landings included: `noteLanding`): the
     /// AI's own `undo round=true` is refused when the timeline differs from it now, since restoring the snapshot would also
-    /// take back what someone else changed after it (Codex CXRCPT1 finding 1). The banner's button is the person's own choice
-    /// and is not refused. An AI edit, a hand edit, then another AI edit inside one round is not caught (B139, PR 2).
+    /// take back what someone else changed after it (Codex CXRCPT1 finding 1).
     private var leftByAI: TimelineState?
+    /// A change that is not this round's own landed since the round began: a hand edit, a saved state put back, or a job of
+    /// another round (EditOrigin). Restoring the snapshot would take it back too, so neither `undo round=true` nor the banner's
+    /// Undo This Round undoes the round as a whole (B139: an AI edit, a hand edit, another AI edit; or an earlier round's job
+    /// landing inside this round, which the next AI change used to absorb). The person's undo and redo don't count: they only
+    /// put back states that were there before.
+    @Published private(set) var othersChanged = false
     private var lastCallAt = Date.distantPast
     private var idleTask: Task<Void, Never>?
 
@@ -112,12 +117,22 @@ final class AIRound: ObservableObject {
         settleBeforeVersion()
     }
 
-    /// A commit made by the AI's own work in this round (`AICallContext` for this project naming this round: a tool's own
-    /// perform, or a job it started landing later, as generated subtitles or a translation do): when the timeline was as the
-    /// AI left it just before, what it left is now this. A commit landing on someone else's edit doesn't cover that edit (the
-    /// refusal still sees it), nor does a job of an earlier round (any session's): the round undo would take it back.
-    func noteLanding(from previous: TimelineState, project: VideoEditProject, round: Int?) {
-        guard round == id, let leftByAI, project.documentGeneration == snapshotGeneration, previous == leftByAI else { return }
+    /// A change committed to the project's timeline, with who made it (VideoEditProject.documentDidChange). This round's own work
+    /// (a tool's own perform, or a job it started landing later: `AICallContext` naming this round) moves what the AI left;
+    /// anyone else's marks the round as changed by others (`othersChanged`); the person's undo and redo change neither.
+    func noteCommit(from previous: TimelineState, project: VideoEditProject, origin: EditOrigin) {
+        guard snapshot != nil, project.documentGeneration == snapshotGeneration else { return }
+        switch origin {
+        case .ai(let round) where round == id: noteLanding(from: previous, project: project)
+        case .history: return
+        case .ai, .hand, .restore: if !othersChanged { othersChanged = true }
+        }
+    }
+
+    /// When the timeline was as the AI left it just before this round's own change, what it left is now this. A change landing
+    /// on someone else's edit doesn't cover that edit (the refusal still sees it).
+    private func noteLanding(from previous: TimelineState, project: VideoEditProject) {
+        guard let leftByAI, previous == leftByAI else { return }
         self.leftByAI = project.state
     }
 
@@ -125,6 +140,16 @@ final class AIRound: ObservableObject {
     func changedSinceAIChange(_ project: VideoEditProject) -> Bool {
         guard let leftByAI, project.documentGeneration == snapshotGeneration else { return false }
         return project.state != leftByAI
+    }
+
+    /// Why the round can't be undone as a whole now (nil: it can, or there is nothing to undo). Others changed the project
+    /// during it (B139): refused for the AI and for the banner alike. The AI's own `undo round=true` is also refused when the
+    /// timeline differs from how its last change left it (CXRCPT1 finding 1: the person's undo, a repair).
+    func undoRefusal(_ project: VideoEditProject, byAI: Bool) -> RoundUndoRefusal? {
+        guard canUndoRound(project) else { return nil }
+        if othersChanged { return .othersChanged }
+        if byAI, changedSinceAIChange(project) { return .changedAfterAI }
+        return nil
     }
 
     /// The round's first change: save the starting point as a version (only when the project changed since its newest version;
@@ -151,6 +176,7 @@ final class AIRound: ObservableObject {
         snapshot = project.state
         snapshotGeneration = project.documentGeneration
         leftByAI = nil
+        if othersChanged { othersChanged = false }
         changeCount = 0
         if beforeVersion != nil { beforeVersion = nil }  // published: the toolbar observes this round
         beforeVersionSettled = false
@@ -168,15 +194,17 @@ final class AIRound: ObservableObject {
     }
 
     /// 把工程退回这一轮开始之前（一步，可以再 ⌘Z 回来）。**原样**换回快照：不走 `perform`，那里收尾的磁吸 / 联动会把
-    /// 快照再改一遍（docs/bugfixes/2026-10-02-undo-round-repacks-v1.md）。
+    /// 快照再改一遍（docs/bugfixes/2026-10-02-undo-round-repacks-v1.md）。Not when others changed the project during the round
+    /// (B139): that would take their changes back too (`undoRefusal`).
     @discardableResult
     func undoRound(project: VideoEditProject) -> Bool {
-        guard canUndoRound(project), let snapshot else { return false }
+        guard canUndoRound(project), undoRefusal(project, byAI: false) == nil, let snapshot else { return false }
         // What the round made stays reachable after a restart: it becomes a version before the project goes back.
         ProjectVersionStore.for(project).save(project.state, kind: .beforeGoingBack)
         project.restoreTimeline(snapshot)
         changeCount = 0
         leftByAI = nil
+        if othersChanged { othersChanged = false }   // the restore itself, outside an AI call, marked it
         if phase == .finished { phase = .idle }
         return true
     }
@@ -211,9 +239,33 @@ final class AIRound: ObservableObject {
     }
 }
 
+/// Why a round can't be undone as a whole (`AIRound.undoRefusal`).
+enum RoundUndoRefusal: Equatable {
+    /// Others changed the project during the round: a hand edit, a saved state put back, a job of another round (B139).
+    case othersChanged
+    /// The timeline differs from how the AI's last change left it (the AI's own undo round=true only).
+    case changedAfterAI
+
+    /// What the AI is told (undo round=true), and its status.
+    var message: String {
+        switch self {
+        case .othersChanged:
+            return "This round can't be undone as a whole: the project was also changed during it by someone else (the user "
+                + "edited it, or a job started in an earlier round landed), and undo round=true would take that back too. "
+                + "Nothing was changed. Ask the user what to undo."
+        case .changedAfterAI:
+            return "The project was changed after your last edit in this round (the user edited it, or a job started "
+                + "in an earlier round landed), so undo round=true would take that back too. Nothing was changed. "
+                + "Ask the user what to undo."
+        }
+    }
+
+    var status: String { self == .othersChanged ? "changed_during_round" : "changed_after_round" }
+}
+
 extension AICallContext {
     /// This call's context inside `round`: what the call and the jobs it starts commit counts as that round's own
-    /// (`AIRound.noteLanding`). The router binds it once the call's round has begun.
+    /// (`AIRound.noteCommit`). The router binds it once the call's round has begun.
     @MainActor func within(_ round: AIRound) -> AICallContext {
         var context = self
         context.round = round.id

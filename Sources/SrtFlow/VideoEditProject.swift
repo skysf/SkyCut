@@ -691,7 +691,7 @@ final class VideoEditProject {
         endLiveEdit(rebuildsPreview: false)
         guard snapshot != state else { return }
         registerUndo(state)
-        adopt(snapshot)
+        EditOrigin.restoring { adopt(snapshot) }
     }
 
     /// 撤销 / 重做 / 整轮换回的共同收尾：换上快照、摘掉已经不在的选择、补静帧、重建预览。

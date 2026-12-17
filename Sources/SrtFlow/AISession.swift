@@ -64,6 +64,9 @@ final class AISession: ObservableObject {
         return round
     }
 
+    /// The project's round when there is one; a change by the person never makes one (EditOrigin, AIRound.noteCommit).
+    func existingRound(for project: VideoEditProject) -> AIRound? { rounds[project.shortID] }
+
     /// 工程关掉了：它那一份「这一轮」和看法不再留着（短 id 不会再发给别的工程）。
     func forgetRound(of project: VideoEditProject) {
         rounds[project.shortID] = nil

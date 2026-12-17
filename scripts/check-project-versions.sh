@@ -3,7 +3,7 @@
 # step back to the version from before it (the project equals the start field by field, media references included; Command-Z
 # returns), nothing saved when nothing changed, a never-saved project, pruning and the age sweep, undo version='s errors,
 # get_status, two projects keeping their own versions, a moved media file followed, undo round=true through the real router
-# after the round ended.
+# after the round ended, and never for a round with someone else's change inside it (B139).
 # Isolated bundle id (its own preferences), temporary projects, media and versions root (SRTFLOW_VERSIONS_ROOT): never touches the
 # user's SkyCut, keychain or Application Support. Links the full App's object files (shard 1 of scripts/check-all.sh).
 set -euo pipefail
@@ -32,6 +32,7 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/M
   checks/Shared/IsolatedRun.swift \
   checks/ProjectVersions/Main.swift checks/ProjectVersions/FileChecks.swift checks/ProjectVersions/RoundChecks.swift \
   checks/ProjectVersions/TwoProjectChecks.swift checks/ProjectVersions/RoundUndoChecks.swift \
+  checks/ProjectVersions/RoundOriginChecks.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/ProjectVersionsCheck"
 FFMPEG="${SRTFLOW_FFMPEG:-${PWD}/vendor/ffmpeg}"
 for name in a b c; do

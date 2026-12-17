@@ -242,12 +242,10 @@ enum AIProjectTools {
         if args.has("version") { return try await AIRoundVersions.goBack(args, project) }
         if try args.bool("round") == true {
             let round = AISession.shared.round(for: project)
-            // Edited by someone else since the AI's last change: the snapshot would take that back too (CXRCPT1 finding 1).
-            if round.canUndoRound(project), round.changedSinceAIChange(project) {
-                throw AIToolError("The project was changed after your last edit in this round (the user edited it, or a job started "
-                    + "in an earlier round landed), so undo round=true would take that back too. Nothing was changed. "
-                    + "Ask the user what to undo.",
-                    details: ["status": "changed_after_round", "retryable": false])
+            // Changed by someone else during the round (B139) or since the AI's last change (CXRCPT1 finding 1): the snapshot
+            // would take that back too.
+            if let refusal = round.undoRefusal(project, byAI: true) {
+                throw AIToolError(refusal.message, details: ["status": .string(refusal.status), "retryable": false])
             }
             guard AIUndoGrouping.step(project.effectiveUndoManager, { round.undoRound(project: project) }) else {
                 throw AIToolError("There is nothing from this round of AI edits to undo.")

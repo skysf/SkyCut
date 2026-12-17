@@ -33,11 +33,16 @@ extension VideoEditProject {
     /// rolling baseline is captured from it before the first change of this document (EditReceiptBaselines).
     func documentDidChange(from previous: TimelineState? = nil) {
         guard !isLoadingDocument else { return }
-        if let previous { EditReceiptBaselines.shared.noteCommit(self, before: previous) }
-        // The AI's own work landing (a tool, or a job it started: generated subtitles, a translation) is its round's, only for
-        // the round the call ran in (the context names it).
-        if let previous, let context = AICallContext.current, context.project == shortID {
-            AISession.shared.round(for: self).noteLanding(from: previous, project: self, round: context.round)
+        if let previous {
+            EditReceiptBaselines.shared.noteCommit(self, before: previous)
+            // Who made it (EditOrigin): the AI's own work (a tool, or a job it started) is its round's, only for the round the
+            // call ran in; anyone else's change inside a round stops it from being undone as a whole (AIRound, B139).
+            let origin = EditOrigin.of(commitOn: self)
+            if case .ai = origin {
+                AISession.shared.round(for: self).noteCommit(from: previous, project: self, origin: origin)
+            } else {
+                AISession.shared.existingRound(for: self)?.noteCommit(from: previous, project: self, origin: origin)
+            }
         }
         noteUnsavedChange()
         scheduleAutosave()

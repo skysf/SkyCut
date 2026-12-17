@@ -131,7 +131,14 @@ struct AIActivityDetails: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if round.canUndoRound(project) {
+            // Others changed the project during the round (B139): undoing it as a whole would take their changes back too.
+            if round.undoRefusal(project, byAI: false) != nil {
+                Text("This round can’t be undone as a whole: the project was also changed outside it (by hand, or by an earlier job). Undo step by step with ⌘Z, or go back to the version saved before this round.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("ai-round-undo-refused")
+            } else if round.canUndoRound(project) {
                 Button("Undo This Round") { round.undoRound(project: project) }
                     .instantHelp("Put the project back to how it was before the AI started this round")
             }
