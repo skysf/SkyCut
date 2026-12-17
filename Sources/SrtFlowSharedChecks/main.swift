@@ -41,6 +41,8 @@ runRunChecks()
 runPairChecks()
 runWordChecks()
 runCutChecks()
+runReceiptChecks()
+runPerformanceChecks()
 
 if failures == 0 {
     print("All \(checks) checks passed.")

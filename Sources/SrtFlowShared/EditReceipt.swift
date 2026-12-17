@@ -1,0 +1,119 @@
+import Foundation
+
+// MARK: - The receipt: what one round changed, and what it may claim (docs/plans/2026-12-17-edit-receipt.md sections 3, 4.7)
+//
+// What it covers: assembling the receipt from two snapshots, one frozen word revision and the judged cuts: output changes,
+// words lost / added / clipped / unknown, cuts with their verdicts and click hints, picture-sound pairs that drifted, replaced
+// sound, subtitles that no longer match, added material whose frame rate doesn't fit, every run change with its times, the
+// unchanged proof, the spots to watch (at most `maxSpots`, the rest counted), what could not be checked, and a one-line
+// summary that names the unverified parts. Its JSON (`json()`): snake_case keys, seconds to the millisecond.
+// What it may claim: "unchanged" only for runs matched in order whose pairs did not drift; "clean" for a cut only on a
+// measured pause; "unverified" wherever an input is missing or ambiguous. The default is never "clean".
+// What it doesn't: the steps it is made of (EditDiff, EditPairs, EditWords, EditCuts), the smaller parts (EditReceiptParts,
+// EditReceiptSummary), timing and the next step (the App adds those).
+
+public struct EditReceipt: Codable, Equatable, Sendable {
+    public var summary: String
+    /// Which revision of the word index both snapshots were read with.
+    public var wordsRevision: String
+    public var output: [OutputChange]
+    public var words: Words
+    public var cuts: [ReceiptCut]
+    public var sync: [SyncFinding]
+    public var replacedSound: [ReplacedSound]
+    public var subtitles: [SubtitleMismatch]
+    public var frameRate: [FrameRateMismatch]
+    public var changes: [RunChangeEntry]
+    public var items: [ItemChange]
+    public var unchanged: Unchanged
+    public var spots: [Spot]
+    public var moreSpots: Int
+    public var couldNotCheck: [String]
+
+    public struct Words: Codable, Equatable, Sendable {
+        public var lost: [WordPassage]
+        public var added: [WordPassage]
+        public var clipped: [ClippedWord]
+        public var unknown: [UnknownWords]
+    }
+
+    /// A cut as the receipt reports it: clean only on a measured pause on every side.
+    public struct ReceiptCut: Codable, Equatable, Sendable {
+        public var at: Double
+        public var track: String
+        public var place: EditCut.Place
+        public var outgoing: CutSide?
+        public var incoming: CutSide?
+        public var clean: Bool
+        public var clickHint: ClickHint?
+    }
+
+    /// Everything outside the edited spans.
+    public struct Unchanged: Codable, Equatable, Sendable {
+        /// Runs matched in order whose pairs stayed in step.
+        public var runs: Int
+        /// Of those, how many shifted (explained by edits before them on their track).
+        public var moved: Int
+        /// Tracks with no change at all.
+        public var tracks: [String]
+    }
+
+    /// Whether the round changed nothing the receipt reports.
+    public var isEmpty: Bool {
+        output.isEmpty && words.lost.isEmpty && words.added.isEmpty && words.clipped.isEmpty && cuts.isEmpty && sync.isEmpty
+            && replacedSound.isEmpty && subtitles.isEmpty && frameRate.isEmpty && changes.isEmpty && items.isEmpty
+    }
+
+    /// The receipt for `before` → `after`, with the cuts the App judged (`EditCuts.exposed` of the same diff, verdicts and
+    /// levels filled in) and the frozen word revision.
+    public static func make(diff: EditDiff, cuts judged: [EditCut], words: WordRevision) -> EditReceipt {
+        let tolerances = diff.tolerances
+        let pairs = EditPairs.check(diff)
+        let changes = EditWords.changes(diff, words: words)
+        let clipped = EditCuts.clipped(judged, words: words)
+        let cuts = judged.map { cut in
+            ReceiptCut(at: cut.at, track: cut.trackName, place: cut.place, outgoing: cut.outgoing, incoming: cut.incoming,
+                       clean: !cut.sides.isEmpty && cut.sides.allSatisfy { $0.verdict?.isClean == true },
+                       clickHint: EditCuts.clickHint(cut, tolerances: tolerances))
+        }
+        var receipt = EditReceipt(
+            summary: "", wordsRevision: words.revision, output: diff.output,
+            words: Words(lost: changes.lost, added: changes.added, clipped: clipped, unknown: changes.unknown),
+            cuts: cuts, sync: pairs.sync, replacedSound: pairs.replaced,
+            subtitles: EditReceiptParts.subtitleMismatches(diff, words: words),
+            frameRate: EditReceiptParts.frameRateMismatches(diff),
+            changes: EditReceiptParts.runChanges(diff), items: diff.items,
+            unchanged: unchanged(diff, unsettled: pairs.unsettled),
+            spots: [], moreSpots: 0, couldNotCheck: []
+        )
+        let spots = EditReceiptSummary.spots(receipt, diff: diff)
+        receipt.spots = Array(spots.prefix(tolerances.maxSpots))
+        receipt.moreSpots = max(0, spots.count - tolerances.maxSpots)
+        receipt.couldNotCheck = EditReceiptSummary.couldNotCheck(receipt, diff: diff)
+        receipt.summary = EditReceiptSummary.summary(receipt)
+        return receipt
+    }
+
+    static func unchanged(_ diff: EditDiff, unsettled: Set<String>) -> Unchanged {
+        var runs = 0, moved = 0
+        var quiet: [String] = []
+        for track in diff.tracks {
+            for pair in track.unchanged where !unsettled.contains("\(track.track)#\(pair.after)") {
+                runs += 1
+                if abs(track.after[pair.after].start - track.before[pair.before].start) > diff.tolerances.epsilon { moved += 1 }
+            }
+            let touched = !track.spans.isEmpty || diff.crossMoves.contains { $0.beforeTrack == track.track || $0.afterTrack == track.track }
+                || track.unchanged.contains { unsettled.contains("\(track.track)#\($0.after)") }
+            if !touched { quiet.append(track.name + (track.kind == .sound ? " sound" : " picture")) }
+        }
+        return Unchanged(runs: runs, moved: moved, tracks: quiet)
+    }
+
+    /// The receipt as JSON: snake_case keys, seconds to the millisecond, levels to a tenth of a dB.
+    public func json() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        encoder.outputFormatting = [.sortedKeys]
+        return try encoder.encode(EditReceiptRounding.rounded(self))
+    }
+}

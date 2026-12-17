@@ -87,13 +87,25 @@ public enum EditRunMatch {
     /// The longest matching that keeps both orders (Hunt–Szymanski: candidates by exact key, then a longest increasing run
     /// of after-indices), so a long track costs about n log n, not n². Ties go to pairs that share a surviving clip.
     static func longestInOrder(_ before: [EditRun], _ after: [EditRun], epsilon: Double) -> [RunPair] {
+        // By exact key, each list sorted by source start: the candidates of a run are found by binary search.
         var byKey: [String: [Int]] = [:]
         for (index, run) in after.enumerated() { byKey[run.contentKey, default: []].append(index) }
+        for key in byKey.keys { byKey[key]?.sort { after[$0].sourceStart < after[$1].sourceStart } }
         var candidates: [[Int]] = Array(repeating: [], count: before.count)
         var nodes: [(before: Int, after: Int, previous: Int)] = []
         var tails: [Int] = []
         for (index, run) in before.enumerated() {
-            let matching = (byKey[run.contentKey] ?? []).filter { after[$0].sameContent(as: run, epsilon: epsilon) }
+            let list = byKey[run.contentKey] ?? []
+            var low = 0, high = list.count
+            while low < high {
+                let middle = (low + high) / 2
+                if after[list[middle]].sourceStart < run.sourceStart - epsilon { low = middle + 1 } else { high = middle }
+            }
+            var matching: [Int] = []
+            while low < list.count, after[list[low]].sourceStart <= run.sourceStart + epsilon {
+                if after[list[low]].sameContent(as: run, epsilon: epsilon) { matching.append(list[low]) }
+                low += 1
+            }
             candidates[index] = matching
             for candidate in matching.sorted(by: >) {
                 var low = 0, high = tails.count

@@ -66,25 +66,52 @@ public enum EditPairs {
         var key: String { "\(track.track)#\(index)" }
     }
 
-    public static func check(_ diff: EditDiff) -> PairFindings {
-        let epsilon = diff.tolerances.epsilon
-        let picturesBefore = located(diff, .picture, before: true), soundsBefore = located(diff, .sound, before: true)
-        let picturesAfter = located(diff, .picture, before: false), soundsAfter = located(diff, .sound, before: false)
-        var findings = PairFindings(sync: [], replaced: [], unsettled: [])
-        for picture in picturesBefore where !picture.run.isAudioOnly {
-            for sound in soundsBefore where sound.run.isAudioOnly && paired(picture.run, sound.run, epsilon: epsilon) {
-                follow(picture.run, sound.run, pictures: picturesAfter, sounds: soundsAfter, epsilon: epsilon, into: &findings)
+    /// One side's runs, indexed: pictures and sounds by asset, sounds by link group and by clip.
+    struct Side {
+        let pictures: [Located]
+        let picturesByAsset: [String: [Located]]
+        let soundsByAsset: [String: [Located]]
+        let soundsByLink: [String: [Located]]
+        let soundsByClip: [String: [Located]]
+
+        init(_ diff: EditDiff, before: Bool) {
+            func located(_ kind: SnapshotTrack.Kind) -> [Located] {
+                diff.tracks.filter { $0.kind == kind }.flatMap { track in
+                    (before ? track.before : track.after).enumerated().map { Located(track: track, index: $0.offset, run: $0.element) }
+                }
             }
+            pictures = located(.picture)
+            let sounds = located(.sound)
+            picturesByAsset = Dictionary(grouping: pictures, by: \.run.asset)
+            soundsByAsset = Dictionary(grouping: sounds, by: \.run.asset)
+            var byLink: [String: [Located]] = [:], byClip: [String: [Located]] = [:]
+            for sound in sounds {
+                for link in sound.run.links { byLink[link, default: []].append(sound) }
+                for clip in sound.run.pieces { byClip[clip, default: []].append(sound) }
+            }
+            soundsByLink = byLink
+            soundsByClip = byClip
         }
-        findings.replaced = replacedSounds(diff, picturesBefore: picturesBefore, soundsBefore: soundsBefore,
-                                           picturesAfter: picturesAfter, soundsAfter: soundsAfter)
-        return findings
+
+        /// The sounds in any of these link groups, each once.
+        func sounds(linkedTo links: [String]) -> [Located] {
+            var seen: Set<String> = []
+            return links.flatMap { soundsByLink[$0] ?? [] }.filter { seen.insert($0.key).inserted }
+        }
     }
 
-    static func located(_ diff: EditDiff, _ kind: SnapshotTrack.Kind, before: Bool) -> [Located] {
-        diff.tracks.filter { $0.kind == kind }.flatMap { track in
-            (before ? track.before : track.after).enumerated().map { Located(track: track, index: $0.offset, run: $0.element) }
+    public static func check(_ diff: EditDiff) -> PairFindings {
+        let epsilon = diff.tolerances.epsilon
+        let before = Side(diff, before: true), after = Side(diff, before: false)
+        var findings = PairFindings(sync: [], replaced: [], unsettled: [])
+        for picture in before.pictures where !picture.run.isAudioOnly {
+            for sound in before.sounds(linkedTo: picture.run.links)
+            where sound.run.isAudioOnly && paired(picture.run, sound.run, epsilon: epsilon) {
+                follow(picture.run, sound.run, in: after, epsilon: epsilon, into: &findings)
+            }
         }
+        findings.replaced = replacedSounds(diff, before: before, after: after)
+        return findings
     }
 
     /// A pair before the round: same link group, overlapping on the timeline; for the same asset also rule 13's mapping.
@@ -103,19 +130,17 @@ public enum EditPairs {
     }
 
     /// The runs after the round that hold some of this run's source (same asset, same kind of media, overlapping source).
-    static func descendants(of run: EditRun, in candidates: [Located]) -> [Located] {
-        candidates.filter { other in
-            other.run.asset == run.asset && other.run.isAudioOnly == run.isAudioOnly
-                && other.run.sourceStart < run.sourceEnd && run.sourceStart < other.run.sourceEnd
+    static func descendants(of run: EditRun, in sameAsset: [Located]?) -> [Located] {
+        (sameAsset ?? []).filter { other in
+            other.run.isAudioOnly == run.isAudioOnly && other.run.sourceStart < run.sourceEnd && run.sourceStart < other.run.sourceEnd
         }
     }
 
     /// One pair followed: every overlapping descendant pair is compared with the offset and speed ratio before.
-    static func follow(_ picture: EditRun, _ sound: EditRun, pictures: [Located], sounds: [Located], epsilon: Double,
-                       into findings: inout PairFindings) {
+    static func follow(_ picture: EditRun, _ sound: EditRun, in after: Side, epsilon: Double, into findings: inout PairFindings) {
         let was = offset(picture, sound), ratio = sound.speed / picture.speed
-        let newPictures = descendants(of: picture, in: pictures).filter(\.run.isActive)
-        let newSounds = descendants(of: sound, in: sounds).filter(\.run.isActive)
+        let newPictures = descendants(of: picture, in: after.picturesByAsset[picture.asset]).filter(\.run.isActive)
+        let newSounds = descendants(of: sound, in: after.soundsByAsset[sound.asset]).filter(\.run.isActive)
         var couples = newPictures.flatMap { newPicture in
             newSounds.compactMap { newSound -> (Located, Located, SourceSpan)? in
                 overlap(newPicture.run, newSound.run).map { (newPicture, newSound, $0) }
@@ -151,23 +176,20 @@ public enum EditPairs {
             ))
         }
     }
-}
 
-extension EditPairs {
     /// Pictures whose own sound was heard before and is not now, where another file's sound in their link group plays.
-    static func replacedSounds(_ diff: EditDiff, picturesBefore: [Located], soundsBefore: [Located], picturesAfter: [Located],
-                               soundsAfter: [Located]) -> [ReplacedSound] {
+    static func replacedSounds(_ diff: EditDiff, before: Side, after: Side) -> [ReplacedSound] {
         let epsilon = diff.tolerances.epsilon, slack = diff.tolerances.replacementSlack
         var result: [ReplacedSound] = []
-        for picture in picturesBefore where !picture.run.isAudioOnly && picture.run.isActive {
-            guard ownSound(of: picture, in: soundsBefore, epsilon: epsilon) != nil else { continue }
-            for descendant in descendants(of: picture.run, in: picturesAfter) where descendant.run.isActive {
+        for picture in before.pictures where !picture.run.isAudioOnly && picture.run.isActive {
+            guard ownSound(of: picture, in: before, epsilon: epsilon) != nil else { continue }
+            for descendant in descendants(of: picture.run, in: after.picturesByAsset[picture.run.asset]) where descendant.run.isActive {
                 let span = SourceSpan(start: descendant.run.start, end: descendant.run.end)
-                if let own = ownSound(of: descendant, in: soundsAfter, epsilon: epsilon), own.start <= span.start + slack,
+                if let own = ownSound(of: descendant, in: after, epsilon: epsilon), own.start <= span.start + slack,
                    own.end >= span.end - slack { continue }
-                let others = soundsAfter.filter { sound in
+                let others = after.sounds(linkedTo: descendant.run.links).filter { sound in
                     sound.run.isAudioOnly && sound.run.isActive && sound.run.asset != descendant.run.asset
-                        && !Set(sound.run.links).isDisjoint(with: descendant.run.links) && overlap(sound.run, descendant.run) != nil
+                        && overlap(sound.run, descendant.run) != nil
                 }
                 guard !others.isEmpty else { continue }
                 let covers = others.allSatisfy { abs($0.run.start - span.start) <= slack && abs($0.run.end - span.end) <= slack }
@@ -184,13 +206,14 @@ extension EditPairs {
 
     /// Where this picture's own sound is heard: its embedded sound (the same clip on its lane's sound track) or its separated
     /// sound (rule 13), as one stretch of timeline; nil when neither is heard.
-    static func ownSound(of picture: Located, in sounds: [Located], epsilon: Double) -> SourceSpan? {
-        let heard = sounds.filter { sound in
-            guard sound.run.isActive, overlap(sound.run, picture.run) != nil else { return false }
-            if sound.track.lane == picture.track.lane, !sound.run.isAudioOnly { return sound.run.sharesPiece(with: picture.run) }
-            return sound.run.isAudioOnly && sound.run.asset == picture.run.asset && !Set(sound.run.links).isDisjoint(with: picture.run.links)
-                && sound.run.speed == picture.run.speed && abs(sound.run.anchor - picture.run.anchor) <= epsilon
+    static func ownSound(of picture: Located, in side: Side, epsilon: Double) -> SourceSpan? {
+        let embedded = picture.run.pieces.flatMap { side.soundsByClip[$0] ?? [] }
+            .filter { $0.track.lane == picture.track.lane && !$0.run.isAudioOnly }
+        let separated = side.sounds(linkedTo: picture.run.links).filter { sound in
+            sound.run.isAudioOnly && sound.run.asset == picture.run.asset && sound.run.speed == picture.run.speed
+                && abs(sound.run.anchor - picture.run.anchor) <= epsilon
         }
+        let heard = (embedded + separated).filter { $0.run.isActive && overlap($0.run, picture.run) != nil }
         guard let start = heard.map(\.run.start).min(), let end = heard.map(\.run.end).max() else { return nil }
         return SourceSpan(start: max(start, picture.run.start), end: min(end, picture.run.end))
     }
