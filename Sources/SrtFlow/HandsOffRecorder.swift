@@ -39,7 +39,8 @@ final class HandsOffRecorder {
     private var ranges = ProjectHandsOff()
     /// The hand edit in progress: the timeline just before it.
     private var openBase: TimelineState?
-    private var waiting: [(before: TimelineState, after: TimelineState)] = []
+    /// Closed hand edits waiting to be diffed, each with the document it belongs to (a diff of another one is dropped).
+    private var waiting: [(before: TimelineState, after: TimelineState, generation: Int)] = []
     private var diffing: Task<Void, Never>?
     private var resting: Task<Void, Never>?
 
@@ -113,14 +114,14 @@ final class HandsOffRecorder {
 
     private func enqueue(_ before: TimelineState, _ after: TimelineState, _ project: VideoEditProject) {
         guard before != after else { return }
-        waiting.append((before, after))
+        waiting.append((before, after, generation))
         guard diffing == nil else { return }
-        let generation = self.generation
+        // One diff at a time; an edit closed while one runs waits for it. Each lands only in its own document.
         diffing = Task { [weak self, weak project] in
             while let self, let next = self.waiting.first {
                 self.waiting.removeFirst()
                 let found = await Self.touched(next.before, next.after)
-                guard self.generation == generation, let project else { continue }
+                guard self.generation == next.generation, let project else { continue }
                 self.add(found, project)
             }
             self?.diffing = nil
