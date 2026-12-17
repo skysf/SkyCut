@@ -98,22 +98,32 @@ enum EditSnapshotAdapter {
         return (overlap, overlap > 0 ? copy.mainClips[index].transitionAfter.rawValue : "")
     }
 
-    /// An entrance or exit animation as an edge's effect: its kind and intensity, "" without one.
-    private static func effect(_ kind: ClipPresetKind, _ animation: ClipPresetAnimation) -> String {
-        kind == .none ? "" : "\(kind.rawValue)@\(animation.intensity)"
+    /// An entrance or exit animation as an edge's effect: its kind and intensity, "" without one or without time to play.
+    private static func effect(_ kind: ClipPresetKind, _ animation: ClipPresetAnimation, window: Double) -> String {
+        kind == .none || window <= 0 ? "" : "\(kind.rawValue)@\(animation.intensity)"
+    }
+
+    /// The fade or animation window an edge really gets, as both pipelines render it (Codex CXRCPT2 C): the stored lengths
+    /// clamped to the piece (`FadeWindow.clamped`), and none where a transition owns the edge. A split inside a 2 s exit
+    /// leaves 0.5 s of it: the stored 2 s would read unchanged.
+    static func windows(fadeIn: Double, fadeOut: Double, span: Double, transitionIn: Double, transitionOut: Double) -> FadeWindow {
+        FadeWindow.clamped(fadeIn: fadeIn, fadeOut: fadeOut, span: span).suppressing(fadeIn: transitionIn > 0, fadeOut: transitionOut > 0)
     }
 
     private static func picture(_ clip: EditClip, own: EditClip?, keys: EditAssetKeys, hidden: Bool,
                                 before: (overlap: Double, kind: String), after: (overlap: Double, kind: String)) -> SnapshotPiece {
         let key = keys.key(for: clip)
+        let person = own ?? clip
+        let window = windows(fadeIn: person.videoFadeInDuration, fadeOut: person.videoFadeOutDuration, span: person.timelineDuration,
+                             transitionIn: before.overlap, transitionOut: after.overlap)
         return SnapshotPiece(
             id: clip.id.uuidString, asset: key.asset, assetProven: key.proven, file: key.file, start: clip.timelineStart,
             end: clip.timelineEnd, sourceStart: clip.sourceStart + key.offset, speed: clip.speed,
             settings: EditSnapshotSettings.clip(clip, picture: true),
-            head: SnapshotEdge(fade: clip.videoFadeInDuration, transition: before.overlap, kind: before.kind,
-                               effect: effect(clip.presetAnimation.entrance, clip.presetAnimation)),
-            tail: SnapshotEdge(fade: clip.videoFadeOutDuration, transition: after.overlap, kind: after.kind,
-                               effect: effect(clip.presetAnimation.exit, clip.presetAnimation)),
+            head: SnapshotEdge(fade: window.fadeIn, transition: before.overlap, kind: before.kind,
+                               effect: effect(clip.presetAnimation.entrance, clip.presetAnimation, window: window.fadeIn)),
+            tail: SnapshotEdge(fade: window.fadeOut, transition: after.overlap, kind: after.kind,
+                               effect: effect(clip.presetAnimation.exit, clip.presetAnimation, window: window.fadeOut)),
             link: clip.linkGroup?.uuidString, level: hidden || clip.isHidden ? 0 : 1, isAudioOnly: clip.isAudioOnly,
             frameRate: clip.webMotion.map { Double($0.fps) } ?? (clip.isStillImage ? nil : clip.info?.frameRate),
             ownSource: own.map { ownWindow($0, offset: key.offset) }
@@ -144,13 +154,16 @@ enum EditSnapshotAdapter {
                 let key = keys.key(for: clip)
                 let index = isMain ? mainIndex[clip.id] : nil
                 let loudest = segment.gain.points.flatMap { [$0.from, $0.to] }.max() ?? 1
+                let transitionIn = index.map { $0 > 0 ? copy.transitionOverlap(afterMainIndex: $0 - 1) : 0 } ?? 0
+                let transitionOut = index.map { copy.transitionOverlap(afterMainIndex: $0) } ?? 0
+                let window = windows(fadeIn: clip.fadeInDuration, fadeOut: clip.fadeOutDuration, span: clip.timelineDuration,
+                                     transitionIn: transitionIn, transitionOut: transitionOut)
                 return SnapshotPiece(
                     id: clip.id.uuidString, asset: key.asset, assetProven: key.proven, file: key.file, start: segment.start,
                     end: segment.end, sourceStart: segment.sourceStart + key.offset, speed: segment.speed,
                     settings: EditSnapshotSettings.clip(clip, picture: false),
-                    head: SnapshotEdge(fade: clip.fadeInDuration,
-                                       transition: index.map { $0 > 0 ? copy.transitionOverlap(afterMainIndex: $0 - 1) : 0 } ?? 0),
-                    tail: SnapshotEdge(fade: clip.fadeOutDuration, transition: index.map { copy.transitionOverlap(afterMainIndex: $0) } ?? 0),
+                    head: SnapshotEdge(fade: window.fadeIn, transition: transitionIn),
+                    tail: SnapshotEdge(fade: window.fadeOut, transition: transitionOut),
                     link: clip.linkGroup?.uuidString, level: Double(config.master) * Double(track.fader) * Double(loudest),
                     isAudioOnly: clip.isAudioOnly, ownSource: ownWindow(clip, offset: key.offset),
                     role: role(of: clip, provenance: provenance)

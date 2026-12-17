@@ -66,8 +66,11 @@ private func checkFreezePrefix() {
         guard state.mainClips.count == 4 else { continue }
         var expected = target
         expected.timelineStart = 12
+        expected.videoFadeInDuration = 0   // the hold is the clip's new head: it takes the fade-in (B138, CXRCPT2 C)
         check(state.mainClips[1].id == frozen.id, "prefix still precedes the complete original")
-        check(state.mainClips[2] == expected, "prefix preserves original identity and every field except placement")
+        check(state.mainClips[2] == expected, "prefix preserves original identity and every field except placement and its head")
+        check(state.mainClips[1].videoFadeInDuration == 0.2 && state.mainClips[1].videoFadeOutDuration == 0,
+              "a hold before the clip fades in where the clip did, and has no exit (the clip follows)")
         exact(state.mainClips[3].timelineStart, 22, "prefix ripples later same-track video once")
         check(state.mainClips.allSatisfy { $0.sourceDuration > 0 }, "prefix creates no zero-length clip")
     }
@@ -78,6 +81,7 @@ private func checkFreezePrefix() {
     check(state.mainClips.count == 2, "prefix preserves a complete clip shorter than one source frame")
     var expected = tiny
     expected.timelineStart = 2
+    expected.videoFadeInDuration = 0
     check(state.clip(with: tiny.id) == expected, "short original survives with its exact identity and source range")
 }
 
@@ -105,6 +109,11 @@ private func checkFreezeNearEdges() {
               pieces[2].soundScene == target.soundScene && pieces[2].remoteKey == target.remoteKey,
               "shared split carries markers, upscale, sound and remote identity to the right")
         check(pieces.allSatisfy { $0.sourceDuration > 0 }, "near-start creates no zero-length fragments")
+        // Each end keeps its own fade, the hold in the middle has hard edges: the exit plays once, at the clip's end.
+        check(pieces[0].videoFadeInDuration == 0.2 && pieces[0].videoFadeOutDuration == 0
+              && pieces[1].videoFadeInDuration == 0 && pieces[1].videoFadeOutDuration == 0
+              && pieces[2].videoFadeInDuration == 0 && pieces[2].videoFadeOutDuration == 0.3,
+              "an interior hold has no fade: the head keeps the fade-in, the remainder the fade-out")
     }
     check(state.mainClips == beforeMain, "overlay prefix leaves main track unchanged")
 
@@ -116,6 +125,9 @@ private func checkFreezeNearEdges() {
         exact(tail.mainClips[0].timelineStart, target.timelineStart, "near-end retained left stays fixed")
         exact(tail.mainClips[1].timelineStart, tailTime, "near-end still begins at requested time")
         exact(tail.mainClips[2].timelineStart, tailTime + 2, "later clip follows the still without the discarded sliver gap")
+        check(tail.mainClips[1].videoFadeOutDuration == 0.3 && tail.mainClips[1].videoFadeInDuration == 0
+              && tail.mainClips[0].videoFadeOutDuration == 0,
+              "with the remainder dropped, the hold is the clip's end: it takes the fade-out, once")
     }
 }
 

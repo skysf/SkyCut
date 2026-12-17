@@ -72,6 +72,24 @@ private func checkFieldsShow(_ checks: Checks, media: Media) throws {
     checks.require(splitDiff.tracks.allSatisfy { $0.spans.isEmpty && $0.unchanged.count == $0.before.count },
                    "a split of a clip with an entrance and an exit changes nothing")
 
+    // The windows that render, not the stored lengths (Codex CXRCPT2 C): a split inside a 2 s exit leaves 0.5 s of it (picture
+    // and sound alike) and is a change; a split outside it is none.
+    var faded = TimelineState()
+    var fading = media.talkClip()
+    fading.videoFadeOutDuration = 2
+    fading.presetAnimation.exit = .fade
+    fading.fadeOutDuration = 2
+    faded.mainClips = [fading]
+    var inside = faded
+    inside.split(clipID: fading.id, at: 8.5)
+    let insideDiff = try diff(faded, inside, media: media)
+    checks.require(insideDiff.track("picture:main")?.unchanged.isEmpty == true && insideDiff.track("sound:main")?.unchanged.isEmpty == true,
+                   "a split inside a 2 s exit shortens what renders to 0.5 s: picture and sound changed, never unchanged")
+    var outside = faded
+    outside.split(clipID: fading.id, at: 4)
+    checks.require(try diff(faded, outside, media: media).tracks.allSatisfy { $0.spans.isEmpty },
+                   "a split outside the exit leaves what renders as it was: no change")
+
     var subtitled = TimelineState()
     subtitled.mainClips = [media.talkClip()]
     let line = SubtitleCue(start: 1, end: 2, text: "hello")
