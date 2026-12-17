@@ -11,6 +11,7 @@ Every check in one line, moved out of AGENTS.md on 2026-12-17.
 ### 自检（在 `check-all.sh` 里；要编译，多数要 ffmpeg）
 
 - `swift run --arch arm64 SrtFlowCoreChecks` — 核心库：字幕去标点 / 断句 / 行数、折行的文字规矩、逐词高亮。
+- `swift run --arch arm64 SrtFlowSharedChecks` — the shared module SrtFlowShared: snapshots, runs and matching, moves and gaps, pairs, words, cuts, the receipt and its two-hour budget.
 - `scripts/check-app-theme.sh` — 界面主题的偏好与色表。 Marker layout and priority.
 - `scripts/check-audio-engine.sh` — 音频引擎：离线渲染 vs oracle 混音器、换配置、空闲停图；另有三个真声卡的模式（`--realtime-recovery` / `--realtime-idle` / `--measure-idle`，只在开发机）。
 - `scripts/check-audio-fade.sh` — 渐入渐出 / 音量曲线 / 推子的真实包络、电平表、限幅器、响度（第 7b 组的偶发见推子与电平表）。
@@ -22,6 +23,7 @@ Every check in one line, moved out of AGENTS.md on 2026-12-17.
 - `scripts/check-dmg.sh` — DMG 的真实组装、挂载和 Retina 背景。
 - `scripts/check-e2e.sh` — Scratch-only SkyCut and real MCP helper, with job deadlines, synthetic editing, focus, and independent delivered AAC checks.
 - `scripts/check-e2e-gui.sh` — Isolated editor windows for export folders, Versions, and motion, with control and render diagnostics.
+- `scripts/check-edit-receipt.sh` — The edit receipt's App side: every stored field classified, real timelines, identities, hashes, the word store and Save As carry, transcription's windows, the baseline and retries, get_timeline changes=true through the router.
 - `scripts/check-engine-probe.sh` — 引擎启动探测：超时、输出上限、子进程回收、单次定位。
 - `scripts/check-export-alpha-compositing.sh` — 上层轨动画段的 fill + matte。
 - `scripts/check-export-frame-rate.sh` — 生产导出的帧率与分辨率（真跑导出数帧）；per-frame upper-video, cover and grade windows, including native look requests.
@@ -121,6 +123,7 @@ Every check in one line, moved out of AGENTS.md on 2026-12-17.
 - `checks/report-evidence-no-local-paths.sh` — 进仓库的实测证据里没有本机的绝对路径。
 - `checks/screen-recording-ai-wiring.sh` — AI 录屏：不开系统选择窗口、不覆盖、入轨包 step、丢弃先问。
 - `checks/sfx-catalog.sh` — 音效目录：id 连号永不改、tag 在词表里。
+- `checks/shared-module-imports.sh` — the shared module SrtFlowShared imports Foundation only (access-qualified imports included), asks no platform, has no dependencies; `--self-test` plants each violation.
 - `checks/shell-brace-in-nested-quotes.sh` — `"$(…)"` 里不许再套带 `{…,…}` 的双引号串（bash 3.2 会拆开）。
 - `checks/shell-pipe-grep-q.sh` — 开着 pipefail 时管道末端不许用 `grep -q`。
 - `checks/shell-syntax.sh` — every shell script parses under `/bin/bash -n`; no lone apostrophe in a `${…:?…}`-type word.

@@ -2,6 +2,7 @@
 
 每份一行：链接 + 一句话，按日期从新到旧。已实施功能的真实状态看报告、代码和检查结果；方案记录目标和拍过的板（[方案索引](../plans/INDEX.md)）。
 
+- [Edit receipt, step 0: today's checks after one edit, then PR 1's receipt](2026-12-17-edit-receipt-baseline.md) — the WhyWithSky step-0 edit against the checks of 2026-12-17, then PR 1 (b83231c6) on the same copy: what it found and missed, warm and cold times, the watch time.
 - [Developer ID signing, hardened runtime and notarization](2026-11-26-developer-id-signing.md) — the entitlement probe, the E2E and Kokoro runs on a hardened build, the notarization runs and times, the guard's sabotages; the permission proofs still waiting for the user (as of 2026-11-26).
 - [Review rounds: the baseline behind the risk-based policy](2026-11-24-review-rounds-baseline.md) — five PRs on 11-23/24: first Codex rounds found 24 issues counted point by point, all 5 serious ones among them; the one second round 5 smaller; real smokes 3 provider facts no review could; time per round.
 - [CI: full-App checks over three shards, cheap flakes](2026-11-20-ci-rebalance.md) — the longest shard 26.9 → 14.5–15.7 min (11-19 median vs #523's and #525's runs), the same 118 checks; uploads can't fail a shard.
