@@ -2,8 +2,10 @@
 # Scan guard: the shared module SrtFlowShared stays portable (docs/plans/2026-12-17-edit-receipt.md section 6; the long-term
 # rule: docs/architecture/edit-receipt.md). The receipt's logic lives there so a Windows build can use it, fed plain values by
 # the App's adapters. Red when:
-# 1. a file in Sources/SrtFlowShared imports anything but Foundation (plain, @testable, @_exported, @preconcurrency, or one
-#    declaration such as `import struct CoreGraphics.CGPoint`);
+# 1. a file in Sources/SrtFlowShared imports anything but Foundation: plain, with attributes (@testable, @_exported,
+#    @preconcurrency), with an access level (`internal import Darwin` compiles; public, package, fileprivate and private too),
+#    or one declaration such as `import struct CoreGraphics.CGPoint`. Foundation's own parts on other platforms,
+#    FoundationEssentials and FoundationNetworking, count as Foundation (a Windows or Linux build gets URLSession from there);
 # 2. a file there asks which platform it is on: `#if os(...)`, `#if targetEnvironment(...)`, `#if arch(...)`, or
 #    `#if canImport(...)` of anything but Foundation's own parts (FoundationEssentials, FoundationNetworking...);
 # 3. the target gains dependencies: Package.swift must declare it on one line as `.target(name: "SrtFlowShared")`;
@@ -65,6 +67,18 @@ self_test() {
   expect declaration red "imports CoreGraphics"
   fresh exported; plant exported '@_exported import AppKit'
   expect exported red "imports AppKit"
+  fresh internal; plant internal 'internal import Darwin'
+  expect internal red "imports Darwin"
+  fresh private; plant private 'private import AVFoundation'
+  expect private red "imports AVFoundation"
+  fresh fileprivate; plant fileprivate 'fileprivate import Combine'
+  expect fileprivate red "imports Combine"
+  fresh public; plant public 'public import CoreGraphics'
+  expect public red "imports CoreGraphics"
+  fresh package; plant package "$(printf '@preconcurrency package import Dispatch')"
+  expect package red "imports Dispatch"
+  fresh publicfoundation; plant publicfoundation 'public import Foundation'
+  expect publicfoundation green "Foundation only"
   fresh os; plant os "$(printf '#if os(macOS)\nlet mac = true\n#endif')"
   expect os red "asks which platform"
   fresh canimport; plant canimport "$(printf '#if canImport(AppKit)\nlet appKit = true\n#endif')"
@@ -88,7 +102,7 @@ self_test() {
     echo "✗ shared-module-imports --self-test: ${failures} scenario(s) wrong" >&2
     exit 1
   fi
-  echo "✓ shared-module-imports --self-test: 14 scenarios, 11 red and 3 green, each where it should be"
+  echo "✓ shared-module-imports --self-test: 20 scenarios, 16 red and 4 green, each where it should be"
 }
 
 if [ "${1:-}" = "--self-test" ]; then
@@ -112,7 +126,7 @@ read -r -d '' SCAN <<'AWK' || true
   line = $0
   sub(/\/\/.*$/, "", line)
 }
-line ~ /^[[:space:]]*(@[A-Za-z_]+(\([^)]*\))?[[:space:]]+)*import[[:space:]]+/ {
+line ~ /^[[:space:]]*(@[A-Za-z_]+(\([^)]*\))?[[:space:]]+)*((public|package|internal|fileprivate|private)[[:space:]]+)?import[[:space:]]+/ {
   rest = line
   sub(/^.*import[[:space:]]+/, "", rest)
   sub(/^(struct|class|enum|protocol|func|var|let|typealias)[[:space:]]+/, "", rest)
