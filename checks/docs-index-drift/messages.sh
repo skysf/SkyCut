@@ -77,7 +77,7 @@ explain() {
     table_head)
       echo "${where}：以「|」开头的行不成表格 —— 表头下面要紧跟分隔行（「| --- | --- |」），两行的列数一样、行尾都是「|」，行内代码里不写「|」。不成表格的竖线行在 Markdown 里只是一段普通的话，摘要会借它塞回来" ;;
     table_row)
-      echo "${where}：表格行的列数和表头对不上、行尾不是「|」，或者行内代码里写了「|」" ;;
+      echo "${where}：表格行的列数和表头对不上、行尾不是「|」，或者行内代码里写了「|」—— GitHub 把多出来的格子整个丢掉（链接跟着没了），少了的补空格子；every table, free sections and the must-read table included (2026-12-17)" ;;
     row_links)
       echo "${where}：表格的每一行正好一个链接（一行 = 一条索引：链接 + 一句话）—— 没有链接的行是上一行的续行，两个链接就拆成两行" ;;
     table)
@@ -100,13 +100,21 @@ explain() {
     unindexed_case)
       echo "${d1} 没有在 ${BUG_INDEX} 里当条目列着：只读 AGENTS.md 的代理顺着它找案例，漏一行等于这份案例不存在 —— 补一行「- [日期 标题](${d2}) — 一句教训」，按文件名里日期后面那一段的字母序插；插错了守卫会说该排在谁上面" ;;
     unindexed)
-      if [ "${d3}" = "missing" ]; then
+      if [ "${d2}" = "${INDEX}" ]; then
+        echo "${d1} is a file at the repository root that ${INDEX} does not list: add ${entry_shape} to its「根目录文档」section (the root's files are listed there, once)" ;
+      elif [ "${d3}" = "missing" ]; then
         echo "${d1} is not listed in any index, and its folder has no ${d2}: agents read AGENTS.md and the indexes it points to, so they never open it — create ${d2} (a title, then one line per doc: ${entry_shape}) and link it from ${INDEX}「Where to look」" ;
       else
         echo "${d1} is not an entry of ${d2}: agents read AGENTS.md and the indexes it points to, so they never open it — add ${entry_shape} there (a doc is listed once, in its own folder's INDEX.md; a path in inline code, a comment or a code block does not count)" ;
       fi ;;
     no_index_link)
       echo "${INDEX} does not link ${d1}: every folder's INDEX.md and every doc directly in docs/ (the must-read table) is reached from AGENTS.md, or agents never find what it lists — link it from「Where to look」" ;;
+    root_only)
+      echo "${where}：${INDEX} 的索引小节只列仓库根目录下的文件（README.md 这一类），(${d1}) 不是 —— a doc under docs/ is an entry of its own folder's INDEX.md, and an index file is linked from「Where to look」(a link inside a sentence of a free section is fine)" ;;
+    cell_link)
+      echo "${where}：表格这一行的链接里有「|」（链接的文字或目标里）—— GitHub 渲染表格时先按每个「|」切格子，这个链接就被切断、不是链接了，守卫却还数它：链接里别写竖线" ;;
+    empty_list)
+      echo "${where} has no ${d1} left: the list this file holds is gone, while a heading or an intro alone passes every other rule — restore it from git (git log -p -- ${where})" ;;
     foreign_entry)
       echo "${where}：(${d1}) is not in ${d2}: a folder's INDEX.md lists only the docs of its own folder, each doc once — list it in its own folder's INDEX.md" ;;
     stray_case)

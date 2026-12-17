@@ -108,7 +108,7 @@ s_size_new_case() { new_case 2026-04-01-lemon-case && edit after "${B}" "${E_KIW
 scenario red size "多一份案例，上限不跟着涨" s_size_new_case $((CAP_A + 1))
 s_size_dir() { mkdir docs/fake.md && pad_agents "$1"; }
 scenario green - "叫 fake.md 的目录：不算文档、不红，正好等于上限（D6R-08）" s_size_dir "${CAP_A}"
-scenario green - "必读表正好等于上限" pad_to "${M}" "| alpha 那一块" "${CAP_M}"
-scenario red size "必读表比上限多 1 字节" pad_to "${M}" "| alpha 那一块" $((CAP_M + 1))
+scenario green - "必读表正好等于上限" pad_to "${M}" "先在左列找到你要改的东西" "${CAP_M}"
+scenario red size "必读表比上限多 1 字节" pad_to "${M}" "先在左列找到你要改的东西" $((CAP_M + 1))
 scenario green - "检查清单正好等于上限" pad_to "${C}" "两份索引是全的" "${CAP_C}"
 scenario red size "检查清单比上限多 1 字节" pad_to "${C}" "两份索引是全的" $((CAP_C + 1))

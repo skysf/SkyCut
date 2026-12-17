@@ -12,8 +12,12 @@
 #   · 案例的条目只进 docs/bugfixes/INDEX.md：AGENTS.md 的索引小节和别的文件夹的 INDEX.md 里，任何指向 docs/bugfixes/ 下的
 #     链接都红（INDEX.md 和 TEMPLATE.md 除外），不管前面是什么记号；docs/bugfixes/INDEX.md 的说明里也不许链案例
 #     （只当条目列，才进顺序和重复检查）。
-#   · 重复：一份案例在 docs/bugfixes/INDEX.md 里只许当一次条目（dup）；any other doc is an entry once in all the index
-#     files together (dup_entry: the folder INDEX.md files are read before AGENTS.md, so the second one is named).
+#   · 重复：一份案例在 docs/bugfixes/INDEX.md 里只许当一次条目（dup）；every doc, cases included, is an entry once in all
+#     the index files together: one registry for every kind of index (dup_entry; Codex CXSLIM1 found TEMPLATE.md listed in
+#     AGENTS.md as well as in the case index). The folder INDEX.md files are read first and AGENTS.md last, so the second
+#     one is named.
+#   · AGENTS.md's index sections list only the repository root's files (root_only), and each of those (AGENTS.md itself
+#     aside) is listed there (unindexed): a link to TEMPLATE.md or an index file from a free section stays fine.
 #   · 顺序：INDEX.md 的模板那一行在最上面，其余按文件名去掉开头「YYYY-MM-DD-」之后的那一段从小到大（字节序），
 #     这一段相同的再按日期。放错了说出是哪一条、该排在谁上面。
 # 不管什么：链接和条目的写法（lines.sh）。
@@ -87,13 +91,15 @@ $1 == "T" { kind[$2] = $3; next }
     if (index(r, bug_prefix) == 1 && r != bug_index && r != bug_template) { out(file, $2, "stray_case", $5); next }
     if ($4 != "entry") next
     if (kind[file] == "folder" && index(r, dir_of(file) "/") != 1) { out(file, $2, "foreign_entry", $5, dir_of(file) "/"); next }
+    if (file == agents && index(r, "/")) out(file, $2, "root_only", $5)
     if (r in entry_file) { out(file, $2, "dup_entry", $5, entry_file[r], entry_line[r]); next }
     entry_file[r] = file; entry_line[r] = $2
     next
   }
   if ($4 != "entry") { if (index(r, bug_prefix) == 1) out(file, $2, "intro_case", $5); next }
   if (r in b_entry) { out(file, $2, "dup", $5, b_entry[r]); next }
-  b_entry[r] = $2
+  if (r in entry_file) { out(file, $2, "dup_entry", $5, entry_file[r], entry_line[r]); next }
+  b_entry[r] = $2; entry_file[r] = file; entry_line[r] = $2
   if (r == bug_template) { if (bn > 0) out(file, $2, "template_first", $5); next }
   bn++; bname[bn] = $5; bline[bn] = $2; bdate[bn] = substr($5, 1, 10); bslug[bn] = substr($5, 12)
   next
@@ -101,6 +107,10 @@ $1 == "T" { kind[$2] = $3; next }
 END {
   for (i = 1; i <= kn; i++) {
     p = korder[i]
+    if (index(p, "/") == 0) {
+      if (p != agents && entry_file[p] != agents) out(agents, 0, "unindexed", p, agents, "-")
+      continue
+    }
     if (index(p, "docs/") != 1) continue
     if (index(p, bug_prefix) == 1 && p != bug_index) {
       if (!(p in b_entry)) out(bug_index, 0, "unindexed_case", p, substr(p, length(bug_prefix) + 1))

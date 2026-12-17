@@ -25,6 +25,11 @@
 #       （a whole INDEX.md is one section: its title counts as one of those lines）。
 #   不设单条上限的小节和整份 FREE_FILES —— 只多一条：列表项不许以链接开头（那是索引条目的写法，条目放进它文件夹的
 #     INDEX.md 才有每条的上限）。
+#   Every table, in any kind of file (since 2026-12-17, Codex CXSLIM1): a header row, then a delimiter row with as many
+#     cells, then rows with exactly as many cells, each row ending in a pipe; no pipe inside inline code in a table row and
+#     no link whose label or target holds a pipe (cell_link): GitHub's renderer splits cells at every pipe first and drops
+#     a row's extra cells, so a link there is gone while the guard would still count it. A line right after a table's rows
+#     must be blank or a heading (it would become one more row). The delimiter row counts toward intro_max.
 # 不管什么：链接指向的文件在不在、漏没漏索引、顺序和重复（judge.sh）；整份多大（主文件）。
 #
 # Input variables: tag (the file's path; every row below names the file by it), kind, max, intro_max. The kinds:
@@ -37,6 +42,8 @@
 #   E  tag  行号  代号  附带的值  -  -          一个问题（代号的意思见 messages.sh）
 #   tag  行号  free|index  entry|text  路径          一个合规的链接（路径去掉了 #锚点；entry = 这一行是条目、这是它的链接）
 #   N  tag  读了几行                              每份文件最后一行：主文件靠它认「真的读过了」（扫空 = 假绿）
+#   C  tag  rows  checks                          a FREE_FILES index's content, before its N row: table rows holding a link,
+#                                                and list items that start with inline code (a check's line)
 
 read -r -d '' LINES_AWK <<'AWK' || true
 function err(code, detail) { print "E" S tag S NR S code S (detail == "" ? "-" : detail) S "-" S "-" }
@@ -44,6 +51,28 @@ function err_at(n, code) { print "E" S tag S n S code S "-" S "-" S "-" }
 function pipes(s,   t) { t = s; return gsub(/[|]/, "|", t) }
 function count_extra() { if (++extra > intro_max) err("intro", extra) }
 function close_table() { if (tstate == 1 && !thead_bad) err_at(thead, "table_head"); tstate = 0 }
+# a table in a free section or a FREE_FILES index: the same shape as in an index, but its rows may hold any links
+function free_table(k) {
+  if (k == "table") {
+    if (fts == 0) {
+      fts = 1; fhead = NR; fcells = pipes(vis)
+      fhead_bad = (vis !~ /[|] *$/ || pipes(line) != pipes(vis))
+      if (fhead_bad) err("table_head")
+      if (pipe_link) err("cell_link")
+    } else if (fts == 1) {
+      if (!fhead_bad && (vis !~ /^[|]( *:?-+:? *[|])+ *$/ || pipes(vis) != fcells)) err_at(fhead, "table_head")
+      fts = 2
+    } else {
+      if (vis !~ /[|] *$/ || pipes(line) != pipes(vis) || pipes(vis) != fcells) err("table_row")
+      if (pipe_link) err("cell_link")
+      if (nl > 0) rows_linked++
+    }
+    return
+  }
+  if (fts == 1 && !fhead_bad) err_at(fhead, "table_head")
+  if (fts == 2 && k != "blank" && k != "heading") err("after")
+  fts = 0
+}
 function emit(role,   i) {
   for (i = 1; i <= nl; i++) print tag S NR S mode S ((i == 1 && role == "entry") ? "entry" : "text") S lpath[i]
 }
@@ -91,7 +120,7 @@ BEGIN {
   letter = "[A-Za-z0-9]|\343[\220-\277][\200-\277]|[\344-\351][\200-\277][\200-\277]"
   whole = (kind == "cases" || kind == "folder")
   mode = (whole ? "index" : "free")
-  prevk = "blank"; tstate = 0; seen_entry = 0; extra = 0
+  prevk = "blank"; tstate = 0; seen_entry = 0; extra = 0; fts = 0; rows_linked = 0; check_lines = 0
 }
 {
   line = $0
@@ -121,7 +150,7 @@ BEGIN {
   if (line ~ /^ *([-+*]|[0-9]+[.)])  /) err("codeblock")
 
   # ---- 2. whole file: links ----
-  nl = 0; nshape = 0; start1 = 0; len1 = 0; text1 = ""; valid1 = 0
+  nl = 0; nshape = 0; start1 = 0; len1 = 0; text1 = ""; valid1 = 0; pipe_link = 0
   rest = vis
   while (match(rest, /\[[^][]*\]\([^()]*\)/)) {
     lk = substr(rest, RSTART, RLENGTH)
@@ -129,6 +158,7 @@ BEGIN {
     text = substr(lk, 2, mid - 2)
     target = substr(lk, mid + 2, RLENGTH - mid - 2)
     nshape++
+    if (index(lk, "|")) pipe_link = 1
     if (nshape == 1) { start1 = RSTART; len1 = RLENGTH; text1 = text }
     rest = substr(rest, 1, RSTART - 1) "\002" substr(rest, RSTART + RLENGTH)
     if (index(text, "\002")) { err("bracket"); continue }
@@ -146,7 +176,7 @@ BEGIN {
 
   # ---- 3. AGENTS.md: which section ----
   if (kind == "agents" && index(line, "## ") == 1) {
-    close_table()
+    close_table(); fts = 0
     if (line in is_named) { mode = is_named[line]; times[line]++ }
     else mode = "index"
     if (mode != "free" && length(line) > max) err("long", length(line))
@@ -159,6 +189,8 @@ BEGIN {
   if (mode == "free") {
     if (k == "indent" && !(prevk == "marker" || prevk == "entry" || prevk == "indent")) err("codeblock")
     if (vis ~ /^ *([-+*]|[0-9]+[.)]) \[/) err("entry_in_free")
+    free_table(k)
+    if (index(line, "- `") == 1) check_lines++
     emit("text"); prevk = k
     next
   }
@@ -173,13 +205,16 @@ BEGIN {
       if (!(prevk == "blank" || prevk == "heading")) err("glued")
       thead_bad = (vis !~ /[|] *$/ || pipes(line) != pipes(vis))
       if (thead_bad) err("table_head")
+      if (pipe_link) err("cell_link")
       tstate = 1; thead = NR; tcells = pipes(vis)
       count_extra()
     } else if (tstate == 1) {
       if (!thead_bad && (vis !~ /^[|]( *:?-+:? *[|])+ *$/ || pipes(vis) != tcells)) err_at(thead, "table_head")
       tstate = 2
+      count_extra()
     } else {
       if (vis !~ /[|] *$/ || pipes(line) != pipes(vis) || pipes(vis) != tcells) err("table_row")
+      if (pipe_link) err("cell_link")
       if (nshape != 1 || !valid1) err("row_links")
       else role = "entry"
       seen_entry = 1
@@ -209,6 +244,8 @@ BEGIN {
 }
 END {
   close_table()
+  if (fts == 1 && !fhead_bad) err_at(fhead, "table_head")
+  if (kind == "free") print "C" S tag S rows_linked S check_lines
   print "N" S tag S NR
   if (kind != "agents") exit
   for (i = 1; i <= nnamed; i++) if (times[named[i]] != 1) print "E" S tag S 0 S is_named[named[i]] "_missing" S named[i] S "-" S "-"

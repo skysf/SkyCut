@@ -1058,6 +1058,22 @@
     files as "not empty" (1); resolving links from the root again (48, the baseline among them); reading a folder's
     `INDEX.md` as a free file (81); not enforcing the caps (5: each file one byte over, a new doc, a new case). With the guard
     restored, all 238 pass.
+  - **The fix round after Codex's review** (2026-12-17, report CXSLIM1;
+    [case](../bugfixes/2026-12-17-index-guard-hidden-table-cells.md)). Every table in every index file gets the index
+    tables' shape: the delimiter right after the header with as many cells, rows with exactly as many cells ending in a
+    pipe, no pipe in inline code or in a link (`[cell_link]`), a blank line or a heading after the rows. GitHub splits at
+    every pipe and drops a row's extra cells. The must-read table's linkage row had lost its first cell on 2026-11-17 and
+    is restored. In an index, the delimiter counts as one of the five non-entry lines. One entry registry covers every
+    kind of index, so TEMPLATE.md listed in AGENTS.md as well is `[dup_entry]`. AGENTS.md's index sections list only the
+    root's files (`[root_only]`), and every root file but AGENTS.md must be listed there. Each `FREE_FILES` index must
+    hold its list (`[empty_list]`). The self-test fails when a scenario group runs none. 262 scenarios. Reverse verification:
+    each rule was taken out of a copy of the guard, and its scenarios went red, only those. Row width in free tables (4),
+    `[cell_link]` in free tables' rows (2) and header (1), in index tables' rows (1) and header (1), the free delimiter
+    check (2), the line after a free table (1),
+    the delimiter counting as a non-entry line (1), the one registry (1), `[root_only]` (2), the root files' entries (2),
+    the must-read rows (2), the check lines (2). An emptied `scenarios-order.sh` passed without the group check (211
+    scenarios, green) and fails with it. On a copy of the real tree with the linkage row's old text, the guard is red at
+    that row.
   - **白名单**（2026-11-13 起；since 2026-12-17 in every index file）：两份索引里只许出现规定的几种写法，别的一律红、并说出是哪一行；每条报错开头带一个「[代号]」。
     整份文件：链接只有 `[字](相对路径.md)`（可带 `#锚点`）一种，方括号只许用在这种链接里，行内代码只许一对反引号、不跨行；
     代码围栏、行内代码以外的 `<` / 反斜杠 / `$` / HTML 实体、控制字符、看不见的字符、开头的 front matter、不接在列表项后面的缩进行都红；

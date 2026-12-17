@@ -22,12 +22,12 @@
 #     against 71,000 + 250 × 156 = 110,000), so the formula went. A doc's index line is now in its folder's INDEX.md (400
 #     bytes an entry, no cap on the file: it grows with the docs it lists), and the three files read whole got fixed caps,
 #     each its size that day plus a margin (SIZE_CAPS below):
-#       AGENTS.md 11,874 → 13,000. The rules in one or two sentences each, with links; read by every session, so the margin
+#       AGENTS.md 11,929 → 13,000. The rules in one or two sentences each, with links; read by every session, so the margin
 #         is about one more rule (about 1.1 KB, what PR #615 changed in「合并与分支」), not room for a list.
-#       docs/must-read.md 42,688 → 47,000. The same margin as 2026-11-13's (about 5 KB then; 4,312 bytes now): about 40 new
+#       docs/must-read.md 42,954 → 47,000. The same margin as 2026-11-13's (about 5 KB then; 4,046 bytes now): almost 40 new
 #         case links of about 107 bytes (the 112 bytes of 11-13 less the "docs/" each link lost), about a month and a half
 #         at that day's pace. It used to be paid out of AGENTS.md's cap; without a cap of its own nothing would bound it.
-#       docs/testing/checks.md 21,229 → 23,000: about ten new checks of about 170 bytes; details go to the catalog.
+#       docs/testing/checks.md 21,363 → 23,000: about ten new checks of about 170 bytes; details go to the catalog.
 # 超了怎么收（2026-11-13 用户定），只有两种：① 摘要挪进它指向的文档；② 撤掉必读表里的旧案例链接，但**只许撤这一种**：
 #   同一行链着的架构文档已经写了那条规矩，并且那份架构文档里链着这份案例 —— 规矩和案例都还找得到，只是不在入口上重复；
 #   案例本身照旧留在 docs/bugfixes/INDEX.md。别的链接（规矩只写在案例里的、架构文档没链它的）不许撤；这几个数也不许抬。
@@ -45,9 +45,11 @@ docs/testing/checks.md 23000"
 # carries a string of search words and several docs' links and one or two hard rules; a per-row limit only makes people
 # cut the search words, as the 2026-11-13 review's F2 did) and the checks (one line per script). The whole file follows
 # the free sections' rules (lines.sh). Each must exist (AGENTS.md sends every task to them); renaming one means renaming
-# it here, in AGENTS.md and in the self-test's minimal copy.
-FREE_FILES="docs/must-read.md
-docs/testing/checks.md"
+# it here, in AGENTS.md and in the self-test's minimal copy. One "path content" per line: the content the file must
+# still hold (Codex CXSLIM1: a heading or an intro alone passed every other rule): rows = at least one table row with a
+# link, checks = at least one list item that starts with inline code (a check's line).
+FREE_FILES="docs/must-read.md rows
+docs/testing/checks.md checks"
 
 # ── AGENTS.md 小节的名单 ──────────────────────────────────────────────
 # 标题要和 AGENTS.md 里一字不差：改了标题就同步改这里。名单里的每一节在 AGENTS.md 里都要正好出现一次，

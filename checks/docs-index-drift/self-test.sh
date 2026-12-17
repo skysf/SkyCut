@@ -242,8 +242,14 @@ keep() { :; }   # 什么都不改
 make_base "${WORK}/base"
 for part in links shapes order; do
   [ -f "${PARTS}/scenarios-${part}.sh" ] || { echo "✗ 找不到 ${PARTS}/scenarios-${part}.sh：自测的场景没了" >&2; exit 1; }
+  before="${TOTAL}"
   # shellcheck source=/dev/null
   . "${PARTS}/scenarios-${part}.sh"
+  # an emptied or cut-off group file would leave the total above the floor below (Codex CXSLIM1): each group must run
+  if [ "${TOTAL}" -le "${before}" ]; then
+    echo "✗ docs-index-drift 自测：scenarios-${part}.sh ran no scenario — an emptied group is a false green; restore it from git" >&2
+    exit 1
+  fi
 done
 
 if [ "${MODE}" = "table" ]; then

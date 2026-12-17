@@ -21,7 +21,7 @@ By 2026-12-17 it was 108,807 bytes again, at its cap (about 47,000 tokens at the
 must-read table 43 KB, the checks 21 KB, the plans and reports 16 KB, the architecture index 14 KB, the rules 11 KB. Every
 session paid for all of it, though a task needs one row of the must-read table and a few checks. So the lists moved to
 their own files, opened on demand, and each rule became one or two sentences with a link to the doc that holds the rest:
-11,874 bytes, about 5,100 tokens.
+11,929 bytes, about 5,200 tokens.
 
 ## 二、索引文件、小节和上限（`checks/docs-index-drift.sh` 钉着）
 
@@ -29,8 +29,8 @@ Since 2026-12-17 these are the index files (the guard reads each of them under s
 
 | 文件 / 小节 | 怎么写 | 上限 |
 | --- | --- | --- |
-| **Each folder's `INDEX.md`**: `docs/architecture/`, `docs/plans/`, `docs/reports/`, `docs/build/`, `docs/testing/` (a new folder gets one, linked from AGENTS.md 「Where to look」) | One entry per doc of that folder, its subfolders included, and nothing else: 顶格的 `- [标题](文件名.md) — 一句话`, or a table as in AGENTS.md's index sections; the path is relative to the folder. A doc is an entry once in all the index files together; an entry for another folder's doc, and any link to a case, is red | 每行 ≤ 400 字节；条目以外的行（标题、说明、表头）整份 ≤ 5 行; no cap on the file: it grows with the docs it lists |
-| **AGENTS.md 的索引小节**：「根目录文档」，以后新加的「## 」小节也算 | 一条索引一行，只有一种写法：顶格的 `- [标题](路径.md) — 一句话`，一条正好一个链接，另许成形的表格（表头 + 紧跟的分隔行，每行正好一个链接）。别的写法都红（第六节）。Since 2026-12-17 only the root's files are listed here: a doc under `docs/` listed here as well is listed twice | 每行 ≤ 400 字节；条目以外的行（开头的说明、小标题、表头）每节 ≤ 5 行 |
+| **Each folder's `INDEX.md`**: `docs/architecture/`, `docs/plans/`, `docs/reports/`, `docs/build/`, `docs/testing/` (a new folder gets one, linked from AGENTS.md 「Where to look」) | One entry per doc of that folder, its subfolders included, and nothing else: 顶格的 `- [标题](文件名.md) — 一句话`, or a table as in AGENTS.md's index sections; the path is relative to the folder. A doc is an entry once in all the index files together; an entry for another folder's doc, and any link to a case, is red | 每行 ≤ 400 字节；条目以外的行（标题、说明、表头和它的分隔行）整份 ≤ 5 行; no cap on the file: it grows with the docs it lists |
+| **AGENTS.md 的索引小节**：「根目录文档」，以后新加的「## 」小节也算 | 一条索引一行，只有一种写法：顶格的 `- [标题](路径.md) — 一句话`，一条正好一个链接，另许成形的表格（表头 + 紧跟的分隔行，每行正好一个链接）。别的写法都红（第六节）。Since 2026-12-17 only the root's files are listed here: a doc under `docs/` listed here as well is listed twice | 每行 ≤ 400 字节；条目以外的行（开头的说明、小标题、表头和它的分隔行）每节 ≤ 5 行 |
 | **整份 `docs/bugfixes/INDEX.md`** | 纯列表，条目写法同上；另有顺序：整份按文件名里日期后面那一段排、一份案例只列一次（第五节） | 每行 ≤ 400 字节；条目以外的行整份 ≤ 5 行 |
 | **AGENTS.md 不设单条上限的小节**：唯一入口约定、开始任务前、全局规则（必须遵守）、文档目录职责、Where to look | 规则本身和指路的表：a rule is one or two sentences and a link to the doc that holds the rest | AGENTS.md 整份 ≤ 13,000 字节 |
 | **不设单条上限的索引文件**（`FREE_FILES`）：`docs/must-read.md`（按修改范围选必读文档）、`docs/testing/checks.md`（构建与检查入口） | 必读表一行 = 左列的检索线索 + 右列的链接和一两条硬约束；检查入口每个脚本一行 | 整份：必读表 ≤ 47,000、检查入口 ≤ 23,000 字节 |
@@ -39,8 +39,10 @@ Every `docs/<folder>/INDEX.md` and every doc directly in `docs/` (only the must-
 case index's 「Bug 修复案例索引」 section of AGENTS.md went on 2026-12-17 (its pointers are in AGENTS.md's rule 1 and
 「Where to look」, the must-read table's intro and the case index's own intro).
 
-1. **必读表和检查入口有意不设单独的预算。** 必读表一行要带一串检索线索和几份文档的链接，按条数或每行设上限只会逼人删左列的检索词
-   （复审的 F2 就是这样丢的）。它们和别的小节一起只受整份上限约束 (since 2026-12-17 each has a whole-file cap of its own).
+1. **必读表和检查入口：no per-row limit, separate whole-file caps.** 必读表一行要带一串检索线索和几份文档的链接，按条数或每行设上限只会逼人删左列的检索词
+   （复审的 F2 就是这样丢的）。Until 2026-12-17 they were bounded only by AGENTS.md's cap; since then each has a whole-file cap of
+   its own (item 2), and each must still hold its list: the must-read table at least one row with a link, the checks at least
+   one check line (a list item that starts with inline code), or the guard says `[empty_list]`.
 2. **整份上限** (fixed since 2026-12-17; `SIZE_CAPS` in `checks/docs-index-drift/config.sh`, the reasons for each number there):
    AGENTS.md 13,000, `docs/must-read.md` 47,000, `docs/testing/checks.md` 23,000 bytes, each its size that day plus a margin.
    Until then AGENTS.md alone had 71,000 + 250 × `docs/bugfixes/` 以外的文档数（只数普通文件）: each doc had its index line in
@@ -152,15 +154,27 @@ its index line and the dead-link check stay green. A script's no-op rewrite empt
 **不设单条上限的小节**（and the whole of each `FREE_FILES` index）只多一条：列表项不许以链接开头 —— 那是索引条目的写法，
 条目放进它文件夹的 `INDEX.md` 才有每条 400 字节的上限（规则里要提一份文档，把链接写在句子中间）。
 
+**Every table, in any index file** (2026-12-17, Codex CXSLIM1): GitHub's renderer splits a row into cells at every pipe
+first, inline code and link labels included, keeps as many cells as the header has, drops the rest, and pads a short row.
+A link in a dropped cell, or one cut in two by a pipe, is gone while the guard would still count it. So: the delimiter row
+right after the header, with as many cells; every row with exactly as many cells, ending in a pipe; no pipe inside inline
+code in a row and none in a link's label or target (`[cell_link]`); a blank line or a heading right after the rows (a
+line of text there becomes one more row). The rule found a real one: the must-read table's linkage row had lost its first
+cell, the search words, on 2026-11-17 (`LinkageCueFollow` and the others are back since 2026-12-17). In an index, the
+delimiter row counts toward the five lines besides entries, like the header. The case:
+[the index guard counted links in table cells GitHub drops](../bugfixes/2026-12-17-index-guard-hidden-table-cells.md).
+
 **AGENTS.md 的索引小节、each folder's `INDEX.md` 和整份 `docs/bugfixes/INDEX.md`**：
 
 - 条目只有一种写法：顶格的 `- [标题](路径.md) — 一句话`，一条正好一个链接（一句话里不再链别的文档）。
 - AGENTS.md 的索引小节和别的文件夹的 `INDEX.md` 另许表格：前面空一行，表头下面紧跟分隔行（列数一样、行尾都是 `|`），每一行正好一个链接。
   `docs/bugfixes/INDEX.md` 是纯列表，不许表格。
 - 条目以外只许空行、标题和条目前面的说明（说明不以链接开头）。别的列表记号、缩进的行、`>` 引用、分隔线、不成表格的竖线行、接在条目或表格后面的话都红。
-- 一份文档在所有索引文件里一共只当一次条目（带不同的锚点也算同一份）; a folder's `INDEX.md` lists only its own folder's docs.
+- 一份文档在所有索引文件里一共只当一次条目（带不同的锚点也算同一份）; one registry for every kind of index, the case index
+  included (`[dup_entry]`). A folder's `INDEX.md` lists only its own folder's docs; AGENTS.md's index sections list only the
+  root's files (`[root_only]`), and every file at the root but AGENTS.md is listed there.
   AGENTS.md 的索引小节和别的文件夹的 `INDEX.md` 里不许链 `docs/bugfixes/` 下的案例（`INDEX.md`、`TEMPLATE.md` 除外），不管前面是什么记号。
-- `INDEX.md` 的条目只列同文件夹的案例：链接写 `YYYY-MM-DD-<slug>.md`（不带路径、不带锚点），文字以文件名里的日期开头；
+- `docs/bugfixes/INDEX.md` 的条目只列同文件夹的案例：链接写 `YYYY-MM-DD-<slug>.md`（不带路径、不带锚点），文字以文件名里的日期开头；
   说明里不许链案例 —— 只当条目列，才进顺序和重复检查。
 
 **守卫自带负例**：`checks/docs-index-drift.sh --self-test` 在一份最小副本上一个场景一个场景跑（一共几个以它跑完报的为准；这里不写数，加一个场景就过期一次）：该红的那些都是真被绕过去过、或写守卫的人

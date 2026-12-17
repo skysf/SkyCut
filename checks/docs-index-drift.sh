@@ -92,7 +92,7 @@ found() {
 
 [ -f "${INDEX}" ] || { echo "✗ [missing] 找不到 ${INDEX}：唯一入口没了，守卫失去目标" >&2; exit 1; }
 [ -f "${BUG_INDEX}" ] || { echo "✗ [missing] 找不到 ${BUG_INDEX}：Bug 案例的索引没了，守卫失去目标（2026-11-13 从 AGENTS.md 搬出来的，AGENTS.md「Where to look」链着它）" >&2; exit 1; }
-while IFS= read -r free_file; do
+while read -r free_file _; do
   [ -n "${free_file}" ] || continue
   [ -f "${free_file}" ] || { echo "✗ [missing] ${free_file} is gone: it is one of the indexes AGENTS.md sends every task to (FREE_FILES in ${PARTS}/config.sh); restore it from git, or move its lines and update FREE_FILES" >&2; exit 1; }
 done <<< "${FREE_FILES}"
@@ -143,7 +143,7 @@ done <<< "$(printf '%s\n' "${DOCS_ALL}" "${ROOT_MD}" | LC_ALL=C awk "${BLANK_AWK
 FILES="$(
   { find docs -mindepth 2 -maxdepth 2 -type f -name INDEX.md | LC_ALL=C grep -v "^${BUG_INDEX}\$" || true; } | LC_ALL=C sort | sed 's/$/ folder/'
   echo "${BUG_INDEX} cases"
-  while IFS= read -r free_file; do [ -z "${free_file}" ] || echo "${free_file} free"; done <<< "${FREE_FILES}"
+  while read -r free_file _; do [ -z "${free_file}" ] || echo "${free_file} free"; done <<< "${FREE_FILES}"
   echo "${INDEX} agents"
 )"
 FILE_COUNT="$(LC_ALL=C grep -c . <<< "${FILES}")"
@@ -196,6 +196,19 @@ if [ "${SCANNED}" != "yes" ]; then
   echo "✗ [empty] 守卫扫空了：有一份索引文件是空的、${INDEX} 或 ${BUG_INDEX} 里一个链接都没有，或者 docs/ 下一份文档都没找到 —— 扫空就是假绿，看看这几份文件和守卫的几节（${PARTS}/）" >&2
   exit 1
 fi
+
+# ── 3b. A FREE_FILES index still holds its list (lines.sh's C rows): a heading or an intro alone passes every other rule ──
+while read -r free_file want; do
+  [ -n "${free_file}" ] || continue
+  counts="$(LC_ALL=C awk -F "${SEP}" -v f="${free_file}" '$1 == "C" && $2 == f { print $3 " " $4 }' <<< "${LINES_OUT}")"
+  rows="${counts%% *}"
+  checks="${counts##* }"
+  case "${want}" in
+    rows) [ "${rows:-0}" -gt 0 ] || found "${free_file}" 0 empty_list "table rows with a link" ;;
+    checks) [ "${checks:-0}" -gt 0 ] || found "${free_file}" 0 empty_list "check lines (a list item that starts with inline code)" ;;
+    *) echo "✗ [missing] ${free_file}: FREE_FILES in ${PARTS}/config.sh names no content to require (rows or checks), it says \"${want}\"" >&2; exit 1 ;;
+  esac
+done <<< "${FREE_FILES}"
 
 # ── 4. 整份的大小：AGENTS.md and the two FREE_FILES each have a fixed cap (config.sh SIZE_CAPS, since 2026-12-17) ──
 # Each is read whole when it is needed (AGENTS.md by every session). A capped file that is missing was reported above.

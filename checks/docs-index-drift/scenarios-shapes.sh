@@ -150,6 +150,47 @@ s_swallow() {  # 把不设上限的小节的标题挪到索引条目上面：名
 scenario red entry_in_free "把不设上限的小节的标题挪到索引条目上面（条目被它收走）" s_swallow
 scenario green - "不设上限的地方，链接写在句子中间的列表项" edit after "${C}" "- 构建与打包" '- 另见 [Beta](../architecture/beta.md)（只能这样做）。'
 
+# ── Every table, free sections and FREE_FILES too: GitHub splits cells at each pipe first and drops a row's extra cells,
+#    so a link there is gone while the guard still counted it (Codex CXSLIM1, 2026-12-17) ──
+WTL_PLANS='| Plans | [方案索引](docs/plans/INDEX.md) |'
+scenario red table_row "Where to look: three cells under a two-cell header (the plans index link is dropped)" edit swap "${A}" "${WTL_PLANS}" '| Plans | decisions | [方案索引](docs/plans/INDEX.md) |'
+scenario red cell_link "Where to look: a pipe inside a link label" edit swap "${A}" "${WTL_PLANS}" '| [方案|索引](docs/plans/INDEX.md) |'
+scenario red cell_link "Where to look: a pipe inside a link's anchor" edit swap "${A}" "${WTL_PLANS}" '| Plans | [方案索引](docs/plans/INDEX.md#a|b) |'
+scenario red cell_link "Where to look: a pipe inside a link in the header row" edit swap "${A}" "| What you need | Open |" '| [What you|need](docs/must-read.md) |'
+scenario red table_head "Where to look: a header with one cell fewer than its delimiter row" edit swap "${A}" "| What you need | Open |" '| What you need |'
+scenario red table_row "必读表：一行三格（表头两格）" edit swap "${M}" "| alpha 那一块" '| alpha 那一块 | 只能这样做 | [Alpha](architecture/alpha.md) |'
+scenario red table_row "必读表：一行只剩一格、检索词丢了（联动那一行，2026-11-17 到 12-17）" edit swap "${M}" "| alpha 那一块" '| [Alpha](architecture/alpha.md)（只能这样做） |'
+scenario red table_row "必读表：行内代码里有竖线（GitHub 照样在那里切格子）" edit swap "${M}" "| alpha 那一块" '| alpha 那一块（`a | b`） | [Alpha](architecture/alpha.md) |'
+scenario red table_head "必读表：分隔行比表头少一格" edit swap "${M}" "| --- | --- |" '| --- |'
+scenario red after "必读表：表格最后一行下面紧跟一行字（它会变成表格的一行）" edit after "${M}" "| alpha 那一块" '见上表 | [Alpha](architecture/alpha.md) | 多一格'
+scenario red cell_link "a folder INDEX.md table: a pipe inside a link label (the guard counted the entry)" s_table "${T_HEAD}" "${T_SEP}" '| [Al|pha](alpha.md) |' "${T_BETA}"
+scenario red cell_link "a folder INDEX.md table: a pipe inside a link in the header row" s_table '| [文|档](alpha.md) |' "${T_SEP}" "${T_ALPHA}" "${T_BETA}"
+s_table_intro() {  # docs/architecture/INDEX.md as a table under $1 more intro lines: title, intro, $1 lines, header, delimiter
+  local i=0 lines=""
+  while [ "${i}" -lt "$1" ]; do lines="${lines}说明第 ${i} 行。
+"; i=$((i + 1)); done
+  edit after "${X}" "${ARCH_INTRO}" "${lines%
+}" && s_table "${T_HEAD}" "${T_SEP}" "${T_ALPHA}" "${T_BETA}"
+}
+scenario green - "a table's delimiter counts: title, two intro lines, header and delimiter are ${INTRO_MAX_LINES}" s_table_intro $((INTRO_MAX_LINES - 4))
+scenario red intro "the same with one more intro line (the delimiter used to be free)" s_table_intro $((INTRO_MAX_LINES - 3))
+
+# ── One registry for every kind of index; AGENTS.md lists only the root's files (Codex CXSLIM1) ──
+scenario red dup_entry "TEMPLATE.md listed in AGENTS.md's index section as well as in the case index" edit after "${A}" "- [README.md](README.md)" '- [Template](docs/bugfixes/TEMPLATE.md) — Bugfix template.'
+scenario red root_only "the must-read table listed as an entry of AGENTS.md's index section" edit after "${A}" "- [README.md](README.md)" '- [必读表](docs/must-read.md) — 改代码前读。'
+scenario red root_only "the case index listed as an entry of AGENTS.md's index section" edit after "${A}" "- [README.md](README.md)" '- [Bug 案例](docs/bugfixes/INDEX.md) — 案例。'
+scenario red unindexed "README.md's entry dropped from AGENTS.md" edit drop "${A}" "- [README.md](README.md)"
+new_root_doc() { printf '# notes\n' > "$1"; }
+scenario red unindexed "a new file at the root that AGENTS.md does not list" new_root_doc NOTES.md
+scenario green - "TEMPLATE.md and the case index linked inside sentences of a free section" edit after "${A}" "规则二" '- 新案例照 [Bugfix 模板](docs/bugfixes/TEMPLATE.md) 写，插进 [Bug 修复案例索引](docs/bugfixes/INDEX.md)。'
+
+# ── The FREE_FILES indexes still hold their lists (Codex CXSLIM1: a heading or an intro alone passed) ──
+s_only_heading() { head -n 1 "$1" > "$1.h" && mv "$1.h" "$1"; }
+scenario red empty_list "the must-read table cut to its heading" s_only_heading "${M}"
+scenario red empty_list "the must-read table with its intro, header and delimiter, no row" edit drop "${M}" "| alpha 那一块"
+scenario red empty_list "the checks cut to their heading" s_only_heading "${C}"
+scenario red empty_list "the checks with intro lines only, no check line" edit drop "${C}" "两份索引是全的"
+
 # ── AGENTS.md 小节的名单 ──
 scenario red free_missing "改了不设上限的小节的标题" edit swap "${A}" "## 文档目录职责" '## 文档目录'
 scenario red free_missing "改了「Where to look」的标题" edit swap "${A}" "## Where to look" '## Where to find things'
