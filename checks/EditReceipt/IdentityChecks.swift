@@ -8,7 +8,8 @@ import SrtFlowShared
 // - a file renamed since the baseline is still the same file (its hash found by the file object);
 // - a hash is given only for the file as it was frozen: a stale identity gets none;
 // - the levels a cut is judged by come from the frozen version of the file: a reading of another version is unheard;
-// - the waveform store stamps its readings the way EditContentHashes names a file object.
+// - the waveform store stamps its readings the way EditContentHashes names a file object, only on a whole reading of a file
+//   that didn't change while it was read (CXRCPT3 I).
 
 @MainActor
 func runIdentityChecks(_ checks: Checks, media: Media) async throws {
@@ -82,6 +83,24 @@ func runIdentityChecks(_ checks: Checks, media: Media) async throws {
     checks.require(peaks != nil && stamp != nil && stamp == EditAssetKeys.Identity.of(media.talk)?.objectKey,
                    "the waveform store stamps a reading with the file object EditContentHashes names (\(stamp ?? "none"))")
     checks.require(peaks?.fileIdentity == stamp, "and the reading itself carries it")
+    // Codex CXRCPT3 I (the stream probe): a file that changes while it is read gives readings with no identity, the whole one
+    // included (it used to be stamped and delivered before the store noticed). The read queue is held so the change lands
+    // mid-read; a part of a reading carries none either.
+    let moving = folder.appendingPathComponent("moving-\(UUID().uuidString).wav")
+    try manager.copyItem(at: media.music, to: moving)
+    let hold = DispatchSemaphore(value: 0)
+    for _ in 0..<2 { MediaReadQueue.overview.addOperation { hold.wait() } }
+    let stream = await WaveformStore.shared.peaks(for: moving)
+    let touched = Result { try manager.setAttributes([.modificationDate: Date().addingTimeInterval(-60)], ofItemAtPath: moving.path) }
+    hold.signal()
+    hold.signal()
+    try touched.get()
+    var readings: [WaveformPeaks] = []
+    for await reading in stream { readings.append(reading) }
+    let cached = await WaveformStore.shared.identity(of: moving)
+    checks.require(readings.last?.isComplete == true && readings.allSatisfy { $0.fileIdentity == nil } && cached == nil,
+                   "a file changed during its read: no reading of it carries an identity "
+                   + "(\(readings.map { "\($0.isComplete ? "whole" : "part"): \($0.fileIdentity ?? "none")" }), cached \(cached ?? "none"))")
     var ripple = take
     ripple.mainClips = [media.talkClip(from: 0, to: 3.05), media.talkClip(from: 5.95, to: 9, at: 3.05)]
     guard let current = EditAssetKeys.Identity.of(media.talk) else { return checks.require(false, "the take has an identity") }

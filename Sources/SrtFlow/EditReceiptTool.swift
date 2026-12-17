@@ -34,14 +34,17 @@ enum EditReceiptTool {
             let version = try savedVersion(since, of: project)
             AICallLines.letGo()   // read off the line: a version file may sit on a slow drive
             // Read only: no motion mark or anything else written for a comparison.
-            before = try await Task.detached(priority: .userInitiated) {
-                try VideoEditProjectIO.load(from: version.url, markingPlainUses: false).timeline
+            let loaded = try await Task.detached(priority: .userInitiated) {
+                try VideoEditProjectIO.load(from: version.url, markingPlainUses: false)
             }.value
+            before = loaded.timeline
             // A file touched after the version was saved (written, renamed or copied into place, even with an older
-            // modification time) can't prove it is the one the version played: unproven (Codex CXRCPT2 I).
+            // modification time) can't prove it is the one the version played: unproven (Codex CXRCPT2 I); nor can one the
+            // loader found elsewhere, by a bookmark, a relative path or the same name (Codex CXRCPT3 I).
             let files = EditAssetKeys.capturedURLs(of: before), savedAt = version.savedAt.timeIntervalSince1970
+            let relinked = loaded.relinked
             beforeIdentities = await Task.detached(priority: .userInitiated) {
-                EditAssetKeys.identities(of: files).filter { $0.value.untouched(since: savedAt) }
+                EditAssetKeys.identities(of: files).filter { $0.value.untouched(since: savedAt) && !relinked.contains($0.key) }
             }.value
             compared = "saved version \(version.id)"
         } else if let baseline = EditReceiptBaselines.shared.baseline(of: project) {

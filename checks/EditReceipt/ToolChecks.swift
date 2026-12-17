@@ -6,7 +6,8 @@ import SrtFlowMCPKit
 // get_timeline changes=true through the real router (docs/plans/2026-12-17-edit-receipt.md section 7): the rolling baseline is
 // captured when a change commits, however it lands (a router call or a job's own perform), moves only to what a completed
 // read compared and never back; no baseline (a new document, a restart) asks for since; since=<id> compares with a saved
-// version and leaves the baseline alone; an unknown id lists the ones there are; the call starts no round.
+// version and leaves the baseline alone; an unknown id lists the ones there are; the call starts no round; a file the version
+// loader found elsewhere by name is unproven (CXRCPT3 I).
 
 @MainActor
 func runToolChecks(_ checks: Checks, media: Media) async throws {
@@ -75,4 +76,42 @@ func runToolChecks(_ checks: Checks, media: Media) async throws {
     baselines.advance(project, generation: project.documentGeneration, to: newerState, identities: [:], receipt: newer)
     baselines.advance(project, generation: project.documentGeneration, to: start, identities: [:], receipt: older)
     checks.require(baselines.baseline(of: project)?.state.masterVolume == 0.9, "a receipt that finishes after a newer one doesn't move the baseline back")
+    try await checkRelinkedVersionFile(checks, media: media)
+}
+
+/// Codex CXRCPT3 I: for since, a file the version loader found elsewhere by its name (the version's own file gone) may not be
+/// the one the version played: it is unproven, never unchanged, even though it predates the version.
+@MainActor
+private func checkRelinkedVersionFile(_ checks: Checks, media: Media) async throws {
+    let manager = FileManager.default
+    let place = media.work.appendingPathComponent("relinked-version", isDirectory: true)
+    let anchor = place.appendingPathComponent("anchor.mov"), take = place.appendingPathComponent("take.mov")
+    let elsewhere = place.appendingPathComponent("elsewhere/take.mov")
+    try manager.createDirectory(at: elsewhere.deletingLastPathComponent(), withIntermediateDirectories: true)
+    for url in [anchor, take, elsewhere] { try manager.copyItem(at: media.talk, to: url) }
+    var played = TimelineState()
+    played.mainClips = [EditClip(sourceURL: anchor, sourceDuration: 9, timelineStart: 0, info: media.talkInfo),
+                        EditClip(sourceURL: take, sourceDuration: 9, timelineStart: 9, info: media.talkInfo)]
+    let project = try makeProject("Relinked.skycut", in: place, state: played)
+    let session = "edit-receipt-relinked-\(UUID())"
+    AIProjectSessions.shared.own(project, session: session, client: "EditReceiptCheck")
+    defer {
+        AIProjectSessions.shared.release(project)
+        _ = OpenProjects.shared.close(project)
+    }
+    try await Task.sleep(nanoseconds: 100_000_000)
+    guard let version = ProjectVersionStore.for(project).save(project.state, kind: .beforeRound).version else {
+        return checks.require(false, "a version of the project is saved")
+    }
+    // The version's own take is gone; the project now plays the file of that name found elsewhere (a copy made earlier).
+    try manager.removeItem(at: take)
+    project.perform { $0.mainClips[1].sourceURL = elsewhere }
+    let request = MCPBridge.Request(tool: MCPToolName.getTimeline.rawValue,
+                                    arguments: ["project": .string(project.shortID), "changes": true, "since": .string(version.id)],
+                                    client: "EditReceiptCheck", session: session)
+    let result = await AIToolRouter(lines: AICallLines()).routeValidated(request, tool: .getTimeline, begin: { true }).result
+    let read = (try? JSONValue.decode(Data((result["content"]?.arrayValue?.first?["text"]?.stringValue ?? "").utf8))) ?? result
+    let summary = read["changes"]?["summary"]?.stringValue ?? ""
+    checks.require(!summary.hasPrefix("No changes") && read["changes"]?["could_not_check"]?.encodedString().contains("take.mov") == true,
+                   "since: a file the version loader found elsewhere by name is unproven, never unchanged (\(read.encodedString().prefix(300)))")
 }
