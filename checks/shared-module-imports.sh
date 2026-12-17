@@ -5,7 +5,8 @@
 # 1. a file in Sources/SrtFlowShared imports anything but Foundation: plain, with attributes (@testable, @_exported,
 #    @preconcurrency, @_implementationOnly), with an access level (`internal import Darwin` compiles; public, package,
 #    fileprivate and private too), or one declaration such as `import struct CoreGraphics.CGPoint`, wherever the statement
-#    sits (after a `;`, its module on the next line). Foundation's own parts on other platforms,
+#    sits (after a `;`, its module on the next line, after any literal, in any `#if` branch): Swift's own parser reads
+#    them, and a file it can't read (or a Mac without swiftc) is red. Foundation's own parts on other platforms,
 #    FoundationEssentials and FoundationNetworking, count as Foundation (a Windows or Linux build gets URLSession from there);
 # 2. a file there asks which platform it is on: `#if os(...)`, `#if targetEnvironment(...)`, `#if arch(...)`, or
 #    `#if canImport(...)` of anything but Foundation's own parts (FoundationEssentials, FoundationNetworking...);
@@ -25,12 +26,13 @@ self_test() {
   # Global, not local: the EXIT trap runs after this function has returned.
   scratch="$(mktemp -d)"
   trap 'rm -rf -- "${scratch:-/nonexistent}"' EXIT
-  # fresh <name>: a minimal copy of the parts this guard reads.
+  # fresh <name>: a minimal copy of the parts this guard reads: Package.swift and one of the module's files (each file is
+  # one run of Swift's parser; the module itself is read whole by the guard's own run).
   fresh() {
     rm -rf -- "${scratch:?}/$1"
-    mkdir -p "${scratch}/$1/Sources"
+    mkdir -p "${scratch}/$1/Sources/SrtFlowShared"
     cp "${repo}/Package.swift" "${scratch}/$1/Package.swift"
-    cp -R "${repo}/Sources/SrtFlowShared" "${scratch}/$1/Sources/SrtFlowShared"
+    cp "${repo}/Sources/SrtFlowShared/EditTolerances.swift" "${scratch}/$1/Sources/SrtFlowShared/EditTolerances.swift"
   }
   # expect <name> <red|green> <text the output must hold>
   expect() {
@@ -102,6 +104,17 @@ self_test() {
   expect blockcomment green "Foundation only"
   fresh literals; plant literals "$(printf 'let a = "import Darwin"\nlet b = """\nimport AppKit\n"""\nlet c = #"import UIKit"#')"
   expect literals green "Foundation only"
+  # Codex CXRCPT3 M: literals a token scan misread, so the import after them went unseen.
+  fresh rawstring; plant rawstring "$(printf 'let r = ##"a"#b"##\nimport Darwin')"
+  expect rawstring red "imports Darwin"
+  fresh regexquote; plant regexquote "$(printf 'let r = #/a"b/#\nimport Darwin')"
+  expect regexquote red "imports Darwin"
+  fresh ifdebug; plant ifdebug "$(printf '#if DEBUG\nimport Darwin\n#else\nimport Foundation\n#endif')"
+  expect ifdebug red "imports Darwin"
+  fresh unparsed; plant unparsed 'let broken = ('
+  expect unparsed red "could not read"
+  fresh noswiftc
+  DEVELOPER_DIR=/nonexistent expect noswiftc red "could not read"
   fresh dependency; target dependency '.target(name: "SrtFlowShared", dependencies: ["SrtFlowCore"]),'
   expect dependency red "gained dependencies"
   fresh multiline; target multiline '.target(\n        name: "SrtFlowShared"),'
@@ -115,7 +128,7 @@ self_test() {
     echo "✗ shared-module-imports --self-test: ${failures} scenario(s) wrong" >&2
     exit 1
   fi
-  echo "✓ shared-module-imports --self-test: 26 scenarios, 20 red and 6 green, each where it should be"
+  echo "✓ shared-module-imports --self-test: 31 scenarios, 25 red and 6 green, each where it should be"
 }
 
 if [ "${1:-}" = "--self-test" ]; then
@@ -132,17 +145,15 @@ fail() {
   FAILED=1
 }
 
-# ---- 1 and 2: every file's imports and platform questions ----
-# Imports are read as Swift reads them: from the file's tokens, outside comments (nested /* */ included) and string literals,
-# across statements and lines (`import Darwin; import Foundation`, or `import` with Darwin on the next line, are two legal
-# ways past a line-based scan: Codex CXRCPT2 M). Platform questions are compiler directives, which are whole lines.
-# The awk program in a quoted heredoc: nothing in it passes through the shell (docs/bugfixes/2026-08-06-build-version-and-shell-traps.md, trap 5).
-read -r -d '' SCAN <<'AWK' || true
-function flush() {
-  if (tok != "") { ntok++; toks[ntok] = tok; lines[ntok] = tokline; tok = "" }
-}
+# ---- 1: every file's imports, as Swift's own parser reads them ----
+# `swiftc -frontend -dump-parse` prints one `(import_decl … module="X")` line per import declaration, whatever form it takes
+# and whatever literal sits before it (a raw string `##"a"#b"##`, a regex with a quote: a scan of tokens missed the import
+# after both, Codex CXRCPT3 M). It prints nothing of `#if` blocks, so their directive lines are blanked first: every
+# branch's imports are read (line numbers kept). A file it can't read, or swiftc not running, is red: no file passes unread.
+# ---- 2: platform questions: compiler directives, whole lines (an awk program in a quoted heredoc: nothing in it passes
+# through the shell, docs/bugfixes/2026-08-06-build-version-and-shell-traps.md, trap 5) ----
+read -r -d '' PLATFORM <<'AWK' || true
 {
-  text = text $0 "\n"
   line = $0
   sub(/\/\/.*$/, "", line)
 }
@@ -160,58 +171,32 @@ line ~ /#[[:space:]]*(if|elseif)[[:space:]].*canImport[[:space:]]*\(/ {
   }
   if (!ok) print FILENAME ":" FNR ": asks which platform it is on (" line ")"
 }
-END {
-  n = length(text); i = 1; row = 1; state = "code"; depth = 0; tok = ""; tokline = 1; ntok = 0
-  while (i <= n) {
-    c = substr(text, i, 1); two = substr(text, i, 2); three = substr(text, i, 3)
-    if (state == "line") { if (c == "\n") { state = "code"; row++ } i++; continue }
-    if (state == "block") {
-      if (two == "/*") { depth++; i += 2; continue }
-      if (two == "*/") { depth--; i += 2; if (depth == 0) state = "code"; continue }
-      if (c == "\n") row++
-      i++; continue
-    }
-    if (state == "string" || state == "multi" || state == "raw") {
-      if (state != "raw" && c == "\\") { if (substr(text, i + 1, 1) == "\n") row++; i += 2; continue }
-      if (state == "string" && c == "\"") { state = "code"; i++; continue }
-      if (state == "multi" && three == "\"\"\"") { state = "code"; i += 3; continue }
-      if (state == "raw" && two == "\"#") { state = "code"; i += 2; continue }
-      if (c == "\n") row++
-      i++; continue
-    }
-    if (two == "//") { flush(); state = "line"; i += 2; continue }
-    if (two == "/*") { flush(); state = "block"; depth = 1; i += 2; continue }
-    if (three == "\"\"\"") { flush(); state = "multi"; i += 3; continue }
-    if (two == "#\"") { flush(); state = "raw"; i += 2; continue }
-    if (c == "\"") { flush(); state = "string"; i++; continue }
-    if (c ~ /[A-Za-z0-9_@.`#$]/) { if (tok == "") tokline = row; tok = tok c; i++; continue }
-    flush()
-    if (c == "\n") row++
-    i++
-  }
-  flush()
-  for (k = 1; k <= ntok; k++) {
-    if (toks[k] != "import") continue
-    j = k + 1
-    if (j <= ntok && toks[j] ~ /^(struct|class|enum|protocol|func|var|let|typealias)$/) j++
-    module = j <= ntok ? toks[j] : "(nothing)"
-    sub(/\..*$/, "", module)
-    if (module != "Foundation" && module != "FoundationEssentials" && module != "FoundationNetworking") {
-      print FILENAME ":" lines[k] ": imports " module
-    }
-  }
-}
 AWK
 
+PARSED="$(mktemp -d)"
+trap 'rm -rf -- "${PARSED:-/nonexistent}"' EXIT
 FILES=0
 if [ -d "${SOURCES}" ]; then
   while IFS= read -r file; do
     [ -n "${file}" ] || continue
     FILES=$((FILES + 1))
-    HITS="$(LC_ALL=C awk "${SCAN}" "${file}")"   # bytes: the tokens are ASCII, other text is skipped
-    if [ -n "${HITS}" ]; then
+    HITS="$(LC_ALL=C awk "${PLATFORM}" "${file}")"
+    COPY="${PARSED}/${FILES}.swift"
+    sed -E 's/^[[:space:]]*#[[:space:]]*(if|elseif|else|endif)([^A-Za-z0-9_].*)?$//' "${file}" > "${COPY}"
+    if ! DUMP="$(xcrun swiftc -frontend -dump-parse "${COPY}" 2>&1)"; then
+      fail "Swift's parser could not read ${file#"${ROOT}"/} (or swiftc does not run here): $(printf '%s\n' "${DUMP}" | sed "s|${COPY}|${file#"${ROOT}"/}|g" | head -n 3)"
+      continue
+    fi
+    while IFS=' ' read -r row module; do
+      [ -n "${module:-}" ] || continue
+      case "${module%%.*}" in
+        Foundation | FoundationEssentials | FoundationNetworking) ;;
+        *) HITS="${HITS}"$'\n'"${file}:${row}: imports ${module%%.*}" ;;
+      esac
+    done <<<"$(sed -nE 's/.*[(]import_decl .*range=[[][^]]*:([0-9]+):[0-9]+ - [^]]*[]].*module="([^"]+)".*/\1 \2/p' <<<"${DUMP}")"
+    if [ -n "${HITS//$'\n'/}" ]; then
       fail "only Foundation, and no platform questions, in the shared module:"
-      printf '%s\n' "${HITS}" | sed "s|^${ROOT}/|    |" >&2
+      printf '%s\n' "${HITS}" | sed '/^$/d' | sed "s|^${ROOT}/|    |" >&2
     fi
   done <<<"$(find "${SOURCES}" -type f -name '*.swift' | LC_ALL=C sort)"
 fi
