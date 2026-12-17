@@ -989,6 +989,9 @@
 "Before AI round" = "Before AI round";
 "After AI round" = "After AI round";
 "Before going back" = "Before going back";
+"This round can’t be undone as a whole: the project was also changed outside it (by hand, or by an earlier job). Undo step by step with ⌘Z, or go back to the version saved before this round." = "This round can’t be undone as a whole: the project was also changed outside it (by hand, or by an earlier job). Undo step by step with ⌘Z, or go back to the version saved before this round.";
+"Apply AI Fixes" = "Apply AI Fixes";
+"Before fixes" = "Before fixes";
 "Saved version" = "Saved version";
 "Go Back" = "Go Back";
 "Put the whole project back to this version in one step; ⌘Z returns" = "Put the whole project back to this version in one step; ⌘Z returns";

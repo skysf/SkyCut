@@ -11,7 +11,7 @@ Every check in one line, moved out of AGENTS.md on 2026-12-17.
 ### 自检（在 `check-all.sh` 里；要编译，多数要 ffmpeg）
 
 - `swift run --arch arm64 SrtFlowCoreChecks` — 核心库：字幕去标点 / 断句 / 行数、折行的文字规矩、逐词高亮。
-- `swift run --arch arm64 SrtFlowSharedChecks` — the shared module SrtFlowShared: snapshots, runs and matching, moves and gaps, pairs, words, cuts, the receipt and its two-hour budget.
+- `swift run --arch arm64 SrtFlowSharedChecks` — the shared module SrtFlowShared: snapshots, runs and matching, moves and gaps, pairs, words, cuts, the receipt and its two-hour budget, hands-off ranges, fixes.
 - `scripts/check-app-theme.sh` — 界面主题的偏好与色表。 Marker layout and priority.
 - `scripts/check-audio-engine.sh` — 音频引擎：离线渲染 vs oracle 混音器、换配置、空闲停图；另有三个真声卡的模式（`--realtime-recovery` / `--realtime-idle` / `--measure-idle`，只在开发机）。
 - `scripts/check-audio-fade.sh` — 渐入渐出 / 音量曲线 / 推子的真实包络、电平表、限幅器、响度（第 7b 组的偶发见推子与电平表）。
@@ -23,7 +23,7 @@ Every check in one line, moved out of AGENTS.md on 2026-12-17.
 - `scripts/check-dmg.sh` — DMG 的真实组装、挂载和 Retina 背景。
 - `scripts/check-e2e.sh` — Scratch-only SkyCut and real MCP helper, with job deadlines, synthetic editing, focus, and independent delivered AAC checks.
 - `scripts/check-e2e-gui.sh` — Isolated editor windows for export folders, Versions, and motion, with control and render diagnostics.
-- `scripts/check-edit-receipt.sh` — The edit receipt's App side: every stored field classified, real timelines, identities, hashes, the word store and Save As carry, transcription's windows, the baseline and retries, get_timeline changes=true through the router.
+- `scripts/check-edit-receipt.sh` — The edit receipt's App side: every stored field classified, real timelines, identities, hashes, the word store and Save As carry, transcription's windows, the baseline and retries, get_timeline changes=true through the router; hands-off ranges and the fixes.
 - `scripts/check-engine-probe.sh` — 引擎启动探测：超时、输出上限、子进程回收、单次定位。
 - `scripts/check-export-alpha-compositing.sh` — 上层轨动画段的 fill + matte。
 - `scripts/check-export-frame-rate.sh` — 生产导出的帧率与分辨率（真跑导出数帧）；per-frame upper-video, cover and grade windows, including native look requests.
@@ -48,7 +48,7 @@ Every check in one line, moved out of AGENTS.md on 2026-12-17.
 - `scripts/check-preview-composition.sh` — 预览合成真取帧：素材缓存、时间账、切片表、按块换源、转场的样子。
 - `scripts/check-project-file.sh` — 工程存盘与重链接、选择模型、标记、隐藏、关键帧缓动、形状动画等纯值合同。
 - `scripts/check-project-saves.sh` — 工程文件在主线程之外写：慢、卡住、写不进的盘，切工程、另存为、退出。 Marker drafts.
-- `scripts/check-project-versions.sh` — Saved versions around AI rounds: one step back to the start field by field, nothing saved when nothing changed, pruning, two projects.
+- `scripts/check-project-versions.sh` — Saved versions around AI rounds: one step back to the start field by field, nothing saved when nothing changed, pruning, two projects; never a round with others' changes (B139).
 - `scripts/check-region-framing.sh` — 源矩形取景的 look / 预览 / 导出。
 - `scripts/check-screen-recording-feedback.sh` — 录屏收尾的通知、晚到的 Stop、会话附言。
 - `scripts/check-screen-recording-writer.sh` — 录屏产物的画面轨盖到结尾（尾部不黑）。
