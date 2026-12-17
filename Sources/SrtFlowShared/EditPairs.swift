@@ -4,13 +4,13 @@ import Foundation
 //
 // What it covers: the pairs found before the round, on the "before" runs: a picture and its own sound under linkage rule 13
 // (an audio-only run of the same asset in the same link group, same speed, anchors within the epsilon), and a picture with
-// an audio-only run of another file in its link group (a screen recording's mic). Each run of a pair is followed to what it
-// lives on in after the round: first by lineage (the run matched to it, or moved to another lane, and runs keeping one of its
-// clips), then runs of the same asset over the same source that no other run lives on in (a split's new half, a copy). So
-// a repeated take doesn't stand in for the one that moved, and a pair that drifted is still recognised. Drift: the offset
+// an audio-only run of another file in its link group (a screen recording's mic). Each pair is followed by its surviving
+// ids first (EditLineage.kept), then by the new runs of its source no run before keeps (a split's new half, a copy), never
+// mixing the two, so neither a repeated take nor a copy laid in its place stands in for the one that moved. Drift: the offset
 // between the two (how late the sound is, timeline seconds) changed by more than the epsilon, or the speed ratio changed.
-// A J/L cut moves an edge and keeps the mapping: no drift. Descendant pairs that disagree are "unverified"; a pair whose
-// picture and sound live on but are no longer linked to each other (linked to other partners, or to none) is "unlinked".
+// A J/L cut moves an edge and keeps the mapping: no drift. Descendant pairs that disagree are "unverified"; a picture clip
+// and the sound clip it was linked to, both still there, no longer in one link group are "unlinked" (clip by clip: joined
+// pieces can swap partners inside unchanged runs).
 // Replaced sound: a picture whose own sound was heard before and is not now, while an audio-only run of another file in its
 // link group plays there (a voice change lands so): "needs a look", or "unverified" when the replacement does not cover
 // the span within the slack (a voice that starts 100 ms early, a stem that covers only part).
@@ -68,7 +68,8 @@ public enum EditPairs {
         var key: String { "\(track.track)#\(index)" }
     }
 
-    /// One side's runs, indexed: pictures and sounds by asset, sounds by link group and by clip, every run by its key.
+    /// One side's runs, indexed: pictures and sounds by asset, sounds by link group and by clip, every run by its key; and
+    /// each clip's own link group and run ("picture:<id>" / "sound:<id>": two joined pieces can have different partners).
     struct Side {
         let pictures: [Located]
         let picturesByAsset: [String: [Located]]
@@ -76,6 +77,8 @@ public enum EditPairs {
         let soundsByLink: [String: [Located]]
         let soundsByClip: [String: [Located]]
         let byKey: [String: Located]
+        let pieceLinks: [String: String]
+        let runOfPiece: [String: Located]
 
         init(_ diff: EditDiff, before: Bool) {
             func located(_ kind: SnapshotTrack.Kind) -> [Located] {
@@ -95,6 +98,15 @@ public enum EditPairs {
             soundsByLink = byLink
             soundsByClip = byClip
             byKey = Dictionary((pictures + sounds).map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+            var links: [String: String] = [:], runs: [String: Located] = [:]
+            for track in (before ? diff.before : diff.after).tracks {
+                for piece in track.pieces { if let link = piece.link { links["\(track.kind.rawValue):\(piece.id)"] = link } }
+            }
+            for located in pictures + sounds {
+                for clip in located.run.pieces { runs["\(located.track.kind.rawValue):\(clip)"] = located }
+            }
+            pieceLinks = links
+            runOfPiece = runs
         }
 
         /// The sounds in any of these link groups, each once.
@@ -104,44 +116,14 @@ public enum EditPairs {
         }
     }
 
-    /// What each run before the round (key "track#index") lives on in after it, by lineage: the runs keeping one of its
-    /// clips on a track of the same kind (the strongest identity: a repeated take never shares a clip); without those, the
-    /// run matched to it (unchanged, reordered, changed, moved to another lane). `claimed`: every run after that some run
-    /// before lives on in this way.
-    struct Lineage {
-        let descendants: [String: Set<String>]
-        let claimed: Set<String>
-
-        init(_ diff: EditDiff) {
-            var matched: [String: Set<String>] = [:], kept: [String: Set<String>] = [:]
-            var byClip: [String: [String]] = [:]
-            for track in diff.tracks {
-                for pair in track.unchanged + track.reordered { matched["\(track.track)#\(pair.before)", default: []].insert("\(track.track)#\(pair.after)") }
-                for change in track.changed { matched["\(track.track)#\(change.before)", default: []].insert("\(track.track)#\(change.after)") }
-                for (index, run) in track.after.enumerated() {
-                    for clip in run.pieces { byClip["\(track.kind.rawValue):\(clip)", default: []].append("\(track.track)#\(index)") }
-                }
-            }
-            for move in diff.crossMoves { matched["\(move.beforeTrack)#\(move.before)", default: []].insert("\(move.afterTrack)#\(move.after)") }
-            for track in diff.tracks {
-                for (index, run) in track.before.enumerated() {
-                    for clip in run.pieces {
-                        for key in byClip["\(track.kind.rawValue):\(clip)"] ?? [] { kept["\(track.track)#\(index)", default: []].insert(key) }
-                    }
-                }
-            }
-            descendants = matched.merging(kept) { _, keeping in keeping }
-            claimed = Set(descendants.values.flatMap { $0 })
-        }
-    }
-
     public static func check(_ diff: EditDiff) -> PairFindings {
         let epsilon = diff.tolerances.epsilon
-        let before = Side(diff, before: true), after = Side(diff, before: false), lineage = Lineage(diff)
+        let before = Side(diff, before: true), after = Side(diff, before: false), lineage = EditLineage(diff)
         var findings = PairFindings(sync: [], replaced: [], unsettled: [])
         for picture in before.pictures where !picture.run.isAudioOnly {
             for sound in before.sounds(linkedTo: picture.run.links)
             where sound.run.isAudioOnly && paired(picture.run, sound.run, epsilon: epsilon) {
+                unlinked(picture, sound, before: before, after: after, into: &findings)
                 follow(picture, sound, in: after, lineage: lineage, epsilon: epsilon, into: &findings)
             }
         }
@@ -167,7 +149,7 @@ public enum EditPairs {
     /// What a run before the round lives on in after it: its lineage first, then runs of the same asset and kind of media
     /// over some of its source that no run before lives on in (a split's new half, a copy). Another run's descendant (a
     /// repeated take that stayed) never stands in for this one.
-    static func descendants(of run: Located, in sameAsset: [Located]?, after: Side, lineage: Lineage) -> [Located] {
+    static func descendants(of run: Located, in sameAsset: [Located]?, after: Side, lineage: EditLineage) -> [Located] {
         let own = lineage.descendants[run.key] ?? []
         let lineal = own.compactMap { after.byKey[$0] }.filter { $0.run.asset == run.run.asset && $0.run.isAudioOnly == run.run.isAudioOnly }
         let unclaimed = (sameAsset ?? []).filter { other in
@@ -177,25 +159,57 @@ public enum EditPairs {
         return lineal + unclaimed
     }
 
-    /// One pair followed: every overlapping descendant pair is compared with the offset and speed ratio before.
-    static func follow(_ pictureRun: Located, _ soundRun: Located, in after: Side, lineage: Lineage, epsilon: Double,
+    /// One pair followed. By surviving ids first: the runs keeping the picture's clips against the runs keeping the sound's,
+    /// overlapping or (one each) moved apart; a copy laid where the picture was never stands in for it (Codex CXRCPT2 F).
+    /// Then the new runs no run before keeps (a split's new half, a copy), against each other only: when their offsets
+    /// disagree, which plays with which can't be told. Without surviving ids: every descendant, as before.
+    static func follow(_ pictureRun: Located, _ soundRun: Located, in after: Side, lineage: EditLineage, epsilon: Double,
                        into findings: inout PairFindings) {
         let picture = pictureRun.run, sound = soundRun.run
         let was = offset(picture, sound), ratio = sound.speed / picture.speed
+        let keptPictures = (lineage.kept[pictureRun.key] ?? []).compactMap { after.byKey[$0] }
+            .filter { $0.run.isActive && !$0.run.isAudioOnly && $0.run.asset == picture.asset }
+        let keptSounds = (lineage.kept[soundRun.key] ?? []).compactMap { after.byKey[$0] }
+            .filter { $0.run.isActive && $0.run.isAudioOnly && $0.run.asset == sound.asset }
+        if !keptPictures.isEmpty, !keptSounds.isEmpty {
+            var couples = Self.couples(keptPictures, keptSounds)
+            if couples.isEmpty, keptPictures.count == 1, keptSounds.count == 1 {
+                couples = [(keptPictures[0], keptSounds[0], SourceSpan(start: keptPictures[0].run.start, end: keptPictures[0].run.end))]
+            }
+            for couple in couples { drift(couple, was: was, ratio: ratio, epsilon: epsilon, into: &findings) }
+            let newPictures = unclaimed(of: pictureRun, in: after.picturesByAsset[picture.asset], lineage: lineage).filter(\.run.isActive)
+            let newSounds = unclaimed(of: soundRun, in: after.soundsByAsset[sound.asset], lineage: lineage).filter(\.run.isActive)
+            judge(Self.couples(newPictures, newSounds), was: was, ratio: ratio, epsilon: epsilon, into: &findings)
+            return
+        }
         let newPictures = descendants(of: pictureRun, in: after.picturesByAsset[picture.asset], after: after, lineage: lineage)
             .filter(\.run.isActive)
         let newSounds = descendants(of: soundRun, in: after.soundsByAsset[sound.asset], after: after, lineage: lineage)
             .filter(\.run.isActive)
-        unlinked(pictureRun, soundRun, after: after, lineage: lineage, was: was, into: &findings)
-        var couples = newPictures.flatMap { newPicture in
-            newSounds.compactMap { newSound -> (Located, Located, SourceSpan)? in
-                overlap(newPicture.run, newSound.run).map { (newPicture, newSound, $0) }
-            }
-        }
+        var couples = Self.couples(newPictures, newSounds)
         // Moved so far apart that they no longer overlap: still the one pair when each has one descendant.
         if couples.isEmpty, newPictures.count == 1, newSounds.count == 1 {
             couples = [(newPictures[0], newSounds[0], SourceSpan(start: newPictures[0].run.start, end: newPictures[0].run.end))]
         }
+        judge(couples, was: was, ratio: ratio, epsilon: epsilon, into: &findings)
+    }
+
+    typealias Couple = (Located, Located, SourceSpan)
+
+    static func couples(_ pictures: [Located], _ sounds: [Located]) -> [Couple] {
+        pictures.flatMap { picture in sounds.compactMap { sound in overlap(picture.run, sound.run).map { (picture, sound, $0) } } }
+    }
+
+    /// The new runs of this run's source that no run before lives on in.
+    static func unclaimed(of run: Located, in sameAsset: [Located]?, lineage: EditLineage) -> [Located] {
+        (sameAsset ?? []).filter { other in
+            !lineage.claimed.contains(other.key) && other.run.isAudioOnly == run.run.isAudioOnly
+                && other.run.sourceStart < run.run.sourceEnd && run.run.sourceStart < other.run.sourceEnd
+        }
+    }
+
+    /// Couples that can't be told apart when their offsets disagree (unverified), else each compared with the pair before.
+    static func judge(_ couples: [Couple], was: Double, ratio: Double, epsilon: Double, into findings: inout PairFindings) {
         guard !couples.isEmpty else { return }
         let offsets = couples.map { offset($0.0.run, $0.1.run) }
         if let lowest = offsets.min(), let highest = offsets.max(), highest - lowest > epsilon {
@@ -209,38 +223,47 @@ public enum EditPairs {
             }
             return
         }
-        for couple in couples {
-            let now = offset(couple.0.run, couple.1.run)
-            let speedChanged = abs(couple.1.run.speed / couple.0.run.speed - ratio) > 1e-9
-            guard abs(now - was) > epsilon || speedChanged else { continue }
-            findings.unsettled.formUnion([couple.0.key, couple.1.key])
-            findings.sync.append(SyncFinding(
-                status: .drift, picture: couple.0.run.pieces[0], sound: couple.1.run.pieces[0], at: couple.2,
-                offsetBefore: was, offsetAfter: now, speedChanged: speedChanged,
-                why: speedChanged ? "the picture and its sound now play at different speeds"
-                    : "the sound now plays \(Int((abs(now - was) * 1000).rounded())) ms \(now > was ? "later" : "earlier") against its picture than before"
-            ))
-        }
+        for couple in couples { drift(couple, was: was, ratio: ratio, epsilon: epsilon, into: &findings) }
     }
 
-    /// A pair whose picture and sound both live on (by lineage, one run each) but no longer share a link group: moving one
-    /// no longer moves the other, though both may still play in step (partners swapped between two repeats, or unlinked).
-    static func unlinked(_ picture: Located, _ sound: Located, after: Side, lineage: Lineage, was: Double, into findings: inout PairFindings) {
-        let pictures = (lineage.descendants[picture.key] ?? []).compactMap { after.byKey[$0] }.filter { !$0.run.isAudioOnly }
-        let sounds = (lineage.descendants[sound.key] ?? []).compactMap { after.byKey[$0] }.filter(\.run.isAudioOnly)
-        guard pictures.count == 1, sounds.count == 1, Set(pictures[0].run.links).isDisjoint(with: sounds[0].run.links) else { return }
-        let now = offset(pictures[0].run, sounds[0].run)
-        findings.unsettled.formUnion([pictures[0].key, sounds[0].key])
+    /// One couple against the pair before: drift when the offset or the speed ratio changed.
+    static func drift(_ couple: Couple, was: Double, ratio: Double, epsilon: Double, into findings: inout PairFindings) {
+        let now = offset(couple.0.run, couple.1.run)
+        let speedChanged = abs(couple.1.run.speed / couple.0.run.speed - ratio) > 1e-9
+        guard abs(now - was) > epsilon || speedChanged else { return }
+        findings.unsettled.formUnion([couple.0.key, couple.1.key])
         findings.sync.append(SyncFinding(
-            status: .unlinked, picture: pictures[0].run.pieces[0], sound: sounds[0].run.pieces[0],
-            at: overlap(pictures[0].run, sounds[0].run) ?? SourceSpan(start: pictures[0].run.start, end: pictures[0].run.end),
-            offsetBefore: was, offsetAfter: now, speedChanged: false,
-            why: "this picture and its own sound are no longer linked to each other: moving one no longer moves the other"
+            status: .drift, picture: couple.0.run.pieces[0], sound: couple.1.run.pieces[0], at: couple.2,
+            offsetBefore: was, offsetAfter: now, speedChanged: speedChanged,
+            why: speedChanged ? "the picture and its sound now play at different speeds"
+                : "the sound now plays \(Int((abs(now - was) * 1000).rounded())) ms \(now > was ? "later" : "earlier") against its picture than before"
         ))
     }
 
+    /// Clip by clip, each picture clip and each sound clip it was linked to before, both still there by id: no longer in one
+    /// link group means moving one no longer moves the other, though both may still play in step (partners swapped between
+    /// two repeats or between two joined pieces, or unlinked).
+    static func unlinked(_ picture: Located, _ sound: Located, before: Side, after: Side, into findings: inout PairFindings) {
+        for pictureClip in picture.run.pieces {
+            guard let group = before.pieceLinks["picture:\(pictureClip)"] else { continue }
+            for soundClip in sound.run.pieces where before.pieceLinks["sound:\(soundClip)"] == group {
+                guard let pictureNow = after.runOfPiece["picture:\(pictureClip)"], let soundNow = after.runOfPiece["sound:\(soundClip)"]
+                else { continue }
+                let pictureLink = after.pieceLinks["picture:\(pictureClip)"]
+                guard pictureLink == nil || pictureLink != after.pieceLinks["sound:\(soundClip)"] else { continue }
+                findings.unsettled.formUnion([pictureNow.key, soundNow.key])
+                findings.sync.append(SyncFinding(
+                    status: .unlinked, picture: pictureClip, sound: soundClip,
+                    at: overlap(pictureNow.run, soundNow.run) ?? SourceSpan(start: pictureNow.run.start, end: pictureNow.run.end),
+                    offsetBefore: offset(picture.run, sound.run), offsetAfter: offset(pictureNow.run, soundNow.run), speedChanged: false,
+                    why: "this picture and its own sound are no longer linked to each other: moving one no longer moves the other"
+                ))
+            }
+        }
+    }
+
     /// Pictures whose own sound was heard before and is not now, where another file's sound in their link group plays.
-    static func replacedSounds(_ diff: EditDiff, before: Side, after: Side, lineage: Lineage) -> [ReplacedSound] {
+    static func replacedSounds(_ diff: EditDiff, before: Side, after: Side, lineage: EditLineage) -> [ReplacedSound] {
         let epsilon = diff.tolerances.epsilon, slack = diff.tolerances.replacementSlack
         var result: [ReplacedSound] = []
         for picture in before.pictures where !picture.run.isAudioOnly && picture.run.isActive {

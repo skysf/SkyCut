@@ -30,6 +30,26 @@ private func checkRepeatedPairs() {
     checkClose(moved.sync.first { $0.status == .drift }?.offsetAfter, -40, "its sound now plays 40 s early against it")
     check(!moved.sync.contains { $0.picture == "p2" }, "the pair that stayed is not reported")
 
+    // Codex CXRCPT2 F: the linked picture moved away while an unlinked copy is laid where it was: the copy never stands in.
+    let before = separated(picture: (10, 20, 0), sound: (10, 20, 0))
+    var copied = separated(picture: (40, 50, 0), sound: (10, 20, 0))
+    copied.tracks.append(Fixture.picture([Fixture.piece("copy", "A", 10, 20, source: 0)], lane: "v2", name: "V2"))
+    let masked = EditPairs.check(Fixture.diff(before, copied))
+    checkEqual(masked.sync.filter { $0.status == .drift }.map(\.picture), ["v"], "a copy laid where the picture was does not hide its drift")
+
+    // Partners swapped between two joined pieces of one take: the runs stay alike, clip by clip the links don't.
+    func joined(_ links: (String, String)) -> EditSnapshot {
+        Fixture.snapshot([
+            Fixture.picture([Fixture.piece("p1", "A", 0, 5, source: 0, link: "g1"), Fixture.piece("p2", "A", 5, 10, source: 5, link: "g2")]),
+            Fixture.sound([], lane: "main"),
+            Fixture.sound([Fixture.piece("s1", "A", 0, 5, source: 0, link: links.0, audioOnly: true),
+                           Fixture.piece("s2", "A", 5, 10, source: 5, link: links.1, audioOnly: true)], lane: "a1", name: "A1")
+        ])
+    }
+    let swappedPieces = EditPairs.check(Fixture.diff(joined(("g1", "g2")), joined(("g2", "g1"))))
+    checkEqual(Set(swappedPieces.sync.map { "\($0.picture)-\($0.sound)-\($0.status.rawValue)" }), ["p1-s1-unlinked", "p2-s2-unlinked"],
+               "partners swapped between joined pieces are unlinked, clip by clip")
+
     // Partners swapped between the two repeats: each still plays in step, but no longer with its own partner.
     let swapped = EditPairs.check(Fixture.diff(twins(first: 0), twins(first: 0, sounds: ("g2", "g1"))))
     checkEqual(Set(swapped.sync.map(\.status)), [.unlinked], "link partners swapped between repeats are reported unlinked")

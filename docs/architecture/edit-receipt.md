@@ -92,10 +92,13 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
     edge carries the transition's kind and the entrance or exit animation (a split leaves them at their ends); both subtitle
     tracks, each cue's hiding and its place among the lines drawn with it (its source's lane orders them: cueMeta), and the
     subtitles' visibility, layout, styles and highlight are compared, whole values before any description is shortened.
-13. **Pairs are followed by lineage** (`EditPairs.Lineage`): a run lives on in the runs keeping one of its clips, else in
-    the run matched to it, then in runs of the same source no other run lives on in (a split's new half, a copy). A
-    repeated take never stands in for the one that moved; a pair whose picture and sound live on but no longer share a
-    link group is `unlinked`; one whose descendants disagree is `unverified`. None of their runs counts as unchanged.
+13. **Pairs are followed by lineage** (`EditLineage`): a run lives on in the runs keeping one of its clips, else in the run
+    matched to it unless another run keeps that one. A pair is checked by its surviving ids first, then by the new runs of
+    its source no run before keeps (a split's new half, a copy), never mixing the two: neither a repeated take nor a copy
+    laid in its place stands in for the one that moved. Clip by clip, a picture clip and the sound clip it was linked to,
+    both still there, no longer in one link group are `unlinked` (joined pieces can swap partners); descendants that
+    disagree are `unverified`. None of their runs counts as unchanged. Words in a run matched by content count as settled
+    only when a clip of it stayed; otherwise they go through the lineage (the deleted twin loses its words, not the moved one).
 
 ## 4. Tolerances
 

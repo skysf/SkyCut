@@ -98,7 +98,10 @@ public enum EditWords {
         var lost: [Heard] = [], added: [Heard] = []
         var unknown: [UnknownWords] = []
         for track in diff.tracks where track.kind == .sound {
-            let settledBefore = Set(track.unchanged.map(\.before)), settledAfter = Set(track.unchanged.map(\.after))
+            // Settled only when the same playback stayed (a clip in common): a twin matched by content in another one's place
+            // is not, so its words go through the lineage below (Codex CXRCPT2 F: [A, X, B] → [B, X] loses A's words, not B's).
+            let settled = track.unchanged.filter { track.before[$0.before].sharesPiece(with: track.after[$0.after]) }
+            let settledBefore = Set(settled.map(\.before)), settledAfter = Set(settled.map(\.after))
             for (index, run) in track.before.enumerated() where run.isActive && !settledBefore.contains(index) {
                 lost += heard(run, track: track, words: words).map { var item = $0; item.key = "\(track.track)#\(index)"; return item }
                 unknown += missing(run, side: "before", words: words)
@@ -108,7 +111,7 @@ public enum EditWords {
                 unknown += missing(run, side: "after", words: words)
             }
         }
-        cancel(&lost, &added, lineage: EditPairs.Lineage(diff))
+        cancel(&lost, &added, lineage: EditLineage(diff))
         return WordChanges(lost: passages(lost, gap: diff.tolerances.passageGap, words: words),
                            added: passages(added, gap: diff.tolerances.passageGap, words: words),
                            unknown: merged(unknown))
@@ -156,9 +159,9 @@ public enum EditWords {
     }
 
     /// A word heard as often after as before is neither lost nor added. A playback cancels against what it lives on in
-    /// first (its own run, changed or moved: EditPairs.Lineage), then the rest pair in time order. So when one of two repeats
-    /// is deleted and the other changed, the loss is the deleted one's, never the survivor's.
-    static func cancel(_ lost: inout [Heard], _ added: inout [Heard], lineage: EditPairs.Lineage) {
+    /// first (its own run, changed or moved: EditLineage), then the rest pair in time order. So when one of two repeats
+    /// is deleted and the other changed, the loss is the deleted one's, never the survivor's (EditLineage).
+    static func cancel(_ lost: inout [Heard], _ added: inout [Heard], lineage: EditLineage) {
         var cancelled: Set<Int> = []
         var keptLost: [Heard] = []
         var byWord: [String: [Int]] = [:]

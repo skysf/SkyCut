@@ -82,6 +82,16 @@ private func checkRepeats() {
     let louder = sound([Fixture.piece("b", "T", 0, 3, source: 2, settings: "again, louder")])
     let changedSurvivor = EditWords.changes(Fixture.diff(before, louder), words: words)
     checkEqual(changedSurvivor.lost.first?.clip, "a", "a repeat deleted while the other is changed: the loss is the deleted one's")
+
+    // Codex CXRCPT2 F: [A, X, B], A and B alike; A deleted and B moved before X. Matching by content pairs A with B's new
+    // place; identity says A is gone: the lost words are A's, at A's times.
+    let three = sound([Fixture.piece("a", "T", 0, 3, source: 2), Fixture.piece("x", "X", 3, 6, source: 0, settings: "x"),
+                       Fixture.piece("b", "T", 6, 9, source: 2)])
+    let moved = sound([Fixture.piece("b", "T", 0, 3, source: 2), Fixture.piece("x", "X", 3, 6, source: 0, settings: "x")])
+    let twin = EditWords.changes(Fixture.diff(three, moved), words: words)
+    checkEqual(twin.lost.map(\.clip), ["a"], "the deleted twin's words are lost, not the one that moved")
+    checkClose(twin.lost.first?.at.start, 0.2, "at its own times")
+    check(twin.added.isEmpty, "the twin that moved adds nothing")
     checkClose(changedSurvivor.lost.first?.at.start, 0.2, "at its own times")
     check(changedSurvivor.added.isEmpty, "the changed survivor adds nothing")
 }
