@@ -42,3 +42,13 @@ Files: `Sources/SrtFlow/AIToolRouter.swift` (`Policy`, `run`).
 - A button and a tool that do the same thing must go the same way, or one of them is untested: the banner's button never
   went through the router, so only the AI's path had the bug.
 - The AI contract for rounds: docs/architecture/ai-control-mcp.md section 5 (rounds, undo).
+
+## Follow-up (2026-12-17, Codex CXRCPT1 finding 1)
+
+Taking the round back after it ended has a second risk: the person may edit by hand while the AI waits. Restoring the round's
+snapshot then takes that edit back too. The round now keeps the timeline its last AI change left (`AIRound.noteChange`); the
+AI's `undo round=true` is refused when the timeline differs from it ("changed after your last edit in this round", status
+`changed_after_round`), and nothing changes. The banner's "Undo This Round" is the person's own choice and still restores.
+After Stop, the Stop gate refuses the call as before. `RoundUndoChecks` covers both through the router; without the refusal the
+hand-edit case is red (the undo went ahead and the edit was gone).
+

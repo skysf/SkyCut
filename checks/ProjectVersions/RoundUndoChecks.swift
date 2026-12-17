@@ -51,4 +51,36 @@ func runRoundUndoChecks(_ checks: Checks, media: Media) async throws {
     let replaced = project.state
     let stale = await call(.undo, ["round": true])
     checks.require(failed(stale) && project.state == replaced, "after the document was replaced, undo round=true changes nothing")
+
+    // A round, then the person edits by hand (CXRCPT1 finding 1): the snapshot would take that edit back too, so it is refused.
+    let edited = try makeProject("RoundUndoEdited.skycut", in: media.work.appendingPathComponent("round-undo-edited"), state: start)
+    AIProjectSessions.shared.own(edited, session: session, client: "RoundUndoCheck")
+    defer {
+        AIProjectSessions.shared.release(edited)
+        close(edited)
+    }
+    func callEdited(_ tool: MCPToolName, _ arguments: [String: JSONValue]) async -> JSONValue {
+        var named = arguments
+        named["project"] = .string(edited.shortID)
+        let request = MCPBridge.Request(tool: tool.rawValue, arguments: .object(named), client: "RoundUndoCheck", session: session)
+        return await router.routeValidated(request, tool: tool, begin: { true }).result
+    }
+    _ = await callEdited(.setText, ["text": "AI edit", "start": 1, "duration": 1])
+    let editedRound = AISession.shared.round(for: edited)
+    editedRound.finishRound()
+    edited.perform { $0.textOverlays[0].text = "Changed by hand" }
+    let byHand = edited.state
+    let refused = await callEdited(.undo, ["round": true])
+    checks.require(failed(refused) && refused.encodedString().contains("changed after your last edit") && edited.state == byHand,
+                   "a hand edit after the round: undo round=true is refused and the hand edit stays (\(refused.encodedString().prefix(160)))")
+    editedRound.undoRound(project: edited)
+    checks.require(edited.state == start, "the banner's Undo This Round is the person's own choice and still restores")
+
+    // Stop: right after it, the AI's undo round=true is refused by the Stop gate and changes nothing.
+    _ = await callEdited(.setText, ["text": "Before Stop", "start": 2, "duration": 1])
+    editedRound.stop()
+    let stopped = edited.state
+    let afterStop = await callEdited(.undo, ["round": true])
+    checks.require(failed(afterStop) && afterStop.encodedString().contains("pressed Stop") && edited.state == stopped,
+                   "after Stop, undo round=true is refused and nothing changes (\(afterStop.encodedString().prefix(160)))")
 }

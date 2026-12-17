@@ -48,6 +48,10 @@ final class AIRound: ObservableObject {
     private var snapshot: TimelineState?
     /// 快照属于工程的哪一次打开（主窗口那个的内容被换掉了，快照就没意义了）。
     private var snapshotGeneration: Int?
+    /// The timeline as the AI's last change of this round left it: the AI's own `undo round=true` is refused when the timeline
+    /// differs from it now, since restoring the snapshot would also take back what someone else changed after it (Codex
+    /// CXRCPT1 finding 1). The banner's button is the person's own choice and is not refused.
+    private var leftByAI: TimelineState?
     private var lastCallAt = Date.distantPast
     private var idleTask: Task<Void, Never>?
 
@@ -97,7 +101,16 @@ final class AIRound: ObservableObject {
 
     func noteChange() {
         changeCount += 1
+        if let project = OpenProjects.shared.project(shortID: projectID), project.documentGeneration == snapshotGeneration {
+            leftByAI = project.state
+        }
         settleBeforeVersion()
+    }
+
+    /// Someone else changed the timeline after the AI's last change of this round (a hand edit while the AI waited).
+    func changedSinceAIChange(_ project: VideoEditProject) -> Bool {
+        guard let leftByAI, project.documentGeneration == snapshotGeneration else { return false }
+        return project.state != leftByAI
     }
 
     /// The round's first change: save the starting point as a version (only when the project changed since its newest version;
@@ -121,6 +134,7 @@ final class AIRound: ObservableObject {
     private func startOver(from project: VideoEditProject) {
         snapshot = project.state
         snapshotGeneration = project.documentGeneration
+        leftByAI = nil
         changeCount = 0
         if beforeVersion != nil { beforeVersion = nil }  // published: the toolbar observes this round
         beforeVersionSettled = false
@@ -146,6 +160,7 @@ final class AIRound: ObservableObject {
         ProjectVersionStore.for(project).save(project.state, kind: .beforeGoingBack)
         project.restoreTimeline(snapshot)
         changeCount = 0
+        leftByAI = nil
         if phase == .finished { phase = .idle }
         return true
     }
