@@ -1,11 +1,13 @@
 # Code review rounds
 
-> What it covers: who checks each round of a change (Codex or the coordinator), how a fix round is classified, when real
-> smoke tests run, what each round records, and how this policy is judged later.
+> What it covers: who writes a change and who checks each round (Codex or the coordinator), how a fix round is
+> classified, how many fix rounds a change gets, when real smoke tests run, what each round records, and how this policy
+> is judged later.
 > What it does not cover: how to run a smoke (the [GUI smoke procedure](gui-smoke-testing.md) and each smoke's brief), or
 > merging (AGENTS.md "合并与分支" and the merge slot in [Build and packaging](../build/build-and-packaging.md)).
 > User, 2026-11-24: chose review rounds by risk (「按风险分 (Recommended)」), to be indexed in AGENTS.md and evaluated later.
 > The numbers behind the choice, and the time per round before it: [baseline report](../reports/2026-11-24-review-rounds-baseline.md).
+> User, 2026-12-17: who writes and who reviews (items 1 and 4) and the fix-round caps (item 6), also in AGENTS.md.
 
 ## 1. Words
 
@@ -18,9 +20,10 @@
 
 ## 2. The rules
 
-1. **First round: Codex.** Codex reviews the first round of every change, read-only (since 2026-11-23 gpt-6.2-astra at max
-   effort). Exception: a docs-only change (Markdown only: `docs/`, AGENTS.md, README) is wording, and the coordinator reads
-   its diff instead. DOC1, the change that wrote this doc, went that way.
+1. **First round: Codex.** Codex reviews the first round of every change, read-only (gpt-6.3-astra at xhigh effort, user
+   2026-12-17). A PR built from several commits (AGENTS.md 「合并与分支」) is one round: the brief asks Codex to read it
+   commit by commit. Exception: a docs-only change (Markdown only: `docs/`, AGENTS.md, README) is wording, and the
+   coordinator reads its diff instead. DOC1, the change that wrote this doc, went that way.
    When Codex's weekly quota is used up, Fable 5.2 at xhigh effort reviews read-only in its place until the quota resets (user,
    2026-11-26); the review log marks those rounds as Fable's.
 2. **Real smokes.** A change that reaches paid providers, the network or production also gets a real smoke test on what
@@ -29,10 +32,20 @@
 3. **Fix rounds by risk.** A fix round goes back to Codex only when it touches money (charging, refunds, credits,
    settlement) or anything that can lose or overwrite data (section 3). Every other fix round, such as one that touches only
    wording, messages, checks / tests or UI, is checked by the coordinator reading the diff.
-4. **Codex only reviews.** It reports issues and never edits code, tests included (user, 2026-11-19); the change's author
-   fixes them.
+4. **Codex only reviews; Claude writes.** Codex reports issues and never edits code, tests included (user, 2026-11-19).
+   Claude Opus 5.5 at max effort writes the code, tests and fixes (user, 2026-12-17). A task that names others wins.
 5. **The label waits for the check.** A PR whose round is waiting for a check stays without the `merge-slot` label and gets
    it once the check clears it (Codex's verdict "merge", or the coordinator's read). The brief says who adds the label.
+6. **Fix-round caps.** Fix rounds are counted after the first review.
+   - **The same problem** (the same root cause or class, also when it turns up in a new place) gets at most three fix
+     rounds (user, 2026-12-17; it replaces 2026-12-03's "two rounds, then ask the user"). At the third, either roll that
+     part back and try a new design, or end with that round and move on, what is left going to the backlog. Never grind
+     on one problem at the cost of progress.
+   - **New, different problems every round** (user, 2026-12-03): after three fix rounds, fix only the next review's
+     high-value, small findings and put the rest in the backlog; Codex reviews only that last diff and blocks only what
+     can itself lose or overwrite data; then the merge slot.
+   - **After a "merge" verdict**, label the PR at once and put the remaining notes in the backlog: no polishing push
+     (user, 2026-12-12).
 
 ## 3. Classifying a fix round
 

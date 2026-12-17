@@ -24,7 +24,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
    结果。若三者冲突，不要静默猜测，应在本次改动中同步过期文档或明确报告冲突。
 4. 修改后、推之前跑 `scripts/check-local.sh <和改动直接相关的检查>`：全部扫描守卫 + 点名的那几项，一项一项跑，
    自动换成原生 arm64、用和 CI 一样的 `/bin/bash`。完整的 `scripts/check-all.sh` 交给 CI：每个 PR 上 5 台 runner
-   全跑，绿了才合（2026-11-04 用户定：本地全跑满载十几到三十分钟、笔记本烫；每一项照样在 CI 上跑，步骤一样不少）。
+   全跑，绿了才合（2026-11-04 用户定）。
 
 ## 全局规则（必须遵守）
 
@@ -48,26 +48,16 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 
 ### 合并与分支（2026-09-29 用户定；merge slot since 2026-11-20）
 
-- One PR does one thing and stays small. Before opening it, `git fetch origin`, merge the newest `origin/main` once,
-  resolve every conflict and verify again: nothing merged in parallel (the user's other windows too) may be lost. Start
-  the next task from the newest main, never on an old branch.
-- Review rounds by risk (user, 2026-11-24): Codex reviews every change's first round (docs-only: the coordinator reads
-  it); a fix round goes back to Codex only if it touches money or anything that can lose or overwrite data (in doubt,
-  it does), else the coordinator reads the diff; a PR waiting for a check gets `merge-slot` only once the check clears
-  it; real smokes wherever a change reaches paid providers, the network or production. The log and the revisit
-  point: [Code review rounds](docs/testing/code-review.md).
-- Label the PR (`gh pr edit N --add-label merge-slot`) when it is ready to merge: as you open it if no review is
-  pending, otherwise once the review (Codex, or the coordinator's read under `docs/testing/code-review.md`) clears it.
-  The merge slot tests the labeled PRs (alone, or up to four together in one run on main + all of them), merges them
-  in order (`--merge`) after a green run and deletes the branches (build doc, "Merge slot"). Never merge it yourself,
-  never squash; a task that names who labels or merges wins.
-- Then don't push or merge main into it (a push restarts its checks) until the slot removes the label and comments why.
-  Red: fix, push, label again. A known flake (perf ratchet, playback benchmark, `check-audio-fade` group 7b; see their
-  docs): `gh run rerun <run> --failed` on the run it names, label again once green. Conflict: merge `origin/main`,
-  keep both sides (two edits of one line become one line), push, label again. Never merge red. PRs changing
-  `.github/workflows/` can't use the slot: merge main in, merge by hand once green.
-- Done when it is MERGED: `scripts/merge-slot-wait.sh N` waits (0 merged, 1 sent back with the slot's comment, 3 run it
-  again). Local worktree and branch as the task says; if it says nothing, keep them; never delete a worktree you're in.
+- From a branch to main, step by step: "Author procedure" under "Merge slot" in
+  [Build and packaging](docs/build/build-and-packaging.md). In short: one PR per block that can go live alone, in
+  several small commits, started from the newest main and pushed when the block is done (user, 2026-12-17); label it
+  `merge-slot` once its review clears it (at once if none is pending) and the slot merges it after a green run. Never
+  squash, never merge red; don't merge it yourself unless the task says so; PRs that change `.github/workflows/` are
+  merged by hand once green. Done when it is MERGED.
+- Who writes, who reviews, review rounds by risk, real smokes, fix-round caps: [Code review rounds](docs/testing/code-review.md).
+  In short: by default Claude Opus 5.5 at max writes and Codex gpt-6.3-astra at xhigh only reviews (user, 2026-12-17),
+  every change's first round (docs-only: the coordinator reads it); one problem gets at most three fix rounds (user,
+  2026-12-17): at the third, roll that part back for a new design or make it the last and move on.
 - 往索引、必读表、名单里加的那一行放在最后一个 commit；同一行、同一块的几件事别同时开 PR。
 - 合进 main 不等于发给用户：发版（打 tag、`gh release create`、DMG）仍然另外拍板。
 
