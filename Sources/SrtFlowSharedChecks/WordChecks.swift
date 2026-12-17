@@ -111,4 +111,10 @@ private func checkUnknown() {
     check(none.lost.isEmpty, "with no words at all nothing is claimed lost")
     checkEqual(none.unknown.count, 1, "and the removed sentence is unknown (one file, one stretch, merged)")
     checkClose(none.unknown.first?.source.end, 6, "3–6 s of the take")
+
+    // Codex CXRCPT3 H: a changed run 0.05 s longer than its fully indexed 10 s file asks for nothing past the file's end.
+    let long = sound([Fixture.piece("a", "T", 0, 10.05, source: 0, mediaEnd: 10)])
+    let shorter = sound([Fixture.piece("a", "T", 0, 5, source: 0, mediaEnd: 10)])
+    let pastEnd = EditWords.changes(Fixture.diff(long, shorter), words: take()).unknown
+    check(pastEnd.isEmpty, "a run past its fully indexed file's end leaves nothing unknown: \(pastEnd.map { [$0.source.start, $0.source.end] })")
 }

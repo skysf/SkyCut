@@ -87,9 +87,9 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
     Its work stays off the main thread too: the files' identities, the word scan, the snapshots and diff, the cut judge's
     levels and verdicts (`EditCutVerdictAdapter` is not on the main actor; only the waveform request hops there), the
     receipt; the harvester's transcript cache writes go in order on their own queue. A read whose words a later read can
-    still get (the transcription slot busy, recognition failed) keeps the baseline, so that read compares the same change
-    again; cancelling a read stops the transcription it started, and only that one. `since` reads the version without
-    writing anything (no motion marks).
+    still get (the transcription slot busy) keeps the baseline, so that read compares the same change again; a recognition
+    that failed is not retried (it would fail the same way: contract 10); cancelling a read stops the transcription it
+    started, and only that one. `since` reads the version without writing anything (no motion marks).
 12. **Every stored field is seen or left out on purpose** (`EditSnapshotFields`): each field of `TimelineState`, `EditClip`,
     `EditLane`, the subtitle cue, document and companion, texts, shapes and filters is a setting (canonical form), compared in
     its own way (named), or left out with the reason; `scripts/check-edit-receipt.sh` is red while a field is missing from

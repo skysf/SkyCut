@@ -164,7 +164,7 @@ private func checkCarry(_ checks: Checks, media: Media, expected: String) async 
     let pendingFile = pendingTarget.appendingPathComponent("SkyCut/Words/\(expected).json")
     source.beginPending()
     ProjectWordIndexing.carry(state, from: from.appendingPathComponent("A.skycut"), to: pendingTarget.appendingPathComponent("E.skycut"))
-    await ProjectWordIndexing.followPending(state, from: from.appendingPathComponent("A.skycut"), to: pendingTarget.appendingPathComponent("E.skycut"))
+    ProjectWordIndexing.followPending(state, from: from.appendingPathComponent("A.skycut"), to: pendingTarget.appendingPathComponent("E.skycut"))
     let landed = ProjectWordFile.Entry(locale: "de-DE", recognizer: "seeded", configVersion: 1, covered: [SourceRange(start: 0, end: 1)],
                                        words: [TimedWord(text: "spät", start: 0.2, end: 0.5)], updatedAt: Date())
     await source.merge(landed, hash: expected)

@@ -145,16 +145,18 @@ public enum EditWords {
         return low
     }
 
-    /// The heard source range minus what the index covers.
+    /// The heard source range minus what the index covers, within the media: nothing past the file's end is asked for
+    /// (Codex CXRCPT3 H: a 10.05 s run over a fully indexed 10 s file asked for 10–10.05 s).
     static func missing(_ run: EditRun, side: String, words: WordRevision) -> [UnknownWords] {
+        let end = min(run.sourceEnd, run.mediaEnd ?? .infinity)
         var cursor = run.sourceStart
         var result: [UnknownWords] = []
-        for covered in words.assets[run.asset]?.covered ?? [] where covered.end > cursor && covered.start < run.sourceEnd {
+        for covered in words.assets[run.asset]?.covered ?? [] where covered.end > cursor && covered.start < end {
             if covered.start > cursor { result.append(UnknownWords(file: run.file, asset: run.asset, source: SourceSpan(start: cursor, end: covered.start), side: side)) }
             cursor = max(cursor, covered.end)
         }
-        if cursor < run.sourceEnd - 1e-6 {
-            result.append(UnknownWords(file: run.file, asset: run.asset, source: SourceSpan(start: cursor, end: run.sourceEnd), side: side))
+        if cursor < end - 1e-6 {
+            result.append(UnknownWords(file: run.file, asset: run.asset, source: SourceSpan(start: cursor, end: end), side: side))
         }
         return result
     }

@@ -89,7 +89,7 @@ func runRoundUndoChecks(_ checks: Checks, media: Media) async throws {
     let landing = AICallContext.$current.withValue(context) {
         Task { @MainActor in edited.perform { $0.textOverlays.append(TextOverlay(text: "Landed later", timelineStart: 3, duration: 1, row: 0)) } }
     }
-    await landing.value
+    _ = await landing.value
     let afterLanding = await callEdited(.undo, ["round": true])
     checks.require(!failed(afterLanding) && edited.state == start,
                    "a job of the round landing later is the round's: undo round=true takes the round back (\(afterLanding.encodedString().prefix(160)))")
