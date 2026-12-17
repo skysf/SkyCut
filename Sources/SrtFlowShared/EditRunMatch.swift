@@ -1,0 +1,186 @@
+import Foundation
+
+// MARK: - One track before and after: runs matched in order, and what is left (docs/plans/2026-12-17-edit-receipt.md 4.2)
+//
+// What it covers: the longest in-order matching of a track's runs before and after (a longest common subsequence over
+// `EditRun.sameContent`, ties to surviving clip ids), then what is left over: a run with the same content out of order is
+// reordered (two runs swapped are a change, listed with their times), a run sharing a clip with one on the other side is
+// changed (trimmed, retimed, new settings; "changed by its neighbour" when only a neighbour's transition moved what renders),
+// the rest removed or added. Between two matched runs, anything left over or a gap that grew or shrank is an edited span.
+// Matched runs are unchanged; one that shifted is moved, explained by the spans before it (decision 2), never a change.
+// What it doesn't: runs that left one track for another (EditDiff), pairs (EditPairs), words (EditWords).
+
+/// A run before and a run after.
+public struct RunPair: Equatable, Sendable {
+    public var before: Int
+    public var after: Int
+
+    public init(before: Int, after: Int) {
+        self.before = before
+        self.after = after
+    }
+}
+
+/// A run before and after that share a clip but not their content.
+public struct RunChange: Equatable, Sendable {
+    public var before: Int
+    public var after: Int
+    /// Its own source window, settings and level stayed: only a neighbour's transition moved what renders.
+    public var byNeighbour: Bool
+}
+
+/// A stretch of one track where something changed, between two runs that stayed.
+public struct EditedSpan: Equatable, Sendable {
+    public var track: String
+    /// Timeline seconds before and after (zero-length where nothing was, or is, there).
+    public var before: SourceSpan
+    public var after: SourceSpan
+    /// The runs in it (indices into the track's runs before / after).
+    public var beforeRuns: [Int]
+    public var afterRuns: [Int]
+    /// Nothing but the gap changed: how many seconds it grew (negative: shrank).
+    public var gapChange: Double
+}
+
+/// One track compared.
+public struct EditTrackDiff: Equatable, Sendable {
+    public var track: String
+    public var name: String
+    public var kind: SnapshotTrack.Kind
+    public var lane: String
+    public var before: [EditRun]
+    public var after: [EditRun]
+    /// Matched in order: unchanged.
+    public var unchanged: [RunPair]
+    /// The same content, out of order.
+    public var reordered: [RunPair]
+    public var changed: [RunChange]
+    public var removed: [Int]
+    public var added: [Int]
+    public var spans: [EditedSpan]
+
+    /// Unchanged runs whose position shifted: moved, explained by the spans before them.
+    public func moved(epsilon: Double) -> [RunPair] {
+        unchanged.filter { abs(after[$0.after].start - before[$0.before].start) > epsilon }
+    }
+}
+
+public enum EditRunMatch {
+    /// Compares one track's runs.
+    public static func diff(track: String, name: String, kind: SnapshotTrack.Kind, lane: String,
+                            before: [EditRun], after: [EditRun], epsilon: Double) -> EditTrackDiff {
+        let unchanged = longestInOrder(before, after, epsilon: epsilon)
+        var leftBefore = Set(before.indices).subtracting(unchanged.map(\.before))
+        var leftAfter = Set(after.indices).subtracting(unchanged.map(\.after))
+        let reordered = pairs(&leftBefore, &leftAfter, matches: { before[$0].sameContent(as: after[$1], epsilon: epsilon) },
+                              preferring: { before[$0].sharesPiece(with: after[$1]) })
+        let changed = pairs(&leftBefore, &leftAfter, matches: { before[$0].sharesPiece(with: after[$1]) }, preferring: { _, _ in true })
+            .map { RunChange(before: $0.before, after: $0.after, byNeighbour: byNeighbour(before[$0.before], after[$0.after], epsilon)) }
+        var diff = EditTrackDiff(
+            track: track, name: name, kind: kind, lane: lane, before: before, after: after, unchanged: unchanged,
+            reordered: reordered, changed: changed, removed: leftBefore.sorted(), added: leftAfter.sorted(), spans: []
+        )
+        diff.spans = spans(of: diff, epsilon: epsilon)
+        return diff
+    }
+
+    /// The longest matching that keeps both orders (Hunt–Szymanski: candidates by exact key, then a longest increasing run
+    /// of after-indices), so a long track costs about n log n, not n². Ties go to pairs that share a surviving clip.
+    static func longestInOrder(_ before: [EditRun], _ after: [EditRun], epsilon: Double) -> [RunPair] {
+        var byKey: [String: [Int]] = [:]
+        for (index, run) in after.enumerated() { byKey[run.contentKey, default: []].append(index) }
+        var candidates: [[Int]] = Array(repeating: [], count: before.count)
+        var nodes: [(before: Int, after: Int, previous: Int)] = []
+        var tails: [Int] = []
+        for (index, run) in before.enumerated() {
+            let matching = (byKey[run.contentKey] ?? []).filter { after[$0].sameContent(as: run, epsilon: epsilon) }
+            candidates[index] = matching
+            for candidate in matching.sorted(by: >) {
+                var low = 0, high = tails.count
+                while low < high {
+                    let middle = (low + high) / 2
+                    if nodes[tails[middle]].after < candidate { low = middle + 1 } else { high = middle }
+                }
+                nodes.append((index, candidate, low > 0 ? tails[low - 1] : -1))
+                if low == tails.count { tails.append(nodes.count - 1) } else { tails[low] = nodes.count - 1 }
+            }
+        }
+        var chain: [RunPair] = []
+        var cursor = tails.last ?? -1
+        while cursor >= 0 {
+            chain.append(RunPair(before: nodes[cursor].before, after: nodes[cursor].after))
+            cursor = nodes[cursor].previous
+        }
+        chain.reverse()
+        // Ties: among the candidates that keep the order, a pair sharing a surviving clip wins.
+        for position in chain.indices where !before[chain[position].before].sharesPiece(with: after[chain[position].after]) {
+            let low = position > 0 ? chain[position - 1].after : -1
+            let high = position + 1 < chain.count ? chain[position + 1].after : after.count
+            let used = Set(chain.map(\.after))
+            if let better = candidates[chain[position].before].first(where: {
+                $0 > low && $0 < high && !used.contains($0) && before[chain[position].before].sharesPiece(with: after[$0])
+            }) {
+                chain[position].after = better
+            }
+        }
+        return chain
+    }
+
+    /// Pairs left-over runs where `matches` holds, those `preferring` holds first; takes them out of the two sets.
+    static func pairs(_ left: inout Set<Int>, _ right: inout Set<Int>, matches: (Int, Int) -> Bool,
+                      preferring: (Int, Int) -> Bool) -> [RunPair] {
+        var result: [RunPair] = []
+        for strict in [true, false] {
+            var others = right.sorted()
+            for index in left.sorted() {
+                guard let position = others.firstIndex(where: { matches(index, $0) && (!strict || preferring(index, $0)) })
+                else { continue }
+                let other = others.remove(at: position)
+                result.append(RunPair(before: index, after: other))
+                left.remove(index)
+                right.remove(other)
+            }
+        }
+        return result.sorted { $0.before < $1.before }
+    }
+
+    /// The person's own window and settings stayed; only what renders moved (a neighbour's transition handles).
+    static func byNeighbour(_ before: EditRun, _ after: EditRun, _ epsilon: Double) -> Bool {
+        before.settings == after.settings && before.isActive == after.isActive && before.speed == after.speed
+            && abs(before.ownSourceStart - after.ownSourceStart) <= epsilon && abs(before.ownSourceEnd - after.ownSourceEnd) <= epsilon
+            && (before.head.transition > 0 || before.tail.transition > 0 || after.head.transition > 0 || after.tail.transition > 0)
+    }
+
+    /// The edited spans: between consecutive unchanged runs (and before the first, after the last), whatever was left over,
+    /// or the gap where only the gap changed.
+    static func spans(of diff: EditTrackDiff, epsilon: Double) -> [EditedSpan] {
+        let anchors = diff.unchanged
+        var result: [EditedSpan] = []
+        for position in 0...anchors.count {
+            let previous = position > 0 ? anchors[position - 1] : nil
+            let next = position < anchors.count ? anchors[position] : nil
+            let beforeRuns = Array(((previous?.before ?? -1) + 1)..<(next?.before ?? diff.before.count))
+            let afterRuns = Array(((previous?.after ?? -1) + 1)..<(next?.after ?? diff.after.count))
+            let beforeFrom = previous.map { diff.before[$0.before].end } ?? 0
+            let afterFrom = previous.map { diff.after[$0.after].end } ?? 0
+            let beforeTo = next.map { diff.before[$0.before].start } ?? (beforeRuns.map { diff.before[$0].end }.max() ?? beforeFrom)
+            let afterTo = next.map { diff.after[$0.after].start } ?? (afterRuns.map { diff.after[$0].end }.max() ?? afterFrom)
+            let gapChange = next == nil ? 0 : (afterTo - afterFrom) - (beforeTo - beforeFrom)
+            if beforeRuns.isEmpty, afterRuns.isEmpty, abs(gapChange) <= epsilon { continue }
+            result.append(EditedSpan(
+                track: diff.track,
+                before: extent(beforeRuns.map { diff.before[$0] }, or: SourceSpan(start: beforeFrom, end: beforeTo)),
+                after: extent(afterRuns.map { diff.after[$0] }, or: SourceSpan(start: afterFrom, end: afterTo)),
+                beforeRuns: beforeRuns, afterRuns: afterRuns,
+                gapChange: beforeRuns.isEmpty && afterRuns.isEmpty ? gapChange : 0
+            ))
+        }
+        return result
+    }
+
+    /// The stretch the runs cover, or `fallback` when there are none.
+    private static func extent(_ runs: [EditRun], or fallback: SourceSpan) -> SourceSpan {
+        guard let first = runs.map(\.start).min(), let last = runs.map(\.end).max() else { return fallback }
+        return SourceSpan(start: first, end: last)
+    }
+}
