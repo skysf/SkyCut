@@ -1,0 +1,41 @@
+# 规划与实施报告索引：方案（docs/plans/）
+
+每份一行：链接 + 一句话，按日期从新到旧。方案记录目标和拍过的板；已实施功能的真实状态看报告（[报告索引](../reports/INDEX.md)）、代码和检查结果。
+
+- [Motion files](2026-12-13-motion-files.md) — HEVC for opaque pages, cleaning on request, unused ones gone at close: the decisions.
+- [Marker notes, hover time and copyable names](2026-12-13-marker-notes-hover-time-copy-names.md) — Marker help, the readout, library titles and clip ids.
+- [Markers for the AI: get_timeline lists every marker](2026-12-09-markers-for-ai.md) — 2026-12-09 user decisions: one kind of marker for people and the AI, read-only first, notes followed only when the user asks.
+- [MCP 按需说明：名片常驻、说明书按需读](2026-11-09-mcp-guide.md) — 2026-11-09 用户审定：`skycut_guide`、名片 ≤ 450 等新上限、七个 PR；6.4 的 Codex 口径 11-11 有更正；真客户端验收每次开跑前问用户。
+- [SkyCut 声音方案](2026-11-09-voice-features.md) — 2026-11-10 批准：服务器自动选模型、声音的名字、声音库 / 变声的工具和界面、两种权限模式怎么问、九个 PR。
+- [Windows 版 SkyCut：讨论记录（暂缓）](2026-11-07-windows-version.md) — 2026-11-07 用户定「日后再讨论」：已定的、没定的和 Codex 的技术草稿。
+- [收费：体验版、导出水印、MCP 门槛，生成改用 Sky Studio 的 key](2026-10-27-paid-plans-and-sky-studio-key.md) — 用户拍的 38 条板（授权和积分、开关由服务器下发、一把 `sk-` key、自助购买 Pro）、两边分工和七刀；2026-11-06 已上线。
+- [改名 SkyCut](2026-10-18-rename-to-skycut.md) — 只改看得见的那一层、bundle id 和代码名沿用 SrtFlow、新工程 `.skycut`；本机怎么收拾。
+- [AI 多开：一个 AI 会话同时剪几个工程](2026-10-17-multi-project-ai-editing.md) — 用户拍的十条板（可选 `project`、p1…、封顶 8 个、一个会话一组工程）、四刀。
+- [第三批 AI 反馈：字幕行距、入点说明、检查 V1 的剪辑点](2026-10-16-ai-feedback-line-spacing-and-cut-check.md) — `listen cuts=true` 不另开工具；行距是倍数 1–2、只能加大。
+- [剪辑美感：先把审美写下来，再补零件](2026-10-05-editing-aesthetics.md) — 为什么 AI 剪得普通、导演手册式的卡、参考片只量用户给的文件。
+- [让 AI 录屏：record_screen](2026-10-03-screen-recording-mcp.md) — AI 自己选来源、没授权弹一次、开录不问、一边录一边操作；我定的十条。
+- [视频 upscale：片段送去放大，比过再换](2026-10-02-video-upscale.md) — 用户拍的 16 条板、实测定下的事实（声音自己封回、帧数要核对）、四刀。
+- [联动：主轨块挪到哪、删没删，压在它上面的东西跟着走](2026-10-02-timeline-linkage.md) — the user's 「和剪映一样」 decisions behind the linkage rules (current rules: the architecture doc) and the scenario table the checks use.
+- [预览和成片的声音：自己的音频引擎](2026-10-01-audio-engine.md) — 为什么不用 AVPlayer 的合成（每条音轨 40 ms）、架构、时钟对齐、三刀。
+- [预览的画面：优化媒体](2026-10-01-video-optimized-media.md) — 只转长 GOP 的源和时间线用到的块、成片永远原片、缓存 10 GB LRU；V1–V3 已合。
+- [导出真峰值限幅 + 响度报告，关键帧缓动](2026-09-30-export-limiter-and-easing.md) — −1 dBFS 限幅、响度只报不归一；`easing` AI 默认 ease_in_out、手打默认线性。
+- [音效：合成器（给 AI）+ 录音素材库（给用户）](2026-09-30-sound-effects.md) — AI 先搜素材库、没有再合成；样音点头才写代码；`hit_at` 落点。
+- [界面语言：加西班牙语、法语、土耳其语](2026-09-30-ui-languages.md) — 先把枚举和守卫改成任意多种语言；译文 AI 出、不审、直接算正式。
+- [剪辑风格：五种预设风格（中文稿）](2026-09-28-mcp-recipes.md) — 共用规矩 + 五张卡 + 配音角色表；改套路先改它、再同步 App 资源里的英文卡。
+- [让 AI 调用 SkyCut 剪视频：MCP 方案](2026-09-27-mcp.md) — 用户历次拍的板、架构与六块；真实状态看实施报告。
+- [隐藏扩到所有块、回到开头、对齐线、字幕拆成两条独立轨](2026-09-26-hide-guides-independent-subtitles.md) — 2026-09-26 五件事拍过的板，字幕独立轨那部分最细。
+- [时间线复制 / 剪切 / 粘贴 + 缩放以鼠标为中心 + 纵向缩放](2026-09-26-timeline-clipboard-and-zoom.md) — 2026-09-26 逐条拍的板和实现细节（Z1–Z7、C1–C9）。
+- [生成的字幕：去标点、断句、只留一条、藏起来的不转写](2026-09-26-subtitle-generation-style.md) — 调研（主流剪辑软件、Netflix / BBC 的数字）和逐条拍的板。
+- [播放丝滑：播放头的每一跳只叫醒跟着它动的东西](2026-09-25-smooth-playback.md) — 左栏和检查器播放中冻住、停下追上；不拿 CPU 数字验收。
+- [导出面板改版：三行 + 高级](2026-09-24-export-panel.md) — 分辨率只降不升按短边、不弹保存面板、撞名先提示、记住设置；逐条拍过的板。
+- [插进两条轨之间 + 整条轨换位置](2026-09-24-track-insert-and-reorder.md) — 缝上停 0.2 秒拉开再落进新轨；按住轨道头拖整条轨换位；拍过的板。
+- [声音场景 + 成片声音改从预览混音读](2026-09-24-sound-scenes.md) — 九个场景、余音越过段尾、效果在段增益之后；成片的声音只做一遍。
+- [预览性能 ratchet 方案](2026-09-24-preview-perf-ratchet.md) — 为什么数「活」不数 CPU、只许降不许涨、不拿画质换数字。
+- [声音编辑：波形、深度缩放、音量曲线、推子与电平表](2026-09-23-audio-mixing.md) — 曲线属于段、推子属于轨等拍过的板，和三个探针的实测地基。
+- [音频库（音乐 / 音效）](2026-09-22-audio-library.md) — R2 按需下载 + 本地导入；网上的素材**只收 CC-BY / CC0**（SA 会传染给用户成片），用户确认可分发的自有素材标 `owned`（09-30 加）；manifest、试听、ducking。
+- [从 Finder 拖文件进轨道](2026-09-22-media-file-drop.md) — 拖到指针处：画面撞上往上抬一轨、声音放不下从头找；磁吸开着时主轨落在拼紧之后的位置；多文件首尾相接、⌘V 粘贴文件；和 `addMedia` 的分工。
+- [画面段的入场 / 出场动画](2026-09-18-clip-animation.md) — 效果清单、吞掉画面渐变、不露边口径、选型约束与分刀。
+- [转场库扩充](2026-08-23-transition-library.md) — 推移 / 擦除 8 种新转场的选型约束（预览斜坡能精确表达才收）与悬停预览选择器。
+- [定格方案](2026-08-08-freeze-frame.md) — 产品参数、提交模型、分辨率政策与已知代价。
+- [原生录屏方案](2026-08-06-native-screen-recording.md) — 产品目标与阶段方案；当前状态以实施报告为准。
+- [原生字幕生成方案](2026-08-06-native-subtitle-generation.md) — SpeechAnalyzer、Translation、缓存与 macOS 15/26 分层。

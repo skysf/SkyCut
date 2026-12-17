@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# checks/docs-index-drift.sh 自测的场景（三）：INDEX.md 的顺序和重复、docs/bugfixes/ 下的文件、AGENTS.md 整份的大小。
+# checks/docs-index-drift.sh 自测的场景（三）：INDEX.md 的顺序和重复、docs/bugfixes/ 下的文件、整份的大小（AGENTS.md 和两份不设单条上限的索引）。
 #
 # **不单独跑**：由 self-test.sh 用 `source` 装进来（见 scenarios-links.sh 开头）。最小副本里四份案例按规矩排是
 # apple-case（01-09）、kiwi-case（03-01）、mango-case（01-05）、zebra-case（02-01）。
-# 这一组只对新顺序有意义：--against 拿老守卫跑时跳过（老守卫要的是文件名从大到小）。
 # 标着 D6R-05 的是 Codex 2026-11-13 审查时实跑出来的输入。
 # shellcheck disable=SC2016,SC2154
 
@@ -90,19 +89,26 @@ scenario red case_name "案例放进子文件夹" s_sub_case
 scenario red case_name "案例的文件名不带日期" new_case notes
 scenario red case_name "案例的日期写得不全" new_case 2026-4-1-lemon-case
 
-# ── AGENTS.md 整份的大小：只数 docs/bugfixes/ 以外的普通文件（D6R-08）──
-DOCS_IN_BASE=4   # alpha、beta、gamma、some-plan
-s_size() { pad_agents "$1"; }
-scenario green - "AGENTS.md 正好等于上限" s_size "$(size_limit "${DOCS_IN_BASE}")"
-scenario red size "AGENTS.md 比上限多 1 字节" s_size $(($(size_limit "${DOCS_IN_BASE}") + 1))
-s_size_new_doc() {  # 多一份进了索引的文档，上限多 SIZE_PER_DOC_BYTES
+# ── 整份的大小：AGENTS.md 和两份不设单条上限的索引各有固定的上限（config.sh 的 SIZE_CAPS，2026-12-17 起）──
+# Before 2026-12-17 AGENTS.md's cap grew with the number of docs (each had an index line in it); the index lines are in the
+# folders' INDEX.md files now, so a new doc or a new case no longer raises any cap.
+cap_of() { LC_ALL=C awk -v f="$1" '$1 == f { print $2 }' <<< "${SIZE_CAPS}"; }
+CAP_A="$(cap_of "${A}")"
+CAP_M="$(cap_of "${M}")"
+CAP_C="$(cap_of "${C}")"
+scenario green - "AGENTS.md 正好等于上限" pad_agents "${CAP_A}"
+scenario red size "AGENTS.md 比上限多 1 字节" pad_agents $((CAP_A + 1))
+s_size_new_doc() {
   printf '# delta\n' > docs/architecture/delta.md \
-    && edit after "${A}" "${E_BETA}" '- [Delta](docs/architecture/delta.md) — 管 delta。' && pad_agents "$1"
+    && edit after "${X}" "${E_BETA}" '- [Delta](delta.md) — 管 delta。' && pad_agents "$1"
 }
-scenario green - "多一份文档，上限跟着多 ${SIZE_PER_DOC_BYTES}" s_size_new_doc "$(size_limit $((DOCS_IN_BASE + 1)))"
-scenario red size "多一份文档，比新上限多 1 字节" s_size_new_doc $(($(size_limit $((DOCS_IN_BASE + 1))) + 1))
+scenario green - "多一份进了索引的文档，AGENTS.md 正好等于上限" s_size_new_doc "${CAP_A}"
+scenario red size "多一份文档，AGENTS.md 的上限不跟着涨" s_size_new_doc $((CAP_A + 1))
 s_size_new_case() { new_case 2026-04-01-lemon-case && edit after "${B}" "${E_KIWI}" "${E_LEMON}" && pad_agents "$1"; }
-scenario red size "多一份案例，上限不跟着涨" s_size_new_case $(($(size_limit "${DOCS_IN_BASE}") + 1))
+scenario red size "多一份案例，上限不跟着涨" s_size_new_case $((CAP_A + 1))
 s_size_dir() { mkdir docs/fake.md && pad_agents "$1"; }
-scenario green - "叫 fake.md 的目录：不算文档、不红，正好等于上限（D6R-08）" s_size_dir "$(size_limit "${DOCS_IN_BASE}")"
-scenario red size "叫 fake.md 的目录不让上限涨" s_size_dir $(($(size_limit "${DOCS_IN_BASE}") + 1))
+scenario green - "叫 fake.md 的目录：不算文档、不红，正好等于上限（D6R-08）" s_size_dir "${CAP_A}"
+scenario green - "必读表正好等于上限" pad_to "${M}" "先在左列找到你要改的东西" "${CAP_M}"
+scenario red size "必读表比上限多 1 字节" pad_to "${M}" "先在左列找到你要改的东西" $((CAP_M + 1))
+scenario green - "检查清单正好等于上限" pad_to "${C}" "两份索引是全的" "${CAP_C}"
+scenario red size "检查清单比上限多 1 字节" pad_to "${C}" "两份索引是全的" $((CAP_C + 1))
