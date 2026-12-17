@@ -50,8 +50,9 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
    relation, both heard or both shown, no fade or transition at the join): a split that changes nothing is no change, one
    that moves a fade to the cut is. Link relations count what a clip is linked to (pictures, sounds), never raw group ids.
 5. **Matching is in order** per track (a longest common subsequence over exact content keys, ties to surviving clip ids).
-   A matched run's shift is explained only by material removed or added before it on its track (a ripple) or by V1's
-   picture under it (linkage carries what sits on a shot); explained shifts are moves, not changes (the user's decision 2).
+   A matched run's shift is explained only by material removed or added before it on its track, by exactly the seconds it
+   added or removed (a ripple) or by none (the gap took them; a settings change adds none), or by V1's picture under it
+   (linkage carries what sits on a shot); explained shifts are moves, not changes (the user's decision 2).
    A shift nothing explains (a gap that only grew or shrank) is reported under `moves` with the edges that moved, never as
    "No changes", and its runs are not counted unchanged; the spots mark those edges, not the whole gap (`EditMoves`).
    A hole that material removed or added opened or closed between two runs that stayed, on V1's picture or a sound

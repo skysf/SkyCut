@@ -3,9 +3,9 @@ import Foundation
 // MARK: - Runs that moved against what is around them, and holes that opened or closed (plan sections 3, 4.2)
 //
 // What it covers: per track, the runs matched in order whose shift nothing before them on their track explains. A shift is
-// explained by material removed or added before it on the same track (a ripple delete moves everything after it), or by
-// V1's picture under it (linkage carries what sits on a shot: the items' rule too); a gap that only grew or shrank explains
-// nothing. Consecutive unexplained runs with one shift are one moved block, told with its times and the edges that moved
+// explained by material removed or added before it on the same track, by exactly the seconds it added or removed (a ripple)
+// or by none (the gap took them), or by V1's picture under it (linkage carries what sits on a shot: the items' rule too); a
+// gap that only grew or shrank, or a change of settings, explains nothing. Consecutive unexplained runs with one shift are one moved block, told with its times and the edges that moved
 // (its head, and its tail where the run after it stayed): the spots mark those edges, not the whole gap. And the holes: where
 // material was removed or added between two runs that stayed, on V1's picture (black) or on a sound track (nothing heard
 // there), the seconds with nothing on that track before and after when they differ.
@@ -78,11 +78,16 @@ public enum EditMoves {
         var block: Block?
         for (position, pair) in anchors.enumerated() {
             let shift = track.after[pair.after].start - track.before[pair.before].start
-            let material = hasMaterial(track, between: position > 0 ? anchors[position - 1] : nil, and: pair)
-            if material { reference = shift }
+            let previous = position > 0 ? anchors[position - 1] : nil
+            let material = hasMaterial(track, between: previous, and: pair)
+            // Material between explains exactly the time it added or removed (a ripple) or nothing (the gap took it); a
+            // settings-only change adds none, so it never explains a move after it (Codex CXRCPT2 E).
+            let added = material ? materialChange(track, between: previous, and: pair) : 0
+            let explained = abs(shift - reference) <= epsilon || (material && abs(shift - (reference + added)) <= epsilon)
             let followsPicture = picture?.shift(at: track.before[pair.before].start, epsilon: epsilon)
                 .map { abs($0 - shift) <= epsilon } == true
-            let moves = abs(shift - reference) > epsilon && !followsPicture
+            let moves = !explained && !followsPicture
+            if !moves { reference = shift }
             if moves, let current = block, current.last == position - 1, !material, abs(current.shift - shift) <= epsilon {
                 block?.last = position
                 continue
@@ -102,6 +107,13 @@ public enum EditMoves {
     /// Runs left over (removed, added, changed, reordered) between two consecutive matched runs (`previous` nil: before the first).
     static func hasMaterial(_ track: EditTrackDiff, between previous: RunPair?, and next: RunPair) -> Bool {
         next.before - (previous?.before ?? -1) > 1 || next.after - (previous?.after ?? -1) > 1
+    }
+
+    /// The timeline seconds the runs left over between two matched runs gained (+) or lost (−): what a ripple moves the rest by.
+    static func materialChange(_ track: EditTrackDiff, between previous: RunPair?, and next: RunPair) -> Double {
+        let before = track.before[((previous?.before ?? -1) + 1)..<next.before].reduce(0) { $0 + $1.duration }
+        let after = track.after[((previous?.after ?? -1) + 1)..<next.after].reduce(0) { $0 + $1.duration }
+        return after - before
     }
 
     /// One track's holes that changed: between two matched runs with material removed or added between them. Only V1's

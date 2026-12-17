@@ -8,6 +8,7 @@ import SrtFlowShared
 
 func runMoveChecks() {
     checkOverlayMoved()
+    checkMoveBehindAnEdit()
     checkShotMovedWithItsSounds()
     checkHoles()
 }
@@ -35,6 +36,22 @@ private func checkOverlayMoved() {
     checkEqual(moved.moves.first?.edges, [4], "its head is the edge that moved (nothing after it on V2)")
     check(moved.summary.contains("moved") && !moved.summary.hasPrefix("No changes"), "the summary says so: \(moved.summary)")
     checkEqual(moved.unchanged.runs, 1, "the moved run is not counted unchanged; the main track is")
+}
+
+/// Codex CXRCPT2 E: the first overlay's opacity changed and the second moved 4 s later. A settings change adds no time, so
+/// it explains no move: the second overlay is reported. A trim without a ripple explains nothing moving either.
+private func checkMoveBehindAnEdit() {
+    let main = Fixture.picture([Fixture.piece("m", "M", 0, 30, source: 0)])
+    func overlays(_ pieces: [SnapshotPiece]) -> EditSnapshot { Fixture.snapshot([main, Fixture.picture(pieces, lane: "v2", name: "V2")]) }
+    let before = overlays([Fixture.piece("o1", "O", 1, 4, source: 0), Fixture.piece("o2", "P", 6, 9, source: 0)])
+    let after = overlays([Fixture.piece("o1", "O", 1, 4, source: 0, settings: "opacity 0.5"), Fixture.piece("o2", "P", 10, 13, source: 0)])
+    let moved = receipt(before, after)
+    checkEqual(moved.moves.map(\.clip), ["o2"], "a move behind a settings change is still a move")
+    checkClose(moved.moves.first?.shift, 4, "of 4 s")
+    let trimmed = overlays([Fixture.piece("o1", "O", 1, 3, source: 0), Fixture.piece("o2", "P", 6, 9, source: 0)])
+    check(receipt(before, trimmed).moves.isEmpty, "a trim the gap took moves nothing after it")
+    let rippled = overlays([Fixture.piece("o1", "O", 1, 3, source: 0), Fixture.piece("o2", "P", 5, 8, source: 0)])
+    check(receipt(before, rippled).moves.isEmpty, "a trim that rippled moves what follows by exactly the time it removed: explained")
 }
 
 /// V1: three shots; the middle one (28.25–33.25) linked to a voice on A2 and an effect on A5 that sits on it.
