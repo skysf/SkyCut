@@ -4,7 +4,8 @@
 > 适用于仓库里的全部代码：`Sources/` 下的 App 与核心库，`checks/`、`scripts/` 下的检查和
 > 工具（Swift / shell / Python），测试也算。行数上限由 `checks/source-file-size.sh` 钉住；
 > 其余几条守卫够不着，写的人和审的人按第五节的清单过一遍。
-> Shell scripts: section 6 (since 2026-11-27).
+> Shell scripts: section 6 (since 2026-11-27). Lightweight first (AGENTS.md 工程原则 1), with the product decisions it
+> already made: section 7 (moved here from AGENTS.md on 2026-12-17).
 
 ## 一、为什么
 
@@ -64,7 +65,8 @@
    案例都是「同一件事算了两份，后来分叉了」（比如
    [转场预览有、成片没有](../bugfixes/2026-09-20-transition-preview-export-divergence.md)）。
 5. **复用优先，抽象克制。** 同一模式出现第二次才抽成共享组件；没有真实的第二个用例，不提前
-   造泛型和框架（AGENTS.md 工程原则 2）。
+   造泛型和框架（AGENTS.md 工程原则 2）。按仓库现有粒度抽，参考：`ResizableFrameBox`、
+   `LenientCodableEnum`、`liveApply` / `perform`。
 6. **函数也别太长。** 一个函数超过约 60 行，就按步骤拆成几个有名字的小函数；SwiftUI 的
    `body` 太长就拆子视图。
 
@@ -136,3 +138,13 @@ fifth is pinned by `checks/native-local-checks.sh`:
    succeeds). Why, and what to do when a toolchain drops `native`: the
    [build doc](../build/build-and-packaging.md) "SwiftPM's build system"; case:
    [Xcode 27.2's SwiftPM switched to swiftbuild](../bugfixes/2026-12-10-swiftpm-default-build-system.md).
+
+## 七、Lightweight first (AGENTS.md 工程原则 1)
+
+AGENTS.md keeps this principle in one line; the full rule and the product decisions already made under it are here
+(moved as written on 2026-12-17):
+
+**轻量化优先。** 优先复用 macOS 原生能力（AVFoundation、AppKit、SwiftUI），不随意引入第三方依赖。需要自写合成器、
+自建文件管理等重量级方案时，先征得用户同意。既有产品决策：界面上的文件管理交给 Finder（AI 只在用户开口时帮忙整理点名
+文件夹里的文件；请求批准模式下删除先问，全部权限直接执行并通知，均进废纸篓，见 [MCP 方案](../plans/2026-09-27-mcp.md)
+第 23、24 条）；混合模式不为此自建 Metal 合成器。

@@ -1,0 +1,43 @@
+# 规划与实施报告索引：报告（docs/reports/）
+
+每份一行：链接 + 一句话，按日期从新到旧。已实施功能的真实状态看报告、代码和检查结果；方案记录目标和拍过的板（[方案索引](../plans/INDEX.md)）。
+
+- [Developer ID signing, hardened runtime and notarization](2026-11-26-developer-id-signing.md) — the entitlement probe, the E2E and Kokoro runs on a hardened build, the notarization runs and times, the guard's sabotages; the permission proofs still waiting for the user (as of 2026-11-26).
+- [Review rounds: the baseline behind the risk-based policy](2026-11-24-review-rounds-baseline.md) — five PRs on 11-23/24: first Codex rounds found 24 issues counted point by point, all 5 serious ones among them; the one second round 5 smaller; real smokes 3 provider facts no review could; time per round.
+- [CI: full-App checks over three shards, cheap flakes](2026-11-20-ci-rebalance.md) — the longest shard 26.9 → 14.5–15.7 min (11-19 median vs #523's and #525's runs), the same 118 checks; uploads can't fail a shard.
+- [合并后 main 上那一轮：树已经验过就不再跑检查](2026-11-13-main-ci-verified-tree.md) — how often a merge's tree was exactly the one its PR's green run tested and why main went red (to 11-13), the options compared, GitHub's tested behaviour.
+- [声音功能的真实冒烟：界面 + AI 工具（2026-11-11）](2026-11-11-voice-real-smoke.md) — 新建 / 设计 / 删声音、变声、读稿、长期授权全过，74.2 积分和账单逐笔对上；撞出的问题修在 #379、#383，音频引擎一直开着当时待拍板。
+- [变声（声音 PR 9）：离屏渲染和免费冒烟](2026-11-11-change-voice.md) — 面板三种语言的图、假 Sky Studio 上走全程；没验到真 Sky Studio 和真窗口。
+- [MCP 按需说明：迁移完以后的完整实测](2026-11-11-mcp-guide-final-measurement.md) — Claude Code and Codex on the same eight tasks after the migration: overhead against the plan's lines, refusals, and how Codex's three overhead lines were judged.
+- [声音功能的免费冒烟补跑（声音 PR 3–6）](2026-11-10-voice-free-smoke.md) — 假 Sky Studio 上合批、声音库、并发、换备用全过；没跑到的和看见的五条问题。
+- [声音库界面的离屏渲染（声音 PR 8）](2026-11-10-voice-library-ui.md) — 英 / 中 / 西各一张拼图；看图撞出的两件事；没验到的（真麦克风、真 sheet）。
+- [MCP 按需说明的基线实测（Claude Code + Codex）](2026-11-10-mcp-guide-baseline.md) — 改之前每轮常驻 1,605 token、整份预先加载 39,646 token；八个任务的调用和脱敏证据。
+- [MCP 按需说明的试点实测（Claude Code + Codex）](2026-11-10-mcp-guide-pilot.md) — both clients' pilot numbers against the plan's lines, how the pilot was let through, and the task-7 retest.
+- [MCP 按需说明的实施报告（2026-11-10–11 阶段记录）](2026-11-10-mcp-guide-progress.md) — 截至 11-11 方案的七个 PR 都合了（最后是 #377）、三次实测在哪、本机跑检查的偶发；Claude 桌面版的两个任务（用户手动）仓库里没有记录。
+- [全部图片模型与角色系统的真积分验收（0.18.62）](2026-11-07-image-models-and-characters-smoke.md) — 新图片模型、换角度、角色全流程成功（208 积分）；撞出的问题和放大超时已修（0.18.63）。
+- [一个 PR 从本地到能合要多久：改之前和改之后](2026-11-04-ci-speedup.md) — time from a local change to mergeable before and after the 11-04 speed-ups (local checks, CI with a cold and a warm cache) and what each of the five PRs changed.
+- [官方原创短片客户端接入](2026-11-04-official-film-client.md) — API 合同、生成接入、公开制作状态的逐项证据；客户端、生产启用、真实输出分开报告。
+- [MCP 发现与真实 Codex 选工具实测](2026-11-03-mcp-discovery-and-task-selection.md) — 50 → 55 项、四类真实需求的调用和落盘结果。
+- [导出耗时与快速审阅实测（2026-11-02）](2026-11-02-export-profile-review.md) — 107 路输入的教程导出慢在反复解码静止叠层；改完的阶段计时和快速审阅预设的实测。
+- [成片检查实施与验证（2026-11-02）](2026-11-02-video-inspection.md) — `inspect_video` 的隔离验证：真实混音 / 画面 / 字幕和试听证据，不改工程。
+- [顶部工作台、统一设置与 MCP 验收](2026-10-31-workbench-settings.md) — 单排工具栏、五类统一设置、设置工具的实际证据。
+- [Sky Studio 生成与配音真实验收](2026-10-29-sky-studio-generation-and-voice.md) — 6b 五类、6c 旁白 / 合批克隆 / 排队退款、累计积分账。
+- [测试版 0.18.48：导出水印和 Claude 桌面版「连接」的冒烟](2026-10-27-beta-watermark-and-claude-desktop-smoke.md) — 水印落点对表；桌面版要真重启才重读配置。
+- [真 Codex 连 SkyCut 的冒烟（0.18.47）](2026-10-26-codex-client-smoke.md) — 连接 / 断开、12 步全通；撞出悄悄丢参数和备份权限两个问题。
+- [AI 多开补测：屏幕亮着走界面项（0.18.42 → 0.18.45）](2026-10-18-ai-multi-project-ui-smoke.md) — 撞出并修掉三个问题（#241–#243）；怎么在用户用着电脑时测。
+- [第四批 AI 反馈的测试版冒烟（0.18.46）](2026-10-18-ai-feedback-batch4-smoke.md) — 折行断在词组边界、预览和成片一样；同一份完整转写下 `listen cuts` 和 cut_speech 的建议一致，只转写四段时入点差一帧。
+- [改名 SkyCut 之后的冒烟（0.18.47）](2026-10-18-skycut-rename-smoke.md) — 授权不用重给、两种工程后缀都能开；菜单栏的 App 名取可执行文件名。
+- [AI 多开第 ① 刀的冒烟（0.18.38）](2026-10-17-open-projects-slice1-smoke.md) — 两个工程窗口各管各的；撞出「先放内容后挂 delegate」并修好。
+- [AI 多开第 ② 刀的冒烟（0.18.39）](2026-10-17-ai-project-routing-slice2-smoke.md) — 一个会话两个工程各进各的、别的会话碰不到；撞出 open_folder 报旧文件夹。
+- [AI 多开第 ③ 刀的冒烟（0.18.41）](2026-10-17-ai-headless-slice3-smoke.md) — 后台工程的 MCP 流程跑通；屏幕锁着，真的一个窗口都不开和侧边栏没目检；锁屏时别拿 CG 窗口列表判断窗口关没关。
+- [AI 多开第 ④ 刀的冒烟（0.18.42）](2026-10-17-ai-queue-version-slice4-smoke.md) — 一个文件夹两个版本、导出和字幕排队；方案四刀做完。
+- [第三批 AI 反馈的测试版冒烟（0.18.35）](2026-10-16-ai-feedback-batch3-smoke.md) — `listen cuts=true` 和字幕行距真机过一遍，撞出 quiet_spot 的 bug。
+- [字幕默认单行 + 行数开关的测试版冒烟（0.18.37）](2026-10-16-subtitle-line-count-smoke.md) — `max_lines` 和面板两条路结果一样、撤销各退一层。
+- [视频 upscale 实测：六个 fal 模型、19 条真素材](2026-10-02-upscale-smoke-test.md) — 各家的计费规律、只有 FLUX 保留声音、帧数的坑。
+- [AI 接口（MCP）第六块实施报告](2026-09-29-mcp-slice6-report.md) — fal.ai 生成：模型表、Key、每日上限、`generate_media`；没对真 fal 验过的。
+- [AI 接口（MCP）第三块实施报告](2026-09-28-mcp-slice3-report.md) — 分析数据 + 智能剪：`transcribe`、`listen beats`、`cut_speech`、`cut_to_beat`。
+- [AI 接口（MCP）第四块实施报告](2026-09-28-mcp-slice4-report.md) — 本机识别画面：分镜头、一次看几个文件、铺满跟拍；探针实测。
+- [AI 接口（MCP）第五块实施报告（2026-09-28–29 阶段记录）](2026-09-28-mcp-slice5-report.md) — 剪辑风格、配音（macOS / Kokoro 的探针与接入）、逐词高亮字幕；验收实剪跑了两轮，PR #81 09-29 合并后的核对和没做完的见正文。
+- [AI 接口（MCP）第一块实施报告](2026-09-27-mcp-slice1-report.md) — 23 个工具、CI 与端到端证据、测试版怎么出（`scripts/build-beta-app.sh`）。
+- [AI 接口（MCP）第二块实施报告](2026-09-27-mcp-slice2-report.md) — AI 的手和眼（画面放法、去黑边、`look`、`listen`）和现有功能铺满，工具 23 → 37 个。
+- [原生录屏实施报告](2026-08-06-native-screen-recording-implementation-report.md) — Phase 0–5 的真实进度、实测证据、偏差和未完成项。

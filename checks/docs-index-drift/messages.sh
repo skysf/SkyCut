@@ -5,13 +5,12 @@
 # config.sh 的几个数。代号是 lines.sh、judge.sh 和主文件报出来的；自测（self-test.sh）按「[代号]」认红在哪一条上，
 # 所以代号改名要连自测的场景一起改。话里不写反引号（双引号里它是命令替换），代码样的字用「」括起来。
 
-# explain <A|B|F> <行号，没有写 0> <代号> <值 1> <值 2> <值 3>
+# explain <the file's path, or F for a file on disk> <line, 0 when there is none> <code> <value 1> <value 2> <value 3>
 explain() {
-  local tag="$1" nr="$2" code="$3" d1="$4" d2="$5" d3="$6" file="" where
-  case "${tag}" in
-    A) file="${INDEX}" ;;
-    B) file="${BUG_INDEX}" ;;
-  esac
+  local file="$1" nr="$2" code="$3" d1="$4" d2="$5" d3="$6" where
+  if [ "${file}" = "F" ]; then
+    file=""
+  fi
   where="${file}"
   if [ "${nr}" != "0" ]; then
     where="${file} 第 ${nr} 行"
@@ -78,21 +77,17 @@ explain() {
     table_head)
       echo "${where}：以「|」开头的行不成表格 —— 表头下面要紧跟分隔行（「| --- | --- |」），两行的列数一样、行尾都是「|」，行内代码里不写「|」。不成表格的竖线行在 Markdown 里只是一段普通的话，摘要会借它塞回来" ;;
     table_row)
-      echo "${where}：表格行的列数和表头对不上、行尾不是「|」，或者行内代码里写了「|」" ;;
+      echo "${where}：表格行的列数和表头对不上、行尾不是「|」，或者行内代码里写了「|」—— GitHub 把多出来的格子整个丢掉（链接跟着没了），少了的补空格子；every table, free sections and the must-read table included (2026-12-17)" ;;
     row_links)
       echo "${where}：表格的每一行正好一个链接（一行 = 一条索引：链接 + 一句话）—— 没有链接的行是上一行的续行，两个链接就拆成两行" ;;
     table)
       echo "${where}：${BUG_INDEX} 是纯列表，不许表格 —— 条目写成${entry_shape}（表格里的条目进不了顺序和重复检查）" ;;
     entry_in_free)
-      echo "${where}：以链接开头的列表项是索引条目的写法，这一节却不设单条上限 —— 条目放进索引小节（那里每条 ${ENTRY_MAX_BYTES} 字节）；规则里要提一份文档，把链接写在句子中间" ;;
-    pointer_shape)
-      echo "${where}：「${POINTER_SECTION#"## "}」一节只留指路的话 —— 只许普通的一行或「- 」开头的一行，不许表格、引用、缩进、小标题、别的列表记号" ;;
+      echo "${where}：以链接开头的列表项是索引条目的写法，这里却不设单条上限 —— a doc's entry goes in its folder's INDEX.md (${ENTRY_MAX_BYTES} bytes per entry there); to name a doc in a rule or a row, put the link inside the sentence" ;;
     free_missing)
       echo "守卫登记的不设单条上限的小节「${d1}」在 ${INDEX} 里没有、或不止一个：改了标题就同步改 checks/docs-index-drift/config.sh 的 FREE_SECTIONS，不然那一节会被当成索引小节来管" ;;
     index_missing)
       echo "守卫登记的索引小节「${d1}」在 ${INDEX} 里没有、或不止一个：去掉标题，它下面的条目就并进上一节 —— 改了标题就同步改 checks/docs-index-drift/config.sh 的 INDEX_SECTIONS" ;;
-    pointer_missing)
-      echo "${INDEX} 里没有「${d1}」一节、或不止一个：守卫失去目标，Bug 案例的条目会混进别的小节 —— 改了标题就同步改 checks/docs-index-drift/config.sh 的 POINTER_SECTION" ;;
     case_entry)
       echo "${where}：这份索引的条目只列同文件夹的案例 —— 链接写「YYYY-MM-DD-<slug>.md」（或「TEMPLATE.md」），不带路径、不带「#锚点」；现在写的是 (${d1})" ;;
     entry_date)
@@ -101,21 +96,35 @@ explain() {
     escape)
       echo "${where}：链接 (${d1}) 指到仓库外面去了" ;;
     dead)
-      echo "${where} 指向了不存在的 ${d1}：死链比没有索引更坏 —— 它会让人以为查过了。只认普通文件，大小写也要一字不差；${BUG_INDEX} 里的链接按 ${BUG_DIR}/ 解析（同文件夹写 xxx.md，别的文件夹写 ../architecture/xxx.md）" ;;
+      echo "${where} 指向了不存在的 ${d1}：死链比没有索引更坏 —— 它会让人以为查过了。只认普通文件，大小写也要一字不差；a link resolves from its own file's folder: from the root in ${INDEX}, from docs/ in docs/must-read.md, from its folder in an INDEX.md (the same folder: xxx.md; another: ../architecture/xxx.md)" ;;
     unindexed_case)
       echo "${d1} 没有在 ${BUG_INDEX} 里当条目列着：只读 AGENTS.md 的代理顺着它找案例，漏一行等于这份案例不存在 —— 补一行「- [日期 标题](${d2}) — 一句教训」，按文件名里日期后面那一段的字母序插；插错了守卫会说该排在谁上面" ;;
     unindexed)
-      echo "${d1} 没有出现在 ${INDEX} 的索引里：只读 AGENTS.md 的代理永远打不开它 —— 按「文档目录职责」补一行到对应的索引小节（要「[字](路径.md)」这样点得开的链接：行内代码、注释、代码块里的路径不算）" ;;
+      if [ "${d2}" = "${INDEX}" ]; then
+        echo "${d1} is a file at the repository root that ${INDEX} does not list: add ${entry_shape} to its「根目录文档」section (the root's files are listed there, once)" ;
+      elif [ "${d3}" = "missing" ]; then
+        echo "${d1} is not listed in any index, and its folder has no ${d2}: agents read AGENTS.md and the indexes it points to, so they never open it — create ${d2} (a title, then one line per doc: ${entry_shape}) and link it from ${INDEX}「Where to look」" ;
+      else
+        echo "${d1} is not an entry of ${d2}: agents read AGENTS.md and the indexes it points to, so they never open it — add ${entry_shape} there (a doc is listed once, in its own folder's INDEX.md; a path in inline code, a comment or a code block does not count)" ;
+      fi ;;
     no_index_link)
-      echo "${INDEX} 没有链到 ${BUG_INDEX}：Bug 案例的索引从入口断了，只读 AGENTS.md 的代理一份案例都找不到 —— 「${POINTER_SECTION#"## "}」一节要链着它" ;;
+      echo "${INDEX} does not link ${d1}: every folder's INDEX.md and every doc directly in docs/ (the must-read table) is reached from AGENTS.md, or agents never find what it lists — link it from「Where to look」" ;;
+    root_only)
+      echo "${where}：${INDEX} 的索引小节只列仓库根目录下的文件（README.md 这一类），(${d1}) 不是 —— a doc under docs/ is an entry of its own folder's INDEX.md, and an index file is linked from「Where to look」(a link inside a sentence of a free section is fine)" ;;
+    cell_link)
+      echo "${where}：表格这一行的链接里有「|」（链接的文字或目标里）—— GitHub 渲染表格时先按每个「|」切格子，这个链接就被切断、不是链接了，守卫却还数它：链接里别写竖线" ;;
+    empty_list)
+      echo "${where} has no ${d1} left: the list this file holds is gone, while a heading or an intro alone passes every other rule — restore it from git (git log -p -- ${where})" ;;
+    foreign_entry)
+      echo "${where}：(${d1}) is not in ${d2}: a folder's INDEX.md lists only the docs of its own folder, each doc once — list it in its own folder's INDEX.md" ;;
     stray_case)
-      echo "${where}：这里不许链 ${BUG_DIR}/ 下的案例 (${d1})，不管前面是什么记号 —— 案例的条目只进 ${BUG_INDEX}（按文件名里日期后面那一段插，链接写同文件夹的 xxx.md）；AGENTS.md 的索引小节和「${POINTER_SECTION#"## "}」一节只许链 INDEX.md 和 TEMPLATE.md，改某块代码该读的案例链在必读表里" ;;
+      echo "${where}：这里不许链 ${BUG_DIR}/ 下的案例 (${d1})，不管前面是什么记号 —— 案例的条目只进 ${BUG_INDEX}（按文件名里日期后面那一段插，链接写同文件夹的 xxx.md）；AGENTS.md 的索引小节和别的文件夹的 INDEX.md 只许链它和 TEMPLATE.md，改某块代码该读的案例链在必读表（docs/must-read.md）里" ;;
     intro_case)
       echo "${where}：说明里不许链 ${BUG_DIR}/ 下的文件 (${d1}) —— 案例只当条目列（${entry_shape}），才进顺序和重复检查" ;;
     dup)
       echo "${where} 又列了一次 ${d1}（第 ${d2} 行已经有了）：同一份案例列了两次 —— 多半是解冲突时两边的改动都留下了；留一条，把两边的改动并进那一条" ;;
-    dup_agents)
-      echo "${where} 又把 ${d1} 当了一次条目（第 ${d2} 行已经有了）：同一份文档在 ${INDEX} 的索引小节里只列一次 —— 留一条，把两边的话并进那一条" ;;
+    dup_entry)
+      echo "${where} lists ${d1} again (already an entry at ${d2} line ${d3}): a doc is an entry once, in its own folder's INDEX.md — keep one line and merge the two sentences into it" ;;
     template_first)
       echo "${where}：模板那一行（TEMPLATE.md）留在最上面，排在所有案例前面" ;;
     order)
@@ -134,7 +143,16 @@ explain() {
     empty_doc)
       echo "${d1} is empty (only whitespace): its index line still opens it, so nothing else notices the doc is gone — restore it from git (git log -p -- ${d1} shows the commit that emptied it), or delete it together with its index line" ;;
     size)
-      echo "${INDEX} 有 ${d1} 字节，超过上限 ${d2}（${SIZE_BASE_BYTES} + ${SIZE_PER_DOC_BYTES} × ${d3} 份 ${BUG_DIR}/ 以外的文档）：每个会话一开就整份读它 —— 必读表右列只留链接和一两条硬约束、检查入口每个脚本一行、索引每条一句话，细节挪进文档（docs/testing/check-catalog.md 或对应的架构文档），Bug 案例的条目只进 ${BUG_INDEX}；必读表里的旧案例链接只许撤一种：同一行链着的架构文档已经写了那条规矩、并且那份架构文档里链着这份案例（案例照旧留在 ${BUG_INDEX}）；别抬上限" ;;
+      case "${file}" in
+        "${INDEX}")
+          echo "${INDEX} 有 ${d1} 字节，超过上限 ${d2}：每个会话一开就整份读它 —— a rule here is one or two sentences with a link: move its detail into the doc that owns it (add it there first if it is missing); lists and indexes belong in docs/ (「Where to look」). 别抬上限" ;;
+        docs/must-read.md)
+          echo "${file} 有 ${d1} 字节，超过上限 ${d2}：改代码的任务都读它 —— 必读表右列只留链接和一两条硬约束，摘要挪进它指向的文档；旧案例链接只许撤一种：同一行链着的架构文档已经写了那条规矩、并且那份架构文档里链着这份案例（案例照旧留在 ${BUG_INDEX}）；别抬上限" ;;
+        docs/testing/checks.md)
+          echo "${file} 有 ${d1} 字节，超过上限 ${d2}：每个脚本只留一行 —— 一项检查的细节挪进 docs/testing/check-catalog.md 或对应的架构文档；别抬上限" ;;
+        *)
+          echo "${file} 有 ${d1} 字节，超过上限 ${d2}（checks/docs-index-drift/config.sh 的 SIZE_CAPS）：细节挪进它指向的文档；别抬上限" ;;
+      esac ;;
     *)
       echo "${where}：守卫自己认不出的代号「${code}」（检查脚本写错了）" ;;
   esac

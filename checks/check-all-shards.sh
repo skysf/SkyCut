@@ -39,7 +39,7 @@ cd "$(dirname "$0")/.."
 CHECK_ALL="${1:-scripts/check-all.sh}"
 WORKFLOW="${2:-.github/workflows/checks.yml}"
 APP_SHARDS="1 2 3"
-# Deliberately not run by CI (each also listed under 「不在 check-all.sh 里的」 in AGENTS.md).
+# Deliberately not run by CI (each also listed under 「不在 check-all.sh 里的」 in docs/testing/checks.md).
 NOT_IN_CI="
 scripts/check-local.sh                  local entry point: the scan guards plus the checks it is given
 scripts/check-filter-preview-attach.sh  graphical session, counts pixels of a real window
@@ -129,7 +129,7 @@ for script in scripts/check-*.sh; do
   [ "$(in_check_all "${script}")" = "yes" ] && continue
   awk -F '\037' -v path="${script}" 'index($3, path) { found = 1 } END { exit !found }' <<<"${STEPS}" && continue
   awk -v path="${script}" '$1 == path { found = 1 } END { exit !found }' <<<"${NOT_IN_CI}" && continue
-  fail "${script} runs nowhere on CI: no run_check line in ${CHECK_ALL} and no step of the shard job in ${WORKFLOW} names it. Add a run_check line to the emptiest shard, or, if it needs a graphical session or the real keychain, add it to NOT_IN_CI in this guard and to 「不在 check-all.sh 里的」 in AGENTS.md"
+  fail "${script} runs nowhere on CI: no run_check line in ${CHECK_ALL} and no step of the shard job in ${WORKFLOW} names it. Add a run_check line to the emptiest shard, or, if it needs a graphical session or the real keychain, add it to NOT_IN_CI in this guard and to 「不在 check-all.sh 里的」 in docs/testing/checks.md"
 done
 while read -r listed _; do
   [ -n "${listed}" ] || continue
