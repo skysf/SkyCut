@@ -133,9 +133,9 @@ enum EditFixApply {
         if AISession.shared.existingRound(for: project)?.phase == .stopped {
             throw AIToolError("The user pressed Stop on this project. Nothing was applied.", details: ["status": "stopped", "retryable": false])
         }
-        if let job = landingJob(project) { throw busy("\(job) is still running on this project and may change it") }
+        if let job = landingJob(project) { throw stillBusy("\(job) is still running on this project and may change it") }
         if project.liveEditOrigin != nil || project.subtitleDraft != nil || project.markerDraft != nil {
-            throw busy("the user is in the middle of an edit (a drag, or typing a subtitle or a marker note)")
+            throw stillBusy("the user is in the middle of an edit (a drag, or typing a subtitle or a marker note)")
         }
         guard project.linkageEnabled == entry.inputs.linkage else { throw stale("Linkage was switched since that read.") }
         guard project.state == entry.after || (entry.canonical != nil && ProjectVersionFiles.canonical(project.state) == entry.canonical) else {
@@ -169,7 +169,7 @@ enum EditFixApply {
                     details: ["status": "stale_revision", "retryable": true])
     }
 
-    static func busy(_ why: String) -> AIToolError {
+    static func stillBusy(_ why: String) -> AIToolError {
         AIToolError("Nothing was applied: \(why). Read get_timeline changes=true again once it is done.",
                     details: ["status": "busy", "retryable": true])
     }
