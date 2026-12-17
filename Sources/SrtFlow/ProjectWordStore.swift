@@ -9,9 +9,8 @@ import SrtFlowShared
 // still pending there). A write names its folder when it starts (the project's folder then): a late write lands there,
 // never in a project that took the window since. A write never destroys: only a file confirmed missing starts empty; a
 // file that can't be read, of another schema or of another hash is left alone and the write says so. Fresh recognition
-// merges by its own rule, a carry only fills gaps, Save As's follow merges by recognition time (ProjectWordFile). The
-// revision counts this run's writes to the folder,
-// so a receipt can say which one it read.
+// merges by its own rule, a carry only fills gaps, Save As's follow merges by recognition time, a tie keeping what is here
+// (ProjectWordFile). The revision counts this run's writes to the folder, so a receipt can say which one it read.
 // What it doesn't: the file format and its merge rule (ProjectWordFile), who writes (ProjectWordIndexing, the receipt's
 // transcription job), hashing (EditContentHashes).
 
@@ -98,26 +97,27 @@ final class ProjectWordStore: @unchecked Sendable {
     /// Fresh recognition of `hash`: merged by the recognizer's rule. Waits for the folder's queue.
     @discardableResult
     func merge(_ entry: ProjectWordFile.Entry, hash: String) async -> Outcome {
-        await onQueue { self.write(ProjectWordFile(hash: hash, entries: [entry]), carried: false) }
+        await onQueue { self.write(ProjectWordFile(hash: hash, entries: [entry]), arriving: .recognized) }
     }
 
     /// A whole file carried in from another folder (Save As): it only fills what the file here doesn't cover.
     @discardableResult
     func fill(_ file: ProjectWordFile) async -> Outcome {
-        await onQueue { self.write(file, carried: true) }
+        await onQueue { self.write(file, arriving: .carried) }
     }
 
     /// The same, blocking the caller: only off the main thread (the project file writer's queue).
     @discardableResult
     func fillBlocking(_ file: ProjectWordFile) -> Outcome {
-        queue.sync { write(file, carried: true) }
+        queue.sync { write(file, arriving: .carried) }
     }
 
     /// A whole file from another folder by its ranges' recognition times (Save As's follow): what it recognized later than
-    /// this file replaces what is here, and what this file recognized later stays (Codex CXRCPT3 J).
+    /// this file replaces what is here, and what this file recognized later or at the same time stays (Codex CXRCPT3 J,
+    /// CXRCPT4 1).
     @discardableResult
     func merge(_ file: ProjectWordFile) async -> Outcome {
-        await onQueue { self.write(file, carried: false) }
+        await onQueue { self.write(file, arriving: .followed) }
     }
 
     private func onQueue<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
@@ -125,7 +125,7 @@ final class ProjectWordStore: @unchecked Sendable {
     }
 
     /// On `queue`: read what is there, merge or fill, replace atomically. Only a file confirmed missing starts empty.
-    private func write(_ incoming: ProjectWordFile, carried: Bool) -> Outcome {
+    private func write(_ incoming: ProjectWordFile, arriving: ProjectWordRanges.Arrival) -> Outcome {
         let url = url(for: incoming.hash)
         var file = ProjectWordFile(hash: incoming.hash)
         switch Self.load(url, hash: incoming.hash) {
@@ -133,10 +133,10 @@ final class ProjectWordStore: @unchecked Sendable {
         case .file(let existing): file = existing
         case .unusable(let why): return .kept(why)
         }
-        if carried {
-            guard file.fill(from: incoming) else { return .unchanged }
-        } else {
-            for entry in incoming.entries { file.merge(entry) }
+        switch arriving {
+        case .carried: guard file.fill(from: incoming) else { return .unchanged }
+        case .recognized: for entry in incoming.entries { file.merge(entry) }
+        case .followed: file.follow(incoming)
         }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

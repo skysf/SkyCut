@@ -319,9 +319,9 @@ the old folder through its own writer so a pending write lands first): unlike a 
 when already there, a carried words file only fills what the file already there doesn't cover, never replacing its words.
 Media this Mac never hashed are hashed in the background afterwards (only when the old folder has words files left to match)
 and follow; the save never waits for them. Once the project switched to the new file, the old folder's files follow once more
-when its pending writes settle, merged by each range's recognition time (stored with fractional seconds): what the old folder
-recognized later replaces the copy, and the new folder's own newer words stay (`ProjectWordIndexing.followPending`). Rules and
-the receipt that reads them: [edit receipt](edit-receipt.md).
+when its pending writes settle, merged by each range's recognition time (stored exactly): what the old folder
+recognized later replaces the copy, and the new folder's own words recognized later or at the same time stay
+(`ProjectWordIndexing.followPending`). Rules and the receipt that reads them: [edit receipt](edit-receipt.md).
 
 ### 不进工程文件的东西
 

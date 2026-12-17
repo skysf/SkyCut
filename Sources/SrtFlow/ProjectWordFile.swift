@@ -10,7 +10,7 @@ import SrtFlowShared
 // (`merge`): a newly analysed range replaces the words whose midpoint falls in it and is recorded as covered, even when it had
 // no words, except where a newer recognition covers it (a late write of an older one never erases newer words). Words carried
 // from another folder at Save As (`fill`) only fill what this file doesn't cover: a range it has, it keeps; the follow after
-// the switch merges them by their own recognition times (`merge`). The times are stored with their fractional seconds.
+// the switch merges them by their own recognition times (`follow`: a tie keeps this file's). The times are stored exactly.
 // An entry that doesn't match is kept beside. The edit receipt reads one entry per file (`assetWords`): the one that covers
 // the most.
 // What it doesn't: where and when files are written (ProjectWordStore), who writes them (ProjectWordIndexing).
@@ -69,7 +69,7 @@ struct ProjectWordFile: Codable, Equatable, Sendable {
     /// Fresh recognition: into the entry of the same kind, each recognized stretch replacing only what no newer recognition
     /// covers (ProjectWordRanges: a late write of an older recognition never erases newer words), or beside the others.
     mutating func merge(_ incoming: Entry) {
-        _ = take(incoming, carried: false)
+        _ = take(incoming, arriving: .recognized)
     }
 
     /// What `other` (carried from another folder) knows and this file doesn't: an entry of another kind whole; of the same
@@ -77,11 +77,17 @@ struct ProjectWordFile: Codable, Equatable, Sendable {
     /// Returns whether anything was added.
     @discardableResult
     mutating func fill(from other: ProjectWordFile) -> Bool {
-        other.entries.reduce(false) { changed, incoming in take(incoming, carried: true) || changed }
+        other.entries.reduce(false) { changed, incoming in take(incoming, arriving: .carried) || changed }
+    }
+
+    /// Save As's follow: what `other` (the old folder's file) recognized later than this file replaces what is here; a range
+    /// recognized at the same time keeps this file's words.
+    mutating func follow(_ other: ProjectWordFile) {
+        for incoming in other.entries { _ = take(incoming, arriving: .followed) }
     }
 
     /// One entry in: the parts it may take (ProjectWordRanges) get its words, whose midpoint falls in them.
-    private mutating func take(_ incoming: Entry, carried: Bool) -> Bool {
+    private mutating func take(_ incoming: Entry, arriving: ProjectWordRanges.Arrival) -> Bool {
         guard let index = entries.firstIndex(where: { $0.sameKind(as: incoming) }) else {
             var entry = incoming
             ProjectWordRanges(incoming).write(to: &entry)
@@ -89,7 +95,7 @@ struct ProjectWordFile: Codable, Equatable, Sendable {
             return true
         }
         var ranges = ProjectWordRanges(entries[index])
-        let taken = ranges.merge(ProjectWordRanges(incoming), carried: carried)
+        let taken = ranges.merge(ProjectWordRanges(incoming), arriving: arriving)
         guard !taken.isEmpty else { return false }
         func inside(_ word: TimedWord) -> Bool {
             let middle = (word.start + word.end) / 2
@@ -112,15 +118,13 @@ struct ProjectWordFile: Codable, Equatable, Sendable {
         }
     }
 
-    /// Recognition times keep their fractional seconds: two recognitions within one second keep their order on disk, so an
-    /// older one read back never passes for the newer (Codex CXRCPT3 J). Files written with whole seconds are still read.
+    /// Recognition times are stored exactly, as Date's own number (seconds since 2001; seconds since 1970 round away the last
+    /// bit of about half of today's times): written and read any number of times, an older recognition never passes for a
+    /// newer one (Codex CXRCPT3 J, CXRCPT4 1). Files with ISO 8601 times, whole or fractional seconds, are still read.
     static func encoder() -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        encoder.dateEncodingStrategy = .custom { date, encoder in
-            var container = encoder.singleValueContainer()
-            try container.encode(date.formatted(fractional))
-        }
+        encoder.dateEncodingStrategy = .deferredToDate
         return encoder
     }
 
@@ -128,6 +132,7 @@ struct ProjectWordFile: Codable, Equatable, Sendable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
+            if let seconds = try? container.decode(Double.self) { return Date(timeIntervalSinceReferenceDate: seconds) }
             let text = try container.decode(String.self)
             guard let date = (try? fractional.parse(text)) ?? (try? Date.ISO8601FormatStyle().parse(text)) else {
                 throw DecodingError.dataCorruptedError(in: container, debugDescription: "not an ISO 8601 time: \(text)")

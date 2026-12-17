@@ -147,10 +147,11 @@ recognized now comes back, the cache is still saved as always), and the words ar
 if that file is still the one read. Every harvested window of any run goes to the index alone, never the cached ranges
 around it, for the projects that used the file when it was read and under the hash of the file as it was read
 (`ProjectWordIndexing.Destination`). Each covered range keeps the time it was recognized (`coveredAt`, `ProjectWordRanges`,
-stored with its fractional seconds): fresh recognition replaces only what no newer recognition covers, so a write landing
-late never erases newer words. A window reserves a write in its folders before it is read; once Save As moved the project,
-the old folder's files follow when its reservations settle, whatever was on its way at the switch, merged by recognition
-time: newer wins, the new folder's own newer words stay (`ProjectWordIndexing.followPending`). On macOS 15–25 the receipt says words need macOS 26 and
+stored exactly: Date's own seconds since 2001): fresh recognition replaces only what no newer recognition covers, so a write
+landing late never erases newer words. A window reserves a write in its folders before it is read; once Save As moved the
+project, the old folder's files follow when its reservations settle, whatever was on its way at the switch, merged by
+recognition time: newer wins, the new folder's own words stay when newer or recognized at the same time
+(`ProjectWordIndexing.followPending`). On macOS 15–25 the receipt says words need macOS 26 and
 judges cuts by sound only, but a carried index is used.
 
 ## 7. Checks

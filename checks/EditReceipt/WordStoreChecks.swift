@@ -8,7 +8,7 @@ import SrtFlowCore
 // or one that can't be read is never overwritten (Codex CXRCPT1 finding 4); two writes at once both land; Save As carries
 // words into a folder that already has some, filling only what it doesn't cover (finding 3), and media not hashed yet
 // follow in the background (S1); recognition times survive the file, and the follow at the switch merges by them
-// (CXRCPT3 J).
+// (CXRCPT3 J): exactly, through any number of writes, a tie keeping the new folder's words (CXRCPT4 1).
 
 @MainActor
 func runWordStoreChecks(_ checks: Checks, media: Media) async throws {
@@ -110,6 +110,60 @@ func runWordStoreChecks(_ checks: Checks, media: Media) async throws {
     }
 
     try await checkCarry(checks, media: media, expected: expected)
+    try await checkExactTimes(checks, media: media)
+}
+
+/// Codex CXRCPT4 1: recognition times come back from the file exactly, however often it is written, and Save As's follow
+/// (the store's merge of the old folder's file) never lets an older or equally old recognition erase the new folder's words.
+@MainActor
+private func checkExactTimes(_ checks: Checks, media: Media) async throws {
+    let base = 1_797_501_600.0   // 2026-12-17T10:00:00Z
+    func file(_ words: [String], at seconds: Double) -> ProjectWordFile {
+        ProjectWordFile(hash: "x", entries: [ProjectWordFile.Entry(
+            locale: "en-US", recognizer: "exact", configVersion: 1, covered: [SourceRange(start: 0, end: 4)],
+            words: words.map { TimedWord(text: $0, start: 1, end: 1.4) }, updatedAt: Date(timeIntervalSince1970: seconds))])
+    }
+    func cycled(_ file: ProjectWordFile, _ times: Int) throws -> ProjectWordFile {
+        var file = file
+        for _ in 0..<times { file = try ProjectWordFile.decoder().decode(ProjectWordFile.self, from: ProjectWordFile.encoder().encode(file)) }
+        return file
+    }
+    // Written and read 50 times: the same times and the same bytes (Codex's .0059 crept to .003 in three cycles).
+    var many = file(["a"], at: base)
+    many.entries[0].covered = (0..<200).map { SourceRange(start: Double($0), end: Double($0) + 1) }
+    many.entries[0].coveredAt = [0.0059, 0.1231, 0.1239].map { Date(timeIntervalSince1970: base + $0) } + [Date()]
+        + (4..<200).map { Date(timeIntervalSince1970: base + Double($0) / 7) }
+    let bytes = try ProjectWordFile.encoder().encode(many), again = try cycled(many, 50)
+    let rewrittenBytes = try ProjectWordFile.encoder().encode(again)
+    checks.require(again == many && rewrittenBytes == bytes, "recognition times come back exactly after 50 writes and reads, the bytes unchanged")
+    let fractional = Data(#"{"entries":[{"configVersion":1,"covered":[{"end":4,"start":0}],"locale":"en-US","recognizer":"r","updatedAt":"2026-12-17T10:00:00.123Z","words":[]}],"hash":"f","schema":1}"#.utf8)
+    let readBack = (try? ProjectWordFile.decoder().decode(ProjectWordFile.self, from: fractional))?.entries.first?.updatedAt
+    checks.require(abs((readBack?.timeIntervalSince1970 ?? 0) - (base + 0.123)) < 0.0005, "a file with fractional ISO 8601 seconds is still read")
+
+    // The follow: the new folder's word stays against an older empty result (.1231 against .1239; .0041 against .0059 written
+    // three times) and against one from the same whole second (both files written with whole seconds, before).
+    let encoder = ProjectWordFile.encoder(), legacy = JSONEncoder()
+    legacy.dateEncodingStrategy = .iso8601
+    func followed(_ name: String, kept: Data, incoming: Data) async throws -> [String] {
+        let folder = media.work.appendingPathComponent("exact-\(name)/SkyCut/Words", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try kept.write(to: folder.appendingPathComponent("x.json"))
+        let store = ProjectWordStore.forFolder(folder), old = try ProjectWordFile.decoder().decode(ProjectWordFile.self, from: incoming)
+        await store.merge(old)
+        return await store.read(["x"]).files["x"]?.entries.first?.words.map(\.text) ?? []
+    }
+    let close = try await followed("close", kept: encoder.encode(file(["kept"], at: base + 0.1239)),
+                                   incoming: encoder.encode(file([], at: base + 0.1231)))
+    checks.require(close == ["kept"], "the follow keeps a word recognized at .1239 against an empty result from .1231 (\(close))")
+    let rewritten = try await followed("rewritten", kept: encoder.encode(cycled(file(["kept"], at: base + 0.0059), 3)),
+                                       incoming: encoder.encode(file([], at: base + 0.0041)))
+    checks.require(rewritten == ["kept"], "a word from .0059, written three times, keeps against an empty result from .0041 (\(rewritten))")
+    let tie = try await followed("tie", kept: legacy.encode(file(["kept"], at: base + 0.4)), incoming: legacy.encode(file([], at: base + 0.2)))
+    checks.require(tie == ["kept"], "on a tie (one whole second in older files) the follow keeps the new folder's word (\(tie))")
+    // Fresh recognition keeps its rule: it takes a range recognized at the same time.
+    var fresh = file(["old"], at: base + 0.5)
+    fresh.merge(file([], at: base + 0.5).entries[0])
+    checks.require(fresh.entries.first?.words.isEmpty == true, "fresh recognition still replaces a range recognized at the same time")
 }
 
 /// Save As into another folder carries the timeline's word files, merging into one already there.
