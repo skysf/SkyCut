@@ -144,14 +144,16 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     measured pause within its 0.3 s reach (hard edges; the words known there; no word's midpoint crossed, none cut at the new
     place), the shortest fade the audio-fade clamp allows on the loud side of a hard edge with a click hint (10 ms; never a
     crossfade), and a picture's sound slid back to its offset from before the round (same speed, neither trimmed, the edges as
-    before). Each is dry-run on a copy first: edit_clip's own edit, the whole settled transaction (`TimelineSettlement`, the one
-    `perform` runs), the shared diff; refused when it changes anything beyond its own span (only a cut's ripple may change the
+    before). Each is dry-run on a copy first: edit_clip's own edit (a cut on V1 with its ripple, so what follows makes room or
+    closes up; elsewhere an overlap holds it), the whole settled transaction (`TimelineSettlement`, the one `perform` runs), the
+    shared diff; refused when it changes anything beyond its own span (only a cut's ripple may change the
     length), opens black on V1, touches a hands-off range, loses or adds a heard word, or leaves the pair out of step.
 17. **One path applies them** (`EditFixApply`), for the AI (`edit_clips apply_fixes=<revision>`: full access applies at once,
     request approval answers `needs_confirmation` with the list and a `confirm_token`) and for the banner (`fromBanner`, either
     mode, on the project's line). Right before the commit and after every wait: the same document, Stop not pressed, no job
     that lands on the timeline running, no gesture or draft open, the same Linkage switch, the project equal to the revision
-    (canonical form); anything different applies nothing and says to read again. The dry run runs again on the project as it is
+    (canonical form) and its media files the ones the read was frozen with (`EditAssetKeys` identities: a file replaced at its
+    path leaves the timeline equal); anything different applies nothing and says to read again. The dry run runs again on the project as it is
     with the latest hands-off ranges; the state before is saved as a version (`before_fixes`); the fixes land as one undo step of
     their own ("Apply AI Fixes"), the settled state the dry run checked, adopted as it is, as the round's own change.
 

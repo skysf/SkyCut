@@ -8,8 +8,8 @@ import SrtFlowShared
 // (`edit_clips apply_fixes=<revision>`, asking first in request-approval mode: EditFixApproval) and for the person (the banner's
 // "Fix these", `fromBanner`: either mode, on the project's line like an AI call). Right before anything is applied, and again
 // after every wait: the same document; Stop not pressed; no job that lands on the timeline running for it; no gesture, subtitle
-// or marker note open; the same Linkage switch; the project still equal to the read's frozen "after" (canonical form).
-// Anything different: nothing applied, and the answer says to read the changes again. Then every hand edit so far becomes a
+// or marker note open; the same Linkage switch; the project still equal to the read's frozen "after" (canonical form), and its
+// media files still the ones the read was frozen with. Anything different: nothing applied, and the answer says to read again. Then every hand edit so far becomes a
 // hands-off range (HandsOffRecorder.settle), the whole dry run runs again on the project as it is (EditFixDryRun: a fix that
 // now touches a hands-off range or anything beyond its span is held), the state before is saved as a version
 // (`before_fixes`), and the fixes land as one undo step of their own ("Apply AI Fixes"), the settled state the dry run checked,
@@ -100,18 +100,23 @@ enum EditFixApply {
         await recorder.settle(project)
         try ensureUnchanged(project, entry)
         let stored = recorder.stored(for: project), base = entry.inputs, state = project.state, proposals = entry.ready
-        let result = await Task.detached(priority: .userInitiated) { () -> EditFixDryRun.Result in
+        // The media files must still be the ones the read was frozen with (a file replaced at its path keeps the timeline equal).
+        let checked = await Task.detached(priority: .userInitiated) { () -> (EditFixDryRun.Result?, String?) in
+            let now = EditAssetKeys.identities(of: EditAssetKeys.capturedURLs(of: state))
+            if let changed = base.keys.identities.first(where: { now[$0.key] != $0.value }) { return (nil, changed.key) }
             var inputs = base
             inputs.handsOff = HandsOffRecorder.placed(stored)
-            return EditFixDryRun.run(proposals, on: state, base: nil, inputs: inputs)
+            return (EditFixDryRun.run(proposals, on: state, base: nil, inputs: inputs), nil)
         }.value
+        if let path = checked.1 { throw stale("a media file changed since that read (\(URL(fileURLWithPath: path).lastPathComponent)).") }
+        guard let result = checked.0 else { throw stale("SkyCut could not check the fixes again.") }
         try ensureUnchanged(project, entry)
         guard project.state == state else { throw stale("the project changed while SkyCut was checking the fixes.") }
         var outcome = Outcome(revision: entry.revision, applied: [], held: result.held)
         guard !result.ready.isEmpty else { return outcome }
         switch ProjectVersionStore.for(project).save(project.state, kind: .beforeFixes) {
         case .written(let version), .unchanged(let version): outcome.version = version.id
-        case .notSaved(let reason): outcome.versionNote = "The state before the fixes could not be saved as a version (\(reason))."
+        case .notSaved(let reason): outcome.versionNote = "The state before the fixes was not saved as a version: " + versionReason(reason)
         }
         _ = AIUndoGrouping.step(project.effectiveUndoManager) {
             project.restoreTimeline(result.state)
@@ -133,8 +138,16 @@ enum EditFixApply {
             throw busy("the user is in the middle of an edit (a drag, or typing a subtitle or a marker note)")
         }
         guard project.linkageEnabled == entry.inputs.linkage else { throw stale("Linkage was switched since that read.") }
-        guard project.state == entry.after || ProjectVersionFiles.canonical(project.state) == entry.canonical else {
+        guard project.state == entry.after || (entry.canonical != nil && ProjectVersionFiles.canonical(project.state) == entry.canonical) else {
             throw stale("the project changed since that read.")
+        }
+    }
+
+    private static func versionReason(_ reason: ProjectVersionStore.NotSaved) -> String {
+        switch reason {
+        case .untitled: return "the project has no file yet."
+        case .empty: return "the timeline is empty."
+        case .failed(let why): return why
         }
     }
 

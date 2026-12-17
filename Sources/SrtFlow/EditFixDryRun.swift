@@ -4,14 +4,15 @@ import SrtFlowShared
 // MARK: - A fix's dry run: edit_clip's own edit and the whole settled transaction on a copy, then the shared test (plan section 8)
 //
 // What it covers: each proposed fix (EditFixes) applied to a copy of the timeline the way edit_clip applies the same field
-// (`AIClipEdit.apply`: linked partners follow unless `alone`; an overlap is refused), then settled exactly as `perform` settles
+// (`AIClipEdit.apply`: linked partners follow unless `alone`; a cut on V1 moves with a ripple, so what follows makes room or
+// closes up and no black opens; elsewhere an overlap is refused), then settled exactly as `perform` settles
 // a change (TimelineSettlement: magnet, linkage, shapes, track colors), snapshot with the same media keys and diffed with the
 // shared snapshot code against the state it started from; `EditFixes.refusal` decides. A fix that passes becomes the start of
 // the next one, so the last state is what all the ready fixes together make, already settled: what is applied is exactly what
 // was checked. The values the App owns are set here: a click fix's fade is the shortest the audio-fade clamp allows
 // (`FadeWindow.clamped`: the target, shorter on a short clip; none below 2 ms); a sound slid back starts from the clip's own
 // start. What each clip's edit may change (`allowed`) is read from the edit before it settles: the seconds a clip's ends moved
-// or a fade covers, or the whole clip when it only moved.
+// or a fade covers, or the whole sound clip a resync slides; clips a ripple only moved need nothing (an explained shift).
 // Blocking (snapshots, diffs): runs off the main thread. What it doesn't: proposing fixes or the test itself (SrtFlowShared),
 // applying for real (EditFixApply).
 
@@ -48,7 +49,8 @@ enum EditFixDryRun {
                 let clips = Set(current.allClips.filter { raw.clip(with: $0.id) != $0 }.map(\.id.uuidString))
                 let next = EditSnapshotAdapter.snapshot(of: settled, keys: inputs.keys, provenance: inputs.provenance)
                 let diff = EditDiff.make(before: snapshot, after: next, tolerances: inputs.tolerances)
-                if let why = EditFixes.refusal(proposal, dryRun: diff, allowed: allowed(current, raw, keys: inputs.keys), clips: clips,
+                let own = allowed(current, raw, keys: inputs.keys, sliding: proposal.fix.field == .start ? proposal.fix.clip : nil)
+                if let why = EditFixes.refusal(proposal, dryRun: diff, allowed: own, clips: clips,
                                                words: inputs.words, handsOff: inputs.handsOff, roundBefore: inputs.roundBefore) {
                     held.append(hold(proposal, why))
                     continue
@@ -79,9 +81,11 @@ enum EditFixDryRun {
         case .sourceIn:
             proposal.fix.from = clip.sourceStart
             change.sourceIn = proposal.fix.to
+            change.ripple = true   // on V1 what follows makes room or closes up (edit_clip's ripple); elsewhere no effect
         case .sourceOut:
             proposal.fix.from = clip.sourceStart + clip.sourceDuration
             change.sourceOut = proposal.fix.to
+            change.ripple = true
         case .fadeIn, .fadeOut:
             let head = proposal.fix.field == .fadeIn
             guard (head ? clip.fadeInDuration : clip.fadeOutDuration) <= 0 else { throw AIToolError("its edge already has a fade") }
@@ -102,8 +106,9 @@ enum EditFixDryRun {
         return try AIClipEdit.apply(change, to: id, linkage: linkage, stillDuration: StillImageClipFactory.stillDuration, in: state)
     }
 
-    /// What the edit may change, per clip it changed, in each clip's media identity's seconds.
-    static func allowed(_ before: TimelineState, _ after: TimelineState, keys: EditAssetKeys) -> [HandsOffRange] {
+    /// What the edit may change, per clip it changed, in each clip's media identity's seconds. `sliding`: the sound clip a resync
+    /// slides whole (any other clip that only moved, as a ripple moves what follows, gets nothing: its shift is explained).
+    static func allowed(_ before: TimelineState, _ after: TimelineState, keys: EditAssetKeys, sliding: String?) -> [HandsOffRange] {
         var result: [HandsOffRange] = []
         for old in before.allClips {
             guard let new = after.clip(with: old.id), new != old else { continue }
@@ -115,7 +120,7 @@ enum EditFixDryRun {
             let oldEnd = old.sourceStart + old.sourceDuration, newEnd = new.sourceStart + new.sourceDuration
             let sameWindow = abs(new.sourceStart - old.sourceStart) <= 1e-9 && abs(newEnd - oldEnd) <= 1e-9
             if sameWindow, abs(new.timelineStart - old.timelineStart) > 1e-9 {
-                add(new.sourceStart, newEnd)   // moved whole: a sound slid back in step
+                if old.id.uuidString == sliding { add(new.sourceStart, newEnd) }   // a sound slid back in step, whole
                 continue
             }
             if abs(new.sourceStart - old.sourceStart) > 1e-9 { add(old.sourceStart, new.sourceStart) }
