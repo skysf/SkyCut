@@ -649,7 +649,37 @@ Fix round 1 (Codex CXRCPT1 and the WhyWithSky acceptance, report section 12), wh
 26. **Left as they are** (recorded here, not redesigned): identical repeated takes can still be matched across their ids
     by the in-order matching (its ties are local), so a moved twin may be listed as the other one moving (pairs and words
     follow lineage and stay right); a word whose midpoint is past a cut counts as lost and as clipped (both are true: a
-    fragment stays audible); an upscaled clip's levels are read from its movie, whose identity isn't captured (its sound
-    is the original's); the receipt job's cancellation and a real recognizer's trusted run are in the manual list (checks
-    never download a speech model).
+    fragment stays audible); the receipt job's cancellation and a real recognizer's trusted run are in the manual list
+    (checks never download a speech model).
+
+Fix round 2 (Codex CXRCPT2, 2026-12-18):
+
+27. **The round's own jobs are the round's** (A): a commit in the AI's call context (`AICallContext`, inherited by the tasks a
+    call starts; queued work restores its caller's) counts as the round's own, so generated subtitles or a translation
+    landing later never make `undo round=true` refuse. **B139** (not fixed here, backlog): an AI edit, a hand edit, then
+    another AI edit inside one round is not caught, as before; the banner's button does the same. It waits for PR 2's
+    commit-level origin (each commit records whose it is).
+28. **Explicit lineage for cut pieces** (B): `EditClip.cutFrom`, set by the split and never saved; `TimelineLineage` leads a
+    piece back to the clip that was there before, so the caption rule and V1's ledger take only that clip's pieces, even when
+    its id is gone, and never another playback's.
+29. **Effective windows** (C): edges compare the fade and animation windows that render. Not fixed here (for the backlog):
+    a split inside an effect window can't keep the original envelope while effects are anchored to a clip's ends (a 10 s
+    clip with a 2 s exit split at 9.5 s renders a 0.5 s exit); keeping it needs effects anchored in source time, like
+    keyframes. The receipt reports such a split as a change; a freeze's hold has hard edges.
+30. **Moves are explained by time, not by being next to an edit** (E): material explains exactly the seconds it added or
+    removed, or none; a settings change none.
+31. **Pairs by surviving ids, links clip by clip, words settled by identity** (F; `EditLineage`).
+32. **Clean means inside a measured pause** (G): the receipt asks the judge with no snapping tolerance (cut_speech and
+    listen keep theirs).
+33. **Wordless sounds and the file's length** (H): music, effects, ambience and objects are never transcribed or asked for
+    words; windows end at the media's end; only a busy slot keeps the baseline for a retry.
+34. **History and readings** (I): for `since`, a file touched after the version (its status-change time, which a write, a
+    rename into place or a backdated modification time all move) is unproven; the files whose sound is read are frozen too,
+    and a waveform reading carries the identity it was read from. Identities aren't stored with versions: the status-change
+    time is the evidence (a drive whose file system keeps none, such as exFAT, may let an old-dated replacement through).
+35. **Recognition times per range** (J): an older recognition landing late never erases newer words. A window reserves a
+    write in its folders before it is read; when Save As moves the project, words still on their way follow once they land.
+36. **Also** (D, K, L, M): whole values are compared before any is shortened, and the lines' stacking order is compared;
+    the receipt's cancel stops only its own transcription run; the caption rule builds its id tables once per edit (2,000
+    clips in under 0.15 s); the import guard reads Swift tokens, not lines.
 

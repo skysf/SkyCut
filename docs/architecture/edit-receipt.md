@@ -40,12 +40,15 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
 3. **Media identity is the content hash**, never the path: a relink or rename is no change. A still is its PNG, an upscaled
    clip its original file plus `upscale.sourceOffset`, a web-motion clip its page (the record without provenance). Each
    side is resolved from the files' identities captured with it (`EditAssetKeys`: path, inode, device, size, time, stat'ed
-   off the main thread when the baseline or the frozen "after" was taken; for `since`, a file changed after the version was
-   saved counts as not captured): the "after" side's files are hashed only as they were frozen, and a digest of a file
+   off the main thread when the baseline or the frozen "after" was taken; for `since`, a file touched after the version was
+   saved, by its modification or status-change time, counts as not captured, so an older take renamed or copied into place
+   is unproven): the "after" side's files are hashed only as they were frozen, and a digest of a file
    that changed while it was read is never given; the "before" side takes the hash of the very file it captured (the same
    file now, the hash this Mac remembers for it, or the same file object renamed). Anything else is unproven: compared by
    path, named under `could_not_check`, and never counted unchanged. The levels a cut is judged by must come from the
-   frozen version of the file (WaveformStore stamps each reading; another version is read again once, else unheard).
+   frozen version of the file: each reading carries the identity of the file it was read from (`WaveformPeaks.fileIdentity`,
+   none when the file changed during the read); another version is read again once, else unheard, and a file with no frozen
+   identity (the files whose sound plays are frozen too) is never trusted.
 4. **Runs join only at a neutral edge** (continuous on both axes within the epsilon, same asset, speed, settings and link
    relation, both heard or both shown, no fade or transition at the join): a split that changes nothing is no change, one
    that moves a fade to the cut is. Link relations count what a clip is linked to (pictures, sounds), never raw group ids.
@@ -60,22 +63,25 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
    word revision serves both sides.
 6. **Subtitles are checked where their heard words changed** (the original track, cues drawn): music, effects, ambience
    and objects (each sound's role, as the delivery checks name it: a saved role, else where it came from) carry no words,
-   so without word data they don't stop a line from being checked; speech without words leaves a line unchecked, and a
-   line near a change is then named under `could_not_check`.
+   so without word data they don't stop a line from being checked, and nothing of them is asked for words or transcribed
+   (no language detection on them); speech without words leaves a line unchecked, and a line near a change is then named
+   under `could_not_check`.
 7. **Words count per playback** by raw midpoint; a word heard as often after as before is neither lost nor added. A
    playback cancels against what it lives on in first, then the rest in time order: of two repeats, the deleted one loses
    its words even when the other was changed.
 8. **Cuts are the new edges only**: an edge is old when the same material met the same way before (with the same fades
    and transitions), wherever it sits now, and each edge before stands for one edge after (a duplicated cut is new). A
    join inside one continuous stretch of a file is no cut. Verdicts come from the same judge as `cut_speech` and
-   `listen cuts=true` (`AICutCheck.side`, `speechJudged`) on the original position, with the frozen revision's words; the
-   index must cover a second around each new side (`EditReceipt.missingWords`, transcribed first), else its words are
+   `listen cuts=true` (`AICutCheck.side`, `speechJudged`) on the original position, with the frozen revision's words, but
+   without their snapping tolerance (a cut is in a pause only inside it); the index must cover a second around each new
+   side, inside the file, on sounds that may carry words (`EditReceipt.missingWords`, transcribed first), else its words are
    unknown. A word split on both sides of one cut is named once, its text trimmed.
 9. **Reading changes nothing**: it starts no round and writes no timeline. The only write it may cause is words into the
    word index, by its own transcription job.
 10. **The rolling baseline** is captured where the timeline's state is written (`VideoEditProject.state`'s didSet →
    `documentDidChange(from:)`), so jobs landing outside router calls count; it moves only to what a completed read compared,
    only forward, per document generation; after a restart or a new document there is none (`no_baseline`, asks for `since`).
+   It stays for a retry only when the transcription slot was busy; a recognizer that failed says so and the baseline moves.
 11. **Off the line**: the call freezes its inputs and lets the project's line go before its first await
     (`AICallLines.letGo()`); the router times it like a slow look (about 25 s from arrival, then a job of kind `changes`).
     Its work stays off the main thread too: the files' identities, the word scan, the snapshots and diff, the cut judge's
@@ -114,9 +120,10 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
 ## 5. What it may claim
 
 - **Unchanged** only for runs matched in order whose pairs did not drift and whose shift is explained.
-- **Clean** for a cut only on a measured pause on every side; the file's own edge is not (the judge calls a cut within one
-  frame of it the edge, so a word there is checked by its times). `SrtFlowSharedChecks` reads the JSON for every pair of
-  verdicts and fails if `clean` appears without `in_pause` on every side.
+- **Clean** for a cut only inside a measured pause on every side, not beside one; the file's own edge is not (the judge
+  calls a cut within one frame of it the edge, so a word there is checked by its times). `SrtFlowSharedChecks` reads the
+  JSON for every pair of verdicts and fails if `clean` appears without `in_pause` on every side; `check-edit-receipt` cuts
+  36 ms into a word just after a pause and expects speech, not a pause.
 - **Unverified** wherever an input is missing or ambiguous: no trusted words, levels not ready, an unclear pair, an identity
   not proven. The summary line names them; the default is never "clean".
 - Click hints are hints, with their levels, never proof.
@@ -131,8 +138,11 @@ is transcribed by the receipt's own job on macOS 26 (`EditReceiptTranscription`;
 recognized now comes back, the cache is still saved as always), and the words are stored under the frozen file's hash only
 if that file is still the one read. Every harvested window of any run goes to the index alone, never the cached ranges
 around it, for the projects that used the file when it was read and under the hash of the file as it was read
-(`ProjectWordIndexing.Destination`). On macOS 15–25 the receipt says words need macOS 26 and judges cuts by sound only, but
-a carried index is used.
+(`ProjectWordIndexing.Destination`). Each covered range keeps the time it was recognized (`coveredAt`, `ProjectWordRanges`):
+fresh recognition replaces only what no newer recognition covers, so a write landing late never erases newer words. A window
+reserves a write in its folders before it is read; when Save As moves the project, words still on their way follow to the
+new folder once they land (`ProjectWordIndexing.followPending`). On macOS 15–25 the receipt says words need macOS 26 and
+judges cuts by sound only, but a carried index is used.
 
 ## 7. Checks
 
