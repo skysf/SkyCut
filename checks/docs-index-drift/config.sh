@@ -26,25 +26,28 @@ INTRO_MAX_LINES=5         # 每个索引小节里条目以外的行（说明、�
 SIZE_BASE_BYTES=71000     # AGENTS.md 整份 = 基数 + 每份文档 × docs/bugfixes/ 以外的文档数
 SIZE_PER_DOC_BYTES=250
 
-# ── 小节的名单 ────────────────────────────────────────────────────────
+# ── 不设单条上限的索引文件（2026-12-17 起）────────────────────────────
+# The two indexes that moved out of AGENTS.md on 2026-12-17 and have **no per-line limit**: the must-read table (a row
+# carries a string of search words and several docs' links and one or two hard rules; a per-row limit only makes people
+# cut the search words, as the 2026-11-13 review's F2 did) and the checks (one line per script). The whole file follows
+# the free sections' rules (lines.sh). Each must exist (AGENTS.md sends every task to them); renaming one means renaming
+# it here, in AGENTS.md and in the self-test's minimal copy.
+FREE_FILES="docs/must-read.md
+docs/testing/checks.md"
+
+# ── AGENTS.md 小节的名单 ──────────────────────────────────────────────
 # 标题要和 AGENTS.md 里一字不差：改了标题就同步改这里。名单里的每一节在 AGENTS.md 里都要正好出现一次，
 # 对不上守卫先说找不到它，不会悄悄换一种管法。
 
-# 不设单条上限的小节，只受整份上限：前四节是规则本身；「按修改范围选必读文档」和「构建与检查入口」**有意不设单独的预算** ——
-# 必读表一行要带一串检索线索和几份文档的链接、一两条硬约束，检查入口每个脚本一行，都不是「链接 + 一句话」，
-# 按条数或每行设上限只会逼人把检索线索删掉（2026-11-13 复审的 F2 就是删了左列的检索词）。
+# 不设单条上限的小节，只受整份上限：都是规则本身和指路的表（since 2026-12-17 the must-read table and the checks are
+# FREE_FILES above, and「Where to look」points to every index file）。
 FREE_SECTIONS="## 唯一入口约定
 ## 开始任务前
 ## 全局规则（必须遵守）
 ## 文档目录职责
-## 按修改范围选必读文档
-## 构建与检查入口"
+## Where to look"
 
-# 指路的小节：只留指路的话，案例的条目只进 docs/bugfixes/INDEX.md。
-POINTER_SECTION="## Bug 修复案例索引"
-
-# 索引小节：一条索引一行。名单以外新加的「## 」小节也按索引小节管；名单里的这几节不许悄悄没了
-# （去掉标题，下面的条目就并进上一节 —— 要是上一节不设上限，每条 400 字节就管不到它们了）。
-INDEX_SECTIONS="## 规划与实施报告索引
-## 架构与长期约束索引
-## 根目录文档"
+# 索引小节：一条索引一行。名单以外新加的「## 」小节也按索引小节管；名单里的这一节不许悄悄没了
+# （去掉标题，下面的条目就并进上一节 —— 要是上一节不设上限，每条 400 字节就管不到它们了）。Since 2026-12-17 the
+# other indexes are each folder's INDEX.md, so a doc listed here as well is listed twice (dup_entry in judge.sh).
+INDEX_SECTIONS="## 根目录文档"

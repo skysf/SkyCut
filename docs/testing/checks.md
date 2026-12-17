@@ -1,0 +1,165 @@
+# 构建与检查入口
+
+Every check in one line, moved out of AGENTS.md on 2026-12-17.
+
+- 构建、打包、DMG、公开下载发布、CI 怎么分组、同时能跑几个、本地怎么跑检查：[构建与打包](../build/build-and-packaging.md)。素材管线（制备素材、不是检查，**不在 `check-all.sh` 里**）：[音频库素材管线](../build/audio-library-pipeline.md)（`scripts/audio-library/`）、[本机配音模型管线](../build/voice-model-pipeline.md)（`scripts/voice-models/`，R2 签名只有 `scripts/r2.py` 一份）。
+- **推之前**（AGENTS.md「开始任务前」第 4 步）：`scripts/check-local.sh <相关检查>` = 全部扫描守卫（`scripts/check-guards.sh`：`checks/*.sh` + `scripts/check-mcp.sh --scans-only`，约一分钟、不编译）+ 点名的几项。本地的入口都自己换成原生 arm64 的 `/bin/bash`（`scripts/native-arch.sh`）。
+- **全部自动检查**：`scripts/check-all.sh`。CI（`.github/workflows/checks.yml`）在每个 PR 上按 `--shard N --of 5` 分到 5 台 macOS runner 跑同一入口，汇总 job `check-all` 给结论. The docs-only fast lane, the short main run after a merge (off: repository variable `CI_VERIFIED_TREE`) and which runs cancel which: build doc "CI".
+- **A new check** goes in a `shard` of `check-all.sh`: one that links the full App in shards 1–3 (they build it; shard 1 is the light graphical shard), any other in the emptiest of shards 2–5; a check named nowhere in check-all never runs on CI (`checks/check-all-shards.sh` pins both). Docs never name a check's shard (only `check-all.sh` says).
+- 下面每个脚本只留一行。每项具体验哪些情形、用例在哪个文件、偶发怎么认，见 [检查细目](check-catalog.md)；新加或改了检查，在这里补一行，细节写进细目或对应的架构文档。
+
+### 自检（在 `check-all.sh` 里；要编译，多数要 ffmpeg）
+
+- `swift run --arch arm64 SrtFlowCoreChecks` — 核心库：字幕去标点 / 断句 / 行数、折行的文字规矩、逐词高亮。
+- `scripts/check-app-theme.sh` — 界面主题的偏好与色表。 Marker layout and priority.
+- `scripts/check-audio-engine.sh` — 音频引擎：离线渲染 vs oracle 混音器、换配置、空闲停图；另有三个真声卡的模式（`--realtime-recovery` / `--realtime-idle` / `--measure-idle`，只在开发机）。
+- `scripts/check-audio-fade.sh` — 渐入渐出 / 音量曲线 / 推子的真实包络、电平表、限幅器、响度（第 7b 组的偶发见推子与电平表）。
+- `scripts/check-audio-library.sh` — 音频库清单的解析与双语搜索、音效清单。 Clip titles.
+- `scripts/check-ci-build-cache.sh` — CI 的 `.build` 缓存：改了照样重编、放回缓存重编 0 样。
+- `scripts/check-clip-animation.sh` — 入场 / 出场动画：预览取帧 vs 真导出抽帧。
+- `scripts/check-cloud-media.sh` — 云端媒体共用的每日账与阶段。
+- `scripts/check-cover-export.sh` — Blur and mosaic in exports, including 20 stacked blurs.
+- `scripts/check-dmg.sh` — DMG 的真实组装、挂载和 Retina 背景。
+- `scripts/check-e2e.sh` — Scratch-only SkyCut and real MCP helper, with job deadlines, synthetic editing, focus, and independent delivered AAC checks.
+- `scripts/check-e2e-gui.sh` — Isolated editor windows for export folders, Versions, and motion, with control and render diagnostics.
+- `scripts/check-engine-probe.sh` — 引擎启动探测：超时、输出上限、子进程回收、单次定位。
+- `scripts/check-export-alpha-compositing.sh` — 上层轨动画段的 fill + matte。
+- `scripts/check-export-frame-rate.sh` — 生产导出的帧率与分辨率（真跑导出数帧）；per-frame upper-video, cover and grade windows, including native look requests.
+- `scripts/check-export-profile.sh` — 导出阶段计时、快速审阅、排队 / 取消、PNG 只解码一次；export folders (the AI's too) never block the main thread; Compress / Burn In never overwrite or delete other files.
+- `scripts/check-export-watermark.sh` — 导出水印真的叠上了、只在该在的地方。
+- `scripts/check-film-production.sh` — 官方原创短片的公开制作状态。
+- `scripts/check-filters.sh` — 调色：LUT 数学、预览与成片逐像素、纯黑不抬。
+- `scripts/check-freeze-frame.sh` — 定格的时间线变换。
+- `scripts/check-listening.sh` — 听声音的纯计算：ESTOI 和研究的 numpy 版逐数对账、论文的性质、拿掉谁涨多少、原声特征和描述; voice tiers and grey hints (`VoiceClarity`).
+- `scripts/check-localization-coverage.sh` — 界面文案在每张字符串表都配齐、占位符一致。
+- `scripts/check-look-jobs.sh` — Slow looks: the router's lines, a look behind an edit as a queued job, cancel, two sessions' parallel looks; `sound` under a look (real App objects).
+- `scripts/check-main-thread-watchdog.sh` — 主线程心跳看门狗、挂起抓栈期间不分配。
+- `scripts/check-mcp.sh` — AI 接口（MCP）：协议、清单和说明的上限、说明书、AI 改时间线的规则、客户端配置、词表对账（`--scans-only` 只跑编译之前的扫描，含 `checks/MCP/*-wiring.sh`）。
+- `scripts/check-media-import.sh` — 拖文件进轨道的落点。
+- `scripts/check-mix-layers.sh` — 按层量混音：频段 / 帧 / 响度的 oracle、和导出逐位对账; `listen voice=` / `describe=` checks.
+- `scripts/check-motion-placement.sh` — Stored web motion: real rendering, template reuse, pages that never ask, same-clip parameter edits, undo, cache recovery, clean-up and Render Again.
+- `scripts/check-move-to-applications.sh` — Moving SkyCut from the installer disk into Applications: the launch rule, the move against scratch folders, the disk image and its eject.
+- `scripts/check-app-update.sh` — The updater: feed, rules, states, downloads, install, killed swaps.
+- `scripts/check-optimized-media.sh` — 优化媒体：判据、真转一块、缓存。
+- `scripts/check-parameter-limits.sh` — MCP 编辑参数的边界、实际生效值、素材加载重试; every tool's times outside one day refused (`TimeBoundChecks`).
+- `scripts/check-player-clock.sh` — 播放头与悬停 peek、`PacedPlayhead`、回到开头、卸片后晚到的回调、播到头收尾; pause / resume, hover and a new item start in step. Readout.
+- `scripts/check-preview-composition.sh` — 预览合成真取帧：素材缓存、时间账、切片表、按块换源、转场的样子。
+- `scripts/check-project-file.sh` — 工程存盘与重链接、选择模型、标记、隐藏、关键帧缓动、形状动画等纯值合同。
+- `scripts/check-project-saves.sh` — 工程文件在主线程之外写：慢、卡住、写不进的盘，切工程、另存为、退出。 Marker drafts.
+- `scripts/check-project-versions.sh` — Saved versions around AI rounds: one step back to the start field by field, nothing saved when nothing changed, pruning, two projects.
+- `scripts/check-region-framing.sh` — 源矩形取景的 look / 预览 / 导出。
+- `scripts/check-screen-recording-feedback.sh` — 录屏收尾的通知、晚到的 Stop、会话附言。
+- `scripts/check-screen-recording-writer.sh` — 录屏产物的画面轨盖到结尾（尾部不黑）。
+- `scripts/check-shape-render.sh` — 形状：预览和导出逐像素重合、入场 / 出场动画。
+- `scripts/check-sky-studio.sh` — Sky Studio 账号、任务 / 报价 / 积分、声音的纯值检查。
+- `scripts/check-sound-labels.sh` — Native sound classification (`listen describe=`): 3-second windows and each label's own score.
+- `scripts/check-still-clip-encode.sh` — 静帧真实编码：图只解一次缩一次、透明的图、老缓存改写成一帧。
+- `scripts/check-subtitle-burn-size.sh` — 预览上的字幕和烧出来的一样：大小、折行、位置、行距、阴影、字体清单。
+- `scripts/check-temporary-pointers.sh` — No pointer outlives its call: the build's `TemporaryPointers` diagnostics (release builds too).
+- `scripts/check-text-render.sh` — 画面文字：渲染图与成片逐点重合、动画、回退字体、接缝。
+- `scripts/check-timeline-clipboard.sh` — 复制 / 剪切 / 粘贴、分割不丢字段。
+- `scripts/check-timeline-snap.sh` — 吸附、框选命中、点击落点、联动。
+- `scripts/check-timeline-zoom.sh` — 缩放的锚点、播放跟随、记住的开关。
+- `scripts/check-translation-preflight.sh` — 翻译配对预检与接线。
+- `scripts/check-upscale.sh` — 视频 upscale 的任务对着假 Sky Studio 走全程。
+- `scripts/check-video-fade.sh` — 上层轨铺满 + 画面渐变的真产物、藏起来的段、透明 PNG 和带透明的视频（预乘 / 直通）、静帧之间的叠化。
+- `scripts/check-video-inspection.sh` — 成片疑点检查（`inspect_video`）、夹帧提醒和成片逐帧扫。
+- `scripts/check-voice-recovery.sh` — 旁白 / 声音库 / 变声 / 长期授权 / `KeepAwakeChecks`：真 App 对象对着假 Sky Studio。
+- `scripts/check-voiceover-sync.sh` — 按旁白段落同步时间线。
+- `scripts/check-waveform.sh` — 波形数据逐采样对账、很多文件同时读不死锁。
+- `scripts/check-web-motion.sh` — web-motion renderer: the page clock, nothing leaves a page, alpha, formats, hostile pages, memory kills and backstops, identical renders.
+- `python3 checks/MCP/SmokeClientChecks.py` — 冒烟客户端的断线、协议错误、超时和退出码。
+- `python3 checks/MergeSlot/MergeSlotChecks.py` — the merge slot's tests, batches and merges and `rerun-infra.yml`'s re-runs, against an in-memory GitHub; the workflows' wiring.
+
+### 扫描守卫（`checks/*.sh`，都在 `check-all.sh` 里；秒级、不编译）
+
+- `checks/ai-keep-awake.sh` — AI 的调用和任务领不降速的那一份、领和还成对。
+- `checks/ai-work-queue-wiring.sh` — AI 起的导出 / 转写 / 翻译都经 `AIWorkQueue` 排队。
+- `checks/app-theme-wiring.sh` — 主题的浅 / 深：不交 nil、只有一处 `.preferredColorScheme`、不设 `NSApp.appearance`。
+- `checks/app-update-wiring.sh` — Updater wiring: one feed address, only the atomic swap.
+- `checks/audio-engine-idle-wiring.sh` — 音频引擎空闲停图、用户回来先起、换工程收引擎、主时钟自己收尾。
+- `checks/blocking-media-reads.sh` — 读采样的阻塞循环不许写在 async 函数里；`AudioWindowReader.extract` 只许字幕生成调。
+- `checks/check-all-shards.sh` — every guard and check script runs on CI exactly once; full-App checks in shards 1–3; the graphical steps after the App build; uploads can't fail a run.
+- `checks/check-script-source-lists.sh` — 自检脚本的 swiftc 文件清单不漏同伴文件。
+- `checks/ci-build-cache-key.sh` — one full-App `.build` cache for all shards, keyed by checkout, toolchain and commit, saved on main right after the App build.
+- `checks/ci-docs-only.sh` — 「只改了文档」快速通道只在真的只改了文档时走。
+- `checks/ci-verified-tree.sh` — 合并后 main 上那一轮只在树已被 PR 那轮绿的 CI 原样验过时才不跑检查。 Docs-only: its code passed a full run; pins concurrency and the re-run exemption.
+- `checks/client-config-backup.sh` — 连接 AI 客户端时的配置备份和原文件同样的权限。
+- `checks/cloud-task-projects.sh` — 生成任务带工程归属，卡片和 MCP 共用分组。
+- `checks/copy-project-guard.sh` — 冒烟拷工程不整夹拷「下载」这类大文件夹。
+- `checks/dmg-packaging.sh` — DMG 安装引导的接线与模板。
+- `checks/docs-index-drift.sh` — 本文件和 `docs/bugfixes/INDEX.md` 的索引是全的、没有死链、每条一行、只有规定的几种写法，`INDEX.md` 按文件名里日期后面那一段排、一份案例只列一次，本文件总大小不超上限；`--self-test` 跑它自带的负例。
+- `checks/encode-settings-memory.sh` — 压缩 / 烧录记住的设置在队列创建时读回来；字幕样式都经 `subtitleStyle(appWide:)`。
+- `checks/export-audio-single-pipeline.sh` — 导出图里不许出现声音滤镜。
+- `checks/export-watermark-wiring.sh` — 加不加水印只问 `WatermarkPolicy`、落在烧字幕之后缩小之前。
+- `checks/exported-types-declared.sh` — 每个 `UTType(exportedAs:)` 都在 `packaging/Info.plist` 里声明。
+- `checks/film-production-wiring.sh` — 官方短片公开制作状态的接线。
+- `checks/hit-shape-before-offset.sh` — `.contentShape` 不许写在 `.offset` / `.rotationEffect` / `.scaleEffect` 之后。
+- `checks/hover-pointer-style.sh` — 悬停指针只用 `.pointerStyle`，不碰 `NSCursor`。
+- `checks/inspector-fits-width.sh` — 检查器里的菜单 Picker 不许锁死宽度。
+- `checks/inspector-live-binding-wiring.sh` — 检查器的 live 绑定只准接滑块和 scrub。
+- `checks/instant-tooltip-wiring.sh` — 提示与快捷键单一来源、提示的根裁成气泡的形状。
+- `checks/keychain-unreachable-from-checks.sh` — No check reaches the real keychain.
+- `checks/list-section-not-equatable.sh` — `List` 里 body 带 `Section` 的视图不许套 `.equatable()`。
+- `checks/native-local-checks.sh` — 本地跑检查的入口换成原生 arm64、起检查用 `/bin/bash`。
+- `checks/no-hardcoded-fps.sh` — 禁止写死帧率。
+- `checks/no-legacy-generation.sh` — 旧 fal 客户端 / Key / 设置 / 模型不许回来。
+- `checks/no-swallowed-build-output.sh` — 构建日志不得被吞。
+- `checks/open-projects-wiring.sh` — 工程不再是单例、撤销不退到键窗口、代号全 App 不重号、导出进度只给发起的工程。
+- `checks/optimized-media-wiring.sh` — 优化媒体只换预览、成片永远原片、停着才换、清空之后重建。
+- `checks/playback-start-wiring.sh` — Play stays off rebuild and blocking media paths and never starts the sound ahead of a placed, primed picture. The guard checks graph recovery, preview installation order and the CI benchmark.
+- `checks/player-time-no-sync-read.sh` — 不许同步问播放器要时间（`currentTime()`）、Now Playing 关着。
+- `checks/preference-reduce-keeps-value.sh` — `PreferenceKey.reduce` 不许写成 `value = nextValue()`。
+- `checks/presented-views-app-language.sh` — 每个 sheet / popover / 自建 `NSHostingView` 都套 `.appLanguage()`。
+- `checks/preview-perf-wiring.sh` — 每个视图 / `updateNSView` / Canvas 接了性能计数（漏了跑 `--fix` 自动补）；时间线上的块不读工程；订阅时钟的名单。
+- `checks/product-name.sh` — 看得见的叫 SkyCut，身份类的名字沿用 SrtFlow。
+- `checks/file-io-off-main-wiring.sh` — 导出文件夹、AI 导出、工程存盘和所有打开 / 存储窗口都不在主线程上等盘或面板服务; also motion recovery and Compress / Burn In names and folders.
+- `checks/project-file-wiring.sh` — 工程存盘 / 选择 / 隐藏 / 导出这批合同的生产接线；搬代码、改名之后先跑它；cover/grade frame-window selection and timeline-look requests.
+- `checks/project-versions-wiring.sh` — Saved versions: the router hook, `undo version=`, the round's save points, the one-step restore, one writer of project files.
+- `checks/region-framing-wiring.sh` — 源矩形取景接进现有编辑 / 批量和原生渲染。
+- `checks/release-signing.sh` — the Developer ID, hardened runtime, entitlements and notarization only through `scripts/signing/`, in order; signs a fixture ad-hoc; `tccutil` 只在一处。
+- `checks/report-evidence-no-local-paths.sh` — 进仓库的实测证据里没有本机的绝对路径。
+- `checks/screen-recording-ai-wiring.sh` — AI 录屏：不开系统选择窗口、不覆盖、入轨包 step、丢弃先问。
+- `checks/sfx-catalog.sh` — 音效目录：id 连号永不改、tag 在词表里。
+- `checks/shell-brace-in-nested-quotes.sh` — `"$(…)"` 里不许再套带 `{…,…}` 的双引号串（bash 3.2 会拆开）。
+- `checks/shell-pipe-grep-q.sh` — 开着 pipefail 时管道末端不许用 `grep -q`。
+- `checks/shell-syntax.sh` — every shell script parses under `/bin/bash -n`; no lone apostrophe in a `${…:?…}`-type word.
+- `checks/shell-var-boundary.sh` — 裸 `$VAR` 不许紧跟中文 / 全角标点。
+- `checks/sky-studio-wiring.sh` — Sky Studio 的地址、机器号、钥匙串、照授权拦、任务、声音库和变声只在该在的地方（分节在 `checks/sky-studio-wiring/`）。
+- `checks/source-file-size.sh` — 单文件超过 600 行就红、老文件只许降（变短了跑 `--update`）。
+- `checks/subtitle-editing-wiring.sh` — 字幕编辑期间全局快捷键让路。
+- `checks/test-app-cleanup.sh` — Check, render, and smoke bundles are unregistered and removed on exit, including failures.
+- `checks/test-defaults-cleanup.sh` — Checks leave no preferences in the login home: suites only via `ScratchDefaults`, staged check apps' domains removed once cfprefsd wrote them.
+- `checks/timeline-clipboard-wiring.sh` — 复制粘贴的接线、落点鼠标优先、剪贴板只有一套。
+- `checks/timeline-drag-wiring.sh` — 时间线拖动 / 框选 / 缩放 / 联动 / 开关的接线，整条时间线只许一个 `.onDrop`（分节在 `checks/timeline-drag-wiring/`）。
+- `checks/transition-handles-wiring.sh` — 主轨转场借余料、定格补足、可点选可删除的接线。
+- `checks/voiceover-sync-wiring.sh` — 旁白同步复用生产路径、只有一处提交。
+- `checks/web-motion-wiring.sh` — web-motion helper packaged and signed in order, pages only in the helper, every page locked.
+- `checks/workbench-settings-wiring.sh` — 单排工作台、统一设置、MCP 共用 Store。
+
+### 不在 `check-all.sh` 里的
+
+要图形会话的按 [GUI 冒烟流程](gui-smoke-testing.md) 跑（无图形会话会假红）。
+
+- `scripts/check-preview-perf.sh` — 预览性能 ratchet：**CI 独有的一步、要图形会话**；check-all 只跑它的 `--self-test`。偶发误报的认法见预览性能 ratchet。
+- `scripts/check-playback-start.sh` — Graphical CI gate for playback onset and sync, with synthetic media and raw trial artifacts. It also runs locally in a graphical session.
+- `scripts/check-filter-preview-attach.sh` — 滤镜挂到播放器上（拍窗口数像素）。要图形会话；改 `VideoEditFilterPreview.swift` 时跑。
+- `scripts/check-cover-preview-attach.sh` — 预览上的盖一块真的盖上了。要图形会话；改 `VideoEditCoverPreview.swift` / `VideoEditCoverFilters.swift` 时跑。
+- `scripts/check-instant-tooltip-panel.sh` — 提示面板的落点、浅 / 深、四角透明。 Marker notes. 要图形会话；改 `InstantTooltip.swift` 时跑。
+- `scripts/check-theme-switch.sh` — 切主题 / 系统切深浅色之后开着的窗口都跟上。要图形会话。
+- `scripts/check-workbench-toolbar.sh` — 工具栏 AI 徽章的像素检查。要图形会话，随 GUI 冒烟手动跑。
+- `scripts/check-keychain.sh` — `KeychainSecret` 对真的系统钥匙串走一遍。只在本机跑，不在 CI 里。
+- `scripts/gui-smoke/in-process/run.sh <步骤.json> [工程拷贝]` — 进程内 GUI 冒烟（不动鼠标、不抢前台）。要图形会话。
+- `scripts/gui-smoke/mcp-client/client.py` — 扮成 AI 客户端驱动装好的测试版；共享客户端 `scripts/gui-smoke/mcpclient.py`。
+- `scripts/gui-smoke/sky-studio/` — 对着假 Sky Studio 的免费端到端冒烟（含 `voice_change.py`）。
+- `scripts/gui-smoke/client-measure/` — 真 Claude Code / Codex 实测。用用户自己的额度，**每次开跑前问用户**。
+- `scripts/gui-smoke/external-file-drag/replay.sh`、`scripts/gui-smoke/drop-routing-probe/probe.sh` — 跨 App 文件拖放重放、SwiftUI 落点路由探针。要图形会话。
+- `scripts/render-voice-library.sh <输出目录>`、`scripts/render-motion-presets.sh <输出目录>` — 声音库 / 变声、动效预设的离屏出图（动效预设还要 ffmpeg）。要图形会话。
+- `scripts/render-project-versions.sh <folder>` — Versions sheet and AI banner images. Graphical session.
+- `scripts/render-inspector-sound.sh <folder>` — Inspector sound section images. Graphical session.
+- `scripts/render-move-to-applications.sh <folder>` — The move-to-Applications question and alerts (en / zh-Hans / es). Graphical session.
+- `scripts/render-app-updates.sh <folder>` — Update UI images. Graphical session.
+- `scripts/render-sky-studio-connect.sh <folder>` — Connect's Settings images. Graphical session.
+- `scripts/render-paid-panels.sh <folder>` — Upscale and change-voice panels with a paid result. Graphical session.
+- `scripts/render-motion-cleanup.sh <folder>` — Motion clean-up images. Graphical session.
+- 官网（在 `website/`）：`tests/*.test.mjs` 和 `npm run check:seo` 在 CI 的网站那一步里；浏览器级的 `scripts/check-hero-browsers.mjs`、`scripts/check-legibility-browsers.mjs`（`npx -y -p playwright@1.65.0 node …`）是手动的、无头、只在 Mac 上；改了首屏场景的外观要 `npm run build:hero-still` 重烤。

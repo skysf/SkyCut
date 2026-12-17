@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# checks/docs-index-drift.sh 的一节：逐行读一份索引文件（AGENTS.md 或 docs/bugfixes/INDEX.md），只认规定的几种写法。
+# checks/docs-index-drift.sh 的一节：逐行读一份索引文件，只认规定的几种写法。
+# The index files (since 2026-12-17): AGENTS.md, docs/bugfixes/INDEX.md, every other folder's docs/<folder>/INDEX.md, and the
+# two indexes with no per-line limit that moved out of AGENTS.md (FREE_FILES in config.sh: the must-read table, the checks).
 #
 # **不单独跑**：由 docs-index-drift.sh 用 `source` 装进来，只定义 LINES_AWK（awk 程序放在带引号的 heredoc 里，
 # 一个字都不经 shell 展开，shell 陷阱 5；程序正文只用 ASCII，中文的小节标题和破折号从环境变量进来）。
 #
-# 管什么：两份索引里**许写什么**（白名单）。以前是「认出不许的写法就红」，被绕过三轮：换一种 Markdown 里合法的写法，
+# 管什么：索引文件里**许写什么**（白名单）。以前是「认出不许的写法就红」，被绕过三轮：换一种 Markdown 里合法的写法，
 # 守卫认不出就当没看见（docs/bugfixes/2026-11-13-index-entry-limit-bypassed.md 和它的「后续」）。现在反过来：
 #   整份文件（不设上限的小节也算）——
 #     · 链接只有一种：[字](相对路径.md)，可以带 #锚点；路径只用字母、数字、. _ - /，不带 ./、不带标题、不链网址。
@@ -16,20 +18,24 @@
 #       细空格、盲文空白这类 Unicode 空白列不完（D6R-14）。
 #     · 第一行是「# 标题」（不许 front matter）；缩进的行只许接在列表项后面、列表记号后面只空一格
 #       （空行后面缩进的行、记号后面空五格的内容会成代码块，里面的链接点不开）。
-#   索引小节和整份 INDEX.md ——
-#     · 条目只有一种：顶格的「- [标题](路径.md) — 一句话」，一条正好一个链接；AGENTS.md 的索引小节另许表格
-#       （表头 + 分隔行 + 每行正好一个链接），INDEX.md 是纯列表。
-#     · 条目以外只许空行、标题和条目前面的说明；每行不超过 max 字节，说明 / 小标题 / 表头每节最多 intro_max 行。
-#   「Bug 修复案例索引」一节 —— 只许普通的一行或「- 」开头的一行。
-#   不设单条上限的小节 —— 只多一条：列表项不许以链接开头（那是索引条目的写法，条目放进索引小节才有每条的上限）。
-# 不管什么：链接指向的文件在不在、漏没漏索引、顺序和重复（judge.sh）；AGENTS.md 整份多大（主文件）。
+#   AGENTS.md 的索引小节和整份 INDEX.md（docs/bugfixes/ 的和别的文件夹的）——
+#     · 条目只有一种：顶格的「- [标题](路径.md) — 一句话」，一条正好一个链接；AGENTS.md 的索引小节和别的文件夹的 INDEX.md
+#       另许表格（表头 + 分隔行 + 每行正好一个链接），docs/bugfixes/INDEX.md 是纯列表。
+#     · 条目以外只许空行、标题和条目前面的说明；每行不超过 max 字节，说明 / 小标题 / 表头每节最多 intro_max 行
+#       （a whole INDEX.md is one section: its title counts as one of those lines）。
+#   不设单条上限的小节和整份 FREE_FILES —— 只多一条：列表项不许以链接开头（那是索引条目的写法，条目放进它文件夹的
+#     INDEX.md 才有每条的上限）。
+# 不管什么：链接指向的文件在不在、漏没漏索引、顺序和重复（judge.sh）；整份多大（主文件）。
 #
-# Input variables: tag (the file's path; every row below names the file by it), kind (agents = AGENTS.md, read section
-#           by section; cases = docs/bugfixes/INDEX.md, the whole file one index), max, intro_max;
-#           环境变量 DRIFT_FREE_SECTIONS / DRIFT_INDEX_SECTIONS / DRIFT_POINTER_SECTION / DRIFT_DASH。
+# Input variables: tag (the file's path; every row below names the file by it), kind, max, intro_max. The kinds:
+#             agents  AGENTS.md, read section by section (its free and index sections, config.sh)
+#             cases   docs/bugfixes/INDEX.md: the whole file one index, a plain list of dated cases
+#             folder  another folder's INDEX.md: the whole file one index, tables allowed
+#             free    a FREE_FILES index: the whole file under the free sections' rules (no per-line limit)
+#           环境变量 DRIFT_FREE_SECTIONS / DRIFT_INDEX_SECTIONS / DRIFT_DASH。
 # 输出（字段用 \037 隔开 —— TAB 是 IFS 里的空白，空的一栏会被并掉）：
 #   E  tag  行号  代号  附带的值  -  -          一个问题（代号的意思见 messages.sh）
-#   tag  行号  free|index|pointer  entry|text  路径  一个合规的链接（路径去掉了 #锚点；entry = 这一行是条目、这是它的链接）
+#   tag  行号  free|index  entry|text  路径          一个合规的链接（路径去掉了 #锚点；entry = 这一行是条目、这是它的链接）
 #   N  tag  读了几行                              每份文件最后一行：主文件靠它认「真的读过了」（扫空 = 假绿）
 
 read -r -d '' LINES_AWK <<'AWK' || true
@@ -69,8 +75,6 @@ BEGIN {
   for (i = 1; i <= n; i++) if (parts[i] != "") { is_named[parts[i]] = "free"; named[++nnamed] = parts[i] }
   n = split(ENVIRON["DRIFT_INDEX_SECTIONS"], parts, "\n")
   for (i = 1; i <= n; i++) if (parts[i] != "") { is_named[parts[i]] = "index"; named[++nnamed] = parts[i] }
-  pointer_title = ENVIRON["DRIFT_POINTER_SECTION"]
-  is_named[pointer_title] = "pointer"; named[++nnamed] = pointer_title
   dash = ENVIRON["DRIFT_DASH"]
   # U+00A0 U+00AD U+200B..U+200F U+2028..U+202E U+2060 U+2066..U+2069 U+3000 U+3164 U+FEFF
   inv[++ninv] = "\302\240"; inv[++ninv] = "\302\255"
@@ -85,7 +89,7 @@ BEGIN {
   # a visible letter in link text, named positively (D6R-14): ASCII letter or digit, or a Han character
   # U+3400..U+9FFF (UTF-8 E3 90 80 .. E9 BF BF); whitespace is not listed because it cannot be listed in full
   letter = "[A-Za-z0-9]|\343[\220-\277][\200-\277]|[\344-\351][\200-\277][\200-\277]"
-  whole = (kind == "cases")
+  whole = (kind == "cases" || kind == "folder")
   mode = (whole ? "index" : "free")
   prevk = "blank"; tstate = 0; seen_entry = 0; extra = 0
 }
@@ -141,7 +145,7 @@ BEGIN {
   k = kind_of(line)
 
   # ---- 3. AGENTS.md: which section ----
-  if (!whole && index(line, "## ") == 1) {
+  if (kind == "agents" && index(line, "## ") == 1) {
     close_table()
     if (line in is_named) { mode = is_named[line]; times[line]++ }
     else mode = "index"
@@ -161,18 +165,10 @@ BEGIN {
   if (k == "blank") { close_table(); prevk = k; next }
   if (length(line) > max) err("long", length(line))
 
-  # ---- 5. the pointer section ----
-  if (mode == "pointer") {
-    if (!(k == "prose" || k == "entry" || (k == "marker" && index(line, "- ") == 1))) err("pointer_shape")
-    count_extra()
-    emit("text"); prevk = k
-    next
-  }
-
-  # ---- 6. index sections and the whole INDEX.md ----
+  # ---- 5. AGENTS.md's index sections and a whole INDEX.md ----
   role = "text"
   if (k == "table") {
-    if (whole) err("table")
+    if (kind == "cases") err("table")
     else if (tstate == 0) {
       if (!(prevk == "blank" || prevk == "heading")) err("glued")
       thead_bad = (vis !~ /[|] *$/ || pipes(line) != pipes(vis))
@@ -197,7 +193,7 @@ BEGIN {
       else if (nshape != 1) err("entry_links")
       else if (valid1) {
         role = "entry"
-        if (whole) {
+        if (kind == "cases") {
           if (lanchor[1] != "" || lpath[1] !~ /^(TEMPLATE|[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-[A-Za-z0-9._-]+)\.md$/) { err("case_entry", lpath[1]); role = "text" }
           else if (lpath[1] != "TEMPLATE.md" && substr(text1, 1, 11) != substr(lpath[1], 1, 10) " ") err("entry_date", lpath[1])
         }
@@ -214,7 +210,7 @@ BEGIN {
 END {
   close_table()
   print "N" S tag S NR
-  if (whole) exit
+  if (kind != "agents") exit
   for (i = 1; i <= nnamed; i++) if (times[named[i]] != 1) print "E" S tag S 0 S is_named[named[i]] "_missing" S named[i] S "-" S "-"
 }
 AWK

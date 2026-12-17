@@ -1,0 +1,77 @@
+# 架构与长期约束索引
+
+每份一行：链接 + 这份文档管什么。约束本身在文档里；改哪块该读哪几份，见[按修改范围选必读文档](../must-read.md)。
+
+- [MCP 说明书（skycut_guide）](mcp-guide.md) — 按需读的工具说明：只有它预先加载、每个工具一个同名主题、目录 ≤ 5,000、一次 ≤ 6,000 且长的分节。
+- [SkyCut 官网](skycut-website.md) — `website/`：只在本地预览、合并 main 后才部署；首屏静图与渐进增强、样式表的先后、小字读得清、SEO / GEO、Guides 文章、对外不提 GitHub。
+- [MCP 功能发现与升级后的重连](mcp-discovery.md) — 分别核对 App、helper 与客户端实际的 schema；最小示例、重连步骤。
+- [写代码的规范](coding-standards.md) — 模块化六条、单文件目标 400 / 上限 600 行、老文件只许降的基线、审查清单。
+- [文档索引怎么写](doc-indexes.md) — AGENTS.md 和 `docs/bugfixes/INDEX.md` 里许写什么、不许写什么（白名单）、三类小节、整份上限和超了怎么收；收成一句话时例外、条件、适用范围不能丢；Bug 案例索引按文件名里日期后面那一段排，并行的 PR 别撞在同一行（为什么不用 `merge=union`）。
+- [开着的工程（OpenProjects）](open-projects.md) — 工程不再是单例：注册表、短 id、全 App 一个代号计数、每个工程自己的撤销、工程窗口、后台工程；谁该找哪一个工程。
+- [签名与系统权限](code-signing-and-permissions.md) — since 2026-11-26 the Developer ID of team 26TVX3S9FR (pinned SHA-1), the hardened runtime with two entitlements and notarization; system grants keyed to the team's requirement; the self-signed history.
+- [产品名与代码名](product-name.md) — 看得见的叫 SkyCut；身份（bundle id、UTType、钥匙串、数据文件夹…）和代码名永远沿用 SrtFlow。
+- [AI 接口（MCP）](ai-control-mcp.md) — 三段结构（客户端 → `skycut-mcp` → App）、工具清单只有一份、通道、工具在 App 里的规矩（一个工具 = 一步撤销、不弹模态框、什么时候问用户按权限模式和第四节第 6 条、硬预算不能绕过）、「连接 AI」。
+- [视频 upscale](video-upscale.md) — 片段送 Sky Studio 放大：范围带余料、成品的声音自己封回原片的、做完不替换（对比后才换源）、花积分的规矩。
+- [优化媒体](optimized-media.md) — 预览画面的代理：只转长 GOP 的源、换源只换画面不动时间账、停着才换、成片永远原片；缓存与设置。
+- [音频引擎](audio-engine.md) — 时间线的声音只有这一份（预览实时、成片离线）；渲染块实时安全；图只在要出声时开着（空闲 2 分钟停）。
+- [fal.ai 生成](fal-generation.md) — 历史文档：2026-10-29 起都已迁到 Sky Studio，仅供复盘，不作新实现的依据。
+- [合成音效](sound-effect-synth.md) — 16 个预设：落点 `hit_at` 是合同、同参数同文件（改声音要 +1 version）、写文件只经 `AIAudioFileWriter`。
+- [声音库：参考录音、工具和界面、变声](voice-library.md) — 参考录音的规格和有声门限、界面和 AI 工具同一条路、收费单只下一次、变声的落地。
+- [联动](timeline-linkage.md) — 压在主轨块上的东西跟着它的画面走：十三条规矩、规则只在 `TimelineLinkage.follow` 一处、场景表。
+- [Sound across a cut](cut-sound.md) — set_transition sound: seven joins in one undo step, picture untouched; who moves, default frames, the bed's 6 dB rule, refusals with the maximum frames.
+- [剪辑页上记住的开关](editor-remembered-toggles.md) — 默认值和记忆只有 `EditorToggles` 一份；播放跟随默认关、联动默认开；磁吸跟着工程走。
+- [时间线缩放](timeline-pinch-zoom.md) — 锚点（捏合钉指针、工具栏钉播放头）从滚动几何量；纵向缩放统一行高。
+- [时间线上的复制 / 剪切 / 粘贴](timeline-clipboard.md) — 剪贴板只有一套且不写纯文本、换新身份走编码往返、落点鼠标优先、撞上往上抬。
+- [工程文件与素材重链接](video-edit-project-file.md) — Formats through v39, media paths, dirty state, autosave and upscale source records.
+- [Saved project versions](project-versions.md) — Versions saved around each AI round: when (only if changed), where (per project file), pruning (30, 60 days), going back in one undo step, the AI's contract.
+- [App updates](app-updates.md) — the feed, who updates, the atomic install, the quiet pill.
+- [时间线拖动手势](timeline-drag-gestures.md) — 坐标系、吸附与对齐线、唯一落点、拖动会话不进 `@State`、框选、整条时间线只许一个拖放落点、插入缝与整轨换位。
+- [预览自由变换](preview-free-transform.md) — `ClipPlacement` 与预览 / 导出同账；合成的一份时间账。
+- [关键帧动画](keyframe-animation.md) — 源时间锚定、切片与 fill + matte、缓动、AI 接口。
+- [工程帧率](project-frame-rate.md) — 唯一事实来源、容差空间与回归矩阵。
+- [声音：音量与渐入渐出](audio-fades.md) — 唯一夹紧点、转场仲裁、dB 换算、只换增益的快路径。
+- [声音场景](sound-scenes.md) — 效果跑在引擎的渲染块里（段增益之后、推子之前）、一段一条链、余音越过段尾。
+- [成片的声音](export-audio-mixdown.md) — 就是预览那个引擎离线渲出来的；导出图里不许有声音滤镜；真峰值限幅、响度只报。
+- [音量曲线](audio-volume-curve.md) — 曲线属于段（有点时取代 `volume`）、两条管线同一张折线表。
+- [波形与深度缩放](audio-waveform.md) — 一个文件读一次的三层精度；Canvas 只画 `clipBoundingRect`。
+- [推子与电平表](audio-mixer.md) — 三级增益一条账；电平从渲染块来（无锁槽）；已知的偶发。
+- [听声音的引擎](listening-engine.md) — 替 AI 听声音的薄引擎分几层、谁调谁、只报不拦；ESTOI、拿掉谁涨多少、原声描述的纯计算和 numpy 版怎么对账；哪几条线是盲听定的。
+- [Web-motion renderer](web-motion-renderer.md) — a motion web page rendered into a movie by the helper `skycut-web-motion`: locks, page clock, alpha, HEVC or ProRes 4444, page checks, memory and time limits, versions.
+- [画面渐入渐出](video-fades.md) — 渐变露出的是下一层、alpha 斜坡两条管线同账、和声音共用夹紧规则。
+- [主轨转场：借余料与定格补足](transition-handles.md) — 不挪用户片段、余料不够用首尾帧定格补、定格字段只在渲染副本里。
+- [画面段的入场 / 出场动画](clip-animation.md) — 五种效果落在三种斜坡上、和画面渐变共用一个槽、铺满不露边。
+- [视频轨对等化](video-tracks.md) — 取消画中画、一轨一色、⌥ 点击穿透、轨道头这一列的动作。
+- [用户文本文件的编码](text-file-encoding.md) — 只走 SrtFlowCore 的 `TextDecoding`；UTF-16 不许无条件排在 GBK 前面。
+- [画面文字](text-overlays.md) — 唯一的绘制入口、版面框即定位框、九种动画与「只逐帧渲动画段」、数字元件、文字行。
+- [滤镜](filters.md) — 时间轴上的调色段、层号进模型、预览挂图层滤镜、纯黑不抬、两条管线的对齐约束。
+- [画面上的形状](shapes.md) — 所有种类画什么只有 `ShapeOutline.drawing` 一份（预览 / 导出 / look 同一条路径）；入场 / 出场动画。
+- [动效预设](motion-presets.md) — 一套 = 普通的字和形状 + 组的标记：规则只在 `MotionPresetGroups`、标题是锚、按短边和墨迹摆、不抬格式版本。
+- [盖一块：模糊 / 马赛克](cover-blur-mosaic.md) — 形状的一种、不跟着片段走；三条管线按构造一致；八条硬约束。
+- [录屏生命周期](screen-recording-lifecycle.md) — 状态机、journal、恢复、退出与快照；AI 起的会话走同一条流程。
+- [Inspector 数值框](inspector-scrub-number-field.md) — 写入、取消、焦点与光标合同。
+- [检查器的排版](inspector-layout.md) — 固定窄栏（约 220pt）：一行不许比它宽、菜单 Picker 不许锁宽度。
+- [定格](freeze-frame.md) — 一次性提交、PNG 归属、波纹范围与静帧管线、带透明的段怎么认怎么叠。
+- [字幕语言流](subtitle-language-flow.md) — 目标语言可见性、预检与自动检测。
+- [字幕轨可见性与布局](subtitle-track-visibility-and-layout.md) — 原文 / 译文两条独立轨、画面上的布局、工程自己的样式与逐词高亮；折行和行框与成片同一份。
+- [轨道块标记](clip-markers.md) — 源时间锚定、标记对所有选择互斥、单击只选中双击才弹面板。
+- [即时提示](instant-tooltips.md) — 不许用系统 `.help`、快捷键单一来源、面板的硬约束。
+- [本地化](localization.md) — 写死的文案每张表都要有、sheet / popover 不继承应用内语言、加一种语言只做两件事。
+- [阻塞的媒体读取](blocking-media-reads.md) — 会卡住线程的读取不许进 Swift 并发线程池；`MediaReadQueue`；引擎启动探测。
+- [挂起主线程抓栈](main-thread-stack-capture.md) — 挂起期间只做系统调用和裸读写：不分配、不拿锁；挂起和恢复只在 `walkWhileSuspended`。
+- [Playback start](playback-start.md) — Preview readiness, first audio and picture, A/V sync, CI timing budgets and manual regression.
+- [预览性能 ratchet](preview-perf-ratchet.md) — 量的是活不是 CPU、每个视图 body 第一行计数、基线只许降、已知的偶发误报、块不读工程、订阅时钟的名单。
+- [导出设置](export-settings.md) — 分辨率档位封的是短边、只降不升；面板上只放管线真消费的设置；文件名与撞名。
+- [导出水印](export-watermark.md) — 只加在剪辑导出的成片上、加不加只问 `WatermarkPolicy`、落在烧字幕之后缩小之前。
+- [Sky Studio 账号](sky-studio-account.md) — `sk-` Key 存钥匙串、只有 `SkyStudioAPI` 碰地址、此刻的授权是纯函数 `SkyCutLicense`、照授权拦（`SkyCutGates`）。
+- [Sky Studio 的任务](sky-studio-jobs.md) — 生成 / upscale / 声音走 `/models`、`/quote`、`/uploads`、`/jobs`：价只问 `/quote`、交任务只经 `SkyStudioJobRun`、只有排队中的能取消。
+- [Reference-image fitting](reference-image-fitting.md) — a reference image goes up unchanged when it meets the strictest published limits of the chosen model and its fallbacks, else is converted / re-encoded / downscaled just enough, never upscaled; a total for all the images is shared, largest first; limits only from `/models`.
+- [生成的字幕长什么样](subtitle-generation-style.md) — 先断句后去标点、一行多长、默认单行、显示时间、几段素材同时有字只留一条。
+- [按旁白段落同步时间线](voiceover-timeline-sync.md) — 显式映射、实测音频与原稿对齐，共用批量事务，一次撤销且不重复联动。
+- [官方原创短片](official-film.md) — 公开镜头 / 声音合同、真实引用报价、不透明 pin；私有配方不进客户端。
+- [界面主题](app-themes.md) — 森林色默认、经典色保留原色；全 App 同一偏好、不进工程；浅 / 深只有 `AppThemePalette.colorScheme` 一条、不交 nil。
+- [段的显隐](clip-visibility.md) — 整轨的眼睛与单段的 V：藏起来的段不进预览、成片和转写；过滤只有 `ClipVisibility.visible` 和 `rendered*` 清单一份。
+- [成片疑点检查](finished-video-inspection.md) — `inspect_video` 只报告、不改工程：冻结工程和范围、回任务号，`get_job` 给疑点和拼图。
+- [macOS open and save windows](system-file-windows.md) — every open / save window is non-modal and watched (`SystemFileChooser`), one at a time, with a typed-path / drop fallback when the system panel service fails.
+- [夹帧提醒与成片逐帧扫](stray-frames.md) — 逐帧的刀只有 `AIShotDetector.hardCuts` 一份、门槛的来历；放素材只提醒不改；给了 file 每一帧都扫；成片比工程旧先说一句。
+- [MCP 编辑参数合同](mcp-edit-parameters.md) — 范围来自生产代码、越界拒绝并给合法建议、限幅回实际值、先全验再提交、素材没就绪回 loading。
+- [顶部工作台与统一设置](workbench-and-settings.md) — 单排工作台、唯一的设置窗口、`get_settings` / `set_settings` 的合同、AI 操作权限与草稿预算。

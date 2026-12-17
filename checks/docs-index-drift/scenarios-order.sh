@@ -3,7 +3,6 @@
 #
 # **不单独跑**：由 self-test.sh 用 `source` 装进来（见 scenarios-links.sh 开头）。最小副本里四份案例按规矩排是
 # apple-case（01-09）、kiwi-case（03-01）、mango-case（01-05）、zebra-case（02-01）。
-# 这一组只对新顺序有意义：--against 拿老守卫跑时跳过（老守卫要的是文件名从大到小）。
 # 标着 D6R-05 的是 Codex 2026-11-13 审查时实跑出来的输入。
 # shellcheck disable=SC2016,SC2154
 
@@ -91,13 +90,13 @@ scenario red case_name "案例的文件名不带日期" new_case notes
 scenario red case_name "案例的日期写得不全" new_case 2026-4-1-lemon-case
 
 # ── AGENTS.md 整份的大小：只数 docs/bugfixes/ 以外的普通文件（D6R-08）──
-DOCS_IN_BASE=4   # alpha、beta、gamma、some-plan
+DOCS_IN_BASE=10   # alpha、beta、gamma、some-plan, the four folder INDEX.md files, the must-read table and the checks
 s_size() { pad_agents "$1"; }
 scenario green - "AGENTS.md 正好等于上限" s_size "$(size_limit "${DOCS_IN_BASE}")"
 scenario red size "AGENTS.md 比上限多 1 字节" s_size $(($(size_limit "${DOCS_IN_BASE}") + 1))
 s_size_new_doc() {  # 多一份进了索引的文档，上限多 SIZE_PER_DOC_BYTES
   printf '# delta\n' > docs/architecture/delta.md \
-    && edit after "${A}" "${E_BETA}" '- [Delta](docs/architecture/delta.md) — 管 delta。' && pad_agents "$1"
+    && edit after "${X}" "${E_BETA}" '- [Delta](delta.md) — 管 delta。' && pad_agents "$1"
 }
 scenario green - "多一份文档，上限跟着多 ${SIZE_PER_DOC_BYTES}" s_size_new_doc "$(size_limit $((DOCS_IN_BASE + 1)))"
 scenario red size "多一份文档，比新上限多 1 字节" s_size_new_doc $(($(size_limit $((DOCS_IN_BASE + 1))) + 1))

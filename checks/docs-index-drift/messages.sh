@@ -83,15 +83,11 @@ explain() {
     table)
       echo "${where}：${BUG_INDEX} 是纯列表，不许表格 —— 条目写成${entry_shape}（表格里的条目进不了顺序和重复检查）" ;;
     entry_in_free)
-      echo "${where}：以链接开头的列表项是索引条目的写法，这一节却不设单条上限 —— 条目放进索引小节（那里每条 ${ENTRY_MAX_BYTES} 字节）；规则里要提一份文档，把链接写在句子中间" ;;
-    pointer_shape)
-      echo "${where}：「${POINTER_SECTION#"## "}」一节只留指路的话 —— 只许普通的一行或「- 」开头的一行，不许表格、引用、缩进、小标题、别的列表记号" ;;
+      echo "${where}：以链接开头的列表项是索引条目的写法，这里却不设单条上限 —— a doc's entry goes in its folder's INDEX.md (${ENTRY_MAX_BYTES} bytes per entry there); to name a doc in a rule or a row, put the link inside the sentence" ;;
     free_missing)
       echo "守卫登记的不设单条上限的小节「${d1}」在 ${INDEX} 里没有、或不止一个：改了标题就同步改 checks/docs-index-drift/config.sh 的 FREE_SECTIONS，不然那一节会被当成索引小节来管" ;;
     index_missing)
       echo "守卫登记的索引小节「${d1}」在 ${INDEX} 里没有、或不止一个：去掉标题，它下面的条目就并进上一节 —— 改了标题就同步改 checks/docs-index-drift/config.sh 的 INDEX_SECTIONS" ;;
-    pointer_missing)
-      echo "${INDEX} 里没有「${d1}」一节、或不止一个：守卫失去目标，Bug 案例的条目会混进别的小节 —— 改了标题就同步改 checks/docs-index-drift/config.sh 的 POINTER_SECTION" ;;
     case_entry)
       echo "${where}：这份索引的条目只列同文件夹的案例 —— 链接写「YYYY-MM-DD-<slug>.md」（或「TEMPLATE.md」），不带路径、不带「#锚点」；现在写的是 (${d1})" ;;
     entry_date)
@@ -100,21 +96,27 @@ explain() {
     escape)
       echo "${where}：链接 (${d1}) 指到仓库外面去了" ;;
     dead)
-      echo "${where} 指向了不存在的 ${d1}：死链比没有索引更坏 —— 它会让人以为查过了。只认普通文件，大小写也要一字不差；${BUG_INDEX} 里的链接按 ${BUG_DIR}/ 解析（同文件夹写 xxx.md，别的文件夹写 ../architecture/xxx.md）" ;;
+      echo "${where} 指向了不存在的 ${d1}：死链比没有索引更坏 —— 它会让人以为查过了。只认普通文件，大小写也要一字不差；a link resolves from its own file's folder: from the root in ${INDEX}, from docs/ in docs/must-read.md, from its folder in an INDEX.md (the same folder: xxx.md; another: ../architecture/xxx.md)" ;;
     unindexed_case)
       echo "${d1} 没有在 ${BUG_INDEX} 里当条目列着：只读 AGENTS.md 的代理顺着它找案例，漏一行等于这份案例不存在 —— 补一行「- [日期 标题](${d2}) — 一句教训」，按文件名里日期后面那一段的字母序插；插错了守卫会说该排在谁上面" ;;
     unindexed)
-      echo "${d1} 没有出现在 ${INDEX} 的索引里：只读 AGENTS.md 的代理永远打不开它 —— 按「文档目录职责」补一行到对应的索引小节（要「[字](路径.md)」这样点得开的链接：行内代码、注释、代码块里的路径不算）" ;;
+      if [ "${d3}" = "missing" ]; then
+        echo "${d1} is not listed in any index, and its folder has no ${d2}: agents read AGENTS.md and the indexes it points to, so they never open it — create ${d2} (a title, then one line per doc: ${entry_shape}) and link it from ${INDEX}「Where to look」" ;
+      else
+        echo "${d1} is not an entry of ${d2}: agents read AGENTS.md and the indexes it points to, so they never open it — add ${entry_shape} there (a doc is listed once, in its own folder's INDEX.md; a path in inline code, a comment or a code block does not count)" ;
+      fi ;;
     no_index_link)
-      echo "${INDEX} 没有链到 ${BUG_INDEX}：Bug 案例的索引从入口断了，只读 AGENTS.md 的代理一份案例都找不到 —— 「${POINTER_SECTION#"## "}」一节要链着它" ;;
+      echo "${INDEX} does not link ${d1}: every folder's INDEX.md and every doc directly in docs/ (the must-read table) is reached from AGENTS.md, or agents never find what it lists — link it from「Where to look」" ;;
+    foreign_entry)
+      echo "${where}：(${d1}) is not in ${d2}: a folder's INDEX.md lists only the docs of its own folder, each doc once — list it in its own folder's INDEX.md" ;;
     stray_case)
-      echo "${where}：这里不许链 ${BUG_DIR}/ 下的案例 (${d1})，不管前面是什么记号 —— 案例的条目只进 ${BUG_INDEX}（按文件名里日期后面那一段插，链接写同文件夹的 xxx.md）；AGENTS.md 的索引小节和「${POINTER_SECTION#"## "}」一节只许链 INDEX.md 和 TEMPLATE.md，改某块代码该读的案例链在必读表里" ;;
+      echo "${where}：这里不许链 ${BUG_DIR}/ 下的案例 (${d1})，不管前面是什么记号 —— 案例的条目只进 ${BUG_INDEX}（按文件名里日期后面那一段插，链接写同文件夹的 xxx.md）；AGENTS.md 的索引小节和别的文件夹的 INDEX.md 只许链它和 TEMPLATE.md，改某块代码该读的案例链在必读表（docs/must-read.md）里" ;;
     intro_case)
       echo "${where}：说明里不许链 ${BUG_DIR}/ 下的文件 (${d1}) —— 案例只当条目列（${entry_shape}），才进顺序和重复检查" ;;
     dup)
       echo "${where} 又列了一次 ${d1}（第 ${d2} 行已经有了）：同一份案例列了两次 —— 多半是解冲突时两边的改动都留下了；留一条，把两边的改动并进那一条" ;;
-    dup_agents)
-      echo "${where} 又把 ${d1} 当了一次条目（第 ${d2} 行已经有了）：同一份文档在 ${INDEX} 的索引小节里只列一次 —— 留一条，把两边的话并进那一条" ;;
+    dup_entry)
+      echo "${where} lists ${d1} again (already an entry at ${d2} line ${d3}): a doc is an entry once, in its own folder's INDEX.md — keep one line and merge the two sentences into it" ;;
     template_first)
       echo "${where}：模板那一行（TEMPLATE.md）留在最上面，排在所有案例前面" ;;
     order)
