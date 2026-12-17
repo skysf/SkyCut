@@ -1595,6 +1595,8 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
   it used to start a new one for itself and find nothing to undo ([case](../bugfixes/2026-12-17-undo-round-after-round-ended.md);
   `scripts/check-project-versions.sh` calls it through the real router). It is refused when the timeline changed after the
   round's last AI change (a hand edit while the AI waited): the snapshot would take that back too; the banner's button is not.
+  The round's own jobs landing later (generated subtitles, a translation: commits in that call's `AICallContext`) are the
+  round's changes, not someone else's.
   只许走 `VideoEditProject.restoreTimeline`（和 ⌘Z 同一条收尾 `adopt`），**不许走 `perform`**：那是一次编辑的收尾，磁吸会把快照里
   V1 的缝又合上、联动再按合拢挪一遍，结果音频字幕回了原位、V1 没回（[案例](../bugfixes/2026-10-02-undo-round-repacks-v1.md)，
   守卫 `checks/timeline-drag-wiring/linkage.sh` 第 12e 节）。

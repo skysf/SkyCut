@@ -34,6 +34,10 @@ extension VideoEditProject {
     func documentDidChange(from previous: TimelineState? = nil) {
         guard !isLoadingDocument else { return }
         if let previous { EditReceiptBaselines.shared.noteCommit(self, before: previous) }
+        // The AI's own work landing (a tool, or a job it started: generated subtitles, a translation) is its round's.
+        if let previous, AICallContext.current?.project == shortID {
+            AISession.shared.round(for: self).noteLanding(from: previous, project: self)
+        }
         noteUnsavedChange()
         scheduleAutosave()
     }

@@ -52,3 +52,14 @@ AI's `undo round=true` is refused when the timeline differs from it ("changed af
 After Stop, the Stop gate refuses the call as before. `RoundUndoChecks` covers both through the router; without the refusal the
 hand-edit case is red (the undo went ahead and the edit was gone).
 
+## Follow-up 2 (2026-12-18, Codex CXRCPT2 A)
+
+The refusal also caught the round's own work: generate_subtitles and translate_subtitles count their change when they are
+scheduled and commit later, so a legitimate `undo round=true` was refused. A commit made in the AI's own call context
+(`AICallContext` for that project: a tool's perform, or a task the call started, a job landing later) now counts as the
+round's (`AIRound.noteLanding`, from the project's one writer); queued AI work starts with the context of the call that
+queued it (`AIWorkQueue`), not of whatever starts the queue. The refusal no longer advises `undo steps`, which pops the
+shared undo stack and could take back the person's own edit first. `RoundUndoChecks` covers a job landing after the round
+(red without the hook) and the advice (red with it). An AI edit, a hand edit, then another AI edit inside one round is not
+caught (it wasn't before either; the banner's button does the same): B139, for PR 2's commit-level origin.
+

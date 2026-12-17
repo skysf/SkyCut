@@ -48,9 +48,10 @@ final class AIRound: ObservableObject {
     private var snapshot: TimelineState?
     /// 快照属于工程的哪一次打开（主窗口那个的内容被换掉了，快照就没意义了）。
     private var snapshotGeneration: Int?
-    /// The timeline as the AI's last change of this round left it: the AI's own `undo round=true` is refused when the timeline
-    /// differs from it now, since restoring the snapshot would also take back what someone else changed after it (Codex
-    /// CXRCPT1 finding 1). The banner's button is the person's own choice and is not refused.
+    /// The timeline as the AI's last change of this round left it (its own jobs' later landings included: `noteLanding`): the
+    /// AI's own `undo round=true` is refused when the timeline differs from it now, since restoring the snapshot would also
+    /// take back what someone else changed after it (Codex CXRCPT1 finding 1). The banner's button is the person's own choice
+    /// and is not refused. An AI edit, a hand edit, then another AI edit inside one round is not caught (B139, PR 2).
     private var leftByAI: TimelineState?
     private var lastCallAt = Date.distantPast
     private var idleTask: Task<Void, Never>?
@@ -105,6 +106,14 @@ final class AIRound: ObservableObject {
             leftByAI = project.state
         }
         settleBeforeVersion()
+    }
+
+    /// A commit made by the AI's own work (`AICallContext` for this project: a tool's own perform, or a job it started landing
+    /// later, as generated subtitles or a translation do): when the timeline was as the AI left it just before, what it left
+    /// is now this. A commit landing on someone else's edit doesn't cover that edit (the refusal still sees it).
+    func noteLanding(from previous: TimelineState, project: VideoEditProject) {
+        guard let leftByAI, project.documentGeneration == snapshotGeneration, previous == leftByAI else { return }
+        self.leftByAI = project.state
     }
 
     /// Someone else changed the timeline after the AI's last change of this round (a hand edit while the AI waited).

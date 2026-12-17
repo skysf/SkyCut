@@ -5,7 +5,8 @@ import SrtFlowMCPKit
 // `undo round=true` through the real router, after the round ended (docs/bugfixes/2026-12-17-undo-round-after-round-ended.md):
 // the router used to start a new round for the undo call itself, which replaced the round's snapshot and zeroed its change
 // count, so the undo found "nothing from this round". Also: a second undo changes nothing, and a project whose document was
-// replaced since keeps its new content.
+// replaced since keeps its new content; a hand edit after the round is refused (never with undo steps advice), while the
+// round's own job landing later (AICallContext of that call) is not (Codex CXRCPT2 A).
 
 @MainActor
 func runRoundUndoChecks(_ checks: Checks, media: Media) async throws {
@@ -73,8 +74,23 @@ func runRoundUndoChecks(_ checks: Checks, media: Media) async throws {
     let refused = await callEdited(.undo, ["round": true])
     checks.require(failed(refused) && refused.encodedString().contains("changed after your last edit") && edited.state == byHand,
                    "a hand edit after the round: undo round=true is refused and the hand edit stays (\(refused.encodedString().prefix(160)))")
+    checks.require(!refused.encodedString().contains("undo steps"),
+                   "and it never advises undo steps, which would pop the person's own edit first")
     editedRound.undoRound(project: edited)
     checks.require(edited.state == start, "the banner's Undo This Round is the person's own choice and still restores")
+
+    // The AI's own job landing after the round ended (generated subtitles, a translation): a task the call started commits
+    // later, in that call's context. It is the round's own change: undo round=true is not refused and takes it back too.
+    _ = await callEdited(.setText, ["text": "Job's round", "start": 1, "duration": 1])
+    editedRound.finishRound()
+    let context = AICallContext(session: session, client: "RoundUndoCheck", project: edited.shortID)
+    let landing = AICallContext.$current.withValue(context) {
+        Task { @MainActor in edited.perform { $0.textOverlays.append(TextOverlay(text: "Landed later", timelineStart: 3, duration: 1, row: 0)) } }
+    }
+    await landing.value
+    let afterLanding = await callEdited(.undo, ["round": true])
+    checks.require(!failed(afterLanding) && edited.state == start,
+                   "a job of the round landing later is the round's: undo round=true takes the round back (\(afterLanding.encodedString().prefix(160)))")
 
     // Stop: right after it, the AI's undo round=true is refused by the Stop gate and changes nothing.
     _ = await callEdited(.setText, ["text": "Before Stop", "start": 2, "duration": 1])
