@@ -40,6 +40,10 @@ final class ProjectWordStore: @unchecked Sendable {
     private let queue: DispatchQueue
     /// Writes to this folder in this run (read and written on `queue` only).
     private var revision = 0
+    /// Writes promised but not queued yet (a harvested window waiting for its file's hash): a Save As carry waits for them.
+    private let pendingLock = NSLock()
+    private var pending = 0
+    private var idle: [CheckedContinuation<Void, Never>] = []
 
     private init(folder: URL) {
         self.folder = folder
@@ -47,6 +51,37 @@ final class ProjectWordStore: @unchecked Sendable {
     }
 
     func url(for hash: String) -> URL { folder.appendingPathComponent("\(hash).json") }
+
+    // MARK: Writes on their way
+
+    /// A write is on its way (reserved before anything slow, such as hashing): carries wait for it.
+    func beginPending() { pendingLock.withLock { pending += 1 } }
+
+    /// That write was queued (or given up).
+    func endPending() {
+        let waiting: [CheckedContinuation<Void, Never>] = pendingLock.withLock {
+            pending = max(0, pending - 1)
+            guard pending == 0 else { return [] }
+            defer { idle = [] }
+            return idle
+        }
+        waiting.forEach { $0.resume() }
+    }
+
+    var hasPending: Bool { pendingLock.withLock { pending > 0 } }
+
+    /// Returns once no write is on its way, then after every write queued by then.
+    func settled() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let now: Bool = pendingLock.withLock {
+                if pending == 0 { return true }
+                idle.append(continuation)
+                return false
+            }
+            if now { continuation.resume() }
+        }
+        await onQueue { () }
+    }
 
     // MARK: Writing
 

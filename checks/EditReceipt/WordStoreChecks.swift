@@ -49,6 +49,21 @@ func runWordStoreChecks(_ checks: Checks, media: Media) async throws {
     checks.require(file.entries.map(\.locale) == ["en-US", "zh-CN"], "a second language never overwrites the first")
     checks.require(file.assetWords?.covered.first?.end == 9, "the receipt reads the entry that covers the most")
 
+    // Recognition times per range (Codex CXRCPT2 J): an older recognition landing late never erases a newer word; a newer
+    // one replaces it.
+    let newer = ProjectWordFile.Entry(locale: "en-US", recognizer: "r", configVersion: 1, covered: [SourceRange(start: 0, end: 4)],
+                                      words: [TimedWord(text: "NEWER", start: 1, end: 1.4)], updatedAt: Date(timeIntervalSince1970: 200))
+    var stamped = ProjectWordFile(hash: "s", entries: [newer])
+    var stale = newer
+    stale.words = []
+    stale.updatedAt = Date(timeIntervalSince1970: 100)
+    stamped.merge(stale)
+    checks.require(stamped.entries.first?.words.map(\.text) == ["NEWER"], "an older empty recognition landing late keeps the newer word")
+    var later = stale
+    later.updatedAt = Date(timeIntervalSince1970: 300)
+    stamped.merge(later)
+    checks.require(stamped.entries.first?.words.isEmpty == true, "a newer recognition of the range replaces it")
+
     // The store: two writes at once both land; a file of another schema is left alone.
     let folder = media.work.appendingPathComponent("store/SkyCut/Words", isDirectory: true)
     let store = ProjectWordStore.forFolder(folder)
@@ -111,7 +126,8 @@ private func checkCarry(_ checks: Checks, media: Media, expected: String) async 
     let filled = try ProjectWordFile.decoder().decode(ProjectWordFile.self, from: Data(contentsOf: newerFile)).entries.first
     checks.require(filled?.words.map(\.text) == ["NEWER", "s1w2", "s1w3", "s2w0", "s2w1", "s2w2", "s2w3"],
                    "a carry keeps the folder's own words and fills only what it doesn't cover (\(filled?.words.map(\.text) ?? []))")
-    checks.require(filled?.covered == [SourceRange(start: 0, end: 9)], "and its coverage joins")
+    checks.require(filled.map { TranscriptLedger.normalize($0.covered) } == [SourceRange(start: 0, end: 9)],
+                   "and its coverage joins (each part keeps when it was recognized)")
 
     // A file this Mac never hashed: hashed in the background, then carried (the save never waits for it).
     let unhashed = media.work.appendingPathComponent("talk never hashed.mov")
@@ -124,4 +140,24 @@ private func checkCarry(_ checks: Checks, media: Media, expected: String) async 
     ProjectWordIndexing.carry(fresh, from: from.appendingPathComponent("A.skycut"), to: later.appendingPathComponent("D.skycut"))
     for _ in 0..<100 where !FileManager.default.fileExists(atPath: laterFile.path) { try await Task.sleep(nanoseconds: 50_000_000) }
     checks.require(FileManager.default.fileExists(atPath: laterFile.path), "media not hashed yet are hashed in the background and carried")
+
+    // A write on its way to the old folder when Save As moves the project (a harvested window waiting for its hash): it
+    // follows once it lands (the switch's `followPending`; TranscriptionChecks drive it through a real Save As).
+    let source = ProjectWordStore.forFolder(from.appendingPathComponent("SkyCut/Words", isDirectory: true))
+    let pendingTarget = media.work.appendingPathComponent("carry-pending", isDirectory: true)
+    let pendingFile = pendingTarget.appendingPathComponent("SkyCut/Words/\(expected).json")
+    source.beginPending()
+    ProjectWordIndexing.carry(state, from: from.appendingPathComponent("A.skycut"), to: pendingTarget.appendingPathComponent("E.skycut"))
+    await ProjectWordIndexing.followPending(state, from: from.appendingPathComponent("A.skycut"), to: pendingTarget.appendingPathComponent("E.skycut"))
+    let landed = ProjectWordFile.Entry(locale: "de-DE", recognizer: "seeded", configVersion: 1, covered: [SourceRange(start: 0, end: 1)],
+                                       words: [TimedWord(text: "spät", start: 0.2, end: 0.5)], updatedAt: Date())
+    await source.merge(landed, hash: expected)
+    source.endPending()
+    var carriedLate: [String] = []
+    for _ in 0..<100 {
+        carriedLate = (try? ProjectWordFile.decoder().decode(ProjectWordFile.self, from: Data(contentsOf: pendingFile)))?.entries.map(\.locale) ?? []
+        if carriedLate.contains("de-DE") { break }
+        try await Task.sleep(nanoseconds: 50_000_000)
+    }
+    checks.require(carriedLate.contains("de-DE"), "a write still on its way to the old folder is carried once it lands (\(carriedLate))")
 }

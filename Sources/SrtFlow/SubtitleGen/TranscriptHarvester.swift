@@ -268,6 +268,7 @@ struct TranscriptHarvester {
                 if token.isCancelled { throw CancellationError() }
                 // Where this window's words go, and which version of the file they are of: taken before it is read.
                 let index = await ProjectWordIndexing.Destination.capture(plan.url)
+                defer { index.release() }   // after `harvested` took its own reservation, or with no words coming
                 hooks.stage(.readingAudio(plan.name))
                 // 抽取窗口两侧各多带 0.5s 上下文（超出素材末尾由 reader
                 // 自然截断）；入账时只认词中点落在本窗口内的结果 ——

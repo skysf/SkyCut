@@ -282,6 +282,8 @@ extension VideoEditProject {
             documentURL = url
             // The motion movies went along: the clips take the ones beside the new file.
             WebMotionRecovery.start(for: self)
+            // And words still owed to the old folder by windows read before this moment (ProjectWordIndexing).
+            if let old = request.wordsFrom { ProjectWordIndexing.followPending(request.state, from: old, to: url) }
         }
         if let bookmark { documentBookmark = bookmark }
         // 定位表形成「读 → 存 → 读」的闭环；the main thread may have changed entries meanwhile (a relink): those win.
