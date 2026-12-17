@@ -63,3 +63,13 @@ shared undo stack and could take back the person's own edit first. `RoundUndoChe
 (red without the hook) and the advice (red with it). An AI edit, a hand edit, then another AI edit inside one round is not
 caught (it wasn't before either; the banner's button does the same): B139, for PR 2's commit-level origin.
 
+## Follow-up 3 (2026-12-18, Codex CXRCPT3 A)
+
+"Any commit in the AI's context" was too broad. An AI save, or the autosave an AI edit scheduled (a task, so it inherits the
+call's context), settles the person's pending subtitle or marker draft first, and that draft then counted as the round's and
+was undone with it; a job started in an earlier round, landing after a newer round began, counted as the newer round's.
+Drafts are now settled with no AI context (`endPendingTextEditing`): a hand edit, so the round undo refuses. Each round gets an
+id when it begins; the router binds it into the call's context once the round has begun (`AICallContext.within`), and
+`noteLanding` accepts only a landing that names the current round. `RoundUndoChecks` (`runRoundOwnershipChecks`) has both of
+Codex's probes through the router, each red without its fix; `checks/project-versions-wiring.sh` pins where the router binds it.
+

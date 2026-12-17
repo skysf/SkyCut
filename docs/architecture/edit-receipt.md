@@ -31,12 +31,15 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
 ## 3. Contracts (each must stay true)
 
 1. **The module imports Foundation only**, asks no platform (`#if os`, `canImport` of an Apple framework) and has no
-   dependencies. `checks/shared-module-imports.sh` (with `--self-test`) pins it; it is a proxy, the real proof is a build on
-   another platform (the Windows work, step R1).
+   dependencies. `checks/shared-module-imports.sh` (with `--self-test`) pins it, reading the imports with Swift's own parser
+   (`swiftc -frontend -dump-parse`, every `#if` branch included; a file it can't read, or no swiftc, is red); it is a proxy,
+   the real proof is a build on another platform (the Windows work, step R1).
 2. **Sound runs come from the audio engine's own list of what plays** (`AudioEngineConfig.make`, fed the raw state: it expands
    transition handles itself), each with its effective level (master × track × clip at its loudest). A muted master or a track
    at 0 means not heard. `SubtitleAudibleClips` ignores faders and is not used here. Picture runs come from the render copy
-   (`expandingTransitionHandles`), hidden ones marked.
+   (`expandingTransitionHandles`), hidden ones marked. Every edge's fade and animation windows, picture and sound, are the
+   render copy's as well (a black fade between touching shots is two fades there, its transition gone); the person's own
+   clips give only their own source windows.
 3. **Media identity is the content hash**, never the path: a relink or rename is no change. A still is its PNG, an upscaled
    clip its original file plus `upscale.sourceOffset`, a web-motion clip its page (the record without provenance). Each
    side is resolved from the files' identities captured with it (`EditAssetKeys`: path, inode, device, size, time, stat'ed
@@ -45,17 +48,20 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
    is unproven): the "after" side's files are hashed only as they were frozen, and a digest of a file
    that changed while it was read is never given; the "before" side takes the hash of the very file it captured (the same
    file now, the hash this Mac remembers for it, or the same file object renamed). Anything else is unproven: compared by
-   path, named under `could_not_check`, and never counted unchanged. The levels a cut is judged by must come from the
-   frozen version of the file: each reading carries the identity of the file it was read from (`WaveformPeaks.fileIdentity`,
-   none when the file changed during the read); another version is read again once, else unheard, and a file with no frozen
-   identity (the files whose sound plays are frozen too) is never trusted.
+   path, named under `could_not_check`, and never counted unchanged. For `since`, a file the version loader found
+   elsewhere (a bookmark, the relative path, a file of the same name) is unproven too (`LoadResult.relinked`). The levels a
+   cut is judged by must come from the frozen version of the file: only a whole reading carries the identity of the file it
+   was read from, checked at its end (`WaveformPeaks.fileIdentity`: none on a part, none when the file changed during the
+   read); another version is read again once, else unheard, and a file with no frozen identity (the files whose sound plays
+   are frozen too) is never trusted.
 4. **Runs join only at a neutral edge** (continuous on both axes within the epsilon, same asset, speed, settings and link
    relation, both heard or both shown, no fade or transition at the join): a split that changes nothing is no change, one
    that moves a fade to the cut is. Link relations count what a clip is linked to (pictures, sounds), never raw group ids.
 5. **Matching is in order** per track (a longest common subsequence over exact content keys, ties to surviving clip ids).
-   A matched run's shift is explained only by material removed or added before it on its track, by exactly the seconds it
-   added or removed (a ripple) or by none (the gap took them; a settings change adds none), or by V1's picture under it
-   (linkage carries what sits on a shot); explained shifts are moves, not changes (the user's decision 2).
+   A matched run's shift is explained only by material removed or added before it on its track, by exactly the timeline
+   seconds its coverage gained or lost, overlaps counted once (a ripple; a centred dissolve adds none, a dissolve the magnet
+   packed its overlap), or by none (the gap took them; a settings change adds none), or by V1's picture under it (linkage
+   carries what sits on a shot); explained shifts are moves, not changes (the user's decision 2).
    A shift nothing explains (a gap that only grew or shrank) is reported under `moves` with the edges that moved, never as
    "No changes", and its runs are not counted unchanged; the spots mark those edges, not the whole gap (`EditMoves`).
    A hole that material removed or added opened or closed between two runs that stayed, on V1's picture or a sound
@@ -99,11 +105,13 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
     tracks, each cue's hiding and its place among the lines drawn with it (its source's lane orders them: cueMeta), and the
     subtitles' visibility, layout, styles and highlight are compared, whole values before any description is shortened.
 13. **Pairs are followed by lineage** (`EditLineage`): a run lives on in the runs keeping one of its clips, else in the run
-    matched to it unless another run keeps that one. A pair is checked by its surviving ids first, then by the new runs of
-    its source no run before keeps (a split's new half, a copy), never mixing the two: neither a repeated take nor a copy
-    laid in its place stands in for the one that moved. Clip by clip, a picture clip and the sound clip it was linked to,
-    both still there, no longer in one link group are `unlinked` (joined pieces can swap partners); descendants that
-    disagree are `unverified`. None of their runs counts as unchanged. Words in a run matched by content count as settled
+    matched to it unless another run keeps that one. A pair is checked piece by piece: every run its picture lives on in
+    against every run its sound lives on in, over the media both play, placed where that media was before the round, so
+    neither a run that stayed, a repeated take nor a copy laid in its place vouches for one that moved. The runs that stand
+    for the clips are compared as they are; a new run of the same media (a split's new half, a copy) only with what it is
+    linked to, and new runs that disagree are `unverified`; a run of the pair left with no counterpart while the other side
+    still plays is `unverified` too. Clip by clip, a picture clip and the sound clip it was linked to, both still there, no
+    longer in one link group are `unlinked` (joined pieces can swap partners). None of their runs counts as unchanged. Words in a run matched by content count as settled
     only when a clip of it stayed; otherwise they go through the lineage (the deleted twin loses its words, not the moved one).
 
 ## 4. Tolerances
@@ -138,10 +146,11 @@ is transcribed by the receipt's own job on macOS 26 (`EditReceiptTranscription`;
 recognized now comes back, the cache is still saved as always), and the words are stored under the frozen file's hash only
 if that file is still the one read. Every harvested window of any run goes to the index alone, never the cached ranges
 around it, for the projects that used the file when it was read and under the hash of the file as it was read
-(`ProjectWordIndexing.Destination`). Each covered range keeps the time it was recognized (`coveredAt`, `ProjectWordRanges`):
-fresh recognition replaces only what no newer recognition covers, so a write landing late never erases newer words. A window
-reserves a write in its folders before it is read; when Save As moves the project, words still on their way follow to the
-new folder once they land (`ProjectWordIndexing.followPending`). On macOS 15–25 the receipt says words need macOS 26 and
+(`ProjectWordIndexing.Destination`). Each covered range keeps the time it was recognized (`coveredAt`, `ProjectWordRanges`,
+stored with its fractional seconds): fresh recognition replaces only what no newer recognition covers, so a write landing
+late never erases newer words. A window reserves a write in its folders before it is read; once Save As moved the project,
+the old folder's files follow when its reservations settle, whatever was on its way at the switch, merged by recognition
+time: newer wins, the new folder's own newer words stay (`ProjectWordIndexing.followPending`). On macOS 15–25 the receipt says words need macOS 26 and
 judges cuts by sound only, but a carried index is used.
 
 ## 7. Checks

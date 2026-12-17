@@ -683,3 +683,39 @@ Fix round 2 (Codex CXRCPT2, 2026-12-18):
     the receipt's cancel stops only its own transcription run; the caption rule builds its id tables once per edit (2,000
     clips in under 0.15 s); the import guard reads Swift tokens, not lines.
 
+
+Fix round 3 (Codex CXRCPT3, 2026-12-18), the last fix round for these problems (the user's cap: three):
+
+37. **The round's own, and only its own** (A): drafts are settled with no AI context, so a subtitle or marker note the person
+    was typing is theirs even when an AI save or the autosave an AI edit scheduled settles it; each round has an id, the router
+    binds it into the call's context once the round has begun, and a landing counts only for the round it names (a job of an
+    earlier round, any session's, makes `undo round=true` refuse). The round's own late subtitles and translations still count.
+38. **The retry and cancel checks run on every runner** (CI): `TranscriptionTask.speechIsAvailable` is injected by the checks
+    (no recognizer is asked anything; a run cancelled as it starts stops before the recognizer), the cancel's token is
+    asserted taken and cancelled, and below macOS 26 the check fails instead of skipping.
+39. **Edges read the render copy** (C): fade and animation windows, picture and sound, come from the expanded clips, so a black
+    fade between touching shots (two fades there, its transition gone) is a change.
+40. **Shifts by covered time** (E): material explains the timeline seconds its coverage gained or lost, overlaps counted once:
+    a centred dissolve explains no move, and a dissolve the magnet packed explains its overlap (it used to report a move).
+41. **Pairs piece by piece** (F): every run the picture lives on in against every run its sound lives on in, over the media
+    both play, placed where it was before the round; new runs only with what they are linked to; a run left with no
+    counterpart while the other side plays is unverified. A plain split stays in sync.
+42. **Recognition order kept** (J): recognition times are stored with fractional seconds (whole-second files still read);
+    Save As's follow runs once after every switch, after the old folder's reservations settle, and merges by recognition
+    time (newer wins, the new folder's own newer words stay); it hashes nothing when the old folder holds no words file.
+43. **Evidence proves identity or says unverified** (I): a waveform snapshot carries the file's identity only when it is the
+    whole reading and the file is unchanged at its end; for `since`, a file the version loader relinked (bookmark, relative
+    path, same name) is unproven.
+44. **The import guard reads Swift's parser** (M): `swiftc -frontend -dump-parse` lists the imports, `#if` directive lines
+    blanked first so every branch is read; an unreadable file or no swiftc is red; awk keeps only the platform rules.
+45. **Also** (H, docs, checks): a changed run's missing words stop at the media's end; contract 11 no longer counts a failed
+    recognition as retryable; the two check warnings are gone.
+46. **Left** (not done in this round, for the backlog):
+    - a second Save As reserving the first one's background follow: a reservation on the follow's target can deadlock a Save
+      As back and forth (each follow waits for the other's folder); the follow after the second switch still merges what has
+      landed by then;
+    - status-change time (ctime) in identity equality and memo keys: rename recovery matches a moved file by inode, size and
+      modification time, so an in-place same-size rewrite with the modification time restored is still not seen;
+    - from the brief, not touched: swapped source windows between surviving ids report the same words lost and added (over);
+      B139 (AI edit, hand edit, AI edit in one round: PR 2); B140 (a split inside an effect window); the freeze hold's V1
+      same-asset fallback; a stale empty word write still bumps the folder revision.
