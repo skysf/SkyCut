@@ -42,6 +42,7 @@ runPairChecks()
 runWordChecks()
 runCutChecks()
 runReceiptChecks()
+runMoveChecks()
 runPerformanceChecks()
 
 if failures == 0 {

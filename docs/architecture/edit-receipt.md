@@ -20,7 +20,7 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
 
 - **`Sources/SrtFlowShared`**: Foundation only, no dependencies, fed plain values (the Windows plan's shared module).
   Snapshot types (`EditSnapshot`), runs (`EditRuns`), in-order matching (`EditRunMatch`), the diff with output and items
-  (`EditDiff`), pairs (`EditPairs`), words (`EditWords`), cuts (`EditCuts`), the receipt and its JSON (`EditReceipt`,
+  (`EditDiff`), moves and holes (`EditMoves`), pairs (`EditPairs`), words (`EditWords`), cuts (`EditCuts`), the receipt and its JSON (`EditReceipt`,
   `EditReceiptParts`, `EditReceiptSummary`), the tolerances and seam rules (`EditTolerances`). Checked by
   `SrtFlowSharedChecks`.
 - **The App's adapters**, which hold every Mac-side rule and pass its results in: the snapshot from `TimelineState`
@@ -43,9 +43,14 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
 4. **Runs join only at a neutral edge** (continuous on both axes within the epsilon, same asset, speed, settings and link
    relation, both heard or both shown, no fade or transition at the join): a split that changes nothing is no change, one
    that moves a fade to the cut is. Link relations count what a clip is linked to (pictures, sounds), never raw group ids.
-5. **Matching is in order** per track (a longest common subsequence over exact content keys, ties to surviving clip ids);
-   shifts of matched runs are moves, explained by the edits before them (the user's decision 2), never changes. Two runs
-   swapped are a change. One frozen word revision serves both sides.
+5. **Matching is in order** per track (a longest common subsequence over exact content keys, ties to surviving clip ids).
+   A matched run's shift is explained only by material removed or added before it on its track (a ripple) or by V1's
+   picture under it (linkage carries what sits on a shot); explained shifts are moves, not changes (the user's decision 2).
+   A shift nothing explains (a gap that only grew or shrank) is reported under `moves` with the edges that moved, never as
+   "No changes", and its runs are not counted unchanged; the spots mark those edges, not the whole gap (`EditMoves`).
+   A hole that material removed or added opened or closed between two runs that stayed, on V1's picture or a sound
+   track, is reported under `gaps` with the seconds of nothing before and after. Two runs swapped are a change. One frozen
+   word revision serves both sides.
 6. **Words count per playback** by raw midpoint; a word heard as often after as before is neither lost nor added.
 7. **Cuts are the new edges only**: an edge is old when the same material met the same way before, wherever it sits now.
    Verdicts come from the same judge as `cut_speech` and `listen cuts=true` (`AICutCheck.side`, `speechJudged`) on the
@@ -78,7 +83,7 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
 
 ## 5. What it may claim
 
-- **Unchanged** only for runs matched in order whose pairs did not drift.
+- **Unchanged** only for runs matched in order whose pairs did not drift and whose shift is explained.
 - **Clean** for a cut only on a measured pause (or the file's own edge) on every side.
 - **Unverified** wherever an input is missing or ambiguous: no trusted words, levels not ready, an unclear pair, an identity
   not proven. The summary line names them; the default is never "clean".

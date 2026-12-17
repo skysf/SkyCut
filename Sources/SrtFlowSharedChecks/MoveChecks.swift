@@ -1,0 +1,95 @@
+import Foundation
+import SrtFlowShared
+
+// Moves and holes (plan sections 3, 4.2; Codex CXRCPT1 finding 6, the WhyWithSky acceptance 12.5): a run moved over an
+// unchanged track is a change, never "No changes"; a shot moved with what sits on it is one move (its sounds follow V1);
+// the spots mark the edges that moved, not the whole gap; a sentence deleted without a ripple leaves a hole that is named;
+// a ripple delete moves what follows (explained) and leaves no hole; a narration moved on its own is a move of its own.
+
+func runMoveChecks() {
+    checkOverlayMoved()
+    checkShotMovedWithItsSounds()
+    checkHoles()
+}
+
+private func receipt(_ before: EditSnapshot, _ after: EditSnapshot) -> EditReceipt {
+    let diff = Fixture.diff(before, after)
+    let cuts = EditCuts.exposed(diff).map { cut -> EditCut in
+        var judged = cut
+        judged.outgoing?.verdict = CutVerdict(kind: .inPause)
+        judged.incoming?.verdict = CutVerdict(kind: .inPause)
+        return judged
+    }
+    return EditReceipt.make(diff: diff, cuts: cuts, words: .empty)
+}
+
+private func checkOverlayMoved() {
+    // Codex's probe: a three-second overlay moved from 1 s to 4 s over an unchanged 30-second main track.
+    let main = Fixture.picture([Fixture.piece("m", "M", 0, 30, source: 0)])
+    let before = Fixture.snapshot([main, Fixture.picture([Fixture.piece("o", "O", 1, 4, source: 0)], lane: "v2", name: "V2")])
+    let after = Fixture.snapshot([main, Fixture.picture([Fixture.piece("o", "O", 4, 7, source: 0)], lane: "v2", name: "V2")])
+    let moved = receipt(before, after)
+    check(!moved.isEmpty, "an overlay moved over an unchanged track is a change: \(moved.summary)")
+    checkEqual(moved.moves.map(\.track), ["V2"], "the move is named on its track")
+    checkClose(moved.moves.first?.shift, 3, "with how far it moved")
+    checkEqual(moved.moves.first?.edges, [4], "its head is the edge that moved (nothing after it on V2)")
+    check(moved.summary.contains("moved") && !moved.summary.hasPrefix("No changes"), "the summary says so: \(moved.summary)")
+    checkEqual(moved.unchanged.runs, 1, "the moved run is not counted unchanged; the main track is")
+}
+
+/// V1: three shots; the middle one (28.25–33.25) linked to a voice on A2 and an effect on A5 that sits on it.
+private func shotScene(shift: Double) -> EditSnapshot {
+    Fixture.snapshot([
+        Fixture.picture([Fixture.piece("p0", "P", 0, 28.25, source: 0), Fixture.piece("p1", "Q", 28.25 + shift, 33.25 + shift, source: 0, link: "g"),
+                         Fixture.piece("p2", "R", 33.5, 44.75, source: 0)]),
+        Fixture.sound([Fixture.piece("music", "MUSIC", 0, 44.75, source: 0, audioOnly: true)], lane: "a1", name: "A1"),
+        Fixture.sound([Fixture.piece("voice", "VOICE", 28.25 + shift, 33.25 + shift, source: 0, link: "g", audioOnly: true)],
+                      lane: "a2", name: "A2"),
+        Fixture.sound([Fixture.piece("fx", "FX", 30 + shift, 31 + shift, source: 0, audioOnly: true)], lane: "a5", name: "A5")
+    ])
+}
+
+private func checkShotMovedWithItsSounds() {
+    let moved = receipt(shotScene(shift: 0), shotScene(shift: 0.2))
+    check(!moved.isEmpty && !moved.summary.hasPrefix("No changes"), "a shot moved with its sounds is a change: \(moved.summary)")
+    checkEqual(moved.moves.map(\.track), ["V1"], "one move: the shot; its voice and effect follow V1's picture")
+    checkEqual(moved.moves.first?.edges.map { ($0 * 1000).rounded() / 1000 }, [28.45, 33.45],
+               "both its edges moved (the shot after it stayed)")
+    check(moved.spots.allSatisfy { $0.to - $0.from <= 2.0001 }, "each spot marks a moved edge, not the whole gap: \(moved.spots.map { [$0.from, $0.to] })")
+    check(moved.spots.reduce(0) { $0 + $1.to - $1.from } <= 4.0001, "about 4 s to watch, not 34–45 s")
+    check(moved.gaps.isEmpty, "a move removes no material: no hole")
+
+    var alone = shotScene(shift: 0)
+    alone.tracks[2].pieces[0].start += 0.2
+    alone.tracks[2].pieces[0].end += 0.2
+    let voice = receipt(shotScene(shift: 0), alone)
+    checkEqual(voice.moves.map(\.track), ["A2"], "a voice moved on its own is a move of its own")
+}
+
+private func checkHoles() {
+    let narration = Fixture.sound([Fixture.piece("n1", "N", 0, 2, source: 0, audioOnly: true),
+                                   Fixture.piece("n2", "N", 2.3, 4, source: 2.3, audioOnly: true, own: SourceSpan(start: 2.3, end: 4)),
+                                   Fixture.piece("n3", "N", 4.4, 6, source: 4.4, audioOnly: true)], lane: "a1", name: "A1")
+    let picture = Fixture.picture([Fixture.piece("v", "V", 0, 6, source: 0)])
+    let before = Fixture.snapshot([picture, narration])
+    var deleted = before
+    deleted.tracks[1].pieces.remove(at: 1)
+    let hole = receipt(before, deleted)
+    checkEqual(hole.gaps.map(\.track), ["A1"], "a sentence deleted without a ripple leaves a hole on its track")
+    checkClose(hole.gaps.first?.before, 0.7, "it had 0.7 s with nothing heard there")
+    checkClose(hole.gaps.first?.after, 2.4, "it has 2.4 s now")
+    checkClose(hole.gaps.first?.at.start, 2, "from the sentence before")
+    check(hole.moves.isEmpty, "nothing moved")
+    check(hole.summary.contains("gap(s) changed"), "the summary names the hole: \(hole.summary)")
+    check(hole.spots.allSatisfy { $0.to - $0.from <= 3.7001 }, "the spot is where the sentence was, not the whole hole: \(hole.spots.map { [$0.from, $0.to] })")
+
+    // A ripple delete on V1: the shots after it move up (explained), the narration on them follows V1: no move, no hole.
+    let shots = Fixture.snapshot(Fixture.talkingHead([("a", "A", 0, 5, 0), ("b", "B", 5, 10, 0), ("c", "C", 10, 15, 0)])
+        + [Fixture.sound([Fixture.piece("n", "N", 11, 14, source: 0, audioOnly: true)], lane: "a1", name: "A1")])
+    let rippled = Fixture.snapshot(Fixture.talkingHead([("a", "A", 0, 5, 0), ("c", "C", 5, 10, 0)])
+        + [Fixture.sound([Fixture.piece("n", "N", 6, 9, source: 0, audioOnly: true)], lane: "a1", name: "A1")])
+    let ripple = receipt(shots, rippled)
+    check(ripple.moves.isEmpty, "a ripple delete moves what follows it, explained; the narration follows V1 (\(ripple.moves.map(\.track)))")
+    check(ripple.gaps.isEmpty, "and closes its hole: none is named")
+    checkEqual(ripple.unchanged.moved, 3, "the shot after it (picture and sound) and the narration are moved, unchanged")
+}

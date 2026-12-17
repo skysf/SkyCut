@@ -3,7 +3,8 @@ import Foundation
 // MARK: - The receipt's spots, what it could not check, its summary line, and its rounding for JSON
 //
 // What it covers (docs/plans/2026-12-17-edit-receipt.md sections 3, 4.7): the spots to watch, as short time ranges after the
-// round (every edited span and every finding, padded by `spotPadding` each side, clamped to the film, merged, in order); the
+// round (every edited span with material in it, every moved edge and every finding, padded by `spotPadding` each side,
+// clamped to the film, merged, in order; a hole is watched where its material was, never as the whole hole); the
 // list of what could not be checked and why (media identity not proven, heard spans without words, cut sides not measured,
 // pairs that can't be told); the one-line summary, which names the unverified parts (the default is never "clean"); the
 // copy the JSON is written from, seconds to the millisecond and levels to a tenth of a dB.
@@ -13,7 +14,14 @@ enum EditReceiptSummary {
     static func spots(_ receipt: EditReceipt, diff: EditDiff) -> [Spot] {
         var marks: [(SourceSpan, String)] = []
         for track in diff.tracks {
-            for span in track.spans { marks.append((span.after, "\(track.name) \(track.kind == .sound ? "sound" : "picture") edited")) }
+            // A span where only a gap changed is marked by the edges that moved (below), never as the whole gap.
+            for span in track.spans where !(span.beforeRuns.isEmpty && span.afterRuns.isEmpty) {
+                marks.append((span.after, "\(track.name) \(track.kind == .sound ? "sound" : "picture") edited"))
+            }
+        }
+        for move in receipt.moves {
+            let why = "\(move.track) \(move.kind == .sound ? "sound" : "picture") moved \(EditReceiptSummary.signed(move.shift)) s"
+            for edge in move.edges { marks.append((SourceSpan(start: edge, end: edge), why)) }
         }
         for cut in receipt.cuts where !cut.clean || cut.clickHint != nil {
             let kinds = Set([cut.outgoing, cut.incoming].compactMap { $0 }.map { $0.verdict?.kind.rawValue ?? "unverified" }).sorted()
@@ -81,7 +89,16 @@ enum EditReceiptSummary {
         if !receipt.output.isEmpty {
             parts.append("output: " + receipt.output.map { ($0.lane.map { "\($0) " } ?? "") + $0.what }.joined(separator: ", "))
         }
-        let changed = receipt.changes.count + receipt.items.count
+        if !receipt.moves.isEmpty {
+            let runs = receipt.moves.reduce(0) { $0 + $1.runs }
+            let listed = receipt.moves.prefix(3).map { "\($0.track) \($0.kind == .sound ? "sound" : "picture") \(signed($0.shift)) s" }
+            parts.append("\(runs) run(s) moved against what is around them (\(listed.joined(separator: ", "))\(receipt.moves.count > 3 ? ", …" : ""))")
+        }
+        if !receipt.gaps.isEmpty {
+            let listed = receipt.gaps.prefix(3).map { "\($0.track) \(seconds($0.before)) → \(seconds($0.after)) s" }
+            parts.append("\(receipt.gaps.count) gap(s) changed (\(listed.joined(separator: ", "))\(receipt.gaps.count > 3 ? ", …" : ""))")
+        }
+        let changed = receipt.changes.count + receipt.moves.count + receipt.gaps.count + receipt.items.count
         var line: String
         if parts.isEmpty && changed == 0 {
             line = "No changes."
@@ -95,6 +112,12 @@ enum EditReceiptSummary {
         if !receipt.couldNotCheck.isEmpty { line += " Unverified: \(receipt.couldNotCheck.count) part(s), see could_not_check." }
         return line
     }
+}
+
+extension EditReceiptSummary {
+    /// Seconds with a sign, to the millisecond: "+0.200", "-2.000".
+    static func signed(_ value: Double) -> String { String(format: "%+.3f", value) }
+    static func seconds(_ value: Double) -> String { String(format: "%.3f", value) }
 }
 
 /// The receipt as JSON shows it: seconds to the millisecond, levels to a tenth of a dB.
@@ -120,6 +143,9 @@ enum EditReceiptRounding {
         copy.frameRate = receipt.frameRate.map { var item = $0; item.at = span(item.at); return item }
         copy.changes = receipt.changes.map { var item = $0; item.before = item.before.map(span); item.after = item.after.map(span)
             item.sourceBefore = item.sourceBefore.map(span); item.sourceAfter = item.sourceAfter.map(span); return item }
+        copy.moves = receipt.moves.map { var item = $0; item.before = span(item.before); item.after = span(item.after)
+            item.shift = ms(item.shift); item.edges = item.edges.map(ms); return item }
+        copy.gaps = receipt.gaps.map { var item = $0; item.at = span(item.at); item.before = ms(item.before); item.after = ms(item.after); return item }
         copy.items = receipt.items.map { var item = $0; item.before = item.before.map(span); item.after = item.after.map(span); return item }
         copy.spots = receipt.spots.map { Spot(from: ms($0.from), to: ms($0.to), reasons: $0.reasons) }
         return copy
