@@ -14,7 +14,9 @@ import SrtFlowCore
 // 段换了声音文件（同 id、入点变了）按改之前的素材和入点记账（`Piece.rebased`）：字幕原地不动。
 // 联动开关关着时不跟（调用方 `TimelineLinkage.follow` 只在开着时被调）。
 // 由来：2026-10-06 盲测，AI 挪了配音段，字幕留在原地，只好一句句再挪（docs/bugfixes/2026-10-14-voiceover-subtitles-stay-behind.md）。
-// 不管什么：被分割之后右半段的字幕（来源记的还是左半段的 id，跟着左半段）。
+// The split itself keeps every subtitle: the clips an edit made (a split's right half) count after the same-id clip, so the
+// words on the right half still have their sound (B138, docs/bugfixes/2026-12-17-split-moves-fades-and-drops-subtitles.md).
+// 不管什么：被分割之后右半段的字幕的下一次改动（来源记的还是左半段的 id，跟着画面走：timeline-linkage.md 四）。
 
 enum CaptionSourceFollow {
     struct Plan: Equatable {
@@ -72,6 +74,9 @@ enum CaptionSourceFollow {
         let oldCues = Dictionary(before.allSubtitleCues.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let originals = Dictionary(before.subtitleCues(of: .original).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let links = before.subtitleCompanion?.translationLinks ?? [:]
+        // Clips this edit made (a split's right half, cut_speech's pieces): a cue's words may sit on one of them now. They come
+        // after the same-id clip, so a copy of the same sound never takes a cue the original still holds (rule 1; B138).
+        let made = after.allClips.filter { before.clip(with: $0.id) == nil }.map(TimelineLinkage.Piece.init)
         var plan = Plan()
         for cue in after.allSubtitleCues {
             // 这次碰过的不碰：只看时间（改了别的句子、字幕表会重新编号，编号变了不算碰过这一句）。
@@ -86,7 +91,7 @@ enum CaptionSourceFollow {
             let now = TimelineLinkage.Piece(moved).rebased(onto: was)
             let outcome = LinkageCueFollow.outcome(
                 old, speech: LinkageCueFollow.speech(of: old, originals: originals, links: links),
-                hosts: [was], survivors: { _ in [now] },
+                hosts: [was], survivors: { _ in [now] + made.filter { $0.asset == was.asset } },
                 deletesContent: deletesContent,
                 fallback: {
                     // 字幕开头对着素材的哪一秒，按段改过之后的位置换回时间线。

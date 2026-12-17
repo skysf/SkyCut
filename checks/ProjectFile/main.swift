@@ -2160,12 +2160,12 @@ do {
     var splitState = reloaded
     splitState.split(clipID: clipID, at: splitState.mainClips[0].timelineStart + 2)
     checkEqual(splitState.mainClips.count, 2, "分割出两半")
-    let right = splitState.mainClips[1]
-    checkEqual(right.presetAnimation, .default, "右半不带效果（切口右边没有头尾可言）")
-    checkEqual(right.videoFadeInDuration, 0, "右半也不带时长 —— 半截状态是禁止的")
-    checkEqual(splitState.mainClips[0].presetAnimation.entrance, .fade, "左半留着自己那份")
+    let right = splitState.mainClips[1], left = splitState.mainClips[0]   // B138: each end keeps what happens at it, the cut none
+    checkEqual([right.presetAnimation, left.presetAnimation], [ClipPresetAnimation(exit: .wipe, intensity: 0.8),
+               ClipPresetAnimation(entrance: .fade, intensity: 0.8)], "左半留着入场、右半（这段的尾）带出场，切口两边都没有")
+    checkEqual([right.videoFadeInDuration, right.videoFadeOutDuration, left.videoFadeOutDuration], [0, 1.2, 0], "时长跟着各自的效果走")
 
-    let freeze = splitState.mainClips[0].makeFreezeClip(
+    let freeze = left.makeFreezeClip(
         image: media, still: media, info: nil,
         at: splitState.mainClips[0].timelineStart + 1,
         canvas: CGSize(width: 1920, height: 1080)

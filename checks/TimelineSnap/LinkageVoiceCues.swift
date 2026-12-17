@@ -120,6 +120,7 @@ func checkLinkageVoiceCues() {
     check(both.cues.filter { voiced[$0.id] != nil }.allSatisfy { $0.host == both.clips[0].host },
           "1k: the narration's subtitles land where the narration lands (same host)")
     checkSplitNarration()
+    checkSplitKeepsSubtitlesAndFades()
 }
 
 /// Typed subtitles: over a silent picture they follow it like text (rules 2–4: moved whole, never shortened, left in place
@@ -181,3 +182,46 @@ private func checkSplitNarration() {
     check(after.clip(with: left.id) == nil && span(after, onLeft.id) == nil, "1k: the left half and its subtitle go with the shot")
     checkEqual(span(after, onRight.id), [2.5, 4.5], "1k: a subtitle of the right half moves with its shot, not deleted with the left half")
 }
+
+/// B138 (docs/bugfixes/2026-12-17-split-moves-fades-and-drops-subtitles.md): splitting a narration off V1 keeps every subtitle as it
+/// was, the one across the cut and the one over the right half (a new id over the same words), and keeps the clip's fades at its
+/// own ends. A picture's fade-out and exit stay at its end too.
+private func checkSplitKeepsSubtitlesAndFades() {
+    var state = TimelineState()
+    state.mainClips = [EditClip(sourceURL: nextFile, sourceDuration: 20, timelineStart: 0)]
+    let narration = EditClip(sourceURL: narrationFile, isAudioOnly: true, sourceDuration: 8, timelineStart: 2,
+                             fadeInDuration: 0.011, fadeOutDuration: 0.016)
+    state.audioTracks = [EditLane(clips: [narration])]
+    let across = SubtitleCue(start: 4.5, end: 6.3, text: "across the cut")
+    let after = SubtitleCue(start: 6.35, end: 8.4, text: "over the right half")
+    var original = SubtitleDocumentModel(format: .srt)
+    original.cues = [across, after]
+    state.subtitle = original
+    var companion = SubtitleCompanion(origin: .generated)
+    for cue in [across, after] { companion.cueMeta[cue.id] = CueMeta(provenance: CueProvenance(clipID: narration.id)) }
+    state.subtitleCompanion = companion
+
+    var split = state
+    LinkRegrouping.split([narration.id], at: 5.81, in: &split)
+    let report = TimelineLinkage.follow(from: state, to: &split, deletesContent: false)
+    checkEqual(span(split, across.id), [4.5, 6.3], "B138: a split keeps the subtitle across the cut whole")
+    checkEqual(span(split, after.id), [6.35, 8.4], "B138: a split keeps the subtitle over the right half")
+    checkEqual(report.deleted + report.moved, 0, "B138: a split moves and deletes nothing")
+    let pieces = split.audioTracks[0].clips.sorted { $0.timelineStart < $1.timelineStart }
+    check(pieces.count == 2 && pieces[0].fadeInDuration == 0.011 && pieces[0].fadeOutDuration == 0
+          && pieces[1].fadeInDuration == 0 && pieces[1].fadeOutDuration == 0.016,
+          "B138: the fades stay at the clip's own ends, none at the cut (\(pieces.map { [$0.fadeInDuration, $0.fadeOutDuration] }))")
+
+    var picture = EditClip(sourceURL: nextFile, sourceDuration: 10, timelineStart: 0)
+    picture.videoFadeInDuration = 0.6
+    picture.videoFadeOutDuration = 0.6
+    picture.presetAnimation = ClipPresetAnimation(entrance: .fade, exit: .fade, intensity: 0.4)
+    guard let halves = TimelineClipSplit.make(picture, at: 5) else { return check(false, "B138: the picture splits") }
+    check(halves.left.videoFadeInDuration == 0.6 && halves.left.presetAnimation.entrance == .fade
+          && halves.left.videoFadeOutDuration == 0 && halves.left.presetAnimation.exit == .none,
+          "B138: the left half keeps the entrance, not the exit")
+    check(halves.right.videoFadeOutDuration == 0.6 && halves.right.presetAnimation.exit == .fade
+          && halves.right.videoFadeInDuration == 0 && halves.right.presetAnimation.entrance == .none
+          && halves.right.presetAnimation.intensity == 0.4, "B138: the right half takes the exit at the clip's end")
+}
+
