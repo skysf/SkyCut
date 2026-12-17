@@ -78,8 +78,9 @@ final class AIToolRouter {
 
     /// Routing after the protocol and argument checks (there is no plan check). Isolated checks exercise the real queue / target path here.
     func routeValidated(_ request: MCPBridge.Request, tool: MCPToolName, begin: @escaping @Sendable () -> Bool) async -> Answer {
+        let arguments = AIToolArguments(request.arguments)
         let call = Call(
-            tool: tool, arguments: AIToolArguments(request.arguments), policy: Policy(tool), request: request,
+            tool: tool, arguments: arguments, policy: Policy(tool, arguments), request: request,
             session: request.session ?? AIProjectSessions.anonymous, client: AISession.displayName(for: request.client ?? "AI")
         )
         AIProjectSessions.shared.noteCall(session: call.session)
@@ -218,7 +219,7 @@ final class AIToolRouter {
             var result = try await dispatch(call.tool, call.arguments, project, exportState: exportState)
             if onProject { result.payload = Self.stamped(result.payload, with: project) }
             guard result.changedProject, onProject else { return Outcome(json: result.json, stamp: result.stamp) }
-            AISession.shared.round(for: project).noteChange()
+            if !call.policy.undoesRound { AISession.shared.round(for: project).noteChange() }
             // 改的是一个从来没存过的工程：马上存下来，之后交给自动保存（见那个函数）。
             let saved = await AIProjectTools.saveIfNeverSaved(project, after: result)
             // The round's first change names the saved version from before the round (AIRoundVersions).
@@ -366,13 +367,24 @@ final class AIToolRouter {
         }
     }
 
-    /// 每个工具的三件事：排不排队、要不要把剪辑页摆出来、算不算这一轮的改动。
+    /// 每个工具的三件事：排不排队、要不要把剪辑页摆出来、算不算这一轮的改动。`undo round=true` takes back the round it belongs
+    /// to: it starts none and is no change of its own, else after the round ended (30 s without a call) it began a new round,
+    /// lost the snapshot and found nothing to undo (docs/bugfixes/2026-12-17-undo-round-after-round-ended.md).
     private struct Policy {
         let serialized: Bool
         let presentsEditor: Bool
-        let startsRound: Bool
+        private(set) var startsRound: Bool
+        private(set) var undoesRound: Bool
 
-        init(_ tool: MCPToolName) {
+        init(_ tool: MCPToolName, _ arguments: AIToolArguments) {
+            self.init(tool)
+            if tool == .undo, (try? arguments.bool("round")) == true {
+                (startsRound, undoesRound) = (false, true)
+            }
+        }
+
+        private init(_ tool: MCPToolName) {
+            undoesRound = false
             switch tool {
             case .getStatus, .getSettings, .getJob, .cancelJob, .listCharacters, .getCharacter, .listVoices:
                 (serialized, presentsEditor, startsRound) = (false, false, false)

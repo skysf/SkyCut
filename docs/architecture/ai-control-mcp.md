@@ -1591,6 +1591,9 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
   横幅换成「改了 N 处 · 撤销这一轮」。剪它的会话不碰工程的调用（`get_job` 等导出）也算还在剪（`noteActivity`）。
 - **撤销这一轮** = 把时间线**原样**换回快照（一步，可以再 ⌘Z 回来）。AI 刚开 / 建好这个工程时快照换成它此刻的样子（`rebase`）；
   主窗口那个的内容被用户换了，快照的代号对不上就不许撤。`undo round=true` 带 `project` 撤那个工程的。
+  `undo round=true` itself starts no round and is no change of its own (the router's `Policy`): after the round ended (30 s)
+  it used to start a new one for itself and find nothing to undo ([case](../bugfixes/2026-12-17-undo-round-after-round-ended.md);
+  `scripts/check-project-versions.sh` calls it through the real router).
   只许走 `VideoEditProject.restoreTimeline`（和 ⌘Z 同一条收尾 `adopt`），**不许走 `perform`**：那是一次编辑的收尾，磁吸会把快照里
   V1 的缝又合上、联动再按合拢挪一遍，结果音频字幕回了原位、V1 没回（[案例](../bugfixes/2026-10-02-undo-round-repacks-v1.md)，
   守卫 `checks/timeline-drag-wiring/linkage.sh` 第 12e 节）。

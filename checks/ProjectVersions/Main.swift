@@ -11,6 +11,8 @@ import SrtFlowMCPKit
 // - RoundChecks.swift: a round of 20 edits, then one step back to the version from before it — the project equals the starting
 //   point field by field (media references included), Command-Z returns; nothing saved when nothing changed; a never-saved project;
 //   undo version='s errors; get_status; two projects keep their own versions; a moved media file is followed.
+// - RoundUndoChecks.swift: undo round=true through the real router after the round ended, a second time, and after the
+//   document was replaced.
 
 @MainActor
 final class Checks {
@@ -49,6 +51,7 @@ final class Checks {
             try await runUntitledChecks(checks, media: media)
             try await runErrorChecks(checks, media: media)
             try await runTwoProjectChecks(checks, media: media)
+            try await runRoundUndoChecks(checks, media: media)
         } catch {
             checks.require(false, "unexpected error: \(error)")
         }
