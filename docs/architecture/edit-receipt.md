@@ -114,9 +114,14 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
 
 Stored next to the project (`<folder>/SkyCut/Words/<content hash>.json`), described in
 [the project file](video-edit-project-file.md) "The word index travels with the project". The old per-Mac transcript cache is
-not trusted by the receipt (it can't prove the file is the same one). Missing coverage is transcribed by the receipt's own job
-on macOS 26 (`EditReceiptTranscription`; checks turn it off with `SRTFLOW_RECEIPT_TRANSCRIBE=0`); on macOS 15–25 the receipt
-says words need macOS 26 and judges cuts by sound only, but a carried index is used.
+not trusted by the receipt (it is keyed by path, size and length and can't prove the file is the same one). Missing coverage
+is transcribed by the receipt's own job on macOS 26 (`EditReceiptTranscription`; checks turn it off with
+`SRTFLOW_RECEIPT_TRANSCRIBE=0`): the harvester runs trusted (`TranscriptWindowPlan`: no cached range counts, only what was
+recognized now comes back, the cache is still saved as always), and the words are stored under the frozen file's hash only
+if that file is still the one read. Every harvested window of any run goes to the index alone, never the cached ranges
+around it, for the projects that used the file when it was read and under the hash of the file as it was read
+(`ProjectWordIndexing.Destination`). On macOS 15–25 the receipt says words need macOS 26 and judges cuts by sound only, but
+a carried index is used.
 
 ## 7. Checks
 

@@ -9,6 +9,7 @@ import SrtFlowMCPKit
 // - FieldChecks.swift: every stored field compared or left out with a reason; the fields once unseen now show.
 // - AdapterChecks.swift: snapshots of real timelines and the whole analysis (hashes, word index, the cut judge, levels).
 // - IdentityChecks.swift: each side's files as they were frozen (a file replaced in place, renamed, read stale).
+// - TranscriptionChecks.swift: trusted recognition and the harvester's windows into the index, bound to the file read.
 // - WordStoreChecks.swift: content hashes, the word file's merge, the store's writes, the Save As carry.
 // - ToolChecks.swift: the rolling baseline and get_timeline changes=true / since through the real router.
 // Never touches the user's SkyCut, keychain or Application Support (an isolated bundle id and temporary folders).
@@ -45,6 +46,7 @@ final class Checks {
             try await runWordStoreChecks(checks, media: media)
             try await runAdapterChecks(checks, media: media)
             try await runIdentityChecks(checks, media: media)
+            try await runTranscriptionChecks(checks, media: media)
             try await runToolChecks(checks, media: media)
         } catch {
             checks.require(false, "unexpected error: \(error)")

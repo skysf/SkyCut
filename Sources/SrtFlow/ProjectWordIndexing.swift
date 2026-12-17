@@ -4,30 +4,47 @@ import SrtFlowCore
 // MARK: - Who writes a project's word index, and how Save As carries it (docs/plans/2026-12-17-edit-receipt.md section 5.1)
 //
 // What it covers: words reach the index only from the transcriber. Each window the harvester (generate_subtitles, transcribe,
-// the receipt's transcription job) saves into this Mac's transcript cache is also merged into the word index of every open,
-// saved project whose timeline uses that file, keyed by the file's content hash and bound to the project's folder as it was
-// then. Reads never write words. Save As carries the files of the project's media into the new folder, filling only what a
+// the receipt's transcription job) recognizes is also merged, alone with the words it owns (never the cached ranges around
+// it), into the word index of every open, saved project whose timeline used that file when the window was read, keyed by
+// the content hash of the file as it was read (a file replaced meanwhile gives none) and bound to those folders. Reads never write words. Save As carries the files of the project's media into the new folder, filling only what a
 // file already there doesn't cover (its own words are never replaced), without blocking the save on hashing.
 // What it doesn't: the files and their merge (ProjectWordFile, ProjectWordStore), the transcriber (TranscriptHarvester).
 
 enum ProjectWordIndexing {
-    /// The harvester saved `entry` for the file at `url`: merge it into the word index of each open project using that file.
-    @MainActor
-    static func harvested(_ entry: TranscriptCacheEntry, url: URL) {
-        let path = url.standardizedFileURL.path
-        let projects = OpenProjects.shared.all.compactMap { project -> URL? in
-            guard let document = project.documentURL else { return nil }
-            let uses = project.state.allClips.contains { clip in
-                EditAssetKeys.media(of: clip).map { $0.url.standardizedFileURL.path == path } == true
-                    || clip.sourceURL.standardizedFileURL.path == path
+    /// Where one harvested window's words go: the folders of the open, saved projects using the file, and the version of
+    /// the file, both taken before the window is read. A project opened or a file replaced while it was read gets none.
+    struct Destination: Sendable {
+        let url: URL
+        let projects: [URL]
+        let identity: EditContentHashes.FileIdentity?
+
+        @MainActor
+        static func capture(_ url: URL) async -> Destination {
+            let path = url.standardizedFileURL.path
+            let projects = OpenProjects.shared.all.compactMap { project -> URL? in
+                guard let document = project.documentURL else { return nil }
+                let uses = project.state.allClips.contains { clip in
+                    EditAssetKeys.media(of: clip).map { $0.url.standardizedFileURL.path == path } == true
+                        || clip.sourceURL.standardizedFileURL.path == path
+                }
+                return uses ? document : nil
             }
-            return uses ? document : nil
+            guard !projects.isEmpty else { return Destination(url: url, projects: [], identity: nil) }
+            let identity = await Task.detached(priority: .utility) { EditContentHashes.FileIdentity.of(url) }.value
+            return Destination(url: url, projects: projects, identity: identity)
         }
-        guard !projects.isEmpty else { return }
-        let words = ProjectWordFile.Entry(entry)
-        Task.detached(priority: .utility) {
-            guard let hash = await EditContentHashes.shared.hash(url) else { return }
-            for project in projects { await ProjectWordStore.forProject(project).merge(words, hash: hash) }
+
+        /// The window just recognized (only it, and only the words it owns) into those projects' word index, keyed by the
+        /// content hash of the file as it was read; nothing when the file changed since.
+        func harvested(window: SourceRange, words: [TimedWord], of entry: TranscriptCacheEntry) {
+            guard !projects.isEmpty, let identity else { return }
+            let fresh = ProjectWordFile.Entry(locale: entry.localeIdentifier, recognizer: entry.transcriber,
+                                              configVersion: entry.configVersion, covered: [window], words: words, updatedAt: Date())
+            let (url, projects) = (url, projects)
+            Task.detached(priority: .utility) {
+                guard let hash = await EditContentHashes.shared.hash(url, expecting: identity) else { return }
+                for project in projects { await ProjectWordStore.forProject(project).merge(fresh, hash: hash) }
+            }
         }
     }
 

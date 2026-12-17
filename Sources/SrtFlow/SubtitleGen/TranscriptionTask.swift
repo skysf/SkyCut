@@ -215,7 +215,7 @@ final class TranscriptionTask: ObservableObject {
     /// 和生成字幕共用这一个串行槽：在跑就报忙 —— 两边同时跑会互相删临时目录（`sweepTempResidue`）、抢同一份缓存。
     /// 跑的时候面板上照样看得见阶段和进度；结束（成、败、取消）阶段都回 idle，面板上不会冒出「生成了 0 句」。
     func transcribeOnly(
-        clips: [SubtitleAudibleClips.SoundClip], sourceLocaleID: String
+        clips: [SubtitleAudibleClips.SoundClip], sourceLocaleID: String, trusted: Bool = false
     ) async throws -> TranscriptHarvester.Harvest {
         guard !isRunning else {
             throw TaskError(message: "SkyCut is already transcribing (generating subtitles or another transcript).")
@@ -240,7 +240,9 @@ final class TranscriptionTask: ObservableObject {
             stage = .idle
             progress = 0
         }
-        return try await harvester(token: token).harvest(clips: clips, sourceLocaleID: sourceLocaleID)
+        var harvester = harvester(token: token)
+        harvester.trusted = trusted   // the edit receipt's own job: no cached range counts (TranscriptHarvester.trusted)
+        return try await harvester.harvest(clips: clips, sourceLocaleID: sourceLocaleID)
     }
 
     func cancel() {

@@ -47,6 +47,10 @@ struct TranscriptHarvester {
     let service: SpeechTranscriptionService
     let token: ExportCancellationToken
     let hooks: Hooks
+    /// The edit receipt's mode (EditReceiptTranscription): this Mac's transcript cache is keyed by path, size and length, so
+    /// it can't prove it is of this very file. Every range asked for is recognized again, and the harvest returns only what
+    /// was recognized now; the cache is still merged and saved as always, so other tools behave as before.
+    var trusted = false
 
     /// 这几段（本次任务冻结的可听快照）转成词流。`sourceLocaleID` 是 `TranscriptionTask.autoDetectLocaleID` 时先检测。
     func harvest(clips: [SoundClip], sourceLocaleID: String) async throws -> Harvest {
@@ -216,19 +220,23 @@ struct TranscriptHarvester {
         // 长素材中途取消/崩溃最多丢一个窗口，且进度按窗口平滑推进。
         var plans: [(fingerprint: String, url: URL, name: String, windows: [SourceRange])] = []
         var totalWindowDuration = 0.0
+        // The cache entries, saved as always; a trusted run's harvest starts from empty ones and returns only what it recognized.
+        var cached: [String: TranscriptCacheEntry] = [:]
         for (fingerprint, group) in grouped.sorted(by: { $0.key < $1.key }) {
             guard let sample = group.first else { continue }
-            let entry = TranscriptSidecarStore.load(
-                fingerprint: fingerprint,
-                localeIdentifier: locale.identifier,
-                transcriber: SpeechTranscriptionService.transcriberKind,
-                configVersion: TranscriptSidecarStore.configVersion
-            ) ?? TranscriptCacheEntry(
+            let empty = TranscriptCacheEntry(
                 fingerprint: fingerprint,
                 localeIdentifier: locale.identifier,
                 transcriber: SpeechTranscriptionService.transcriberKind,
                 configVersion: TranscriptSidecarStore.configVersion
             )
+            cached[fingerprint] = TranscriptSidecarStore.load(
+                fingerprint: fingerprint,
+                localeIdentifier: locale.identifier,
+                transcriber: SpeechTranscriptionService.transcriberKind,
+                configVersion: TranscriptSidecarStore.configVersion
+            ) ?? empty
+            let entry = trusted ? empty : cached[fingerprint] ?? empty
             entries[fingerprint] = entry
             let desired = group.map {
                 SourceRange(start: $0.sourceStart, end: $0.sourceStart + $0.sourceDuration)
@@ -237,12 +245,8 @@ struct TranscriptHarvester {
             // （不能拿 group.first 的短切片当边界，会截掉远处切片的 padding）。
             let assetEnd = group.compactMap(\.knownAssetDuration).max()
                 ?? desired.map(\.end).max() ?? 0
-            let gaps = TranscriptLedger.padded(
-                TranscriptLedger.gaps(desired: desired, covered: entry.covered),
-                padding: 0.5,
-                within: SourceRange(start: 0, end: assetEnd)
-            )
-            let windows = TranscriptLedger.windows(gaps, maxDuration: Self.windowSeconds)
+            let windows = TranscriptWindowPlan.windows(desired: desired, cached: cached[fingerprint]?.covered ?? [], trusted: trusted,
+                                                       assetEnd: assetEnd, maxDuration: Self.windowSeconds)
             totalWindowDuration += windows.reduce(0) { $0 + $1.duration }
             plans.append((fingerprint, sample.url, sample.name, windows))
         }
@@ -262,6 +266,8 @@ struct TranscriptHarvester {
             }
             for window in plan.windows {
                 if token.isCancelled { throw CancellationError() }
+                // Where this window's words go, and which version of the file they are of: taken before it is read.
+                let index = await ProjectWordIndexing.Destination.capture(plan.url)
                 hooks.stage(.readingAudio(plan.name))
                 // 抽取窗口两侧各多带 0.5s 上下文（超出素材末尾由 reader
                 // 自然截断）；入账时只认词中点落在本窗口内的结果 ——
@@ -301,10 +307,12 @@ struct TranscriptHarvester {
                 }
                 // 空结果也记账（分析过、无语音），避免反复重扫；随窗落盘。
                 entries[plan.fingerprint]?.merge(words: owned, analyzed: window)
-                if let entry = entries[plan.fingerprint] {
+                if trusted { cached[plan.fingerprint]?.merge(words: owned, analyzed: window) }
+                if let entry = trusted ? cached[plan.fingerprint] : entries[plan.fingerprint] {
                     TranscriptSidecarStore.save(entry)
-                    // And the word index of each open project using this file (the edit receipt reads it there).
-                    ProjectWordIndexing.harvested(entry, url: plan.url)
+                    // And this window alone into the word index of each project that used the file when it was read (the
+                    // edit receipt reads it there), if the file is still the one read.
+                    index.harvested(window: window, words: owned, of: entry)
                 }
                 doneDuration += window.duration
                 if totalWindowDuration > 0 {
