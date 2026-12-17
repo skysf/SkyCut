@@ -76,6 +76,14 @@ private func checkRepeats() {
     let other = EditWords.changes(Fixture.diff(alike, first), words: words)
     checkClose(other.lost.first?.at.start, 3.2, "the second playback deleted: its own times (the survivor kept its clip id)")
     checkEqual(other.lost.first?.clip, "b", "and its clip")
+
+    // The first playback deleted and the survivor's gain changed (Codex CXRCPT1, S3): the survivor's words cancel against
+    // what it lives on in, so the loss is still the deleted one's.
+    let louder = sound([Fixture.piece("b", "T", 0, 3, source: 2, settings: "again, louder")])
+    let changedSurvivor = EditWords.changes(Fixture.diff(before, louder), words: words)
+    checkEqual(changedSurvivor.lost.first?.clip, "a", "a repeat deleted while the other is changed: the loss is the deleted one's")
+    checkClose(changedSurvivor.lost.first?.at.start, 0.2, "at its own times")
+    check(changedSurvivor.added.isEmpty, "the changed survivor adds nothing")
 }
 
 private func checkUnknown() {

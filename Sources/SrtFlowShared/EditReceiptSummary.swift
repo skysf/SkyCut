@@ -31,7 +31,10 @@ enum EditReceiptSummary {
         for word in receipt.words.clipped {
             marks.append((SourceSpan(start: word.at, end: word.at), "\(word.state == .clipped ? "clipped" : "maybe clipped") word “\(word.word)”"))
         }
-        for finding in receipt.sync { marks.append((finding.at, "picture and sound \(finding.status == .drift ? "out of step" : "unverified")")) }
+        for finding in receipt.sync {
+            let state = finding.status == .drift ? "out of step" : finding.status == .unlinked ? "no longer linked" : "unverified"
+            marks.append((finding.at, "picture and sound \(state)"))
+        }
         for replaced in receipt.replacedSound { marks.append((replaced.at, "replaced sound: check the lips")) }
         for cue in receipt.subtitles { marks.append((cue.at, "subtitle doesn't match the words heard")) }
         for clip in receipt.frameRate { marks.append((clip.at, "frame rate \(clip.frameRate) in a \(clip.projectFrameRate) fps project")) }
@@ -83,6 +86,8 @@ enum EditReceiptSummary {
         if clicks > 0 { parts.append("\(clicks) click hint(s)") }
         let drift = receipt.sync.filter { $0.status == .drift }.count
         if drift > 0 { parts.append("\(drift) picture(s) out of step with their sound") }
+        let unlinked = receipt.sync.filter { $0.status == .unlinked }.count
+        if unlinked > 0 { parts.append("\(unlinked) picture(s) no longer linked to their own sound") }
         if !receipt.replacedSound.isEmpty { parts.append("\(receipt.replacedSound.count) replaced sound(s) to look at") }
         if !receipt.subtitles.isEmpty { parts.append("\(receipt.subtitles.count) subtitle(s) not matching") }
         if !receipt.frameRate.isEmpty { parts.append("\(receipt.frameRate.count) clip(s) at another frame rate") }

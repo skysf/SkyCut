@@ -84,12 +84,13 @@ public struct WordChanges: Equatable, Sendable {
 }
 
 public enum EditWords {
-    /// One word heard once: by which run, at which timeline seconds.
+    /// One word heard once: by which run (its key "track#index" on its side), at which timeline seconds.
     struct Heard {
         let asset: String
         let word: Int
         let track: EditTrackDiff
         let run: EditRun
+        var key = ""
         let at: SourceSpan
     }
 
@@ -99,15 +100,15 @@ public enum EditWords {
         for track in diff.tracks where track.kind == .sound {
             let settledBefore = Set(track.unchanged.map(\.before)), settledAfter = Set(track.unchanged.map(\.after))
             for (index, run) in track.before.enumerated() where run.isActive && !settledBefore.contains(index) {
-                lost += heard(run, track: track, words: words)
+                lost += heard(run, track: track, words: words).map { var item = $0; item.key = "\(track.track)#\(index)"; return item }
                 unknown += missing(run, side: "before", words: words)
             }
             for (index, run) in track.after.enumerated() where run.isActive && !settledAfter.contains(index) {
-                added += heard(run, track: track, words: words)
+                added += heard(run, track: track, words: words).map { var item = $0; item.key = "\(track.track)#\(index)"; return item }
                 unknown += missing(run, side: "after", words: words)
             }
         }
-        cancel(&lost, &added)
+        cancel(&lost, &added, lineage: EditPairs.Lineage(diff))
         return WordChanges(lost: passages(lost, gap: diff.tolerances.passageGap, words: words),
                            added: passages(added, gap: diff.tolerances.passageGap, words: words),
                            unknown: merged(unknown))
@@ -154,20 +155,27 @@ public enum EditWords {
         return result
     }
 
-    /// A word heard as often after as before is neither lost nor added: pairs cancel in time order.
-    static func cancel(_ lost: inout [Heard], _ added: inout [Heard]) {
-        var waiting: [String: [Int]] = [:]
-        for (position, heard) in added.enumerated() { waiting["\(heard.asset)#\(heard.word)", default: []].append(position) }
-        var keptLost: [Heard] = []
+    /// A word heard as often after as before is neither lost nor added. A playback cancels against what it lives on in
+    /// first (its own run, changed or moved: EditPairs.Lineage), then the rest pair in time order. So when one of two repeats
+    /// is deleted and the other changed, the loss is the deleted one's, never the survivor's.
+    static func cancel(_ lost: inout [Heard], _ added: inout [Heard], lineage: EditPairs.Lineage) {
         var cancelled: Set<Int> = []
+        var keptLost: [Heard] = []
+        var byWord: [String: [Int]] = [:]
+        for (position, heard) in added.enumerated() { byWord["\(heard.asset)#\(heard.word)", default: []].append(position) }
+        func take(_ heard: Heard, where allowed: (Heard) -> Bool) -> Bool {
+            let word = "\(heard.asset)#\(heard.word)"
+            guard let position = byWord[word]?.first(where: { !cancelled.contains($0) && allowed(added[$0]) }) else { return false }
+            cancelled.insert(position)
+            return true
+        }
+        var waiting: [Heard] = []
         for heard in lost.sorted(by: { $0.at.start < $1.at.start }) {
-            let key = "\(heard.asset)#\(heard.word)"
-            if var queue = waiting[key], !queue.isEmpty {
-                cancelled.insert(queue.removeFirst())
-                waiting[key] = queue
-            } else {
-                keptLost.append(heard)
-            }
+            let own = lineage.descendants[heard.key] ?? []
+            if own.isEmpty || !take(heard, where: { own.contains($0.key) }) { waiting.append(heard) }
+        }
+        for heard in waiting where !take(heard, where: { !lineage.claimed.contains($0.key) || lineage.descendants[heard.key]?.contains($0.key) == true }) {
+            keptLost.append(heard)
         }
         lost = keptLost
         added = added.enumerated().filter { !cancelled.contains($0.offset) }.map(\.element).sorted { $0.at.start < $1.at.start }

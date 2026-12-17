@@ -8,7 +8,33 @@ import SrtFlowShared
 
 func runPairChecks() {
     checkDrift()
+    checkRepeatedPairs()
     checkReplacedSound()
+}
+
+/// Two playbacks of the same take, each a picture on V1 linked to its own sound on A1 (Codex CXRCPT1 finding 10).
+private func twins(first: Double, sounds: (String, String) = ("g1", "g2")) -> EditSnapshot {
+    Fixture.snapshot([
+        Fixture.picture([Fixture.piece("p1", "A", first, first + 10, source: 0, link: "g1"),
+                         Fixture.piece("p2", "A", 20, 30, source: 0, link: "g2")].sorted { $0.start < $1.start }),
+        Fixture.sound([], lane: "main"),
+        Fixture.sound([Fixture.piece("s1", "A", 0, 10, source: 0, link: sounds.0, audioOnly: true),
+                       Fixture.piece("s2", "A", 20, 30, source: 0, link: sounds.1, audioOnly: true)], lane: "a1", name: "A1")
+    ])
+}
+
+private func checkRepeatedPairs() {
+    // The first picture moved away from its sound; the second pair stays aligned and must not stand in for it.
+    let moved = EditPairs.check(Fixture.diff(twins(first: 0), twins(first: 40)))
+    checkEqual(moved.sync.filter { $0.status == .drift }.map(\.picture), ["p1"], "of two repeated pairs, the one whose picture moved drifts")
+    checkClose(moved.sync.first { $0.status == .drift }?.offsetAfter, -40, "its sound now plays 40 s early against it")
+    check(!moved.sync.contains { $0.picture == "p2" }, "the pair that stayed is not reported")
+
+    // Partners swapped between the two repeats: each still plays in step, but no longer with its own partner.
+    let swapped = EditPairs.check(Fixture.diff(twins(first: 0), twins(first: 0, sounds: ("g2", "g1"))))
+    checkEqual(Set(swapped.sync.map(\.status)), [.unlinked], "link partners swapped between repeats are reported unlinked")
+    checkEqual(swapped.sync.count, 2, "both pairs")
+    checkEqual(swapped.unsettled.count, 4, "and none of their runs is counted unchanged")
 }
 
 /// V1 picture "v" (muted, so only its separated sound "s" on A1 is heard) and its sound, linked.

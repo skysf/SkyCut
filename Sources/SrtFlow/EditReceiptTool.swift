@@ -97,7 +97,10 @@ enum EditReceiptTool {
         if receipt.cuts.contains(where: { [$0.outgoing, $0.incoming].contains { $0?.verdict?.kind == .onSpeech } }) {
             steps.append("move cuts on speech to their suggested_source_in / suggested_source_out with edit_clip")
         }
-        if !receipt.sync.isEmpty { steps.append("put pictures and their sound back in step") }
+        if receipt.sync.contains(where: { $0.status != .unlinked }) { steps.append("put pictures and their sound back in step") }
+        if receipt.sync.contains(where: { $0.status == .unlinked }) {
+            steps.append("link pictures and their own sound again (sync unlinked) unless that was meant")
+        }
         if !receipt.moves.isEmpty { steps.append("check that what moved (moves) still meets the music, graphics and words around it") }
         if !receipt.gaps.isEmpty { steps.append("close or fill the gaps that opened (gaps) unless the silence or black is wanted") }
         if !receipt.words.unknown.isEmpty { steps.append("transcribe the files in words.unknown to check their words") }
