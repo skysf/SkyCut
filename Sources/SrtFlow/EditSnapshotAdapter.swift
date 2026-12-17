@@ -117,9 +117,10 @@ enum EditSnapshotAdapter {
         kind == .none || window <= 0 ? "" : "\(kind.rawValue)@\(animation.intensity)"
     }
 
-    /// The fade or animation window an edge really gets, as both pipelines render it (Codex CXRCPT2 C): the stored lengths
-    /// clamped to the piece (`FadeWindow.clamped`), and none where a transition owns the edge. A split inside a 2 s exit
-    /// leaves 0.5 s of it: the stored 2 s would read unchanged.
+    /// The fade or animation window an edge really gets, as both pipelines render it (Codex CXRCPT2 C): the render copy's
+    /// lengths clamped to its piece (`FadeWindow.clamped`), and none where a transition owns the edge. A split inside a 2 s
+    /// exit leaves 0.5 s of it: the stored 2 s would read unchanged; a black fade between touching shots is two fades in the
+    /// render copy, its transition gone: the person's clips have none (Codex CXRCPT3 C).
     static func windows(fadeIn: Double, fadeOut: Double, span: Double, transitionIn: Double, transitionOut: Double) -> FadeWindow {
         FadeWindow.clamped(fadeIn: fadeIn, fadeOut: fadeOut, span: span).suppressing(fadeIn: transitionIn > 0, fadeOut: transitionOut > 0)
     }
@@ -127,8 +128,7 @@ enum EditSnapshotAdapter {
     private static func picture(_ clip: EditClip, own: EditClip?, keys: EditAssetKeys, hidden: Bool,
                                 before: (overlap: Double, kind: String), after: (overlap: Double, kind: String)) -> SnapshotPiece {
         let key = keys.key(for: clip)
-        let person = own ?? clip
-        let window = windows(fadeIn: person.videoFadeInDuration, fadeOut: person.videoFadeOutDuration, span: person.timelineDuration,
+        let window = windows(fadeIn: clip.videoFadeInDuration, fadeOut: clip.videoFadeOutDuration, span: clip.timelineDuration,
                              transitionIn: before.overlap, transitionOut: after.overlap)
         return SnapshotPiece(
             id: clip.id.uuidString, asset: key.asset, assetProven: key.proven, file: key.file, start: clip.timelineStart,
@@ -154,6 +154,7 @@ enum EditSnapshotAdapter {
         copy = copy.expandingTransitionHandles()
         let mainIndex = Dictionary(copy.mainClips.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
         let own = Dictionary(state.allClips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let rendered = Dictionary(copy.allClips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let names = Dictionary(state.overlayTracks.enumerated().map { ($0.element.id, "V\($0.offset + 2)") }
             + state.audioTracks.enumerated().map { ($0.element.id, "A\($0.offset + 1)") }, uniquingKeysWith: { first, _ in first })
         return config.tracks.compactMap { track -> SnapshotTrack? in
@@ -170,7 +171,8 @@ enum EditSnapshotAdapter {
                 let loudest = segment.gain.points.flatMap { [$0.from, $0.to] }.max() ?? 1
                 let transitionIn = index.map { $0 > 0 ? copy.transitionOverlap(afterMainIndex: $0 - 1) : 0 } ?? 0
                 let transitionOut = index.map { copy.transitionOverlap(afterMainIndex: $0) } ?? 0
-                let window = windows(fadeIn: clip.fadeInDuration, fadeOut: clip.fadeOutDuration, span: clip.timelineDuration,
+                let shape = rendered[clip.id] ?? clip   // the render copy's piece: its fades (a black fade's halves), its span
+                let window = windows(fadeIn: shape.fadeInDuration, fadeOut: shape.fadeOutDuration, span: shape.timelineDuration,
                                      transitionIn: transitionIn, transitionOut: transitionOut)
                 return SnapshotPiece(
                     id: clip.id.uuidString, asset: key.asset, assetProven: key.proven, file: key.file, start: segment.start,

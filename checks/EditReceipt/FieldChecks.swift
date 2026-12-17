@@ -90,6 +90,18 @@ private func checkFieldsShow(_ checks: Checks, media: Media) throws {
     checks.require(try diff(faded, outside, media: media).tracks.allSatisfy { $0.spans.isEmpty },
                    "a split outside the exit leaves what renders as it was: no change")
 
+    // A 1 s black fade added between touching shots renders as two 0.5 s fades, its transition gone from the render copy
+    // (Codex CXRCPT3 C: the person's clips have no fades, and it read "No changes"): picture and sound changed.
+    var shots = TimelineState()
+    shots.mainClips = [media.talkClip(from: 0, to: 4.5), media.talkClip(from: 5, to: 9, at: 4.5)]
+    var dipped = shots
+    dipped.mainClips[0].transitionAfter = .blackFade
+    dipped.mainClips[0].transitionDuration = 1
+    let dip = try diff(shots, dipped, media: media)
+    checks.require(["picture:main", "sound:main"].allSatisfy { dip.track($0)?.spans.isEmpty == false && dip.track($0)?.unchanged.isEmpty == true },
+                   "a black fade added between touching shots is a change of picture and sound, never unchanged "
+                   + "(\(dip.tracks.map { "\($0.track): \($0.unchanged.count) unchanged" }))")
+
     var subtitled = TimelineState()
     subtitled.mainClips = [media.talkClip()]
     let line = SubtitleCue(start: 1, end: 2, text: "hello")
