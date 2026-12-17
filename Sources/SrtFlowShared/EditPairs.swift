@@ -5,11 +5,12 @@ import Foundation
 // What it covers: the pairs found before the round, on the "before" runs: a picture and its own sound under linkage rule 13
 // (an audio-only run of the same asset in the same link group, same speed, anchors within the epsilon), and a picture with
 // an audio-only run of another file in its link group (a screen recording's mic). Each pair is followed piece by piece: every
-// run its picture lives on in against every run its sound lives on in (their lineage, EditLineage, and the new runs of the
-// same media no run before keeps, which count only with what they are linked to), over the media both play, placed where it
-// was before the round; so neither a run that stayed, a repeated take nor a copy laid in its place stands in for one that
-// moved. Drift: the offset between the two (how late the sound is, timeline seconds) changed by more than the epsilon, or
-// the speed ratio changed. A J/L cut moves an edge and keeps the mapping: no drift. New runs that disagree, and a run left
+// run its picture lives on in against every run its sound lives on in (their lineage, EditLineage, each only with runs of
+// its clips' link groups before the round where known, and the new runs of the same media no run before keeps, which count
+// only with what they are linked to), over the media both play, placed where it was before the round; so neither a run that
+// stayed, a repeated take, a copy laid in its place nor the next pair of the same take stands in for one that moved.
+// Drift: the offset between the two (how late the sound is, timeline seconds) changed by more than the epsilon, or the
+// speed ratio changed. A J/L cut moves an edge and keeps the mapping: no drift. New runs that disagree, and a run left
 // with no counterpart while the other side still plays, are "unverified"; a picture clip and the sound clip it was linked
 // to, both still there, no longer in one link group are "unlinked" (clip by clip: joined pieces can swap partners inside
 // unchanged runs).
@@ -126,7 +127,7 @@ public enum EditPairs {
             for sound in before.sounds(linkedTo: picture.run.links)
             where sound.run.isAudioOnly && paired(picture.run, sound.run, epsilon: epsilon) {
                 unlinked(picture, sound, before: before, after: after, into: &findings)
-                follow(picture, sound, in: after, lineage: lineage, epsilon: epsilon, into: &findings)
+                follow(picture, sound, before: before, in: after, lineage: lineage, epsilon: epsilon, into: &findings)
             }
         }
         findings.replaced = replacedSounds(diff, before: before, after: after, lineage: lineage)
@@ -163,11 +164,13 @@ public enum EditPairs {
 
     /// One pair followed piece by piece (Codex CXRCPT3 F): each run the picture lives on in against each run its sound lives
     /// on in, over the media both play, placed where that media was before the round, so neither a run that stayed nor a copy
-    /// laid in its place vouches for another. The runs that stand for the clips (lineage) are compared as they are; a new run
-    /// of the same media (a split's new half, a copy) only with what it is linked to, and where those disagree, which plays
-    /// with which can't be told. A run of the pair left with no counterpart while the other side still plays is unverified.
-    static func follow(_ pictureRun: Located, _ soundRun: Located, in after: Side, lineage: EditLineage, epsilon: Double,
-                       into findings: inout PairFindings) {
+    /// laid in its place vouches for another. The runs that stand for the clips (lineage) are compared as they are, each only
+    /// with the other side's runs of its clips' link groups before the round, where those are known (Codex CXRCPT4 2: two
+    /// linked pairs of one take now sharing some media are not each other's); a new run of the same media (a split's new half,
+    /// a copy) only with what it is linked to, and where those disagree, which plays with which can't be told. A run of the
+    /// pair left with no counterpart while the other side still plays is unverified.
+    static func follow(_ pictureRun: Located, _ soundRun: Located, before: Side, in after: Side, lineage: EditLineage,
+                       epsilon: Double, into findings: inout PairFindings) {
         let picture = pictureRun.run, sound = soundRun.run
         guard let shared = overlap(picture, sound) else { return }
         let was = offset(picture, sound), ratio = sound.speed / picture.speed
@@ -191,7 +194,14 @@ public enum EditPairs {
             return (shown, heard, overlap(shown.run, heard.run) ?? SourceSpan(start: shown.run.start, end: shown.run.end))
         }
         func linked(_ one: Located, _ other: Located) -> Bool { !Set(one.run.links).isDisjoint(with: other.run.links) }
-        let lineCouples = pictures.flatMap { shown in sounds.compactMap { couple(shown, $0) } }
+        func groups(_ run: Located) -> Set<String> {
+            Set(run.run.pieces.compactMap { before.pieceLinks["\(run.track.kind.rawValue):\($0)"] })
+        }
+        func partners(_ shown: Located, _ heard: Located) -> Bool {
+            let one = groups(shown), other = groups(heard)
+            return one.isEmpty || other.isEmpty || !one.isDisjoint(with: other)
+        }
+        let lineCouples = pictures.flatMap { shown in sounds.filter { partners(shown, $0) }.compactMap { couple(shown, $0) } }
         for one in lineCouples { drift(one, was: was, ratio: ratio, epsilon: epsilon, into: &findings) }
         let newCouples = newPictures.flatMap { shown in (sounds + newSounds).filter { linked(shown, $0) }.compactMap { couple(shown, $0) } }
             + newSounds.flatMap { heard in pictures.filter { linked($0, heard) }.compactMap { couple($0, heard) } }

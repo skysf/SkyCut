@@ -4,7 +4,8 @@ import SrtFlowShared
 // Pairs and drift, and replaced sound (docs/plans/2026-12-17-edit-receipt.md 4.3): a separated sound that stays with its
 // picture is in step; a picture moved without its sound drifts (also once they no longer overlap); a J/L cut moves an edge,
 // not the mapping; a speed change drifts; a voice change (own sound muted, another file's voice and stem in the group) needs
-// a look, and one that starts 100 ms early is unverified; each piece against its own counterpart (CXRCPT3 F).
+// a look, and one that starts 100 ms early is unverified; each piece against its own counterpart (CXRCPT3 F), of its own
+// link group (CXRCPT4 2).
 
 func runPairChecks() {
     checkDrift()
@@ -110,6 +111,26 @@ private func checkPiecesApart() {
     checkEqual(lonely.sync.map { "\($0.picture)-\($0.status.rawValue)" }, ["v2-unverified"],
                "a half linked to a sound that no longer plays its media is unverified")
     check(lonely.unsettled.contains("picture:main#1"), "and its run is not counted unchanged (\(lonely.unsettled.sorted()))")
+
+    // Codex CXRCPT4 2: two contiguous linked pairs of one take, the first extended 0.5 s and the second rippled, or the second
+    // one's source extended 0.5 s inward: the two pairs now share some media, but each picture plays with its own sound.
+    func extended(first: Double, second: Double, secondSource: Double) -> EditSnapshot {
+        let end = second + 10 - secondSource
+        return Fixture.snapshot([
+            Fixture.picture([Fixture.piece("p1", "A", 0, first, source: 0, link: "g1"),
+                             Fixture.piece("p2", "A", second, end, source: secondSource, link: "g2")]),
+            Fixture.sound([], lane: "main"),
+            Fixture.sound([Fixture.piece("s1", "A", 0, first, source: 0, link: "g1", audioOnly: true),
+                           Fixture.piece("s2", "A", second, end, source: secondSource, link: "g2", audioOnly: true)], lane: "a1", name: "A1")
+        ])
+    }
+    let pairs = extended(first: 5, second: 5, secondSource: 5)
+    for (after, what) in [(extended(first: 5.5, second: 5.5, secondSource: 5), "the first pair extended 0.5 s, the second rippled"),
+                          (extended(first: 5, second: 5, secondSource: 4.5), "the second pair's source extended 0.5 s inward")] {
+        let rippled = EditPairs.check(Fixture.diff(pairs, after))
+        check(rippled.sync.isEmpty && rippled.unsettled.isEmpty,
+              "\(what): each picture still plays with its own sound: \(rippled.sync.map { "\($0.picture)-\($0.sound): \($0.why)" })")
+    }
 }
 
 /// V1 picture "v" (muted, so only its separated sound "s" on A1 is heard) and its sound, linked.

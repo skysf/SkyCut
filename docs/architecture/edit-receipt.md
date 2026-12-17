@@ -108,10 +108,11 @@ guide's wording: `skycut_guide topic=get_timeline section=changes` (`MCPGuideTim
     matched to it unless another run keeps that one. A pair is checked piece by piece: every run its picture lives on in
     against every run its sound lives on in, over the media both play, placed where that media was before the round, so
     neither a run that stayed, a repeated take nor a copy laid in its place vouches for one that moved. The runs that stand
-    for the clips are compared as they are; a new run of the same media (a split's new half, a copy) only with what it is
-    linked to, and new runs that disagree are `unverified`; a run of the pair left with no counterpart while the other side
-    still plays is `unverified` too. Clip by clip, a picture clip and the sound clip it was linked to, both still there, no
-    longer in one link group are `unlinked` (joined pieces can swap partners). None of their runs counts as unchanged. Words in a run matched by content count as settled
+    for the clips are compared as they are, each only with runs of its clips' link groups before the round where those are
+    known (two linked pairs of one take that now share media are not each other's); a new run of the same media (a split's
+    new half, a copy) only with what it is linked to, and new runs that disagree are `unverified`; a run of the pair left
+    with no counterpart while the other side still plays is `unverified` too. Clip by clip, a picture clip and the sound
+    clip it was linked to, both still there, no longer in one link group are `unlinked` (joined pieces can swap partners). None of their runs counts as unchanged. Words in a run matched by content count as settled
     only when a clip of it stayed; otherwise they go through the lineage (the deleted twin loses its words, not the moved one).
 
 ## 4. Tolerances
