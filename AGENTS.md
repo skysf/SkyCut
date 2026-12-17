@@ -229,6 +229,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 | 收费与授权：体验 / 正式版、服务器下发的开关（导出加不加水印）、what the licence decides (no AI gate; the account check `AIAccountStep`, never a wait; the export panel's watermark line, `SkyCutGates`)、导出水印、Sky Studio 的 key 与 `api/skycut/v1`、`SkyStudioConnect*`、生成 / upscale / 克隆走 Sky Studio, Sky Studio's editing styles and craft cards and their copies on this Mac (`SkyStudioStyleLibrary`, `features.recipes`, `craft_cards`) | [收费方案](docs/plans/2026-10-27-paid-plans-and-sky-studio-key.md)（开关由服务器下发、SkyCut 不写死天数和规则; every plan runs every AI tool, no gate）、[Sky Studio 账号](docs/architecture/sky-studio-account.md)（只有 `SkyStudioAPI` 碰地址）、[Sky Studio 的任务](docs/architecture/sky-studio-jobs.md)、[真 Codex 冒烟](docs/reports/2026-10-26-codex-client-smoke.md)、[导出水印](docs/architecture/export-watermark.md) |
 | 真实窗口、系统权限、手势实测 | [GUI 冒烟流程](docs/testing/gui-smoke-testing.md) |
 | 官方原创短片、`generate_media` 的 `film`、镜头状态 / 完成动作 / 声音计划、实际引用与报价 pin、左右接缝审查 | [官方原创短片](docs/architecture/official-film.md)（公开状态与服务端私有配方分开；客户端 / 生产启用 / 真实输出 / 并发验收分开报告）、[Sky Studio 的任务](docs/architecture/sky-studio-jobs.md)、[开着的工程（OpenProjects）](docs/architecture/open-projects.md) |
+| The edit receipt: `get_timeline changes=true` / `since` (`EditReceiptTool`, `EditReceiptAnalysis`, `EditReceiptBaselines`), the shared module `Sources/SrtFlowShared`, its adapters (`EditSnapshotAdapter`, `EditSnapshotSettings`, `EditCutVerdictAdapter`, `EditContentHashes`), the word index (`ProjectWordFile`, `ProjectWordStore`, `ProjectWordIndexing`, `EditReceiptTranscription`, `SkyCut/Words`) | [The edit receipt](docs/architecture/edit-receipt.md) (the module imports Foundation only, no second copy of a rule; reading changes nothing; never clean without a measured pause)、[方案](docs/plans/2026-12-17-edit-receipt.md) |
 
 ## 构建与检查入口
 
@@ -241,6 +242,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 ### 自检（在 `check-all.sh` 里；要编译，多数要 ffmpeg）
 
 - `swift run --arch arm64 SrtFlowCoreChecks` — 核心库：字幕去标点 / 断句 / 行数、折行的文字规矩、逐词高亮。
+- `swift run --arch arm64 SrtFlowSharedChecks` — the shared module SrtFlowShared: snapshots, runs and matching, pairs, words, cuts, the receipt and its two-hour budget.
 - `scripts/check-app-theme.sh` — 界面主题的偏好与色表。 Marker layout and priority.
 - `scripts/check-audio-engine.sh` — 音频引擎：离线渲染 vs oracle 混音器、换配置、空闲停图；另有三个真声卡的模式（`--realtime-recovery` / `--realtime-idle` / `--measure-idle`，只在开发机）。
 - `scripts/check-audio-fade.sh` — 渐入渐出 / 音量曲线 / 推子的真实包络、电平表、限幅器、响度（第 7b 组的偶发见推子与电平表）。
@@ -252,6 +254,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 - `scripts/check-dmg.sh` — DMG 的真实组装、挂载和 Retina 背景。
 - `scripts/check-e2e.sh` — Scratch-only SkyCut and real MCP helper, with job deadlines, synthetic editing, focus, and independent delivered AAC checks.
 - `scripts/check-e2e-gui.sh` — Isolated editor windows for export folders, Versions, and motion, with control and render diagnostics.
+- `scripts/check-edit-receipt.sh` — The edit receipt's App side: real timelines, hashes, the word store and Save As carry, the baseline, get_timeline changes=true through the router.
 - `scripts/check-engine-probe.sh` — 引擎启动探测：超时、输出上限、子进程回收、单次定位。
 - `scripts/check-export-alpha-compositing.sh` — 上层轨动画段的 fill + matte。
 - `scripts/check-export-frame-rate.sh` — 生产导出的帧率与分辨率（真跑导出数帧）；per-frame upper-video, cover and grade windows, including native look requests.
@@ -351,6 +354,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 - `checks/report-evidence-no-local-paths.sh` — 进仓库的实测证据里没有本机的绝对路径。
 - `checks/screen-recording-ai-wiring.sh` — AI 录屏：不开系统选择窗口、不覆盖、入轨包 step、丢弃先问。
 - `checks/sfx-catalog.sh` — 音效目录：id 连号永不改、tag 在词表里。
+- `checks/shared-module-imports.sh` — the shared module SrtFlowShared imports Foundation only, asks no platform, has no dependencies; `--self-test` plants each violation.
 - `checks/shell-brace-in-nested-quotes.sh` — `"$(…)"` 里不许再套带 `{…,…}` 的双引号串（bash 3.2 会拆开）。
 - `checks/shell-pipe-grep-q.sh` — 开着 pipefail 时管道末端不许用 `grep -q`。
 - `checks/shell-syntax.sh` — every shell script parses under `/bin/bash -n`; no lone apostrophe in a `${…:?…}`-type word.
@@ -400,6 +404,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 
 ### 方案（docs/plans/）
 
+- [Edit receipt: what an AI round changed, checked from the timeline](docs/plans/2026-12-17-edit-receipt.md) — 2026-12-17 user's decisions: words, cuts, pairs and the unchanged proof per round; the word index with the project; two PRs.
 - [Motion files](docs/plans/2026-12-13-motion-files.md) — HEVC for opaque pages, cleaning on request, unused ones gone at close: the decisions.
 - [Marker notes, hover time and copyable names](docs/plans/2026-12-13-marker-notes-hover-time-copy-names.md) — Marker help, the readout, library titles and clip ids.
 - [Markers for the AI: get_timeline lists every marker](docs/plans/2026-12-09-markers-for-ai.md) — 2026-12-09 user decisions: one kind of marker for people and the AI, read-only first, notes followed only when the user asks.
@@ -506,6 +511,7 @@ Copilot 等所有 AI 代理、它们委派的子代理，以及人类贡献者�
 - [时间线上的复制 / 剪切 / 粘贴](docs/architecture/timeline-clipboard.md) — 剪贴板只有一套且不写纯文本、换新身份走编码往返、落点鼠标优先、撞上往上抬。
 - [工程文件与素材重链接](docs/architecture/video-edit-project-file.md) — Formats through v39, media paths, dirty state, autosave and upscale source records.
 - [Saved project versions](docs/architecture/project-versions.md) — Versions saved around each AI round: when (only if changed), where (per project file), pruning (30, 60 days), going back in one undo step, the AI's contract.
+- [The edit receipt](docs/architecture/edit-receipt.md) — What a round changed, checked from the timeline: the shared module and its adapters, contracts, tolerances, what it may claim.
 - [App updates](docs/architecture/app-updates.md) — the feed, who updates, the atomic install, the quiet pill.
 - [时间线拖动手势](docs/architecture/timeline-drag-gestures.md) — 坐标系、吸附与对齐线、唯一落点、拖动会话不进 `@State`、框选、整条时间线只许一个拖放落点、插入缝与整轨换位。
 - [预览自由变换](docs/architecture/preview-free-transform.md) — `ClipPlacement` 与预览 / 导出同账；合成的一份时间账。

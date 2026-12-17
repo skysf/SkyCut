@@ -1,8 +1,9 @@
 # Edit receipt: what an AI round changed, checked from the timeline
 
 > Status (2026-12-17): plan. The user approved the list it details. Codex reviewed this plan once (gpt-6.2-sol at xhigh, the
-> user's call: at most once). It said "revise first", and all 13 findings are worked in (section 16). Next: the user's OK,
-> then code.
+> user's call: at most once). It said "revise first", and all 13 findings are worked in (section 16). PR 1 is implemented
+> on branch feat/edit-receipt (where its code differs from this plan: section 17); the rules it settled live in
+> [the edit receipt](../architecture/edit-receipt.md).
 > What it covers: block 1 of the work decided on 2026-12-17. After a round of AI edits, SkyCut tells the AI, and later the
 > user, what changed:
 > - which words were cut, added or clipped;
@@ -573,3 +574,41 @@ All 13 findings are worked in above:
     rules, the import guard is named a proxy, the catalog is measured, and quick_review stays in the instructions (6, 7).
 13. **The measurement compared unequal work.** Now seam review and delivery checks are timed apart, with cold and warm runs,
     times split, speech-like fixtures, seeded defects, and the overflow count (11, 12, 13).
+
+## 17. Implementation notes (PR 1, 2026-12-17)
+
+Where the code's facts differ from the plan above:
+
+1. **The catalog had 867 units left, not about 1.6k** (99,133 of 100,000 before PR 1). `get_timeline`'s two parameters, `changes`
+   and `since`, add 262 (99,395); the card stays under its 450 characters, the wording sits in the guide's new `changes`
+   section, and the instructions grow from 1,115 to 1,160 of their 1,200.
+2. **The merge rule is `TranscriptCacheEntry.merge(words:analyzed:)`** (with `TranscriptLedger.normalize`), not a
+   `TranscriptLedger.merge`: the word file reuses it.
+3. **Click-hint levels come from the whole-file waveform's finest peaks** (64-sample buckets of the source's own samples), the
+   same peaks the cut judge reads, not from `WaveformDetailCache` tiles: one read of each file, and the same extremes.
+4. **A link relation is what a clip is linked to (pictures, sounds), not its lanes**: a cut's sound that moved to another audio
+   lane when it collided keeps the same relation.
+5. **Runs compare heard or not, not the exact level**: a clip's own volume is a setting, a fader or the master is an output
+   change; a fader moved is not every run on that lane changed. A muted master (−60 dB is true silence) still loses every
+   word.
+6. **"Created or moved" cuts are judged by material**: an edge is old when the same material met the same way before (that run
+   end against that run start, or against silence), wherever it sits now, so a film end that only moved earlier is not
+   judged again.
+7. **The rolling baseline is per project document, not per AI session**: one in memory per open project and document
+   generation, like the round's snapshot; every session reading that project's changes moves it.
+8. **Save As carries words in the project file writer**, after the project file is written (`ProjectWordIndexing.carry`), not
+   inside `VideoEditProjectIO.save`: the checks that compile the project file code on its own stay free of the word index.
+9. **The receipt reads one entry per words file**: the one covering the most source seconds (the newest on a tie).
+10. **The receipt's transcription job runs inside the receipt's analysis** (so past 25 s the whole read is a `changes` job),
+    through the shared transcription slot, only when that slot is free (otherwise the words are unverified and the note says
+    to read again). Checks turn it off with `SRTFLOW_RECEIPT_TRANSCRIBE=0` (no speech model download on a runner).
+11. **Subtitles are checked where their heard words changed this round**, not only in edited spans: a cue left behind over
+    sound that moved sits outside every edited span.
+12. **An edit on one side only is placed where its content was**: a delete without a ripple keeps its own time as the spot.
+13. **An upscaled picture's tier is a picture setting** (its identity stays the original's).
+14. **New**: an AppDataFolder store `contentHashes` (`Caches/SrtFlow/ContentHashes`) for the hash memo, a `MediaReadQueue.hashing`
+    queue, and a job kind `changes`. `get_timeline changes=true` answers the changes object only, not the timeline.
+15. **Check scripts**: no script that compiles App files on its own needed SrtFlowShared's build and link lines; only full-App
+    builds compile the adapters. The App side is checked by the new full-App `scripts/check-edit-receipt.sh`.
+16. **Not in PR 1**: the step-0 rerun and the WhyWithSky acceptance (section 13) wait for the PR's review build.
+

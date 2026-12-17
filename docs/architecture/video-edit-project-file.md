@@ -302,6 +302,20 @@ with `restoreTimeline` as one undo step. Only `ProjectFileWriter` (a project's o
 `ProjectVersionStore` write project files. Rules:
 [saved project versions](project-versions.md).
 
+### The word index travels with the project (2026-12-17)
+
+What each media file says lives next to the project, in `<project folder>/SkyCut/Words/<content hash>.json`, so a project
+copied to another Mac (or to Windows) brings its words along. The content hash is the whole file's SHA-256 (`EditContentHashes`,
+computed once per file off the main thread and remembered on this Mac per path, inode, device, size and modification time). A
+file has its own schema version and entries per locale (`ProjectWordFile`); writes merge and never overwrite, one serial writer
+per folder, bound to the folder the write started for (`ProjectWordStore`); several projects in one folder share the files. The
+project file doesn't reference them and **there is no format version for them**: they can be rebuilt by transcribing. Words
+reach the index only from the transcriber (each window the harvester saves also goes to every open, saved project using that
+file) and from the edit receipt's own transcription job; reads never write words. **Save As** carries the files of the
+timeline's media into the new folder (`ProjectWordIndexing.carry`, on the writer's queue after the file is written): unlike a
+motion movie, which is immutable and skipped when already there, a words file merges into one already there. A file of another
+schema is left alone. Rules and the receipt that reads them: [edit receipt](edit-receipt.md).
+
 ### 不进工程文件的东西
 
 - `EditClip.needsStillConversion` —— 导入过程中的临时状态。
