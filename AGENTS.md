@@ -63,6 +63,12 @@ session reads this file whole, so a rule here is one or two sentences and a link
 - 往索引、必读表、名单里加的那一行放在最后一个 commit；同一行、同一块的几件事别同时开 PR。
 - 合进 main 不等于发给用户：发版（打 tag、`gh release create`、DMG）仍然另外拍板。
 
+### Long sessions (user, 2026-12-18)
+
+- A session compacted twice hands its task to a new window before a third compaction. At its next safe point it writes a
+  handoff note, opens a new cmux window with the same model and effort that reads the note and carries on, checks that it
+  took over, then closes its own window: [Session handoff](docs/architecture/session-handoff.md).
+
 ### 官网本地预览与部署成本（2026-11-04 用户定）
 
 - 官网开发与验收只在本地预览（在 `website/` 运行 `npm run dev`）；禁止为了预览运行 `vercel deploy`、`vercel --prod` 或云端
