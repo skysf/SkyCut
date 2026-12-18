@@ -62,12 +62,26 @@ public struct ReplacedSound: Codable, Equatable, Sendable {
 public struct PairInStep: Codable, Equatable, Sendable {
     public var picture: String
     public var sound: String
+    /// The media both play and how fast the sound runs against the picture: the offset holds only for them (a file replaced
+    /// under the same clip has a mapping of its own: Codex CXRCPT10 finding 2).
+    public var pictureAsset: String
+    public var soundAsset: String
+    public var ratio: Double
     public var offset: Double
 
-    public init(picture: String, sound: String, offset: Double) {
+    public init(picture: String, sound: String, pictureAsset: String, soundAsset: String, ratio: Double, offset: Double) {
         self.picture = picture
         self.sound = sound
+        self.pictureAsset = pictureAsset
+        self.soundAsset = soundAsset
+        self.ratio = ratio
         self.offset = offset
+    }
+
+    /// Whether it is the known offset of a pair of these runs: their clips, their media, their speed mapping.
+    func holds(for picture: EditRun, _ sound: EditRun) -> Bool {
+        picture.pieces.contains(self.picture) && sound.pieces.contains(self.sound) && picture.asset == pictureAsset
+            && sound.asset == soundAsset && abs(sound.speed / picture.speed - ratio) <= 1e-9
     }
 
     /// `known` with `found` noted in, a pair's newest offset winning.
@@ -82,8 +96,8 @@ public struct PairFindings: Equatable, Sendable {
     public var replaced: [ReplacedSound]
     /// Run positions (track id, index after) whose pair drifted or can't be told: never counted as unchanged.
     public var unsettled: Set<String>
-    /// Pairs known in step elsewhere and still as the "before" held them, under the clips they live on in now (a split since
-    /// makes new ones): what the reads after judge them by.
+    /// What the reads after judge pairs by: each pair found drifted at the offset it was in step at, and each pair known in step
+    /// elsewhere and still as the "before" held it, under the clips it lives on in now (a split since makes new ones).
     public var inStep: [PairInStep] = []
 }
 
@@ -201,7 +215,7 @@ public enum EditPairs {
         guard let shared = overlap(picture, sound) else { return }
         // `held`: the offset the "before" holds; `was`: the one they are in step at, another only for a pair known in step.
         let held = offset(picture, sound), ratio = sound.speed / picture.speed
-        let was = known.first { picture.pieces.contains($0.picture) && sound.pieces.contains($0.sound) }?.offset ?? held
+        let was = known.first { $0.holds(for: picture, sound) }?.offset ?? held
         func lineal(_ run: Located) -> [Located] {
             (lineage.descendants[run.key] ?? []).compactMap { after.byKey[$0] }
                 .filter { $0.run.isActive && $0.run.asset == run.run.asset && $0.run.isAudioOnly == run.run.isAudioOnly }
@@ -291,12 +305,13 @@ public enum EditPairs {
                       into findings: inout PairFindings) {
         let now = offset(couple.0.run, couple.1.run)
         let speedChanged = abs(couple.1.run.speed / couple.0.run.speed - ratio) > 1e-9
+        let known = PairInStep(picture: couple.0.run.pieces[0], sound: couple.1.run.pieces[0], pictureAsset: couple.0.run.asset,
+                               soundAsset: couple.1.run.asset, ratio: couple.1.run.speed / couple.0.run.speed, offset: was)
         guard speedChanged || (abs(now - was) > epsilon && abs(now - held) > epsilon) else {
-            if !speedChanged, abs(was - held) > epsilon, abs(now - held) <= epsilon {
-                findings.inStep.append(PairInStep(picture: couple.0.run.pieces[0], sound: couple.1.run.pieces[0], offset: was))
-            }
+            if !speedChanged, abs(was - held) > epsilon, abs(now - held) <= epsilon { findings.inStep.append(known) }
             return
         }
+        if !speedChanged { findings.inStep.append(known) }
         findings.unsettled.formUnion([couple.0.key, couple.1.key])
         findings.sync.append(SyncFinding(
             status: .drift, picture: couple.0.run.pieces[0], sound: couple.1.run.pieces[0], at: couple.2,

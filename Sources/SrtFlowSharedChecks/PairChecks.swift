@@ -27,7 +27,8 @@ private func checkKnownInStep() {
     }
     var drifted = voiced(at: 0.2)
     drifted.inStep = EditReceipt.make(diff: Fixture.diff(voiced(at: 0), drifted), cuts: [], words: .empty).pairsInStep
-    checkEqual(drifted.inStep, [PairInStep(picture: "p", sound: "v", offset: 0)], "the drift read notes the offset it was in step at")
+    checkEqual(drifted.inStep, [PairInStep(picture: "p", sound: "v", pictureAsset: "A", soundAsset: "VOICE", ratio: 1, offset: 0)],
+               "the drift read notes the offset it was in step at, with the media and their speeds")
     let back = Fixture.diff(drifted, voiced(at: 0))
     let fixed = EditPairs.check(back)
     check(fixed.sync.isEmpty && fixed.unsettled.isEmpty, "put back in step, it reads in step: \(fixed.sync.map(\.why))")
@@ -60,6 +61,19 @@ private func checkKnownInStep() {
     halves.inStep = PairInStep.merged(drifted.inStep, EditReceipt.make(diff: split, cuts: [], words: .empty).pairsInStep)
     let byHand = EditPairs.check(Fixture.diff(halves, cut(voiceAt: 2)))
     check(byHand.sync.isEmpty, "the right half's voice put back by hand reads in step: \(byHand.sync.map(\.why))")
+
+    // Codex CXRCPT10 finding 2: the voice's file replaced under the same clip (another file, from its own second 1, still at 0 s
+    // on the timeline): the offset known for the old file doesn't hold for it. Slid 0.2 s later, it goes back to 0 s, not 1 s.
+    func replaced(at start: Double) -> EditSnapshot {
+        Fixture.snapshot([Fixture.picture([Fixture.piece("p", "A", 0, 10, source: 0, link: "g")]),
+                          Fixture.sound([Fixture.piece("v", "VOICE2", start, start + 5, source: 1, link: "g", audioOnly: true)],
+                                        lane: "a2", name: "A2")])
+    }
+    var swapped = replaced(at: 0)
+    swapped.inStep = drifted.inStep
+    let later = Fixture.diff(swapped, replaced(at: 0.2))
+    let resync = EditFixes.propose(diff: later, cuts: [], words: .empty, sync: EditPairs.check(later).sync, handsOff: []).proposed
+    checkClose(resync.first?.fix.to, 0, "a replaced file's pair goes back to its own offset: the voice to 0 s (\(resync.map(\.fix.to)))")
 }
 
 /// Two playbacks of the same take, each a picture on V1 linked to its own sound on A1 (Codex CXRCPT1 finding 10).
