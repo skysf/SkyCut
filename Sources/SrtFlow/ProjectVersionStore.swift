@@ -93,6 +93,7 @@ final class ProjectVersionStore: ObservableObject {
     /// Saves `state` as a version of the project unless it equals the newest one. Synchronous on the main actor like `saveNow`.
     /// `datedAt`: the state was first saved then, in the folder before a move (AIRound.projectMoved): the file written keeps that
     /// date, and the newest is reused only when no later, so a `since` read trusts no media file touched after it (EditAssetKeys).
+    /// Never replaces or removes anything at the version's name: a name already taken is a failed save.
     @discardableResult
     func save(_ state: TimelineState, kind: ProjectVersionKind, datedAt: Date? = nil) -> Saved {
         guard let project, let folder else { return .notSaved(.untitled) }
@@ -106,14 +107,20 @@ final class ProjectVersionStore: ObservableObject {
         let url = folder.appendingPathComponent(ProjectVersionFiles.fileName(projectStem: project.projectName, number: number, kind: kind))
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            // Media records as the project last wrote them: nothing here asks a media file anything (it may be on a
-            // sleeping drive, and this runs on the main thread).
-            try VideoEditProjectIO.save(state, to: url, knownRecords: project.mediaRecords, rowHeights: project.rowHeights,
-                                        handsOff: HandsOffRecorder.of(project).stored(for: project),
-                                        motionCaches: .reference, mediaRecords: .known)
-            if let datedAt { try FileManager.default.setAttributes([.modificationDate: datedAt], ofItemAtPath: url.path) }
+            // Written and dated under a private name, then given its name in one step that never replaces what is there (a
+            // folder the listing skips): a failure removes only that private file, never the name (Codex CXRCPT9 finding 3).
+            let placed: Void? = try ExclusivePlacement.create(url) { path in
+                // Media records as the project last wrote them: nothing here asks a media file anything (it may be on a
+                // sleeping drive, and this runs on the main thread).
+                try VideoEditProjectIO.save(state, to: path, knownRecords: project.mediaRecords, rowHeights: project.rowHeights,
+                                            handsOff: HandsOffRecorder.of(project).stored(for: project),
+                                            motionCaches: .reference, mediaRecords: .known)
+                if let datedAt { try FileManager.default.setAttributes([.modificationDate: datedAt], ofItemAtPath: path.path) }
+            }
+            guard placed != nil else {
+                return .notSaved(.failed("“\(url.lastPathComponent)” is already taken in the versions folder; nothing was replaced."))
+            }
         } catch {
-            if datedAt != nil { try? FileManager.default.removeItem(at: url) }   // never left with a later date
             return .notSaved(.failed(error.localizedDescription))
         }
         latest = (url, canonical)
