@@ -10,9 +10,10 @@ import Foundation
 // when anything it touches meets a hands-off range; when a heard word would be lost or added, or, on any sound whose window it
 // moves (linked partners included), a known word's midpoint is crossed or a known word is cut at the new edge, whatever its
 // role, or its words aren't known there (a sound that may carry words);
-// against the state just before it, for every kind, when a picture and its sound would drift apart, a seam other than the edge
-// it moves would open or overlap (any track), or a clip it moves has a fade, a transition, an animation or a J/L offset at an
-// edge; and, for a picture's sound put back in step, when the pair is still not as it was before the round.
+// against the state just before it, for every kind, when a sound would move against a picture it is linked to (out of step
+// before or not), a seam other than the edge it moves would open or overlap (any track), or a clip it moves has a fade, a
+// transition, an animation or a J/L offset at an edge; and, for a picture's sound put back in step, when the pair is still not
+// as it was before the round.
 // What it doesn't: running the dry run (the App's EditFixDryRun), proposing fixes (EditFixes).
 
 extension EditFixes {
@@ -72,15 +73,13 @@ extension EditFixes {
     }
 
     /// What a fix may not do around what it changes, against the state just before it (Codex CXRCPT5 finding 2; Other findings,
-    /// deliberate sound shaping): put a picture and its sound out of step (a resync's own sound is checked against the state
-    /// before the round instead); open a gap or make an overlap, on any track, at a seam other than the edge it moves (its
-    /// clips' tail for an out point, their head for an in point); move a clip with a fade, a transition or an animation at
-    /// either edge; or move a cut on a clip whose linked clip's edge sits apart from its own (a J or L cut).
+    /// deliberate sound shaping): move a sound against a picture it is linked to (`displaced`; a resync's own sound is checked
+    /// against the state before the round instead); open a gap or make an overlap, on any track, at a seam other than the edge it
+    /// moves (its clips' tail for an out point, their head for an in point); move a clip with a fade, a transition or an
+    /// animation at either edge; or move a cut on a clip whose linked clip's edge sits apart from its own (a J or L cut).
     static func around(_ proposal: FixProposal, _ dryRun: EditDiff) -> HeldFix.Reason? {
         let epsilon = dryRun.tolerances.epsilon, fix = proposal.fix
-        if EditPairs.check(dryRun).sync.contains(where: { $0.status == .drift && !(fix.kind == .resync && $0.sound == fix.clip) }) {
-            return .beyondSpan("a picture and its sound out of step")
-        }
+        if displaced(dryRun, except: fix.kind == .resync ? fix.clip : nil) { return .beyondSpan("a picture and its sound out of step") }
         let moved = movedClips(dryRun, resync: fix.kind == .resync ? fix.clip : nil)
         for track in dryRun.after.tracks {
             let was = Dictionary((dryRun.before.track(track.id)?.pieces ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -102,6 +101,30 @@ extension EditFixes {
             } ?? false
         }
         return apart ? .deliberateOffset : nil
+    }
+
+    /// Whether the fix moves a sound against a picture it is linked to (Codex CXRCPT6 finding 6): a picture and an audio-only
+    /// sound of one link group, playing together before or after it, each still there, keep the mapping between them (how late
+    /// the sound's media plays against the picture's, their speeds), out of step before the fix or not. `resync`: the sound a
+    /// resync moves on purpose.
+    static func displaced(_ dryRun: EditDiff, except resync: String?) -> Bool {
+        func pieces(_ snapshot: EditSnapshot, _ kind: SnapshotTrack.Kind) -> [String: SnapshotPiece] {
+            Dictionary(snapshot.tracks.filter { $0.kind == kind }.flatMap(\.pieces).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+        func anchor(_ piece: SnapshotPiece) -> Double { piece.start - piece.sourceStart / max(piece.speed, 1e-9) }
+        func together(_ a: SnapshotPiece, _ b: SnapshotPiece) -> Bool { min(a.end, b.end) > max(a.start, b.start) }
+        let pictures = pieces(dryRun.before, .picture), picturesNow = pieces(dryRun.after, .picture)
+        let sounds = pieces(dryRun.before, .sound), soundsNow = pieces(dryRun.after, .sound)
+        for picture in pictures.values where !picture.isAudioOnly {
+            guard let link = picture.link, let pictureNow = picturesNow[picture.id] else { continue }
+            for sound in sounds.values where sound.isAudioOnly && sound.link == link && sound.id != resync {
+                guard let soundNow = soundsNow[sound.id], together(picture, sound) || together(pictureNow, soundNow) else { continue }
+                let was = anchor(sound) - anchor(picture), now = anchor(soundNow) - anchor(pictureNow)
+                let ratio = sound.speed / picture.speed, ratioNow = soundNow.speed / pictureNow.speed
+                if abs(now - was) > dryRun.tolerances.epsilon || abs(ratioNow - ratio) > 1e-9 { return true }
+            }
+        }
+        return false
     }
 
     /// The clips whose media window the fix changes (the fixed clip and the partners that followed it: clips a ripple only moved

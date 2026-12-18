@@ -170,7 +170,8 @@ private func checkLinkedWords() {
 
 /// Codex CXRCPT5 finding 2 and its note on sound shaping: a fix never adds drift or moves another seam. A separated sound's in
 /// point moved from 1.1 to 1.3 s with Linkage off slips its body 0.2 s ahead of its picture and opens a gap before the next
-/// sound: held. A resync of a sound that has a 300 ms fade at its head: held.
+/// sound: held. A resync of a sound that has a 300 ms fade at its head: held. Codex CXRCPT6 finding 6: a pair already 100 ms
+/// apart whose in point fix would make it 300 ms: held too.
 private func checkAroundTheFix() {
     // The picture on V1 (0–10 s of "T"); its own sound on A1 from 1.1 s, in step, then another file's sound touching it at 5 s.
     func separated(in point: Double, link: String? = "g") -> EditSnapshot {
@@ -194,6 +195,22 @@ private func checkAroundTheFix() {
     check(slipped?.text.contains("out of step") == true, "an in point that slips a separated sound ahead of its picture is held: \(String(describing: slipped))")
     let unlinked = slip(link: nil)   // no pair to drift: the gap it opens before the next sound is enough
     check(unlinked?.text.contains("A1 gap") == true, "an in point that opens a gap at the sound's other seam is held: \(String(describing: unlinked))")
+
+    // The picture (1.1–5 s of "T") and its own sound with the same edges, its media 0.1 s ahead already (100 ms of lead): an
+    // in point moved from 1.2 to 1.4 s would make it 300 ms.
+    func leading(in point: Double) -> EditSnapshot {
+        Fixture.snapshot([Fixture.picture([Fixture.piece("p", "T", 1.1, 5, source: 1.1, link: "g")]),
+                          Fixture.sound([Fixture.piece("s", "T", 1.1, 5 - (point - 1.2), source: point, link: "g", audioOnly: true)],
+                                        lane: "a1", name: "A1")])
+    }
+    let lead = FixProposal(fix: ReceiptFix(id: "f1", kind: .cutIntoPause, track: "A1", at: 1.1, clip: "s", field: .sourceIn,
+                                           from: 1.2, to: 1.4, word: nil, why: ""),
+                           asset: "T", file: "/media/T.mov", media: SourceSpan(start: 1.2, end: 1.4))
+    let further = EditFixes.refusal(lead, dryRun: Fixture.diff(leading(in: 1.2), leading(in: 1.4)),
+                                    allowed: [HandsOffRange(asset: "T", file: "/media/T.mov", source: SourceSpan(start: 1.2, end: 1.4))],
+                                    clips: ["s"], words: words, handsOff: [], roundBefore: nil)
+    check(further?.text.contains("out of step") == true,
+          "a fix that would add drift to a pair already out of step is held: \(String(describing: further))")
 
     // A picture (0–10 s) and its own sound (9 s of it) the round slid 0.1 s late; the sound fades in over 300 ms.
     func pair(sound start: Double) -> EditSnapshot {
