@@ -47,6 +47,8 @@ runHandsOffChecks()
 runFixChecks()
 runKindChecks()
 runRowChecks()
+runMomentChecks()
+runRecipeChecks()
 runPerformanceChecks()
 
 if failures == 0 {

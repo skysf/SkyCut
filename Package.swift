@@ -37,8 +37,9 @@ let package = Package(
         // sides use (validation, pixel math, alpha calibration, memory policy). Foundation + CryptoKit only.
         .target(name: "SrtFlowWebMotionKit"),
         // What a round of edits changed, checked from the timeline (docs/plans/2026-12-17-edit-receipt.md): snapshots, runs and
-        // in-order matching, pairs, heard words, cuts and the receipt. Foundation only and no dependencies, fed plain values by
-        // the App's adapters, so a Windows build can use it (checks/shared-module-imports.sh pins both).
+        // in-order matching, pairs, heard words, cuts and the receipt; a code shot's moments, recipes and methods
+        // (docs/plans/2026-12-18-code-shots.md). Foundation only and no dependencies, fed plain values by the App's and the
+        // helper's adapters, so a Windows build can use it (checks/shared-module-imports.sh pins both).
         .target(name: "SrtFlowShared"),
         .executableTarget(
             name: "SrtFlow",
@@ -49,9 +50,11 @@ let package = Package(
             name: "SrtFlowMCP",
             dependencies: ["SrtFlowMCPKit"]
         ),
+        // The helper validates moments, recipes and methods with the App's own rules (SrtFlowShared, Foundation only;
+        // docs/plans/2026-12-18-code-shots.md section 10).
         .executableTarget(
             name: "SrtFlowWebMotion",
-            dependencies: ["SrtFlowWebMotionKit"]
+            dependencies: ["SrtFlowWebMotionKit", "SrtFlowShared"]
         ),
         .executableTarget(
             name: "SrtFlowCoreChecks",
