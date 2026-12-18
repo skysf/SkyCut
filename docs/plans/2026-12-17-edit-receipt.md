@@ -393,14 +393,15 @@ them.
 
 ## 10. Time per round
 
-- **What is measured:** SkyCut's own time in a round (`AIRoundTime`), as wall time: each AI call on the project that ends
-  while the round is working, from its turn on the project's line to its result, plus each job the round started (start to
-  finish, whenever it lands before the next round starts); overlapping calls and jobs count once. A call's wait for its turn
-  is kept apart: the seconds in which the round's calls only waited and nothing of it ran. The AI's thinking and the 30 s
-  idle tail are left out.
-- **Where it shows:** `get_status`'s project info, `round`, for the project's latest round until the next one starts:
-  `phase`, `edits`, `fixes`, `skycut_seconds` and `queued_seconds`. The receipt reports its own time, split into freezing,
-  analysis and waiting for inputs.
+- **What is measured:** SkyCut's own time in a round (`AIRoundTime`), as wall time: each AI call on the project counts for
+  the round that was working when it got its turn (none when no round was), from that turn to its result, while that is
+  still the project's round; each job counts for the round that started it (the same owner as the call that started it),
+  its attempts only (a download tried again counts from its own start), whenever it lands before the next round starts;
+  overlapping calls and jobs count once. A call's wait for its turn is kept apart: the seconds in which the round's calls
+  only waited and nothing of it ran. The AI's thinking and the 30 s idle tail are left out.
+- **Where it shows:** `get_status`'s project info, `round`, for the project's latest round that began, until the next one
+  begins (none before the first; opening the open project again keeps it): `phase`, `edits`, `fixes`, `skycut_seconds`
+  and `queued_seconds`. The receipt reports its own time, split into freezing, analysis and waiting for inputs.
 - **The rule:** time per round may not get slower, like export speed. A change that adds work to a changing call or to the
   receipt shows before and after numbers from the step-0 scenario in its PR.
 - **Guard:** a pure check in `SrtFlowSharedChecks` builds a receipt for a synthetic two-hour timeline: 2,000 segments,
@@ -915,3 +916,51 @@ differs from items 70–80:
     (committing it) and the empty undo step (item 86). To the backlog, as before: the 0.3003 s reach, every save writing format
     42, going back to a version not adding its ranges, parts A's and B's known leftovers, and rounds 1a's and 1b's other "found,
     not fixed".
+
+PR 2 fix round 2b (Codex CXRCPT7, and CXRCPT8's findings 2 and 3, 2026-12-18: the second fix round for the receipt's identity,
+the first for time per round, the third and last for the typing kept through a restore), where the code now differs from items
+76–90:
+
+91. **A receipt never compares with another file's versions** (CXRCPT7 finding 1). A round's starting version is an id of the
+    project's folder of versions, and that folder follows the project file's path: Save As started a new folder whose v1 could
+    be the round's end, so the popover compared the end with itself ("no changes") and get_status named that version. When a
+    write adopts a new file URL (Save As, a save that followed the moved file: `adoptWritten`), the round saves its snapshot
+    into the new folder again (`AIRound.projectMoved`), dated when it was first saved (`ProjectVersionStore.save(_:kind:datedAt:)`,
+    so a `since` read trusts no media file touched after that moment; the newest version is reused only when no later), and
+    names that one; when it can't be saved there is none (no receipt, no `before_round_version`). The popover's read looks
+    the id up in the same turn it reads. Swept: the popover's shown round (keyed by round and document, no version id) and a
+    read in flight, the ledger (no version ids), get_status, the banner's line and `undo version=`'s suggestion (the round's
+    id), the round's end, `before_fixes` and `before_going_back` versions (written into the folder of their moment, held by
+    nobody); `get_timeline changes=true since=` resolves its id once, on the line.
+92. **A call's time counts for the round that was working when it got its turn** (CXRCPT7 finding 2). The router takes the
+    owner once per call, at its turn after the round began (`AICallContext.timingRound`, set by `within`: the round only while
+    it is working), charges the call to it at its end only while it is still the project's round, and the jobs a call starts
+    carry the same owner (`AIJobs.Job.timingRound`); `AICallContext.round` keeps marking commits (B139). An export or
+    `listen mix=true` after a round finished adds nothing to it, nor does a read that got its turn before a round began. Swept:
+    the one `noteCall` (now in the router's `run`), `noteJob` (`AIJobs.finish`), a look or a changes read that became a job
+    (the job has no owner; the call counts at its end), calls without a project, the banner's "Fix these" (`within`, but no
+    job and no router call), `adoptRecovered` (its attempt counted at its finish). Round 1b's "a call outlasting the round's
+    idle end" now counts: its turn came while the round worked.
+93. **A job tried again counts its attempts** (CXRCPT7 finding 3): `AIJobs.Job.attemptStartedAt`, reset by `reopen`; the job's
+    own `elapsed_seconds` still runs from its first start.
+94. **Opening the open project again keeps its latest round** (CXRCPT7 finding 4). `rebase` (open_project on a project already
+    open) changes nothing for that document, its round finished or still working: its edits, fixes, time, receipt, starting
+    version, Undo This Round and round id (timing owners, its jobs' commits) stay; a working round used to restart, and its
+    earlier jobs then landed as another round's. Another document starts over as before. get_status shows `round` only once a
+    round began on the document (`AIRound.began`): a fresh open shows none.
+95. **The typing refusal never says to finish typing** (CXRCPT8 finding 3, words only): ending the field drops a draft typed
+    over a change (its compare-and-set). The banner says to copy the text before leaving the field (en, zh-Hans, es); the AI's
+    `user_typing` refusal says to tell the user to copy it, wait until they say it is safe, then try again.
+96. **A kept draft commits as soon as the restore puts back its text** (CXRCPT8 finding 2). Item 85's draft "commits
+    afterwards" waited for its field to end; an undo before that (`undo steps=1`, the toolbar) changed its text again and the
+    next autosave dropped the typing. Once the restore's own undo step closed, `commitTypingAfterRestore` commits it as the
+    person's own undo step with no AI context, its field left open (further typing starts a new draft). `AIRound.undoRound`
+    groups its own restore, so the AI's `undo round=true` no longer wraps the restore and the typing in one step.
+97. **The fresh review** (Opus at xhigh, this round's diff) confirmed three, fixed: Undo This Round with the timeline already
+    at the round's start left an empty undo step (item 96's grouping; the restore's step now opens only with something to
+    restore), a popover read still waiting when another file was opened into the window read the round's id in the new
+    document's folder (it now reads nothing), and open_project mid-round restarted the working round (item 94 as first
+    written). **Left**: after `undo round=true` committed a kept draft, the AI's next `undo steps=1` takes that typing back
+    (it is the last step) and a further AI edit clears its redo (`AIProjectTools.undo`): low likelihood, for the coordinator.
+    To the backlog: CXRCPT8 finding 1 (Quit right after a Save As of an untitled, empty project), CXRCPT7's note (a queued
+    banner click attaching to a newer round), and the earlier rounds' items as before.

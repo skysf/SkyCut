@@ -139,8 +139,10 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     edit (drafts and fields being typed included: they are settled with no call context, by every save and before a round undo or
     going back to a version, there as an undo step of their own; a draft typed over a change since it began would be dropped by
     settling, so there it is left pending, its field too: a round undo or going back that puts back the text it began on goes
-    ahead and the draft commits afterwards, any other refuses, `user_typing`), their undo or redo, or a saved state put back
-    outside an AI call (`restoreTimeline`). A round with a change that is not its own (a hand edit, a state put back, a job of
+    ahead and the draft commits right after its restore, as the person's own undo step, its field left open; any other
+    refuses, `user_typing`, never saying to finish typing, which drops it: the banner says to copy the text first, the AI
+    waits until the user says it is safe), their undo or redo, or a saved state put back outside an AI call
+    (`restoreTimeline`). A round with a change that is not its own (a hand edit, a state put back, a job of
     another round; not the person's undo or redo) is never undone as a whole, by the AI's `undo round=true`
     (`changed_during_round`) or by the banner's Undo This Round (B139,
     [case](../bugfixes/2026-12-18-round-undo-takes-back-hand-edits.md)).
@@ -191,7 +193,11 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     of a round; the popover's read is `since` the round's saved starting point (`AIRound.beforeVersion`) through the AI's own
     read (`EditReceiptTool.read`: there is no second way to make a receipt), and like every `since` read it leaves the rolling
     baseline alone. A round shows a receipt only when it began on the document open now (`AIRound.belongs`: another file opened
-    into the window keeps the short id and the round, whose version id would be looked up in the new document's folder). A
+    into the window keeps the short id and the round, whose version id would be looked up in the new document's folder). Its
+    starting version is an id of the project's folder of versions as it is now: when the project's file moves (Save As, a save
+    that followed the moved file), the round saves its starting point again in the new folder, dated when it was first saved
+    (`AIRound.projectMoved`), and names that one, none when it can't (no receipt): the new folder's v1 may be the round's end.
+    The read looks the id up in the same turn it reads, and reads nothing once another document is open. A
     read starts only when the person opens the popover, and only when there is no popover read of the project as it is now
     (the timeline changed since, a new round began, another document is open); it waits its turn on the project's
     line, freezes what it reads and lets the line go, and its analysis runs off the main thread. It is no AI call: it starts,
@@ -298,18 +304,24 @@ judges cuts by sound only, but a carried index is used.
   cut held, the banner);
   the popover's read (`PopoverChecks`: since the round's start, no AI call, the baseline left alone, two readers' fixes, when
   the store reads, a read cancelled when the popover closes, "Fix these" and the read after it, a click whose shown list was
-  replaced, a late read of an older document, a new round, another document opened into the window;
+  replaced, a late read of an older document, a new round, another document opened into the window (a read still waiting
+  then reads nothing), a Save As during the round (the receipt still lists the change, get_status names the start saved in
+  the new folder);
   the rows: four, problems first, each at its own time, a click a second before it, for spots and held fixes, a problem past
   the listed spots, each spot counted once); a popover read while it transcribes (`PopoverReadChecks`, a held stand-in
   recognizer: the timeline changed during an open read, the popover closed during one); SkyCut's time per round through the
-  router (`RoundTimeChecks`: overlaps once, a queued wait apart, a job landing later, the idle tail, a new round at zero).
+  router (`RoundTimeChecks`: overlaps once, a queued wait apart, a job landing later and one tried again (its attempts), the idle
+  tail, a call after the round and its job (`listen mix=true`), a new round at zero beside a read that got its turn before it,
+  the open project opened again keeping its round, finished or working, a fresh open showing none).
 - `scripts/check-player-clock.sh` (`LandingChecks`): a stop before the end reached from the tick on a real player, the next
   start positioned, kept by a landing at the sound and by a rebuild during a positioned or cold start, dropped by Pause, a seek
   and an edit.
 - `scripts/check-project-versions.sh`: who made each change and the round's refusals (B139), the person's typing settled as
   theirs before a save, a round undo or going back, as its own undo step (`runTypingChecks`), a draft typed over a change
-  committing after a round undo or going back that puts its text back, else kept and refused, its field never resigned
-  (`runTypingOverAChangeChecks`); `scripts/check-project-saves.sh`: a named project's diff holds Quit, an untitled one's
+  committing at once after a round undo or going back that puts its text back (an undo and the autosave then drop nothing,
+  undo and redo in order: a subtitle and a marker note), else kept and refused with words that never say to finish typing
+  (three languages), its field never resigned (`TypingOverChecks`); Undo This Round at the round's start leaving no empty
+  undo step; `scripts/check-project-saves.sh`: a named project's diff holds Quit, an untitled one's
   doesn't (`CloseQuitChecks`); `scripts/check-project-file.sh`: format 42 (a key without ranges is damaged).
 - `scripts/check-e2e.sh` (`scripts/gui-smoke/e2e/edit_receipt.py`): seeded defects through the real MCP helper.
 - `checks/shared-module-imports.sh`.
@@ -334,8 +346,9 @@ judges cuts by sound only, but a carried index is used.
 - [ ] After an AI round, type a number in the inspector (no Return) and let the AI call save_project: the number lands as
       yours, and undo round=true then refuses (the checks use a stand-in for the field's synchronous commit).
 - [ ] Start typing in a subtitle cell, let the AI change that cue, then press the banner's Undo This Round without leaving
-      the cell: the cue goes back, your text stays in the cell and lands when you press Return. Had the AI changed that cue
-      before you began too, the banner says to finish typing first instead (English, 简体中文, Español).
+      the cell: the cue goes back and your text lands at once (⌘Z takes it back, ⌘⇧Z returns it), the cell still open. Had
+      the AI changed that cue before you began too, the banner says to copy your text before leaving the cell instead
+      (English, 简体中文, Español).
 - [ ] By hand, cut inside a word, then let the AI read the changes: the fix is held ("by hand"); apply_fixes applies nothing and
       the cut stays. Quit and reopen: the next read still holds it (format 42).
 - [ ] On a real take, a round that cut inside a word: apply the ready fix, listen at the cut (the word whole, no click), then

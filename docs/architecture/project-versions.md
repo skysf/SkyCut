@@ -110,9 +110,10 @@ field, media references included.
   id), `suggested` (this round's starting version, else the newest), `retryable: false`; no versions at all → `allowed: []` and a
   `suggestion`, no made-up id; `version` with `round=true` or `steps` → refused; unreadable file or a replaced project → a plain error;
   the person typing in a subtitle or marker note that changed since they began, where the version doesn't put back what they
-  began on → `user_typing` (settling it would drop it; the Versions sheet says it could not go back). Nothing changes in any of
-  them. Where the version puts that text back, the draft stays pending through going back and commits afterwards; what the
-  person is still typing otherwise is settled first as an undo step of its own, so ⌘Z after going back returns it
+  began on → `user_typing` (settling it would drop it, so the AI is told to wait until the user says their typing is safe;
+  the Versions sheet says it could not go back). Nothing changes in any of them. Where the version puts that text back, the
+  draft stays pending through going back and commits right after it, as the person's own undo step; what the person is still
+  typing otherwise is settled first as an undo step of its own, so ⌘Z after going back returns it
   ([edit receipt](edit-receipt.md) contract 14).
 - **Catalog size**: the `undo` card was shortened so the whole catalog did not grow (it was at about 99,063 of 100,000 on
   2026-11-17); the long wording is the `versions` section of the guide's `undo` topic.
@@ -128,6 +129,8 @@ field, media references included.
 ## 8. Limits
 
 - Renaming or moving a project file starts a new list (the folder follows the path); the old versions stay until the age sweep.
+  The AI round's starting version is saved again in the new list when Save As moves the file, dated when it was first saved,
+  so the id the round names is always this list's ([edit receipt](edit-receipt.md) contract 18).
 - Versions stay on this Mac; they are not part of the project when it is copied elsewhere.
 - Dates inside the timeline keep whole seconds in a version (the project file's format); the in-memory "Undo This Round" is exact.
 - Row heights are not restored (decoration).

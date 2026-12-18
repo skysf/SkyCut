@@ -1615,8 +1615,10 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
   draft (a subtitle or marker note being typed) is always settled as the person's, even by an AI save or the autosave an AI
   edit scheduled: then the AI's `undo round=true` refuses. A draft typed over a change since it began (the AI changed its cue
   meanwhile) would be dropped by settling, so it is left pending: when the round's starting point (or the version) puts back
-  what it began on, the undo goes ahead and the draft commits afterwards; otherwise `undo round=true` and `undo version=`
-  answer `user_typing` and the banner says to finish typing first ([edit receipt](edit-receipt.md) contract 14).
+  what it began on, the undo goes ahead and the draft commits right after it, as the person's own undo step; otherwise
+  `undo round=true` and `undo version=` answer `user_typing` (tell the user to copy what they typed, wait until they say it is
+  safe, then try again) and the banner says to copy the text before leaving the field: ending the field drops that draft
+  ([edit receipt](edit-receipt.md) contract 14).
   只许走 `VideoEditProject.restoreTimeline`（和 ⌘Z 同一条收尾 `adopt`），**不许走 `perform`**：那是一次编辑的收尾，磁吸会把快照里
   V1 的缝又合上、联动再按合拢挪一遍，结果音频字幕回了原位、V1 没回（[案例](../bugfixes/2026-10-02-undo-round-repacks-v1.md)，
   守卫 `checks/timeline-drag-wiring/linkage.sh` 第 12e 节）。
@@ -1625,13 +1627,15 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
   (`undo version=<id>`, the Versions sheet, "Undo This Round") saves the state it leaves first — each only when the project changed
   since its newest version. `undo version=` puts the whole project back to a saved version as one undo step; `get_status` lists them.
   "Undo This Round" above is unchanged (in memory, exact, latest round only); the versions are what survive a restart.
-  A round's version is named only for the document it began on (another file opened into the window keeps the round).
+  A round's version is named only for the document it began on (another file opened into the window keeps the round), and
+  in the folder of the project's file now: Save As saves the round's starting point again in the new folder and names that.
 - **Time per round** (2026-12-18, [edit receipt plan](../plans/2026-12-17-edit-receipt.md) section 10, `AIRoundTime`):
-  `get_status`'s project info has `round` for the project's latest round, kept until the next one starts: `phase`, `edits`
-  (its changing calls), `fixes` (the receipt's fixes applied), `skycut_seconds` (SkyCut's own wall time: each AI call on the
-  project that ends while the round works, from its turn on the project's line to its result, and each job the round
-  started, overlaps once) and `queued_seconds` (its calls only waiting for their turn). The AI's thinking and the idle tail
-  count nowhere; two timestamps per call, nothing that grows with the timeline.
+  `get_status`'s project info has `round` for the project's latest round that began, kept until the next one begins (none
+  before the first; open_project on the open project keeps it): `phase`, `edits` (its changing calls), `fixes` (the receipt's
+  fixes applied), `skycut_seconds` (SkyCut's own wall time: each AI call on the project that got its turn while the round
+  worked, from that turn to its result, and each job such a call started, its attempts only, overlaps once) and
+  `queued_seconds` (its calls only waiting for their turn). The AI's thinking and the idle tail count nowhere; two timestamps
+  per call, nothing that grows with the timeline.
 - **停止按工程**：取消跟着这个工程停的任务（`AIJobs.cancel(stoppingWith:)`：碰这个工程的导出 / 生成字幕 / 翻译 / upscale / 生成，加上剪它的
   会话起的、不碰工程的任务里记在它身上的 —— 起任务时这个会话最后打开的那个，`AICallContext.stopsWith`），它们挂着的问题算「不要」；之后 AI 落在
   **这个工程**上的调用一律回「用户按了停止」，直到它安静 10 秒 —— AI 收到拒绝会停下来问用户，用户再说话时新的一轮照常开。排在队里、还没轮到的
