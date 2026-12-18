@@ -26,7 +26,7 @@ final class AIWorkQueue {
         let lane: Lane
         let start: @MainActor () -> Void
         /// Whose call queued it: the work starts with that call's context (its project, session, folder), never the context of
-        /// whatever happens to start the pump (an AI job landing later is its own round's work: AIRound.noteLanding).
+        /// whatever happens to start the pump (an AI job landing later is its own round's work: AIRound.noteCommit).
         let context: AICallContext?
     }
 

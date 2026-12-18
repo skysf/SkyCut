@@ -7,24 +7,31 @@
 # 长期约束见 docs/architecture/timeline-linkage.md。
 
 LINKAGE="Sources/SrtFlow/VideoEditTimelineLinkage.swift"
+SETTLEMENT="Sources/SrtFlow/TimelineSettlement.swift"
 LINKAGE_LANDING="Sources/SrtFlow/VideoEditTimelineLinkageLanding.swift"
 AI_TIMELINE_TOOLS="Sources/SrtFlow/AITimelineTools.swift"
 AI_SPEECH_CUT="Sources/SrtFlow/AISpeechCutTool.swift"
 MCP_TIMELINE="Sources/SrtFlowMCPKit/MCPTimelineTools.swift"
 MCP_SMART="Sources/SrtFlowMCPKit/MCPSmartEditTools.swift"
 AI_SESSION="Sources/SrtFlow/AIRound.swift"
-for f in "$LINKAGE" "$LINKAGE_LANDING" "$AI_TIMELINE_TOOLS" "$AI_SPEECH_CUT" "$MCP_TIMELINE" "$MCP_SMART" "$AI_SESSION"; do
+for f in "$LINKAGE" "$SETTLEMENT" "$LINKAGE_LANDING" "$AI_TIMELINE_TOOLS" "$AI_SPEECH_CUT" "$MCP_TIMELINE" "$MCP_SMART" "$AI_SESSION"; do
   [ -f "$f" ] || fail "找不到 ${f}：联动的代码挪走了，这一节会扫个空"
 done
 
 # ── 12a. 规则只有一处，每次改动收尾都经过它（磁吸合拢之后、补色之前） ───────
+# Since 2026-12-18 perform's transaction lives in TimelineSettlement.settle (the edit receipt's fixes run it on a copy first):
+# perform must call it with its own linkage switch and deletesContent, and the order is checked there.
 if BODY="$(require_func 'func perform(' "$PROJECT")"; then
-  grep -q 'TimelineLinkage.follow(from: before, to: &next, deletesContent: deletesContent)' <<<"$BODY" \
-    || fail "perform 收尾没调 TimelineLinkage.follow（联动就只剩拖动那一条路，删 / 变速 / 定格 / AI 全不跟）"
+  grep -q 'TimelineSettlement.settle(&next, after: before, linkage: linkageEnabled, deletesContent: deletesContent)' <<<"$BODY" \
+    || fail "perform 收尾没调 TimelineSettlement.settle（联动就只剩拖动那一条路，删 / 变速 / 定格 / AI 全不跟）"
   grep -q 'deletesContent: Bool = false' <<<"$BODY" \
     || fail "perform 没有 deletesContent 参数：真删和裁切分不开，要么裁一下就把字幕删了、要么删了画面字幕还在"
+fi
+if BODY="$(require_func 'static func settle(' "$SETTLEMENT")"; then
+  grep -q 'TimelineLinkage.follow(from: before, to: &next, deletesContent: deletesContent)' <<<"$BODY" \
+    || fail "TimelineSettlement.settle 没调 TimelineLinkage.follow（联动就只剩拖动那一条路，删 / 变速 / 定格 / AI 全不跟）"
   awk '/MainMagnet.settle\(&next, after: before\)/{p=NR} /TimelineLinkage.follow/{l=NR} /assignMissingTrackColors/{c=NR} END{exit !(p && l && c && p<l && l<c)}' <<<"$BODY" \
-    || fail "perform 里联动的位置不对：必须在磁吸（MainMagnet.settle）之后（按合拢后的位置算）、assignMissingTrackColors 之前"
+    || fail "TimelineSettlement.settle 里联动的位置不对：必须在磁吸（MainMagnet.settle）之后（按合拢后的位置算）、assignMissingTrackColors 之前"
 fi
 if BODY="$(require_func 'func liveApply(' "$PROJECT")"; then
   grep -q 'TimelineLinkage.follow(from: snapshot, to: &next, deletesContent: false)' <<<"$BODY" \

@@ -206,3 +206,103 @@ func checkDriftCorrectionKeepsThePictureMoving(clip: URL) {
     check(abs(offset()) < 0.03, "After landing again picture and sound are together (\(offset()) s apart)")
     clock.detach()
 }
+
+/// A stop before the timeline's end (the spots the AI banner plays, `PlaybackStop`): the master clock's own tick stops sound and
+/// picture there as at the end and hands over once; the next spot's start is a positioned one (both start together); landing
+/// both again at the sound (drift too far) keeps the stop; a Pause, a seek and an edit (the stop cleared) drop it.
+func checkStopBeforeTheEnd(clip: URL) {
+    let (clock, source, _) = playingClock(clip, interval: 0.05, start: 2)
+    var reached = 0, dropped = 0
+    func stop(at time: Double) -> PlaybackStop {
+        PlaybackStop(on: clock, at: time, reached: { reached += 1 }, dropped: { dropped += 1 })
+    }
+
+    clock.stop = stop(at: 3)
+    waitForAudioClock { reached == 1 }
+    pumpRunLoop(0.2)
+    check(reached == 1 && dropped == 0 && !source.isPlaying && clock.player.rate == 0 && abs(clock.time - 3) < 1e-9,
+          "The tick stops sound and picture at the stop, the playhead on it (time \(clock.time), reached \(reached), dropped \(dropped))")
+
+    // The next spot: a positioned seek, then Play: sound and picture start together at its start.
+    let plays = source.plays
+    clock.seek(to: 8)
+    clock.stop = stop(at: 10)
+    clock.play()
+    waitForAudioClock { source.plays == plays + 1 && clock.player.rate > 0 }
+    check(startedTogether(source, at: 8), "The next spot starts both together: sound \(source.playedFrom ?? -1), picture \(source.pictureAtStart ?? -1)")
+    // Half a second apart is too far to run back: both land again at the sound, and the stop stays.
+    source.shift(by: -0.5)
+    waitForAudioClock { reached == 2 }
+    check(reached == 2 && dropped == 0 && abs(clock.time - 10) < 1e-9,
+          "Landing both again at the sound keeps the stop (reached \(reached), dropped \(dropped), time \(clock.time))")
+
+    // The person's Pause, a click on the timeline and an edit (its stop cleared) each drop it; none is reached.
+    clock.seek(to: 4)
+    clock.stop = stop(at: 6)
+    clock.play()
+    waitForAudioClock { source.isPlaying && clock.player.rate > 0 }
+    clock.togglePlayback()
+    check(dropped == 1 && clock.stop == nil, "Pause drops the stop (dropped \(dropped))")
+    clock.stop = stop(at: 6)
+    clock.seek(to: 12)
+    check(dropped == 2 && clock.stop == nil, "A seek drops it (dropped \(dropped))")
+    clock.stop = stop(at: 14)
+    clock.stop = nil
+    check(dropped == 3, "Clearing it (an edit) drops it (dropped \(dropped))")
+    clock.togglePlayback()
+    waitForAudioClock { source.isPlaying && clock.player.rate > 0 && clock.time > 14.2 }
+    check(reached == 2 && clock.time > 14.2, "A dropped stop is never reached: playback goes on past it (time \(clock.time))")
+    clock.detach()
+}
+
+/// The preview's own placements keep a stop (Codex CXRCPT5 finding 7): a rebuild (an optimized-media swap, a relink) landing
+/// during a spot's positioned start or its cold output start places the playhead back where it was, and the spot still stops
+/// at its end; a click on the timeline still drops it. Before, the rebuild's seek back dropped it and the film played on.
+func checkStopKeptThroughRebuild(clip: URL) {
+    let (clock, source, _) = playingClock(clip, interval: 0.05, start: 2)
+    pauseAndHold(clock)
+    var reached = 0, dropped = 0
+    func stop(at time: Double) -> PlaybackStop {
+        PlaybackStop(on: clock, at: time, reached: { reached += 1 }, dropped: { dropped += 1 })
+    }
+
+    // A spot's positioned start: Play waits for the picture placed at 8 to be primed; the preview rebuilds meanwhile.
+    clock.seek(to: 8)
+    clock.stop = stop(at: 10)
+    clock.play()
+    check(clock.isPositioningPreview && !source.isPlaying, "the spot's Play waits for its positioned picture")
+    rebuild(clock, clip)
+    waitForAudioClock { reached == 1 }
+    check(reached == 1 && dropped == 0 && abs(clock.time - 10) < 1e-9,
+          "a rebuild during the positioned start keeps the stop (reached \(reached), dropped \(dropped), time \(clock.time))")
+
+    // A cold output start (the engine's output stopped by the idle rule): Play waits for it to render; the preview rebuilds.
+    source.isRendering = false
+    clock.seek(to: 12)
+    clock.stop = stop(at: 14)
+    clock.play()
+    waitForAudioClock { !clock.isPositioningPreview }
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    check(!source.isPlaying && clock.stop != nil, "the spot's Play waits for the cold output")
+    rebuild(clock, clip)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    source.isRendering = true
+    waitForAudioClock { reached == 2 }
+    check(reached == 2 && dropped == 0 && abs(clock.time - 14) < 1e-9,
+          "a rebuild during a cold output start keeps the stop (reached \(reached), dropped \(dropped), time \(clock.time))")
+
+    // A click on the timeline is navigation: it drops the stop.
+    clock.seek(to: 4)
+    clock.stop = stop(at: 6)
+    clock.seek(to: 16)
+    check(dropped == 1 && clock.stop == nil, "a click on the timeline still drops it (dropped \(dropped))")
+    clock.detach()
+}
+
+/// A rebuilt preview landing, as VideoEditProject.scheduleRebuild lands it: a new item, the playhead placed back, Play resumed.
+private func rebuild(_ clock: PlayerClock, _ clip: URL) {
+    let wasPlaying = clock.isPlaying, time = clock.time
+    clock.attachItem(AVPlayerItem(url: clip))
+    clock.placeBack(at: time)
+    clock.resumeAfterPreviewRebuild(wasPlaying: wasPlaying)
+}

@@ -32,6 +32,7 @@ enum AIProjectTools {
             projectInfo["missing_media"] = .array(project.missingMedia.map { .string($0.path) })
         }
         projectInfo.merge(AIRoundVersions.statusJSON(project)) { current, _ in current }  // saved versions, newest first
+        projectInfo.merge(AIRoundTime.statusJSON(project)) { current, _ in current }  // the latest round and SkyCut's time in it
         var result: [String: JSONValue] = [
             "app_version": .string(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"),
             "mcp_catalog": MCPCatalogSync.statusJSON,
@@ -242,14 +243,17 @@ enum AIProjectTools {
         if args.has("version") { return try await AIRoundVersions.goBack(args, project) }
         if try args.bool("round") == true {
             let round = AISession.shared.round(for: project)
-            // Edited by someone else since the AI's last change: the snapshot would take that back too (CXRCPT1 finding 1).
-            if round.canUndoRound(project), round.changedSinceAIChange(project) {
-                throw AIToolError("The project was changed after your last edit in this round (the user edited it, or a job started "
-                    + "in an earlier round landed), so undo round=true would take that back too. Nothing was changed. "
-                    + "Ask the user what to undo.",
-                    details: ["status": "changed_after_round", "retryable": false])
+            // What the person is still typing is settled first, as theirs (Codex CXRCPT5 finding 5), as an undo step of its own
+            // that leaves no group open behind this call (CXRCPT6 finding 4); a draft typed over a change since it began is left
+            // pending (settling would drop it): the round's starting point either puts back the text it began on, so it commits
+            // afterwards, or the round is refused (CXRCPT6 finding 3). Changed by someone else during the round (B139) or since
+            // the AI's last change (CXRCPT1 finding 1): the snapshot would take that back too.
+            project.settleTypingBeforeRestore()
+            if let refusal = round.undoRefusal(project, byAI: true) {
+                throw AIToolError(refusal.message, details: ["status": .string(refusal.status), "retryable": false])
             }
-            guard AIUndoGrouping.step(project.effectiveUndoManager, { round.undoRound(project: project) }) else {
+            // Its restore is one undo step and a kept draft's commit another, after it (AIRound.undoRound): no group around both.
+            guard round.undoRound(project: project) else {
                 throw AIToolError("There is nothing from this round of AI edits to undo.")
             }
             return .ok(["undone": "round"], changed: true)

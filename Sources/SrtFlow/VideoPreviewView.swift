@@ -63,6 +63,7 @@ final class PlayerClock: ObservableObject {
     /// 链式 seek（Apple QA1820）：上一个 seek 还没完成时只记下最新目标，完成后再续发。
     private let scrubber = ChainedScrub()
 
+    var stop: PlaybackStop? { didSet { if oldValue !== stop { oldValue?.drop() } } }   // a stop before the end: PlaybackStop
     /// 声音引擎（开关开着时由工程挂上，见 PreviewAudioEngineHost）。挂着时它是主时钟：`time` 每 50 ms 从它读一次，
     /// 播放器的周期回调只用来对表（差过一帧就把视频重新钉到引擎的时间表上）。
     private(set) var audioSource: PlaybackAudioSource?
@@ -177,7 +178,7 @@ final class PlayerClock: ObservableObject {
             let position = source.playhead
             if let end = Self.end(of: source), position >= end {
                 finishAtEnd(end, source: source)
-            } else {
+            } else if stop?.reached(at: position, stopping: { self.finishAtEnd($0, source: source) }) != true {
                 observePlaybackTime(position)
             }
         }
@@ -564,6 +565,7 @@ final class PlayerClock: ObservableObject {
     }
 
     func pause() {
+        stop = nil   // any pause ends a stop before the end (PlaybackStop): the spots being watched end with it
         playbackRequested = false
         outputStart.cancel()
         if previewSeek == nil { readiness.clear() }

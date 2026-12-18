@@ -488,3 +488,6 @@ extension TimelineState {
     /// SkyCut decides): an older writer would drop it, and the clip's next render would silently become HEVC.
     var requiresFormatVersion41: Bool { allClips.contains { $0.webMotion?.forcedFormat != nil } }
 }
+
+// v42 (2026-12-18): the hands-off ranges beside the timeline (`ProjectHandsOff.requiresFormatVersion42`, in ProjectHandsOff.swift
+// so the checks that compile this registry need no part of the project file).

@@ -19,7 +19,8 @@ enum AIRoundVersions {
     static func reporting(_ project: VideoEditProject, in result: AIToolResult) -> AIToolResult {
         let round = AISession.shared.round(for: project)
         round.settleBeforeVersion()
-        guard round.changeCount == 1, let id = round.beforeVersion, case .object(var payload) = result.payload else { return result }
+        guard round.changeCount == 1, let id = round.startingVersion(of: project),
+              case .object(var payload) = result.payload else { return result }
         payload["before_round_version"] = [
             "id": .string(id),
             "note": .string("SkyCut saved the project as \(id) before this round of edits. Tell the user; undo version=\(id) "
@@ -62,7 +63,8 @@ enum AIRoundVersions {
                 details["suggestion"] = .string("SkyCut saves a version when a round of AI edits changes a saved project; "
                     + "undo round=true reverts the current round.")
             } else {
-                let before = AISession.shared.round(for: project).beforeVersion
+                let round = AISession.shared.round(for: project)
+                let before = round.startingVersion(of: project)   // another document's or another folder's names none here
                 let suggested = before.flatMap { allowed.contains($0) ? $0 : nil } ?? allowed[0]
                 details["suggested"] = .string(suggested)
                 message = "There is no saved version \(requested) for this project; it has \(allowed.joined(separator: ", ")). "
@@ -73,10 +75,14 @@ enum AIRoundVersions {
             return AIToolError("SkyCut could not read version \(id): \(reason) Nothing was changed.")
         case .projectChanged:
             return AIToolError("The project was replaced while the version was loading. Nothing was changed; check get_status.")
+        case .typing:
+            return AIToolError(RoundUndoRefusal.typingMessage("going back to a version"),
+                               details: ["status": .string(RoundUndoRefusal.typingStatus), "retryable": false])
         }
     }
 
-    /// get_status: the project's newest versions and this round's starting point.
+    /// get_status: the project's newest versions and this round's starting point (only a round of the document open now: its
+    /// version id is that document's, Codex CXRCPT5 finding 6; and of the folder it was saved in, CXRCPT9 finding 2).
     static func statusJSON(_ project: VideoEditProject) -> [String: JSONValue] {
         let store = ProjectVersionStore.for(project)
         store.refresh()
@@ -87,7 +93,8 @@ enum AIRoundVersions {
                  "saved_at": .string(ISO8601DateFormatter().string(from: version.savedAt))]
             })
         }
-        if let id = AISession.shared.round(for: project).beforeVersion { info["before_round_version"] = .string(id) }
+        let round = AISession.shared.round(for: project)
+        if let id = round.startingVersion(of: project) { info["before_round_version"] = .string(id) }
         return info
     }
 }

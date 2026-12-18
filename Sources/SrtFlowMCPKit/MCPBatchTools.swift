@@ -24,7 +24,7 @@ public enum MCPBatchTools {
         case .editClips:
             return Source(tool: .editClip, key: "clips", id: "clip_id", lead: "Change many clips in one call with the same fields as edit_clip (ids from get_timeline). Everything is checked first and applied as one undo step; any error applies nothing.",
                           example: #"{"clips":[{"clip_id":"c1","volume_db":-6}]}"#,
-                          tail: "Entries apply in order (1-\(maximumItems)); omitted fields stay. compact returns ids and notices; otherwise final states.")
+                          tail: "Entries apply in order (1-\(maximumItems)); omitted fields stay. compact returns ids and notices; otherwise final states. apply_fixes may answer needs_confirmation.")
         case .setTexts:
             return Source(tool: .setText, key: "texts", id: "text_id", lead: "Add or change many texts in one call with the same fields as set_text (text_id from get_timeline; leave it out to add). Everything is checked first and applied as one undo step; any error applies nothing.",
                           example: #"{"texts":[{"text_id":"t1","text":"Review title","font_size":36}]}"#,
@@ -47,11 +47,16 @@ public enum MCPBatchTools {
         var list = MCPSchema.array(of: item, "Arguments of \(source.tool.rawValue).", minItems: 1).objectValue ?? [:]
         list["maxItems"] = .number(Double(maximumItems))
         var properties: [String: JSONValue] = [source.key: .object(list)]
-        if name == .editClips { properties["compact"] = MCPSchema.boolean("Return ids and notices only (default false).") }
+        if name == .editClips {
+            properties["compact"] = MCPSchema.boolean("Return ids and notices only (default false).")
+            // The edit receipt's fixes (docs/architecture/edit-receipt.md): instead of clips; the rest is in the guide.
+            properties["apply_fixes"] = MCPSchema.string("Instead of clips: apply the ready fixes of get_timeline changes=true (its fixes.revision).")
+            properties["confirm_token"] = MCPSchema.string("With apply_fixes, after needs_confirmation, once the user agreed.")
+        }
         return MCPToolDefinition(
             name, title: "Batch \(source.tool.rawValue)",
             description: source.lead + "\nExample: " + source.example + "\n" + source.tail,
-            input: MCPSchema.object(properties, required: [source.key])
+            input: MCPSchema.object(properties, required: name == .editClips ? [] : [source.key])
         )
     }
 

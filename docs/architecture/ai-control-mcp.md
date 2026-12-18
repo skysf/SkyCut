@@ -1581,6 +1581,17 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
     adds `editing_target` (where a call without `project` goes, decided as the router decides it) and `frontmost` (the
     app in front, `skycut_active`, SkyCut's front project window). No other tool activates SkyCut; the macOS translation
     download dialog (item 4's other exception, `AITranslationReadiness`) is the only other place that does.
+71. **The edit receipt's fixes: `edit_clips apply_fixes=<revision>`** (2026-12-18, edit receipt PR 2; the contracts:
+    [the edit receipt](edit-receipt.md) contracts 15–17). A parameter of edit_clips, not a new tool (the catalog had 605 units
+    left; with `apply_fixes` and `confirm_token` it is at 99,672 of 100,000). It goes alone, without `clips`, and applies the
+    ready fixes of the project's latest `get_timeline changes=true` read (its `fixes.revision`), only while the project still
+    equals that read. By permission mode (the user, 2026-12-17: 「这里是全部权限就不问了，因为用户这么选择，就是相信我们，想省力」):
+    full access applies at once and says what it fixed; request approval answers `needs_confirmation` with the list and a
+    `confirm_token` bound to the project, the revision and the ready ids (`EditFixApproval`, the fifth file allowed to ask,
+    `checks/MCP/approval-wiring.sh`). The banner's "Fix these" takes the same path in either mode, for the list the popover
+    showed when the person clicked. A stale or busy project
+    applies nothing (`stale_revision`, `busy`, `stopped`, `nothing_to_fix`) and says to read the changes again; the result lists
+    `fixed`, `held` and `before_fixes_version`; the fixes are one undo step ("Apply AI Fixes") and count as the round's own.
 
 ## 五、这一轮、停止、撤销这一轮
 
@@ -1594,11 +1605,20 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
   `undo round=true` itself starts no round and is no change of its own (the router's `Policy`): after the round ended (30 s)
   it used to start a new one for itself and find nothing to undo ([case](../bugfixes/2026-12-17-undo-round-after-round-ended.md);
   `scripts/check-project-versions.sh` calls it through the real router). It is refused when the timeline changed after the
-  round's last AI change (a hand edit while the AI waited): the snapshot would take that back too; the banner's button is not.
+  round's last AI change (a hand edit while the AI waited): the snapshot would take that back too. Since 2026-12-18 (B139,
+  [case](../bugfixes/2026-12-18-round-undo-takes-back-hand-edits.md)) every change is marked with who made it as it commits
+  (`EditOrigin`): a round with anyone else's change inside it (a hand edit, a saved state put back, a job of another round; not
+  the person's own undo or redo) is never undone as a whole: `undo round=true` answers `changed_during_round`, and the banner
+  shows why instead of its button (step back with ⌘Z, or go back to the version saved before the round).
   The round's own jobs landing later (generated subtitles, a translation: commits in that call's `AICallContext`, which names
   the round the call ran in) are the round's changes, not someone else's; a job of an earlier round is not, and a person's
   draft (a subtitle or marker note being typed) is always settled as the person's, even by an AI save or the autosave an AI
-  edit scheduled: then the AI's `undo round=true` refuses.
+  edit scheduled: then the AI's `undo round=true` refuses. A draft typed over a change since it began (the AI changed its cue
+  meanwhile) would be dropped by settling, so it is left pending: when the round's starting point (or the version) puts back
+  what it began on, the undo goes ahead and the draft commits right after it, as the person's own undo step; otherwise
+  `undo round=true` and `undo version=` answer `user_typing` (tell the user to copy what they typed, wait until they say it is
+  safe, then try again) and the banner says to copy the text before leaving the field: ending the field drops that draft
+  ([edit receipt](edit-receipt.md) contract 14).
   只许走 `VideoEditProject.restoreTimeline`（和 ⌘Z 同一条收尾 `adopt`），**不许走 `perform`**：那是一次编辑的收尾，磁吸会把快照里
   V1 的缝又合上、联动再按合拢挪一遍，结果音频字幕回了原位、V1 没回（[案例](../bugfixes/2026-10-02-undo-round-repacks-v1.md)，
   守卫 `checks/timeline-drag-wiring/linkage.sh` 第 12e 节）。
@@ -1607,11 +1627,24 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
   (`undo version=<id>`, the Versions sheet, "Undo This Round") saves the state it leaves first — each only when the project changed
   since its newest version. `undo version=` puts the whole project back to a saved version as one undo step; `get_status` lists them.
   "Undo This Round" above is unchanged (in memory, exact, latest round only); the versions are what survive a restart.
+  A round's version is named only for the document it began on (another file opened into the window keeps the round), and
+  in the folder of the project's file now: Save As saves the round's starting point again in the new folder and names that,
+  and a file moved behind a symbolic link (same path, another folder) names none until a save follows it.
+- **Time per round** (2026-12-18, [edit receipt plan](../plans/2026-12-17-edit-receipt.md) section 10, `AIRoundTime`):
+  `get_status`'s project info has `round` for the project's latest round that began, kept until the next one begins (none
+  before the first; open_project on the open project keeps it; another file opened into the window has none until its first
+  change begins one): `phase`, `edits` (its changing calls), `fixes` (the receipt's
+  fixes applied), `skycut_seconds` (SkyCut's own wall time: each AI call on the project that got its turn while the round
+  worked, from that turn to its result, and each job such a call started, its attempts only, overlaps once) and
+  `queued_seconds` (its calls only waiting for their turn). The AI's thinking and the idle tail count nowhere; two timestamps
+  per call, nothing that grows with the timeline.
 - **停止按工程**：取消跟着这个工程停的任务（`AIJobs.cancel(stoppingWith:)`：碰这个工程的导出 / 生成字幕 / 翻译 / upscale / 生成，加上剪它的
   会话起的、不碰工程的任务里记在它身上的 —— 起任务时这个会话最后打开的那个，`AICallContext.stopsWith`），它们挂着的问题算「不要」；之后 AI 落在
   **这个工程**上的调用一律回「用户按了停止」，直到它安静 10 秒 —— AI 收到拒绝会停下来问用户，用户再说话时新的一轮照常开。排在队里、还没轮到的
   也不做。查停止在路由定了工程之后、摆窗口之前（`checks/MCP/router-wiring.sh` 钉着），没有全 App 一份的停止。`cancel_job` 只能取消自己会话起的任务。
-- 工具栏的 AI 状态（`AIActivityBanner`）只订阅 `AISession` 和这个工程的 `AIRound`；每个剪辑页各一份。2026-10-31 用户确认改为单排顶部工作台：状态 / 停止不再占预览高度；详情可反复开关，工作时不能隐藏。百分比只报真实的单任务进度，不估整轮。布局与回归见 [顶部工作台与统一设置](workbench-and-settings.md)。
+- 工具栏的 AI 状态（`AIActivityBanner`）只订阅 `AISession` 和这个工程的 `AIRound`（since 2026-12-18 its details also show the
+  round's receipt, read only when the person opens them and never as an AI call: [edit receipt](edit-receipt.md) contracts
+  18–21）；每个剪辑页各一份。2026-10-31 用户确认改为单排顶部工作台：状态 / 停止不再占预览高度；详情可反复开关，工作时不能隐藏。百分比只报真实的单任务进度，不估整轮。布局与回归见 [顶部工作台与统一设置](workbench-and-settings.md)。
 
 全 App 的偏好由 `get_settings` / `set_settings` 提供：五类快照、语言 / 缓存 / AI 每日额度的白名单写入，与原生设置窗口共用 Store。参数全部验证后再写；不切工程、不开一轮，密钥与新权限不开放。打开全部权限的问句后面接那段说明（不再先问的事、声音的一次性费用价目、额度、长期授权那句），点过头记长期授权、关掉撤掉，结果报 `voice_standing_consent`（声音 PR 7，[声音库](voice-library.md)第八节第 9 条）。合同见 [顶部工作台与统一设置](workbench-and-settings.md)「MCP 合同」。
 

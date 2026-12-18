@@ -124,6 +124,7 @@
 - [2026-09-23 CI 说清单缺文件，其实不缺](2026-09-23-grep-q-sigpipe-false-red.md) — pipefail 下管道末端不用 `grep -q`（上游吃 SIGPIPE）。
 - [2026-11-10 说明书的 fields 漏写可选值、类型和条数](2026-11-10-guide-fields-drop-schema-facts.md) — 参数定义里的事实一样不漏，守卫按路径核对每一行。
 - [2026-11-10 说明书要等授权问完才回答](2026-11-10-guide-waits-for-license.md) — `skycut_guide` 在等授权之前就放行。
+- [2026-12-18 Hand edits kept their motion movies from every clean-up](2026-12-18-hands-off-ranges-kept-motion-movies.md) — A new field that names files reaches every reader that takes a mention for a use: say whether it is one, and teach them in the same change.
 - [2026-09-26 上层轨藏起来的段，成片里画面还在](2026-09-26-hidden-upper-clip-still-exported.md) — 过滤清单算出来了，就让每个消费者都走它；要有真导出抽帧。
 - [2026-09-20 悬停光标卡住](2026-09-20-hover-cursor-stack.md) — 全 App 共用一个 `NSCursor` 栈，漏押 / 错弹一次就全局卡住。
 - [2026-08-08 悬停影子播放头与删除键](2026-08-08-hover-ghost-playhead-and-delete-key.md) — peek 语义与统一删除入口。
@@ -260,6 +261,7 @@
 - [2026-10-01 从 40 秒起一直有沙沙声](2026-10-01-resampler-reset-every-chunk.md) — 流式转换器不能推式喂；周期性小毛刺要按块头 / 块中间分开量。
 - [2026-09-24 选 1080p，竖屏视频被缩成 608×1080](2026-09-24-resolution-cap-shrinks-portrait-video.md) — 分辨率档位封的是短边；缺的输入比写错的逻辑更难发现。
 - [2026-11-19 Resuming playback or pressing Play while hovering froze the picture while the sound played](2026-11-19-resume-and-hover-froze-the-picture.md) — A start is in step only if nothing seeks after the sound starts: keep every paused state a placed, primed picture, a pause and a hover's end included.
+- [2026-12-18 Undoing an AI round took back a hand edit made inside it](2026-12-18-round-undo-takes-back-hand-edits.md) — Who made a change can't be read from states afterwards: mark it where the change commits, and refuse on the mark.
 - [2026-08-08 运行期素材重链接](2026-08-08-runtime-media-relink.md) — 素材移动后的重核对。
 - [2026-11-19 A typed or dropped answer to a save window silently replaced a file of the same name](2026-11-19-save-window-fallback-replaces-a-file.md) — An answer that skipped the "Replace?" step must say so: write "create, don't replace" unless replacing was confirmed for exactly that URL.
 - [2026-11-04 四条扫描守卫 CI 一次都没跑过](2026-11-04-scan-guards-never-ran-in-ci.md) — 新守卫必须进 check-all 的清单（`checks/check-all-shards.sh` 钉着）。

@@ -22,6 +22,7 @@
 | The round's first change | the round's starting point (the snapshot taken when the round began) | `AIRound.noteChange` → `settleBeforeVersion`; for a never-saved project again in `AIRoundVersions.reporting`, after the router's `saveIfNeverSaved` gave it a file |
 | The round ends: 30 s without calls (`finishRound`) or the user's Stop | the project as the round left it, if the round changed it | `AIRound.saveEndVersion`, only for the document the round began on (the user may have opened another file into the main window) |
 | Before going back | the state being left | `undo version=`, the sheet's Go Back, and "Undo This Round" (banner and `undo round=true`) |
+| Before fixes (2026-12-18) | the state just before the edit receipt's fixes land | `EditFixApply` (`edit_clips apply_fixes`, the banner's "Fix these"); the fixes then are one undo step ([edit receipt](edit-receipt.md) contract 17) |
 
 1. **Only when the project changed since its newest version.** Otherwise nothing is written and the newest version is reused — so
    when the user did nothing between two rounds, the second round's "before" version is the first round's "after" version.
@@ -34,9 +35,12 @@
 2. **Never an empty timeline** (nothing to keep) and **never a project without a file** (a version belongs to a project file).
 3. Writing is synchronous on the main actor (a project's own file is written off it since 2026-11-19, `ProjectFileWriter`;
    versions are not yet). If it fails (full disk), that moment has no version and the round goes
-   on; the AI's result then names no version. A version goes into the local Application Support folder, but its media may
-   sit on a sleeping or stuck external drive, so writing it asks the media files nothing: the media records are the
-   project's last ones (`mediaRecords: .known`; a media file the project has not saved yet gets only its path and name).
+   on; the AI's result then names no version. A version is written and dated under a private name and takes its name with
+   `ExclusivePlacement.create`: a name already taken (a folder the listing skips) is a failed save, and nothing at a version's
+   name is ever replaced or removed (2026-12-18, Codex CXRCPT9 finding 3). A version goes into the local Application Support
+   folder, but its media may sit on a sleeping or stuck external drive, so writing it asks the media files nothing: the
+   media records are the project's last ones (`mediaRecords: .known`; a media file the project has not saved yet gets only
+   its path and name).
    Since [subtitle and version saves touched drives on the main thread](../bugfixes/2026-11-19-subtitle-and-version-saves-touch-drives-on-main.md):
    before it, every version asked each media file for a bookmark and its size, on the main thread.
 
@@ -104,11 +108,16 @@ field, media references included.
 - **`undo version=<id>`** (parameter on the existing tool, no new tool): one undo step; the result has `undone: "version"`,
   `version`, and `saved_before_going_back` (the version holding the state it left). Already that version: `changed: false` and a note.
 - **`get_status`** → `project.versions` (newest 10: `id`, `kind` = `before_ai_round` / `after_ai_round` / `before_going_back` /
-  `saved`, `saved_at`) and `project.before_round_version` while the round has one.
+  `before_fixes` / `saved`, `saved_at`) and `project.before_round_version` while the round has one.
 - **Errors** ([parameter contract](mcp-edit-parameters.md)): an unknown id → `invalid_parameter` with `requested`, `allowed` (every
   id), `suggested` (this round's starting version, else the newest), `retryable: false`; no versions at all → `allowed: []` and a
-  `suggestion`, no made-up id; `version` with `round=true` or `steps` → refused; unreadable file or a replaced project → a plain error.
-  Nothing changes in any of them.
+  `suggestion`, no made-up id; `version` with `round=true` or `steps` → refused; unreadable file or a replaced project → a plain error;
+  the person typing in a subtitle or marker note that changed since they began, where the version doesn't put back what they
+  began on → `user_typing` (settling it would drop it, so the AI is told to wait until the user says their typing is safe;
+  the Versions sheet says it could not go back). Nothing changes in any of them. Where the version puts that text back, the
+  draft stays pending through going back and commits right after it, as the person's own undo step; what the person is still
+  typing otherwise is settled first as an undo step of its own, so ⌘Z after going back returns it
+  ([edit receipt](edit-receipt.md) contract 14).
 - **Catalog size**: the `undo` card was shortened so the whole catalog did not grow (it was at about 99,063 of 100,000 on
   2026-11-17); the long wording is the `versions` section of the guide's `undo` topic.
 
@@ -123,6 +132,9 @@ field, media references included.
 ## 8. Limits
 
 - Renaming or moving a project file starts a new list (the folder follows the path); the old versions stay until the age sweep.
+  The AI round's starting version is saved again in the new list when Save As moves the file, dated when it was first saved,
+  so the id the round names is always this list's ([edit receipt](edit-receipt.md) contract 18). A file moved behind a symbolic
+  link keeps its path but changes its list: the round then names no starting version until a save follows the file.
 - Versions stay on this Mac; they are not part of the project when it is copied elsewhere.
 - Dates inside the timeline keep whole seconds in a version (the project file's format); the in-memory "Undo This Round" is exact.
 - Row heights are not restored (decoration).
@@ -139,7 +151,7 @@ field, media references included.
   to the same version changes nothing; `get_status`; pruning to 30 with numbers that keep counting; a never-saved project named
   only after its save; an empty start; the errors (unknown id, `round` with `version`, no versions); two projects interleaved keep
   their own versions and going back on one leaves the other alone; `undo round=true` is exact and keeps what it left; a version
-  whose media file was moved follows it.
+  whose media file was moved follows it; a folder at the next version's name stays with its contents, the save failing.
 - `checks/project-versions-wiring.sh` (scan): the router reports after `saveIfNeverSaved`, `undo` is async and hands `version` over
   first, the three save points in `AIRound`, the restore path (`restoreTimeline` in a step, no `perform`, `load`), `get_status`,
   forgetting a closed project's store, only `ProjectFileWriter` (a project's own file) and the store write project files, the menu item and its sheet.
@@ -167,7 +179,9 @@ The full-App check (same procedure; "of 86" is the check before the magnet case 
 | Going back through `perform` | 0 of 86 — the scenarios had the magnet off, so the magnet-gap scenario was added: 1 of 87 (V1 packed to 0, 2 instead of 0, 3) |
 
 `scripts/render-project-versions.sh <folder>` (not in `check-all.sh`, graphical session) draws the Versions sheet with six
-versions and with none, and the AI banner's details, in en / zh-Hans / es, forest and classic on dark. Without Screen Recording
+versions and with none, and the AI banner's details, in en / zh-Hans / es, forest and classic on dark; since 2026-12-18 also
+the round's receipt in those details in six states, with one contact sheet of them per language and theme
+([edit receipt](edit-receipt.md) contracts 18–21). Without Screen Recording
 permission for the shell (an agent's), `SRTFLOW_RENDER_DRAW_FALLBACK=1` draws the views with `cacheDisplay` instead of
 `screencapture` (text and buttons come out right; text fields and pickers may not). The native project menu item itself cannot be
 drawn off screen.

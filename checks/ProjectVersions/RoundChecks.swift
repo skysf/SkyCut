@@ -93,6 +93,32 @@ func runRoundChecks(_ checks: Checks, media: Media) async throws {
                    "a round with no starting version (it changed nothing) names none in get_status")
     try await runMagnetGapCheck(checks, media: media)
     try runPruneChecks(checks, media: media)
+    try runTakenNameChecks(checks, media: media)
+}
+
+/// A version's name taken by something the listing skips (a folder) is never replaced nor removed, dated or not: the save fails
+/// and the folder keeps what it holds (Codex CXRCPT9 finding 3: a failed dated write removed whatever was at the name).
+@MainActor
+private func runTakenNameChecks(_ checks: Checks, media: Media) throws {
+    let state = media.startingState()
+    let project = try makeProject("Taken.skycut", in: media.work.appendingPathComponent("taken"), state: state)
+    defer { close(project) }
+    let store = ProjectVersionStore.for(project)
+    guard let folder = store.folder else { return checks.require(false, "a saved project has a folder of versions") }
+    let taken = folder.appendingPathComponent(ProjectVersionFiles.fileName(projectStem: project.projectName, number: 1, kind: .beforeRound))
+    let notes = taken.appendingPathComponent("notes.txt")
+    try FileManager.default.createDirectory(at: taken, withIntermediateDirectories: true)
+    try Data("kept".utf8).write(to: notes)
+    func failed(_ saved: ProjectVersionStore.Saved) -> Bool {
+        if case .notSaved(.failed) = saved { return true }
+        return false
+    }
+    let dated = store.save(state, kind: .beforeRound, datedAt: Date().addingTimeInterval(-60))
+    let plain = store.save(state, kind: .beforeRound)
+    let left = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+    checks.require(failed(dated) && failed(plain) && (try? String(contentsOf: notes, encoding: .utf8)) == "kept"
+                   && left == [taken.lastPathComponent],
+                   "a folder at the next version's name stays with its file and the saves fail (\(dated), \(plain), \(left))")
 }
 
 /// A version with the magnet on and a gap left in V1 (a file may say so; opening never packs V1) comes back with its gap: going

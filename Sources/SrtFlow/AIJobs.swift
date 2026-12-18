@@ -40,6 +40,9 @@ final class AIJobs {
         let id: String
         let kind: Kind
         let startedAt = Date()
+        /// When this attempt began: `startedAt`, again at each `reopen` (a download tried again), so the round's time counts the
+        /// attempts, never the idle time between them (AIRoundTime).
+        fileprivate(set) lazy var attemptStartedAt = startedAt
         /// 跑着的时候的进度（0…1），读不到就是 nil。
         let progress: @MainActor () -> Double?
         /// 跑着的时候的明细（Sky Studio 的生成、upscale、变声：`phase`、`queue_position`、`transfer_percent`、`phase_seconds`、
@@ -53,6 +56,9 @@ final class AIJobs {
         /// cancel_job 只许取消自己会话的（方案 B.5）。不碰工程的任务（压缩、烧录、转写文件……）没有 `project`。
         fileprivate(set) var project: String?
         let session: String?
+        /// The round its time counts for (AIRoundTime): the call's `AICallContext.timingRound`, the round that was working when the
+        /// call that started it got its turn; none after that round finished.
+        let timingRound: Int?
         /// 用户在哪个工程上按停止时它跟着停（方案 E 节）：碰工程的就是那个工程，不碰工程的是起它时这个会话最后打开的那个。
         fileprivate(set) var stopsWith: String?
         fileprivate(set) var status: Status = .running
@@ -81,6 +87,7 @@ final class AIJobs {
             self.cancelAction = cancel
             project = AICallContext.current?.project
             session = AICallContext.current?.session
+            timingRound = AICallContext.current?.timingRound
             stopsWith = AICallContext.current?.stopsWith
         }
     }
@@ -124,6 +131,7 @@ final class AIJobs {
         job.finishedAt = Date()
         job.awake?.release()
         job.awake = nil
+        AIRoundTime.noteJob(job)
     }
 
     var running: [Job] {
@@ -142,6 +150,7 @@ final class AIJobs {
     func reopen(_ job: Job) {
         guard job.status != .running else { return }
         job.status = .running
+        job.attemptStartedAt = Date()
         job.message = nil
         job.detail = nil
         job.finishedAt = nil

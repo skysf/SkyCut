@@ -2,7 +2,9 @@
 
 > Status (2026-12-17): plan. The user approved the list it details. Codex reviewed this plan once (gpt-6.2-sol at xhigh, the
 > user's call: at most once). It said "revise first", and all 13 findings are worked in (section 16). PR 1 is implemented
-> on branch feat/edit-receipt (where its code differs from this plan: section 17); the rules it settled live in
+> on branch feat/edit-receipt (where its code differs from this plan: section 17); PR 2 part A (who made each change,
+> hands-off ranges, the fixes) on feat/edit-receipt-2 (section 17 items 48–58), part B (the popover, its spots) there too
+> (items 59–69), with its fix rounds 1a (items 70–75) and 1b (items 76–82, time per round included); the rules they settled live in
 > [the edit receipt](../architecture/edit-receipt.md).
 > What it covers: block 1 of the work decided on 2026-12-17. After a round of AI edits, SkyCut tells the AI, and later the
 > user, what changed:
@@ -391,10 +393,16 @@ them.
 
 ## 10. Time per round
 
-- **What is measured:** SkyCut's own time in a round. That is each call from arrival to result, plus the time of jobs that
-  land in the round, kept apart from waiting in the queue. The AI's thinking and the 30 s idle tail are left out.
-- **Where it shows:** in the round info in `get_status`. The receipt reports its own time, split into freezing, analysis
-  and waiting for inputs.
+- **What is measured:** SkyCut's own time in a round (`AIRoundTime`), as wall time: each AI call on the project counts for
+  the round that was working when it got its turn (none when no round was), from that turn to its result, while that is
+  still the project's round; each job counts for the round that started it (the same owner as the call that started it),
+  its attempts only (a download tried again counts from its own start), whenever it lands before the next round starts;
+  overlapping calls and jobs count once. A call's wait for its turn is kept apart: the seconds in which the round's calls
+  only waited and nothing of it ran. The AI's thinking and the 30 s idle tail are left out.
+- **Where it shows:** `get_status`'s project info, `round`, for the project's latest round that began, until the next one
+  begins (none before the first; opening the open project again keeps it; another file opened into the window has none until
+  its first change, which begins one): `phase`, `edits`, `fixes`, `skycut_seconds`
+  and `queued_seconds`. The receipt reports its own time, split into freezing, analysis and waiting for inputs.
 - **The rule:** time per round may not get slower, like export speed. A change that adds work to a changing call or to the
   receipt shows before and after numbers from the step-0 scenario in its PR.
 - **Guard:** a pure check in `SrtFlowSharedChecks` builds a receipt for a synthetic two-hour timeline: 2,000 segments,
@@ -722,3 +730,340 @@ Fix round 3 (Codex CXRCPT3, 2026-12-18), the last fix round for these problems (
 47. **Fix round 4** (Codex CXRCPT4, 2026-12-18, narrow): recognition times are stored exactly (Date's own seconds since 2001;
     ISO 8601 still read), and Save As's follow keeps the new folder's words on a tie; a pair's surviving pieces meet only
     their clips' own link groups (where known); a directive sharing its line with code or a comment fails the import guard.
+
+PR 2 part A (2026-12-18: who made each change, hands-off ranges, the fixes and their one path; the popover is part B), where
+the code's facts differ from or add to sections 8 and 12:
+
+48. **Origin is the call context, not the undo group**: a change is the AI's when an AI call context for that project is
+    current as it commits (`EditOrigin`), whether or not it is inside `AIUndoGrouping.step`; the person's undo and redo
+    (the undo manager replaying) and a saved state put back outside an AI call (`restoreTimeline`) are kinds of their own, and
+    a change that changes nothing is no one's. Only hand edits become hands-off; undo, redo and restores record nothing.
+49. **B139's answer refuses more than the sandwich**: any change in the round that is not its own (a hand edit, a state put
+    back, a job of another round) stops `undo round=true` (`changed_during_round`) and the banner's Undo This Round, so the
+    banner now refuses a hand edit after the AI's last change too (PR 1 let it restore). The person's undo and redo don't count.
+50. **Hand edits are recorded for every document, not only during or after a round**: the rolling baseline can start at the
+    person's first change, so a later read may list their cuts. A burst is one edit (closed after 1 s of rest with no gesture
+    open, or when anything else commits), diffed off the main thread with the hashes this Mac remembers; every save waits for
+    the diffs (`saveToFile`), so the file holds every hand edit so far.
+51. **What an edit touched** (`EditHandsOff.ranges`) is also the dry run's measure of what a fix touched; a trim counts only the
+    seconds it gained or lost, a ripple's second half (a new clip after a split) is counted whole (the safe side).
+52. **The fixes use the judge's own suggestion** (`CutVerdict.suggestedInPause`, `suggestedMediaTime`): it keeps a word whose
+    midpoint is heard whole and takes out a fragment that is not, so the words heard never change; a suggestion outside a
+    measured pause, beyond 0.3 s, on a soft edge or where the words aren't known is held. A click fade goes only on the loud
+    side(s) and not on a side whose cut is moved. A resync needs both clips untrimmed this round.
+53. **"Cut-sound planning" needs nothing of its own**: fixes never touch a soft edge (a fade, a transition or a cut-sound join),
+    so the dry run is edit_clip's own edit plus `TimelineSettlement` (perform's magnet, linkage, reframe and colors, moved
+    out of `perform` so both run the same code). A cut on V1 moves with edit_clip's ripple: without it, extending a V1 clip
+    into its neighbour is refused as an overlap, magnet or not.
+54. **Every read lists fixes, `since` reads too**: only the latest read's can be applied (`EditFixLedger`, revision
+    `<project>-r<receipt>`), and the AI's next step names `edit_clips apply_fixes`.
+55. **The catalog**: `apply_fixes` and `confirm_token` on edit_clips (`clips` no longer required there), 99,672 of 100,000;
+    the card says it may answer needs_confirmation (446 of 450).
+56. **The banner's entry point** is `EditFixApply.fromBanner(project)` (on the project's line, in the round's call context so
+    the fixes are the round's own; `BannerOutcome`). Part B: it applies the popover's own latest read
+    (`EditFixLedger.latest(for:reader: .popover)`), never the AI's; each reader keeps its own entry (item 59).
+57. **The E2E can't make a hand edit** (every MCP call is the AI's): "a hand edit after a round stays untouched" is checked on
+    real App objects through the real router (`checks/EditReceipt/FixChecks.swift`); the E2E covers the rest of section 13.
+58. **"Still equal to the revision" includes the media files**: a file replaced at its path leaves the timeline equal, so the
+    files' identities frozen with the read (path, inode, device, size, time) must still hold before anything is applied.
+
+PR 2 part B (2026-12-18: what the person sees), where the code's facts differ from or add to sections 9 and 12:
+
+59. **Two readers, two ledger entries** (`EditFixLedger.Reader`: the AI's reads, the popover's): a popover read never makes the
+    AI's revision stale, the AI's next read never replaces the popover's; `apply_fixes` takes only the AI's revision, "Fix these"
+    only the popover's.
+60. **The popover's read is the AI's read** (`EditReceiptTool.read`, factored out of `changes`), `since` the round's
+    `beforeVersion`, on the project's line (`onProjectLine` now binds the line, so the read lets it go once frozen). A round
+    without a starting version (a project that was empty when the round began, or never saved) shows no receipt.
+61. **When it reads**: on opening the popover (or when the round finishes while it is open), only if no popover read of the
+    project as it is now exists; after "Fix these" landed fixes, or said the list was stale. A read running when the popover
+    closes is kept for the next open; a change to the project while the popover is closed cancels it. It transcribes missing
+    words like the AI's read (the same code), through the shared slot.
+62. **The counts** (contract 19): one row of four numbers with their labels (no plural forms to get wrong in any language);
+    the summary line now counts the whole film's properties as changes too ("1 change(s): output: canvas." where it said
+    "Changes: output: canvas.").
+63. **Kinds beside the English** (`SpotReason`, `HeldFix.Reason`, `BannerRefusal`): the English is made from the kind, so the
+    AI's JSON is byte for byte what it was; `EditFixes.refusal` returns the kind.
+64. **The rows** (changed after the user's notes, item 69): the first 4 spots, problems first, each the change's own time and
+    its most important reason; a click lands a second before that time; "and N more" counts the rest, the receipt's uncounted
+    overflow included. After "Fix these": "Fixed N." and the held ones with why (up to 4, at their own times), until the
+    popover closes.
+65. **"Watch only these spots" closes the popover** (it covers the preview) and plays the receipt's spots (at most 12); a click on
+    a spot row keeps it open.
+66. **The stop before the end is the clock's** (`PlayerClock.stop`, `PlaybackStop`): the tick's end check (`finishAtEnd`) stops
+    there too; any `pause()` or placement of the playhead drops it, except the clock landing both again at the sound while it
+    plays (placed within 1 ms of the sound's own position: drift too far, an output restart); an edit clears it
+    (`documentDidChange`). VideoPreviewView.swift is at its 600 lines with these two lines.
+67. **No AI activity**: the popover's read joins the project's line as the person's (`round_receipt`, session `banner`) and
+    nothing else: no round call, no job, no keep-awake.
+68. **Pictures**: `scripts/render-project-versions.sh` also renders the six receipt states and a contact sheet per language and
+    theme (`checks/ProjectVersionsUI/ReceiptRender.swift`); the 23 changes of its banner scene now run in the AI's call context
+    (since B139 a change outside it is the person's, and its picture would show the refusal).
+69. **The user's notes on the pictures** (2026-12-18, 「都按你的建议改」): the header says the AI's count as edits ("%@ made %d
+    edits.", 「%@ 改了 %d 次。」), so it no longer reads like the receipt's places (the app has no form for a count of one, so
+    "1 edits" stays as "1 changes" did); every row shows the change's own time (a spot's lead reason's `SpotMark.at`, a held
+    fix's `at`) and a click lands a second before it (`EditTolerances.landing`, never before 0); rows come by group (needs a
+    look, unverified, plain: `SpotReason.group`, the counts' own split), then time, so the four shown are the problems; the
+    App's rank became the shared `SpotReason.priority`, group first; `.replacedSound` carries its status so its group follows
+    the counts (needs_look → needs a look, unverified → unverified); zh-Hans: 「剪辑点未能核实」, 「或之前的任务这时才完成」.
+    The popover orders the 12 spots the receipt lists (in time); a problem past the 12th is counted in "and N more", not listed.
+
+PR 2 fix round 1a (Codex CXRCPT5, 2026-12-18: what the person keeps; the first fix round for these problems), where the code
+now differs from items 48–69:
+
+70. **Every write carries the settled ranges, within its deadline** (findings 3, 8). Save and Save As take their snapshot one
+    way (`preparedRequest`): settle the hand edits, again until no burst is open and no diff runs (an edit landing during a
+    diff used to stay out), then capture in the same turn. The diffs count against `ProjectFileWriter.deadline`: a media drive
+    holding a diff's `stat` ends a save as "not responding", the project stays dirty and the save goes on once the diffs are
+    in (a Save As doesn't go on: it never lands late); the writer counts the diffs as busy (`preparing`), so close and Quit
+    reach their waiting-for-the-drive decision as for a stalled write. Swept: the blocking saves (checks and dev hooks only)
+    and saved versions write the ranges recorded so far: they can't wait, and a version's ranges are never read back into
+    protection (going back keeps the project's own). A `handsOff` key without `ranges` reads as damaged (`everything`).
+71. **Undo and redo never take protection away** (finding 4). A burst keeps the state after each of its undoable steps (a
+    gesture's ticks are one step, its last tick standing for it) and diffs each step, so the ranges are the union of what every
+    step touched: 8.5 → 7 → 7.2 s protects 7–8.5 s, and ⌘Z back to 7 s finds the person's edge protected. A range or a touch
+    kept by path (its identity not proven: copied or relinked footage may be the same media) meets every asset over its
+    seconds, so the doubt holds the fix (Other findings, copied footage).
+72. **The person's typing is never the AI's** (finding 5). The drafts and the first responder's resignation (the inspector's
+    number fields commit synchronously as they resign) run without an AI call context. A draft or field still being typed when
+    a round undo arrives is settled first, as the person's, at both entry points (`undo round=true`, the banner's Undo This
+    Round): the round is then refused (B139) and the draft kept, never cleared against the restored text. Swept: going back to
+    a version settles it too, so it is kept in the version saved before going back.
+73. **A fix keeps every heard word on every sound it moves** (finding 1). The dry run holds every audible sound whose source
+    window the settled edit moves (linked partners included) to the proposal's word test: its words known where the edge
+    moved (otherwise held: "its words aren't known yet"), no word's midpoint crossed, no word cut at the new edge.
+74. **A fix never adds drift or moves another seam** (finding 2; Other findings, deliberate sound shaping). Each fix's dry run
+    is compared with the state just before it: new picture–sound drift (a resync's own sound is still checked against the
+    state before the round), a gap opened or an overlap made at a seam other than the edge the fix moves (on any track: the
+    clips' tail for an out point, their head for an in point), a fade, transition or animation at either edge of a clip it
+    moves (a click fade moves none), or a J/L offset (a linked clip's edge apart from its own) on a clip whose cut it moves:
+    held, with the existing kinds (`beyondSpan`, `softEdge`, `deliberateOffset`), so the person's words need no new strings.
+75. **Left**: nothing of this round's items. Round 1b (another worker): findings 6 and 7, the ledger and slot rows of the
+    other findings, the replaced-sound dedup, the twelve-spot cap, time per round. To the backlog: the 0.3003 s reach
+    (`EditFixes.swift:191`), every save writing format 42 (the latest-version policy), going back to a version not adding
+    that version's ranges, and parts A's and B's known leftovers.
+
+PR 2 fix round 1b (Codex CXRCPT5, 2026-12-18: the popover, watching the spots, time per round; the first fix round for these
+problems), where the code now differs from items 56–69:
+
+76. **A receipt is this round's, this document's and this timeline's** (finding 6). A round shows a receipt only when it began
+    on the document open now (`AIRound.belongs`: another file opened into the window keeps the short id and the round, whose
+    version id would be looked up in the new document's folder); the banner's "Saved before this round" line and get_status's
+    `before_round_version` follow the same rule. A popover read lands only for the live round, that document and the timeline
+    it froze; anything else is dropped and, with the popover open, read again.
+77. **"Fix these" applies the list the popover showed** (Other findings, old and new reads). Its revision is bound at the click:
+    a newer popover read replacing it makes the click stale (nothing applied, read again). The ledger never lets a late read of
+    an older document replace a newer entry, and the apply path checks right before its commit that its entry is still the
+    reader's latest, none of it applied.
+78. **Watching spots survives the preview's own rebuild** (finding 7). A rebuild (an optimized-media swap, a relink) places its
+    playhead back with `PlayerClock.placeBack`, which keeps a spot's stop armed; before, its seek back during a spot's
+    positioned or cold start dropped the stop and the film played on. A Pause, a click or drag and any edit still end the list.
+79. **The popover's read never holds the transcription slot while nobody looks** (Other findings, long untranscribed projects).
+    Item 61's keep is gone: reads run only while the popover is open, closing it cancels one still running (only its own
+    transcription stops; words already written stay), and the next open reads again.
+80. **Every spot ranks the rows; alike kinds stay apart** (the spot cap; adjacent voice replacements). The receipt keeps its
+    merged spots before the cap (`EditReceipt.allSpots`, outside the JSON): the rows rank all of them, so a problem past the
+    twelfth leads, and "and N more" counts every other spot once (item 64's "the receipt's uncounted overflow" only for a
+    receipt read back from JSON). A merged spot dedupes its JSON reasons by text, as before, and its kinds by kind, so a
+    replaced sound that needs a look beside one not verified leads its row. "Watch only these spots" still plays the twelve
+    listed.
+81. **Time per round** (section 10, PR 2 item 4): `AIRoundTime` in the router (a call's arrival and end; its turn is the line's)
+    and in `AIJobs.finish` (a job carries the round of the call that started it); `round` in get_status's project info; one
+    line in the get_status topic. Checked through the router: two calls at once count once, a queued call's wait apart, a job
+    landing later, the idle tail, a new round at zero.
+82. **Left**: nothing of this round's items; the apply path's last recheck (item 77) has no check of its own (its race needs a
+    read to land inside the apply's own awaits). To the backlog, as briefed: the 0.3003 s reach, every save writing format 42,
+    going back to a version not adding its ranges, parts A's and B's known leftovers.
+
+PR 2 fix round 2a (Codex CXRCPT6, 2026-12-18: round 1a's gaps; the second fix round for these problems), where the code now
+differs from items 70–80:
+
+83. **A save writes only the document it began with** (finding 1). `preparedRequest` takes the document's generation before it
+    waits for the diffs; another document opened meanwhile (a Discard, then an Open) makes the save write and adopt nothing: an
+    untitled project's Save As used to write the opened file's timeline at the place chosen for the untitled one, and the
+    opened file took that place. Swept: both callers (save, Save As), the save that goes on once a late diff is in (its document
+    is the one before the wait), the Save As replace question and the save windows (each already checks its document), and the
+    writer's queue (each request carries its own timeline).
+84. **A diff is part of a save only for a document with a file** (finding 2). An untitled document's diffs are no save's: its
+    close and Quit don't wait for them (Quit went round, never suspending, on an empty untitled document in a window that had a
+    file until the diff could end). The Quit loop also gives the main actor a turn before each look, so a busy writer's answer
+    can land. A named project's diff still holds close and Quit until its save is written.
+85. **A round undo never drops a draft typed over a change** (finding 3). A subtitle or marker draft the person changed while
+    its text changed in the project (the AI, a translation landing) would be dropped by settling (its compare-and-set). The
+    settle before a round undo or going back now leaves it pending, its field unresigned
+    (`endPendingTextEditing(keepingTypingOverAChange:)`): when the round's starting point (or the version) puts back the text
+    it began on, the undo goes ahead and the draft commits afterwards against it; otherwise
+    (`typingOverAChange(goingBackTo:)`) undo round=true and `undo version=` answer `user_typing`, the banner shows one line
+    instead of its button (finish typing first), the Versions sheet says it could not go back, and the draft stays as it is.
+    Refusing in every case, as first written, only left the draft to the next autosave's compare-and-set (the fresh review of
+    this round). The existing rule still drops a draft the person ends, or a save settles, while its text differs from what it
+    began on.
+86. **The typing is an undo step of its own** (finding 4). Going back and both round undos settle the typing in its own
+    `AIUndoGrouping.step` (`settleTypingBeforeRestore`), so the restore no longer joins the automatic group the draft's commit
+    opened: ⌘Z after going back returns the typed text, a second ⌘Z the text before it, and no group is left open behind an AI
+    call. The step opens only for a draft that commits: an empty group is still an undo step, a ⌘Z that does nothing.
+87. **Known words count whatever the sound's role** (finding 5). The dry run checks the known words of every sound a fix moves,
+    ambience and music too; the role only decides whether missing words hold the fix.
+88. **A fix never moves a sound against its linked picture** (finding 6). The dry run compares each linked picture and
+    audio-only sound playing together across the fix by their mapping (how late the sound's media plays against the picture's,
+    their speeds), out of step before or not (`EditFixes.displaced`, sounds looked up by link group; in place of the shared
+    pair finder, which follows only pairs in step before: a fix could make 100 ms of lead 300 ms). A resync's own sound is
+    still checked against the state before the round.
+89. **"Watch only these spots" plays every spot the rows rank** (round 1b's "found, not fixed"). `EditReceipt.watchedSpots`:
+    every spot in time order (the listed ones for a receipt read back from JSON), shared by the view and the checks; item 80's
+    "still plays the twelve listed" no longer holds.
+90. **Left**: nothing of this round's items. The fresh review (Opus at xhigh) confirmed one finding, item 85 as first written,
+    fixed as above with the pair check made linear; fixing it showed two more, fixed too: the kept draft's field resigning
+    (committing it) and the empty undo step (item 86). To the backlog, as before: the 0.3003 s reach, every save writing format
+    42, going back to a version not adding its ranges, parts A's and B's known leftovers, and rounds 1a's and 1b's other "found,
+    not fixed".
+
+PR 2 fix round 2b (Codex CXRCPT7, and CXRCPT8's findings 2 and 3, 2026-12-18: the second fix round for the receipt's identity,
+the first for time per round, the third and last for the typing kept through a restore), where the code now differs from items
+76–90:
+
+91. **A receipt never compares with another file's versions** (CXRCPT7 finding 1). A round's starting version is an id of the
+    project's folder of versions, and that folder follows the project file's path: Save As started a new folder whose v1 could
+    be the round's end, so the popover compared the end with itself ("no changes") and get_status named that version. When a
+    write adopts a new file URL (Save As, a save that followed the moved file: `adoptWritten`), the round saves its snapshot
+    into the new folder again (`AIRound.projectMoved`), dated when it was first saved (`ProjectVersionStore.save(_:kind:datedAt:)`,
+    so a `since` read trusts no media file touched after that moment; the newest version is reused only when no later), and
+    names that one; when it can't be saved there is none (no receipt, no `before_round_version`). The popover's read looks
+    the id up in the same turn it reads. Swept: the popover's shown round (keyed by round and document, no version id) and a
+    read in flight, the ledger (no version ids), get_status, the banner's line and `undo version=`'s suggestion (the round's
+    id), the round's end, `before_fixes` and `before_going_back` versions (written into the folder of their moment, held by
+    nobody); `get_timeline changes=true since=` resolves its id once, on the line.
+92. **A call's time counts for the round that was working when it got its turn** (CXRCPT7 finding 2). The router takes the
+    owner once per call, at its turn after the round began (`AICallContext.timingRound`, set by `within`: the round only while
+    it is working), charges the call to it at its end only while it is still the project's round, and the jobs a call starts
+    carry the same owner (`AIJobs.Job.timingRound`); `AICallContext.round` keeps marking commits (B139). An export or
+    `listen mix=true` after a round finished adds nothing to it, nor does a read that got its turn before a round began. Swept:
+    the one `noteCall` (now in the router's `run`), `noteJob` (`AIJobs.finish`), a look or a changes read that became a job
+    (the job has no owner; the call counts at its end), calls without a project, the banner's "Fix these" (`within`, but no
+    job and no router call), `adoptRecovered` (its attempt counted at its finish). Round 1b's "a call outlasting the round's
+    idle end" now counts: its turn came while the round worked.
+93. **A job tried again counts its attempts** (CXRCPT7 finding 3): `AIJobs.Job.attemptStartedAt`, reset by `reopen`; the job's
+    own `elapsed_seconds` still runs from its first start.
+94. **Opening the open project again keeps its latest round** (CXRCPT7 finding 4). `rebase` (open_project on a project already
+    open) changes nothing for that document, its round finished or still working: its edits, fixes, time, receipt, starting
+    version, Undo This Round and round id (timing owners, its jobs' commits) stay; a working round used to restart, and its
+    earlier jobs then landed as another round's. Another document starts over as before. get_status shows `round` only once a
+    round began on the document (`AIRound.began`): a fresh open shows none.
+95. **The typing refusal never says to finish typing** (CXRCPT8 finding 3, words only): ending the field drops a draft typed
+    over a change (its compare-and-set). The banner says to copy the text before leaving the field (en, zh-Hans, es); the AI's
+    `user_typing` refusal says to tell the user to copy it, wait until they say it is safe, then try again.
+96. **A kept draft commits as soon as the restore puts back its text** (CXRCPT8 finding 2). Item 85's draft "commits
+    afterwards" waited for its field to end; an undo before that (`undo steps=1`, the toolbar) changed its text again and the
+    next autosave dropped the typing. Once the restore's own undo step closed, `commitTypingAfterRestore` commits it as the
+    person's own undo step with no AI context, its field left open (further typing starts a new draft). `AIRound.undoRound`
+    groups its own restore, so the AI's `undo round=true` no longer wraps the restore and the typing in one step.
+97. **The fresh review** (Opus at xhigh, this round's diff) confirmed three, fixed: Undo This Round with the timeline already
+    at the round's start left an empty undo step (item 96's grouping; the restore's step now opens only with something to
+    restore), a popover read still waiting when another file was opened into the window read the round's id in the new
+    document's folder (it now reads nothing), and open_project mid-round restarted the working round (item 94 as first
+    written). **Left**: after `undo round=true` committed a kept draft, the AI's next `undo steps=1` takes that typing back
+    (it is the last step) and a further AI edit clears its redo (`AIProjectTools.undo`): low likelihood, for the coordinator.
+    To the backlog: CXRCPT8 finding 1 (Quit right after a Save As of an untitled, empty project), CXRCPT7's note (a queued
+    banner click attaching to a newer round), and the earlier rounds' items as before.
+
+PR 2 fix round 2c (Codex CXRCPT9, 2026-12-18: the third and last fix round for the receipt's identity, the second for time
+per round; narrow, then merge without a further review round), where the code now differs from items 91–97:
+
+98. **A failed version write never deletes anything** (CXRCPT9 finding 3, brought in by item 91). The dated write removed
+    whatever was at the version's name when it failed, a folder the listing skips included, with its contents. Every version
+    is now written and dated under a private name and takes its name with `ExclusivePlacement.create`, which never replaces
+    anything: a name already taken is a failed save (that moment has no version), and a failure removes only the private file.
+99. **Another document never inherits a working round** (CXRCPT9 finding 1). The main window's project closed and another
+    opened there within the idle period kept the round working (item 94's `rebase` kept its phase and `began`): the new
+    document's first export counted for it, and its snapshot came before the person's own changes, so a receipt could compare
+    the opening state with itself. `rebase` onto another document now cancels the idle end, returns a working round to idle
+    and clears `began`; the document's first change begins its round (snapshot, id, timing owner). A round still working on
+    another document because the person opened a file into the window (nothing rebases it; the session's next calls are
+    refused as "replaced" until it opens that file, another session may take the main window's project over) begins again
+    at the next change of the new one (`beginIfNeeded`).
+100. **The starting version is named only in the folder it was saved in** (CXRCPT9 finding 2). The folder of versions follows
+    the symlink-resolved path at each request, while item 91's carry runs only when the document URL changes: a file moved
+    behind a symbolic link keeps its path but gets another folder, where the round's end may be saved as v1. The round keeps
+    the folder its starting version was saved in beside the id, and every reader asks `AIRound.startingVersion(of:)`
+    (get_status, the AI's result, `undo version=`'s suggestion, the banner's line, `showsReceipt` and the popover's read),
+    which names it only while that is still the project's folder: none (no receipt, no `before_round_version`) until a save
+    that follows the file carries it.
+101. **The fresh review** (Opus at xhigh, this round's diff) confirmed nothing under the bar. **Left**: nothing of this
+    round's items. To the backlog, low likelihood: the receipt's readers resolve the project's path on the main thread (the
+    popover's read already did, in the same turn), so a stalled drive delays the popover; a folder or link at the next
+    version's name makes that project's later versions fail until it is gone (nothing is replaced); an inspect_video mark or
+    a film production change that begins a round inside its call marks that round changed by others (the call's context
+    names the round before; for an idle round since before this round, now also for a round of another document).
+
+PR 2 fix round 2d (the acceptance on the episode, report section 13; 2026-12-18: new problems after three review rounds, the
+high-value small ones fixed, the rest for the backlog), where the code now differs from items 48–101:
+
+102. **A fix is never offered back** (13.5 item 1: in full access a loop). A picture and another file's sound in its link
+    group (a voice change, a screen recording's mic) have no offset of their own, so the read after a resync compared with
+    the drift its baseline held and offered the slide back. The rolling baseline now carries the offset such a pair is known
+    in step at (`PairInStep`): each drift a read finds, each resync applied (a `since` read's too, on the baseline its own
+    change takes, unless the rolling reads know the pair already), and a pair still drifted as before, under the clips it
+    lives on in now (a stretch cut out of both since). A pair the "before" holds drifted is judged by that offset: put back
+    (the fix, or the slide undone) it reads in step and nothing is offered; left as it was it is nothing new; moved further it
+    drifts against that offset, and its resync's edges are checked as they were in step. A pair of one file needs none (rule
+    13's mapping is its own offset).
+103. **A stretch whose language couldn't be told is asked once** (13.5 item 2; 13.3: 4 s on every read after an undo). The
+    restored clip's edges need half a second and a second of words around them, too little speech to detect a language. A
+    failed detection (`LanguageUndetectedError`; no other failure) is remembered for the run, per content hash and stretch in
+    the identity's seconds; a batch of nothing but such stretches is not sent again, and the read says at once they stay
+    unverified. Detection listens to the whole batch, so a remembered stretch beside a new one goes again.
+104. **Warm reads** (13.3): the cut judge's subtitle evidence finds each cue's clip in one table (a scan of every clip per
+    cue took about 12 ms a read on the episode) and isn't built when no cut is judged; a read no longer makes the project's
+    canonical form for the fixes' revision (6–7 ms): the apply makes both forms itself, only when the project isn't exactly
+    the read's frozen "after". The snapshots' share (about 9 ms) stays.
+105. **An effect that stayed is not listed as moved** (13.5 item 4). A shift V1's picture explains is no longer the measure
+    for the runs after it on its track; a run moved just as much as the run before it that the picture carried is carried
+    along too (where the picture under it changed, its shift isn't known), until a shift is explained on its own track. The
+    brief's "a run whose shift is within the tolerance is not a move" was not taken as it stands: a run after a gap that grew
+    on its own track (a clip moved by hand into a deleted one's place, the next one left) stays a move (contract 5).
+106. **A word once at a seam** (13.5 item 7): the word file's merge keeps one of the same word (letters and digits, any
+    case, within 0.05 s) named on both sides of where two recognized stretches meet; a real repeat that close to a seam is
+    merged too (accepted).
+107. **Time, measured fairly** (the brief's item 6): PR 1's code (`1d37e642`) and this round's, the same scenario in ABBA
+    order on the same evening; report section 13.3.
+108. **The fresh review** (Opus at xhigh, this round's diff) confirmed five, fixed: the cut after a drift read (item 102's
+    carry), a run carried along where the picture under it changed (item 105's second half), a failed detection kept per
+    batch, a `since` read's resync never replacing the rolling reads' offset, and tokens with no letters never one word.
+    **Left** (backlog): using the take's known language for a short stretch (verified words instead of unverified; it could
+    start a model download from a read); the snapshots' 9 ms; and, from report 13.5, the cut fix on narration clips with
+    de-click fades (item 3), far-away subtitle lines called unverified (item 5), the read after a click fade repeating the cut
+    (item 6), `open_folder` scanning on the main thread (item 8).
+
+PR 2 fix round 2e (Codex CXRCPT10 on round 2d, 2026-12-18: "fix first", five findings; the last round), where the code now
+differs from items 102–108:
+
+109. **No resync offered back from a saved version** (finding 1). The version saved before the fixes, or the starting version
+    of a round the fix itself began, holds the drift: a read `since` it, or the popover's, offered the slide back. Saved-version
+    comparisons take the offsets the rolling baseline knows pairs in step at, the baseline left where it is.
+110. **A known offset belongs to its media** (finding 2). `PairInStep` holds the clips, both media identities and the speed
+    mapping; a file replaced under the same clip (the clip id kept) has its own offset, so its resync goes back to it, not to
+    the old file's. The refs are made where pairs are judged (`EditPairs`), drifted and carried alike.
+111. **The direction observed** (finding 3). `offset_before` and the why are what the "before" held (200 ms late, then 100 ms
+    late, reads "100 ms earlier"); the offset the pair is in step at travels apart to the resync's proposal and edges.
+112. **A failed detection is the request's** (finding 4). Remembered as the very request (stretches by file and window, in
+    order): a narrower window or another batch is asked again, since detection listened to one probe of it (a silent intro
+    kept 25–45 s of clear speech unrecognized); the repeated undo's identical request still isn't.
+113. **Checks that can't pass on a missing answer**: `FixBackChecks`' "nothing offered" checks first require the receipt's
+    arrays.
+114. **Left** (backlog): finding 5, a word doubled through one aggregate write of several harvested windows (both twins
+    arrive together, so the seam rule never compares them; the fix keeps window bounds through the trusted harvest); known
+    offsets don't survive a restart (memory per document), so a `since` read after one can still offer a resync back to a
+    saved drift; and item 108's list.
+115. **The fresh review** (Opus at xhigh, this round's diff) found nothing blocking. Fixed: known offsets were merged by clip
+    ids alone, so a replaced file's offset noted by a since read's resync gave way to the old file's (they are now the same
+    pair only with the same media and speed mapping). **Left** (backlog, rare): a `since` read takes the rolling baseline's
+    offsets even where a saved version holds the pair in step elsewhere (after a restart the baseline starts wherever the
+    project opened); a speed change on both clips of a pair whose picture starts past its media's 0 s reads as drift (the
+    offset is the anchors', which move with the speed; before this round too).
+116. **No target where only another speed is known** (Codex CXRCPT11, round 2f): a pair known in step only at another speed
+    mapping of its media has no offset to go back to: the voice sped up, slid, slowed back and all undone left the read
+    before holding the slide, which became the resync's target. Such a pair's change now reads unverified with no resync; a
+    pair with no known offset at all is judged as before.
+117. **The hands-off ranges use no movie** (CI on #619, RCPT2): the motion clean-ups read every `motion-….mov` the ranges name
+    as a plain use, so a motion moved or retyped by hand kept its movies everywhere; `ProjectMotionUse` now reads past the key
+    ([case](../bugfixes/2026-12-18-hands-off-ranges-kept-motion-movies.md)).

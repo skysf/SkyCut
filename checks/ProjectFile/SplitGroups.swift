@@ -37,6 +37,7 @@ func runSplitOutGroups(root: URL) {
         ("Web motion: the mark of a movie cleaned up on purpose", checkMotionMarks),  // MotionMarks.swift
         ("The editing style a film was cut with", checkEditingStyle),  // 53: EditingStyle.swift
         ("What an empty project is: nothing the person made", checkEmptyProject),  // 54: EmptyProject.swift
+        ("Hands-off ranges: what the person changed by hand (v42)", checkHandsOff),  // 55: HandsOff.swift
     ]
     for group in groups {
         do {

@@ -122,6 +122,9 @@ final class TranslationJobCoordinator: ObservableObject {
         }
     }
 
+    /// A translation for that project's document is running (it will write back into it): the edit receipt's fixes wait.
+    func isOwned(by generation: Int) -> Bool { isBusy && ownerGeneration == generation }
+
     /// 关 / 换一个工程时调：只取消那个工程那一次打开要的翻译（几个工程开着时别把别人的停了）。
     func cancel(ifOwnedBy generation: Int) {
         guard ownerGeneration == generation else { return }

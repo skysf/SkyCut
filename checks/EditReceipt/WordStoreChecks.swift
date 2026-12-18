@@ -50,6 +50,19 @@ func runWordStoreChecks(_ checks: Checks, media: Media) async throws {
     checks.require(file.entries.map(\.locale) == ["en-US", "zh-CN"], "a second language never overwrites the first")
     checks.require(file.assetWords?.covered.first?.end == 9, "the receipt reads the entry that covers the most")
 
+    // Acceptance 13.5 item 7: two windows meeting at 3.703 s each named the "the" across the seam: once, the one already
+    // there. The same word further apart (a real repeat) stays twice.
+    func window(_ from: Double, _ to: Double, _ words: [TimedWord]) -> ProjectWordFile.Entry {
+        ProjectWordFile.Entry(locale: "en_US", recognizer: "r", configVersion: 1, covered: [SourceRange(start: from, end: to)], words: words,
+                              updatedAt: Date(timeIntervalSince1970: 400))
+    }
+    var seam = ProjectWordFile(hash: "seam")
+    seam.merge(window(1.288, 3.703, [TimedWord(text: "into", start: 3.368, end: 3.548), TimedWord(text: "the", start: 3.548, end: 3.668)]))
+    seam.merge(window(3.703, 6.177, [TimedWord(text: "the", start: 3.683, end: 3.803), TimedWord(text: "ground.", start: 3.803, end: 4.163),
+                                     TimedWord(text: "The", start: 4.5, end: 4.6)]))
+    checks.require(seam.entries.first?.words.map { "\($0.text)@\($0.start)" } == ["into@3.368", "the@3.548", "ground.@3.803", "The@4.5"],
+                   "a word named on both sides of a seam is one word (\(seam.entries.first?.words.map { "\($0.text)@\($0.start)" } ?? []))")
+
     // Recognition times per range (Codex CXRCPT2 J): an older recognition landing late never erases a newer word; a newer
     // one replaces it.
     let newer = ProjectWordFile.Entry(locale: "en-US", recognizer: "r", configVersion: 1, covered: [SourceRange(start: 0, end: 4)],

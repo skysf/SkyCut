@@ -98,13 +98,14 @@ struct AIActivityBanner: View {
     }
 }
 
-/// The details popover: what the AI did, the saved version from before the round, Undo This Round, Hide status.
-/// Its own view so it can be rendered on its own (scripts/render-project-versions.sh); it reads only AISession and the round.
+/// The details popover: what the AI did, the saved version from before the round, the round's receipt (AIRoundReceiptView),
+/// Undo This Round, Hide status. Its own view so it can be rendered on its own (scripts/render-project-versions.sh); it reads
+/// only AISession, the round and the project's receipt store.
 struct AIActivityDetails: View {
     @ObservedObject private var session = AISession.shared
     @ObservedObject private var round: AIRound
     let project: VideoEditProject
-    /// Closes the popover (Hide status).
+    /// Closes the popover (Hide status; Watch only these spots).
     let close: () -> Void
 
     init(project: VideoEditProject, close: @escaping () -> Void) {
@@ -124,14 +125,33 @@ struct AIActivityDetails: View {
                 .accessibilityIdentifier("ai-activity-details")
             Text(verbatim: message)
                 .fixedSize(horizontal: false, vertical: true)
-            // The saved version from before this round (docs/architecture/project-versions.md): the same id the AI is told.
-            if let version = round.beforeVersion {
+            // The saved version from before this round (docs/architecture/project-versions.md): the same id the AI is told; none
+            // for a round of the document this window had before (its id is that document's) or of another folder of versions.
+            if let version = round.startingVersion(of: project) {
                 Text(verbatim: String(format: L10n("Saved before this round as %@ (project menu ▸ Versions…)."), version))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if round.canUndoRound(project) {
+            // The round's receipt: read since the version above when the popover opens (edit receipt plan section 9).
+            if RoundReceiptStore.showsReceipt(round, in: project) {
+                AIRoundReceiptView(store: RoundReceiptStore.of(project), round: round, project: project, close: close)
+            }
+            // Others changed the project during the round (B139): undoing it as a whole would take their changes back too. Or the
+            // person is typing over a change since they began: undoing it would drop the typing (CXRCPT6 finding 3).
+            if let refusal = round.undoRefusal(project, byAI: false) {
+                Group {
+                    if refusal == .typing {
+                        Text("This round can’t be undone while you are typing in something the AI changed since you began. Copy your text before you leave the field: it isn’t kept when the AI changed the same line or note.")
+                    } else {
+                        Text("This round can’t be undone as a whole: the project was also changed outside it (by hand, or by an earlier job). Undo step by step with ⌘Z, or go back to the version saved before this round.")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("ai-round-undo-refused")
+            } else if round.canUndoRound(project) {
                 Button("Undo This Round") { round.undoRound(project: project) }
                     .instantHelp("Put the project back to how it was before the AI started this round")
             }
@@ -151,7 +171,7 @@ struct AIActivityDetails: View {
         switch round.phase {
         case .idle: return ""
         case .working: return session.hint ?? String(format: L10n("%@ is editing this project…"), client)
-        case .finished: return String(format: L10n("%@ made %d changes."), client, round.changeCount)
+        case .finished: return String(format: L10n("%@ made %d edits."), client, round.changeCount)
         case .stopped: return L10n("You stopped the AI.")
         }
     }

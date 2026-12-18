@@ -37,15 +37,26 @@ public struct CutVerdict: Codable, Equatable, Sendable {
     public var suggestedAt: Double?
     public var suggestedSourceIn: Double?
     public var suggestedSourceOut: Double?
+    /// The suggestion lies inside a measured pause (not just the quietest moment, nor "no pause near it"): only such a move is
+    /// offered as a fix (EditFixes).
+    public var suggestedInPause: Bool?
+    /// The suggestion in the media's own seconds (the identity's: an upscaled clip's original), for the fixes; not in the JSON.
+    public var suggestedMediaTime: Double?
 
     public init(kind: Kind, word: String? = nil, why: String? = nil, suggestedAt: Double? = nil, suggestedSourceIn: Double? = nil,
-                suggestedSourceOut: Double? = nil) {
+                suggestedSourceOut: Double? = nil, suggestedInPause: Bool? = nil, suggestedMediaTime: Double? = nil) {
         self.kind = kind
         self.word = word
         self.why = why
         self.suggestedAt = suggestedAt
         self.suggestedSourceIn = suggestedSourceIn
         self.suggestedSourceOut = suggestedSourceOut
+        self.suggestedInPause = suggestedInPause
+        self.suggestedMediaTime = suggestedMediaTime
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind, word, why, suggestedAt, suggestedSourceIn, suggestedSourceOut, suggestedInPause
     }
 
     /// Only a pause from measured levels is clean (section 4.7). The file's own edge is not: nothing was cut there, but

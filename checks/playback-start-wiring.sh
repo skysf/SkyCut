@@ -79,11 +79,11 @@ install="$(body "${project}" '    func scheduleRebuild(')"
 if ! awk '
   /clock.attachItem\(item\)/ { attached = NR }
   /audioEngineHost.apply\(/ { audio = NR }
-  /clock.seek\(/ { placed = NR }
+  /clock.placeBack\(at: / { placed = NR }
   /clock.resumeAfterPreviewRebuild\(/ { resumed = NR; calls++ }
   END { exit !(calls == 1 && attached && audio > attached && placed > audio && resumed > placed) }
 ' <<<"${install}"; then
-  fail "Resume Play only after installing the new item and audio source and placing the playhead"
+  fail "Resume Play only after installing the new item and audio source and placing the playhead back (placeBack)"
 fi
 
 start="$(body "${clock}" '    func play(')"

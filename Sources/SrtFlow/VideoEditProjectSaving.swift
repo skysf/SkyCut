@@ -9,7 +9,8 @@ import Foundation
 // nothing changed since it was taken (`adoptWritten`). A drive that does not answer: a "not responding" notice, the project
 // stays dirty and open, the write goes on, and a late success clears the notice; a late failure is said.
 // Save As takes its new identity only when its write succeeded in time (docs/architecture/video-edit-project-file.md
-// §5 item 6).
+// §5 item 6). Save and Save As take their snapshot right after the hand edits' hands-off ranges settle (`preparedRequest`),
+// within the same deadline: a media drive holding those diffs is "not responding" like a drive holding the write.
 // The blocking saves (`saveNow`, `flushAutosave`, `saveDocument(as:)`) write on the caller's thread: **checks and dev
 // hooks only**, never production code (checks/project-file-wiring.sh).
 // What it doesn't: the write (ProjectFileWriter); opening and switching (VideoEditProjectDocument.swift); whether a
@@ -33,11 +34,23 @@ extension VideoEditProject {
     /// rolling baseline is captured from it before the first change of this document (EditReceiptBaselines).
     func documentDidChange(from previous: TimelineState? = nil) {
         guard !isLoadingDocument else { return }
-        if let previous { EditReceiptBaselines.shared.noteCommit(self, before: previous) }
-        // The AI's own work landing (a tool, or a job it started: generated subtitles, a translation) is its round's, only for
-        // the round the call ran in (the context names it).
-        if let previous, let context = AICallContext.current, context.project == shortID {
-            AISession.shared.round(for: self).noteLanding(from: previous, project: self, round: context.round)
+        if let previous {
+            EditReceiptBaselines.shared.noteCommit(self, before: previous)
+        }
+        // Who made it (EditOrigin), for a real change (a gesture that put back what was there changes nothing): the AI's own work
+        // (a tool, or a job it started) is its round's, only for the round the call ran in; anyone else's change inside a round
+        // stops it from being undone as a whole (AIRound, B139).
+        if let previous, previous != state {
+            let origin = EditOrigin.of(commitOn: self)
+            if case .ai = origin {
+                AISession.shared.round(for: self).noteCommit(from: previous, project: self, origin: origin)
+            } else {
+                AISession.shared.existingRound(for: self)?.noteCommit(from: previous, project: self, origin: origin)
+            }
+            // A hand edit becomes hands-off for every automatic fix (HandsOffRecorder).
+            HandsOffRecorder.of(self).noteCommit(from: previous, origin: origin, project: self)
+            // Any edit ends the spots being watched (SpotPlayer).
+            clock.stop = nil
         }
         noteUnsavedChange()
         scheduleAutosave()
@@ -66,7 +79,20 @@ extension VideoEditProject {
     func saveToFile(deadline: TimeInterval = ProjectFileWriter.deadline) async -> ProjectSaveOutcome {
         // 定时自动保存、另存为、重链接回存都直接进这里，也要先落定输入。
         endPendingTextEditing()
-        guard let request = writeRequest(.save) else { return .failed }
+        let end = ProcessInfo.processInfo.systemUptime + deadline
+        let prepared = await preparedRequest(.save, until: end)
+        guard prepared.inTime else {
+            // Like a write past its deadline, the save goes on once the hand edits are in; the project stays dirty until then.
+            let generation = documentGeneration
+            Task { [weak self] in
+                guard let self else { return }
+                await HandsOffRecorder.of(self).settle(self)
+                if self.isCurrentGeneration(generation) { await self.saveToFile() }
+            }
+            return documentURL.map(notResponding) ?? .failed
+        }
+        guard let request = prepared.request else { return .failed }
+        let deadline = max(0, end - ProcessInfo.processInfo.systemUptime)
         switch await connectedWriter().write(request, deadline: deadline) {
         case .saved?: return .saved      // applied by `applyWrite` before this caller resumed
         case .failed?, .occupied?: return .failed    // said by `applyWrite` (a project's own file is never `.occupied`)
@@ -158,7 +184,13 @@ extension VideoEditProject {
 
     private func writeSaveAs(_ url: URL, replacing: Bool, deadline: TimeInterval) async -> SaveAsEnd {
         endPendingTextEditing()
-        guard let request = writeRequest(.saveAs, to: url, replacing: replacing) else { return .notSaved }
+        let end = ProcessInfo.processInfo.systemUptime + deadline
+        let prepared = await preparedRequest(.saveAs, to: url, replacing: replacing, until: end)
+        guard prepared.inTime, let request = prepared.request else {
+            if !prepared.inTime { _ = notResponding(url) }   // a Save As never lands late: nothing goes on
+            return .notSaved
+        }
+        let deadline = max(0, end - ProcessInfo.processInfo.systemUptime)
         guard let result = await connectedWriter().write(request, deadline: deadline) else {
             _ = notResponding(url)
             return .notSaved
@@ -182,13 +214,34 @@ extension VideoEditProject {
     ///    ⌘S 这类留在 App 里的路径无所谓（晚一拍也会被下一次自动保存捡走），
     ///    退出那条路仍有残留窗口。彻底解决要把那些输入框也改成工程级草稿，
     ///    那是独立于本次改动的一轮（这些输入框在本次改动之前就是这样）。
-    func endPendingTextEditing() {
-        // A draft is the person's typing, never the AI's work, even when an AI save or the autosave its edit scheduled (which
-        // inherits the call's context) settles it: the round undo then refuses rather than take it back (Codex CXRCPT3 A).
+    /// `keep`: a draft typed over a change (`subtitleDraftOverAChange`, `markerDraftOverAChange`) is left pending, not dropped by
+    /// its compare-and-set, and its field (the one being typed in) is not made to resign, which would commit it: a round undo or
+    /// going back that puts back the text it began on lets it commit afterwards (Codex CXRCPT6 finding 3).
+    func endPendingTextEditing(keepingTypingOverAChange keep: Bool = false) {
+        // A draft, and a field that commits as it resigns (the inspector's numbers, synchronously), are the person's typing,
+        // never the AI's work, even when an AI save, a round undo or the autosave its edit scheduled (which inherits the call's
+        // context) settles them: the round undo then refuses rather than take them back (Codex CXRCPT3 A, CXRCPT5 finding 5).
+        let kept = keep && (markerDraftOverAChange || subtitleDraftOverAChange)
         AICallContext.$current.withValue(nil) {
-            commitMarkerDraft()
-            commitSubtitleDraft()
+            if !(keep && markerDraftOverAChange) { commitMarkerDraft() }
+            if !(keep && subtitleDraftOverAChange) { commitSubtitleDraft() }
+            if !kept { Self.resignFields(self) }
         }
+    }
+
+    /// `endPendingTextEditing` right before a restore (a round undo, going back to a version), drafts typed over a change kept: a
+    /// draft that commits is an undo step of its own, never folded into the restore's nor left as an open automatic group (Codex
+    /// CXRCPT6 finding 4); with no draft to commit there is no step (an empty one would be a ⌘Z that does nothing).
+    func settleTypingBeforeRestore() {
+        guard subtitleDraftCommits || markerDraftCommits else { return endPendingTextEditing(keepingTypingOverAChange: true) }
+        AIUndoGrouping.step(effectiveUndoManager) { endPendingTextEditing(keepingTypingOverAChange: true) }
+    }
+
+    /// Makes this project's editor's own fields end their editing, so what is typed in them commits (a seam: the checks pass a
+    /// field that commits as it resigns).
+    static var resignFields: @MainActor (VideoEditProject) -> Void = { $0.resignEditorFields() }
+
+    private func resignEditorFields() {
         // 只让**这个工程的剪辑页**里的输入框辞职：后台工程自动存盘时去踢键窗口，会打断用户在别的窗口里正打的字（open-projects.md）。
         guard OpenProjects.shared.editorIsKey(self) else { return }
         NSApp.keyWindow?.makeFirstResponder(nil)
@@ -225,22 +278,45 @@ extension VideoEditProject {
 
     // MARK: - Taking a snapshot, applying what the drive said
 
+    /// The snapshot for a write (`request`: nil without a file), taken right after every hand edit so far went into its
+    /// hands-off ranges (HandsOffRecorder.settle, with no wait between: the timeline, the document and the ranges agree), by
+    /// `end` (system uptime): the diffs count against the write's deadline (Codex CXRCPT5 findings 3, 8). Not `inTime`: a diff
+    /// still runs (a media file's `stat` held by a stalled drive), nothing is taken and the project stays dirty. Only for the
+    /// document the write began with: another one opened meanwhile (a Discard, then an Open) is never written in its place nor
+    /// to its Save As destination, and adopts nothing (`request` nil: Codex CXRCPT6 finding 1).
+    private func preparedRequest(_ kind: ProjectFileWriteRequest.Kind, to target: URL? = nil, replacing: Bool = true,
+                                 until end: TimeInterval) async -> (request: ProjectFileWriteRequest?, inTime: Bool) {
+        _ = connectedWriter()   // close and Quit see the diffs as part of this write from now on
+        let generation = documentGeneration
+        let settled = await HandsOffRecorder.of(self).settle(self, until: end)
+        guard isCurrentGeneration(generation) else { return (nil, true) }
+        guard settled else { return (nil, false) }
+        return (writeRequest(kind, to: target, replacing: replacing), true)
+    }
+
     private func writeRequest(
         _ kind: ProjectFileWriteRequest.Kind, to target: URL? = nil, replacing: Bool = true
     ) -> ProjectFileWriteRequest? {
         guard let url = target ?? documentURL else { return nil }
         return ProjectFileWriteRequest(
             kind: kind, state: state, url: url, knownRecords: mediaRecords, rowHeights: rowHeights,
+            handsOff: HandsOffRecorder.of(self).stored(for: self),
             documentBookmark: kind == .save ? documentBookmark : nil,
             revision: fileWriter.revision, generation: documentGeneration, replacesExisting: kind == .save || replacing,
             wordsFrom: kind == .saveAs ? documentURL : nil
         )
     }
 
-    /// The writer tells this project how each write really ended (even after its caller stopped waiting).
+    /// The writer tells this project how each write really ended (even after its caller stopped waiting). Its hand edits' diffs
+    /// are part of a write only while the document has a file: an untitled one's are no save's, so its close and Quit never
+    /// wait for them (Codex CXRCPT6 finding 2: Quit went round on an empty untitled document while a diff ran).
     private func connectedWriter() -> ProjectFileWriter {
         if fileWriter.landed == nil {
             fileWriter.landed = { [weak self] request, result in self?.applyWrite(request, result) }
+            fileWriter.preparing = { [weak self] in
+                guard let self, self.documentURL != nil else { return nil }
+                return HandsOffRecorder.settling(self)
+            }
         }
         return fileWriter
     }
@@ -289,6 +365,8 @@ extension VideoEditProject {
             WebMotionRecovery.start(for: self)
             // And words still owed to the old folder by windows read before this moment (ProjectWordIndexing).
             if let old = request.wordsFrom { ProjectWordIndexing.followPending(request.state, from: old, to: url) }
+            // And the AI round's starting version: saved again in the new folder of versions (AIRound.projectMoved).
+            AISession.shared.existingRound(for: self)?.projectMoved(self)
         }
         if let bookmark { documentBookmark = bookmark }
         // 定位表形成「读 → 存 → 读」的闭环；the main thread may have changed entries meanwhile (a relink): those win.

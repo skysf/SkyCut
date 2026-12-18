@@ -435,15 +435,8 @@ final class VideoEditProject {
         let before = state
         var next = state
         mutate(&next)
-        // 磁吸：只在改到了 V1 的排布（或者磁吸这次才打开）时排紧 V1 —— 改字幕、音量、别的轨永远不动 V1（`MainMagnet`）。
-        let packed = MainMagnet.settle(&next, after: before)
-        // 联动：主轨的画面挪了，压在上面、这次没被碰过的东西跟着挪 / 删 —— 磁吸合拢之后、补色之前。
-        var linkage = linkageEnabled
-            ? TimelineLinkage.follow(from: before, to: &next, deletesContent: deletesContent) : TimelineLinkage.Report()
-        linkage.magnetPacked = packed
-        // Reframe after linkage: internal geometry changes must not look like user edits and suppress linked moves or deletions.
-        CanvasReframe.keepShapes(&next, after: before)
-        next.assignMissingTrackColors()
+        // The magnet, linkage, shapes across a canvas change, track colors: one transaction, in one place (TimelineSettlement).
+        let linkage = TimelineSettlement.settle(&next, after: before, linkage: linkageEnabled, deletesContent: deletesContent)
         guard next != before else { return linkage }
         let audioOnly = next.differsOnlyInAudioMix(from: before)
         registerUndo(before)
@@ -698,7 +691,7 @@ final class VideoEditProject {
         endLiveEdit(rebuildsPreview: false)
         guard snapshot != state else { return }
         registerUndo(state)
-        adopt(snapshot)
+        EditOrigin.restoring { adopt(snapshot) }
     }
 
     /// 撤销 / 重做 / 整轮换回的共同收尾：换上快照、摘掉已经不在的选择、补静帧、重建预览。
@@ -1192,7 +1185,7 @@ final class VideoEditProject {
             meters.beginComposition()
             self.clock.attachItem(item)
             self.audioEngineHost.apply(AudioEngineConfig.make(from: snapshot), clock: self.clock, meters: meters)
-            self.clock.seek(to: min(time, snapshot.duration), precise: true)
+            self.clock.placeBack(at: min(time, snapshot.duration))   // the preview's own placement: a spot's stop stays
             self.clock.resumeAfterPreviewRebuild(wasPlaying: wasPlaying)
             self.optimizedMedia.sync(state: snapshot, playhead: time)
         }

@@ -43,6 +43,10 @@ runWordChecks()
 runCutChecks()
 runReceiptChecks()
 runMoveChecks()
+runHandsOffChecks()
+runFixChecks()
+runKindChecks()
+runRowChecks()
 runPerformanceChecks()
 
 if failures == 0 {

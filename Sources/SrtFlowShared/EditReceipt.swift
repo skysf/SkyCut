@@ -11,6 +11,7 @@ import Foundation
 // What it may claim: "unchanged" only for runs matched in order whose pairs did not drift and whose shift is explained;
 // "clean" for a cut only on a measured pause; "unverified" wherever an input is missing or ambiguous. The default is never
 // "clean".
+// The fixes it offers (EditFixes) are proposed from it and checked by the App's dry run, which fills `fixes`.
 // What it doesn't: the steps it is made of (EditDiff, EditPairs, EditWords, EditCuts), the smaller parts (EditReceiptParts,
 // EditReceiptSummary), timing and the next step (the App adds those).
 
@@ -35,6 +36,20 @@ public struct EditReceipt: Codable, Equatable, Sendable {
     public var spots: [Spot]
     public var moreSpots: Int
     public var couldNotCheck: [String]
+    /// Fixes that keep every heard word, for this receipt's frozen "after" (EditFixes; filled by the App after its dry run).
+    public var fixes: ReceiptFixes?
+    /// Every spot, merged and in time order, before the cap (`spots` is its first `maxSpots`, `moreSpots` the rest): the
+    /// person's rows rank the problems from it, so one past the cap still leads (Codex CXRCPT5). Not in the JSON, so the AI's
+    /// spots, their order and `more_spots` stay as they were; empty in a receipt read back from JSON.
+    public var allSpots: [Spot] = []
+    /// The pairs found drifted, and those still out of step as before, at the offset they are in step at, bound to their clips
+    /// and media (EditPairs): the reads after judge them by it. Not in the JSON.
+    public var pairsInStep: [PairInStep] = []
+
+    private enum CodingKeys: String, CodingKey {
+        case summary, wordsRevision, output, words, cuts, sync, replacedSound, subtitles, frameRate, changes, moves, gaps, items
+        case unchanged, spots, moreSpots, couldNotCheck, fixes
+    }
 
     public struct Words: Codable, Equatable, Sendable {
         public var lost: [WordPassage]
@@ -100,11 +115,19 @@ public struct EditReceipt: Codable, Equatable, Sendable {
             spots: [], moreSpots: 0, couldNotCheck: []
         )
         let spots = EditReceiptSummary.spots(receipt, diff: diff)
+        receipt.allSpots = spots
+        receipt.pairsInStep = pairs.inStep
         receipt.spots = Array(spots.prefix(tolerances.maxSpots))
         receipt.moreSpots = max(0, spots.count - tolerances.maxSpots)
         receipt.couldNotCheck = EditReceiptSummary.couldNotCheck(receipt, diff: diff, uncheckedCues: subtitles.unchecked)
         receipt.summary = EditReceiptSummary.summary(receipt)
         return receipt
+    }
+
+    /// The fixes the App's dry run found ready (and the held ones), with the summary line saying how many are ready.
+    public mutating func setFixes(_ fixes: ReceiptFixes?) {
+        self.fixes = fixes
+        summary = EditReceiptSummary.summary(self)
     }
 
     /// The heard source the frozen revision has no words for: the changed runs (removed material included) and the

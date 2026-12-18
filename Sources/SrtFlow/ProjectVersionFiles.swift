@@ -16,6 +16,8 @@ enum ProjectVersionKind: String, CaseIterable, Sendable {
     case beforeRound = "before_ai_round"
     case afterRound = "after_ai_round"
     case beforeGoingBack = "before_going_back"
+    /// Saved just before the edit receipt's fixes were applied (EditFixApply).
+    case beforeFixes = "before_fixes"
 
     /// The words in the file name. Fixed English in every app language: the name is how a version file is read back.
     var fileLabel: String {
@@ -23,6 +25,7 @@ enum ProjectVersionKind: String, CaseIterable, Sendable {
         case .beforeRound: return "before AI round"
         case .afterRound: return "after AI round"
         case .beforeGoingBack: return "before going back"
+        case .beforeFixes: return "before fixes"
         }
     }
 
@@ -32,6 +35,7 @@ enum ProjectVersionKind: String, CaseIterable, Sendable {
         case .beforeRound: return "Before AI round"
         case .afterRound: return "After AI round"
         case .beforeGoingBack: return "Before going back"
+        case .beforeFixes: return "Before fixes"
         }
     }
 }

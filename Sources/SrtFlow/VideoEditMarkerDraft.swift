@@ -33,4 +33,16 @@ extension VideoEditProject {
         setMarkerText(draft.ref, draft.text)
         return true
     }
+
+    /// The person changed the note while its text changed in the project: committing it now drops the typing.
+    var markerDraftOverAChange: Bool {
+        guard let draft = markerDraft else { return false }
+        return draft.text != draft.baseline && state.marker(draft.ref)?.text != draft.baseline
+    }
+
+    /// The note's draft would commit now: changed, and the note still what it began on.
+    var markerDraftCommits: Bool {
+        guard let draft = markerDraft else { return false }
+        return draft.text != draft.baseline && state.marker(draft.ref)?.text == draft.baseline
+    }
 }

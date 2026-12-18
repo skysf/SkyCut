@@ -1,11 +1,12 @@
 import Foundation
 import SrtFlowMCPKit
+import SrtFlowShared
 @testable import SrtFlow
 
 // Leaving a project whose drive does not answer: switching away keeps it open and dirty; Save As takes the new file only
 // when written in time; the AI's save_project says the drive is not responding; a project with nothing to write closes at
 // once; Quit waits quietly, then asks (the alert is answered by the check through ProjectQuit.askAboutDrive), never waits
-// on the main thread, and asks once when it is asked twice.
+// on the main thread, and asks once when it is asked twice; a hand edit's diff holds Quit only for a document with a file.
 @MainActor enum CloseQuitChecks {
     static func run(_ checks: Checks, root: URL) async {
         let project = makeProject("Leaving", in: root)
@@ -15,6 +16,7 @@ import SrtFlowMCPKit
         closesAtOnce(checks, project)
         await quit(checks, project)
         project.fileWriter.perform = ProjectFileWriter.write
+        await quitWhileDiffing(checks, project)
         _ = OpenProjects.shared.close(project)
     }
 
@@ -124,5 +126,46 @@ import SrtFlowMCPKit
         checks.require(waited && !project.hasUnsavedChanges && fileHolds(project.documentURL, "anyway"),
                        "when the write ends while Quit asks, the project is saved and Quit goes on")
         ProjectQuit.askAboutDrive = { ProjectQuit.waitForDrive($0) }
+    }
+
+    /// A hand edit's diff is part of a save only for a document with a file (Codex CXRCPT6 finding 2): a named project's diff
+    /// holds Quit until the save that waits for it is written; an untitled, empty document in a window that had a file closes at
+    /// once while its diff runs, so Quit answers without going round on it (it used to spin on the main thread until the diff
+    /// could end).
+    private static func quitWhileDiffing(_ checks: Checks, _ project: VideoEditProject) async {
+        let diff = HandsOffRecorder.diff, quiet = HandsOffRecorder.quiet, grace = ProjectQuit.grace
+        let ask = ProjectQuit.askAboutDrive
+        defer {
+            HandsOffRecorder.diff = diff
+            HandsOffRecorder.quiet = quiet
+            ProjectQuit.grace = grace
+            ProjectQuit.askAboutDrive = ask
+        }
+        HandsOffRecorder.quiet = 0.01
+        HandsOffRecorder.diff = { _, _ in
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            return []
+        }
+        ProjectQuit.grace = 3
+        ProjectQuit.askAboutDrive = { _ in .stay }
+        edit(project, "diffed")
+        let named = await until(2) { HandsOffRecorder.settling(project) != nil }
+        checks.require(named && !project.closesAtOnce() && project.fileWriter.isBusy, "a named project's diff is part of its save")
+        let quits = await ProjectQuit.prepareAll()
+        checks.require(quits && HandsOffRecorder.settling(project) == nil && !project.hasUnsavedChanges
+                       && fileHolds(project.documentURL, "diffed"),
+                       "Quit waits for a named project's diff and the save that waits for it")
+
+        await project.startNewProject()   // saved and clean: an untitled, empty document in a window that had a file
+        _ = project.perform(rebuildsPreview: false) { state in
+            state.mainClips = [EditClip(sourceURL: URL(fileURLWithPath: "/nowhere/Taken out.mov"), sourceDuration: 2)]
+        }
+        _ = project.perform(rebuildsPreview: false) { $0.mainClips = [] }
+        let untitled = await until(2) { HandsOffRecorder.settling(project) != nil }
+        checks.require(untitled && project.isUntitled && project.state.isEmpty && project.closesAtOnce() && !project.fileWriter.isBusy,
+                       "an untitled, empty document closes at once while its diff runs: no save waits for it")
+        let answered = await ProjectQuit.prepareAll()
+        checks.require(answered && HandsOffRecorder.settling(project) != nil,
+                       "Quit answers while that diff still runs, without going round on it")
     }
 }

@@ -56,10 +56,12 @@ enum AIInspectionSpeech {
     static func subtitled(in state: TimelineState) -> [URL: Subtitled] {
         guard let meta = state.subtitleCompanion?.cueMeta, !meta.isEmpty else { return [:] }
         var result: [URL: Subtitled] = [:]
+        // Each cue's host by id from one table, not a scan of every clip per cue (the edit receipt reads this on every read).
+        let clips = Dictionary(state.allClips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for cue in state.subtitleCues(of: .original) {
             guard let provenance = meta[cue.id]?.provenance, let id = provenance.clipID,
                   let from = provenance.sourceStart, let to = provenance.sourceEnd, to > from,
-                  let host = state.clip(with: id) else { continue }
+                  let host = clips[id] else { continue }
             var entry = result[host.sourceURL] ?? Subtitled()
             entry.lines.append(Line(span: from...to, text: cue.text))
             let window = host.sourceStart...(host.sourceStart + host.sourceDuration)

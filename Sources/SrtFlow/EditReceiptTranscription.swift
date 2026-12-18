@@ -34,6 +34,12 @@ enum EditReceiptTranscription {
                                                                  trusted: true, started: started).entries
     }
 
+    /// Requests whose language the recognizer couldn't tell, exactly as asked: each stretch's file (its hash: the same bytes) and
+    /// window (the identity's seconds), in order. The very same request fails the same way (an undo brings back a clip whose
+    /// edges each need a second of words: acceptance 13.5 item 2, 4 s on every read after an undo), so it is not asked again in
+    /// this run; detection listens to one probe of the batch, so another batch or a narrower window is (Codex CXRCPT10 finding 4).
+    private static var undetected: Set<String> = []
+
     /// How filling went: a note when it could not fill everything, and whether reading again later can (only when the slot
     /// was busy): then the receipt keeps its baseline, so the next read compares the same change again. A recognizer that
     /// failed fails the same way next time: the note says so and the baseline moves on (Codex CXRCPT2 H).
@@ -59,6 +65,15 @@ enum EditReceiptTranscription {
             sounds.append(found)
         }
         guard !sounds.isEmpty else { return Outcome() }
+        // The request as asked, its windows in the identity's seconds (an upscaled clip's are its original's).
+        let request = sounds.map { found in
+            "\(found.hash)@" + String(format: "%.3f-%.3f", found.sound.sourceStart + found.offset,
+                                       found.sound.sourceStart + found.sound.sourceDuration + found.offset)
+        }.joined(separator: ",")
+        guard !undetected.contains(request) else {
+            return Outcome(note: "Transcribing the missing words failed before (\(LanguageUndetectedError().localizedDescription)): "
+                + "they stay unverified; transcribe those files with a language to check them.")
+        }
         guard !slotIsBusy() else {
             return Outcome(note: "SkyCut is transcribing something else, so \(sounds.count) heard stretch(es) have no words yet: "
                 + "read the changes again later; the comparison stays the same until they are in.", retryable: true)
@@ -92,6 +107,7 @@ enum EditReceiptTranscription {
             return Outcome(note: kept.isEmpty ? nil : "New words were not stored: " + kept.joined(separator: "; "))
         } catch {
             if error is CancellationError || Task.isCancelled { throw CancellationError() }
+            if error is LanguageUndetectedError { undetected.insert(request) }
             // Only a busy slot is worth reading again for (above); a recognizer that failed (no language detected, nothing
             // readable, no model) fails the same way next time: say so and move on, never hold the baseline on it (CXRCPT2 H).
             return Outcome(note: "Transcribing the missing words failed (\(error.localizedDescription)): they stay unverified; "

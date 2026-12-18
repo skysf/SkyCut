@@ -111,6 +111,8 @@ final class AIToolRouter {
         let request: MCPBridge.Request
         let session: String
         let client: String
+        /// When the router took it: its time in the round runs from here (AIRoundTime).
+        let arrived = Date()
 
         var explicitProject: String? { try? arguments.string("project") }
         var switchesProject: Bool { tool == .openProject || tool == .newProject || tool == .closeProject }
@@ -128,6 +130,16 @@ final class AIToolRouter {
         let sessions = AIProjectSessions.shared
         let id = sessions.ownership.current(of: call.session) ?? OpenProjects.shared.primary.shortID
         return ["project:" + id]
+    }
+
+    /// The person's own work on a project, "Fix these" (EditFixApply) and the AI banner popover's read of the round
+    /// (RoundReceiptStore), waits its turn on the project's line like an AI call, so it never lands inside one; a read lets the
+    /// line go once it froze what it reads (`AICallLines.letGo()`, as the AI's changes read does). No AI call: no round, no job.
+    func onProjectLine<T>(_ project: VideoEditProject, tool: String, _ work: @MainActor () async -> T) async -> T {
+        let place = lines.join(["project:" + project.shortID], tool: tool, session: "banner", client: "SkyCut")
+        await lines.waitForTurn(place)
+        defer { place.letGo() }
+        return await AICallLines.$current.withValue(place) { await work() }
     }
 
     private func enqueue(_ keys: [String], _ call: Call, _ work: @escaping @MainActor () async -> Answer) async -> Answer {
@@ -210,6 +222,9 @@ final class AIToolRouter {
     }
 
     private func run(_ call: Call, _ project: VideoEditProject, onProject: Bool, exportState: TimelineState?) async -> Outcome {
+        // SkyCut's time in the round that was working when this call got its turn, charged at its end (AIRoundTime).
+        var timing: Int?
+        defer { AIRoundTime.noteCall(arrived: call.arrived, round: timing, on: project) }
         do {
             // 窗口只在开工程时摆一次（方案板 3，取代 docs/plans/2026-09-27-mcp.md 第 32 条「每一轮开始摆一次」）：工程窗口开的时候
             // 摆过（OpenProjects）、开 / 建进主窗口时摆过（AIProjectOpenTools）；会话第一次在主窗口那个（这一次打开）上做要摆剪辑页的事
@@ -224,8 +239,9 @@ final class AIToolRouter {
             }
             // 录屏只留文件（不入轨）也开一轮：横幅和停止键照旧出来（同以前）。「撤销这一轮」的快照在开 / 建工程时换成那个工程。
             if call.policy.startsRound { AISession.shared.round(for: project).beginIfNeeded(project: project) }
-            // This call and the jobs it starts belong to the round it runs in, and only to it (AIRound.noteLanding).
+            // This call and the jobs it starts belong to the round it runs in, and only to it (AIRound.noteCommit).
             let inRound = onProject ? AICallContext.current?.within(AISession.shared.round(for: project)) : AICallContext.current
+            timing = inRound?.timingRound
             var result = try await AICallContext.$current.withValue(inRound) {
                 try await dispatch(call.tool, call.arguments, project, exportState: exportState)
             }
@@ -259,7 +275,7 @@ final class AIToolRouter {
     /// 改工程的同步工具各包一层 `AIUndoGrouping.step`：一个工具 = 一步撤销（为什么不能靠按事件分组，见那个文件）。
     /// 异步的 add_clips 在它自己那一次 perform 外面包；edit_clip 先 await 看画面、再把同步的提交包起来；
     /// freeze_frame 抽帧转码要 await，把「提交那一下」交给定格去包（AIClipTools.freeze）；
-    /// 撤销的「一轮」在 AIProjectTools.undo 里包。
+    /// The round undo groups its own steps (AIRound.undoRound: the restore one step, a kept draft's commit another).
     private func dispatch(
         _ tool: MCPToolName, _ args: AIToolArguments, _ project: VideoEditProject, exportState: TimelineState?
     ) async throws -> AIToolResult {
@@ -332,6 +348,8 @@ final class AIToolRouter {
             // 先看画面、再校验；和批量共用提交点，通过后才开撤销组（失败不留空组）。
             let plan = try await AIClipTools.plan(args, project)
             return try AIClipTools.apply(plan, project)
+        // The receipt's fixes: one path for the AI and the banner, asking first in request-approval mode (EditFixApply).
+        case .editClips where args.has("apply_fixes"): return try await EditFixApply.fromAI(args, project)
         case .editClips:
             let plan = try await AIBatchEditTools.planClips(args, project)
             return try AIBatchEditTools.applyClips(plan, project)

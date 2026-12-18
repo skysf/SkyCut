@@ -71,6 +71,8 @@ extension VideoEditProject {
         replaceRowHeightsForDocument(TimelineRowHeights())
         hasUnsavedChanges = false
         effectiveUndoManager?.removeAllActions()
+        // Nothing of the closed document's hand edits carries over (cancelLiveEdit above committed one more change of it).
+        HandsOffRecorder.of(self).adopt(ProjectHandsOff(), for: self)
     }
 
     // MARK: - 打开
@@ -134,6 +136,8 @@ extension VideoEditProject {
         replaceStateForDocument(result.timeline)
         // 行高跟着工程走（与时间线平级的一段），和 state 一样算「载入」不算改动。
         replaceRowHeightsForDocument(result.rowHeights)
+        // So do the media the person changed by hand (format 42): no automatic fix touches them.
+        HandsOffRecorder.of(self).adopt(result.handsOff, for: self)
         documentURL = url
         documentBookmark = try? url.bookmarkData(
             options: [],

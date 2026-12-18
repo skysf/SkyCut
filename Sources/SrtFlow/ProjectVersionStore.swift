@@ -91,27 +91,41 @@ final class ProjectVersionStore: ObservableObject {
     }
 
     /// Saves `state` as a version of the project unless it equals the newest one. Synchronous on the main actor like `saveNow`.
+    /// `datedAt`: the state was first saved then, in the folder before a move (AIRound.projectMoved): the file written keeps that
+    /// date, and the newest is reused only when no later, so a `since` read trusts no media file touched after it (EditAssetKeys).
+    /// Never replaces or removes anything at the version's name: a name already taken is a failed save.
     @discardableResult
-    func save(_ state: TimelineState, kind: ProjectVersionKind) -> Saved {
+    func save(_ state: TimelineState, kind: ProjectVersionKind, datedAt: Date? = nil) -> Saved {
         guard let project, let folder else { return .notSaved(.untitled) }
         guard !state.isEmpty else { return .notSaved(.empty) }
         guard let canonical = ProjectVersionFiles.canonical(state) else { return .notSaved(.failed("the timeline could not be written")) }
         let existing = Self.read(folder)
-        if let newest = existing.first, canonicalTimeline(of: newest) == canonical { return .unchanged(newest) }
+        if let newest = existing.first, canonicalTimeline(of: newest) == canonical, newest.savedAt <= datedAt ?? newest.savedAt {
+            return .unchanged(newest)
+        }
         let number = (existing.first?.number ?? 0) + 1
         let url = folder.appendingPathComponent(ProjectVersionFiles.fileName(projectStem: project.projectName, number: number, kind: kind))
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            // Media records as the project last wrote them: nothing here asks a media file anything (it may be on a
-            // sleeping drive, and this runs on the main thread).
-            try VideoEditProjectIO.save(state, to: url, knownRecords: project.mediaRecords, rowHeights: project.rowHeights,
-                                        motionCaches: .reference, mediaRecords: .known)
+            // Written and dated under a private name, then given its name in one step that never replaces what is there (a
+            // folder the listing skips): a failure removes only that private file, never the name (Codex CXRCPT9 finding 3).
+            let placed: Void? = try ExclusivePlacement.create(url) { path in
+                // Media records as the project last wrote them: nothing here asks a media file anything (it may be on a
+                // sleeping drive, and this runs on the main thread).
+                try VideoEditProjectIO.save(state, to: path, knownRecords: project.mediaRecords, rowHeights: project.rowHeights,
+                                            handsOff: HandsOffRecorder.of(project).stored(for: project),
+                                            motionCaches: .reference, mediaRecords: .known)
+                if let datedAt { try FileManager.default.setAttributes([.modificationDate: datedAt], ofItemAtPath: path.path) }
+            }
+            guard placed != nil else {
+                return .notSaved(.failed("“\(url.lastPathComponent)” is already taken in the versions folder; nothing was replaced."))
+            }
         } catch {
             return .notSaved(.failed(error.localizedDescription))
         }
         latest = (url, canonical)
         let version = Self.read(folder).first { $0.number == number }
-            ?? ProjectVersion(number: number, kind: kind, savedAt: Date(), url: url)
+            ?? ProjectVersion(number: number, kind: kind, savedAt: datedAt ?? Date(), url: url)
         for old in ProjectVersionFiles.pruned(existing + [version]) where old.url != url {
             try? FileManager.default.removeItem(at: old.url)
         }
@@ -142,6 +156,9 @@ final class ProjectVersionStore: ObservableObject {
         case unreadable(String, reason: String)
         /// The project's content was replaced (another file opened into it) while the version was loading.
         case projectChanged
+        /// The person is typing over a change since they began that the version would not make whole again
+        /// (VideoEditProject.typingOverAChange(goingBackTo:)): the draft could only be dropped.
+        case typing
     }
 
     /// Puts the whole project back to a saved version as one undo step (Command-Z returns). The state being left is saved as a
@@ -163,6 +180,13 @@ final class ProjectVersionStore: ObservableObject {
             throw GoBackError.unreadable(version.id, reason: error.localizedDescription)
         }
         guard project.isCurrentGeneration(generation) else { throw GoBackError.projectChanged }
+        // What the person is still typing is settled first, as theirs: it is kept in the version saved before going back, never
+        // dropped against the version's text (Codex CXRCPT5 finding 5, swept), and is an undo step of its own, never folded
+        // into the restore's (⌘Z after going back returns the typing: CXRCPT6 finding 4). A draft typed over a change since it
+        // began would be dropped by settling: it is left pending and commits afterwards when the version puts back the text it
+        // began on; otherwise it stays as it is and nothing goes back (CXRCPT6 finding 3, swept).
+        guard !project.typingOverAChange(goingBackTo: loaded.timeline) else { throw GoBackError.typing }
+        project.settleTypingBeforeRestore()
         let leaving = project.state
         if let saved = ProjectVersionFiles.canonical(loaded.timeline), let current = ProjectVersionFiles.canonical(leaving),
            saved == current {
@@ -176,6 +200,7 @@ final class ProjectVersionStore: ObservableObject {
         // Restored as is, like "Undo This Round": not through `perform`, whose magnet and linkage would change the version.
         // Its own undo group: the restore lands after an await, never inside a user event.
         AIUndoGrouping.step(project.effectiveUndoManager) { project.restoreTimeline(loaded.timeline) }
+        project.commitTypingAfterRestore()   // a draft kept through it commits now, its own step (Codex CXRCPT8 finding 2)
         WebMotionRecovery.start(for: project)
         if !loaded.stillsToRegenerate.isEmpty {
             let stills = loaded.stillsToRegenerate

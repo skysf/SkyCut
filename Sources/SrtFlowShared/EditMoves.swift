@@ -4,8 +4,8 @@ import Foundation
 //
 // What it covers: per track, the runs matched in order whose shift nothing before them on their track explains. A shift is
 // explained by material removed or added before it on the same track, by exactly the seconds it added or removed (a ripple)
-// or by none (the gap took them), or by V1's picture under it (linkage carries what sits on a shot: the items' rule too); a
-// gap that only grew or shrank, or a change of settings, explains nothing. Consecutive unexplained runs with one shift are one moved block, told with its times and the edges that moved
+// or by none (the gap took them), or by V1's picture under it (linkage carries what sits on a shot: the items' rule too, and
+// such a shift is no measure for the runs after it); a gap that only grew or shrank, or a change of settings, explains nothing. Consecutive unexplained runs with one shift are one moved block, told with its times and the edges that moved
 // (its head, and its tail where the run after it stayed): the spots mark those edges, not the whole gap. And the holes: where
 // material was removed or added between two runs that stayed, on V1's picture (black) or on a sound track (nothing heard
 // there), the seconds with nothing on that track before and after when they differ.
@@ -75,6 +75,9 @@ public enum EditMoves {
         let anchors = track.unchanged
         var result: [Block] = []
         var reference = 0.0
+        // The shift of the run before that V1's picture carried, until one is explained on this track: a run moved just as
+        // much was carried along (where the picture under it changed, its shift isn't known).
+        var carried: Double?
         var block: Block?
         for (position, pair) in anchors.enumerated() {
             let shift = track.after[pair.after].start - track.before[pair.before].start
@@ -86,8 +89,11 @@ public enum EditMoves {
             let explained = abs(shift - reference) <= epsilon || (material && abs(shift - (reference + added)) <= epsilon)
             let followsPicture = picture?.shift(at: track.before[pair.before].start, epsilon: epsilon)
                 .map { abs($0 - shift) <= epsilon } == true
-            let moves = !explained && !followsPicture
-            if !moves { reference = shift }
+            let alongside = carried.map { abs(shift - $0) <= epsilon } == true
+            let moves = !explained && !followsPicture && !alongside
+            // Only a shift explained on this track is what the runs after it are measured against: one the picture under it
+            // explains (linkage carried it) says nothing about them, so an effect that stayed behind is no move (13.5 item 4).
+            if explained { (reference, carried) = (shift, nil) } else if followsPicture { carried = shift }
             if moves, let current = block, current.last == position - 1, !material, abs(current.shift - shift) <= epsilon {
                 block?.last = position
                 continue

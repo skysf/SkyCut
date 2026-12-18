@@ -25,7 +25,8 @@ enum MCPGuideProjectTopics {
             Stop; the screen recording state, its permission and any leftover recording; and cloud_tasks grouped by project, \
             background and closed projects included. mcp_catalog gives the App's tool count and fingerprint; it does not prove \
             that your client reloaded the tools. skycut_plan says what the user's plan includes. app_update is SkyCut's own \
-            update state (section updates).
+            update state (section updates). \
+            project.round: your latest round there, with phase, edits, fixes, skycut_seconds (SkyCut's own time) and queued_seconds.
             """),
             // editing_target / frontmost (2026-12-11, AIProjectFocus.statusJSON; open-projects.md "Focus").
             MCPGuideSection(name: "front", about: "editing_target and frontmost: where your calls go, what the user looks at", text: """

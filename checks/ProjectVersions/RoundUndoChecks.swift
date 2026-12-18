@@ -1,13 +1,17 @@
 import Foundation
+import SrtFlowCore
 import SrtFlowMCPKit
 @testable import SrtFlow
 
 // `undo round=true` through the real router, after the round ended (docs/bugfixes/2026-12-17-undo-round-after-round-ended.md):
 // the router used to start a new round for the undo call itself, which replaced the round's snapshot and zeroed its change
 // count, so the undo found "nothing from this round". Also: a second undo changes nothing, and a project whose document was
-// replaced since keeps its new content; a hand edit after the round is refused (never with undo steps advice), while the
-// round's own job landing later (AICallContext of that call, naming its round) is not (Codex CXRCPT2 A). A person's draft
-// settled by an AI save, and an earlier round's job landing in a newer round, are not the round's own (Codex CXRCPT3 A).
+// replaced since keeps its new content; a hand edit after the round is refused (never with undo steps advice), by the AI's
+// undo round=true and, since B139 (edit receipt PR 2), by the banner's Undo This Round too, while the round's own job landing
+// later (AICallContext of that call, naming its round) is not (Codex CXRCPT2 A). A person's draft settled by an AI save, and
+// an earlier round's job landing in a newer round, are not the round's own (Codex CXRCPT3 A); a draft typed over a change
+// since it began is never dropped: TypingOverChecks.swift. B139 itself (a hand edit or an earlier round's job inside the
+// round, followed by an AI edit): RoundOriginChecks.swift.
 
 @MainActor
 func runRoundUndoChecks(_ checks: Checks, media: Media) async throws {
@@ -70,15 +74,27 @@ func runRoundUndoChecks(_ checks: Checks, media: Media) async throws {
     _ = await callEdited(.setText, ["text": "AI edit", "start": 1, "duration": 1])
     let editedRound = AISession.shared.round(for: edited)
     editedRound.finishRound()
-    edited.perform { $0.textOverlays[0].text = "Changed by hand" }
+    // A hand edit (no AI context; the step only closes its undo group, as a run loop pass would after a real event).
+    AIUndoGrouping.step(edited.effectiveUndoManager) { edited.perform { $0.textOverlays[0].text = "Changed by hand" } }
     let byHand = edited.state
     let refused = await callEdited(.undo, ["round": true])
-    checks.require(failed(refused) && refused.encodedString().contains("changed after your last edit") && edited.state == byHand,
+    checks.require(failed(refused) && refused.encodedString().contains("changed_during_round") && edited.state == byHand,
                    "a hand edit after the round: undo round=true is refused and the hand edit stays (\(refused.encodedString().prefix(160)))")
     checks.require(!refused.encodedString().contains("undo steps"),
                    "and it never advises undo steps, which would pop the person's own edit first")
-    editedRound.undoRound(project: edited)
-    checks.require(edited.state == start, "the banner's Undo This Round is the person's own choice and still restores")
+    checks.require(!editedRound.undoRound(project: edited) && edited.state == byHand
+                   && editedRound.undoRefusal(edited, byAI: false) == .othersChanged,
+                   "the banner's Undo This Round refuses too (B139): it would take the person's hand edit back")
+    // The person takes their own edit back with ⌘Z: the round is the AI's alone again, and both undos take it back.
+    edited.effectiveUndoManager?.undo()
+    checks.require(editedRound.undoRefusal(edited, byAI: false) == .othersChanged,
+                   "a hand edit undone by the person still counts: the round saw it (the person can redo it)")
+    editedRound.finishRound()
+    _ = await callEdited(.setText, ["text": "A new round", "start": 2, "duration": 1])
+    checks.require(editedRound.undoRefusal(edited, byAI: true) == nil && editedRound.undoRound(project: edited),
+                   "a new round without others' changes: the banner's Undo This Round takes it back")
+    editedRound.finishRound()
+    _ = AIUndoGrouping.step(edited.effectiveUndoManager) { edited.restoreTimeline(start) }   // back to the start for what follows
 
     // The AI's own job landing after the round ended (generated subtitles, a translation): a task the call started commits
     // later, in that call's context (the router binds the round it ran in). It is the round's own change: undo round=true is
@@ -137,7 +153,7 @@ func runRoundOwnershipChecks(_ checks: Checks, media: Media) async throws {
     checks.require(!failed(saved) && project.state.marker(ref)?.text == "Typed by hand",
                    "save_project settles the person's marker note (\(saved.encodedString().prefix(160)))")
     let draftUndo = await call(.undo, ["round": true])
-    checks.require(failed(draftUndo) && draftUndo.encodedString().contains("changed after your last edit")
+    checks.require(failed(draftUndo) && draftUndo.encodedString().contains("changed_during_round")
                    && project.state.marker(ref)?.text == "Typed by hand",
                    "a draft settled by the AI's save is the person's: undo round=true is refused and the note stays "
                    + "(\(draftUndo.encodedString().prefix(160)))")
@@ -160,4 +176,123 @@ func runRoundOwnershipChecks(_ checks: Checks, media: Media) async throws {
     checks.require(failed(lateUndo) && project.state == landed,
                    "an earlier round's job landing in a newer round is not its own: undo round=true is refused and keeps it "
                    + "(\(lateUndo.encodedString().prefix(160)))")
+}
+
+// The person's typing is never the AI's (Codex CXRCPT5 finding 5). A field that commits as it resigns (the inspector's numbers),
+// resigned by the AI's save, is the person's: undo round=true then refuses. A subtitle draft on a cue the AI changed, still
+// open when a round undo arrives, is settled as the person's first: undo round=true and the banner's Undo This Round both
+// refuse (B139) and the draft is kept, never cleared; going back to a version keeps it in the version saved before.
+@MainActor
+func runTypingChecks(_ checks: Checks, media: Media) async throws {
+    var start = media.startingState()
+    let cue = SubtitleCue(start: 0.5, end: 1.5, text: "Before the round")
+    start.subtitle = SubtitleDocumentModel(cues: [cue])
+    let project = try makeProject("Typing.skycut", in: media.work.appendingPathComponent("typing"), state: start)
+    let session = "typing-\(UUID())"
+    AIProjectSessions.shared.own(project, session: session, client: "RoundUndoCheck")
+    let resign = VideoEditProject.resignFields
+    defer {
+        VideoEditProject.resignFields = resign
+        AIProjectSessions.shared.release(project)
+        close(project)
+    }
+    let router = AIToolRouter(lines: AICallLines())
+    func call(_ tool: MCPToolName, _ arguments: [String: JSONValue]) async -> JSONValue {
+        var named = arguments
+        named["project"] = .string(project.shortID)
+        let request = MCPBridge.Request(tool: tool.rawValue, arguments: .object(named), client: "RoundUndoCheck", session: session)
+        return await router.routeValidated(request, tool: tool, begin: { true }).result
+    }
+    func refused(_ result: JSONValue) -> Bool {
+        result["isError"]?.boolValue == true && result.encodedString().contains("changed_during_round")
+    }
+    let round = AISession.shared.round(for: project)
+
+    // A position typed in a field that commits synchronously as it resigns, resigned by the AI's save_project.
+    let title = start.textOverlays[0].id
+    func position() -> Double? { project.state.textOverlays.first { $0.id == title }?.timelineStart }
+    var typed: Double? = 3.5
+    VideoEditProject.resignFields = { project in
+        guard let start = typed else { return }
+        typed = nil
+        _ = AIUndoGrouping.step(project.effectiveUndoManager) {
+            project.perform { state in
+                if let index = state.textOverlays.firstIndex(where: { $0.id == title }) { state.textOverlays[index].timelineStart = start }
+            }
+        }
+    }
+    _ = await call(.setText, ["text": "AI edit", "start": 1, "duration": 1])
+    let saved = await call(.saveProject, [:])
+    let undone = await call(.undo, ["round": true])
+    checks.require(saved["isError"]?.boolValue != true && refused(undone) && position() == 3.5,
+                   "a field resigned by the AI's save is the person's: undo round=true refuses and keeps it (\(undone.encodedString().prefix(160)))")
+
+    // A subtitle draft on a cue the AI changed, open when undo round=true arrives.
+    func draft(_ text: String) {
+        project.beginSubtitleDraft(cueID: cue.id)
+        project.updateSubtitleDraft(cueID: cue.id, text: text)
+    }
+    round.finishRound()
+    _ = aiEdit(project) { $0.subtitle?.cues[0].text = "Changed by the AI" }
+    draft("Typed by hand")
+    let draftUndo = await call(.undo, ["round": true])
+    checks.require(refused(draftUndo) && project.subtitleDraft == nil && project.state.subtitleCue(cue.id)?.text == "Typed by hand",
+                   "a draft open at undo round=true is the person's: refused, the draft committed, not cleared "
+                   + "(\(project.state.subtitleCue(cue.id)?.text ?? "nil"), \(draftUndo.encodedString().prefix(120)))")
+
+    // The banner's Undo This Round, the same; the draft is settled as an undo step of its own, no group left open after it
+    // (Codex CXRCPT6 finding 4, swept: an open group takes in whatever registers next, the AI's next edit included).
+    round.finishRound()
+    _ = aiEdit(project) { $0.subtitle?.cues[0].text = "Changed by the AI again" }
+    draft("Typed again")
+    let manager = project.effectiveUndoManager
+    checks.require(!round.undoRound(project: project) && round.undoRefusal(project, byAI: false) == .othersChanged
+                   && project.subtitleDraft == nil && project.state.subtitleCue(cue.id)?.text == "Typed again"
+                   && manager?.groupingLevel == 0,
+                   "a draft open at the banner's Undo This Round is the person's: refused, the draft committed as its own step "
+                   + "(undo groups left open: \(manager?.groupingLevel ?? -1))")
+
+    // Going back to a version (undo version=): the draft is kept in the version saved before going back, as an undo step of
+    // its own: ⌘Z after going back returns the typed text, a second ⌘Z the text before it (Codex CXRCPT6 finding 4).
+    let version = round.beforeVersion ?? ""
+    draft("Typed before going back")
+    let back = try await AIProjectTools.undo(AIToolArguments(["version": .string(version)]), project)
+    let before = back.payload["saved_before_going_back"]?.stringValue
+    let kept = versionFiles(project).first { $0.id == before }.flatMap { try? VideoEditProjectIO.load(from: $0.url) }
+    checks.require(project.subtitleDraft == nil && kept?.timeline.subtitleCue(cue.id)?.text == "Typed before going back",
+                   "going back keeps the draft in the version saved before (\(before ?? "nil"), \(version))")
+    let wentBackTo = project.state.subtitleCue(cue.id)?.text
+    manager?.undo()
+    let firstUndo = project.state.subtitleCue(cue.id)?.text
+    manager?.undo()
+    let secondUndo = project.state.subtitleCue(cue.id)?.text
+    checks.require(wentBackTo != "Typed before going back" && firstUndo == "Typed before going back" && secondUndo == "Typed again",
+                   "⌘Z after going back returns the typed text, a second ⌘Z the text before it "
+                   + "(\(wentBackTo ?? "nil") → \(firstUndo ?? "nil") → \(secondUndo ?? "nil"))")
+
+    // Nothing typed: going back is one undo step, with no empty one before it (a ⌘Z that would do nothing).
+    round.finishRound()
+    let beforeEdit = project.state
+    _ = aiEdit(project) { $0.subtitle?.cues[0].text = "Changed by the AI once more" }
+    let edited = project.state
+    _ = try await AIProjectTools.undo(AIToolArguments(["version": .string(round.beforeVersion ?? "")]), project)
+    manager?.undo()
+    let returned = project.state
+    manager?.undo()
+    checks.require(returned == edited && project.state == beforeEdit,
+                   "with nothing typed, ⌘Z after going back returns what it left and a second ⌘Z the edit before it")
+
+    // The person took the AI's change back with ⌘Z, then pressed Undo This Round: the timeline already is the round's start, so
+    // it leaves no undo step, and the next ⌘Z takes back the hand edit before the round (the fresh review of round 2b).
+    round.finishRound()
+    let beforeHand = project.state
+    _ = AIUndoGrouping.step(manager) { project.perform { $0.subtitle?.cues[0].text = "By hand before the round" } }
+    let byHand = project.state
+    _ = aiEdit(project) { $0.subtitle?.cues[0].text = "Taken back by the person" }
+    manager?.undo()
+    let undoneByBanner = project.state == byHand && round.undoRound(project: project)
+    manager?.undo()
+    checks.require(undoneByBanner && project.state == beforeHand,
+                   "Undo This Round at the round's start leaves no empty undo step: the next ⌘Z takes back the hand edit")
+    try await runTypingOverAChangeChecks(checks, project: project, cue: cue.id, call: call)
 }

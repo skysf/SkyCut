@@ -110,6 +110,7 @@ Finder**。App 只负责「快速回到最近那几条」。
 | v39 | `EditClip.soundRole` — what a clip's sound is, saved (voice / music / effects / ambience / object; 2026-11-19, omitted when nothing is saved) | Older writers would drop the saved roles and the delivery checks would fall back to guessing from where each clip came from; the film itself never changes. Missing key or a value this build doesn't know = nothing saved (inferred). Split halves and separated sound carry it. See [finished-video inspection](finished-video-inspection.md), "Saved sound roles". |
 | v40 | `TimelineState.editingStyle` — the editing style the film was cut with (2026-11-19, omitted when nil; `EditingStyleRecord` in SrtFlowCore) | Older writers would drop it and the film would silently move to a Sky Studio style's newest version (the user's decision D8: a film keeps its version). Missing key = no record; a record without id, source or checksum is dropped and the project still opens. See below. |
 | v41 | `WebMotionClipRecord.forcedFormat` (key `format`) — the movie format somebody asked for on a web-motion clip (2026-12-13, omitted when SkyCut decides) | Older writers would drop it and the clip's next render would silently become HEVC. Missing key or a value this build doesn't know = SkyCut decides. See [web-motion renderer](web-motion-renderer.md) section 8. |
+| v42 | `handsOff` beside the timeline (`ProjectHandsOff`) — the media the person changed by hand, which no automatic fix of the edit receipt may touch (2026-12-18, omitted when empty; the user's 「可以」) | Older writers would drop it and let a later fix touch the person's work. Missing key = none (an older file); a key or range that can't be read (a key without ranges too) holds back every fix and is written back as it is. See below and [the edit receipt](edit-receipt.md) contract 15. |
 
 > 2026-10-16 `BurnInStyle.lineSpacing`（字幕行距，见 [字幕轨可见性与布局](subtitle-track-visibility-and-layout.md)「工程自己的样式」第 3 条）
 > 加进了 `projectSubtitleStyle` 的 JSON 里，**没有 +1 版本**：缺键读 1 就是以前的样子（成片不变），老版本读到不认识的键忽略、随手保存
@@ -165,6 +166,22 @@ audio/preview/version data flow, and real preview/export black frames and durati
 
 - [ ] Before a release, retain a black ending from the editor's AI connection, scrub to the end, export, undo/redo, save and
   reopen. The displayed/project length and the export agree, with no placeholder block on the timeline.
+
+### Hands-off ranges (v42, 2026-12-18)
+
+`handsOff` sits beside `timeline` (like `rowHeights`), never inside it: undo never takes a range back, and a range outlives the
+edit that made it. Each range is an asset (the media's content hash, or `path:…` when it wasn't known yet), the file it was then,
+and a stretch of the media's own seconds (`ProjectHandsOff`, decoded leniently; the registry entry `requiresFormatVersion42` lives
+in that file so the checks that compile `VideoEditFormatVersion.swift` need no part of the project file). `HandsOffRecorder` keeps
+them per document: a new document starts with none, an opened one with its file's; every save and Save As (autosave, ⌘S, Save
+As, close and quit: `preparedRequest`) settles the hand edits still being diffed right before it takes its snapshot, within the
+write's deadline: a media drive holding a diff makes the save "not responding" (the project stays dirty and the save goes on once
+the diffs are in), and the writer counts the diffs as busy, so close and Quit wait for them as for the write (only a document with
+a file's: an untitled one's diffs are no save's); a save whose document was replaced while it waited (a Discard, then an Open)
+writes and adopts nothing. Saved versions
+carry the ranges recorded so far. A key without `ranges` is damaged, like one that can't be read. Guard:
+`scripts/check-project-file.sh` "Hands-off ranges" (the v42 gate, the key only with ranges, round trip, older and newer files,
+damage).
 
 ### The editing style a film was cut with (v40, 2026-11-19)
 

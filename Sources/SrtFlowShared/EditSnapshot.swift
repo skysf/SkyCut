@@ -17,6 +17,8 @@ public struct EditSnapshot: Codable, Equatable, Sendable {
     public var subtitles: [SnapshotCue]
     /// Texts, shapes and filters.
     public var items: [SnapshotItem]
+    /// Pairs SkyCut knows to be in step at another offset than this timeline holds (EditPairs): a "before" read drifted.
+    public var inStep: [PairInStep] = []
 
     public init(output: SnapshotOutput, tracks: [SnapshotTrack], subtitles: [SnapshotCue] = [], items: [SnapshotItem] = []) {
         self.output = output

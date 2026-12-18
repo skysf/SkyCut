@@ -31,10 +31,21 @@ enum MCPGuideBatchTopics {
             replacement notes, actual destination tracks and replacement windows remain visible. linkage and magnet stay at \
             the batch level. No notices means the requested fields took effect without such exceptions; it does not mean \
             every entry changed. Read get_timeline for full final states. Omit compact or pass false for the original detailed reply.
+            """),
+            // The edit receipt's fixes: docs/architecture/edit-receipt.md (the one path; asking by permission mode).
+            MCPGuideSection(name: "fixes", about: "apply_fixes: the ready fixes of a changes read", text: """
+            Fixes. apply_fixes=<revision>, alone without clips, applies the ready fixes of your latest get_timeline \
+            changes=true read (its fixes.revision). They keep every heard word and change nothing beyond their own span; \
+            what the user changed by hand is never touched. Full access applies them at once. Request approval answers \
+            needs_confirmation with the list: ask the user, then repeat the call with confirm_token. The project must still \
+            be exactly what that read saw; otherwise nothing is applied (stale_revision, or busy while a job, a drag or typing \
+            goes on): read the changes again. The result lists fixed and held ones and before_fixes_version. One undo step \
+            takes them back; undo round=true still takes back the whole round.
             """)
         ],
         examples: [
-            ["compact": true, "clips": [["clip_id": "c1", "volume_db": -6], ["clip_id": "c2", "fit": "fill"]]]
+            ["compact": true, "clips": [["clip_id": "c1", "volume_db": -6], ["clip_id": "c2", "fit": "fill"]]],
+            ["apply_fixes": "p1-r3"]
         ],
         related: ["edit_clip", "get_timeline"]
     )

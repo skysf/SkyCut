@@ -96,6 +96,9 @@ enum ProjectQuit {
                 case .gaveUp(let generation): marks[ObjectIdentifier(project)] = .gaveUp(generation: generation)
                 case .stays: return false
                 }
+                // A turn for the main actor's other work before the next look (a diff, a write's answer): a project let
+                // through at once while its writer is busy is never looked at again without it (Codex CXRCPT6 finding 2).
+                await Task.yield()
             }
             guard BurnInSubtitleEdits.shared.needsAsking(after: subtitles) else { return true }
             guard await BurnInSubtitleEdits.shared.settleForQuit(into: &subtitles, deadline: grace) else { return false }
