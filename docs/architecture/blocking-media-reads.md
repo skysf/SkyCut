@@ -42,10 +42,17 @@
 | `detail` | userInitiated | 2 | 深度放大时读原始采样，一秒一块，用户正盯着看 |
 | `export` | userInitiated | 1 | 导出时把整条混音离线读成文件（[成片的声音](export-audio-mixdown.md)）；一次只导一个，单独一条不占波形那两条 |
 | `shots` | utility | 1 | AI 找镜头切换点（`AIShotScan`）：一个视频从头解到尾，1440p 的课 M1 上约 17 倍速、分段并行也不更快（硬件解码器只有一个），长的要几十秒；单独一条，扫着的时候不占 `analysis` 那两条（[AI 接口](ai-control-mcp.md)）。同一次扫描也给放素材时的夹帧提醒和成片逐帧扫（[夹帧提醒与成片逐帧扫](stray-frames.md)），一个文件只解一遍 |
-| `voice` | userInitiated | 1 | 本机配音（`KokoroVoiceSpeech`）：CoreML 的一次推理同样卡线程（一句约 0.4 秒，第一次要等神经网络引擎编译约 10 秒），模型不同时跑两次、加载也在这条上（[AI 接口](ai-control-mcp.md) 第四节第 35 条） |
+| `voice` | userInitiated | 1 | Sky Studio's voice work (decoding, transcribing, writing lines). SkyCut's own Kokoro voices left it on 2026-12-19: they run on NeuralWork's serial voice queue (below) |
 | `proxy` | utility | 1 | 优化媒体的转码（`OptimizedMediaTranscoder`）：读一块、硬编一块，解码器和编码器各只有一个，并行也不更快；在后台转，不和播放抢（[优化媒体](optimized-media.md)）。关键帧间隔和解码速度的探测（`MediaKeyframeProbe` / `DecodeSpeedProbe`）走 `detail`。At launch also the cache housekeeping: the optimized-media expiry and the one-frame rewrite of old transparent stills (`StillCacheSweep`, [still pipeline](freeze-frame.md) 4a3) |
 | `alpha` | userInitiated | 1 | 带透明的视频转预乘副本 / 抽遮罩（`AlphaSourceCopies`）：一个源从头读到尾、逐帧换算再写；预览重建等着它，高一档（[定格 / 静帧管线](freeze-frame.md) 第 4a3 节）。Since 2026-11-17 the preview no longer waits (original first, copy swapped in while stopped); export prerender and the AI's look still do, so it stays a notch higher |
-| `analysis` | userInitiated | 2 | AI 看画面、读文稿：Vision 的 `VNImageRequestHandler.perform`（认人脸、标签、字）同样卡住线程、等 Vision 自己队列上的活；PDFKit 抽大 PDF 的字也要一两秒。AI 的节拍与文件显式短窗也在这里用原生 `AVAssetReader.timeRange` 读采样（[AI 接口](ai-control-mcp.md)）；克隆参考录音的整段量响度和截取（`VoiceReferenceReader`，[声音库](voice-library.md)）也在这里 |
+| `analysis` | userInitiated | 2 | AI 读文稿：PDFKit 抽大 PDF 的字也要一两秒；listen describe 的 SkyCut 自己的声音特征。AI 的节拍与文件显式短窗也在这里用原生 `AVAssetReader.timeRange` 读采样（[AI 接口](ai-control-mcp.md)）；克隆参考录音的整段量响度和截取（`VoiceReferenceReader`，[声音库](voice-library.md)）也在这里。Vision and the sound classifier never run here since 2026-12-19 (below) |
+
+**Neural Engine work is not media reading and never runs on these queues** (2026-12-19,
+[the Neural Engine](neural-engine.md)): Vision's requests, the sound classifier and Kokoro can block for hours behind macOS's
+compile service, and while one Vision request waits every other one in the process waits too. They run only through
+`NeuralWork` (its own threads; Kokoro on its one serial queue), each caller answered by its deadline; two hung Vision calls on
+`analysis` used to stop every job on it
+([the case](../bugfixes/2026-12-18-vision-hangs-behind-neural-engine-compiles.md)).
 
 宽度只关系到性能（和播放抢 CPU、内存），和死锁无关。43 个短素材：宽度 1 用 0.92 秒，
 宽度 2 用 0.77 秒，3 以上约 0.7 秒。宽度取 2，这样一条被长录屏占住时，另一条照样往下走。

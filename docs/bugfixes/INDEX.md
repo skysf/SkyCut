@@ -367,6 +367,7 @@
 - [2026-10-02 AI 起的 upscale 换源后扣费一直是「—」](2026-10-02-upscale-cost-lookup-killed-by-remove.md) — 异步补账要追着已落地的数据写；remove ≠ cancel。
 - [2026-10-28 检查器 Upscale 那一节还写着「fal.ai」](2026-10-28-upscale-inspector-still-says-fal.md) — 换提供方要连 verbatim 写死的名字一起搜。
 - [2026-10-28 Upscale 面板上不肯报价的那一行只写「—」](2026-10-28-upscale-panel-hides-why-quote-failed.md) — 会因内容失败的请求，原因要上界面；规则在服务器上的照它的话说。
+- [2026-12-18 Vision hung behind the Neural Engine's compile service, and everything waiting behind it](2026-12-18-vision-hangs-behind-neural-engine-compiles.md) — A framework call that waits on a system service gets its bound where it is called, and nothing (a queue, a line, a lane) stays held while it waits.
 - [2026-11-18 Automatic voice selection can crash when it fills the layer budget](2026-11-18-voice-auto-layer-budget-crash.md) — Validate automatic and explicit selections against the same budget before computing remaining capacity.
 - [2026-11-19 A voice-band cut set back to 0 while playing kept filtering, so the preview no longer matched the export](2026-11-19-voice-band-stays-all-pass-at-zero.md) — Flat in level is not the same sound: back at its neutral setting a filter must fade out to the dry samples, and a setting changed mid-stream needs a check across continuous blocks.
 - [2026-11-21 A voice change finished as a success with no speech in it](2026-11-21-voice-change-success-without-speech.md) — A paid job can fail after a charged stage: settle on the server's net charge, and give a direct path past a step that can quietly ruin some inputs.

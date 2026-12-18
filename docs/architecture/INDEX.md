@@ -9,6 +9,7 @@
 - [文档索引怎么写](doc-indexes.md) — 索引文件里许写什么、不许写什么（白名单）、哪些文件是索引、几份整份读的文件的上限和超了怎么收；收成一句话时例外、条件、适用范围不能丢；Bug 案例索引按文件名里日期后面那一段排，并行的 PR 别撞在同一行（为什么不用 `merge=union`）。
 - [Session handoff](session-handoff.md) — After two compactions a session hands its task to a new cmux window: the handoff note, a safe point, starting the same model and effort, checking it took over, closing only its own window.
 - [开着的工程（OpenProjects）](open-projects.md) — 工程不再是单例：注册表、短 id、全 App 一个代号计数、每个工程自己的撤销、工程窗口、后台工程；谁该找哪一个工程。
+- [The Neural Engine](neural-engine.md) — Vision, the sound classifier and Kokoro only through NeuralWork with deadlines and coverage; SkyCut's state and macOS's compile service apart; the restart only on the person's click (the one administrator prompt); the AI only asks.
 - [签名与系统权限](code-signing-and-permissions.md) — since 2026-11-26 the Developer ID of team 26TVX3S9FR (pinned SHA-1), the hardened runtime with two entitlements and notarization; system grants keyed to the team's requirement; the self-signed history.
 - [产品名与代码名](product-name.md) — 看得见的叫 SkyCut；身份（bundle id、UTType、钥匙串、数据文件夹…）和代码名永远沿用 SrtFlow。
 - [AI 接口（MCP）](ai-control-mcp.md) — 三段结构（客户端 → `skycut-mcp` → App）、工具清单只有一份、通道、工具在 App 里的规矩（一个工具 = 一步撤销、不弹模态框、什么时候问用户按权限模式和第四节第 6 条、硬预算不能绕过）、「连接 AI」。

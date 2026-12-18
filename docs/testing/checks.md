@@ -40,6 +40,7 @@ Every check in one line, moved out of AGENTS.md on 2026-12-17.
 - `scripts/check-media-import.sh` — 拖文件进轨道的落点。
 - `scripts/check-mix-layers.sh` — 按层量混音：频段 / 帧 / 响度的 oracle、和导出逐位对账; `listen voice=` / `describe=` checks.
 - `scripts/check-motion-placement.sh` — Stored web motion: real rendering, template reuse, pages that never ask, same-clip parameter edits, undo, cache recovery, clean-up and Render Again.
+- `scripts/check-neural-engine.sh` — The Neural Engine: state rules, NeuralWork's deadlines and slots, the bug's reverse tests, the restart against a recorder, the AI's request.
 - `scripts/check-move-to-applications.sh` — Moving SkyCut from the installer disk into Applications: the launch rule, the move against scratch folders, the disk image and its eject.
 - `scripts/check-app-update.sh` — The updater: feed, rules, states, downloads, install, killed swaps.
 - `scripts/check-optimized-media.sh` — 优化媒体：判据、真转一块、缓存。
@@ -104,6 +105,7 @@ Every check in one line, moved out of AGENTS.md on 2026-12-17.
 - `checks/keychain-unreachable-from-checks.sh` — No check reaches the real keychain.
 - `checks/list-section-not-equatable.sh` — `List` 里 body 带 `Section` 的视图不许套 `.equatable()`。
 - `checks/native-local-checks.sh` — 本地跑检查的入口换成原生 arm64、起检查用 `/bin/bash`。
+- `checks/neural-engine-wiring.sh` — Neural Engine work only through NeuralWork; administrator rights only in the restart.
 - `checks/no-hardcoded-fps.sh` — 禁止写死帧率。
 - `checks/no-legacy-generation.sh` — 旧 fal 客户端 / Key / 设置 / 模型不许回来。
 - `checks/no-swallowed-build-output.sh` — 构建日志不得被吞。

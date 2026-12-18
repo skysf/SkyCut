@@ -197,6 +197,14 @@
     `front` section (`editing_target`, `frontmost`); the map's Projects line names it. The new result names and reason codes
     are in `CatalogNames.swift`. No limit was raised: the catalog went from 98,081 to 98,420 of 100,000, the instructions
     stay at 1,115 of 1,200.
+23. **The Neural Engine's status and the restart request** (2026-12-19, [the Neural Engine](neural-engine.md),
+    [AI interface](ai-control-mcp.md) section 4, item 73): get_status's topic gains a `neural_engine` section (the states,
+    `skycut` and `service` apart, the restart, the hint; calls never hang and say "not checked"; when stuck, tell the user
+    once and offer the request, never suggest Terminal commands), and set_settings' topic a `neural_engine` section for
+    `restart_neural_engine=true` (alone, only while slow, stuck or unknown, answers `waiting_for_user`, never called again;
+    only the user's click restarts). Room for the field came from the set_settings card, whose daily-limit clause moved into
+    the topic's approval section (`needs_confirmation` and `confirm_token` stay, pinned by `GuidePilotChecks`). No limit was
+    raised: the catalog 99,908 → 99,964 of 100,000, the card 253 of 450, set_settings' parameters 1,109 of 4,500 bytes.
 
 ## 四、守卫
 

@@ -1142,7 +1142,7 @@
   (positions 1 and 2, `waiting_for`) and runs after it with its 12 frames and picture, cancelled while queued it never starts, another session
   cannot cancel it, cancelled while running it stops at its next frame, an edit behind a look gets its turn before the look's frames are done.
   A 240 s watchdog turns a look that never answers into a red run. The router's side (look through `AILookCall` before queue selection, the lines, each look letting go
-  after its last read of the project, `shots=true` never) is the look section of `checks/MCP/router-wiring.sh`; the router through the real helper
+  after its last read of the project, `shots=true` too since 2026-12-19) is the look section of `checks/MCP/router-wiring.sh`; the router through the real helper
   transport is the manual smoke `scripts/gui-smoke/sky-studio/look_jobs.py` ([GUI smoke](gui-smoke-testing.md) 四之八 7a).
 
 - Clip listen sample gain: `scripts/check-parameter-limits.sh` → `ListenGainChecks` calls the real entry on synthetic PCM,
@@ -1553,3 +1553,35 @@
     `SWIFTPM_BUILD_DIR` set to the build under test it stays green and no fixture product lands there. Why not a compiler
     flag: [the case](../bugfixes/2026-12-10-text-layout-dangling-paragraph-pointers.md). Rules:
     [text overlays](../architecture/text-overlays.md).
+- The Neural Engine (2026-12-19, [the Neural Engine](../architecture/neural-engine.md),
+  [case](../bugfixes/2026-12-18-vision-hangs-behind-neural-engine-compiles.md)): `scripts/check-neural-engine.sh` (real App objects,
+  no stuck service: injected clocks, a fake service, work that never answers; `checks/NeuralEngine/`, a 300 s watchdog).
+  `StateChecks` — NeuralEngineState: cold start normal, slow past the soft deadline, stuck only with the same instance busy in
+  7 of 10 readings a minute apart, unknown otherwise (busy too rarely, not running, unreadable, one reading), recovery only by a
+  current-instance success (errors and time never), stale attempts after a replacement, attempts begun with no instance, 12-18
+  replayed with its compiles and its 50-minute gap, `ps` time forms. `ServiceChecks` — the real lookup and `ps` reads on this
+  Mac or the runner (read only; a reused pid is never the same instance; a child past its deadline ends). `ReportChecks` —
+  `neural_engine` minimal in normal times, every field otherwise, the hint in the App's language and never naming the service,
+  get_status and get_settings through the real tools with the same object. `MonitorChecks` — nothing read at launch or in
+  normal times, readings only while late or while Settings shows the row, stuck and the pill. `WorkChecks` — NeuralWork on a
+  hand-fired timer: one reply exactly once (completion, deadline = min(soft deadline, budget left), cancellation, the job's stop
+  flag), the slot held until the work returns, two in time and four in all across instances, per-kind caps, two Vision attempts
+  that both hang, queued work dropped unstarted at its deadline, a waiting kind starting nothing. The bug's regression guard:
+  `IsolationChecks` (two Vision calls that never return through `AIVision.analyze` hold only their own slots; a job on
+  `MediaReadQueue.analysis` still finishes; reverse test: Vision back on `analysis`, the job never ran) and `PromptReplyChecks`
+  (with Vision and the classifier never answering, a 12-frame look, a shots look, subject focus and listen describe answer
+  within their shortened budgets with `vision_coverage` / `coverage`, and an edit queued behind the shots look finishes first;
+  reverse test: NeuralWork's deadline taken out, the look and listen describe never answered). `RestartChecks` — the restart
+  against a recorder in place of osascript: the exact AppleScript and root script, the pid, start line and prompt as
+  arguments, every outcome (0, -128, 65, 66, 67, other), stopped vs still ending, no service, a second click, SkyCut's Cancel,
+  quitting and the 10-minute end; the root script run as the user against this check's process, a missing pid and launchd fails
+  closed with 65 or 66 before its kill. `RequestChecks` — set_settings restart_neural_engine=true through the real router:
+  refused in normal times and with another field (nothing written), answered while a look holds the session's line, coalesced,
+  both permission modes alike, Later. Each group was reverse-verified when added (2026-12-19).
+- `checks/neural-engine-wiring.sh` (scan guard): Vision's requests, the classifier and Kokoro's load only in their adapters,
+  each inside `NeuralWork.shared.run` of its kind, never on `MediaReadQueue`, no task group; every look's budget and
+  `vision_coverage`; listen's words one bounded reply; Kokoro on `.cpuAndGPU` and NeuralWork's voice queue; the service's
+  path written once; every `neural_engine` answer from `NeuralEngineStatusJSON.current()`; nothing at launch; no string names
+  the service or osascript; administrator rights only in `NeuralEngineRestart`, a restart only from the two buttons' click
+  (a `fileprivate` initializer), quitting ending its child, no `pkill` / `killall` / launchd target; no check runs the real
+  restart (checks inject a recorder). Reverse-verified on each rule it adds (2026-12-19).
