@@ -74,6 +74,7 @@ struct WorkbenchToolToolbar: ViewModifier {
                 .workbenchChrome()
                 ToolbarItemGroup(placement: .primaryAction) {
                     AppUpdatePill(project: nil).equatable()
+                    NeuralEnginePill(project: nil).equatable()
                     WorkbenchSettingsLink()
                     WorkbenchMoreMenu()
                 }

@@ -108,5 +108,6 @@ private struct GeneralSettingsSection: View {
             }
         }
         AppUpdateSettingsSection()
+        NeuralEngineSettingsSection()
     }
 }

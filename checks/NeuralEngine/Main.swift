@@ -14,6 +14,10 @@ import SrtFlowMCPKit
 // - WorkChecks: NeuralWork's one reply (completion, deadline, cancellation, the stop flag), slots, dropped queued work.
 // - IsolationChecks and PromptReplyChecks: the bug's regression guard and its two reverse tests (Vision back on analysis;
 //   no deadline): hung Vision holds only its own slots, and every look, subject focus and listen describe still answers.
+// - RestartChecks: the restart against a recorder in place of osascript (the exact script and its arguments, every outcome,
+//   Cancel, quitting, the 10-minute end); the root script failing closed as the user. Never the real runner, never a signal.
+// - RequestChecks: set_settings restart_neural_engine=true through the real router: alone or refused, on no line, coalesced,
+//   only in slow / stuck / unknown, both permission modes alike.
 @main enum NeuralEngineChecks {
     @MainActor static func main() async {
         KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
@@ -36,13 +40,16 @@ import SrtFlowMCPKit
         } catch {
             check(false, "the prompt-reply checks stopped: \(error)")
         }
+        await runRestartChecks()
+        await runRequestChecks()
         if NeuralCheckLog.failures > 0 {
             print("FAIL: \(NeuralCheckLog.failures) Neural Engine checks")
             UserDefaults.standard.removePersistentDomain(forName: domain)
             exit(1)
         }
         print("PASS: Neural Engine: \(NeuralCheckLog.passes) checks (state rules, the service read as the user, the report, the "
-            + "monitor, NeuralWork's replies and slots, isolation from analysis, prompt replies with coverage)")
+            + "monitor, NeuralWork's replies and slots, isolation from analysis, prompt replies with coverage, the restart against a "
+            + "recorder, the AI's request)")
     }
 }
 

@@ -2058,3 +2058,7 @@
 "Unavailable (longest wait %@)" = "Unavailable (longest wait %@)";
 "SkyCut can’t tell whether it waits for macOS’s work, so restarting may not help." = "SkyCut can’t tell whether it waits for macOS’s work, so restarting may not help.";
 "Quit and reopen SkyCut to try again." = "Quit and reopen SkyCut to try again.";
+"SkyCut wants to restart the Neural Engine. Enter an administrator’s name and password to allow this." = "SkyCut wants to restart the Neural Engine. Enter an administrator’s name and password to allow this.";
+"Stop waiting for the password; nothing is restarted" = "Stop waiting for the password; nothing is restarted";
+"Hide this until SkyCut waits again or the AI asks" = "Hide this until SkyCut waits again or the AI asks";
+"The Neural Engine is busy: what SkyCut can’t do now, and a restart" = "The Neural Engine is busy: what SkyCut can’t do now, and a restart";

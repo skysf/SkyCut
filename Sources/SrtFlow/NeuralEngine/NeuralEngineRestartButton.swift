@@ -1,0 +1,40 @@
+import SwiftUI
+
+// MARK: - The two places a restart can start: Restart… in Settings › General and in the pill's popover (plan 8.1)
+//
+// What it covers: the Restart… and Cancel buttons both places show, and the click value a restart needs: only this file can
+// make one, so no tool, AI call or other code can start a restart (checks/neural-engine-wiring.sh). Restart… asks
+// NeuralEngineRestart to start (it does nothing while one runs); Cancel ends the wait for the password.
+// What it doesn't: the restart itself (NeuralEngineRestart), the rest of the row and the popover.
+
+/// A click on Restart…: made only by NeuralEngineRestartButton.
+struct NeuralEngineClick {
+    fileprivate init() {}
+}
+
+struct NeuralEngineRestartButton: View {
+    /// The popover's prominent look; Settings uses the plain one.
+    var prominent = false
+
+    var body: some View {
+        let _ = PerfCounters.body(Self.self)
+        if prominent {
+            button.buttonStyle(.borderedProminent).tint(AppThemePalette.current.accent)
+        } else {
+            button
+        }
+    }
+
+    private var button: some View {
+        Button("Restart…") { NeuralEngineRestart.shared.start(NeuralEngineClick()) }
+            .instantHelp("Restart the Neural Engine; macOS asks for an administrator’s password first")
+    }
+}
+
+struct NeuralEngineCancelButton: View {
+    var body: some View {
+        let _ = PerfCounters.body(Self.self)
+        Button("Cancel") { NeuralEngineRestart.shared.cancel() }
+            .instantHelp("Stop waiting for the password; nothing is restarted")
+    }
+}

@@ -18,7 +18,8 @@ enum MCPGuideProjectTopics {
             Read-only. Call it first: the project (name, path, length, unsaved), open projects with ids and owners, folders, jobs, screen \
             recording state, permission and leftovers, and cloud_tasks grouped by project: closed ones too. models=true: Sky Studio models, \
             prices, limits (free); screen=true: recording sources; film_contract=true: the film contract. motion_rendering: what this \
-            Mac was measured to draw code shots with (unknown until a page that names its methods rendered).
+            Mac was measured to draw code shots with (unknown until a page that names its methods rendered). neural_engine: whether \
+            SkyCut's own Neural Engine work is waiting on macOS (section neural_engine).
             """),
             MCPGuideSection(name: "status", about: "what the plain call reports", text: """
             What it reports. The open project (name, path, length, unsaved changes); every open project with its id (p1, p2…), \
@@ -45,6 +46,18 @@ enum MCPGuideProjectTopics {
             the user's language and a hint with the user's own steps. Mention it only when the user asks about versions or \
             updates, or when a newer version may fix what they hit; say it once, never nag. Never install, restart or quit \
             SkyCut yourself: pass on the hint.
+            """),
+            // neural_engine (2026-12-19, NeuralEngineStatusJSON; the Neural Engine plan 8.2, ai-control-mcp.md section 4 item 73).
+            MCPGuideSection(name: "neural_engine", about: "neural_engine: SkyCut waiting on macOS's Neural Engine, and the restart request", text: """
+            Neural Engine. neural_engine says whether SkyCut's own Neural Engine work (picture recognition for look, sound labels \
+            for listen describe, SkyCut's own voices) waits on macOS: state normal, slow (waiting under 10 minutes), stuck (10 \
+            minutes or more while macOS's compile service is busy) or unknown (as long, without that proof); skycut.unavailable \
+            and longest_wait_seconds; apart from it service (macOS's side: running, busy_minutes, read_seconds_ago), restart (the \
+            user's restart: state, at) and a hint in the user's language to pass on. Calls never hang on it: a look or listen \
+            that couldn't wait says not checked (vision_coverage, coverage) and its other measures stand; a voice line fails \
+            with retryable true. When stuck, tell the user once and offer to ask for a restart: set_settings \
+            restart_neural_engine=true shows them a Restart button, and only their click restarts it. Never suggest Terminal \
+            commands or name macOS processes.
             """),
             MCPGuideSection(name: "extras", about: "models=true, screen=true and film_contract=true", text: """
             Extras. models=true reads Sky Studio's model catalog with prices, defaults and reference limits, free and \

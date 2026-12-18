@@ -9,6 +9,9 @@
 # - get_status and get_settings read the one report (NeuralEngineStatusJSON.current()); nothing samples at launch: the App's
 #   launch code never touches the monitor.
 # - No string table names the service, osascript or an API (the person sees Apple's name, plan 8.3).
+# - The first app-wide pin on administrator rights: only NeuralEngineRestart asks for them; a restart starts only from the two
+#   buttons through a click value only NeuralEngineRestartButton can make; quitting ends its child; no check runs the real
+#   runner (checks inject a recorder).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -81,6 +84,32 @@ require(bool(launch), "the App's launch code was found (applicationDidFinishLaun
 for path in launch:
     require("NeuralEngine" not in sources[path] and "NeuralWork" not in sources[path], f"{path}: nothing Neural Engine at launch")
 
+# Administrator rights only in NeuralEngineRestart; the restart only from the two buttons; no check runs the real runner.
+only_in("administrator privileges", ["Sources/SrtFlow/NeuralEngine/NeuralEngineRestart.swift"], "administrator rights")
+for api in ["AuthorizationExecuteWithPrivileges", "AuthorizationCreate", "SMJobBless", "SMAppService", "STPrivilegedTask"]:
+    only_in(api, [], api)
+only_in("NeuralEngineClick()", ["Sources/SrtFlow/NeuralEngine/NeuralEngineRestartButton.swift"], "a restart click")
+only_in(".start(NeuralEngineClick", ["Sources/SrtFlow/NeuralEngine/NeuralEngineRestartButton.swift"], "starting a restart")
+only_in("NeuralEngineRestart.shared.cancel()", ["Sources/SrtFlow/NeuralEngine/NeuralEngineRestartButton.swift"], "cancelling a restart")
+restart = sources["Sources/SrtFlow/NeuralEngine/NeuralEngineRestart.swift"]
+require("fileprivate init()" in sources["Sources/SrtFlow/NeuralEngine/NeuralEngineRestartButton.swift"]
+        and "struct NeuralEngineClick" in sources["Sources/SrtFlow/NeuralEngine/NeuralEngineRestartButton.swift"],
+        "only NeuralEngineRestartButton can make a click (its initializer is fileprivate)")
+require(re.search(r"func start\(_ click: NeuralEngineClick\) \{\s*begin\(\)\s*\}", restart) is not None,
+        "start(_ click:) only begins the restart")
+require(sum(text.count("begin()") for path, text in sources.items() if "NeuralEngineRestart" in text and path != "Sources/SrtFlow/NeuralEngine/NeuralEngineRestart.swift"
+            and ".begin()" in text) == 0, "nothing in the App calls the restart's begin() but start")
+require("NSApplication.willTerminateNotification" in restart and "handle.end()" in restart, "quitting ends the restart's child")
+require("|| exit 65" in restart and "|| exit 66" in restart and "/bin/kill -9" in restart and "with administrator privileges" in restart,
+        "the root script checks the target before its kill (65, 66) and kills only by pid")
+require("pkill" not in restart and "killall" not in restart and "launchctl" not in restart, "no pkill, killall or launchctl")
+check_sources = {str(p): p.read_text() for p in pathlib.Path("checks").rglob("*.swift")}
+for path, text in check_sources.items():
+    for needle in ["NeuralEngineRestart.shared.start", "NeuralEngineRestart.shared.begin", "runChild"]:
+        require(needle not in text, f"{path}: no check runs the real restart ({needle})")
+    for match in re.finditer(r"NeuralEngineRestart\(monitor:[^)]*\)", text):
+        require("runner:" in match.group(0), f"{path}: a check's restart always has a recorder (runner:)")
+
 # The words never name the service, osascript or an API.
 for table in pathlib.Path("Sources/SrtFlow/Resources").glob("*.lproj/Localizable.strings"):
     text = table.read_text()
@@ -92,5 +121,6 @@ if failures:
         print("✗ " + failure, file=sys.stderr)
     sys.exit(1)
 print("✓ Neural Engine work only through NeuralWork (Vision, the classifier, Kokoro), bounded and without task groups; "
-      "one report for get_status and get_settings; nothing at launch; no service or API names in the words")
+      "one report for get_status and get_settings; nothing at launch; no service or API names in the words; administrator rights "
+      "only in NeuralEngineRestart, started only by the two buttons' click; no check runs the real restart")
 PYTHON

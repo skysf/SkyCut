@@ -1,0 +1,60 @@
+import Foundation
+import SrtFlowMCPKit
+
+// MARK: - The AI asks the person to restart the Neural Engine: set_settings restart_neural_engine=true (plan 8.2, decision 4)
+//
+// What it covers: the AI only asks. The field goes alone (with any other field the call is refused and nothing is written; the
+// router checks that before choosing a line and then runs it on no line, so a look waiting in the session's line can't hold it).
+// While SkyCut is slow, stuck or unknown it shows the pill (NeuralEngineMonitor.aiRequested) and answers `waiting_for_user`
+// with what to tell the person and a `next_step` (don't call again; get_status's neural_engine has the outcome); asking again
+// while that is pending gets the same answer. In normal times it is refused with why. The same in both permission modes, with
+// no confirm_token: only the person's click on Restart… restarts anything (NeuralEngineRestartButton).
+// What it doesn't: restarting (NeuralEngineRestart), the status (NeuralEngineStatusJSON), the other settings (AISettingsTools).
+
+@MainActor
+enum NeuralEngineRequest {
+    nonisolated static let field = "restart_neural_engine"
+
+    /// The arguments ask for the request (the field is there, whatever its value).
+    nonisolated static func asks(_ arguments: AIToolArguments) -> Bool { arguments.has(field) }
+
+    /// Why a set_settings call carrying the field can't go on as it is (another field beside it); nil: it goes alone.
+    nonisolated static func refusal(_ arguments: AIToolArguments) -> AIToolError? {
+        guard asks(arguments) else { return nil }
+        let others = arguments.others(than: [field])
+        guard !others.isEmpty else { return nil }
+        return AIToolError("\(field) goes alone: send it in a call of its own, then the other settings (\(others.joined(separator: ", "))). Nothing was changed.",
+                           details: ["status": "invalid_parameter", "parameter": .string(field), "retryable": false])
+    }
+
+    static func answer(_ arguments: AIToolArguments) throws -> AIToolResult {
+        try answer(arguments, monitor: .shared)
+    }
+
+    static func answer(_ arguments: AIToolArguments, monitor: NeuralEngineMonitor) throws -> AIToolResult {
+        if let refusal = refusal(arguments) { throw refusal }
+        guard try arguments.bool(field) == true else {
+            throw AIToolError("\(field)=true asks the user to restart the Neural Engine; false does nothing.")
+        }
+        monitor.refresh()
+        guard monitor.report.state != .normal else {
+            throw AIToolError("SkyCut's Neural Engine work is working normally, so there is nothing to restart. If a look or listen "
+                + "said 'not checked', read get_status neural_engine first.",
+                              details: ["status": "not_needed", "neural_engine": NeuralEngineStatusJSON.current(), "retryable": false])
+        }
+        let pending = monitor.report.requestedByAI
+        monitor.aiRequested()
+        return .ok([
+            "requested": true,
+            "already_requested": .bool(pending),
+            "waiting_for_user": .string(
+                "SkyCut now shows a Neural Engine button in its toolbar. Tell the user once: clicking it and then Restart… asks "
+                    + "macOS for an administrator's password and restarts the Neural Engine, which may let SkyCut's picture "
+                    + "recognition, sound labels or voices work again; macOS may start its own work again. Never suggest Terminal "
+                    + "commands."
+            ),
+            "next_step": "Don't call this again: get_status neural_engine has the outcome (restart.state) once the user acts.",
+            "neural_engine": NeuralEngineStatusJSON.current()
+        ])
+    }
+}

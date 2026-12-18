@@ -84,6 +84,10 @@ final class AIToolRouter {
             session: request.session ?? AIProjectSessions.anonymous, client: AISession.displayName(for: request.client ?? "AI")
         )
         AIProjectSessions.shared.noteCall(session: call.session)
+        // The AI's restart request goes alone, refused before any line otherwise, and runs on no line (Neural Engine plan 8.2).
+        if call.tool == .setSettings, let refusal = NeuralEngineRequest.refusal(arguments) {
+            return Answer(result: refusal.result(guide: call.tool))
+        }
         guard call.policy.serialized else { return await execute(call, begin) }
         if call.tool == .look {
             return await AILookCall.run(in: lines, session: call.session, client: call.client, begin: begin, prepare: { waiting in
@@ -402,7 +406,7 @@ final class AIToolRouter {
     /// to: it starts none and is no change of its own, else after the round ended (30 s without a call) it began a new round,
     /// lost the snapshot and found nothing to undo (docs/bugfixes/2026-12-17-undo-round-after-round-ended.md).
     private struct Policy {
-        let serialized: Bool
+        private(set) var serialized: Bool
         let presentsEditor: Bool
         private(set) var startsRound: Bool
         private(set) var undoesRound: Bool
@@ -412,6 +416,8 @@ final class AIToolRouter {
             if tool == .undo, (try? arguments.bool("round")) == true {
                 (startsRound, undoesRound) = (false, true)
             }
+            // The restart request on no line: a look waiting in the session's line must not hold it (Neural Engine plan 8.2).
+            if tool == .setSettings, NeuralEngineRequest.asks(arguments) { serialized = false }
         }
 
         private init(_ tool: MCPToolName) {

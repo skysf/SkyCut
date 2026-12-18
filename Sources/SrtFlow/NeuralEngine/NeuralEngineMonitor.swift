@@ -10,9 +10,12 @@ import Observation
 // while an attempt is open or a kind is late, so waits grow on screen; whether this Mac has a Neural Engine at all, read once
 // off the main actor when first asked. Views subscribe only to this object.
 // Nothing here waits on a framework on the main actor: the readings hop to a utility queue and come back with one resume.
-// It also says whether every slot of a kind is held by work that never returned (NeuralWork.noSlotLeft).
-// What it doesn't: the rules (NeuralEngineState), running attempts (NeuralWork), the restart and the AI's request (plan N4), the
-// words and views.
+// It also keeps what the report says about the restart (its state, when, macOS's detail; "checking" after a stop until SkyCut's
+// next Neural Engine work on the current instance succeeds), the AI's request (pending until the person clicks Restart…,
+// presses Later, or SkyCut is normal again), Later (hides the pill until stuck starts again or the AI asks), and whether every
+// slot of a kind is held by work that never returned (NeuralWork.noSlotLeft).
+// What it doesn't: the rules (NeuralEngineState), running attempts (NeuralWork), running the restart (NeuralEngineRestart) or
+// answering the AI (NeuralEngineRequest), the words and views.
 
 @MainActor
 @Observable
@@ -21,6 +24,8 @@ final class NeuralEngineMonitor {
 
     /// What every view and get_status read.
     private(set) var report = NeuralEngineStatusReport()
+    /// The pill: stuck or asked for, unless Later hid it since.
+    private(set) var showsPill = false
 
     @ObservationIgnored let ledger: NeuralEngineLedger
     /// One reading of the service (blocking: run off the main actor). Checks inject a fake service.
@@ -33,6 +38,14 @@ final class NeuralEngineMonitor {
     @ObservationIgnored private var sampler: Task<Void, Never>?
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var askedForDevices = false
+    @ObservationIgnored private var restart: NeuralEngineStatusReport.Restart = .none
+    @ObservationIgnored private var restartAt: Date?
+    @ObservationIgnored private var restartDetail: String?
+    /// When a stop was confirmed (uptime): "checking" lasts until a current-instance success after it.
+    @ObservationIgnored private var stoppedAt: Double?
+    @ObservationIgnored private var requested = false
+    @ObservationIgnored private var laterHidden = false
+    @ObservationIgnored private var wasStuck = false
     /// Whether every slot of a kind is held by work past its deadline (NeuralWork.noSlotLeft; checks inject their own).
     @ObservationIgnored var slotsGone: @Sendable () -> Bool = { NeuralWork.shared.noSlotLeft }
 
@@ -73,6 +86,30 @@ final class NeuralEngineMonitor {
         refresh()
     }
 
+    /// The restart's progress or outcome (NeuralEngineRestart, on the main actor).
+    func restartChanged(_ state: NeuralEngineStatusReport.Restart, detail: String?) {
+        restart = state
+        restartAt = Date()
+        restartDetail = detail
+        stoppedAt = state == .stopped(checking: true) ? ledger.clock() : nil
+        if state == .waitingForPassword { requested = false }
+        refresh()
+    }
+
+    /// The AI asked the person to restart it (NeuralEngineRequest): the pill shows, even after Later.
+    func aiRequested() {
+        requested = true
+        laterHidden = false
+        refresh()
+    }
+
+    /// Later: the pill hides until stuck starts again or the AI asks again.
+    func later() {
+        laterHidden = true
+        requested = false
+        refresh()
+    }
+
     /// Recompute the report now.
     func refresh() {
         let evaluation = ledger.evaluation()
@@ -84,8 +121,21 @@ final class NeuralEngineMonitor {
         next.service = evaluation.service
         next.serviceRunning = evaluation.running
         next.readAt = evaluation.readAt.map(date)
+        if case .stopped(checking: true) = restart, let stoppedAt, let success = ledger.snapshot().lastSuccess, success > stoppedAt {
+            restart = .stopped(checking: false)
+        }
+        if evaluation.state == .normal { requested = false }
+        let stuck = evaluation.state == .stuck
+        if stuck, !wasStuck { laterHidden = false }
+        wasStuck = stuck
+        next.restart = restart
+        next.restartAt = restartAt
+        next.restartDetail = restartDetail
+        next.requestedByAI = requested
         next.noSlotLeft = slotsGone()
         if next != report { report = next }
+        let pill = report.showsPill && !laterHidden
+        if pill != showsPill { showsPill = pill }
         updateLoops()
         askForDevicesOnce()
     }

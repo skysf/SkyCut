@@ -2058,3 +2058,7 @@
 "Unavailable (longest wait %@)" = "No disponible (la espera más larga: %@)";
 "SkyCut can’t tell whether it waits for macOS’s work, so restarting may not help." = "SkyCut no puede saber si espera al trabajo de macOS, así que reiniciar puede no servir de nada.";
 "Quit and reopen SkyCut to try again." = "Sal de SkyCut y vuelve a abrirlo para intentarlo de nuevo.";
+"SkyCut wants to restart the Neural Engine. Enter an administrator’s name and password to allow this." = "SkyCut quiere reiniciar el Neural Engine. Introduce el nombre y la contraseña de un administrador para permitirlo.";
+"Stop waiting for the password; nothing is restarted" = "Dejar de esperar la contraseña; no se reinicia nada";
+"Hide this until SkyCut waits again or the AI asks" = "Ocultar hasta que SkyCut vuelva a esperar o la IA lo pida";
+"The Neural Engine is busy: what SkyCut can’t do now, and a restart" = "El Neural Engine está ocupado: lo que SkyCut no puede hacer ahora y un reinicio";

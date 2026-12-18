@@ -8,11 +8,9 @@ import SwiftUI
 // condition, never a promise), and Later / Restart…, then «Waiting for the password…» and Cancel, then the outcome (stopped,
 // then checking SkyCut's next try). Shown only while stuck or after the AI's request, in both permission modes; it never opens
 // by itself. Drawn from one NeuralEngineStatusReport; the buttons only report the click.
-// What it doesn't: when it shows and what Later hides (the monitor: plan N2), the restart (N4), the words (NeuralEngineWords).
-// Until N4 puts the pill in the toolbars on real data, only the pictures draw these (scripts/render-neural-engine.sh). For N4
-// (Codex CXSHOTS2): present the content with `.appLanguage()` (a popover doesn't inherit the app's language), give its buttons
-// instant help, keep `.equatable()` on the pill's wrapper (not around Settings' Section), and add the report's slot advice
-// (plan 8.1: quit and reopen when no slot is left) and Later's hiding.
+// What it doesn't: when it shows and what Later hides (NeuralEngineMonitor), the restart (NeuralEngineRestart, started only by
+// NeuralEngineRestartButton), the words (NeuralEngineWords). In both toolbars on real data through NeuralEnginePill (presented
+// with `.appLanguage()`); the pictures (scripts/render-neural-engine.sh) pass sample values.
 
 /// The pill itself, like the update pill's outlined look.
 struct NeuralEnginePillLabel: View {
@@ -41,8 +39,6 @@ struct NeuralEnginePillLabel: View {
 struct NeuralEnginePopoverContent: View {
     let report: NeuralEngineStatusReport
     let onLater: () -> Void
-    let onRestart: () -> Void
-    let onCancel: () -> Void
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -55,6 +51,7 @@ struct NeuralEnginePopoverContent: View {
                 line(macOSLine)
                 if let hint = NeuralEngineWords.hint(report) { line(hint) }
                 if report.requestedByAI { line(L10n("The AI asked you to restart it.")) }
+                if report.noSlotLeft { line(L10n("Quit and reopen SkyCut to try again.")) }
             }
             .padding(.top, 12)
             if report.service.isRunning {
@@ -90,13 +87,12 @@ struct NeuralEnginePopoverContent: View {
 
     @ViewBuilder private var buttons: some View {
         if report.restart == .waitingForPassword {
-            Button("Cancel", action: onCancel)
+            NeuralEngineCancelButton()
         } else {
             Button("Later", action: onLater)
+                .instantHelp("Hide this until SkyCut waits again or the AI asks")
             if report.service.isRunning {
-                Button("Restart…", action: onRestart)
-                    .buttonStyle(.borderedProminent)
-                    .tint(AppThemePalette.current.accent)
+                NeuralEngineRestartButton(prominent: true)
             }
         }
     }

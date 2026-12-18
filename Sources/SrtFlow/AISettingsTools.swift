@@ -16,6 +16,8 @@ enum AISettingsTools {
     }
 
     static func update(_ args: AIToolArguments) async throws -> AIToolResult {
+        // Asking the user to restart the Neural Engine goes alone and only asks (NeuralEngineRequest; Neural Engine plan 8.2).
+        if NeuralEngineRequest.asks(args) { return try NeuralEngineRequest.answer(args) }
         // Its answer holds every section, the plan too, from memory (`checking` while the account is being checked). Turning
         // full access on or off records the voice consent with Sky Studio: the router found the account ready first (AIAccountStep).
         // 在第一处写入之前读完、验完：不出现语言已改、后面的额度却报错的半次更新。
@@ -75,7 +77,7 @@ enum AISettingsTools {
                     "available_themes": .array(AppTheme.allCases.map { ["id": .string($0.rawValue), "name": .string(L10n($0.title))] }),
                     // The same object as get_status's (one NeuralEngineStatusReport; Neural Engine plan 8.2).
                     "neural_engine": NeuralEngineStatusJSON.current(),
-                    "writable_fields": ["language", "theme"]
+                    "writable_fields": ["language", "theme", "restart_neural_engine"]
                 ]
             case .ai:
                 let setup = AIClientSetup.shared

@@ -74,7 +74,7 @@ import SwiftUI
                 for (name, report) in settings {
                     try await Snapshot.take(
                         // As the Settings window draws its form: Forest hides the list's own background (SettingsWindowView).
-                        Form { NeuralEngineSettingsRows(report: report, onRestart: {}, onCancel: {}) }
+                        Form { NeuralEngineSettingsRows(report: report) }
                             .formStyle(.grouped).scrollDisabled(true)
                             .scrollContentBackground(AppThemePalette.current.isForest ? .hidden : .visible),
                         to: file(name), size: CGSize(width: 586, height: 270), looksKey: true)
@@ -84,7 +84,7 @@ import SwiftUI
                 names.append("pill")
                 for (name, report) in popovers {
                     try await Snapshot.take(
-                        NeuralEnginePopoverContent(report: report, onLater: {}, onRestart: {}, onCancel: {})
+                        NeuralEnginePopoverContent(report: report, onLater: {})
                             .modifier(AppUpdatePopoverChrome()),
                         to: file(name), looksKey: true)
                     names.append(name)

@@ -5,16 +5,13 @@ import SwiftUI
 // What it covers: the section under Software Update: two lines apart, SkyCut's (working normally, or what is slow or
 // unavailable and for how long) and macOS's (its compile service: checking, not running, idle, busy for how long); the hint
 // when the wait can't be pinned on the service; the AI's request; Restart… while the service runs, then «Waiting for the
-// password…» and Cancel, then the outcome; and the small print. Drawn from one NeuralEngineStatusReport; the two buttons only
-// report the click.
-// What it doesn't: the values (the monitor: plan N2), the restart (N4: only these buttons and the popover's start it), the
-// words (NeuralEngineWords). Until N4 places it in Settings on real data, only the pictures draw it
-// (scripts/render-neural-engine.sh).
+// password…» and Cancel, then the outcome; and the small print. Drawn from one NeuralEngineStatusReport; Restart… and
+// Cancel are NeuralEngineRestartButton / NeuralEngineCancelButton (the only places a restart starts).
+// What it doesn't: the values (NeuralEngineMonitor), the restart (NeuralEngineRestart), the words (NeuralEngineWords). In
+// Settings on real data through NeuralEngineSettingsSection; the pictures (scripts/render-neural-engine.sh) pass sample values.
 
 struct NeuralEngineSettingsRows: View {
     let report: NeuralEngineStatusReport
-    let onRestart: () -> Void
-    let onCancel: () -> Void
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -60,10 +57,9 @@ struct NeuralEngineSettingsRows: View {
             }
             Spacer(minLength: 8)
             if report.restart == .waitingForPassword {
-                Button("Cancel", action: onCancel)
+                NeuralEngineCancelButton()
             } else if report.service.isRunning {
-                Button("Restart…", action: onRestart)
-                    .instantHelp("Restart the Neural Engine; macOS asks for an administrator’s password first")
+                NeuralEngineRestartButton()
             }
         }
     }

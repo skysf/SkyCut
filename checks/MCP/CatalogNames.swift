@@ -43,6 +43,10 @@ func catalogKnownNames() -> Set<String> {
                      "method_differs", "receipt_unbound", "key_changed", "method_unavailable", "clean_up_running", "range_outside",
                      "range_empty", "range_whole", "past_caps", "see_through", "format_differs", "base_changed", "moment_twice",
                      "webgpu", "webgl2", "skycut", "methods", "web_motion", "drawImage", "getContext", "transferToImageBitmap"])
+    // The Neural Engine (2026-12-19, NeuralEngineStatusJSON, AIVisionCoverage, AIListenSourceReport): get_status's and
+    // set_settings' neural_engine sections name these.
+    names.formUnion(["neural_engine", "longest_wait_seconds", "busy_minutes", "read_seconds_ago", "vision_coverage", "coverage",
+                     "retryable", "unavailable", "service", "restart", "hint"])
     // The edit receipt (get_timeline changes=true, 2026-12-17; EditReceipt's JSON): the guide's changes section names these.
     names.formUnion(["could_not_check", "more_spots", "replaced_sound", "in_pause", "quiet_spot", "moves", "gaps", "unlinked"])
     // The receipt's fixes (edit_clips apply_fixes, 2026-12-18; EditFixApply): the result's version and the stale-read status.
