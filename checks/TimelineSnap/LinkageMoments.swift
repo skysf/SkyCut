@@ -8,7 +8,9 @@ import SrtFlowCore
 // anchor; with the switch off nothing follows (the bookkeeping still runs) and turning it on moves nothing; before 0:00 and voice over
 // voice stay and say why, nothing trimmed; a hand edit off the moment unties, a volume edit doesn't, a deleted shot unties; V1's rules
 // and a V1 drag leave tied items to their moment; a tied line moves whole with its translation; 2,000 items with 500 ties and 200 shots
-// plan within a generous bound.
+// plan within a generous bound. Edges (review, 2026-12-19): a presenter speaking on V1 is a heard voice; a shot on V1 leads; a split
+// before the moment reports nothing; a tie on V1 or in a link group goes whatever its age; a drag step over 400 generated lines with
+// nothing cut stays cheap.
 
 private let shotFile = URL(fileURLWithPath: "/tmp/srtflow-snap-check/motion-shot.mov")
 private let voFile = URL(fileURLWithPath: "/tmp/srtflow-snap-check/voice.m4a")
@@ -144,7 +146,93 @@ func checkLinkageMoments() {
           "a V1 drag doesn't carry what is tied to a moment")
 
     checkLinkageMomentLines(state, shot: s)
+    checkLinkageMomentEdges(state, shot: s)
     checkLinkageMomentScale()
+}
+
+/// The review's edges: V1's voices and shots, a split before the moment, ties that can't stay, the drag path's cost.
+private func checkLinkageMomentEdges(_ base: TimelineState, shot s: EditClip) {
+    let voiced = MediaInfo(duration: 30, displaySize: .init(width: 160, height: 90), frameRate: 24, videoCodec: "h264", audioCodec: "aac",
+                           hasAudio: true, audioCanCopyToMP4: true, fileBytes: 100, keyframeInterval: 0)
+    // A presenter speaks on V1 [5, 10): a tied narration that would land at [6, 8) stays (voice_over_voice).
+    var talk = base
+    var presenter = EditClip(sourceURL: v1File, sourceStart: 5, sourceDuration: 5, timelineStart: 5, info: voiced)
+    presenter.soundRole = .voice
+    talk.mainClips = [EditClip(sourceURL: v1File, sourceDuration: 5), presenter, EditClip(sourceURL: v1File, sourceStart: 10, sourceDuration: 10, timelineStart: 10)]
+    var narration = EditClip(sourceURL: voFile, isAudioOnly: true, sourceDuration: 2, timelineStart: 2)
+    narration.soundRole = .voice
+    narration.momentTie = MomentTie(shot: s.id, moment: "land", anchor: 1, offset: 0)
+    talk.audioTracks.append(EditLane(clips: [narration]))
+    let (spoken, spokenReport) = settled(talk) { $0.update(s.id) { $0.timelineStart = 6 } }
+    check(near(spoken.clip(with: narration.id)?.timelineStart, 2) && spokenReport.notFollowed[narration.id] == "voice_over_voice",
+          "a presenter speaking on V1 is a heard voice: a tied narration doesn't land over it (voice_over_voice)")
+
+    // A shot on V1 leads: the magnet closes the gap before it, its tied whoosh follows its moment.
+    var led = TimelineState()
+    led.mainMagnet = true
+    let lead = EditClip(sourceURL: v1File, sourceDuration: 4)
+    let v1Shot = shot(at: 4, land: 1)
+    led.mainClips = [lead, v1Shot]
+    var whoosh = EditClip(sourceURL: fxFile, isAudioOnly: true, sourceDuration: 1, timelineStart: 4.5)
+    whoosh.momentTie = MomentTie(shot: v1Shot.id, moment: "land", anchor: 0.5, offset: 0)
+    led.audioTracks = [EditLane(clips: [whoosh])]
+    let (closed, closedReport) = settled(led, deletes: true) { $0.mainClips.removeFirst() }
+    check(near(closed.clip(with: v1Shot.id)?.timelineStart, 0) && near(closed.clip(with: whoosh.id)?.timelineStart, 0.5)
+            && closedReport.followed == [whoosh.id],
+          "a code shot on V1 leads: the magnet moves it 4 s earlier, and its tied whoosh with its moment")
+
+    // A split before the moment: the right piece shows it where it was; nothing moves and nothing is reported.
+    let tied = base.audioTracks[0].clips[0]
+    let (split, splitReport) = settled(base) { $0.split(clipID: s.id, at: 2.5) }
+    check(split.clip(with: tied.id)?.momentTie?.shot != s.id && near(split.clip(with: tied.id)?.timelineStart, 2.5)
+            && splitReport.followed.isEmpty && splitReport.notFollowed.isEmpty,
+          "a split before the moment re-points the tie, moves nothing and reports nothing (never moment_unknown)")
+
+    // Ties that can't stay go whatever their age: a tied picture dragged onto V1; a new clip joined to its own sound.
+    var lifted = base
+    var pip = EditClip(sourceURL: v1File, sourceDuration: 2, timelineStart: 2.5)
+    pip.momentTie = MomentTie(shot: s.id, moment: "land", anchor: 0.5, offset: 0)
+    lifted.overlayTracks.append(EditLane(clips: [pip]))
+    let (onV1, _) = settled(lifted) { state in
+        state.overlayTracks[1].clips.removeAll()
+        var moved = pip
+        moved.timelineStart = 20
+        state.mainClips.append(moved)
+    }
+    check(onV1.mainClips.last?.id == pip.id && onV1.mainClips.last?.momentTie == nil, "a tied picture dragged onto V1 is untied (V1 clips aren't tied)")
+    var linked = pip
+    linked.linkGroup = UUID()
+    let (joined, _) = settled(base) { $0.overlayTracks.append(EditLane(clips: [linked])) }
+    check(joined.clip(with: pip.id)?.linkGroup != nil && joined.clip(with: pip.id)?.momentTie == nil,
+          "a new clip in a link group arrives untied (rule 13 keeps a picture with its own sound)")
+
+    // The drag path: 100 clips under 400 generated lines, nothing tied or cut; 120 steps of a drag replayed from their snapshot, Linkage
+    // off (the bookkeeping runs whatever the switch).
+    var heavy = TimelineState()
+    heavy.mainClips = (0..<50).map { EditClip(sourceURL: v1File, sourceStart: Double($0), sourceDuration: 1, timelineStart: Double($0)) }
+    let voices = (0..<50).map { EditClip(sourceURL: voFile, isAudioOnly: true, sourceDuration: 1, timelineStart: Double($0)) }
+    heavy.audioTracks = [EditLane(clips: voices)]
+    var lines = SubtitleDocumentModel(format: .srt)
+    var companion = SubtitleCompanion(origin: .generated)
+    for index in 0..<400 {
+        let cue = SubtitleCue(start: Double(index) / 8, end: Double(index) / 8 + 0.1, text: "w\(index)")
+        lines.cues.append(cue)
+        companion.cueMeta[cue.id] = CueMeta(provenance: CueProvenance(clipID: voices[index % 50].id, sourceStart: 0, sourceEnd: 0.1))
+    }
+    heavy.subtitle = lines
+    heavy.subtitleCompanion = companion
+    let started = Date()
+    for step in 0..<120 {
+        var next = heavy
+        next.audioTracks[0].clips[49].timelineStart = 49 + Double(step) / 100
+        // settleLive with the switch off: the magnet, the ties' bookkeeping, the aligned basis.
+        MainMagnet.settle(&next, after: heavy)
+        TimelineMomentFollow.keepUp(&next, after: heavy)
+        _ = TimelineMomentFollow.aligningTies(heavy, with: next)
+    }
+    let seconds = Date().timeIntervalSince(started)
+    // Debug build on an M1: 0.08 s; reading every line's clip each step (2026-12-19, before the review's fix): 3.6 s.
+    check(seconds < 0.75, "120 drag steps over 400 generated lines, nothing cut or tied, Linkage off: " + String(format: "%.3f", seconds) + " s (bound 0.75 s)")
 }
 
 /// A tied standalone line moves whole with its translation; a split narration's right-half lines name the right piece.

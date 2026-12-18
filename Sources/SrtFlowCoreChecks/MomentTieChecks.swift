@@ -4,7 +4,8 @@ import SrtFlowCore
 // The rules of what follows a code shot's moment, on plain values (MomentTies, docs/plans/2026-12-18-code-shots.md, section 6): a
 // clip's anchor through its start and speed; on a moment within half a frame; upkeep (a change that moved the item off its moment drops
 // the tie, one that left it on its moment or didn't move it keeps it); rule 14's plan (the shift, before 0:00, voice over voice once
-// every move is made, a moment that is gone or unknown); and the stored tie decoded leniently (out of range: no tie).
+// every move is made, a moment that is gone or unknown); the stored tie decoded leniently (out of range: no tie); and a tied line split
+// in two gives its one tie to the half that holds its anchor (half-open), measured from that half's start.
 
 func runMomentTieChecks() {
     let shot = UUID(), land = MomentTies.Key(shot: shot, moment: "land")
@@ -31,4 +32,18 @@ func runMomentTieChecks() {
     check((try? decoder.decode(MomentTie.self, from: Data(good.utf8))) == MomentTie(shot: shot, moment: "land", anchor: 0.5, offset: 0), "a tie round-trips")
     let huge = #"{"shot":"\#(shot.uuidString)","moment":"land","anchor":1e20,"offset":0}"#
     check((try? decoder.decode(MomentTie.self, from: Data(huge.utf8))) == nil, "a tie out of range doesn't read (its owner reads no tie)")
+
+    // A line [10, 14) tied with its 1.5 s (11.5 s) on 'land': split at 11 the second half takes it (0.5 s into it); at 12 the first keeps
+    // it; exactly at 11.5 the second half takes it at its start.
+    for (at, half, anchor) in [(11.0, 1, 0.5), (12.0, 0, 1.5), (11.5, 1, 0.0)] {
+        let cue = SubtitleCue(start: 10, end: 14, text: "boom"), newID = UUID()
+        var original = SubtitleDocumentModel(format: .srt)
+        original.cues = [cue]
+        var companion = SubtitleCompanion(origin: .imported)
+        companion.cueMeta[cue.id] = CueMeta(origin: .editedManually, tie: MomentTie(shot: shot, moment: "land", anchor: 1.5, offset: 0.2))
+        let split = SubtitleTrackEditing.splitCue(id: cue.id, at: at, newID: newID, original: &original, companion: &companion)
+        let ties = [companion.cueMeta[cue.id]?.tie, companion.cueMeta[newID]?.tie]
+        check(split && ties[half] == MomentTie(shot: shot, moment: "land", anchor: anchor, offset: 0.2) && ties[1 - half] == nil,
+              "a tied line split at \(at) s gives its one tie to the half that holds its anchor, measured from that half's start")
+    }
 }

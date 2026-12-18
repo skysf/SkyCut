@@ -190,7 +190,8 @@ public enum SubtitleTrackEditing {
 
     /// 拆成两句：首句保留原 ID，次句用 `newID`，只拆这句所在的那条轨。拆分点必须严格落在句子内部。
     /// 文字默认整句留在前半、后半空着（可用 `texts` 指定两半）。
-    /// - 原文：两半的置信度都作废（`cueMeta` 抄一份给后半）；它们的译文照样各自现算过期 / 缺。
+    /// - 原文：两半的置信度都作废（`cueMeta` 抄一份给后半）；它们的译文照样各自现算过期 / 缺。A tie to a code shot's moment goes to
+    ///   the half that holds its anchor (half-open: a split at the anchor gives it to the second half), measured from that half's start.
     /// - 译文：两半都算「拆合过」，从此不自动更新（来源照留，那句原文仍算有译文）。
     /// 藏起来的句子拆完两半都藏着。
     @discardableResult
@@ -199,12 +200,22 @@ public enum SubtitleTrackEditing {
         texts: (first: String, second: String)? = nil,
         original: inout SubtitleDocumentModel, companion: inout SubtitleCompanion
     ) -> Bool {
-        if original.cues.contains(where: { $0.id == id }) {
+        if let start = original.cues.first(where: { $0.id == id })?.start {
             guard split(id: id, at: time, newID: newID, texts: texts, in: &original) else { return false }
             var meta = companion.cueMeta[id] ?? CueMeta()
             meta.recognitionConfidence = nil
+            var second = meta
+            if let tie = meta.tie {
+                let cut = time - start
+                if tie.anchor >= cut - 1e-9 {
+                    meta.tie = nil
+                    second.tie = MomentTie(shot: tie.shot, moment: tie.moment, anchor: tie.anchor - cut, offset: tie.offset)
+                } else {
+                    second.tie = nil
+                }
+            }
             companion.cueMeta[id] = meta
-            companion.cueMeta[newID] = meta
+            companion.cueMeta[newID] = second
             if companion.hiddenCueIDs.contains(id) { companion.hiddenCueIDs.insert(newID) }
             return true
         }

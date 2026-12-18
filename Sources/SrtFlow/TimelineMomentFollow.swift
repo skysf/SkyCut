@@ -3,26 +3,29 @@ import SrtFlowCore
 
 // MARK: - What follows a code shot's moment, in the timeline: ties kept up with every change, and linkage rule 14
 //
-// What it covers (docs/plans/2026-12-18-code-shots.md, sections 6.1–6.6): where every code shot's moments fall on the timeline
-// (`momentTimes`, through each piece's own mapping, also a moment it doesn't show); the tied items (clips off V1 in no link group,
-// texts, shapes, filters, standalone original lines) and where their anchors sit; the bookkeeping every change runs, whatever the
+// What it covers (docs/plans/2026-12-18-code-shots.md, sections 6.1–6.6): where every code shot's moments fall on the timeline, V1's
+// shots too (`momentTimes`, through each piece's own mapping, also a moment it doesn't show); the tied items (clips off V1 in no link
+// group, texts, shapes, filters, standalone original lines) and where their anchors sit; the bookkeeping every change runs, whatever the
 // Linkage switch (`keepUp`: a tie whose shot was split names the piece that shows its moment; an original line of a split narration
 // names the piece its words are in; a tie goes when the change moved its item off its moment, its anchor left the item, its media was
-// swapped, it joined a link group, or its shot or moment is gone); which items are their moment's (`owned`: V1's rules skip them); and
-// rule 14, called only from `TimelineLinkage.follow` / `followMoments` (`move`): each untouched tied item moves by its moment's shift,
-// keeping its offset; never before 0:00, never a voice over another heard voice (MomentTies, SrtFlowCore).
+// swapped, its shot or moment is gone, or its item can't be tied any more: on V1, in a link group, a code shot, a preset member, a line
+// made from a sound); which items are their moment's (`owned`: V1's rules skip them); and rule 14, called only from
+// `TimelineLinkage.follow` / `followMoments` (`move`): each untouched tied item moves by its moment's shift, keeping its offset (a piece
+// a split made shows its moments where its origin did); never before 0:00, never a voice over another heard voice on any track, V1's
+// included (MomentTies, SrtFlowCore).
 // What it doesn't: making a tie (the AI's `follow` / `ties`), V1's rules (TimelineLinkage), landing collisions (TimelineLinkageLanding).
-// Cost: returns at once when nothing is tied; linear in the timeline's items otherwise.
+// Cost: returns at once when nothing is tied and nothing was cut (the lines' re-pointing reads clips only for a split); linear in the
+// timeline's items otherwise.
 
 enum TimelineMomentFollow {
     static let epsilon = TimelineLinkage.epsilon
 
     // MARK: Moments on the timeline
 
-    /// Every known moment of every code shot (and its hit, a moment named `hit` when above 0) at its timeline time.
+    /// Every known moment of every code shot on any track (and its hit, a moment named `hit` when above 0) at its timeline time.
     static func momentTimes(in state: TimelineState) -> [MomentTies.Key: Double] {
         var times: [MomentTies.Key: Double] = [:]
-        for clip in state.laneClips {
+        for clip in state.mainClips + state.laneClips {
             guard let record = clip.webMotion, let moments = record.provenance?.moments else { continue }
             let piece = TimelineLinkage.Piece(clip)
             for moment in moments { times[.init(shot: clip.id, moment: moment.name)] = piece.time(atSource: moment.time) }
@@ -53,7 +56,8 @@ enum TimelineMomentFollow {
     }
 
     static func hasTies(_ state: TimelineState) -> Bool {
-        state.laneClips.contains { $0.momentTie != nil } || state.textOverlays.contains { $0.momentTie != nil }
+        state.mainClips.contains { $0.momentTie != nil } || state.overlayTracks.contains { $0.clips.contains { $0.momentTie != nil } }
+            || state.audioTracks.contains { $0.clips.contains { $0.momentTie != nil } } || state.textOverlays.contains { $0.momentTie != nil }
             || state.shapes.contains { $0.momentTie != nil } || state.filters.contains { $0.momentTie != nil }
             || state.subtitleCompanion?.cueMeta.values.contains { $0.tie != nil } == true
     }
@@ -101,13 +105,13 @@ enum TimelineMomentFollow {
         let clipsBefore = Dictionary(before.allClips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let clipsNow = Dictionary(next.allClips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let moments = momentTimes(in: next)
-        var dropped: Set<UUID> = []
-        for item in tied(in: next) {
+        var dropped = ineligible(in: next)
+        for item in tied(in: next) where !dropped.contains(item.id) {
             let shot = clipsNow[item.tie.shot]
             let gone = shot.map { $0.webMotion?.provenance?.moments != nil && second(of: item.tie.moment, in: $0) == nil } ?? true
             if gone || item.anchorTime == nil { dropped.insert(item.id); continue }
             if item.kind == .clip, let old = clipsBefore[item.id], let now = clipsNow[item.id],
-               old.sourceURL != now.sourceURL || old.stillImageURL != now.stillImageURL || (old.linkGroup == nil && now.linkGroup != nil) {
+               old.sourceURL != now.sourceURL || old.stillImageURL != now.stillImageURL {
                 dropped.insert(item.id)
                 continue
             }
@@ -121,9 +125,21 @@ enum TimelineMomentFollow {
 
     static func key(_ tie: MomentTie) -> MomentTies.Key { .init(shot: tie.shot, moment: tie.moment) }
 
+    /// Ties on items that can't follow a moment (plan 6.1) go, whatever their age: a clip on V1 or in a link group (rule 13 keeps a
+    /// picture with its sound), a code shot, a preset group's member, a line made from a sound (it follows its sound).
+    private static func ineligible(in state: TimelineState) -> Set<UUID> {
+        var ids = Set(state.mainClips.filter { $0.momentTie != nil }.map(\.id))
+        for clip in state.laneClips where clip.momentTie != nil && (clip.linkGroup != nil || clip.webMotion != nil) { ids.insert(clip.id) }
+        for text in state.textOverlays where text.momentTie != nil && text.motionPreset != nil { ids.insert(text.id) }
+        for shape in state.shapes where shape.momentTie != nil && shape.motionPreset != nil { ids.insert(shape.id) }
+        for (id, meta) in state.subtitleCompanion?.cueMeta ?? [:] where meta.tie != nil && meta.provenance != nil { ids.insert(id) }
+        return ids
+    }
+
     /// A tie whose shot was split names the piece cut from it that shows its moment now (the right piece of a split at the moment).
     private static func repointTies(_ next: inout TimelineState, lineage: TimelineLineage) {
-        let shots = Dictionary(next.laneClips.filter { $0.webMotion != nil }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let shots = Dictionary((next.mainClips + next.laneClips).filter { $0.webMotion != nil }.map { ($0.id, $0) },
+                               uniquingKeysWith: { first, _ in first })
         func repointed(_ tie: MomentTie) -> MomentTie? {
             guard let shot = shots[tie.shot], let second = second(of: tie.moment, in: shot),
                   !shows(second, TimelineLinkage.Piece(shot)) else { return nil }
@@ -149,12 +165,13 @@ enum TimelineMomentFollow {
     /// An original line made from a narration (or any clip) that this change split names the piece its words are in now, so it keeps its
     /// owner through later edits (rule 11; until 2026-12-19 the right piece's lines kept naming the left one).
     private static func repointLines(_ next: inout TimelineState, before: TimelineState, lineage: TimelineLineage) {
-        guard let meta = next.subtitleCompanion?.cueMeta, !meta.isEmpty else { return }
+        // Most changes cut nothing (every drag step): then no line changes owner, and no clip is read.
+        guard !lineage.pieces.isEmpty, let meta = next.subtitleCompanion?.cueMeta, !meta.isEmpty else { return }
         let cues = Dictionary(before.subtitleCues(of: .original).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for (id, entry) in meta {
-            guard let source = entry.provenance?.clipID, let was = before.clip(with: source), let cue = cues[id] else { continue }
+            guard let source = entry.provenance?.clipID else { continue }
             let pieces = lineage.cut(from: source)
-            guard !pieces.isEmpty else { continue }
+            guard !pieces.isEmpty, let was = before.clip(with: source), let cue = cues[id] else { continue }
             let second = entry.provenance?.sourceStart ?? TimelineLinkage.Piece(was).source(at: cue.start)
             if let still = next.clip(with: source), shows(second, TimelineLinkage.Piece(still)) { continue }
             guard let piece = pieces.first(where: { shows(second, $0) }) else { continue }
@@ -186,7 +203,9 @@ enum TimelineMomentFollow {
     /// Each tied item this change didn't touch moves by its moment's shift (`MomentTies.plan`); landing collisions is the caller's.
     static func move(from before: TimelineState, to after: inout TimelineState) -> Outcome {
         guard hasTies(after) else { return Outcome() }
-        let momentsBefore = momentTimes(in: before), momentsAfter = momentTimes(in: after)
+        var momentsBefore = momentTimes(in: before)
+        let momentsAfter = momentTimes(in: after)
+        origins(&momentsBefore, after: momentsAfter, in: after)
         guard momentsBefore != momentsAfter else { return Outcome() }
         let (was, now) = (Previous(before), Previous(after))
         let items = tied(in: after).filter { was.untouched($0, now: now) }
@@ -226,6 +245,23 @@ enum TimelineMomentFollow {
             after.editSubtitleTracks { original, companion in SubtitleTrackEditing.setTimings(timings, original: &original, companion: &companion) }
         }
         return outcome
+    }
+
+    /// A piece this change cut from a shot (a split, `cutFrom`) had its moments where its origin had them before the change: its tied
+    /// items move by the real shift (none for a plain split), never "unknown".
+    private static func origins(_ before: inout [MomentTies.Key: Double], after: [MomentTies.Key: Double], in state: TimelineState) {
+        let missing = after.keys.filter { before[$0] == nil }
+        guard !missing.isEmpty else { return }
+        let shots = Dictionary((state.mainClips + state.laneClips).filter { $0.webMotion != nil }.map { ($0.id, $0.cutFrom) },
+                               uniquingKeysWith: { first, _ in first })
+        for key in missing {
+            var origin = shots[key.shot] ?? nil, steps = 0
+            while let id = origin, before[.init(shot: id, moment: key.moment)] == nil, steps < shots.count {
+                origin = shots[id] ?? nil
+                steps += 1
+            }
+            if let id = origin, let time = before[.init(shot: id, moment: key.moment)] { before[key] = time }
+        }
     }
 
     /// The items before the change, by id: "not touched by this change" (rule 5) is the same value before and after, its tie aside.
@@ -269,12 +305,12 @@ enum TimelineMomentFollow {
         }
     }
 
-    /// Every heard voice clip and its span: a saved voice role, or the source of original lines (narration, an interview); not muted,
-    /// silent, hidden or on a hidden lane.
+    /// Every heard voice clip and its span, V1's included: a saved voice role, or the source of original lines (narration, an
+    /// interview, a presenter on V1); not muted, silent, hidden or on a hidden lane.
     static func heardVoices(in state: TimelineState) -> [UUID: (start: Double, end: Double)] {
         let speakers = Set((state.subtitleCompanion?.cueMeta.values.compactMap { $0.provenance?.clipID }) ?? [])
         var voices: [UUID: (start: Double, end: Double)] = [:]
-        for clip in state.laneClips where (clip.soundRole == .voice || speakers.contains(clip.id)) && clip.hasAudio
+        for clip in state.mainClips + state.laneClips where (clip.soundRole == .voice || speakers.contains(clip.id)) && clip.hasAudio
             && !clip.isMuted && clip.volume > 0 && !clip.isHidden && !(state.location(of: clip.id).map { state.isLaneHidden($0.track) } ?? true) {
             voices[clip.id] = (clip.timelineStart, clip.timelineEnd)
         }
@@ -286,8 +322,10 @@ enum TimelineMomentFollow {
     static func aligningTies(_ before: TimelineState, with next: TimelineState) -> TimelineState {
         guard hasTies(before) || hasTies(next) else { return before }
         var basis = before
-        let clips = Dictionary(next.laneClips.map { ($0.id, $0.momentTie) }, uniquingKeysWith: { first, _ in first })
-        for clip in basis.laneClips { if let tie = clips[clip.id], tie != clip.momentTie { basis.update(clip.id) { $0.momentTie = tie } } }
+        let clips = Dictionary((next.mainClips + next.laneClips).map { ($0.id, $0.momentTie) }, uniquingKeysWith: { first, _ in first })
+        for clip in basis.mainClips + basis.laneClips {
+            if let tie = clips[clip.id], tie != clip.momentTie { basis.update(clip.id) { $0.momentTie = tie } }
+        }
         let texts = Dictionary(next.textOverlays.map { ($0.id, $0.momentTie) }, uniquingKeysWith: { first, _ in first })
         for index in basis.textOverlays.indices { if let tie = texts[basis.textOverlays[index].id] { basis.textOverlays[index].momentTie = tie } }
         let shapes = Dictionary(next.shapes.map { ($0.id, $0.momentTie) }, uniquingKeysWith: { first, _ in first })
