@@ -1,4 +1,5 @@
 import Foundation
+import SrtFlowCore
 import SrtFlowMCPKit
 @testable import SrtFlow
 
@@ -174,4 +175,84 @@ func runRoundOwnershipChecks(_ checks: Checks, media: Media) async throws {
     checks.require(failed(lateUndo) && project.state == landed,
                    "an earlier round's job landing in a newer round is not its own: undo round=true is refused and keeps it "
                    + "(\(lateUndo.encodedString().prefix(160)))")
+}
+
+// The person's typing is never the AI's (Codex CXRCPT5 finding 5). A field that commits as it resigns (the inspector's numbers),
+// resigned by the AI's save, is the person's: undo round=true then refuses. A subtitle draft on a cue the AI changed, still
+// open when a round undo arrives, is settled as the person's first: undo round=true and the banner's Undo This Round both
+// refuse (B139) and the draft is kept, never cleared; going back to a version keeps it in the version saved before.
+@MainActor
+func runTypingChecks(_ checks: Checks, media: Media) async throws {
+    var start = media.startingState()
+    let cue = SubtitleCue(start: 0.5, end: 1.5, text: "Before the round")
+    start.subtitle = SubtitleDocumentModel(cues: [cue])
+    let project = try makeProject("Typing.skycut", in: media.work.appendingPathComponent("typing"), state: start)
+    let session = "typing-\(UUID())"
+    AIProjectSessions.shared.own(project, session: session, client: "RoundUndoCheck")
+    let resign = VideoEditProject.resignFields
+    defer {
+        VideoEditProject.resignFields = resign
+        AIProjectSessions.shared.release(project)
+        close(project)
+    }
+    let router = AIToolRouter(lines: AICallLines())
+    func call(_ tool: MCPToolName, _ arguments: [String: JSONValue]) async -> JSONValue {
+        var named = arguments
+        named["project"] = .string(project.shortID)
+        let request = MCPBridge.Request(tool: tool.rawValue, arguments: .object(named), client: "RoundUndoCheck", session: session)
+        return await router.routeValidated(request, tool: tool, begin: { true }).result
+    }
+    func refused(_ result: JSONValue) -> Bool {
+        result["isError"]?.boolValue == true && result.encodedString().contains("changed_during_round")
+    }
+    let round = AISession.shared.round(for: project)
+
+    // A position typed in a field that commits synchronously as it resigns, resigned by the AI's save_project.
+    let title = start.textOverlays[0].id
+    func position() -> Double? { project.state.textOverlays.first { $0.id == title }?.timelineStart }
+    var typed: Double? = 3.5
+    VideoEditProject.resignFields = { project in
+        guard let start = typed else { return }
+        typed = nil
+        _ = AIUndoGrouping.step(project.effectiveUndoManager) {
+            project.perform { state in
+                if let index = state.textOverlays.firstIndex(where: { $0.id == title }) { state.textOverlays[index].timelineStart = start }
+            }
+        }
+    }
+    _ = await call(.setText, ["text": "AI edit", "start": 1, "duration": 1])
+    let saved = await call(.saveProject, [:])
+    let undone = await call(.undo, ["round": true])
+    checks.require(saved["isError"]?.boolValue != true && refused(undone) && position() == 3.5,
+                   "a field resigned by the AI's save is the person's: undo round=true refuses and keeps it (\(undone.encodedString().prefix(160)))")
+
+    // A subtitle draft on a cue the AI changed, open when undo round=true arrives.
+    func draft(_ text: String) {
+        project.beginSubtitleDraft(cueID: cue.id)
+        project.updateSubtitleDraft(cueID: cue.id, text: text)
+    }
+    round.finishRound()
+    _ = aiEdit(project) { $0.subtitle?.cues[0].text = "Changed by the AI" }
+    draft("Typed by hand")
+    let draftUndo = await call(.undo, ["round": true])
+    checks.require(refused(draftUndo) && project.subtitleDraft == nil && project.state.subtitleCue(cue.id)?.text == "Typed by hand",
+                   "a draft open at undo round=true is the person's: refused, the draft committed, not cleared "
+                   + "(\(project.state.subtitleCue(cue.id)?.text ?? "nil"), \(draftUndo.encodedString().prefix(120)))")
+
+    // The banner's Undo This Round, the same.
+    round.finishRound()
+    _ = aiEdit(project) { $0.subtitle?.cues[0].text = "Changed by the AI again" }
+    draft("Typed again")
+    checks.require(!round.undoRound(project: project) && round.undoRefusal(project, byAI: false) == .othersChanged
+                   && project.subtitleDraft == nil && project.state.subtitleCue(cue.id)?.text == "Typed again",
+                   "a draft open at the banner's Undo This Round is the person's: refused, the draft committed")
+
+    // Going back to a version (undo version=): the draft is kept in the version saved before going back.
+    let version = round.beforeVersion ?? ""
+    draft("Typed before going back")
+    let back = try await AIProjectTools.undo(AIToolArguments(["version": .string(version)]), project)
+    let before = back.payload["saved_before_going_back"]?.stringValue
+    let kept = versionFiles(project).first { $0.id == before }.flatMap { try? VideoEditProjectIO.load(from: $0.url) }
+    checks.require(project.subtitleDraft == nil && kept?.timeline.subtitleCue(cue.id)?.text == "Typed before going back",
+                   "going back keeps the draft in the version saved before (\(before ?? "nil"), \(version))")
 }

@@ -12,7 +12,8 @@ import SrtFlowMCPKit
 //   point field by field (media references included), Command-Z returns; nothing saved when nothing changed; a never-saved project;
 //   undo version='s errors; get_status; two projects keep their own versions; a moved media file is followed.
 // - RoundUndoChecks.swift: undo round=true through the real router after the round ended, a second time, and after the
-//   document was replaced; what counts as the round's own (a person's draft settled by an AI save, an earlier round's job).
+//   document was replaced; what counts as the round's own (a person's draft settled by an AI save, an earlier round's job);
+//   the person's typing (a field resigned by an AI save, a draft open at a round undo or going back) is never the AI's.
 // - RoundOriginChecks.swift: B139, a round with someone else's change inside it is never undone as a whole (AI or banner).
 
 @MainActor
@@ -54,6 +55,7 @@ final class Checks {
             try await runTwoProjectChecks(checks, media: media)
             try await runRoundUndoChecks(checks, media: media)
             try await runRoundOwnershipChecks(checks, media: media)
+            try await runTypingChecks(checks, media: media)
             try await runRoundOriginChecks(checks, media: media)
         } catch {
             checks.require(false, "unexpected error: \(error)")

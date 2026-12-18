@@ -164,6 +164,9 @@ final class ProjectVersionStore: ObservableObject {
             throw GoBackError.unreadable(version.id, reason: error.localizedDescription)
         }
         guard project.isCurrentGeneration(generation) else { throw GoBackError.projectChanged }
+        // What the person is still typing is settled first, as theirs: it is kept in the version saved before going back, never
+        // dropped against the version's text (Codex CXRCPT5 finding 5, swept).
+        project.endPendingTextEditing()
         let leaving = project.state
         if let saved = ProjectVersionFiles.canonical(loaded.timeline), let current = ProjectVersionFiles.canonical(leaving),
            saved == current {

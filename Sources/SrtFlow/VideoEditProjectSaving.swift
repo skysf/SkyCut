@@ -216,12 +216,21 @@ extension VideoEditProject {
     ///    退出那条路仍有残留窗口。彻底解决要把那些输入框也改成工程级草稿，
     ///    那是独立于本次改动的一轮（这些输入框在本次改动之前就是这样）。
     func endPendingTextEditing() {
-        // A draft is the person's typing, never the AI's work, even when an AI save or the autosave its edit scheduled (which
-        // inherits the call's context) settles it: the round undo then refuses rather than take it back (Codex CXRCPT3 A).
+        // A draft, and a field that commits as it resigns (the inspector's numbers, synchronously), are the person's typing,
+        // never the AI's work, even when an AI save, a round undo or the autosave its edit scheduled (which inherits the call's
+        // context) settles them: the round undo then refuses rather than take them back (Codex CXRCPT3 A, CXRCPT5 finding 5).
         AICallContext.$current.withValue(nil) {
             commitMarkerDraft()
             commitSubtitleDraft()
+            Self.resignFields(self)
         }
+    }
+
+    /// Makes this project's editor's own fields end their editing, so what is typed in them commits (a seam: the checks pass a
+    /// field that commits as it resigns).
+    static var resignFields: @MainActor (VideoEditProject) -> Void = { $0.resignEditorFields() }
+
+    private func resignEditorFields() {
         // 只让**这个工程的剪辑页**里的输入框辞职：后台工程自动存盘时去踢键窗口，会打断用户在别的窗口里正打的字（open-projects.md）。
         guard OpenProjects.shared.editorIsKey(self) else { return }
         NSApp.keyWindow?.makeFirstResponder(nil)
