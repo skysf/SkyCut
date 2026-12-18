@@ -98,13 +98,14 @@ struct AIActivityBanner: View {
     }
 }
 
-/// The details popover: what the AI did, the saved version from before the round, Undo This Round, Hide status.
-/// Its own view so it can be rendered on its own (scripts/render-project-versions.sh); it reads only AISession and the round.
+/// The details popover: what the AI did, the saved version from before the round, the round's receipt (AIRoundReceiptView),
+/// Undo This Round, Hide status. Its own view so it can be rendered on its own (scripts/render-project-versions.sh); it reads
+/// only AISession, the round and the project's receipt store.
 struct AIActivityDetails: View {
     @ObservedObject private var session = AISession.shared
     @ObservedObject private var round: AIRound
     let project: VideoEditProject
-    /// Closes the popover (Hide status).
+    /// Closes the popover (Hide status; Watch only these spots).
     let close: () -> Void
 
     init(project: VideoEditProject, close: @escaping () -> Void) {
@@ -130,6 +131,10 @@ struct AIActivityDetails: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            // The round's receipt: read since the version above when the popover opens (edit receipt plan section 9).
+            if RoundReceiptStore.showsReceipt(round) {
+                AIRoundReceiptView(store: RoundReceiptStore.of(project), round: round, project: project, close: close)
             }
             // Others changed the project during the round (B139): undoing it as a whole would take their changes back too.
             if round.undoRefusal(project, byAI: false) != nil {

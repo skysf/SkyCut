@@ -4,7 +4,8 @@
 # analysis on real timelines and media (a no-op split, a deleted sentence with its clean
 # cut, a cut inside a word, a muted master, an upscaled clip's identity), content hashes, the project word store (merge per
 # locale, a file of another schema left alone, two writes at once, Save As carrying words into a folder that has some), the
-# rolling baseline (captured at commit, only forward) and get_timeline changes=true / since through the real router.
+# rolling baseline (captured at commit, only forward) and get_timeline changes=true / since through the real router; the
+# receipt's fixes, and the AI banner popover's own read, its fixes kept apart from the AI's and when it reads.
 # The pure rules are checked in SrtFlowSharedChecks. Isolated bundle id (its own preferences and data folders), temporary
 # projects, media and versions root: never touches the user's SkyCut, keychain or Application Support. Links the full App.
 set -euo pipefail
@@ -34,7 +35,7 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/M
   checks/EditReceipt/Main.swift checks/EditReceipt/FieldChecks.swift checks/EditReceipt/AdapterChecks.swift \
   checks/EditReceipt/IdentityChecks.swift checks/EditReceipt/TranscriptionChecks.swift checks/EditReceipt/WordStoreChecks.swift \
   checks/EditReceipt/ToolChecks.swift checks/EditReceipt/RetryChecks.swift checks/EditReceipt/HandsOffChecks.swift \
-  checks/EditReceipt/FixChecks.swift \
+  checks/EditReceipt/FixChecks.swift checks/EditReceipt/PopoverChecks.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/EditReceiptCheck"
 FFMPEG="${SRTFLOW_FFMPEG:-${PWD}/vendor/ffmpeg}"
 # A take that sounds like speech without words: three sentences of four 0.3 s tone bursts, a word every 0.5 s, a second of

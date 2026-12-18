@@ -1,0 +1,171 @@
+import Foundation
+import SrtFlowCore
+import SrtFlowMCPKit
+import SrtFlowShared
+@testable import SrtFlow
+
+// The AI banner popover's receipt (edit receipt plan section 9, PR 2 part B), on real App objects through the real router:
+// - the popover reads the whole round, `since` the round's starting point, through the AI's own read, and leaves the AI's
+//   rolling baseline, its round and its jobs as they were (no AI call);
+// - two readers, two ledger entries: a popover read never makes the AI's revision stale, the AI's next read never replaces
+//   the popover's, `apply_fixes` takes only the AI's revision, and applying either makes the other stale;
+// - the store reads only when the popover opens and the project changed since its last read, keeps the receipt until the next
+//   round, cancels a read nobody is looking at once the project changes, and "Fix these" reads again after fixes landed.
+
+@MainActor
+func runPopoverChecks(_ checks: Checks, media: Media) async throws {
+    let folder = try media.seededFolder("popover")
+    var start = TimelineState()
+    start.mainClips = [media.talkClip()]
+    let project = try makeProject("Popover.skycut", in: folder, state: start)
+    let session = "edit-receipt-popover-\(UUID())"
+    AIProjectSessions.shared.own(project, session: session, client: "EditReceiptCheck")
+    let access = AIAccessStore.shared, mode = access.mode
+    defer {
+        access.setMode(mode)
+        AIProjectSessions.shared.release(project)
+        _ = OpenProjects.shared.close(project)
+    }
+    let router = AIToolRouter(lines: AICallLines())
+    func call(_ tool: MCPToolName, _ arguments: [String: JSONValue]) async -> JSONValue {
+        var named = arguments
+        named["project"] = .string(project.shortID)
+        let request = MCPBridge.Request(tool: tool.rawValue, arguments: .object(named), client: "EditReceiptCheck", session: session)
+        let result = await router.routeValidated(request, tool: tool, begin: { true }).result
+        return (try? JSONValue.decode(Data((result["content"]?.arrayValue?.first?["text"]?.stringValue ?? "").utf8))) ?? result
+    }
+    let clip = { String(project.state.mainClips[0].id.uuidString.prefix(8)) }
+    var tail: Double { project.state.mainClips[0].sourceStart + project.state.mainClips[0].sourceDuration }
+    func aiRevision() async -> String {
+        (await call(.getTimeline, ["changes": true]))["changes"]?["fixes"]?["revision"]?.stringValue ?? ""
+    }
+
+    access.setMode(.full)
+    _ = await call(.getTimeline, ["changes": true])   // the rolling baseline: the untouched take
+    _ = await call(.editClip, ["clip_id": .string(clip()), "source_out": 7.3])   // the round cuts inside "s2w2"
+    let round = AISession.shared.round(for: project)
+    guard let version = round.beforeVersion else {
+        checks.require(false, "the round's starting point is saved as a version")
+        return
+    }
+    let ai = await aiRevision()
+
+    // The popover's read: the whole round, through the same read; no AI call, the rolling baseline untouched.
+    let baseline = EditReceiptBaselines.shared.baseline(of: project)?.receipt
+    let (changes, phase, jobs) = (round.changeCount, round.phase, AIJobs.shared.running.count)
+    let popover = try await EditReceiptTool.read(project, since: version, reader: .popover)
+    let popoverRevision = popover?.outcome.receipt.fixes?.revision ?? ""
+    checks.require(popover?.outcome.receipt.fixes?.ready.count == 1 && popoverRevision != ai,
+                   "the popover's read offers the fix under its own revision (\(popoverRevision), the AI's \(ai))")
+    checks.require(EditReceiptBaselines.shared.baseline(of: project)?.receipt == baseline, "a popover read leaves the rolling baseline")
+    checks.require(round.changeCount == changes && round.phase == phase && AIJobs.shared.running.count == jobs,
+                   "and is no AI call: the round and the jobs stay as they were")
+
+    // Two readers: the AI's revision is still current after the popover read; once it is applied the popover's is stale.
+    let applied = await call(.editClips, ["apply_fixes": .string(ai)])
+    checks.require(applied["fixed"]?.arrayValue?.count == 1 && tail >= 7.4 - 1e-6,
+                   "the AI's revision still applies after a popover read (\(applied.encodedString().prefix(200)))")
+    let stale = await EditFixApply.fromBanner(project)
+    checks.require(stale == .refused(.staleRevision, why: stale.why, held: []), "applying the AI's fixes makes the popover's stale: \(stale)")
+    _ = await call(.undo, ["steps": 1])
+
+    // The AI's next read never replaces the popover's: the banner still applies the popover's, and apply_fixes only the AI's.
+    let second = try await EditReceiptTool.read(project, since: version, reader: .popover)
+    _ = await aiRevision()
+    let wrong = await call(.editClips, ["apply_fixes": .string(second?.outcome.receipt.fixes?.revision ?? "")])
+    checks.require(wrong.encodedString().contains("stale_revision") && abs(tail - 7.3) < 1e-6,
+                   "apply_fixes takes only the AI's own revision (\(wrong.encodedString().prefix(200)))")
+    let banner = await EditFixApply.fromBanner(project)
+    checks.require(banner.fixed == 1 && tail >= 7.4 - 1e-6, "the AI's next read leaves the popover's fixes to the banner: \(banner)")
+    _ = await call(.undo, ["steps": 1])
+
+    try await checkStore(checks, project: project, round: round)
+}
+
+/// The popover's store: when it reads, what it keeps, what it cancels, and "Fix these".
+@MainActor
+private func checkStore(_ checks: Checks, project: VideoEditProject, round: AIRound) async throws {
+    round.finishRound()   // 30 s without calls: the round is over, its receipt can be shown
+    let store = RoundReceiptStore.of(project)
+    func settled() async -> RoundReceiptStore.Shown? {
+        for _ in 0..<400 where store.shown?.reading == true { try? await Task.sleep(nanoseconds: 25_000_000) }
+        return store.shown
+    }
+    store.open(project)
+    checks.require(store.shown?.reading == true, "opening the popover starts a read")
+    let first = await settled()
+    checks.require(first?.receipt?.fixes?.ready.count == 1 && first?.receipt?.counts.needsLook ?? 0 > 0,
+                   "the popover shows the round's receipt: the cut in the word, its fix ready")
+    store.close()
+    store.open(project)
+    checks.require(store.shown?.reading == false, "opened again with the project as it was: no new read")
+
+    // A change while the popover is closed: a read that waits for the project's line is cancelled, not thrown away later. The
+    // person's changes here touch no media (a title), so they hold back no fix.
+    store.close()
+    title(project, "One")
+    let gate = Gate()
+    let holder = Task { await AIToolRouter.shared.onProjectLine(project, tool: "hold") { await gate.wait() } }
+    try? await Task.sleep(nanoseconds: 50_000_000)   // the holder is first on the line
+    store.open(project)
+    checks.require(store.shown?.reading == true && store.shown?.receipt == first?.receipt,
+                   "a changed project reads again; the last receipt stays meanwhile")
+    store.close()
+    title(project, "Two")
+    checks.require(store.shown?.reading == false, "a change while the popover is closed cancels the read")
+    gate.open()
+    await holder.value
+    try? await Task.sleep(nanoseconds: 300_000_000)
+    checks.require(store.shown?.receipt == first?.receipt, "and nothing of it lands")
+
+    // "Fix these": the popover's fixes, then a read again; the round counts them.
+    store.open(project)
+    _ = await settled()
+    let counted = round.fixedCount
+    store.fix(project)
+    for _ in 0..<400 where store.shown?.fixed == nil || store.shown?.reading == true {
+        try? await Task.sleep(nanoseconds: 25_000_000)
+    }
+    checks.require(store.shown?.fixed?.fixed == 1 && round.fixedCount == counted + 1,
+                   "Fix these applies the popover's fix and the round counts it (\(String(describing: store.shown?.fixed)))")
+    checks.require(store.shown?.receipt?.fixes?.ready.isEmpty == true && store.shown?.after == project.state,
+                   "then reads again: nothing left to fix")
+    store.close()
+    checks.require(store.shown?.fixed == nil, "what Fix these ended with goes when the popover closes")
+
+    // A new round drops the last round's receipt.
+    round.beginIfNeeded(project: project)
+    title(project, "Three")
+    round.noteChange()
+    round.finishRound()
+    store.open(project)
+    checks.require(store.shown?.receipt == nil && store.shown?.reading == true, "a new round starts without the last one's receipt")
+    _ = await settled()
+    store.close()
+}
+
+/// The person types a title (a change that touches no media).
+@MainActor
+private func title(_ project: VideoEditProject, _ text: String) {
+    _ = AIUndoGrouping.step(project.effectiveUndoManager) {
+        project.perform { $0.textOverlays = [TextOverlay(text: text, timelineStart: 0, duration: 2, row: 0)] }
+    }
+}
+
+/// Holds the project's line until opened.
+@MainActor
+private final class Gate {
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var isOpen = false
+
+    func wait() async {
+        guard !isOpen else { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func open() {
+        isOpen = true
+        waiters.forEach { $0.resume() }
+        waiters = []
+    }
+}

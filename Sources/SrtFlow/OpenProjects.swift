@@ -288,6 +288,7 @@ final class OpenProjects {
         AISession.shared.forgetRound(of: project)   // 它的「这一轮」不再留着
         HandsOffRecorder.forget(project)   // its hand edits are in its file
         EditFixLedger.shared.forget(project)
+        RoundReceiptStore.forget(project)   // its popover's receipt and a read still running
         ProjectTeardown.close(project)
         WebMotionFilesStatus.forget(project)
         WebMotionUnusedRenders.projectClosed(project.documentURL)
