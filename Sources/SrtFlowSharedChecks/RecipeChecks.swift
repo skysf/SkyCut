@@ -10,7 +10,22 @@ private func frameOf(_ t: Double) -> Int { Int((t * 24 - 1e-6).rounded(.up)) }
 func runRecipeChecks() {
     runRangeChecks()
     runOverlayChecks()
+    runDamagedRecipeChecks()
     runMethodChecks()
+}
+
+/// A damaged or hostile recipe (Codex CXSHOTS3 on MotionRecipe): sources out of range are named, never turned into a range
+/// (a negative one trapped, a huge one allocated a set that size), and nothing is overlaid on it or capped from it.
+private func runDamagedRecipeChecks() {
+    for (label, source) in [("a negative source", -5), ("a huge source", Int.max), ("a source past the encodes", 7)] {
+        let recipe = MotionRecipe(frameCount: 10, encodes: [.init(source: 0, firstFrame: 0), .init(source: source, firstFrame: 5)],
+                                  parts: [.init(start: 0, end: 5, encode: 0), .init(start: 5, end: 10, encode: 1)])
+        check(recipe.problems().contains { $0.contains("sources") }, "\(label) is named among the recipe's problems")
+        checkEqual(recipe.overlay(2..<4).map(\.recipe), .failure(.broken), "\(label): nothing is overlaid on it")
+        checkEqual(recipe.capProblem(pageBytes: [1, 2]), nil, "\(label): its caps are asked without trapping (the problem is the recipe's)")
+    }
+    let empty = MotionRecipe(frameCount: 10, encodes: [], parts: [])
+    check(!empty.problems().isEmpty && empty.capProblem(pageBytes: []) == nil, "a recipe without encodes is named and its caps don't trap")
 }
 
 private func runRangeChecks() {

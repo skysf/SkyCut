@@ -57,8 +57,13 @@ public struct MotionRecipe: Codable, Equatable, Sendable {
         MotionRecipe(frameCount: frameCount, encodes: [Encode(source: 0, firstFrame: 0)], parts: [Part(start: 0, end: frameCount, encode: 0)])
     }
 
-    /// How many sources the recipe uses (0 = the newest).
-    public var sourceCount: Int { (encodes.map(\.source).max() ?? -1) + 1 }
+    /// How many sources the recipe uses (0 = the newest). A recipe whose sources aren't all 0 ..< its encode count (a damaged or
+    /// hostile record) counts none, so no range is ever built from one (Codex CXSHOTS3: a negative source trapped, a huge one
+    /// allocated a set of that size); `problems()` names it.
+    public var sourceCount: Int {
+        guard !encodes.isEmpty, encodes.allSatisfy({ (0..<encodes.count).contains($0.source) }) else { return 0 }
+        return (encodes.map(\.source).max() ?? -1) + 1
+    }
 
     /// Everything that makes this not a recipe (empty = fine): parts in order, touching, covering 0..<frameCount; every encode
     /// used, its first frame at or before its first part; the sources numbered 0..<n, each used.
@@ -82,7 +87,9 @@ public struct MotionRecipe: Codable, Equatable, Sendable {
                 found.append("Encode \(index) starts at frame \(encode.firstFrame), after its first part.")
             }
         }
-        if Set(encodes.map(\.source)) != Set(0..<sourceCount) { found.append("The recipe's sources aren't numbered 0 to \(sourceCount - 1).") }
+        if sourceCount == 0 || Set(encodes.map(\.source)) != Set(0..<sourceCount) {
+            found.append("The recipe's sources aren't numbered from 0, one for each page it keeps.")
+        }
         return found
     }
 
@@ -93,12 +100,15 @@ public struct MotionRecipe: Codable, Equatable, Sendable {
         case empty
         /// Every frame: that is a whole render.
         case whole
+        /// The recipe itself isn't one (`problems()`): nothing is built on it.
+        case broken
 
         public var message: String {
             switch self {
             case .outside: "The range is outside the shot."
             case .empty: "The range covers no frame."
             case .whole: "The range covers every frame: render the whole shot instead."
+            case .broken: "The shot's recipe can't be read: render the whole shot."
             }
         }
     }
@@ -122,6 +132,7 @@ public struct MotionRecipe: Codable, Equatable, Sendable {
     }
 
     public func overlay(_ range: Range<Int>) -> Result<Overlay, Refusal> {
+        guard problems().isEmpty else { return .failure(.broken) }
         guard range.lowerBound >= 0, range.upperBound <= frameCount else { return .failure(.outside) }
         guard !range.isEmpty else { return .failure(.empty) }
         guard range != 0..<frameCount else { return .failure(.whole) }
@@ -154,7 +165,7 @@ public struct MotionRecipe: Codable, Equatable, Sendable {
         if sourceCount - 1 > Self.maxEarlierSources {
             return "Drawing that range would keep \(sourceCount - 1) earlier pages for this shot; at most \(Self.maxEarlierSources). Render the whole shot."
         }
-        let earlier = pageBytes.dropFirst().prefix(sourceCount - 1).reduce(0, +)
+        let earlier = pageBytes.dropFirst().prefix(max(0, sourceCount - 1)).reduce(0, +)
         if earlier > Self.maxEarlierPageBytes {
             return "The earlier pages this shot would keep take \(earlier / 1024) KB; at most \(Self.maxEarlierPageBytes / 1024) KB. Render the whole shot."
         }
