@@ -230,7 +230,8 @@ enum WebMotionRecovery {
         @MainActor static func render(_ record: WebMotionClipRecord, for project: VideoEditProject, generation: Int) async throws -> Restored {
             let rendered = try await WebMotionCache.render(record, directory: WebMotionActions.cacheDirectory(for: project))
             let info = try await MediaProbe.probe(url: rendered.file, ffmpeg: nil).get()
-            return Restored(rendered: try await WebMotionActions.inCurrentFolder(rendered, project: project, generation: generation), info: info)
+            let (there, facts) = try await WebMotionActions.inCurrentFolder(rendered, info: info, project: project, generation: generation)
+            return Restored(rendered: there, info: facts)
         }
     }
 
@@ -304,9 +305,10 @@ enum WebMotionRecovery {
             guard let record = movie.clips[0].webMotion,
                   let found = await WebMotionCache.existing(record, directory: WebMotionActions.cacheDirectory(for: project)),
                   let info = try? await MediaProbe.probe(url: found.file, ffmpeg: nil).get(),
-                  let there = try? await WebMotionActions.inCurrentFolder(found, project: project, generation: generation) else { continue }
+                  let there = try? await WebMotionActions.inCurrentFolder(found, info: info, project: project, generation: generation)
+            else { continue }
             guard !Task.isCancelled, project.isCurrentGeneration(generation) else { return cleaned }
-            put(Restored(rendered: there, info: info), into: movie.clips, of: project, expected: &expected)
+            put(Restored(rendered: there.0, info: there.1), into: movie.clips, of: project, expected: &expected)
             taken.formUnion(movie.clips.map(\.id))
         }
         return cleaned.filter { !taken.contains($0.id) }

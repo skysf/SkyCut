@@ -119,8 +119,9 @@ enum WebMotionProjectFiles {
     }
 
     /// Copies a movie into another project's motion folder, then its receipt (docs/plans/2026-12-18-code-shots.md, section 7.6): sizes only,
-    /// so a save stays inside its deadline; the receipt's first use hashes the copy once (`WebMotionReceipts.hit`). Used by every save and by
-    /// a commit that finds its project saved elsewhere while it rendered (`WebMotionActions.inCurrentFolder`).
+    /// so a save stays inside its deadline; the receipt's first use hashes the copy once (`WebMotionReceipts.hit`). Used by every save.
+    /// The copy is made outside the place's lock, the rest under it (`WebMotionPairLock`, Codex CXSHOTS3 B3); a receipt left at the place
+    /// goes before the movie is moved in, so the movie never lies beside a receipt of another file (B1).
     static func carry(_ source: URL, to destination: URL) throws {
         let manager = FileManager.default
         try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -130,22 +131,37 @@ enum WebMotionProjectFiles {
         guard size(of: temporary) == size(of: source) else {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "The copy of \(source.lastPathComponent) is incomplete."])
         }
-        // Another save of the same immutable fingerprint may have finished while this copy was in progress.
-        if !manager.fileExists(atPath: destination.path) { try manager.moveItem(at: temporary, to: destination) }
-        try carryReceipt(from: source, to: destination)
+        try WebMotionPairLock.with(destination) {
+            // Another save or render of the same immutable fingerprint may have put its movie there meanwhile: it stays.
+            guard !manager.fileExists(atPath: destination.path) else { return try carryReceipt(from: source, to: destination) }
+            let receipt = WebMotionClipRecord.receipt(beside: destination)
+            if manager.fileExists(atPath: receipt.path) { try manager.removeItem(at: receipt) }
+            try manager.moveItem(at: temporary, to: destination)
+            try carryReceipt(from: source, to: destination, withItsMovie: true)
+        }
     }
 
     /// The receipt beside `source` goes beside `destination` as it is, when that has none: whether it stands for the movie there is decided
-    /// at its first use (`WebMotionReceipts.hit`: the identity, else the hash).
-    static func carryReceipt(from source: URL, to destination: URL) throws {
+    /// at its first use (`WebMotionReceipts.hit`: the identity, else the hash). Beside a movie that is there on its own (`withItsMovie`
+    /// false) only a receipt that binds its movie by its hash: one from before code shots binds nothing and would vouch for whatever
+    /// lies there (Codex CXSHOTS3 B2).
+    static func carryReceipt(from source: URL, to destination: URL, withItsMovie: Bool = false) throws {
         let manager = FileManager.default
         let receipt = WebMotionClipRecord.receipt(beside: source), carried = WebMotionClipRecord.receipt(beside: destination)
-        guard manager.fileExists(atPath: receipt.path), !manager.fileExists(atPath: carried.path) else { return }
-        let temporary = destination.deletingLastPathComponent().appendingPathComponent(".motion-save-\(UUID().uuidString).json")
-        defer { try? manager.removeItem(at: temporary) }
-        try manager.copyItem(at: receipt, to: temporary)
-        // A render publishing this fingerprint's own receipt meanwhile wins (moving onto an existing file fails).
-        if !manager.fileExists(atPath: carried.path) { try? manager.moveItem(at: temporary, to: carried) }
+        try WebMotionPairLock.with(destination) {
+            guard manager.fileExists(atPath: receipt.path), !manager.fileExists(atPath: carried.path),
+                  withItsMovie || bindsItsMovie(receipt) else { return }
+            let temporary = destination.deletingLastPathComponent().appendingPathComponent(".motion-save-\(UUID().uuidString).json")
+            defer { try? manager.removeItem(at: temporary) }
+            try manager.copyItem(at: receipt, to: temporary)
+            try manager.moveItem(at: temporary, to: carried)
+        }
+    }
+
+    /// The receipt names the SHA-256 of the movie it stands for (receipts from code shots on), so `hit` can check any file against it.
+    private static func bindsItsMovie(_ receipt: URL) -> Bool {
+        guard let data = try? Data(contentsOf: receipt), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return object["movieSHA256"] is String
     }
 
     private static func size(of url: URL) -> Int64? {

@@ -11,11 +11,15 @@ import SrtFlowWebMotionKit
 //   then the receipt is written again with the copy's identity. A receipt from before code shots has no digest and keeps the
 //   old rule (the movie is there): nothing renders again because of this, and such a receipt can't be a range's base.
 // - Publication never goes over a movie whose receipt makes a hit (another render of the fingerprint published one while
-//   this one rendered), except for the checks' forced renders. The movie is renamed into place first; then its receipt,
-//   bound to the identity the movie has after the rename, is written atomically. A crash in between leaves the earlier
-//   receipt (bound to the earlier file) or none, so nothing is a hit and the next request renders again.
-// Does not own: rendering (`WebMotionRenderer`), the fingerprint (`WebMotionCache`), carrying a pair into another project's
-// folder (`WebMotionProjectFiles.carry`), deleting movies (`WebMotionCleanup.deleteMovie`).
+//   this one rendered), except for the checks' forced renders. The new receipt is staged beside the place first; the receipt
+//   at the place goes; the movie is renamed in and must then be the very file staged; last the staged receipt is renamed in.
+//   A crash anywhere in between leaves no receipt at the place, so nothing is a hit and the next request renders again — never
+//   an older receipt beside the new movie (Codex CXSHOTS3 B1: a receipt from before code shots, left by a clean-up, made one).
+// - Every writer of a place holds its `WebMotionPairLock` (B3): "a valid pair is there" and "rename mine in" are one step.
+// - A render carried into its project's new folder (a Save As while it rendered) takes the pair already there when that is
+//   valid, with that movie's own facts, or is published there as a pair (`carry`; B2).
+// Does not own: rendering (`WebMotionRenderer`), the fingerprint (`WebMotionCache`), a Save As carrying pairs
+// (`WebMotionProjectFiles.carry`), deleting movies (`WebMotionCleanup.deleteMovie`).
 
 enum WebMotionReceipts {
     static func url(beside movie: URL) -> URL { WebMotionClipRecord.receipt(beside: movie) }
@@ -26,18 +30,20 @@ enum WebMotionReceipts {
 
     /// The receipt that makes `movie` a cache hit, or nil. May hash the movie once (a copy) and write the receipt again.
     static func hit(_ movie: URL) -> WebMotionResult? {
-        guard let file = WebMotionFileIdentity.of(movie), let result = read(beside: movie), result.passedEveryCheck else { return nil }
-        guard let digest = result.movieSHA256 else { return result }
-        if result.movieFile == file { return result }
-        guard result.movieBytes.map({ $0 == file.size }) ?? true,
-              let hashed = try? WebMotionMovieDigest.sha256(of: movie), hashed.digest == digest,
-              WebMotionFileIdentity.of(movie) == file else { return nil }
-        var rebound = result
-        rebound.movieFile = file
-        rebound.movieBytes = hashed.bytes
-        // Best effort: a folder that can't be written to is hashed again next time.
-        try? write(rebound, beside: movie)
-        return rebound
+        WebMotionPairLock.with(movie) {
+            guard let file = WebMotionFileIdentity.of(movie), let result = read(beside: movie), result.passedEveryCheck else { return nil }
+            guard let digest = result.movieSHA256 else { return result }
+            if result.movieFile == file { return result }
+            guard result.movieBytes.map({ $0 == file.size }) ?? true,
+                  let hashed = try? WebMotionMovieDigest.sha256(of: movie), hashed.digest == digest,
+                  WebMotionFileIdentity.of(movie) == file else { return nil }
+            var rebound = result
+            rebound.movieFile = file
+            rebound.movieBytes = hashed.bytes
+            // Best effort: a folder that can't be written to is hashed again next time.
+            try? write(rebound, beside: movie)
+            return rebound
+        }
     }
 
     struct Published: Sendable {
@@ -47,40 +53,76 @@ enum WebMotionReceipts {
         var kept: Bool
     }
 
-    /// For the checks only: runs on the queue between the movie's rename and its receipt's write (a crash there, a drive gone).
+    /// For the checks only: runs on the queue right after the movie's rename, before anything looks at it or its receipt is
+    /// renamed in (a crash there, a drive gone, another writer replacing the file).
     nonisolated(unsafe) static var afterMovieForChecks: (@Sendable (URL) throws -> Void)?
     /// For the checks only: runs on the queue right before publication looks at what is at the place already.
     nonisolated(unsafe) static var beforePublishForChecks: (@Sendable (URL) throws -> Void)?
 
     /// Publishes a passed render (`staged`, beside the place: the same volume) and its receipt at `movie`. Runs on the queue.
     static func publish(staged: URL, result original: WebMotionResult, at movie: URL, force: Bool) throws -> Published {
-        try beforePublishForChecks?(movie)
-        if !force, let existing = hit(movie) { return Published(result: existing, kept: true) }
-        var result = original
-        if result.movieSHA256 == nil {
-            // An older helper: hash the staged movie here, before it is published (the receipt must bind it).
-            let hashed = try WebMotionMovieDigest.sha256(of: staged)
-            (result.movieSHA256, result.movieBytes) = (hashed.digest, hashed.bytes)
+        try WebMotionPairLock.with(movie) {
+            try beforePublishForChecks?(movie)
+            if !force, let existing = hit(movie) { return Published(result: existing, kept: true) }
+            var result = original
+            if result.movieSHA256 == nil {
+                // An older helper, or a copy: hash the staged movie here, before it is published (the receipt must bind it).
+                let hashed = try WebMotionMovieDigest.sha256(of: staged)
+                (result.movieSHA256, result.movieBytes) = (hashed.digest, hashed.bytes)
+            }
+            // rename(2) keeps a file's device, inode, size and modification time: the identity the movie will have at the place.
+            guard let file = WebMotionFileIdentity.of(staged), result.movieBytes == file.size else {
+                throw WebMotionRenderError.rendererFailed("The movie to publish is not the one that was checked.")
+            }
+            result.movieFile = file
+            let stagedReceipt = movie.deletingLastPathComponent().appendingPathComponent(".motion-receipt-\(UUID().uuidString).json")
+            defer { try? FileManager.default.removeItem(at: stagedReceipt) }
+            do {
+                try write(result, to: stagedReceipt)
+                // Whatever receipt is at the place goes before the movie does: from here to the end a crash leaves no receipt.
+                guard unlink(url(beside: movie).path) == 0 || errno == ENOENT else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            } catch {
+                throw WebMotionRenderError.rendererFailed("The movie's receipt could not be written: \(error.localizedDescription)")
+            }
+            do {
+                try WebMotionCacheFiles.install(staged, at: movie)
+            } catch {
+                throw WebMotionRenderError.rendererFailed("The movie could not be moved into place: \(error.localizedDescription)")
+            }
+            do {
+                try afterMovieForChecks?(movie)
+                // The file at the place must be the one staged (another writer may have replaced it right after the rename): never a
+                // receipt binding another file to this render's hash.
+                guard WebMotionFileIdentity.of(movie) == file else { throw CocoaError(.fileWriteUnknown) }
+                guard rename(stagedReceipt.path, url(beside: movie).path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            } catch {
+                throw WebMotionRenderError.rendererFailed("The movie is in place, but its receipt could not be written: \(error.localizedDescription)")
+            }
+            return Published(result: result, kept: false)
         }
-        do {
-            try WebMotionCacheFiles.install(staged, at: movie)
-        } catch {
-            throw WebMotionRenderError.rendererFailed("The movie could not be moved into place: \(error.localizedDescription)")
-        }
-        guard let file = WebMotionFileIdentity.of(movie), result.movieBytes == file.size else {
-            throw WebMotionRenderError.rendererFailed("The movie that was moved into place is not the one that was checked.")
-        }
-        result.movieFile = file
-        do {
-            try afterMovieForChecks?(movie)
-            try write(result, beside: movie)
-        } catch {
-            throw WebMotionRenderError.rendererFailed("The movie is in place, but its receipt could not be written: \(error.localizedDescription)")
-        }
-        return Published(result: result, kept: false)
+    }
+
+    /// A render carried into its project's motion folder as it is now (a Save As while it rendered moved it): the pair there when it is
+    /// valid, with its own result (the movie there may be another render of the fingerprint, HEVC where this one fell back to ProRes),
+    /// else this render published there as a pair, bound to the copy's own bytes. `adopted`: the movie there is not this render's
+    /// file, so the caller reads its facts from it. Runs on the queue (Codex CXSHOTS3 B2).
+    static func carry(_ movie: URL, result: WebMotionResult, to destination: URL) throws -> (result: WebMotionResult, adopted: Bool) {
+        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let there = hit(destination) { return (there, true) }
+        let staged = destination.deletingLastPathComponent().appendingPathComponent(".motion-carry-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: staged) }
+        try FileManager.default.copyItem(at: movie, to: staged)
+        var unbound = result
+        (unbound.movieSHA256, unbound.movieBytes, unbound.movieFile) = (nil, nil, nil)
+        let published = try publish(staged: staged, result: unbound, at: destination, force: false)
+        return (published.result, published.kept)
     }
 
     private static func write(_ result: WebMotionResult, beside movie: URL) throws {
-        try JSONEncoder().encode(result).write(to: url(beside: movie), options: .atomic)
+        try write(result, to: url(beside: movie))
+    }
+
+    private static func write(_ result: WebMotionResult, to file: URL) throws {
+        try JSONEncoder().encode(result).write(to: file, options: .atomic)
     }
 }

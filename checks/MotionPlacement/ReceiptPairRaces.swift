@@ -1,0 +1,169 @@
+import Foundation
+import SrtFlowWebMotionKit
+@testable import SrtFlow
+
+// Codex CXSHOTS3 B1–B3 (docs/plans/2026-12-18-code-shots.md, section 7.6), each red without its fix:
+// - a receipt from before code shots, left where a clean-up deleted the movie, never vouches for the new movie, also when
+//   publication stops between the movie and its receipt (B1);
+// - a commit carried into its project's new folder takes the valid pair there with that movie's own facts, and publishes its
+//   own pair over a movie no receipt binds (B2);
+// - a Save As never puts a receipt that binds nothing beside a movie that is there on its own (B2);
+// - the file a receipt binds is the one publication staged, never one that replaced it at the place (B3);
+// - a Save As carrying into a place while a render publishes there waits for it, then keeps that pair (B3).
+@MainActor func runMotionReceiptRaceChecks(_ root: URL) async throws {
+    let fixture = try MotionFixture(root: root.appendingPathComponent("receipt-races"))
+    defer { _ = OpenProjects.shared.close(fixture.project) }
+    let clip = try await WebMotionActions.place(record: fixture.record, at: 2, project: fixture.project).clip
+    // Pairs of their own, in folders no project uses: an open project's recovery would render a deleted movie again meanwhile.
+    try await legacyReceiptNeverVouches(try await loosePair(fixture, "LEGACY"))
+    try await commitTakesThePairThere(fixture)
+    try await commitPublishesOverAnUnboundMovie(fixture)
+    try saveAsVouchesOnlyWithBoundReceipts(fixture, clip: clip)
+    try await installedFileIsTheStagedOne(try await loosePair(fixture, "STAGED"))
+    try await carryWaitsForPublication(try await loosePair(fixture, "CARRIED"))
+}
+
+/// A record with its own words, rendered into a folder of its own that no project uses.
+private struct LoosePair {
+    let record: WebMotionClipRecord
+    let movie: URL
+}
+
+@MainActor private func loosePair(_ fixture: MotionFixture, _ text: String) async throws -> LoosePair {
+    var record = fixture.record
+    record.parametersJSON = "{\"color\":\"#5566aa\",\"text\":\"\(text)\"}"
+    let made = try await WebMotionCache.render(record, directory: fixture.root.appendingPathComponent("loose-\(text)/SkyCut/Motion"))
+    return LoosePair(record: record, movie: made.file)
+}
+
+/// The receipt beside `movie` as one from before code shots: no hash, no identity.
+private func makeLegacy(_ movie: URL) throws {
+    guard var receipt = WebMotionReceipts.read(beside: movie) else { throw CocoaError(.fileReadNoSuchFile) }
+    (receipt.movieSHA256, receipt.movieBytes, receipt.movieFile) = (nil, nil, nil)
+    try JSONEncoder().encode(receipt).write(to: WebMotionReceipts.url(beside: movie))
+}
+
+@MainActor private func legacyReceiptNeverVouches(_ pair: LoosePair) async throws {
+    let movie = pair.movie
+    try makeLegacy(movie)
+    try FileManager.default.removeItem(at: movie)
+    WebMotionReceipts.afterMovieForChecks = { _ in throw CocoaError(.fileWriteOutOfSpace) }
+    _ = try? await WebMotionCache.render(pair.record, directory: movie.deletingLastPathComponent())
+    WebMotionReceipts.afterMovieForChecks = nil
+    motionRequire(FileManager.default.fileExists(atPath: movie.path) && WebMotionReceipts.hit(movie) == nil,
+                  "publication stopped between the movie and its receipt leaves no hit, also where a receipt from before code shots was left")
+    let again = try await WebMotionCache.render(pair.record, directory: movie.deletingLastPathComponent())
+    motionRequire(!again.cacheHit && WebMotionReceipts.read(beside: movie)?.movieSHA256 != nil,
+                  "…and the next request renders again and publishes a bound pair")
+}
+
+/// A Save As to `name` while `record` renders for the fixture's project; returns the placement.
+@MainActor private func placeSavingAs(_ fixture: MotionFixture, _ record: WebMotionClipRecord, to moved: URL,
+                                      at start: Double) async throws -> WebMotionActions.Placement {
+    WebMotionActions.beforeFolderCheckForChecks = { project in
+        WebMotionActions.beforeFolderCheckForChecks = nil
+        motionRequire(project.saveDocument(as: moved), "the Save As during the render is written")
+    }
+    defer { WebMotionActions.beforeFolderCheckForChecks = nil }
+    return try await WebMotionActions.place(record: record, at: start, project: fixture.project)
+}
+
+@MainActor private func commitTakesThePairThere(_ fixture: MotionFixture) async throws {
+    var record = fixture.record
+    record.parametersJSON = ##"{"color":"#aa4411","text":"THERE"}"##
+    let moved = fixture.root.appendingPathComponent("race-there/Moved.skycut")
+    // Another render of the fingerprint is there already, with facts of its own (a render time nobody else has).
+    let there = try await WebMotionCache.render(record, directory: WebMotionProjectFiles.directory(for: moved))
+    guard var receipt = WebMotionReceipts.read(beside: there.file) else { return motionRequire(false, "the render there has a receipt") }
+    receipt.timing.totalSeconds = 4242
+    try JSONEncoder().encode(receipt).write(to: WebMotionReceipts.url(beside: there.file))
+    let placed = try await placeSavingAs(fixture, record, to: moved, at: 8)
+    motionRequire(placed.clip.sourceURL.standardizedFileURL == there.file.standardizedFileURL
+                    && placed.rendered.result.timing.totalSeconds == 4242,
+                  "a commit carried into a folder holding a valid pair of its fingerprint takes that pair's own facts, not its render's "
+                    + "(\(placed.rendered.result.timing.totalSeconds) s)")
+}
+
+@MainActor private func commitPublishesOverAnUnboundMovie(_ fixture: MotionFixture) async throws {
+    var record = fixture.record
+    record.parametersJSON = ##"{"color":"#11aa44","text":"UNBOUND"}"##
+    let scratch = try await WebMotionCache.render(record, directory: fixture.root.appendingPathComponent("race-scratch/SkyCut/Motion"))
+    let moved = fixture.root.appendingPathComponent("race-unbound/Moved.skycut")
+    let place = WebMotionProjectFiles.directory(for: moved).appendingPathComponent(scratch.file.lastPathComponent)
+    try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data(repeating: 7, count: 4096).write(to: place)
+    let placed = try await placeSavingAs(fixture, record, to: moved, at: 12)
+    let bound = WebMotionReceipts.hit(place)
+    motionRequire(placed.clip.sourceURL.standardizedFileURL == place.standardizedFileURL && bound != nil
+                    && bound?.movieSHA256 == (try? WebMotionMovieDigest.sha256(of: place).digest)
+                    && (placed.clip.info?.duration ?? 0) > 0.4,
+                  "a movie there that no receipt binds is replaced by this render, published as a pair, and the clip has its facts")
+}
+
+@MainActor private func saveAsVouchesOnlyWithBoundReceipts(_ fixture: MotionFixture, clip: EditClip) throws {
+    let movie = clip.sourceURL
+    let bound = try Data(contentsOf: WebMotionReceipts.url(beside: movie))
+    defer { try? bound.write(to: WebMotionReceipts.url(beside: movie)) }
+    try makeLegacy(movie)
+    let copy = fixture.root.appendingPathComponent("race-legacy/Copy.skycut")
+    let place = WebMotionProjectFiles.directory(for: copy).appendingPathComponent(movie.lastPathComponent)
+    try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data(repeating: 9, count: 4096).write(to: place)
+    var state = TimelineState()
+    state.overlayTracks = [EditLane(clips: [clip])]
+    _ = try VideoEditProjectIO.save(state, to: copy)
+    motionRequire(!FileManager.default.fileExists(atPath: WebMotionReceipts.url(beside: place).path) && WebMotionReceipts.hit(place) == nil,
+                  "a Save As never puts a receipt that binds nothing beside a movie that is there on its own")
+}
+
+@MainActor private func installedFileIsTheStagedOne(_ pair: LoosePair) async throws {
+    let movie = pair.movie
+    try FileManager.default.removeItem(at: WebMotionReceipts.url(beside: movie))
+    // Another writer replaces the file right after publication renamed it in: same size, other bytes, another inode.
+    WebMotionReceipts.afterMovieForChecks = { place in
+        let bytes = try Data(contentsOf: place)
+        let other = place.deletingLastPathComponent().appendingPathComponent(".replacement-\(UUID().uuidString).mov")
+        try Data(bytes.reversed()).write(to: other)
+        guard rename(other.path, place.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+    }
+    _ = try? await WebMotionCache.render(pair.record, directory: movie.deletingLastPathComponent())
+    WebMotionReceipts.afterMovieForChecks = nil
+    motionRequire(WebMotionReceipts.hit(movie) == nil, "a file that replaced the published movie at its place is never bound to the render's hash")
+    let again = try await WebMotionCache.render(pair.record, directory: movie.deletingLastPathComponent())
+    motionRequire(!again.cacheHit && WebMotionReceipts.hit(movie) != nil, "…and the next request renders again and publishes the pair")
+}
+
+@MainActor private func carryWaitsForPublication(_ pair: LoosePair) async throws {
+    let movie = pair.movie
+    // A copy of the pair elsewhere, to be carried into the place by a Save As while a render publishes there.
+    let elsewhere = movie.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Elsewhere")
+    try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+    let source = elsewhere.appendingPathComponent(movie.lastPathComponent)
+    try FileManager.default.copyItem(at: movie, to: source)
+    try FileManager.default.copyItem(at: WebMotionReceipts.url(beside: movie), to: WebMotionReceipts.url(beside: source))
+    try FileManager.default.removeItem(at: movie)
+    try FileManager.default.removeItem(at: WebMotionReceipts.url(beside: movie))
+    let times = CarryTimes()
+    WebMotionCacheFiles.beforeInstallForChecks = { place in
+        guard place.standardizedFileURL == movie.standardizedFileURL else { return }
+        Thread { try? WebMotionProjectFiles.carry(source, to: movie); times.set(carried: Date()) }.start()
+        Thread.sleep(forTimeInterval: 0.5)
+        times.set(installing: Date())
+    }
+    let rendered = try await WebMotionCache.render(pair.record, directory: movie.deletingLastPathComponent())
+    WebMotionCacheFiles.beforeInstallForChecks = nil
+    for _ in 0..<50 where times.carried == nil { try await Task.sleep(nanoseconds: 100_000_000) }
+    let carriedAfter = times.carried.flatMap { carried in times.installing.map { carried > $0 } } ?? false
+    motionRequire(carriedAfter && WebMotionReceipts.hit(movie)?.movieSHA256 == rendered.result.movieSHA256,
+                  "a Save As carrying into a place while a render publishes there waits for it, then keeps that pair")
+}
+
+private final class CarryTimes: @unchecked Sendable {
+    private let lock = NSLock()
+    private var carriedAt: Date?
+    private var installingAt: Date?
+    var carried: Date? { lock.withLock { carriedAt } }
+    var installing: Date? { lock.withLock { installingAt } }
+    func set(carried: Date) { lock.withLock { carriedAt = carried } }
+    func set(installing: Date) { lock.withLock { installingAt = installing } }
+}

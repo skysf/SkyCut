@@ -40,7 +40,7 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/M
   checks/MotionPlacement/Main.swift checks/MotionPlacement/Fixture.swift checks/MotionPlacement/Fingerprints.swift \
   checks/MotionPlacement/Actions.swift checks/MotionPlacement/Approval.swift checks/MotionPlacement/FailureRecovery.swift \
   checks/MotionPlacement/Versions.swift checks/MotionPlacement/Editor.swift checks/MotionPlacement/DurationBounds.swift \
-  checks/MotionPlacement/CacheCommit.swift checks/MotionPlacement/ReceiptPairs.swift checks/MotionPlacement/RecoveryOffMain.swift \
+  checks/MotionPlacement/CacheCommit.swift checks/MotionPlacement/ReceiptPairs.swift checks/MotionPlacement/ReceiptPairRaces.swift checks/MotionPlacement/RecoveryOffMain.swift \
   checks/MotionPlacement/Formats.swift \
   checks/MotionPlacement/Official.swift checks/MotionPlacement/OfficialPreviews.swift checks/MotionPlacement/ClipNames.swift \
   checks/Shared/ScratchDefaults.swift checks/MotionPlacement/Cleanup.swift checks/MotionPlacement/CleanupFixture.swift checks/MotionPlacement/CleanupAgain.swift \

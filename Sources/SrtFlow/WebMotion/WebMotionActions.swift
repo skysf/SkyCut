@@ -34,13 +34,12 @@ enum WebMotionActions {
         let directory = cacheDirectory(for: project)
         let made = try await WebMotionCache.render(record, directory: directory)
         let probed = await MediaProbe.probe(url: made.file, ffmpeg: nil)
-        let info = try probed.get()
         try Task.checkCancellation()
         guard project.isCurrentGeneration(generation) else {
             throw AIToolError(L10n("The project, clip, or source track changed during rendering. The movie was kept in the cache; no edit was applied."))
         }
         // The last await before the commit: from here to `commit` nothing else runs.
-        let rendered = try await inCurrentFolder(made, project: project, generation: generation)
+        let (rendered, info) = try await inCurrentFolder(made, info: try probed.get(), project: project, generation: generation)
         guard project.isCurrentGeneration(generation),
               id == nil || (WebMotionProjectFiles.sameEdit(project.state.clip(with: id!), before)
                 && WebMotionSourceLane.capture(id, in: project.state) == sourceLane) else {
@@ -136,31 +135,30 @@ enum WebMotionActions {
     /// For the checks only: runs on the main actor right before a finished render looks at its project's motion folder again.
     static var beforeFolderCheckForChecks: (@MainActor (VideoEditProject) -> Void)?
 
-    /// The movie as it lies in the project's motion folder now. A Save As during the render moves that folder without a new document
-    /// generation (docs/plans/2026-12-18-code-shots.md, Fact 11), so the movie and its receipt are carried there first, with Save As's rule
-    /// (`WebMotionProjectFiles.carry`), and a mark there goes (a render of the fingerprint removes it). Recovery, Render Again and a cleaned
-    /// clip taking today's movie land through it too. Throws when the folder keeps moving.
-    static func inCurrentFolder(_ rendered: WebMotionCache.Rendered, project: VideoEditProject,
-                                generation: Int) async throws -> WebMotionCache.Rendered {
+    /// The movie as it lies in the project's motion folder now, with its facts (`info`: probed from that very file). A Save As during the
+    /// render moves that folder without a new document generation (docs/plans/2026-12-18-code-shots.md, Fact 11), so the render is carried
+    /// there first as a pair (`WebMotionReceipts.carry`): a valid pair already there is taken with its own result and probed again, never
+    /// this render's facts on another file (Codex CXSHOTS3 B2), and a mark there goes. Recovery, Render Again and a cleaned clip taking
+    /// today's movie land through it too. Throws when the folder keeps moving.
+    static func inCurrentFolder(_ rendered: WebMotionCache.Rendered, info: MediaInfo, project: VideoEditProject,
+                                generation: Int) async throws -> (WebMotionCache.Rendered, MediaInfo) {
         beforeFolderCheckForChecks?(project)
-        var rendered = rendered
+        var (rendered, info) = (rendered, info)
         for _ in 0..<3 {
             // Never into another document's folder: the one this render began for must still be open, and the work still wanted.
             guard project.isCurrentGeneration(generation), !Task.isCancelled else { break }
             let folder = cacheDirectory(for: project)
-            guard rendered.file.deletingLastPathComponent().standardizedFileURL != folder.standardizedFileURL else { return rendered }
-            let source = rendered.file, destination = folder.appendingPathComponent(rendered.file.lastPathComponent)
-            try await MediaReadQueue.run(on: WebMotionCacheFiles.queue) {
+            guard rendered.file.deletingLastPathComponent().standardizedFileURL != folder.standardizedFileURL else { return (rendered, info) }
+            let (source, result) = (rendered.file, rendered.result), destination = folder.appendingPathComponent(rendered.file.lastPathComponent)
+            let carried = try await MediaReadQueue.run(on: WebMotionCacheFiles.queue) {
                 Result {
-                    if FileManager.default.fileExists(atPath: destination.path) {
-                        try WebMotionProjectFiles.carryReceipt(from: source, to: destination)
-                    } else {
-                        try WebMotionProjectFiles.carry(source, to: destination)
-                    }
+                    let carried = try WebMotionReceipts.carry(source, result: result, to: destination)
                     WebMotionProjectFiles.CleanMark.remove(beside: destination)
+                    return carried
                 }
             }.get()
-            rendered.file = destination
+            (rendered.file, rendered.result) = (destination, carried.result)
+            if carried.adopted { info = try await MediaProbe.probe(url: destination, ffmpeg: nil).get() }
         }
         throw AIToolError(L10n("The project, clip, or source track changed during rendering. The movie was kept in the cache; no edit was applied."))
     }

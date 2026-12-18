@@ -107,6 +107,7 @@ xcrun swiftc \
   Sources/SrtFlow/VideoEditProjectFile.swift \
   Sources/SrtFlow/ProjectHandsOff.swift \
   Sources/SrtFlow/WebMotionProjectFiles.swift \
+  Sources/SrtFlow/WebMotion/WebMotionPairLock.swift \
   Sources/SrtFlow/LinkGroupRepair.swift \
   Sources/SrtFlow/VideoEditMediaBookmarkCache.swift \
   Sources/SrtFlow/AudioLibraryCache.swift \
