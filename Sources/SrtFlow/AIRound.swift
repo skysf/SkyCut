@@ -74,8 +74,12 @@ final class AIRound: ObservableObject {
 
     /// 这一轮的快照是不是这个工程的这一次打开（代号全 App 不重号，`DocumentGenerations`）。
     func canUndoRound(_ project: VideoEditProject) -> Bool {
-        snapshot != nil && changeCount > 0 && snapshotGeneration == project.documentGeneration
+        snapshot != nil && changeCount > 0 && belongs(to: project)
     }
+
+    /// The round began on the document open in `project` now: another file opened into its window keeps the short id, and
+    /// so this round, but none of the round's versions or receipts are that document's.
+    func belongs(to project: VideoEditProject) -> Bool { snapshotGeneration == project.documentGeneration }
 
     // MARK: 调用进来
 

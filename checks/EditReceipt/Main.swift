@@ -16,6 +16,7 @@ import SrtFlowMCPKit
 // - HandsOffChecks.swift: the person's hand edits recorded as hands-off ranges (not the AI's, not undo / redo / restores), saved.
 // - FixChecks.swift: the receipt's fixes through the real router (full access, request approval, stale, by hand, the banner).
 // - PopoverChecks.swift: the AI banner popover's own read, two readers' fixes, when the popover reads, Fix these.
+// - PopoverReadChecks.swift: the popover's read while it transcribes (a stand-in recognizer): what lands and when it reads.
 // Never touches the user's SkyCut, keychain or Application Support (an isolated bundle id and temporary folders).
 
 @MainActor
@@ -56,6 +57,7 @@ final class Checks {
             try await runHandsOffChecks(checks, media: media)
             try await runFixChecks(checks, media: media)
             try await runPopoverChecks(checks, media: media)
+            try await runPopoverReadChecks(checks, media: media)
         } catch {
             checks.require(false, "unexpected error: \(error)")
         }

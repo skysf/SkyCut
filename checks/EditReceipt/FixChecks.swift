@@ -97,13 +97,14 @@ func runFixChecks(_ checks: Checks, media: Media) async throws {
     // without asking, the round's own change, counted as fixed.
     let round = AISession.shared.round(for: project)
     _ = await clipAgain()
-    _ = try await EditReceiptTool.read(project, since: round.beforeVersion ?? "", reader: .popover)
+    let popover = try await EditReceiptTool.read(project, since: round.beforeVersion ?? "", reader: .popover)
+    let shown = popover?.outcome.receipt.fixes?.revision ?? ""   // the list the popover shows: "Fix these" applies it
     project.beginLiveEdit()
-    let dragging = await EditFixApply.fromBanner(project)
+    let dragging = await EditFixApply.fromBanner(project, revision: shown)
     project.cancelLiveEdit()
     checks.require(dragging == .refused(.busy, why: dragging.why, held: []), "nothing applies while the person drags: \(dragging)")
     let counted = round.fixedCount
-    let banner = await EditFixApply.fromBanner(project)
+    let banner = await EditFixApply.fromBanner(project, revision: shown)
     checks.require(banner.fixed == 1 && tail >= 7.4 - 1e-6 && round.undoRefusal(project, byAI: false) == nil
                    && round.fixedCount == counted + 1, "the banner applies it in request approval, as the round's own (\(banner))")
     project.effectiveUndoManager?.undo()   // the person's ⌘Z takes the banner's fixes back

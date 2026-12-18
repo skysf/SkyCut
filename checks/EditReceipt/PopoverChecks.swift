@@ -67,7 +67,7 @@ func runPopoverChecks(_ checks: Checks, media: Media) async throws {
     let applied = await call(.editClips, ["apply_fixes": .string(ai)])
     checks.require(applied["fixed"]?.arrayValue?.count == 1 && tail >= 7.4 - 1e-6,
                    "the AI's revision still applies after a popover read (\(applied.encodedString().prefix(200)))")
-    let stale = await EditFixApply.fromBanner(project)
+    let stale = await EditFixApply.fromBanner(project, revision: popoverRevision)
     checks.require(stale == .refused(.staleRevision, why: stale.why, held: []), "applying the AI's fixes makes the popover's stale: \(stale)")
     _ = await call(.undo, ["steps": 1])
 
@@ -77,7 +77,7 @@ func runPopoverChecks(_ checks: Checks, media: Media) async throws {
     let wrong = await call(.editClips, ["apply_fixes": .string(second?.outcome.receipt.fixes?.revision ?? "")])
     checks.require(wrong.encodedString().contains("stale_revision") && abs(tail - 7.3) < 1e-6,
                    "apply_fixes takes only the AI's own revision (\(wrong.encodedString().prefix(200)))")
-    let banner = await EditFixApply.fromBanner(project)
+    let banner = await EditFixApply.fromBanner(project, revision: second?.outcome.receipt.fixes?.revision ?? "")
     checks.require(banner.fixed == 1 && tail >= 7.4 - 1e-6, "the AI's next read leaves the popover's fixes to the banner: \(banner)")
     _ = await call(.undo, ["steps": 1])
 
@@ -136,6 +136,14 @@ private func checkStore(_ checks: Checks, project: VideoEditProject, round: AIRo
     store.close()
     checks.require(store.shown?.fixed == nil, "what Fix these ended with goes when the popover closes")
 
+    // The list the popover shows (Codex CXRCPT5, the ledger): the person's ⌘Z brings the word cut back with its fix ready.
+    project.effectiveUndoManager?.undo()
+    store.open(project)
+    _ = await settled()
+    try await checkShownList(checks, project: project, store: store, version: round.beforeVersion ?? "")
+    _ = await settled()
+    store.close()
+
     // A new round drops the last round's receipt.
     round.beginIfNeeded(project: project)
     title(project, "Three")
@@ -145,11 +153,54 @@ private func checkStore(_ checks: Checks, project: VideoEditProject, round: AIRo
     checks.require(store.shown?.receipt == nil && store.shown?.reading == true, "a new round starts without the last one's receipt")
     _ = await settled()
     store.close()
+
+    // Another file opened into the window keeps the short id and the round (Codex CXRCPT5 finding 6): the round is not the
+    // new document's, so it shows no receipt and opening the popover reads nothing (its version id is the other folder's).
+    project.invalidateDocumentGeneration()
+    checks.require(!RoundReceiptStore.showsReceipt(round, in: project), "a round of the document before shows no receipt")
+    store.open(project)
+    checks.require(store.shown?.reading != true, "and opening the popover reads nothing for it")
+    checks.require(AIRoundVersions.statusJSON(project)["before_round_version"] == nil,
+                   "nor does get_status name its version as this document's round start")
+    store.close()
+}
+
+/// "Fix these" applies the list the popover shows, bound at the click: a newer read landing while the click waits its turn
+/// replaces that list, so nothing is applied, it says stale and reads again; a late read of an older document never replaces
+/// the newer list.
+@MainActor
+private func checkShownList(_ checks: Checks, project: VideoEditProject, store: RoundReceiptStore, version: String) async throws {
+    var tail: Double { project.state.mainClips[0].sourceStart + project.state.mainClips[0].sourceDuration }
+    let shown = store.shown?.receipt?.fixes?.revision
+    let gate = Gate()
+    let holder = Task { await AIToolRouter.shared.onProjectLine(project, tool: "hold") { await gate.wait() } }
+    try? await Task.sleep(nanoseconds: 50_000_000)   // the holder is first on the line
+    store.fix(project)
+    let newer = try await EditReceiptTool.read(project, since: version, reader: .popover)?.outcome.receipt.fixes?.revision
+    gate.open()
+    await holder.value
+    for _ in 0..<400 where store.shown?.fixed == nil { try? await Task.sleep(nanoseconds: 25_000_000) }
+    let outcome = store.shown?.fixed
+    checks.require(shown != nil && newer != nil && newer != shown && outcome == .refused(.staleRevision, why: outcome?.why ?? "", held: [])
+                   && abs(tail - 7.3) < 1e-6, "a click whose shown list was replaced applies nothing (\(String(describing: outcome)))")
+    for _ in 0..<400 where store.shown?.reading == true { try? await Task.sleep(nanoseconds: 25_000_000) }
+    let latest = EditFixLedger.shared.latest(for: project, reader: .popover)
+    checks.require(store.shown?.receipt?.fixes?.revision == latest?.revision && latest?.revision != newer,
+                   "then it reads again and shows the latest list (\(String(describing: latest?.revision)))")
+
+    // A read of an older document landing late (a later receipt number, an older generation) leaves the newer list.
+    guard let latest else { return }
+    EditFixLedger.shared.record(.init(project: latest.project, generation: latest.generation - 1, receipt: latest.receipt + 1,
+                                      revision: "\(latest.project)-r0", after: latest.after, canonical: latest.canonical,
+                                      inputs: latest.inputs, ready: latest.ready, held: latest.held, report: latest.report),
+                                reader: .popover)
+    checks.require(EditFixLedger.shared.latest(for: project, reader: .popover)?.revision == latest.revision,
+                   "a late read of an older document never replaces the newer list")
 }
 
 /// The person types a title (a change that touches no media).
 @MainActor
-private func title(_ project: VideoEditProject, _ text: String) {
+func title(_ project: VideoEditProject, _ text: String) {
     _ = AIUndoGrouping.step(project.effectiveUndoManager) {
         project.perform { $0.textOverlays = [TextOverlay(text: text, timelineStart: 0, duration: 2, row: 0)] }
     }
@@ -188,7 +239,7 @@ private func checkRows(_ checks: Checks, _ receipt: EditReceipt) {
 
 /// Holds the project's line until opened.
 @MainActor
-private final class Gate {
+final class Gate {
     private var waiters: [CheckedContinuation<Void, Never>] = []
     private var isOpen = false
 

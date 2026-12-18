@@ -10,11 +10,13 @@ import SrtFlowShared
 // and only when there is no popover read of the project as it is now (the timeline changed since, a new round began, another
 // document is open); it waits its turn on the project's line, freezes what it reads and lets the line go, and analyses off
 // the main thread. It is no AI call: nothing on the round is started, extended or noted, and it is no AI job. Meanwhile the
-// popover says so quietly and the last receipt stays until the new one replaces it. A read still running when the popover
-// closes is kept for the next open (its words go into the project's word index either way); once the project changes while
-// the popover is closed it could only be thrown away, so it is cancelled (`projectChanged`). "Fix these" applies the
-// popover's fixes (EditFixApply.fromBanner), keeps what it ended with until the popover closes, and reads again after fixes
-// landed or a stale list.
+// popover says so quietly and the last receipt stays until the new one replaces it. A read lands only as a read of this
+// round, of the document open now (a round's own generation: another file opened into the window keeps the round) and of the
+// timeline as it is now; anything else is dropped and, with the popover open, read again. A read still running when the
+// popover closes is kept for the next open (its words go into the project's word index either way); once the project changes
+// while the popover is closed it could only be thrown away, so it is cancelled (`projectChanged`). "Fix these" applies the
+// fixes of the list the popover shows (EditFixApply.fromBanner with its revision, bound at the click), keeps what it ended
+// with until the popover closes, and reads again after fixes landed or a stale list.
 // What it doesn't: the view (AIRoundReceiptView), applying (EditFixApply), the counts (EditReceiptCounts), playing spots
 // (SpotPlayer).
 
@@ -66,10 +68,12 @@ final class RoundReceiptStore: ObservableObject {
         stores[project.shortID] = nil
     }
 
-    /// Whether the round has a receipt to show: it finished (or was stopped) after changing the project, and its starting
-    /// point was saved as a version to read since.
-    static func showsReceipt(_ round: AIRound) -> Bool {
+    /// Whether the round has a receipt to show: it finished (or was stopped) after changing the project, its starting point was
+    /// saved as a version to read since, and it began on the document open now (another file opened into the window keeps
+    /// the short id and the round, whose version id would be looked up in the new document's folder: Codex CXRCPT5 finding 6).
+    static func showsReceipt(_ round: AIRound, in project: VideoEditProject) -> Bool {
         (round.phase == .finished || round.phase == .stopped) && round.changeCount > 0 && round.beforeVersion != nil
+            && round.belongs(to: project)
     }
 
     // MARK: The popover
@@ -91,19 +95,22 @@ final class RoundReceiptStore: ObservableObject {
         cancel()
     }
 
-    /// "Fix these": the popover's latest fixes, then a read again when the project changed or the list was stale.
+    /// "Fix these": the fixes of the list the popover shows (bound at the click: a newer read replacing it makes it stale), then
+    /// a read again when the project changed or the list was stale.
     func fix(_ project: VideoEditProject) {
-        guard let current = shown, !current.fixing else { return }
+        guard let current = shown, !current.fixing, let revision = current.receipt?.fixes?.revision else { return }
         shown?.fixing = true
         shown?.fixed = nil
         Task { [weak self, weak project] in
             guard let project else { return }
-            let outcome = await EditFixApply.fromBanner(project)
+            let outcome = await EditFixApply.fromBanner(project, revision: revision)
             guard let self, self.shown?.round == current.round else { return }
             self.shown?.fixing = false
             self.shown?.fixed = outcome
             switch outcome {
-            case .applied, .refused(.staleRevision, _, _): self.refresh(project)
+            case .applied, .refused(.staleRevision, _, _):
+                self.shown?.after = nil   // read again even with the timeline as it was: a newer read may hold the list
+                self.refresh(project)
             case .refused: break
             }
         }
@@ -112,7 +119,7 @@ final class RoundReceiptStore: ObservableObject {
     // MARK: Reading
 
     private func refresh(_ project: VideoEditProject) {
-        guard !isStaged, let round = AISession.shared.existingRound(for: project), Self.showsReceipt(round),
+        guard !isStaged, let round = AISession.shared.existingRound(for: project), Self.showsReceipt(round, in: project),
               let version = round.beforeVersion else { return }
         let key = Round(id: round.id, generation: project.documentGeneration)
         if shown?.round != key {
@@ -139,22 +146,29 @@ final class RoundReceiptStore: ObservableObject {
                 }
             }
             guard !Task.isCancelled else { return }
-            self?.land(result, key: key)
+            self?.land(result, key: key, project: project)
         }
     }
 
-    private func land(_ result: Result<EditReceiptTool.Read?, Error>, key: Round) {
+    /// Shown only as a read of this round, of the document open now and of the timeline as it is now; anything else is
+    /// dropped, never shown as current, and read again while the popover is open (Codex CXRCPT5 finding 6).
+    private func land(_ result: Result<EditReceiptTool.Read?, Error>, key: Round, project: VideoEditProject) {
         task = nil
         asked = nil
         guard shown?.round == key else { return }
-        if case .success(let read?) = result {
+        shown?.reading = false
+        guard project.documentGeneration == key.generation, let round = AISession.shared.existingRound(for: project),
+              round.id == key.id, Self.showsReceipt(round, in: project) else { return }
+        switch result {
+        case .success(let read?) where read.after == project.state:
             shown?.receipt = read.outcome.receipt
             shown?.after = read.after
             shown?.failed = false
-        } else {
+        case .success(.some):   // the timeline changed while it read
+            if isOpen { refresh(project) }
+        case .success(nil), .failure:
             shown?.failed = true
         }
-        shown?.reading = false
     }
 
     private func cancel() {

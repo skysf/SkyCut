@@ -10,8 +10,9 @@ import SrtFlowShared
 // the AI's reads (`get_timeline changes=true`, applied by `edit_clips apply_fixes`) and the AI banner's popover (its read since
 // the round's "before" version, applied by "Fix these"), so a popover read never makes the AI's still-current revision stale
 // and the AI's next read never replaces the popover's. A newer read of the same reader replaces its entry, an older one
-// finishing late never does; applying an entry's fixes marks them applied, and both revisions then no longer match the project
-// (each apply checks the project still equals its read). Forgotten when the project closes; nothing survives a restart.
+// finishing late never does (nor one of an older document); applying an entry's fixes marks them applied, and both revisions
+// then no longer match the project (each apply checks the project still equals its read, and that its entry is still the
+// reader's latest). Forgotten when the project closes; nothing survives a restart.
 // What it doesn't: reading the changes (EditReceiptTool), applying (EditFixApply).
 
 @MainActor
@@ -49,10 +50,11 @@ final class EditFixLedger {
 
     private var entries: [Key: Entry] = [:]
 
-    /// A completed read's fixes: kept unless a newer read of the same document by the same reader is already here.
+    /// A completed read's fixes: kept unless the same reader's entry here is newer, of a later document (generations only grow)
+    /// or a later read of the same one: a late result of an older document never replaces a newer entry (Codex CXRCPT5).
     func record(_ entry: Entry, reader: Reader) {
         let key = Key(project: entry.project, reader: reader)
-        if let existing = entries[key], existing.generation == entry.generation, existing.receipt > entry.receipt { return }
+        if let existing = entries[key], (existing.generation, existing.receipt) > (entry.generation, entry.receipt) { return }
         entries[key] = entry
     }
 

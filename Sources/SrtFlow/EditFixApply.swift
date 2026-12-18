@@ -6,11 +6,13 @@ import SrtFlowShared
 //
 // What it covers: applying the ready fixes of a project's latest changes read (EditFixLedger), for the AI (its own latest read:
 // `edit_clips apply_fixes=<revision>`, asking first in request-approval mode: EditFixApproval) and for the person (the banner's
-// "Fix these", `fromBanner`: the popover's latest read, either mode, on the project's line like an AI call; what it ended with
-// as kinds the popover says in the person's language, `BannerOutcome`). Right before anything is applied, and again
+// "Fix these", `fromBanner`: the list the popover showed at the click, if it is still the popover's latest read, either mode,
+// on the project's line like an AI call; what it ended with as kinds the popover says in the person's language,
+// `BannerOutcome`). Right before anything is applied, and again
 // after every wait: the same document; Stop not pressed; no job that lands on the timeline running for it; no gesture, subtitle
 // or marker note open; the same Linkage switch; the project still equal to the read's frozen "after" (canonical form), and its
-// media files still the ones the read was frozen with. Anything different: nothing applied, and the answer says to read again. Then every hand edit so far becomes a
+// media files still the ones the read was frozen with; right before the commit, the read still the reader's latest and none
+// of it applied. Anything different: nothing applied, and the answer says to read again. Then every hand edit so far becomes a
 // hands-off range (HandsOffRecorder.settle), the whole dry run runs again on the project as it is (EditFixDryRun: a fix that
 // now touches a hands-off range or anything beyond its span is held), the state before is saved as a version
 // (`before_fixes`), and the fixes land as one undo step of their own ("Apply AI Fixes"), the settled state the dry run checked,
@@ -66,19 +68,17 @@ enum EditFixApply {
 
     // MARK: The person
 
-    /// The banner's "Fix these": the popover's latest read's ready fixes, in either permission mode, through the same path as
+    /// The banner's "Fix these": the ready fixes of `revision`, the list the popover showed when the person clicked (stale once
+    /// a newer popover read replaced it: never a list they didn't see), in either permission mode, through the same path as
     /// the AI's.
-    static func fromBanner(_ project: VideoEditProject) async -> BannerOutcome {
+    static func fromBanner(_ project: VideoEditProject, revision: String) async -> BannerOutcome {
         await AIToolRouter.shared.onProjectLine(project, tool: "fix_these") {
             let round = AISession.shared.round(for: project)
             let context = AICallContext(client: round.clientName.isEmpty ? "AI" : round.clientName, project: project.shortID,
                                         stopsWith: project.shortID).within(round)
             do {
                 let outcome = try await AICallContext.$current.withValue(context) { () async throws -> Outcome in
-                    guard let entry = EditFixLedger.shared.latest(for: project, reader: .popover) else {
-                        throw stale("SkyCut has no list of fixes for this project.")
-                    }
-                    return try await apply(try latest(entry.revision, project, reader: .popover), project, reader: .popover)
+                    try await apply(try latest(revision, project, reader: .popover), project, reader: .popover)
                 }
                 guard !outcome.applied.isEmpty else {
                     return .refused(.nothingApplied, why: "every fix was held: " + outcome.held.map(\.why).joined(separator: "; "),
@@ -126,6 +126,9 @@ enum EditFixApply {
         guard let result = checked.0 else { throw stale("SkyCut could not check the fixes again.") }
         try ensureUnchanged(project, entry)
         guard project.state == state else { throw stale("the project changed while SkyCut was checking the fixes.") }
+        // Still the reader's latest list, none of it applied: a read that landed while SkyCut checked replaced it.
+        guard let now = EditFixLedger.shared.latest(for: project, reader: reader), now.revision == entry.revision, now.applied.isEmpty
+        else { throw stale("a newer read of the changes replaced \(entry.revision).") }
         var outcome = Outcome(revision: entry.revision, applied: [], held: result.held)
         guard !result.ready.isEmpty else { return outcome }
         switch ProjectVersionStore.for(project).save(project.state, kind: .beforeFixes) {

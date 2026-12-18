@@ -125,15 +125,16 @@ struct AIActivityDetails: View {
                 .accessibilityIdentifier("ai-activity-details")
             Text(verbatim: message)
                 .fixedSize(horizontal: false, vertical: true)
-            // The saved version from before this round (docs/architecture/project-versions.md): the same id the AI is told.
-            if let version = round.beforeVersion {
+            // The saved version from before this round (docs/architecture/project-versions.md): the same id the AI is told; none
+            // for a round of the document this window had before (its id is that document's).
+            if let version = round.beforeVersion, round.belongs(to: project) {
                 Text(verbatim: String(format: L10n("Saved before this round as %@ (project menu ▸ Versions…)."), version))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             // The round's receipt: read since the version above when the popover opens (edit receipt plan section 9).
-            if RoundReceiptStore.showsReceipt(round) {
+            if RoundReceiptStore.showsReceipt(round, in: project) {
                 AIRoundReceiptView(store: RoundReceiptStore.of(project), round: round, project: project, close: close)
             }
             // Others changed the project during the round (B139): undoing it as a whole would take their changes back too.
