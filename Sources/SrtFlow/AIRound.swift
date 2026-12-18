@@ -324,10 +324,12 @@ enum RoundUndoRefusal: Equatable {
     }
 
     /// The person's typing pending over a change: what the AI is told when `doing` (undoing the round, going back to a version)
-    /// would drop it, and its status.
+    /// would drop it, and its status. Never "once they finished typing": ending the field drops that draft (its compare-and-set
+    /// fails over the change), so the person copies it first (the banner says so too: Codex CXRCPT8 finding 3).
     static func typingMessage(_ doing: String) -> String {
         "The user is typing in a subtitle or a marker note that changed after they began, and \(doing) now would drop what "
-            + "they typed. Nothing was changed. Ask the user what to undo once they have finished typing."
+            + "they typed. Nothing was changed. Tell the user to copy what they typed before leaving the field, wait until they "
+            + "say it is safe, then try again."
     }
 
     static let typingStatus = "user_typing"

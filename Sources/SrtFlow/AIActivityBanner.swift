@@ -142,7 +142,7 @@ struct AIActivityDetails: View {
             if let refusal = round.undoRefusal(project, byAI: false) {
                 Group {
                     if refusal == .typing {
-                        Text("This round can’t be undone while you are typing in something that changed since you began. Finish typing first.")
+                        Text("This round can’t be undone while you are typing in something the AI changed since you began. Copy your text before you leave the field: it isn’t kept when the AI changed the same line or note.")
                     } else {
                         Text("This round can’t be undone as a whole: the project was also changed outside it (by hand, or by an earlier job). Undo step by step with ⌘Z, or go back to the version saved before this round.")
                     }

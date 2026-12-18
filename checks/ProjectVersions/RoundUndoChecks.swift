@@ -354,6 +354,17 @@ private func runTypingOverAChangeChecks(_ checks: Checks, project: VideoEditProj
                    "the banner's Undo This Round refuses too and keeps the draft")
     let refusedBack = await goingBack(to: round.beforeVersion)
     checks.require(refusedBack.contains("typing") && kept(), "going back to a version refuses and keeps it: \(refusedBack)")
+    // Nothing tells anyone to end the field, which drops this draft (Codex CXRCPT8 finding 3): the AI waits for the person, and
+    // the banner tells the person to copy their text first, in every language.
+    let waits = "Tell the user to copy what they typed before leaving the field, wait until they say it is safe, then try again."
+    checks.require(refused.encodedString().contains(waits) && refusedBack.contains(waits), "the AI is told to wait: \(refusedBack)")
+    let line = "This round can’t be undone while you are typing in something the AI changed since you began. Copy your text "
+        + "before you leave the field: it isn’t kept when the AI changed the same line or note."
+    for (language, copy) in [("en", "Copy your text"), ("zh-Hans", "请先复制"), ("es", "Copia tu texto")] {
+        let table = (try? Data(contentsOf: URL(fileURLWithPath: "Sources/SrtFlow/Resources/\(language).lproj/Localizable.strings")))
+            .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: String] }
+        checks.require(table?[line]?.contains(copy) == true, "the banner's typing line says to copy the text first (\(language))")
+    }
     project.discardSubtitleDraft()
 
     // A marker note begun before the AI changed it: undo round=true puts the note back and the draft commits.
