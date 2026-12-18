@@ -51,6 +51,13 @@ if BODY="$(require_func 'static func settle(' "$SETTLEMENT")"; then
 fi
 MOVERS="$(grep -rl 'TimelineMomentFollow.move(from:' Sources/SrtFlow --include='*.swift' | grep -v "^${LINKAGE}$" || true)"
 [ -z "$MOVERS" ] || fail "rule 14 (TimelineMomentFollow.move) runs outside TimelineLinkage: ${MOVERS}"
+# Codex CXSHOTS4 C7: the registry installs the inferred voice rule from SkyCut's own folders only: never the audio library, whose
+# lookup fetches its manifests (a fetch at every launch and in every check that opens a project).
+if BODY="$(require_func 'static func installMomentVoices(' Sources/SrtFlow/AIListenVoiceCheck.swift)"; then
+  grep -q 'Provenance(folders: folders())' <<<"$BODY" && ! grep -q 'provenance()' <<<"$BODY" \
+    || fail "installMomentVoices reads the audio library (provenance()): build the voice rule from folders() only"
+fi
+grep -q 'AIListenVoiceCheck.installMomentVoices()' Sources/SrtFlow/OpenProjects.swift || fail "the open projects' registry no longer installs rule 14's inferred voices"
 [ "$(grep -c 'where !owned.contains(' "$LINKAGE")" -ge 5 ] && grep -q 'guard !owned.contains(id) else { return nil }' "$LINKAGE" \
   || fail "V1's rules (clips, shapes, texts, filters, lines) or a V1 drag no longer leave what is tied to a moment to its moment"
 # 规则（画面账、挪 / 删）只许在这两个文件里：别处再算一份「谁压在谁上面」迟早分叉。

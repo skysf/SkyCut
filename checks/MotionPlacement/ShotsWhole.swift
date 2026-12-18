@@ -58,6 +58,7 @@ import SrtFlowWebMotionKit
     try await keepsV1Slot(fixture, shot: placed.clip.id)
     try await savedAsMidRange(fixture, shot: placed.clip.id)
     try await strictNeverCached(fixture)
+    try await shownAsFile(fixture)
     try await requestRefusals(fixture, shot: placed.clip.id)
 }
 
@@ -80,9 +81,45 @@ import SrtFlowWebMotionKit
                     && after.mainClips.map(\.timelineStart) == before.mainClips.map(\.timelineStart)
                     && after.overlayTracks.flatMap(\.clips).count == before.overlayTracks.flatMap(\.clips).count,
                   "a range over a shot on V1 keeps it in its slot on V1: \(answer.payload)")
+    // A shot drawn in parts takes a pair in a new folder only when each part draws there as it drew here (C4, a Save As meanwhile).
+    if let clip = project.state.clip(with: shot), let parts = clip.webMotion?.parts, let result = WebMotionReceipts.hit(clip.sourceURL) {
+        var other = result
+        other.frameHashes = other.frameHashes.map { _ in String(repeating: "0", count: 64) }
+        motionRequire(WebMotionActions.adoptable(result, as: result, parts: parts, strict: false, whole: false)
+                        && !WebMotionActions.adoptable(other, as: result, parts: parts, strict: false, whole: false),
+                      "a pair in a new folder stands for a shot drawn in parts only when each part draws as recorded")
+    } else {
+        motionRequire(false, "the shot on V1 is drawn in parts, with its receipt")
+    }
+    // The whole render the range's refusal recommends (only clip_id) keeps it there too: same length, no place named.
+    let whole = try await fixture.completed(try await fixture.call(["clip_id": .string(id)]))
+    motionRequire(!whole.failed && project.state.mainClips.firstIndex { $0.id == shot } == index
+                    && project.state.mainClips.map(\.timelineStart) == before.mainClips.map(\.timelineStart),
+                  "set_motion with only the clip_id of a shot on V1 keeps it in its slot: \(whole.payload)")
 }
 
-/// A Save As while part of a shot renders: the clip's movie is another file at the commit, so nothing is committed (C1).
+/// A movie from before code shots that a project also shows as an ordinary file: a whole render takes it as it is (it can't be drawn
+/// again in its place), and a range over it is refused with its own reason, never the loop of receipt_unbound (review of CXSHOTS4).
+@MainActor private func shownAsFile(_ fixture: MotionFixture) async throws {
+    let project = fixture.project
+    let placed = try await WebMotionActions.place(record: ShotPage.record(fixture, ["late": "#e0e0e0", "seed": 9.0]), at: 40, project: project)
+    let movie = placed.clip.sourceURL, id = AIShortIDs(state: project.state).short(placed.clip.id)
+    guard var legacy = WebMotionReceipts.read(beside: movie) else { return motionRequire(false, "the shot has a receipt") }
+    (legacy.movieSHA256, legacy.movieBytes, legacy.movieFile, legacy.moments) = (nil, nil, nil, nil)
+    try JSONEncoder().encode(legacy).write(to: WebMotionReceipts.url(beside: movie))
+    let mark = WebMotionProjectFiles.plainMark(beside: movie)
+    try Data("plain".utf8).write(to: mark)
+    defer { try? FileManager.default.removeItem(at: mark) }
+    let bytes = try Data(contentsOf: movie)
+    let whole = try await fixture.completed(try await fixture.call(["clip_id": .string(id)]))
+    motionRequire(!whole.failed && (try? Data(contentsOf: movie)) == bytes, "a whole render takes a movie shown as a file as it is: \(whole.payload)")
+    let part = try await fixture.completed(try await fixture.call(["clip_id": .string(id), "parameters": ["late": "#ffbf00", "from": 0.5],
+                                                                   "range": [0.5, 1.0]]))
+    motionRequire(part.failed && part.payload["reason"]?.stringValue == "movie_shown_as_file", "…and a range over it says why: \(part.payload)")
+}
+
+/// A Save As while part of a shot renders, and the clip taking the movie beside the new file (recovery's step after a Save As): the
+/// clip's movie is another file at the commit, so nothing is committed (C1; the old guard compared only the name and the old path).
 @MainActor private func savedAsMidRange(_ fixture: MotionFixture, shot: UUID) async throws {
     let project = fixture.project
     guard let clip = project.state.clip(with: shot) else { return motionRequire(false, "the shot is there") }
@@ -90,6 +127,8 @@ import SrtFlowWebMotionKit
     WebMotionActions.beforeFolderCheckForChecks = { project in
         WebMotionActions.beforeFolderCheckForChecks = nil
         motionRequire(project.saveDocument(as: moved), "the Save As during the range is written")
+        let copy = WebMotionProjectFiles.directory(for: moved).appendingPathComponent(clip.sourceURL.lastPathComponent)
+        project.applyDocumentRepair { $0.update(shot) { $0.sourceURL = copy } }
     }
     defer { WebMotionActions.beforeFolderCheckForChecks = nil }
     // The frames before 0.25 s draw as they do (the shot turns at 0.25 s already): only the Save As can stop this range.
@@ -114,8 +153,10 @@ import SrtFlowWebMotionKit
     do {
         _ = try await WebMotionCache.render(record, directory: directory, strict: true)
         motionRequire(false, "a render asked for in a call never takes that cached movie")
+    } catch WebMotionRenderError.rejected(let result) {
+        motionRequire(result.failure?.check == .frameEntry, "…it renders and fails the malformed moments at frame entry: \(String(describing: result.failure))")
     } catch {
-        motionRequire("\(error)".contains("moments") || "\(error)".contains("frame"), "…it renders and fails the malformed moments: \(error)")
+        motionRequire(false, "…it renders and fails the malformed moments at frame entry: \(error)")
     }
 }
 
@@ -134,6 +175,10 @@ import SrtFlowWebMotionKit
     motionRequire(malformed.0 == "range_invalid" && malformed.1 != nil, "a range with an entry that isn't a number is refused, not dropped: \(malformed)")
     let alone = await reason(["clip_id": .string(id), "ties": ["a1:land"], "page": "<p>"])
     motionRequire(alone.0 == "ties_with_other" && alone.1 != nil, "ties beside a render is refused with a reason and a next step: \(alone)")
+    let typed = [await reason(["clip_id": .string(id), "parameters": ["late": "#010203"], "range": "0.2"]),
+                 await reason(["clip_id": .string(id), "ties": [3]]), await reason(["clip_id": "c999", "ties": ["a1:land"]])]
+    motionRequire(typed.map(\.0) == ["range_invalid", "ties_invalid", "not_a_shot"] && typed.allSatisfy { $0.1 != nil },
+                  "a range that isn't a list, a tie that isn't text and an unknown shot are refused with a reason and a next step: \(typed)")
     let clipped = try await fixture.completed(try await fixture.call(["clip_id": .string(id), "parameters": ["late": "#0a0b0c", "from": 0.25],
                                                                       "range": [0.25, 3]]))
     motionRequire(clipped.payload["range"]?["requested"]?.arrayValue?.last?.doubleValue == 3 && clipped.payload["range"]?["applied"]?.arrayValue?.last?.doubleValue == 1,
@@ -146,6 +191,7 @@ import SrtFlowWebMotionKit
     } catch let refusal as AIMotionTies.Refusal {
         motionRequire(refusal.reason == "too_far", "a tie more than a day from its moment is refused (\(refusal.reason))")
     }
+    project.applyDocumentRepair { $0.textOverlays.removeAll { $0.id == far.id } }
     let narration = EditClip(sourceURL: URL(fileURLWithPath: "/tmp/p/Voiceovers/line.wav"), isAudioOnly: true, sourceDuration: 1)
     motionRequire(TimelineMomentFollow.inferredVoice?(narration) == true, "the open projects' registry installs the inferred voice rule")
 }

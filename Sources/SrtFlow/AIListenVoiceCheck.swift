@@ -43,22 +43,27 @@ enum AIListenVoiceCheck {
     static func provenance() -> AIListenVoicePlan.Provenance {
         var library: [String: AIListenVoicePlan.Kind] = [:]
         for item in AudioLibraryLookup.loadedItems { library[item.id] = item.kind == .sfx ? .effects : .music }
-        // The folders AIWorkspace.Output writes to, under every interface language's name (a project made in Chinese keeps 配音).
+        return AIListenVoicePlan.Provenance(library: library, folders: folders())
+    }
+
+    /// The folders AIWorkspace.Output writes to, under every interface language's name (a project made in Chinese keeps 配音).
+    static func folders() -> [String: AIListenVoicePlan.Kind] {
         var folders: [String: AIListenVoicePlan.Kind] = [:]
         for (key, kind) in [("Voiceovers", AIListenVoicePlan.Kind.voice), ("Sound Effects", .effects), ("Generated", .music)] {
             for language in AppLanguage.allCases {
                 folders[language.bundle.localizedString(forKey: key, value: key, table: nil)] = kind
             }
         }
-        return AIListenVoicePlan.Provenance(library: library, folders: folders)
+        return folders
     }
 }
 
 extension AIListenVoiceCheck {
     /// Rule 14's "voice never over voice" counts a clip without a saved role as a voice the way the delivery checks infer one: by
-    /// SkyCut's own voice-over folders (`provenance`; Codex CXSHOTS4 C7). Installed once, when the open projects' registry starts.
+    /// SkyCut's own voice-over folders (`folders`, never the audio library: nothing is fetched; Codex CXSHOTS4 C7). Installed once, when
+    /// the open projects' registry starts.
     static func installMomentVoices() {
-        let provenance = AIListenVoicePlan.Provenance(folders: provenance().folders)
+        let provenance = AIListenVoicePlan.Provenance(folders: folders())
         TimelineMomentFollow.inferredVoice = { provenance.kind(of: $0) == .voice }
     }
 }

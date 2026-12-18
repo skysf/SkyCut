@@ -62,6 +62,10 @@ enum WebMotionPartRender {
         }
         try sameMethod(record, as: old)
         let receipt = await MediaReadQueue.run(on: WebMotionCacheFiles.queue) { WebMotionReceipts.hit(clip.sourceURL) }
+        if let receipt, !WebMotionReceipts.complete(receipt), await WebMotionCache.shownAsFile(clip.sourceURL) {
+            throw Refusal(reason: "movie_shown_as_file", message: "This shot's movie was rendered before SkyCut could keep part of one, and a "
+                + "project shows it as an ordinary file, so it can't be drawn again in its place: change the whole shot first.")
+        }
         guard let receipt, WebMotionReceipts.complete(receipt), let digest = receipt.movieSHA256, let file = receipt.movieFile else {
             throw Refusal(reason: "receipt_unbound", message: "This shot's movie was rendered before SkyCut could keep part of one, or isn't "
                 + "there: render it once as it is (set_motion with only its clip_id), then draw the part.")

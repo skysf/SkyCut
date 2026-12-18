@@ -27,13 +27,14 @@ enum AIMotionTies {
                                       reason: "ties_with_other", next: "Send ties in a call of its own, with only the shot's clip_id.")
         }
         let state = project.state, ids = AIShortIDs(state: state)
-        guard let id = try args.string("clip_id").map({ try ids.resolve($0) }), let shot = state.clip(with: id), shot.webMotion != nil else {
+        guard let id = (try? args.string("clip_id")).flatMap({ $0 }).flatMap({ try? ids.resolve($0) }), let shot = state.clip(with: id),
+              shot.webMotion != nil else {
             throw AIToolError.refusal("ties needs clip_id: the code shot (a web-motion clip) whose moments the items follow.",
                                       reason: "not_a_shot", next: "Read get_timeline and give the code shot's id as clip_id.")
         }
         let malformed = AIToolError.refusal("ties lists 1 to 200 entries, each item_id:moment, or item_id: to untie.", reason: "ties_invalid",
                                             next: "Write each entry as item_id:moment (or item_id: to untie).")
-        guard let entries = try args.stringArray("ties"), (1...200).contains(entries.count) else { throw malformed }
+        guard let entries = (try? args.stringArray("ties")).flatMap({ $0 }), (1...200).contains(entries.count) else { throw malformed }
         var changes: [(id: UUID, tie: MomentTie?)] = []
         for entry in entries {
             let parts = entry.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)

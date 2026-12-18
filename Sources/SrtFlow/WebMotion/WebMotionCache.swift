@@ -156,7 +156,14 @@ enum WebMotionCache {
             // The same fingerprint draws the same frames, so a movie with a passing receipt is reused when it shows what a fresh render
             // must. `force` renders anyway, for the checks that compare two real renders; a re-render never removes the movie clips and
             // undo may be using.
-            if !force, let cached = await cached(place), acceptance.problem(with: cached.result, found: true) == nil { return cached }
+            if !force, let cached = await cached(place) {
+                if acceptance.problem(with: cached.result, found: true) == nil { return cached }
+                // A project shows that movie as an ordinary file: it is never drawn again in its place, so an explicit whole render takes
+                // it unbound when that is all it lacks (CXSHOTS4: publication would refuse it).
+                var unbound = acceptance
+                unbound.whole = false
+                if whole, unbound.problem(with: cached.result, found: true) == nil, await shownAsFile(place.movie) { return cached }
+            }
             do {
                 return try await renderOnce(place, method: method, acceptance: acceptance, force: force, strict: strict, part: part)
             } catch WebMotionRenderError.capability(let failure) {
@@ -205,6 +212,13 @@ enum WebMotionCache {
         }.get()
         try Task.checkCancellation()
         return Rendered(record: recording(rendered.result, in: record), file: movie, result: rendered.result, cacheHit: kept.value)
+    }
+
+    /// A project shows the movie as an ordinary file (its `.plain` mark): it is never replaced.
+    static func shownAsFile(_ movie: URL) async -> Bool {
+        await MediaReadQueue.run(on: WebMotionCacheFiles.queue) {
+            FileManager.default.fileExists(atPath: WebMotionProjectFiles.plainMark(beside: movie).path)
+        }
     }
 
     /// Whether publication kept a valid pair it found in place (set on the cache queue, read after the render returned).

@@ -28,7 +28,10 @@ require("checks/MotionPlacement/Main.swift", "try await runMotionApprovalChecks(
 require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "AIJobs.shared.start(.motion")
 require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "AIJobs.shared.finish(job, .done")
 require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "AIRoundVersions.reporting(project, in: answer)")
-require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "request.expectedSourceLane != WebMotionSourceLane.capture(placed.clip.id, in: project.state)")
+# The edit is noted unless the movie was taken as it was and neither the clip nor its lane differs (Codex CXSHOTS4 C6).
+require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "lane: request.expectedSourceLane,")
+require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "now: WebMotionSourceLane.capture(placed.clip.id, in: project.state)")
+require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "placed.rendered.cacheHit && expected == placed.clip && lane == now")
 require("Sources/SrtFlow/WebMotion/WebMotionActions.swift", "project.isCurrentGeneration(generation)")
 require("Sources/SrtFlow/WebMotion/WebMotionActions.swift", "WebMotionProjectFiles.sameEdit(project.state.clip(with: id!), before)")
 require("Sources/SrtFlow/WebMotion/WebMotionActions.swift", "let sourceLane = WebMotionSourceLane.capture(id, in: project.state)")

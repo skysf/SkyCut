@@ -24,9 +24,16 @@ struct AIMotionRequest {
 
     init(_ args: AIToolArguments, state: TimelineState, playhead: Double) throws {
         range = try Self.range(args)
-        let replacing = try args.string("clip_id").map { try AIShortIDs(state: state).resolve($0) }
+        let replacing = try args.string("clip_id").map { id in
+            guard let resolved = try? AIShortIDs(state: state).resolve(id) else {
+                throw AIToolError.refusal("No clip has the id \(id).", reason: "not_a_shot", next: "Read get_timeline and give a code shot's id.")
+            }
+            return resolved
+        }
         let current = replacing.flatMap { state.clip(with: $0) }
-        if replacing != nil, current?.webMotion == nil { throw AIToolError("clip_id must be a web-motion clip.") }
+        if replacing != nil, current?.webMotion == nil {
+            throw AIToolError.refusal("clip_id must be a web-motion clip.", reason: "not_a_shot", next: "Read get_timeline and give a code shot's id.")
+        }
         let page = try args.string("page")
         let template = try args.string("template")
         guard page == nil || template == nil else { throw AIToolError("Pass template or page, not both.") }
@@ -101,7 +108,7 @@ struct AIMotionRequest {
     private static func range(_ args: AIToolArguments) throws -> ClosedRange<Double>? {
         guard args.has("range") else { return nil }
         // Every entry a number: one that isn't is refused, never dropped (two entries would be left of three).
-        let entries = try args.array("range") ?? []
+        let entries = (try? args.array("range")) ?? []
         let values = entries.compactMap(\.doubleValue)
         guard entries.count == 2, values.count == 2, values.allSatisfy(\.isFinite), values[0] >= 0, values[0] < values[1] else {
             throw AIToolError.refusal("range must be [from, to]: two page seconds, 0 ≤ from < to.", reason: "range_invalid",

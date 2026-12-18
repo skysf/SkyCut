@@ -70,9 +70,11 @@ enum WebMotionActions {
             throw AIToolError(L10n("The project, clip, or source track changed during rendering. The movie was kept in the cache; no edit was applied."))
         }
         let prepared = try preparedClip(before, rendered: rendered, info: info, start: start)
-        // A range keeps the shot's length and timing: it stays in its slot, on V1 too (never moved to an upper track; Codex CXSHOTS4 C10).
-        let placed = try commit(prepared, replacing: id, requested: requested, laneID: laneID, explicitTarget: target, inPlace: part != nil,
-                                project: project)
+        // A range keeps the shot's length and timing, and so does a render that names no place and keeps its length (the whole render
+        // that binds a movie from before code shots): it stays in its slot, on V1 too, never moved to an upper track (CXSHOTS4 C10).
+        let unmoved = target == nil && at == nil && hitAt == nil && before.map { abs($0.timelineDuration - prepared.timelineDuration) < 0.000001 } == true
+        let placed = try commit(prepared, replacing: id, requested: requested, laneID: laneID, explicitTarget: target,
+                                inPlace: part != nil || unmoved, project: project)
         return Placement(clip: placed, rendered: rendered, warnings: WebMotionEnvironment.warnings(for: rendered.record), droppedParts: droppedParts,
                          part: part)
     }
@@ -190,10 +192,11 @@ enum WebMotionActions {
             let folder = cacheDirectory(for: project)
             guard rendered.file.deletingLastPathComponent().standardizedFileURL != folder.standardizedFileURL else { return (rendered, info) }
             let (source, result) = (rendered.file, rendered.result), destination = folder.appendingPathComponent(rendered.file.lastPathComponent)
+            let parts = rendered.record.parts
             let carried = try await MediaReadQueue.run(on: WebMotionCacheFiles.queue) {
                 Result {
                     let carried = try WebMotionReceipts.carry(source, result: result, to: destination,
-                                                              accepts: { adoptable($0, as: result, strict: strict, whole: whole) })
+                                                              accepts: { adoptable($0, as: result, parts: parts, strict: strict, whole: whole) })
                     WebMotionProjectFiles.CleanMark.remove(beside: destination)
                     return carried
                 }
@@ -208,10 +211,12 @@ enum WebMotionActions {
     }
 
     /// A pair found in the project's folder stands for a render when it shows what that render does: the same moments (any, when the
-    /// render knows none: a movie from before them), none read from a malformed declaration for a call that asked, and a bound receipt
-    /// for an explicit whole render.
-    nonisolated static func adoptable(_ there: WebMotionResult, as mine: WebMotionResult, strict: Bool, whole: Bool) -> Bool {
+    /// render knows none: a movie from before them), each part of a shot drawn in parts as this render drew it, none read from a malformed
+    /// declaration for a call that asked, and a bound receipt for an explicit whole render.
+    nonisolated static func adoptable(_ there: WebMotionResult, as mine: WebMotionResult, parts: WebMotionClipParts?, strict: Bool,
+                                      whole: Bool) -> Bool {
         (mine.moments == nil || there.moments == mine.moments) && !(strict && there.readMomentsAsNone)
+            && (parts.map { WebMotionParts.drawnTheSame($0, frameHashes: there.frameHashes) } ?? true)
             && (!whole || WebMotionReceipts.complete(there))
     }
 

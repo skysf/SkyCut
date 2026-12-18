@@ -154,7 +154,12 @@ enum AITimelineTools {
                     try soundOfVideo(&clip, &isAudio, mode: sound, kind: media.kind, name: name, index: index)
                 }
                 if request.hitAt != nil, media.kind == .image, request.follow == nil || request.hit != nil {
-                    throw AIToolError("clips[\(index)]: \(name) is an image; place it with start.")
+                    let message = "clips[\(index)]: \(name) is an image; place it with start."
+                    if request.follow != nil {
+                        throw AIToolError.refusal(message + " An image has no hit: follow it without hit.", reason: "follow_with_other",
+                                                  next: "Leave out hit on an image that follows a moment.")
+                    }
+                    throw AIToolError(message)
                 }
                 landings[clip.id] = try await land(&request, known: nil, url: media.url, name: name, duration: media.duration, index: index)
                 if media.kind == .image {
