@@ -10,6 +10,7 @@ func runFixChecks() {
     checkCutProposals()
     checkClickAndResyncProposals()
     checkDryRunRefusals()
+    checkLinkedWords()
 }
 
 /// The take "T": words w0…w5, 0.3 s each, every 0.5 s from 0.5 s (pauses of 0.2 s between them), covered 0–10 s.
@@ -100,10 +101,13 @@ private func checkDryRunRefusals() {
                                           from: 1.2, to: 1.4, word: "w1", why: ""),
                           asset: "T", file: "/media/T.mov", media: SourceSpan(start: 1.2, end: 1.4))
     let allowed = [HandsOffRange(asset: "T", file: "/media/T.mov", source: SourceSpan(start: 1.2, end: 1.4))]
+    // "U" has known words too (none near its head), as a fix's media must (Codex CXRCPT5 finding 1).
+    let words = WordRevision(revision: "r", assets: ["T": takeWords.assets["T"]!,
+                                                     "U": AssetWords(covered: [SourceSpan(start: 0, end: 10)], words: [])])
     func refusal(_ before: [SnapshotTrack], _ after: [SnapshotTrack], handsOff: [HandsOffRange] = [],
                  clips: Set<String> = ["a"], allowed: [HandsOffRange]? = nil, proposal: FixProposal? = nil) -> String? {
         EditFixes.refusal(proposal ?? fix, dryRun: Fixture.diff(Fixture.snapshot(before), Fixture.snapshot(after)),
-                          allowed: allowed ?? fixAllowed, clips: clips, words: takeWords, handsOff: handsOff, roundBefore: nil)?.text
+                          allowed: allowed ?? fixAllowed, clips: clips, words: words, handsOff: handsOff, roundBefore: nil)?.text
     }
     let fixAllowed = allowed
     let start = Fixture.talkingHead([("a", "T", 0, 1.2, 0), ("b", "U", 1.2, 3.2, 5)])
@@ -131,4 +135,28 @@ private func checkDryRunRefusals() {
           "a head slipped in place counts only its own seconds: \(refusal(slipFrom, slipTo, clips: ["b"], allowed: headAllowed, proposal: head) ?? "")")
     check(refusal(slipFrom, slipTo, clips: [], allowed: headAllowed, proposal: head)?.contains("own span") == true,
           "the same change on a clip the fix doesn't edit is beyond its span")
+}
+
+/// Codex CXRCPT5 finding 1: a tail moved from 1.1 to 0.9 s (taking out the fragment of "w1") also trims the linked microphone,
+/// whose word "mic" (0.61–1.06 s, its midpoint still heard) the new edge would cut: held; held too when the microphone's words
+/// aren't known. Every sound whose window the fix moves is held to the proposal's word test.
+private func checkLinkedWords() {
+    let fix = FixProposal(fix: ReceiptFix(id: "f1", kind: .cutIntoPause, track: "V1", at: 1.1, clip: "a", field: .sourceOut,
+                                          from: 1.1, to: 0.9, word: "w1", why: ""),
+                          asset: "T", file: "/media/T.mov", media: SourceSpan(start: 0.9, end: 1.1))
+    func linked(_ tail: Double) -> EditSnapshot {
+        Fixture.snapshot([Fixture.picture([Fixture.piece("a", "T", 0, tail, source: 0, link: "g")]),
+                          Fixture.sound([Fixture.piece("a", "T", 0, tail, source: 0, link: "g")]),
+                          Fixture.sound([Fixture.piece("m", "M", 0, tail, source: 0, link: "g", audioOnly: true)], lane: "a1", name: "A1")])
+    }
+    let allowed = [HandsOffRange(asset: "T", file: "/media/T.mov", source: SourceSpan(start: 0.9, end: 1.1)),
+                   HandsOffRange(asset: "M", file: "/media/M.mov", source: SourceSpan(start: 0.9, end: 1.1))]
+    let mic = AssetWords(covered: [SourceSpan(start: 0, end: 10)], words: [IndexWord(text: "mic", start: 0.61, end: 1.06)])
+    let diff = Fixture.diff(linked(1.1), linked(0.9))
+    func refusal(_ words: WordRevision) -> HeldFix.Reason? {
+        EditFixes.refusal(fix, dryRun: diff, allowed: allowed, clips: ["a", "m"], words: words, handsOff: [], roundBefore: nil)
+    }
+    let clipped = refusal(WordRevision(revision: "r", assets: ["T": takeWords.assets["T"]!, "M": mic]))
+    checkEqual(clipped, .wouldChangeWords("mic"), "a linked microphone's word cut by the moved edge holds the fix")
+    checkEqual(refusal(takeWords), .wordsNotKnown, "a linked microphone whose words aren't known holds the fix")
 }

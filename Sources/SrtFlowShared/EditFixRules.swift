@@ -7,8 +7,9 @@ import Foundation
 // anything beyond its own span: the whole film (only a cut's ripple may change the length), a text, shape, filter or subtitle,
 // a clip's track, more black on V1's picture (a gap opened), or any media other than what the fix itself may change (what an edit touched is
 // measured as for a person's edit, EditHandsOff, a cut moved by a clip's in point counting only the seconds its head slipped);
-// when anything it touches meets a hands-off range; when a heard word would be lost or added; and, for a picture's sound put
-// back in step, when the pair is still not as it was before the round.
+// when anything it touches meets a hands-off range; when a heard word would be lost or added, or, on any sound whose window it
+// moves (linked partners included), its words aren't known there, a word's midpoint is crossed or a word is cut at the new edge;
+// and, for a picture's sound put back in step, when the pair is still not as it was before the round.
 // What it doesn't: running the dry run (the App's EditFixDryRun), proposing fixes (EditFixes).
 
 extension EditFixes {
@@ -33,10 +34,32 @@ extension EditFixes {
         }
         let heard = EditWords.changes(dryRun, words: words)
         if !heard.lost.isEmpty || !heard.added.isEmpty { return .wouldChangeWords(nil) }
+        if let reason = movedEdgeWords(dryRun, words: words) { return reason }
         if proposal.fix.kind == .resync {
             guard let roundBefore else { return .noStateBefore }
             let pairs = EditPairs.check(EditDiff.make(before: roundBefore, after: dryRun.after, tolerances: dryRun.tolerances))
             if pairs.sync.contains(where: { $0.sound == proposal.fix.clip }) { return .stillOutOfStep }
+        }
+        return nil
+    }
+
+    /// Every heard sound whose source window the settled fix moves (the fixed clip and every partner that followed it) held to
+    /// the proposal's own word test (Codex CXRCPT5 finding 1): its words known where an edge moved (none known: held), no word's
+    /// midpoint between the old edge and the new, no word cut at the new edge.
+    static func movedEdgeWords(_ dryRun: EditDiff, words: WordRevision) -> HeldFix.Reason? {
+        let epsilon = dryRun.tolerances.epsilon
+        for track in dryRun.tracks where track.kind == .sound {
+            for change in track.changed {
+                let before = track.before[change.before], after = track.after[change.after]
+                guard after.isActive, after.mayCarryWords, before.asset == after.asset else { continue }
+                for (old, new) in [(before.sourceStart, after.sourceStart), (before.sourceEnd, after.sourceEnd)] where abs(old - new) > epsilon {
+                    let moved = SourceSpan(start: min(old, new), end: max(old, new))
+                    guard let index = words.assets[after.asset], covers(index.covered, moved) else { return .wordsNotKnown }
+                    if let word = index.words.first(where: { moved.contains($0.midpoint) || ($0.start < new - epsilon && new + epsilon < $0.end) }) {
+                        return .wouldChangeWords(word.text.trimmingCharacters(in: .whitespacesAndNewlines))
+                    }
+                }
+            }
         }
         return nil
     }
