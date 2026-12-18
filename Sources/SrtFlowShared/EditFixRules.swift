@@ -106,18 +106,22 @@ extension EditFixes {
     /// Whether the fix moves a sound against a picture it is linked to (Codex CXRCPT6 finding 6): a picture and an audio-only
     /// sound of one link group, playing together before or after it, each still there, keep the mapping between them (how late
     /// the sound's media plays against the picture's, their speeds), out of step before the fix or not. `resync`: the sound a
-    /// resync moves on purpose.
+    /// resync moves on purpose. Linear in the pieces: sounds are looked up by link group.
     static func displaced(_ dryRun: EditDiff, except resync: String?) -> Bool {
-        func pieces(_ snapshot: EditSnapshot, _ kind: SnapshotTrack.Kind) -> [String: SnapshotPiece] {
-            Dictionary(snapshot.tracks.filter { $0.kind == kind }.flatMap(\.pieces).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func pieces(_ snapshot: EditSnapshot, _ kind: SnapshotTrack.Kind) -> [SnapshotPiece] {
+            snapshot.tracks.filter { $0.kind == kind }.flatMap(\.pieces)
+        }
+        func byID(_ pieces: [SnapshotPiece]) -> [String: SnapshotPiece] {
+            Dictionary(pieces.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         }
         func anchor(_ piece: SnapshotPiece) -> Double { piece.start - piece.sourceStart / max(piece.speed, 1e-9) }
         func together(_ a: SnapshotPiece, _ b: SnapshotPiece) -> Bool { min(a.end, b.end) > max(a.start, b.start) }
-        let pictures = pieces(dryRun.before, .picture), picturesNow = pieces(dryRun.after, .picture)
-        let sounds = pieces(dryRun.before, .sound), soundsNow = pieces(dryRun.after, .sound)
-        for picture in pictures.values where !picture.isAudioOnly {
-            guard let link = picture.link, let pictureNow = picturesNow[picture.id] else { continue }
-            for sound in sounds.values where sound.isAudioOnly && sound.link == link && sound.id != resync {
+        let picturesNow = byID(pieces(dryRun.after, .picture)), soundsNow = byID(pieces(dryRun.after, .sound))
+        let linked = Dictionary(grouping: pieces(dryRun.before, .sound).filter { $0.isAudioOnly && $0.link != nil && $0.id != resync },
+                                by: { $0.link ?? "" })
+        for picture in pieces(dryRun.before, .picture) where !picture.isAudioOnly {
+            guard let link = picture.link, let sounds = linked[link], let pictureNow = picturesNow[picture.id] else { continue }
+            for sound in sounds {
                 guard let soundNow = soundsNow[sound.id], together(picture, sound) || together(pictureNow, soundNow) else { continue }
                 let was = anchor(sound) - anchor(picture), now = anchor(soundNow) - anchor(pictureNow)
                 let ratio = sound.speed / picture.speed, ratioNow = soundNow.speed / pictureNow.speed
