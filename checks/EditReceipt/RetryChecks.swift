@@ -7,6 +7,7 @@ import SrtFlowMCPKit
 // - the transcription slot busy (another job transcribing): the receipt says to read again, and the rolling baseline stays,
 //   so the next read compares the same change; once words are not to be had for that reason it moves on; a recognizer that
 //   failed fails the same way next time: the baseline moves on at once (CXRCPT2 H);
+// - a stretch whose language couldn't be told is not asked again (acceptance 13.5 item 2);
 // - since=<version> reads the version without writing the motion marks an opened project writes;
 // - cancelling the receipt's transcription cancels only what its run owns, never a translation beside it (CXRCPT2 K).
 // They are deterministic and run on every runner (Codex CXRCPT3 CI): a recognizer is stood in as available
@@ -78,6 +79,23 @@ func runRetryChecks(_ checks: Checks, media: Media) async throws {
     let after = await read()
     checks.require(after["changes"]?["summary"]?.stringValue?.hasPrefix("No changes") == true,
                    "and the baseline moved on: the next read has nothing new (\(after.encodedString().prefix(200)))")
+
+    // Acceptance 13.5 item 2: a stretch whose language couldn't be told (so little speech) fails the same way every time, so a
+    // read missing it again doesn't ask again: change, read, undo, read, then the same again asks the recognizer nothing more
+    // (an undo bringing a clip back paid 4 s on every read).
+    var asked = 0
+    EditReceiptTranscription.recognize = { _, _ in
+        asked += 1
+        throw LanguageUndetectedError()
+    }
+    var notes: [String] = [], firstCycle = 0
+    for (cycle, start) in [3.0, 2, 3, 2].enumerated() {
+        if cycle == 2 { (firstCycle, notes) = (asked, []) }
+        project.perform { $0.audioTracks[0].clips[0].sourceStart = start; $0.audioTracks[0].clips[0].sourceDuration = 6 - start }
+        notes += (await read())["notes"]?.arrayValue?.compactMap(\.stringValue) ?? []
+    }
+    checks.require(firstCycle >= 1 && asked == firstCycle && notes.filter { $0.contains("failed before") }.count == 2,
+                   "the same change and undo again ask nothing more: unverified at once (asked \(firstCycle), then \(asked): \(notes))")
 }
 
 /// Codex CXRCPT2 K: the receipt cancelling its transcription (`cancel(owning:)`) leaves a translation job beside it alone.
