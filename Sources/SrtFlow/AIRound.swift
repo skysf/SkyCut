@@ -117,9 +117,10 @@ final class AIRound: ObservableObject {
         if phase == .working { scheduleRoundEnd() }
     }
 
-    /// 要改工程之前调：没在一轮里就开一轮，先把此刻的时间线存下来（「撤销这一轮」退回到这里）。
+    /// 要改工程之前调：没在一轮里就开一轮，先把此刻的时间线存下来（「撤销这一轮」退回到这里）。A round still working on another
+    /// document (the person opened a file into the window meanwhile: nothing rebased it) begins again for this one (CXRCPT9 finding 1).
     func beginIfNeeded(project: VideoEditProject) {
-        guard phase != .working else { return }
+        guard phase != .working || !belongs(to: project) else { return }
         startOver(from: project)
         phase = .working
         began = true
@@ -203,10 +204,15 @@ final class AIRound: ObservableObject {
     /// open already, opened again, changes nothing: its latest round, finished or still working, keeps its numbers, its receipt,
     /// its starting version, its id and Undo This Round (they went to zero with the phase kept: Codex CXRCPT7 finding 4; a working
     /// round restarted, and its earlier jobs then landed as another round's). Another document (or a fresh project) has no round
-    /// of its own until one begins.
+    /// of its own until one begins: a round still working on the document before (closed, another opened in its window within
+    /// the idle period) goes back to idle with its idle end, so the new document's first change begins its round, the snapshot
+    /// and the time from then (Codex CXRCPT9 finding 1: its first export counted for the inherited round, whose snapshot came
+    /// before the person's own changes).
     func rebase(project: VideoEditProject) {
         guard !belongs(to: project) else { return }
-        if phase != .working { began = false }
+        idleTask?.cancel()
+        if phase == .working { phase = .idle }
+        began = false
         startOver(from: project)
     }
 
