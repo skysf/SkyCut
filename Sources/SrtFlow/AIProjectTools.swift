@@ -244,12 +244,11 @@ enum AIProjectTools {
         if try args.bool("round") == true {
             let round = AISession.shared.round(for: project)
             // What the person is still typing is settled first, as theirs (Codex CXRCPT5 finding 5), as an undo step of its own
-            // that leaves no group open behind this call (CXRCPT6 finding 4); unless it was typed over a change since it began:
-            // settling would drop it, so it stays as it is and the round is refused (CXRCPT6 finding 3). Changed by someone else
-            // during the round (B139) or since the AI's last change (CXRCPT1 finding 1): the snapshot would take that back too.
-            if !project.typingOverAChange {
-                AIUndoGrouping.step(project.effectiveUndoManager) { project.endPendingTextEditing() }
-            }
+            // that leaves no group open behind this call (CXRCPT6 finding 4); a draft typed over a change since it began is left
+            // pending (settling would drop it): the round's starting point either puts back the text it began on, so it commits
+            // afterwards, or the round is refused (CXRCPT6 finding 3). Changed by someone else during the round (B139) or since
+            // the AI's last change (CXRCPT1 finding 1): the snapshot would take that back too.
+            AIUndoGrouping.step(project.effectiveUndoManager) { project.endPendingTextEditing(keepingTypingOverAChange: true) }
             if let refusal = round.undoRefusal(project, byAI: true) {
                 throw AIToolError(refusal.message, details: ["status": .string(refusal.status), "retryable": false])
             }

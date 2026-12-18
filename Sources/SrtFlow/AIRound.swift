@@ -157,13 +157,13 @@ final class AIRound: ObservableObject {
     }
 
     /// Why the round can't be undone as a whole now (nil: it can, or there is nothing to undo). Others changed the project
-    /// during it (B139), or the person is typing over a change (settling that draft would drop it: CXRCPT6 finding 3): refused
-    /// for the AI and for the banner alike. The AI's own `undo round=true` is also refused when the timeline differs from how its
-    /// last change left it (CXRCPT1 finding 1: the person's undo, a repair).
+    /// during it (B139), or the person is typing over a change that the round's starting point would not make whole (that draft
+    /// could only be dropped: CXRCPT6 finding 3): refused for the AI and for the banner alike. The AI's own `undo round=true` is
+    /// also refused when the timeline differs from how its last change left it (CXRCPT1 finding 1: the person's undo, a repair).
     func undoRefusal(_ project: VideoEditProject, byAI: Bool) -> RoundUndoRefusal? {
-        guard canUndoRound(project) else { return nil }
+        guard canUndoRound(project), let snapshot else { return nil }
         if othersChanged { return .othersChanged }
-        if project.typingOverAChange { return .typing }
+        if project.typingOverAChange(goingBackTo: snapshot) { return .typing }
         if byAI, changedSinceAIChange(project) { return .changedAfterAI }
         return nil
     }
@@ -218,11 +218,12 @@ final class AIRound: ObservableObject {
     func undoRound(project: VideoEditProject) -> Bool {
         // What the person is still typing (a draft, a field) is settled first, as theirs and as an undo step of its own
         // (CXRCPT6 finding 4): it then counts as someone else's change and the round is refused, never taken back with it nor
-        // dropped (Codex CXRCPT5 finding 5). A draft typed over a change since it began would be dropped by settling: it stays as
-        // it is and the round is refused (CXRCPT6 finding 3).
-        guard !project.typingOverAChange else { return false }
-        AIUndoGrouping.step(project.effectiveUndoManager) { project.endPendingTextEditing() }
-        guard canUndoRound(project), undoRefusal(project, byAI: false) == nil, let snapshot else { return false }
+        // dropped (Codex CXRCPT5 finding 5). A draft typed over a change since it began would be dropped by settling: it is left
+        // pending, and the round goes back only when its starting point puts back the text the draft began on, so the draft
+        // commits afterwards; otherwise the round is refused (CXRCPT6 finding 3).
+        guard let snapshot, !project.typingOverAChange(goingBackTo: snapshot) else { return false }
+        AIUndoGrouping.step(project.effectiveUndoManager) { project.endPendingTextEditing(keepingTypingOverAChange: true) }
+        guard canUndoRound(project), undoRefusal(project, byAI: false) == nil else { return false }
         // What the round made stays reachable after a restart: it becomes a version before the project goes back.
         ProjectVersionStore.for(project).save(project.state, kind: .beforeGoingBack)
         project.restoreTimeline(snapshot)
@@ -270,7 +271,8 @@ enum RoundUndoRefusal: Equatable {
     case othersChanged
     /// The timeline differs from how the AI's last change left it (the AI's own undo round=true only).
     case changedAfterAI
-    /// The person is typing in a subtitle or a marker note that changed since they began (VideoEditProject.typingOverAChange).
+    /// The person is typing in a subtitle or a marker note that changed since they began, and going back would not put back
+    /// what they began on (VideoEditProject.typingOverAChange(goingBackTo:)).
     case typing
 
     /// What the AI is told (undo round=true), and its status.
