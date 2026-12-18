@@ -178,7 +178,9 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     no automatic fix touches one: a fix whose own span or any media its dry run touches meets a range (ends included; a range
     kept by path is placed by the file's identity once known, one whose file is gone meets every asset, and a range or a touch
     whose identity isn't proven meets every asset over its seconds) is held. The person's undo, redo and restores record nothing (what they
-    bring back was recorded when made). A damaged stored range (a key without ranges included) holds back every fix.
+    bring back was recorded when made). A damaged stored range (a key without ranges included) holds back every fix. The
+    ranges name media files but use none: readers of a project file's uses read past them (`ProjectHandsOff.fileKey`; the
+    motion clean-ups, [case](../bugfixes/2026-12-18-hands-off-ranges-kept-motion-movies.md)).
 16. **Fixes keep every heard word** (the user's decision 3): only a cut on speech moved to the judge's own suggestion inside a
     measured pause within its 0.3 s reach (hard edges; the words known there; no word's midpoint crossed, none cut at the new
     place), the shortest fade the audio-fade clamp allows on the loud side of a hard edge with a click hint (10 ms; never a

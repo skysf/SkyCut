@@ -124,6 +124,7 @@
 - [2026-09-23 CI 说清单缺文件，其实不缺](2026-09-23-grep-q-sigpipe-false-red.md) — pipefail 下管道末端不用 `grep -q`（上游吃 SIGPIPE）。
 - [2026-11-10 说明书的 fields 漏写可选值、类型和条数](2026-11-10-guide-fields-drop-schema-facts.md) — 参数定义里的事实一样不漏，守卫按路径核对每一行。
 - [2026-11-10 说明书要等授权问完才回答](2026-11-10-guide-waits-for-license.md) — `skycut_guide` 在等授权之前就放行。
+- [2026-12-18 Hand edits kept their motion movies from every clean-up](2026-12-18-hands-off-ranges-kept-motion-movies.md) — A new field that names files reaches every reader that takes a mention for a use: say whether it is one, and teach them in the same change.
 - [2026-09-26 上层轨藏起来的段，成片里画面还在](2026-09-26-hidden-upper-clip-still-exported.md) — 过滤清单算出来了，就让每个消费者都走它；要有真导出抽帧。
 - [2026-09-20 悬停光标卡住](2026-09-20-hover-cursor-stack.md) — 全 App 共用一个 `NSCursor` 栈，漏押 / 错弹一次就全局卡住。
 - [2026-08-08 悬停影子播放头与删除键](2026-08-08-hover-ghost-playhead-and-delete-key.md) — peek 语义与统一删除入口。

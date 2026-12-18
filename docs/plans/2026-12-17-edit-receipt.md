@@ -1064,3 +1064,6 @@ differs from items 102–108:
     mapping of its media has no offset to go back to: the voice sped up, slid, slowed back and all undone left the read
     before holding the slide, which became the resync's target. Such a pair's change now reads unverified with no resync; a
     pair with no known offset at all is judged as before.
+117. **The hands-off ranges use no movie** (CI on #619, RCPT2): the motion clean-ups read every `motion-….mov` the ranges name
+    as a plain use, so a motion moved or retyped by hand kept its movies everywhere; `ProjectMotionUse` now reads past the key
+    ([case](../bugfixes/2026-12-18-hands-off-ranges-kept-motion-movies.md)).

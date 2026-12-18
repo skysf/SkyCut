@@ -24,6 +24,10 @@ struct ProjectHandsOff: Codable, Equatable, Sendable {
     /// Stands for a range that could not be read: no asset, so it meets every asset over all its seconds.
     static let everything = Range(asset: "", file: "", start: 0, end: 1e9)
 
+    /// Their key in the project file (VideoEditProjectFile's coding key). They name media but use none: whoever looks in a project file
+    /// for the media it uses reads past them (ProjectMotionUse; the motion check pins the key).
+    static let fileKey = "handsOff"
+
     var ranges: [Range] = []
 
     init(ranges: [Range] = []) {

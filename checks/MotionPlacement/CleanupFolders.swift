@@ -13,6 +13,7 @@ import SrtFlowMCPKit
     try await plainUseLeavesItsMark(films)
     try await markedAtTheLastMoment(films)
     try await olderVersionComesBack(films)
+    try await handEditsUseNoMovie(films)
 }
 
 @MainActor private func closed(_ project: VideoEditProject) async throws {
@@ -191,4 +192,29 @@ import SrtFlowMCPKit
     motionRequire(films.movies(home) == [1, 2] && !WebMotionFilesStatus.of(again).isShown, "going back to that version renders it again without asking (\(films.movies(home)))")
     motionRequire(OpenProjects.shared.close(again), "the film with versions closes")
     await WebMotionUnusedRenders.lastRun?.value
+}
+
+/// The person retypes a motion's words (a new render; the old one is unused) and moves it: the file's hands-off ranges name both renders, and
+/// use neither (docs/bugfixes/2026-12-18-hands-off-ranges-kept-motion-movies.md).
+@MainActor private func handEditsUseNoMovie(_ films: CleanupFilms) async throws {
+    let home = films.folder("by hand"), project = try films.film("H", in: "by hand", motions: [0])
+    let id = project.state.allClips[0].id, retyped = try films.carry(1, to: home), prints = films.motions.map(\.fingerprint)
+    // No AI call is current: both edits are the person's.
+    AIUndoGrouping.step(project.effectiveUndoManager) { _ = project.perform { $0.update(id) { clip in
+        (clip.webMotion, clip.info, clip.sourceURL) = (films.motions[1].record, films.motions[1].info, retyped)
+    } } }
+    AIUndoGrouping.step(project.effectiveUndoManager) { _ = project.perform { $0.update(id) { $0.timelineStart = 1 } } }
+    await HandsOffRecorder.of(project).settle(project)
+    motionRequire(project.saveNow(), "the film edited by hand saves")
+    let data = try Data(contentsOf: project.documentURL!), names = [0, 1].map { films.motions[$0].movie.lastPathComponent }
+    let ranges = (try JSONSerialization.jsonObject(with: data) as? [String: Any])?[ProjectHandsOff.fileKey].map { "\($0)" } ?? ""
+    motionRequire(names.allSatisfy { ranges.contains($0) }, "its hands-off ranges name the old render and the one the clip shows")
+    let use = ProjectMotionUse(data)
+    motionRequire(use?.ordinary.isEmpty == true && use?.mentioned.contains(prints[0]) == false && use?.mentioned.contains(prints[1]) == true
+                  && ProjectMotionUse.ordinary(of: prints, in: data).isEmpty, "…which show no movie as a plain file and keep no render the film doesn't show")
+    let survey = try await WebMotionCleanup.survey(project)
+    motionRequire(survey.ordinary.isDisjoint(with: prints.prefix(2)) && survey.goes(includingOthers: false) == [prints[0], prints[1]],
+                  "Clean Up lists the old render and the one the clip shows (\(survey.goes(includingOthers: false).count) of 2)")
+    try await closed(project)
+    motionRequire(films.movies(home) == [1], "closing the film takes the old render, the clip's stays (\(films.movies(home)))")
 }

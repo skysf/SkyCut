@@ -9,7 +9,8 @@ import SrtFlowWebMotionKit
 // three films used a fourth one's credits movie like that, and no page could have brought it back to them.
 //   - Only SkyCut's own: a regular file with one link, named motion-<64 hex>.mov, directly in a real folder, whose page is in a project beside it
 //     or whose receipt lies beside it. Anything else is never offered.
-//   - Beside: any mention of the 64 digits in a project file counts as use (a newer format, a hidden clip, a field nobody thought of).
+//   - Beside: any mention of the 64 digits in a project file counts as use (a newer format, a hidden clip, a field nobody thought of), except in
+//     its hands-off ranges (`ProjectMotionUse`): they name what the person edited by hand and use no movie.
 //   - Shown as an ordinary file: the mark such a project left beside the movie (`WebMotionProjectFiles.plainMark`, since 2026-12-13), and for
 //     projects not opened since then, every project file of this Mac that can be found.
 //   - Not everything beside it could be read: the answer is unusable (`unreadable`), nothing may be deleted.
@@ -162,10 +163,13 @@ enum WebMotionFolderUse {
     static var unknown: WebMotionProjectFiles.CleanMark { .init(cleanedAt: Date(), bytes: 50_000_000, seconds: 5) }
 }
 
-/// How one project file uses motion movies.
+/// How one project file uses motion movies. Its hands-off ranges (format 42, `ProjectHandsOff.fileKey`) are read as if they weren't there:
+/// they name the media the person changed by hand (motion movies too) so that no automatic fix touches it, and use none of it (a range whose
+/// movie is gone still holds every fix back). Read as uses, they kept the movies of a motion moved or retyped by hand from every clean-up, in
+/// every folder (docs/bugfixes/2026-12-18-hands-off-ranges-kept-motion-movies.md).
 struct ProjectMotionUse: Sendable {
     static let namePrefix = Data("motion-".utf8)
-    /// Every run of exactly 64 hex digits in the file.
+    /// Every run of exactly 64 hex digits in the file, its hands-off ranges left out.
     let mentioned: Set<String>
     /// The fingerprints of its motions, the ones it has a page for.
     private(set) var motions: Set<String> = []
@@ -174,8 +178,15 @@ struct ProjectMotionUse: Sendable {
 
     /// nil when the file isn't a project's JSON (it can't be judged).
     init?(_ data: Data) {
-        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any], root["timeline"] != nil else { return nil }
-        mentioned = ProjectMotionUse.digests(in: data)
+        guard var root = try? JSONSerialization.jsonObject(with: data) as? [String: Any], root["timeline"] != nil else { return nil }
+        if root.removeValue(forKey: ProjectHandsOff.fileKey) == nil {
+            mentioned = ProjectMotionUse.digests(in: data)
+        } else {
+            // In the rest of the file, written again; should that fail, in all of it, which keeps more.
+            var rest: Data?
+            if JSONSerialization.isValidJSONObject(root) { rest = try? JSONSerialization.data(withJSONObject: root) }
+            mentioned = ProjectMotionUse.digests(in: rest ?? data)
+        }
         walk(root, hasPage: false)
     }
 
@@ -184,7 +195,8 @@ struct ProjectMotionUse: Sendable {
     static func ordinary(of movies: some Collection<String>, in data: Data) -> Set<String> {
         let named = names(in: data).intersection(movies)
         guard !named.isEmpty else { return [] }
-        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return named }
+        guard var root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return named }
+        root[ProjectHandsOff.fileKey] = nil
         var use = ProjectMotionUse()
         use.walk(root, hasPage: false)
         return use.ordinary.intersection(named)

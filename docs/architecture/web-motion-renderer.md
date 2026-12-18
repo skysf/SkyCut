@@ -520,6 +520,10 @@ export waits for a slow drive):
 - A project beside the folder uses a movie when its file mentions the 64 digits anywhere, so a hidden clip, a field nobody thought of and a file
   of a newer format count. The open projects' clips in memory count too, asked again before each single deletion: their file may be two seconds
   behind, or not exist yet.
+- **The hands-off ranges are read past** (`handsOff`, format 42; `ProjectMotionUse`, for both rules here): they name the media the person changed
+  by hand, motion movies too, so that the edit receipt's fixes leave it alone, and use none of it. Read as uses they kept a motion moved or
+  retyped by hand from every clean-up, in every folder ([case](../bugfixes/2026-12-18-hands-off-ranges-kept-motion-movies.md)). A new field
+  that names files says the same here: a use or not.
 - **A movie that any project shows as an ordinary file, without its page, never goes**, whatever was chosen: no page would bring it back there
   (three of the user's films used a fourth one's credits movie like that). Such a project leaves word beside the movie whenever it is saved or
   opened: `motion-<sha>.plain` (`WebMotionProjectFiles.markPlainUses`; the deletion itself looks for it once more), so the movie is safe also
