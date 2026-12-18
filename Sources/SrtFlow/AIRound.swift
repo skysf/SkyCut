@@ -47,8 +47,12 @@ final class AIRound: ObservableObject {
     /// popover's "Fixed" (a later read starts with none applied, so the round keeps the count until the next round starts).
     @Published private(set) var fixedCount = 0
     /// The saved version that holds this round's starting point (v3), once the round's first change saved it. nil before that, and
-    /// when there is none (the project was empty when the round began, or it could not be written).
+    /// when there is none (the project was empty when the round began, or it could not be written). An id of the project's folder of
+    /// versions as it is now: when the project file moves, the starting point is saved again in the new folder (`projectMoved`).
     @Published private(set) var beforeVersion: String?
+    /// When the starting point was first saved: its copy in another folder keeps that date (a `since` read trusts no media file
+    /// touched after it, EditAssetKeys).
+    private var beforeSavedAt: Date?
     /// Saving the starting point is done (or impossible); a never-saved project is retried once the router saved it.
     private var beforeVersionSettled = false
 
@@ -178,7 +182,17 @@ final class AIRound: ObservableObject {
         // Untitled: no place for versions yet, try again once it has a file. Empty or failed: no starting version this round.
         guard saved != .notSaved(.untitled) else { return }
         beforeVersion = saved.version?.id
+        beforeSavedAt = saved.version?.savedAt
         beforeVersionSettled = true
+    }
+
+    /// The project's file moved (Save As, a save that followed the moved file): its versions are kept in another folder now,
+    /// where the starting version's id names another version (the new folder's v1 may be this round's end) or none. The starting
+    /// point is saved there again, dated when it was first saved, and named; when that fails the round has none (no receipt,
+    /// no before_round_version): never a version of another folder (Codex CXRCPT7 finding 1).
+    func projectMoved(_ project: VideoEditProject) {
+        guard beforeVersion != nil, let snapshot, belongs(to: project) else { return }
+        beforeVersion = ProjectVersionStore.for(project).save(snapshot, kind: .beforeRound, datedAt: beforeSavedAt).version?.id
     }
 
     /// AI 刚开 / 建好这个工程（或者往主窗口里装了别的内容）：快照换成它此刻的样子，「撤销这一轮」只退之后的改动。
@@ -197,6 +211,7 @@ final class AIRound: ObservableObject {
         if fixedCount != 0 { fixedCount = 0 }
         time = RoundTime()
         if beforeVersion != nil { beforeVersion = nil }  // published: the toolbar observes this round
+        beforeSavedAt = nil
         beforeVersionSettled = false
     }
 

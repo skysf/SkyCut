@@ -365,6 +365,8 @@ extension VideoEditProject {
             WebMotionRecovery.start(for: self)
             // And words still owed to the old folder by windows read before this moment (ProjectWordIndexing).
             if let old = request.wordsFrom { ProjectWordIndexing.followPending(request.state, from: old, to: url) }
+            // And the AI round's starting version: saved again in the new folder of versions (AIRound.projectMoved).
+            AISession.shared.existingRound(for: self)?.projectMoved(self)
         }
         if let bookmark { documentBookmark = bookmark }
         // 定位表形成「读 → 存 → 读」的闭环；the main thread may have changed entries meanwhile (a relink): those win.

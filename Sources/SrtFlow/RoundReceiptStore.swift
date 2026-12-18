@@ -114,8 +114,8 @@ final class RoundReceiptStore: ObservableObject {
     // MARK: Reading
 
     private func refresh(_ project: VideoEditProject) {
-        guard isOpen, !isStaged, let round = AISession.shared.existingRound(for: project), Self.showsReceipt(round, in: project),
-              let version = round.beforeVersion else { return }
+        guard isOpen, !isStaged, let round = AISession.shared.existingRound(for: project), Self.showsReceipt(round, in: project)
+        else { return }
         let key = Round(id: round.id, generation: project.documentGeneration)
         if shown?.round != key {
             cancel()
@@ -123,10 +123,10 @@ final class RoundReceiptStore: ObservableObject {
         }
         if task != nil, asked == project.state { return }   // a read of the project as it is now is on its way
         if task == nil, shown?.failed == false, let after = shown?.after, after == project.state { return }
-        start(project, since: version, key: key)
+        start(project, key: key)
     }
 
-    private func start(_ project: VideoEditProject, since version: String, key: Round) {
+    private func start(_ project: VideoEditProject, key: Round) {
         task?.cancel()
         asked = project.state
         shown?.reading = true
@@ -135,6 +135,10 @@ final class RoundReceiptStore: ObservableObject {
             let result: Result<EditReceiptTool.Read?, Error> = await AIToolRouter.shared.onProjectLine(project, tool: "round_receipt") {
                 do {
                     try Task.checkCancellation()   // cancelled while it waited its turn: nothing frozen, nothing read
+                    // The starting version as the round names it now, looked up in the same turn: a Save As while this waited
+                    // saved it again in the new folder, where the id named before may be another version (Codex CXRCPT7).
+                    guard let round = AISession.shared.existingRound(for: project), round.id == key.id,
+                          let version = round.beforeVersion else { return .success(nil) }   // dropped where it lands
                     return .success(try await EditReceiptTool.read(project, since: version, reader: .popover))
                 } catch {
                     return .failure(error)

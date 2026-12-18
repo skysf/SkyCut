@@ -91,13 +91,17 @@ final class ProjectVersionStore: ObservableObject {
     }
 
     /// Saves `state` as a version of the project unless it equals the newest one. Synchronous on the main actor like `saveNow`.
+    /// `datedAt`: the state was first saved then, in the folder before a move (AIRound.projectMoved): the file written keeps that
+    /// date, and the newest is reused only when no later, so a `since` read trusts no media file touched after it (EditAssetKeys).
     @discardableResult
-    func save(_ state: TimelineState, kind: ProjectVersionKind) -> Saved {
+    func save(_ state: TimelineState, kind: ProjectVersionKind, datedAt: Date? = nil) -> Saved {
         guard let project, let folder else { return .notSaved(.untitled) }
         guard !state.isEmpty else { return .notSaved(.empty) }
         guard let canonical = ProjectVersionFiles.canonical(state) else { return .notSaved(.failed("the timeline could not be written")) }
         let existing = Self.read(folder)
-        if let newest = existing.first, canonicalTimeline(of: newest) == canonical { return .unchanged(newest) }
+        if let newest = existing.first, canonicalTimeline(of: newest) == canonical, newest.savedAt <= datedAt ?? newest.savedAt {
+            return .unchanged(newest)
+        }
         let number = (existing.first?.number ?? 0) + 1
         let url = folder.appendingPathComponent(ProjectVersionFiles.fileName(projectStem: project.projectName, number: number, kind: kind))
         do {
@@ -107,12 +111,14 @@ final class ProjectVersionStore: ObservableObject {
             try VideoEditProjectIO.save(state, to: url, knownRecords: project.mediaRecords, rowHeights: project.rowHeights,
                                         handsOff: HandsOffRecorder.of(project).stored(for: project),
                                         motionCaches: .reference, mediaRecords: .known)
+            if let datedAt { try FileManager.default.setAttributes([.modificationDate: datedAt], ofItemAtPath: url.path) }
         } catch {
+            if datedAt != nil { try? FileManager.default.removeItem(at: url) }   // never left with a later date
             return .notSaved(.failed(error.localizedDescription))
         }
         latest = (url, canonical)
         let version = Self.read(folder).first { $0.number == number }
-            ?? ProjectVersion(number: number, kind: kind, savedAt: Date(), url: url)
+            ?? ProjectVersion(number: number, kind: kind, savedAt: datedAt ?? Date(), url: url)
         for old in ProjectVersionFiles.pruned(existing + [version]) where old.url != url {
             try? FileManager.default.removeItem(at: old.url)
         }

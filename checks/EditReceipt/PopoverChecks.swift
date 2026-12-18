@@ -12,7 +12,8 @@ import SrtFlowMCPKit
 // - the store reads only when the popover opens and the project changed since its last read, keeps the receipt until the next
 //   round, cancels its read when the popover closes, and "Fix these" reads again after fixes landed;
 // - the rows (ReceiptRows): problems first, four shown and the rest counted, each at the change's own time, a click landing a
-//   second before it (never before 0), for spots and held fixes alike.
+//   second before it (never before 0), for spots and held fixes alike;
+// - a Save As during the round: the starting point saved again in the new folder, so the receipt still lists the change.
 
 @MainActor
 func runPopoverChecks(_ checks: Checks, media: Media) async throws {
@@ -82,6 +83,45 @@ func runPopoverChecks(_ checks: Checks, media: Media) async throws {
     _ = await call(.undo, ["steps": 1])
 
     try await checkStore(checks, project: project, round: round)
+    try await checkSaveAsDuringRound(checks, media: media, session: session)
+}
+
+/// Codex CXRCPT7 finding 1: the round's first edit in A, Save As B, the round ends, the popover opens. B's folder of versions
+/// starts again at v1, which would be the round's end: the starting point is saved there again and named, so the popover lists
+/// the change (never "no changes", the end compared with itself) and get_status names a version of B holding the start.
+@MainActor
+private func checkSaveAsDuringRound(_ checks: Checks, media: Media, session: String) async throws {
+    let folder = try media.seededFolder("popover-save-as")
+    var start = TimelineState()
+    start.mainClips = [media.talkClip()]
+    let project = try makeProject("Before Save As.skycut", in: folder, state: start)
+    let started = project.state
+    AIProjectSessions.shared.own(project, session: session, client: "EditReceiptCheck")
+    defer {
+        AIProjectSessions.shared.release(project)
+        _ = OpenProjects.shared.close(project)
+    }
+    let clip = String(project.state.mainClips[0].id.uuidString.prefix(8))
+    let request = MCPBridge.Request(tool: MCPToolName.editClip.rawValue,
+                                    arguments: ["project": .string(project.shortID), "clip_id": .string(clip), "source_out": 7.3],
+                                    client: "EditReceiptCheck", session: session)
+    _ = await AIToolRouter(lines: AICallLines()).routeValidated(request, tool: .editClip, begin: { true })
+    let round = AISession.shared.round(for: project)
+    let firstSaved = ProjectVersionStore.for(project).versions.first { $0.id == round.beforeVersion }?.savedAt
+    let saved = await project.saveAs(folder.appendingPathComponent("After Save As.skycut"), replacing: false)
+    round.finishRound()
+    let store = RoundReceiptStore.of(project)
+    store.open(project)
+    for _ in 0..<400 where store.shown?.reading != false { try? await Task.sleep(nanoseconds: 25_000_000) }
+    let receipt = store.shown?.receipt
+    checks.require(saved && (receipt?.counts.changed ?? 0) > 0,
+                   "after a Save As the popover lists the round's change (\(receipt?.summary ?? "no receipt"))")
+    store.close()
+    let named = AIRoundVersions.statusJSON(project)["before_round_version"]?.stringValue
+    let version = ProjectVersionStore.for(project).versions.first { $0.id == named }
+    checks.require(version.map { ProjectVersionFiles.canonicalTimeline(ofFile: $0.url) == ProjectVersionFiles.canonical(started)
+                                     && abs($0.savedAt.timeIntervalSince(firstSaved ?? .distantPast)) < 0.001 } == true,
+                   "get_status names the round's start in the new folder, dated when it was first saved (\(named ?? "none"))")
 }
 
 /// The popover's store: when it reads, what it keeps, what it cancels, and "Fix these".
