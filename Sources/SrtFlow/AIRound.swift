@@ -65,6 +65,8 @@ final class AIRound: ObservableObject {
     /// landing inside this round, which the next AI change used to absorb). The person's undo and redo don't count: they only
     /// put back states that were there before.
     @Published private(set) var othersChanged = false
+    /// SkyCut's own time in this round (AIRoundTime: its calls and jobs, overlaps once, the waits for a turn apart).
+    var time = RoundTime()
     private var lastCallAt = Date.distantPast
     private var idleTask: Task<Void, Never>?
 
@@ -191,6 +193,7 @@ final class AIRound: ObservableObject {
         if othersChanged { othersChanged = false }
         changeCount = 0
         if fixedCount != 0 { fixedCount = 0 }
+        time = RoundTime()
         if beforeVersion != nil { beforeVersion = nil }  // published: the toolbar observes this round
         beforeVersionSettled = false
     }

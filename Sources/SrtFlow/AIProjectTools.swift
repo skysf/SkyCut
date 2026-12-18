@@ -32,6 +32,7 @@ enum AIProjectTools {
             projectInfo["missing_media"] = .array(project.missingMedia.map { .string($0.path) })
         }
         projectInfo.merge(AIRoundVersions.statusJSON(project)) { current, _ in current }  // saved versions, newest first
+        projectInfo.merge(AIRoundTime.statusJSON(project)) { current, _ in current }  // the latest round and SkyCut's time in it
         var result: [String: JSONValue] = [
             "app_version": .string(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"),
             "mcp_catalog": MCPCatalogSync.statusJSON,

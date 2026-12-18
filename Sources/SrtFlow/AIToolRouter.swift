@@ -111,6 +111,8 @@ final class AIToolRouter {
         let request: MCPBridge.Request
         let session: String
         let client: String
+        /// When the router took it: its time in the round runs from here (AIRoundTime).
+        let arrived = Date()
 
         var explicitProject: String? { try? arguments.string("project") }
         var switchesProject: Bool { tool == .openProject || tool == .newProject || tool == .closeProject }
@@ -203,6 +205,7 @@ final class AIToolRouter {
         let outcome = await AICallContext.$current.withValue(context) {
             await run(call, project, onProject: target != nil, exportState: exportState)
         }
+        if let target { AIRoundTime.noteCall(arrived: call.arrived, on: target) }   // SkyCut's time in the round
         // A read verifies Doubao Work only through the helper's parent (request.host), never the client's own name.
         if let verified = AIConnectClient.verifiedClient(tool: call.tool, failed: outcome.failed, host: call.request.host) {
             AIClientSetup.shared.verifiedRead(verified)

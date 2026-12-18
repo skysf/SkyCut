@@ -17,6 +17,7 @@ import SrtFlowMCPKit
 // - FixChecks.swift: the receipt's fixes through the real router (full access, request approval, stale, by hand, the banner).
 // - PopoverChecks.swift: the AI banner popover's own read, two readers' fixes, when the popover reads, Fix these.
 // - PopoverReadChecks.swift: the popover's read while it transcribes (a stand-in recognizer): what lands and when it reads.
+// - RoundTimeChecks.swift: SkyCut's own time per round through the router (overlaps once, waits apart, jobs, get_status).
 // Never touches the user's SkyCut, keychain or Application Support (an isolated bundle id and temporary folders).
 
 @MainActor
@@ -58,6 +59,7 @@ final class Checks {
             try await runFixChecks(checks, media: media)
             try await runPopoverChecks(checks, media: media)
             try await runPopoverReadChecks(checks, media: media)
+            try await runRoundTimeChecks(checks, media: media)
         } catch {
             checks.require(false, "unexpected error: \(error)")
         }

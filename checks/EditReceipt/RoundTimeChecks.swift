@@ -1,0 +1,107 @@
+import Foundation
+import SrtFlowCore
+import SrtFlowMCPKit
+@testable import SrtFlow
+
+// SkyCut's own time per round (edit receipt plan section 10; AIRoundTime), on real App objects through the real router:
+// two calls at once count once, a call's wait for its turn is kept apart, a job of the round landing later adds its time, the
+// idle tail and calls after the round add nothing, a new round starts at zero, and get_status shows the latest round. The
+// two calls at once are changes reads held in their transcription by a stand-in recognizer (no speech model is asked).
+// They need macOS 26 (the receipt transcribes only there; CI's runners have it): elsewhere they fail.
+
+@MainActor
+func runRoundTimeChecks(_ checks: Checks, media: Media) async throws {
+    guard #available(macOS 26.0, *) else {
+        checks.require(false, "the round's time checks need macOS 26")
+        return
+    }
+    let folder = try media.seededFolder("round-time")
+    var start = TimelineState()
+    start.mainClips = [media.talkClip()]
+    start.audioTracks = [EditLane(clips: [EditClip(sourceURL: media.music, isAudioOnly: true, sourceDuration: 6, timelineStart: 0)])]
+    let project = try makeProject("RoundTime.skycut", in: folder, state: start)
+    let session = "edit-receipt-round-time-\(UUID())"
+    AIProjectSessions.shared.own(project, session: session, client: "EditReceiptCheck")
+    let available = TranscriptionTask.speechIsAvailable, recognize = EditReceiptTranscription.recognize
+    let recognizer = HeldRecognizer()
+    TranscriptionTask.speechIsAvailable = { true }
+    EditReceiptTranscription.recognize = { _, _ in try await recognizer.run() }
+    setenv("SRTFLOW_RECEIPT_TRANSCRIBE", "1", 1)
+    defer {
+        setenv("SRTFLOW_RECEIPT_TRANSCRIBE", "0", 1)
+        TranscriptionTask.speechIsAvailable = available
+        EditReceiptTranscription.recognize = recognize
+        AIProjectSessions.shared.release(project)
+        _ = OpenProjects.shared.close(project)
+    }
+    let router = AIToolRouter(lines: AICallLines())
+    func call(_ tool: MCPToolName, _ arguments: [String: JSONValue]) async -> JSONValue {
+        var named = arguments
+        named["project"] = .string(project.shortID)
+        let request = MCPBridge.Request(tool: tool.rawValue, arguments: .object(named), client: "EditReceiptCheck", session: session)
+        let result = await router.routeValidated(request, tool: tool, begin: { true }).result
+        return (try? JSONValue.decode(Data((result["content"]?.arrayValue?.first?["text"]?.stringValue ?? "").utf8))) ?? result
+    }
+
+    // The round's first edit (the music's head trimmed: no words in the index, so each changes read transcribes it).
+    let music = String(project.state.audioTracks[0].clips[0].id.uuidString.prefix(8))
+    _ = await call(.editClip, ["clip_id": .string(music), "source_in": 1])
+    let round = AISession.shared.round(for: project)
+    checks.require(round.phase == .working && round.time.seconds > 0 && round.time.queued < 0.05,
+                   "the round's first edit counts its own time (\(round.time.seconds) s, \(round.time.queued) s queued)")
+
+    // Two reads at once, each held 0.6 s in its transcription: their overlap counts once.
+    let beforeOverlap = round.time.seconds, overlapStarted = Date()
+    recognizer.holds = true
+    let first = Task { await call(.getTimeline, ["changes": true]) }
+    let second = Task { await call(.getTimeline, ["changes": true]) }
+    await until { recognizer.started >= 2 }
+    try? await Task.sleep(nanoseconds: 600_000_000)
+    recognizer.holds = false
+    _ = await first.value
+    _ = await second.value
+    let overlap = round.time.seconds - beforeOverlap, span = Date().timeIntervalSince(overlapStarted)
+    checks.require(recognizer.started == 2 && overlap > 0.55 && overlap <= span + 0.01,
+                   "two calls at once count once (\(overlap) s added in \(span) s)")
+
+    // A call waiting 0.6 s for its turn behind the person's work on the project's line: the wait is kept apart.
+    let (worked, queued) = (round.time.seconds, round.time.queued)
+    let gate = Gate()
+    let holder = Task { await router.onProjectLine(project, tool: "hold") { await gate.wait() } }
+    try? await Task.sleep(nanoseconds: 50_000_000)
+    let waiting = Task { await call(.setText, ["text": "Waited", "start": 1, "duration": 1]) }
+    try? await Task.sleep(nanoseconds: 600_000_000)
+    gate.open()
+    await holder.value
+    _ = await waiting.value
+    checks.require(round.time.queued - queued > 0.45 && round.time.seconds - worked < 0.3,
+                   "a call's wait for its turn is kept apart (\(round.time.queued - queued) s queued, \(round.time.seconds - worked) s worked)")
+
+    // A job the round started, landing later: its time is added.
+    let context = AICallContext(session: session, client: "EditReceiptCheck", project: project.shortID, stopsWith: project.shortID)
+    let beforeJob = round.time.seconds, jobStarted = Date()
+    let job = AICallContext.$current.withValue(context.within(round)) { AIJobs.shared.start(.subtitles, progress: { nil }, cancel: {}) }
+    try? await Task.sleep(nanoseconds: 400_000_000)
+    AIJobs.shared.finish(job, .done)
+    let landed = round.time.seconds - beforeJob, ran = Date().timeIntervalSince(jobStarted)
+    checks.require(landed > 0.35 && landed <= ran + 0.01, "a job of the round landing later adds its time (\(landed) s of \(ran) s)")
+
+    // The idle tail ends the round and adds nothing, nor does a call after it; get_status shows the round, kept.
+    let ended = round.time
+    try? await Task.sleep(nanoseconds: 200_000_000)
+    round.finishRound()
+    _ = await call(.getTimeline, [:])
+    checks.require(round.phase == .finished && round.time == ended, "the idle tail and a call after the round add nothing")
+    let shown = (await call(.getStatus, [:]))["project"]?["round"]
+    checks.require(shown?["phase"] == "finished" && shown?["edits"]?.doubleValue == Double(round.changeCount)
+                   && shown?["fixes"]?.doubleValue == 0 && shown?["skycut_seconds"]?.doubleValue == (ended.seconds * 10).rounded() / 10
+                   && shown?["queued_seconds"]?.doubleValue == (ended.queued * 10).rounded() / 10,
+                   "get_status shows the latest round (\(shown?.encodedString() ?? "none"))")
+
+    // The next round starts at zero.
+    let next = Date()
+    _ = await call(.setText, ["text": "Next round", "start": 2, "duration": 1])
+    let took = Date().timeIntervalSince(next)
+    checks.require(round.phase == .working && round.time.seconds <= took + 0.01 && round.time.queued < 0.05,
+                   "a new round starts at zero (\(round.time.seconds) s of a \(took) s call)")
+}

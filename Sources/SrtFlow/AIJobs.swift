@@ -53,6 +53,8 @@ final class AIJobs {
         /// cancel_job 只许取消自己会话的（方案 B.5）。不碰工程的任务（压缩、烧录、转写文件……）没有 `project`。
         fileprivate(set) var project: String?
         let session: String?
+        /// The round of the call that started it (`AICallContext.round`): its time counts for that round (AIRoundTime).
+        let round: Int?
         /// 用户在哪个工程上按停止时它跟着停（方案 E 节）：碰工程的就是那个工程，不碰工程的是起它时这个会话最后打开的那个。
         fileprivate(set) var stopsWith: String?
         fileprivate(set) var status: Status = .running
@@ -81,6 +83,7 @@ final class AIJobs {
             self.cancelAction = cancel
             project = AICallContext.current?.project
             session = AICallContext.current?.session
+            round = AICallContext.current?.round
             stopsWith = AICallContext.current?.stopsWith
         }
     }
@@ -124,6 +127,7 @@ final class AIJobs {
         job.finishedAt = Date()
         job.awake?.release()
         job.awake = nil
+        AIRoundTime.noteJob(job)
     }
 
     var running: [Job] {
