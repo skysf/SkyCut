@@ -26,8 +26,9 @@ enum WebMotionPartRender {
         /// The movie whose samples are kept (the clip's own), and its bound receipt.
         let base: URL
         let receipt: WebMotionResult
-        /// The frames drawn now.
+        /// The frames drawn now, and the page seconds they cover (an end past the shot's is drawn to its end: reported as applied).
         let frames: Range<Int>
+        let applied: ClosedRange<Double>
         let composite: WebMotionComposite
 
         /// The kept movie is still the file the plan named, right before publication (the helper checks it before and after it copies).
@@ -37,9 +38,11 @@ enum WebMotionPartRender {
             }
         }
 
-        /// Still the clip's movie at the commit: the same key (file name) and the same file.
+        /// Still the clip's movie at the commit: the very file the plan kept samples of, where the clip has its movie now (a Save As
+        /// meanwhile copied it: another file, so nothing is committed; Codex CXSHOTS4 C1).
         func stillKept(by clip: EditClip?) -> Bool {
-            clip?.sourceURL.lastPathComponent == base.lastPathComponent && WebMotionFileIdentity.of(base) == receipt.movieFile
+            guard let clip, let file = receipt.movieFile else { return false }
+            return WebMotionFileIdentity.of(clip.sourceURL) == file && WebMotionFileIdentity.of(base) == file
         }
     }
 
@@ -59,9 +62,9 @@ enum WebMotionPartRender {
         }
         try sameMethod(record, as: old)
         let receipt = await MediaReadQueue.run(on: WebMotionCacheFiles.queue) { WebMotionReceipts.hit(clip.sourceURL) }
-        guard let receipt, let digest = receipt.movieSHA256, let file = receipt.movieFile, receipt.moments != nil else {
+        guard let receipt, WebMotionReceipts.complete(receipt), let digest = receipt.movieSHA256, let file = receipt.movieFile else {
             throw Refusal(reason: "receipt_unbound", message: "This shot's movie was rendered before SkyCut could keep part of one, or isn't "
-                + "there: render the whole shot once, then parts of it.")
+                + "there: render it once as it is (set_motion with only its clip_id), then draw the part.")
         }
         if WebMotionParts.problem(with: old) != nil {
             throw Refusal(reason: "recipe_unreadable", message: "This shot's record of its parts can't be read: render the whole shot.")
@@ -73,6 +76,8 @@ enum WebMotionPartRender {
             throw Refusal(reason: "recipe_unreadable", message: "This shot's record of its parts can't be read: render the whole shot.")
         }
         var next = record
+        // The kept frames' method and render facts: a template from another shot never brings its own (Codex CXSHOTS4 C5).
+        next.provenance = old.provenance
         next.earlier = overlay.sources.dropFirst().map { source in
             source.flatMap { $0 == 0 ? nil : old.earlier[$0 - 1] }
                 ?? WebMotionEarlierPage(page: old.page, parametersJSON: old.parametersJSON, fonts: WebMotionEnvironment.fonts(in: old))
@@ -87,7 +92,7 @@ enum WebMotionPartRender {
                                  blankFrames: receipt.blankFrames, moments: receipt.moments ?? [], seeThroughFrames: receipt.seeThroughFrames)
         let composite = WebMotionComposite(encodes: [WebMotionEncodePlan(source: 0, firstFrame: frames.drawn.lowerBound, frames: [frames.drawn])],
                                            base: base)
-        return (next, Plan(base: clip.sourceURL, receipt: receipt, frames: frames.drawn, composite: composite))
+        return (next, Plan(base: clip.sourceURL, receipt: receipt, frames: frames.drawn, applied: frames.applied, composite: composite))
     }
 
     /// The new page draws with the method the kept frames were drawn with: both untagged, or the new page's tag names that method.
@@ -118,13 +123,15 @@ enum WebMotionPartRender {
         }
     }
 
-    /// The frames `from`–`to` draws, on the render's own grid.
-    private static func range(from: Double, to: Double, of record: WebMotionClipRecord) throws -> (drawn: Range<Int>, count: Int) {
+    /// The frames `from`–`to` draws, on the render's own grid, and the page seconds they cover.
+    private static func range(from: Double, to: Double, of record: WebMotionClipRecord) throws -> (drawn: Range<Int>, count: Int,
+                                                                                                applied: ClosedRange<Double>) {
         let grid = WebMotionRequest(html: "<p>", parametersJSON: "{}", duration: record.duration, width: record.width, height: record.height,
                                     fps: record.fps, outputPath: "/dev/null.mov")
         let count = grid.frameCount
         switch MotionRecipe.frames(from: from, to: to, frameCount: count, frameOf: grid.firstFrame(atOrAfter:)) {
-        case .success(let frames): return (frames, count)
+        case .success(let frames):
+            return (frames, count, grid.time(ofFrame: frames.lowerBound)...min(to, grid.time(ofFrame: frames.upperBound)))
         case .failure(let refusal):
             let reason = switch refusal {
             case .outside: "range_outside"

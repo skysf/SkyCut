@@ -91,8 +91,9 @@ final class WebMotionEditorModel {
                     throw AIToolError(L10n("Choose an installed typeface before re-rendering."))
                 }
             }
-            // An unchanged draft has the same fingerprint as the clip's checked movie: that movie is reused, not rendered again.
-            let placed = try await WebMotionActions.place(record: record, replacing: original.id, project: project)
+            // An unchanged draft has the same fingerprint as the clip's checked movie: that movie is reused when its receipt binds it; a
+            // Re-render is a whole render (a shot drawn in parts is drawn whole again, plan 7.7; Codex CXSHOTS4 C6).
+            let placed = try await WebMotionActions.place(record: record, replacing: original.id, whole: true, project: project)
             original = placed.clip
             sourceLane = WebMotionSourceLane.capture(original.id, in: project.state)
             record = placed.rendered.record

@@ -42,7 +42,9 @@ enum PartChecks {
         var unrecorded = rangeOver(base)
         unrecorded.base?.seeThroughFrames = nil
         let unknown = await render(job(name: "clear-unrecorded", composite: unrecorded))
-        check(unknown.render?.result.seeThroughFrames == nil && unknown.render?.result.movie?.clearAt == nil,
+        // A failed render has no fields at all: it must render before its nils mean "unmeasured" (Codex CXSHOTS4 C13).
+        guard let measured = unknown.render else { return check(false, "the range over a kept movie with no record of its frames renders: \(unknown.summary)") }
+        check(measured.result.seeThroughFrames == nil && measured.result.movie?.clearAt == nil,
               "…and with no record of the kept frames, its transparency is unmeasured (nil), never guessed: \(unknown.summary)")
     }
 
