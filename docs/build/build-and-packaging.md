@@ -2045,7 +2045,8 @@ check is in: only check-all.sh does, and a shard number written elsewhere goes s
 The user's call on 2026-11-20 ("改成排队合并"): pull requests are merged one at a time, each only after a green
 `checks.yml` run on the exact tree that lands. GitHub's merge queue isn't available to a personal-account repository.
 Since 2026-11-26 ready pull requests are tested together, up to four in one run, and a green batch lands whole, in
-label order, or not at all ("Batches" below).
+label order, or not at all ("Batches" below). Since 2026-12-19 a shard CI gives no answer for runs on this Mac instead,
+and the PR merges on that result ("When CI gives no answer: the local fallback" below).
 
 - **Why.** Merge-when-green let two PRs land minutes apart, neither tested on top of the other: on 11-18 #476 and #481
   left main uncompilable for about 1.5 hours. Staying current cost even more. In the week to 11-19, authors merged main
@@ -2257,3 +2258,137 @@ label order, or not at all ("Batches" below).
   active-run check, with only `in_progress` counting as active, without the once-per-call flag, with a failed run list
   read as none active, without the open-and-labeled check, with a failed `pr view` keeping the last state, a failed
   dispatch exiting 1 or retried in the same call, and a dispatch on another ref.
+
+### When CI gives no answer: the local fallback
+
+The user's calls on 2026-12-19, after PR #619's shards waited on GitHub's runners and ended "cancelled with no steps":
+「等不到，本机的性能可以代替，用本机跑也行」; 「合并规矩是「CI 全绿才由合并队列合并」 这个可以改，本机跑的结果，可以代替CI，也可以合并」;
+on this procedure, 「可以，不过排队超过10分钟就算了，20分钟太久了」; and on the Mac, 「本机跑要考虑当前性能，不要把电脑跑死机或是过烫」.
+So a shard CI gives no answer for runs on this Mac, within its load limits, and the PR merges on the local result. It
+never replaces a red: a shard CI ran and failed is fixed, or re-run when it is a known flake, as above.
+
+- **When.** On the PR's newest checks run (`gh pr checks N`; `gh run view <run> --json jobs --jq '.jobs[] | [.name,
+  .status, .conclusion, (.steps | length)] | @tsv'`), a shard job:
+  - ended `cancelled` with no steps: GitHub never gave it a runner ("was not acquired by Runner"; rerun-infra may have
+    re-run it already, "GitHub's own failures" under "CI" above), or
+  - is still `queued` more than 10 minutes after its attempt started (`gh api "repos/{owner}/{repo}/actions/runs/<run>"
+    --jq .run_started_at`).
+
+  Not for a shard that ran and failed or timed out, nor for a run a newer push or a person cancelled (the newer run is
+  the one to watch). A shard CI runs keeps CI's result, red included, also when it arrives during the local run. PRs
+  that change `.github/workflows/` keep their own rule (by hand once CI's `check-all` is green, above): a local run
+  can't test a change to CI itself.
+- **The head.** Take the label off first (`gh pr edit N --remove-label merge-slot`), so the slot neither merges nor
+  re-runs the PR meanwhile; label it again if CI answers green before the local run ends. The head must contain the
+  newest main (`git fetch origin && git merge-base --is-ancestor origin/main <sha>`): then `--merge` lands exactly the
+  head's tree, the one that ran. If it doesn't, merge `origin/main` into the branch and push first (author procedure);
+  the new run's 10 minutes start then. Run in a worktree checked out detached at the head with `git status --porcelain`
+  empty (a new one: `git worktree add --detach <folder> <sha>`; never `git clean`) and with an ffmpeg (a worktree has
+  no `vendor/ffmpeg`: `export SRTFLOW_FFMPEG=<main checkout>/vendor/ffmpeg`).
+- **The Mac's load.** The Mac's general rules are in its global rules, outside this repository (one heavy task at a
+  time, builds and tests under `nice`, stop when memory runs short). For this fallback:
+  - One shard at a time, never beside another build or heavy run, another session's included. Tell the user before
+    starting while they are at the Mac: a shard takes well over two minutes. Shard 1 also puts windows on the screen
+    (below).
+  - Before each shard, all of these hold or the shard doesn't start: at least 40 % of memory free (`memory_pressure`),
+    a 1-minute load average under 4, at least 10 GiB free on the worktree's volume, no thermal warning or CPU speed
+    limit in `pmset -g therm`, and no other build running. In `/bin/bash`, from the worktree:
+
+    ```bash
+    room() {
+      free="$(memory_pressure -Q | awk -F': ' '/free percentage/ { print $2 + 0 }')"
+      load="$(sysctl -n vm.loadavg | awk '{ print $2 }')"
+      disk="$(df -g . | awk 'NR == 2 { print $4 }')"
+      heat="$(pmset -g therm | grep -v -E '^(Note: No .* has been recorded)?$')"
+      builds="$(pgrep -lx 'swift-build|swift-frontend|swift-driver|xcodebuild|clang')"
+      echo "free ${free}%, load ${load}, ${disk} GiB free, heat: ${heat:-none}, builds: ${builds:-none}"
+      [ "${free}" -ge 40 ] && [ "${disk}" -ge 10 ] && [ -z "${heat}" ] && [ -z "${builds}" ] \
+        && awk -v load="${load}" 'BEGIN { exit !(load < 4) }'
+    }
+    room && echo "room: go" || echo "room: wait"
+    ```
+
+  - What `pmset -g therm` reports on Apple silicon: on this M1 (macOS 26.7.3, 2026-12-19) only three notes, "No
+    thermal warning level has been recorded", "No performance warning level has been recorded" and "No CPU power
+    status has been recorded"; the `CPU_Speed_Limit` lines of Intel Macs don't appear. Whether it prints a level when
+    an Apple chip throttles is not confirmed, so any other line counts as a warning. That afternoon, with the user
+    working, the 1-minute load read 4.9 to 10.8 (memory 44–60 % free, 14 GiB free): the check said wait.
+  - During the run, read `pmset -g therm` every minute, for example in a second terminal:
+    `while sleep 60; do pmset -g therm | grep -v -E '^(Note: No .* has been recorded)?$' && echo "heat: stop the shard"; done`.
+  - If the check says wait, or a warning shows during the run, wait or stop the shard (Ctrl-C: check-all.sh's traps
+    clean up) and leave the shard to CI: the PR simply waits. Never push the Mac through it.
+- **The run.** First the build, with four jobs, as CI's "Build app" step: `nice -n 10 swift build --build-system native
+  --arch arm64 -j 4`. check-all.sh takes no job count; after this its own SwiftPM builds (the same debug arm64
+  configuration) find what they need built, and what remains is mostly the checks' own `swiftc` builds of their
+  test programs (to confirm on the first real use: the shard's build steps take seconds). Then each missing shard
+  with CI's own entry under `/bin/bash`, CI's parser (`scripts/native-arch.sh` keeps it on arm64):
+
+  ```bash
+  time nice -n 10 /bin/bash scripts/check-all.sh --shard N --of 5
+  ```
+
+  It exits 0, and its last lines read "第 N 组（共 5 组）：通过 P 项，失败 0 项" and "All checks passed".
+  - **Shard 1** puts windows on the screen: its `e2e-gui` check, and CI's two graphical steps around check-all.sh,
+    which need a graphical session: the playback start gate before it (`nice -n 10 /bin/bash
+    scripts/check-playback-start.sh`, a real editor window on the fastest display) and the preview perf ratchet after
+    it (`nice -n 10 /bin/bash scripts/check-preview-perf.sh`, the real App). So shard 1 runs here only while the user
+    is away from the Mac or agrees. The ratchet's baseline holds counts from GitHub's runner, and its script calls a
+    local run reference only (here `HEAD^1` is not the PR's base, so "the baseline only goes down" isn't what it
+    checks): the evidence lists it as run for reference, and main's full run after the merge measures it (below).
+  - **A docs-only PR** (`git diff --name-only --no-renames origin/main <sha> | scripts/ci-docs-only.sh -` prints
+    `true`): CI's shard 1 runs only `scripts/check-guards.sh` and the other shards run nothing, so that is the local
+    run (`nice -n 10 /bin/bash scripts/check-guards.sh`, about a minute).
+  - **The summary job's website step.** `check-all` also tests and builds the website. If its step "Test and build the
+    website" ran on CI, that result stands; if not, run it here: `(cd website && nice -n 10 /bin/bash -c 'npm ci &&
+    npm test && npm run build && npm run check:seo')` (Node 24, as on CI).
+  - What a local run can't match: this Mac's Xcode isn't the runner's (27.x here, 26.x on `macos-26`: "SwiftPM's build
+    system" above), and check-all.sh compares the login home's preferences only on CI. Main's full run after the merge
+    covers both.
+- **Evidence.** One PR comment before the merge (`gh pr comment N --body-file <file>`): the head SHA; the CI run and
+  attempt; for each shard whether CI or this Mac ran it; for each local shard its result line, its time (`time`'s
+  `real`) and the room line before it; where the website step ran; what ran for reference only. For example:
+
+  ```text
+  Local fallback (CI gave no answer), head <sha>
+  CI: run <link>, attempt <n>. Shards 1, 3, 5 green on CI; 2 and 4 queued over 10 minutes, no runner.
+  This Mac: <model>, macOS <version>, Xcode <version>; one shard at a time, nice -n 10, build -j 4.
+  - shard 2: 第 2 组（共 5 组）：通过 13 项，失败 0 项 · 23m 05s · room: free 52%, load 3.1, 40 GiB free, heat: none
+  - shard 4: …
+  Website step: green on CI (job <link>)
+  For reference only: none
+  ```
+
+- **Then, in this order**, once every shard has a result, from CI or from this Mac, and all are green:
+  1. Cancel the run if any job is still queued or running: `gh run cancel <run>`. Its summary job `check-all` then
+     ends skipped, as for a superseded run ("CI" above).
+  2. Read the head's `check-all` check runs: `gh api
+     "repos/{owner}/{repo}/commits/<sha>/check-runs?check_name=check-all" --jq '.check_runs[] | [.conclusion,
+     .completed_at] | @tsv'`. If the newest is red (the summary job ran and failed because a shard never got a
+     runner), a status doesn't help (below): re-run the run's failed jobs (`gh run rerun <run> --failed`) and cancel
+     that attempt while its shards wait, so that its `check-all` ends skipped.
+  3. Mark the commit: `gh api "repos/{owner}/{repo}/statuses/<sha>" -f state=success -f context=check-all -f
+     target_url=<the evidence comment's link> -f description="Shards 2, 4 ran on the developer Mac: CI gave no
+     runner"` (at most 140 characters).
+  4. Merge: `gh pr view N --json mergeStateStatus` reads `CLEAN`; check main once more (`git fetch origin && git
+     merge-base --is-ancestor origin/main <sha>`; if main moved, merge it in and start over); then `gh pr merge N
+     --merge --match-head-commit <sha>`. Never squash, never `--admin`. Like a workflow PR's, this hand merge shares
+     the one window in which two merges can race ("Safety" above).
+  5. Main's push run after the merge finds no green run of that tree (no `verified-tree` marker), so it runs every
+     check in full, on CI's toolchain, once runners are back. A red there is fixed on main at once.
+- **What lets it through.** Main's ruleset `protect-main` requires a check named `check-all` and has no bypass list
+  (`gh api "repos/{owner}/{repo}/rulesets"`, then the ruleset by its id; read 2026-12-19: `required_status_checks`
+  holds only `{context: check-all}`, with no `integration_id`; `bypass_actors` is empty). So nobody, the owner
+  included, merges until something named `check-all` passes on the head. The rule names no source app, so a commit
+  status of that name, set by any account that can write to the repository, counts as that check ("any source" in
+  [Available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)).
+  On a status and a check run of one name, GitHub's docs say: "If a check and a commit status have the same name, both
+  must pass when that name is required"
+  ([Troubleshooting required status checks](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks));
+  a required check passes as `success`, `skipped` or `neutral`
+  ([About protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches),
+  which, like the rulesets page, says only that required checks can be checks or commit statuses). So the status
+  doesn't override a red `check-all` check run (step 2), and after step 1 the skipped check run would pass by itself:
+  the status is the commit's record that its checks ran on this Mac, and the passing `check-all` if the run left no
+  check run of that name. To confirm on the first real use, and to write here: that the merge box lists both, that the
+  merge goes through with the run's `check-all` skipped and the status green, and, when step 2 was needed, that GitHub
+  judges by the newest attempt's check run.

@@ -56,6 +56,9 @@ session reads this file whole, so a rule here is one or two sentences and a link
   `merge-slot` once its review clears it (at once if none is pending) and the slot merges it after a green run. Never
   squash, never merge red; don't merge it yourself unless the task says so; PRs that change `.github/workflows/` are
   merged by hand once green. Done when it is MERGED.
+- When CI gives no answer for a shard (cancelled with no steps, or queued over 10 minutes), that shard runs on this Mac
+  within its load limits and the PR merges on the local result (user, 2026-12-19); a shard CI ran red is fixed, never
+  replaced by a local run: [Build and packaging](docs/build/build-and-packaging.md#when-ci-gives-no-answer-the-local-fallback).
 - Who writes, who reviews, review rounds by risk, real smokes, fix-round caps: [Code review rounds](docs/testing/code-review.md).
   In short: by default Claude Opus 5.5 at max writes and Codex gpt-6.3-astra at xhigh only reviews (user, 2026-12-17),
   every change's first round (docs-only: the coordinator reads it); one problem gets at most three fix rounds (user,

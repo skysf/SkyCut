@@ -4,7 +4,7 @@ Every check in one line, moved out of AGENTS.md on 2026-12-17.
 
 - 构建、打包、DMG、公开下载发布、CI 怎么分组、同时能跑几个、本地怎么跑检查：[构建与打包](../build/build-and-packaging.md)。素材管线（制备素材、不是检查，**不在 `check-all.sh` 里**）：[音频库素材管线](../build/audio-library-pipeline.md)（`scripts/audio-library/`）、[本机配音模型管线](../build/voice-model-pipeline.md)（`scripts/voice-models/`，R2 签名只有 `scripts/r2.py` 一份）。
 - **推之前**（AGENTS.md「开始任务前」第 4 步）：`scripts/check-local.sh <相关检查>` = 全部扫描守卫（`scripts/check-guards.sh`：`checks/*.sh` + `scripts/check-mcp.sh --scans-only`，约一分钟、不编译）+ 点名的几项。本地的入口都自己换成原生 arm64 的 `/bin/bash`（`scripts/native-arch.sh`）。
-- **全部自动检查**：`scripts/check-all.sh`。CI（`.github/workflows/checks.yml`）在每个 PR 上按 `--shard N --of 5` 分到 5 台 macOS runner 跑同一入口，汇总 job `check-all` 给结论. The docs-only fast lane, the short main run after a merge (off: repository variable `CI_VERIFIED_TREE`) and which runs cancel which: build doc "CI".
+- **全部自动检查**：`scripts/check-all.sh`。CI（`.github/workflows/checks.yml`）在每个 PR 上按 `--shard N --of 5` 分到 5 台 macOS runner 跑同一入口，汇总 job `check-all` 给结论. The docs-only fast lane, the short main run after a merge (off: repository variable `CI_VERIFIED_TREE`) and which runs cancel which: build doc "CI". When CI gives no answer for a shard, that shard runs on this Mac (user, 2026-12-19): build doc "Merge slot".
 - **A new check** goes in a `shard` of `check-all.sh`: one that links the full App in shards 1–3 (they build it; shard 1 is the light graphical shard), any other in the emptiest of shards 2–5; a check named nowhere in check-all never runs on CI (`checks/check-all-shards.sh` pins both). Docs never name a check's shard (only `check-all.sh` says).
 - 下面每个脚本只留一行。每项具体验哪些情形、用例在哪个文件、偶发怎么认，见 [检查细目](check-catalog.md)；新加或改了检查，在这里补一行，细节写进细目或对应的架构文档。
 
