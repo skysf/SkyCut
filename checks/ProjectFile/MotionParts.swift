@@ -55,7 +55,8 @@ func checkMotionParts(root: URL) throws {
                "the moments survive a round trip")
     checkEqual(loaded.clip(with: method.id)?.webMotion?.provenance?.method?.why, "The graphics device was lost.",
                "the method used, wanted and why survive a round trip")
-    check(loaded.clip(with: whole.id)?.webMotion?.parts == nil && loaded.clip(with: whole.id)?.webMotion?.provenance?.moments == nil,
+    check(loaded.clip(with: whole.id)?.webMotion?.provenance != nil && loaded.clip(with: whole.id)?.webMotion?.parts == nil
+            && loaded.clip(with: whole.id)?.webMotion?.provenance?.moments == nil,
           "a shot drawn whole stays whole, and moments never recorded stay unknown (nil), not none")
 
     // A file from before (v42): no keys, so drawn whole and moments unknown. A newer one is refused, as every newer file is.

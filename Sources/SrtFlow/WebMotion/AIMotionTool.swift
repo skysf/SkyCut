@@ -6,6 +6,12 @@ import SrtFlowMCPKit
 // access (docs/architecture/web-motion-renderer.md). An older client's confirm_token is accepted and ignored (MCPArgumentCheck).
 @MainActor
 enum AIMotionTool {
+    /// Unchanged only when the movie was taken as it was (a cache hit) and neither the clip nor its lane differs: a shot drawn again,
+    /// even to the same file, never is (Codex CXSHOTS4 C6).
+    static func unchanged(_ placed: WebMotionActions.Placement, expected: EditClip?, lane: WebMotionSourceLane?, now: WebMotionSourceLane?) -> Bool {
+        placed.rendered.cacheHit && expected == placed.clip && lane == now
+    }
+
     static var answerWithin: Double = 25
 
     static func set(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
@@ -59,11 +65,11 @@ enum AIMotionTool {
                 }
                 let placed = try await WebMotionActions.place(record: request.record, replacing: request.replacing,
                                                               at: request.at, hitAt: request.hitAt, preferring: request.resolvedTarget(in: project.state),
-                                                              range: request.range, strict: true, project: project)
-                var answer = AIMotionReport.success(placed, asked: request.askedFormat, state: project.state)
+                                                              range: request.range, strict: true, whole: request.whole, project: project)
+                var answer = AIMotionReport.success(placed, asked: request.askedFormat, state: project.state, range: request.range)
                 // A job may finish after the router has answered. Note and save the edit here exactly once in both cases.
-                if request.expectedClip != placed.clip
-                    || request.expectedSourceLane != WebMotionSourceLane.capture(placed.clip.id, in: project.state) {
+                if !AIMotionTool.unchanged(placed, expected: request.expectedClip, lane: request.expectedSourceLane,
+                                           now: WebMotionSourceLane.capture(placed.clip.id, in: project.state)) {
                     AISession.shared.round(for: project).noteChange()
                     answer = await AIProjectTools.saveIfNeverSaved(project, after: answer)
                     answer = AIRoundVersions.reporting(project, in: answer)

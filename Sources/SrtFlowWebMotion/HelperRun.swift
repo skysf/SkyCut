@@ -283,7 +283,7 @@ final class HelperRun {
                 .map { WebMotionMoment(name: $0.name, frame: $0.frame, time: $0.time) }
         case .malformed(let why):
             guard !request.strictMoments else { throw PageFailure(check: .frameEntry, message: why, time: nil) }
-            report.momentWarnings.append("The page's moments were read as none: " + why)
+            report.momentWarnings.append(WebMotionResult.momentsReadAsNone + why)
             return []
         }
     }

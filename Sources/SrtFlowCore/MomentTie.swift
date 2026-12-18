@@ -19,6 +19,14 @@ public struct MomentTie: Hashable, Sendable, Codable {
     /// The anchor's timeline time minus the moment's (0: exactly on it).
     public var offset: Double
 
+    /// The farthest an anchor or offset may be, in seconds (one day): a tie past it is never made and never read (Codex CXSHOTS4 C12).
+    public static let bound = 86_400.0
+
+    /// Whether the project keeps this tie as it is (finite, within `bound`, a named moment).
+    public var isStorable: Bool {
+        anchor.isFinite && offset.isFinite && abs(anchor) <= Self.bound && abs(offset) <= Self.bound && !moment.isEmpty && moment.utf8.count <= 64
+    }
+
     public init(shot: UUID, moment: String, anchor: Double, offset: Double) {
         self.shot = shot
         self.moment = moment
@@ -33,7 +41,7 @@ public struct MomentTie: Hashable, Sendable, Codable {
         self.init(shot: try c.decode(UUID.self, forKey: .shot), moment: try c.decode(String.self, forKey: .moment),
                   anchor: try c.decode(Double.self, forKey: .anchor), offset: try c.decode(Double.self, forKey: .offset))
         // A tie that can't place its item is no tie: its owner reads it as nil.
-        guard anchor.isFinite, offset.isFinite, abs(anchor) <= 86_400, abs(offset) <= 86_400, !moment.isEmpty, moment.utf8.count <= 64 else {
+        guard isStorable else {
             throw DecodingError.dataCorrupted(.init(codingPath: c.codingPath, debugDescription: "A moment tie out of range."))
         }
     }

@@ -24,6 +24,7 @@ import SrtFlowWebMotionKit
     try await runMotionShotTieChecks(fixture)
     try await runMotionShotAIChecks(fixture)
     try await runMotionShotMethodChecks(fixture)
+    try await runMotionShotWholeChecks(fixture)
 }
 
 /// 1 s at the project's 24 fps, 320 × 180, opaque: a box that turns `late` from `from` seconds on; one moment, 'land' at 0.75 s.
@@ -158,7 +159,8 @@ enum ShotPage {
     }
     let back = project.state.clip(with: clip.id)
     motionRequire(FileManager.default.fileExists(atPath: clip.sourceURL.path) && back?.sourceURL == clip.sourceURL
-                    && back?.webMotion?.parts == record.parts && WebMotionReceipts.hit(clip.sourceURL)?.part?.keptByteForByte == nil,
+                    && back?.webMotion?.parts == record.parts && WebMotionReceipts.hit(clip.sourceURL) != nil
+                    && WebMotionReceipts.hit(clip.sourceURL)?.part?.keptByteForByte == nil,
                   "a deleted composite is drawn again from its recipe under its own name, every part drawn as it was, nothing kept")
     motionRequire(!project.ownUndoManager.canUndo, "…as a document repair, with no undo step")
     // On the same system every part must draw as it did when the shot was put together: a part that doesn't is never joined again.

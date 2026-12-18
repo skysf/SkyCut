@@ -16,6 +16,9 @@ import SrtFlowWebMotionKit
 //   A crash anywhere in between leaves no receipt at the place, so nothing is a hit and the next request renders again — never
 //   an older receipt beside the new movie (Codex CXSHOTS3 B1: a receipt from before code shots, left by a clean-up, made one).
 // - Every writer of a place holds its `WebMotionPairLock` (B3): "a valid pair is there" and "rename mine in" are one step.
+// - A valid pair is kept only when the caller takes it (`accepts`: the same proofs as a fresh render, and for an explicit whole
+//   render a bound receipt; Codex CXSHOTS4 C4, C6); a movie a project shows as an ordinary file (its `.plain` mark) is never
+//   replaced (C2); the receipt at the place is set aside, not deleted, until the movie is in, and comes back when it can't be (B1).
 // - A render carried into its project's new folder (a Save As while it rendered) takes the pair already there when that is
 //   valid, with that movie's own facts, or is published there as a pair (`carry`; B2).
 // Does not own: rendering (`WebMotionRenderer`), the fingerprint (`WebMotionCache`), a Save As carrying pairs
@@ -23,6 +26,12 @@ import SrtFlowWebMotionKit
 
 enum WebMotionReceipts {
     static func url(beside movie: URL) -> URL { WebMotionClipRecord.receipt(beside: movie) }
+
+    /// A pair a range can be drawn over and an explicit whole render keeps: its receipt binds the movie by its hash and file, and
+    /// knows the moments (a receipt from before code shots does neither: one whole render binds it, Codex CXSHOTS4 C6).
+    static func complete(_ result: WebMotionResult) -> Bool {
+        result.movieSHA256 != nil && result.movieFile != nil && result.moments != nil
+    }
 
     static func read(beside movie: URL) -> WebMotionResult? {
         (try? Data(contentsOf: url(beside: movie))).flatMap { try? JSONDecoder().decode(WebMotionResult.self, from: $0) }
@@ -68,10 +77,17 @@ enum WebMotionReceipts {
     nonisolated(unsafe) static var beforePublishForChecks: (@Sendable (URL) throws -> Void)?
 
     /// Publishes a passed render (`staged`, beside the place: the same volume) and its receipt at `movie`. Runs on the queue.
-    static func publish(staged: URL, result original: WebMotionResult, at movie: URL, force: Bool) throws -> Published {
+    /// `accepts`: whether a valid pair found at the place may stand for this render (else this render replaces it).
+    static func publish(staged: URL, result original: WebMotionResult, at movie: URL, force: Bool,
+                        accepts: (WebMotionResult) -> Bool = { _ in true }) throws -> Published {
         try WebMotionPairLock.with(movie) {
             try beforePublishForChecks?(movie)
-            if !force, let existing = hit(movie) { return Published(result: existing, kept: true) }
+            if !force, let existing = hit(movie), accepts(existing) { return Published(result: existing, kept: true) }
+            let manager = FileManager.default
+            if manager.fileExists(atPath: movie.path), manager.fileExists(atPath: WebMotionProjectFiles.plainMark(beside: movie).path) {
+                throw WebMotionRenderError.rendererFailed("A project shows \(movie.lastPathComponent) as an ordinary file, so SkyCut doesn't "
+                    + "replace it. Nothing was changed.")
+            }
             var result = original
             if result.movieSHA256 == nil {
                 // An older helper, or a copy: hash the staged movie here, before it is published (the receipt must bind it).
@@ -84,17 +100,20 @@ enum WebMotionReceipts {
             }
             result.movieFile = file
             let stagedReceipt = movie.deletingLastPathComponent().appendingPathComponent(".motion-receipt-\(UUID().uuidString).json")
-            defer { try? FileManager.default.removeItem(at: stagedReceipt) }
+            let aside = movie.deletingLastPathComponent().appendingPathComponent(".motion-receipt-before-\(UUID().uuidString).json")
+            defer { try? manager.removeItem(at: stagedReceipt); try? manager.removeItem(at: aside) }
             do {
                 try write(result, to: stagedReceipt)
-                // Whatever receipt is at the place goes before the movie does: from here to the end a crash leaves no receipt.
-                guard unlink(url(beside: movie).path) == 0 || errno == ENOENT else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                // Whatever receipt is at the place goes aside before the movie goes in: from here to the end a crash leaves no receipt.
+                guard rename(url(beside: movie).path, aside.path) == 0 || errno == ENOENT else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
             } catch {
                 throw WebMotionRenderError.rendererFailed("The movie's receipt could not be written: \(error.localizedDescription)")
             }
             do {
                 try WebMotionCacheFiles.install(staged, at: movie)
             } catch {
+                // The movie at the place is the one before: its receipt comes back (Codex CXSHOTS4, B1's note).
+                _ = rename(aside.path, url(beside: movie).path)
                 throw WebMotionRenderError.rendererFailed("The movie could not be moved into place: \(error.localizedDescription)")
             }
             do {
@@ -114,15 +133,16 @@ enum WebMotionReceipts {
     /// valid, with its own result (the movie there may be another render of the fingerprint, HEVC where this one fell back to ProRes),
     /// else this render published there as a pair, bound to the copy's own bytes. `adopted`: the movie there is not this render's
     /// file, so the caller reads its facts from it. Runs on the queue (Codex CXSHOTS3 B2).
-    static func carry(_ movie: URL, result: WebMotionResult, to destination: URL) throws -> (result: WebMotionResult, adopted: Bool) {
+    static func carry(_ movie: URL, result: WebMotionResult, to destination: URL,
+                      accepts: (WebMotionResult) -> Bool) throws -> (result: WebMotionResult, adopted: Bool) {
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let there = hit(destination) { return (there, true) }
+        if let there = hit(destination), accepts(there) { return (there, true) }
         let staged = destination.deletingLastPathComponent().appendingPathComponent(".motion-carry-\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: staged) }
         try FileManager.default.copyItem(at: movie, to: staged)
         var unbound = result
         (unbound.movieSHA256, unbound.movieBytes, unbound.movieFile) = (nil, nil, nil)
-        let published = try publish(staged: staged, result: unbound, at: destination, force: false)
+        let published = try publish(staged: staged, result: unbound, at: destination, force: false, accepts: accepts)
         return (published.result, published.kept)
     }
 

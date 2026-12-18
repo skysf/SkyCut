@@ -26,6 +26,15 @@ func runMomentTieChecks() {
     checkEqual(plan.stays[c], .voiceOverVoice, "a voice that would land over another heard voice stays, and says why")
     checkEqual(plan.stays[d], .momentUnknown, "a moment that is gone after the change: the item stays, and says why")
     check(MomentTies.plan(items, before: [land: 3], after: [land: 3], voices: [], epsilon: 0.0005) == MomentTies.Plan(), "no shift, nothing planned")
+    // Codex CXSHOTS4 C7: three voices in a row at 0, 1, 2; the first two tied to a moment that moves 1 s on, the third to one that
+    // stays. The second would land on the third and stays; then the first would land on the second: it stays too. No voice overlaps.
+    let other = MomentTies.Key(shot: shot, moment: "other")
+    let row = [UUID(), UUID(), UUID()]
+    let voices = [MomentTies.Item(id: row[0], key: land, start: 0, end: 1, voice: true), MomentTies.Item(id: row[1], key: land, start: 1, end: 2, voice: true),
+                  MomentTies.Item(id: row[2], key: other, start: 2, end: 3, voice: true)]
+    let crowd = MomentTies.plan(voices, before: [land: 3, other: 5], after: [land: 4, other: 5], voices: [], epsilon: 0.0005)
+    check(crowd.moves.isEmpty && crowd.stays[row[0]] == .voiceOverVoice && crowd.stays[row[1]] == .voiceOverVoice,
+          "a voice that stays takes its place back: the one behind it, which would land there, stays as well")
 
     let decoder = JSONDecoder()
     let good = #"{"shot":"\#(shot.uuidString)","moment":"land","anchor":0.5,"offset":0}"#

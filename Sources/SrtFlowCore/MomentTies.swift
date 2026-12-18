@@ -102,16 +102,21 @@ public enum MomentTies {
             }
             plan.moves[item.id] = shift
         }
-        // Voice over voice, once every move is made: a moved voice that would overlap another heard voice (moved or not) stays.
-        let moved = items.filter { $0.voice && plan.moves[$0.id] != nil }
-        let landed = items.filter(\.voice).map { item in (id: item.id, start: item.start + (plan.moves[item.id] ?? 0),
-                                                          end: item.end + (plan.moves[item.id] ?? 0)) }
-        for item in moved {
-            guard let here = landed.first(where: { $0.id == item.id }) else { continue }
-            let others = landed.filter { $0.id != item.id }.map { ($0.start, $0.end) } + voices
-            if others.contains(where: { here.start < $0.1 - epsilon && $0.0 < here.end - epsilon }) {
-                plan.moves[item.id] = nil
-                plan.stays[item.id] = .voiceOverVoice
+        // Voice over voice, once every move is made: a moved voice that would overlap another heard voice (moved or not) stays. A voice
+        // that stays takes its place back, so the check runs again until nothing more stays (Codex CXSHOTS4 C7: three voices in a row,
+        // the first two moving on, left the first over the second).
+        let voiced = items.filter(\.voice)
+        var settled = false
+        while !settled {
+            settled = true
+            let landed = voiced.map { item in (id: item.id, start: item.start + (plan.moves[item.id] ?? 0), end: item.end + (plan.moves[item.id] ?? 0)) }
+            for (index, here) in landed.enumerated() where plan.moves[here.id] != nil {
+                let others = landed.enumerated().filter { $0.offset != index }.map { ($0.element.start, $0.element.end) } + voices
+                guard others.contains(where: { here.start < $0.1 - epsilon && $0.0 < here.end - epsilon }) else { continue }
+                plan.moves[here.id] = nil
+                plan.stays[here.id] = .voiceOverVoice
+                settled = false
+                break
             }
         }
         return plan
