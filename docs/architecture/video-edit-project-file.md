@@ -176,7 +176,9 @@ in that file so the checks that compile `VideoEditFormatVersion.swift` need no p
 them per document: a new document starts with none, an opened one with its file's; every save and Save As (autosave, ⌘S, Save
 As, close and quit: `preparedRequest`) settles the hand edits still being diffed right before it takes its snapshot, within the
 write's deadline: a media drive holding a diff makes the save "not responding" (the project stays dirty and the save goes on once
-the diffs are in), and the writer counts the diffs as busy, so close and Quit wait for them as for the write. Saved versions
+the diffs are in), and the writer counts the diffs as busy, so close and Quit wait for them as for the write (only a document with
+a file's: an untitled one's diffs are no save's); a save whose document was replaced while it waited (a Discard, then an Open)
+writes and adopts nothing. Saved versions
 carry the ranges recorded so far. A key without `ranges` is damaged, like one that can't be read. Guard:
 `scripts/check-project-file.sh` "Hands-off ranges" (the v42 gate, the key only with ranges, round trip, older and newer files,
 damage).

@@ -872,3 +872,46 @@ problems), where the code now differs from items 56–69:
 82. **Left**: nothing of this round's items; the apply path's last recheck (item 77) has no check of its own (its race needs a
     read to land inside the apply's own awaits). To the backlog, as briefed: the 0.3003 s reach, every save writing format 42,
     going back to a version not adding its ranges, parts A's and B's known leftovers.
+
+PR 2 fix round 2a (Codex CXRCPT6, 2026-12-18: round 1a's gaps; the second fix round for these problems), where the code now
+differs from items 70–80:
+
+83. **A save writes only the document it began with** (finding 1). `preparedRequest` takes the document's generation before it
+    waits for the diffs; another document opened meanwhile (a Discard, then an Open) makes the save write and adopt nothing: an
+    untitled project's Save As used to write the opened file's timeline at the place chosen for the untitled one, and the
+    opened file took that place. Swept: both callers (save, Save As), the save that goes on once a late diff is in (its document
+    is the one before the wait), the Save As replace question and the save windows (each already checks its document), and the
+    writer's queue (each request carries its own timeline).
+84. **A diff is part of a save only for a document with a file** (finding 2). An untitled document's diffs are no save's: its
+    close and Quit don't wait for them (Quit went round, never suspending, on an empty untitled document in a window that had a
+    file until the diff could end). The Quit loop also gives the main actor a turn before each look, so a busy writer's answer
+    can land. A named project's diff still holds close and Quit until its save is written.
+85. **A round undo never drops a draft typed over a change** (finding 3). A subtitle or marker draft the person changed while
+    its text changed in the project (the AI, a translation landing) would be dropped by settling (its compare-and-set). The
+    settle before a round undo or going back now leaves it pending, its field unresigned
+    (`endPendingTextEditing(keepingTypingOverAChange:)`): when the round's starting point (or the version) puts back the text
+    it began on, the undo goes ahead and the draft commits afterwards against it; otherwise
+    (`typingOverAChange(goingBackTo:)`) undo round=true and `undo version=` answer `user_typing`, the banner shows one line
+    instead of its button (finish typing first), the Versions sheet says it could not go back, and the draft stays as it is.
+    Refusing in every case, as first written, only left the draft to the next autosave's compare-and-set (the fresh review of
+    this round). The existing rule still drops a draft the person ends, or a save settles, while its text differs from what it
+    began on.
+86. **The typing is an undo step of its own** (finding 4). Going back and both round undos settle the typing in its own
+    `AIUndoGrouping.step` (`settleTypingBeforeRestore`), so the restore no longer joins the automatic group the draft's commit
+    opened: ⌘Z after going back returns the typed text, a second ⌘Z the text before it, and no group is left open behind an AI
+    call. The step opens only for a draft that commits: an empty group is still an undo step, a ⌘Z that does nothing.
+87. **Known words count whatever the sound's role** (finding 5). The dry run checks the known words of every sound a fix moves,
+    ambience and music too; the role only decides whether missing words hold the fix.
+88. **A fix never moves a sound against its linked picture** (finding 6). The dry run compares each linked picture and
+    audio-only sound playing together across the fix by their mapping (how late the sound's media plays against the picture's,
+    their speeds), out of step before or not (`EditFixes.displaced`, sounds looked up by link group; in place of the shared
+    pair finder, which follows only pairs in step before: a fix could make 100 ms of lead 300 ms). A resync's own sound is
+    still checked against the state before the round.
+89. **"Watch only these spots" plays every spot the rows rank** (round 1b's "found, not fixed"). `EditReceipt.watchedSpots`:
+    every spot in time order (the listed ones for a receipt read back from JSON), shared by the view and the checks; item 80's
+    "still plays the twelve listed" no longer holds.
+90. **Left**: nothing of this round's items. The fresh review (Opus at xhigh) confirmed one finding, item 85 as first written,
+    fixed as above with the pair check made linear; fixing it showed two more, fixed too: the kept draft's field resigning
+    (committing it) and the empty undo step (item 86). To the backlog, as before: the 0.3003 s reach, every save writing format
+    42, going back to a version not adding its ranges, parts A's and B's known leftovers, and rounds 1a's and 1b's other "found,
+    not fixed".

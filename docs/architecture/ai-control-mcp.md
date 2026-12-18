@@ -1613,7 +1613,10 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
   The round's own jobs landing later (generated subtitles, a translation: commits in that call's `AICallContext`, which names
   the round the call ran in) are the round's changes, not someone else's; a job of an earlier round is not, and a person's
   draft (a subtitle or marker note being typed) is always settled as the person's, even by an AI save or the autosave an AI
-  edit scheduled: then the AI's `undo round=true` refuses.
+  edit scheduled: then the AI's `undo round=true` refuses. A draft typed over a change since it began (the AI changed its cue
+  meanwhile) would be dropped by settling, so it is left pending: when the round's starting point (or the version) puts back
+  what it began on, the undo goes ahead and the draft commits afterwards; otherwise `undo round=true` and `undo version=`
+  answer `user_typing` and the banner says to finish typing first ([edit receipt](edit-receipt.md) contract 14).
   只许走 `VideoEditProject.restoreTimeline`（和 ⌘Z 同一条收尾 `adopt`），**不许走 `perform`**：那是一次编辑的收尾，磁吸会把快照里
   V1 的缝又合上、联动再按合拢挪一遍，结果音频字幕回了原位、V1 没回（[案例](../bugfixes/2026-10-02-undo-round-repacks-v1.md)，
   守卫 `checks/timeline-drag-wiring/linkage.sh` 第 12e 节）。

@@ -108,8 +108,12 @@ field, media references included.
   `before_fixes` / `saved`, `saved_at`) and `project.before_round_version` while the round has one.
 - **Errors** ([parameter contract](mcp-edit-parameters.md)): an unknown id → `invalid_parameter` with `requested`, `allowed` (every
   id), `suggested` (this round's starting version, else the newest), `retryable: false`; no versions at all → `allowed: []` and a
-  `suggestion`, no made-up id; `version` with `round=true` or `steps` → refused; unreadable file or a replaced project → a plain error.
-  Nothing changes in any of them.
+  `suggestion`, no made-up id; `version` with `round=true` or `steps` → refused; unreadable file or a replaced project → a plain error;
+  the person typing in a subtitle or marker note that changed since they began, where the version doesn't put back what they
+  began on → `user_typing` (settling it would drop it; the Versions sheet says it could not go back). Nothing changes in any of
+  them. Where the version puts that text back, the draft stays pending through going back and commits afterwards; what the
+  person is still typing otherwise is settled first as an undo step of its own, so ⌘Z after going back returns it
+  ([edit receipt](edit-receipt.md) contract 14).
 - **Catalog size**: the `undo` card was shortened so the whole catalog did not grow (it was at about 99,063 of 100,000 on
   2026-11-17); the long wording is the `versions` section of the guide's `undo` topic.
 

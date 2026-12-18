@@ -137,9 +137,12 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
 14. **Who made each change** is marked as it commits (`EditOrigin`, asked by `documentDidChange` for every change that really
     changes the timeline): the AI's, under an AI call context for the project with its round; otherwise the person's: a hand
     edit (drafts and fields being typed included: they are settled with no call context, by every save and before a round undo or
-    going back to a version), their undo or redo, or a saved state put back outside an AI call (`restoreTimeline`). A round with a
-    change that is not its own (a hand edit, a state put back, a job of another round; not the person's undo or redo) is never
-    undone as a whole, by the AI's `undo round=true` (`changed_during_round`) or by the banner's Undo This Round (B139,
+    going back to a version, there as an undo step of their own; a draft typed over a change since it began would be dropped by
+    settling, so there it is left pending, its field too: a round undo or going back that puts back the text it began on goes
+    ahead and the draft commits afterwards, any other refuses, `user_typing`), their undo or redo, or a saved state put back
+    outside an AI call (`restoreTimeline`). A round with a change that is not its own (a hand edit, a state put back, a job of
+    another round; not the person's undo or redo) is never undone as a whole, by the AI's `undo round=true`
+    (`changed_during_round`) or by the banner's Undo This Round (B139,
     [case](../bugfixes/2026-12-18-round-undo-takes-back-hand-edits.md)).
 15. **Hands-off ranges**: every hand edit (a burst of them is one, closed after a second's rest with no gesture open, or when
     anything else commits) is diffed with the shared snapshot code off the main thread, step by undoable step (a gesture's
@@ -149,10 +152,11 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     or their fades changed; a ripple's explained shift nothing). They are kept with the project (format 42, beside the
     timeline, never in it: undo never takes one back; a range is never removed), every save and Save As settles them right
     before taking its snapshot (again until no burst is open and no diff runs) within the write's deadline (a media drive
-    holding a diff makes the save "not responding", and close and Quit wait for it as for the write), and no automatic fix
-    touches one: a fix whose own span or any media its dry run touches meets a range (ends included; a range kept by path is
-    placed by the file's identity once known, one whose file is gone meets every asset, and a range or a touch whose identity
-    isn't proven meets every asset over its seconds) is held. The person's undo, redo and restores record nothing (what they
+    holding a diff makes the save "not responding", and close and Quit wait for it as for the write; only a document with a
+    file's: an untitled one's diffs are no save's) and writes nothing when another document was opened while it waited, and
+    no automatic fix touches one: a fix whose own span or any media its dry run touches meets a range (ends included; a range
+    kept by path is placed by the file's identity once known, one whose file is gone meets every asset, and a range or a touch
+    whose identity isn't proven meets every asset over its seconds) is held. The person's undo, redo and restores record nothing (what they
     bring back was recorded when made). A damaged stored range (a key without ranges included) holds back every fix.
 16. **Fixes keep every heard word** (the user's decision 3): only a cut on speech moved to the judge's own suggestion inside a
     measured pause within its 0.3 s reach (hard edges; the words known there; no word's midpoint crossed, none cut at the new
@@ -162,10 +166,11 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     closes up; elsewhere an overlap holds it), the whole settled transaction (`TimelineSettlement`, the one `perform` runs), the
     shared diff; refused when it changes anything beyond its own span (only a cut's ripple may change the
     length), opens black on V1, touches a hands-off range, loses or adds a heard word, or leaves the pair out of step. Every
-    sound whose window it moves (linked partners included) keeps the proposal's word test (words known there, no midpoint
-    crossed, no word cut at the new edge), and against the state just before it no fix adds picture–sound drift, opens a gap
-    or makes an overlap at a seam other than the edge it moves (any track), or moves a clip with a fade, a transition or an
-    animation at either edge, or a cut on a clip whose linked clip's edge sits apart from its own (J/L).
+    sound whose window it moves (linked partners included) keeps the proposal's word test (no known word's midpoint crossed,
+    no known word cut at the new edge, whatever its role; a sound that may carry words also needs its words known there), and
+    against the state just before it no fix moves a sound against a picture it is linked to (their mapping, out of step before
+    or not), opens a gap or makes an overlap at a seam other than the edge it moves (any track), or moves a clip with a fade, a
+    transition or an animation at either edge, or a cut on a clip whose linked clip's edge sits apart from its own (J/L).
 17. **One path applies them** (`EditFixApply`), for the AI (`edit_clips apply_fixes=<revision>`: full access applies at once,
     request approval answers `needs_confirmation` with the list and a `confirm_token`) and for the banner (`fromBanner`, either
     mode, on the project's line). **Each reader keeps its own latest fixes** (`EditFixLedger.Reader`): the AI's reads and the
@@ -225,7 +230,8 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     while its JSON reasons stay deduplicated by text. A row's help lists all its reasons, each said once.
 21. **Watching the spots** (`SpotPlayer`): a click on any row (a spot or a held fix) lands a spot's padding before the time it
     shows, never before 0 (`EditTolerances.landing`), paused, with a positioned seek, so Play shows the change coming;
-    "Watch only these spots" plays every listed spot one after another, in time order, each from its start to its end (a
+    "Watch only these spots" plays every spot the rows rank (`EditReceipt.watchedSpots`: past the twelve the JSON lists too;
+    a receipt read back from JSON, the listed ones) one after another, in time order, each from its start to its end (a
     second around what changed), every start a positioned one (placed and primed before Play starts sound and picture together:
     [playback start](playback-start.md) "A stop before the end"), every stop from the master clock's own tick as at the
     timeline's end (`PlaybackStop`), never from a view. Scrubbing, Play, Pause or any edit ends the list; the preview's own
@@ -281,13 +287,15 @@ judges cuts by sound only, but a carried index is used.
 - `SrtFlowSharedChecks`: the pure rules, and a two-hour timeline (2,000 segments, 20,000 words, 200 cut sides) within 1 s;
   every reason's kind, its English (the AI's JSON unchanged, no kind in it) and the counts (`KindChecks`); each kind's group
   against the counts, the lead reason, the rows' order and where a click lands, a word cut past the twelfth spot leading the
-  rows and two alike replaced sounds apart, the JSON byte for byte (`RowChecks`); the dry run's words on a linked
-  sound, drift, another seam and a shaped edge, and an unproven identity meeting a range (`FixChecks`, `HandsOffChecks`).
+  rows and two alike replaced sounds apart, the JSON byte for byte, watching every spot (`RowChecks`); the dry run's words on
+  a linked sound (an ambience or music role too), drift (a pair already out of step too), another seam and a shaped edge, and
+  an unproven identity meeting a range (`FixChecks`, `HandsOffChecks`).
 - `scripts/check-edit-receipt.sh`: the adapters on real timelines and media, hashes, the word store and Save As carry, the
   baseline and `get_timeline changes=true` / `since` through the real router; hands-off ranges from real commits, saved and
   reopened, each undoable step kept (a click fade at an edge ⌘Z restored is held), Save As and a save while a trim lands
-  carrying the settled ranges, a slow diff ending a save at its deadline; the fixes through the real router (full access,
-  request approval, a stale revision, a hand cut held, the banner);
+  carrying the settled ranges, a slow diff ending a save at its deadline, a Save As whose document was discarded and replaced
+  while it waited writing nothing; the fixes through the real router (full access, request approval, a stale revision, a hand
+  cut held, the banner);
   the popover's read (`PopoverChecks`: since the round's start, no AI call, the baseline left alone, two readers' fixes, when
   the store reads, a read cancelled when the popover closes, "Fix these" and the read after it, a click whose shown list was
   replaced, a late read of an older document, a new round, another document opened into the window;
@@ -299,8 +307,10 @@ judges cuts by sound only, but a carried index is used.
   start positioned, kept by a landing at the sound and by a rebuild during a positioned or cold start, dropped by Pause, a seek
   and an edit.
 - `scripts/check-project-versions.sh`: who made each change and the round's refusals (B139), the person's typing settled as
-  theirs before a save, a round undo or going back (`runTypingChecks`); `scripts/check-project-file.sh`: format 42 (a key
-  without ranges is damaged).
+  theirs before a save, a round undo or going back, as its own undo step (`runTypingChecks`), a draft typed over a change
+  committing after a round undo or going back that puts its text back, else kept and refused, its field never resigned
+  (`runTypingOverAChangeChecks`); `scripts/check-project-saves.sh`: a named project's diff holds Quit, an untitled one's
+  doesn't (`CloseQuitChecks`); `scripts/check-project-file.sh`: format 42 (a key without ranges is damaged).
 - `scripts/check-e2e.sh` (`scripts/gui-smoke/e2e/edit_receipt.py`): seeded defects through the real MCP helper.
 - `checks/shared-module-imports.sh`.
 
@@ -323,6 +333,9 @@ judges cuts by sound only, but a carried index is used.
       popover: it says the round can't be undone as a whole; ⌘Z still steps back.
 - [ ] After an AI round, type a number in the inspector (no Return) and let the AI call save_project: the number lands as
       yours, and undo round=true then refuses (the checks use a stand-in for the field's synchronous commit).
+- [ ] Start typing in a subtitle cell, let the AI change that cue, then press the banner's Undo This Round without leaving
+      the cell: the cue goes back, your text stays in the cell and lands when you press Return. Had the AI changed that cue
+      before you began too, the banner says to finish typing first instead (English, 简体中文, Español).
 - [ ] By hand, cut inside a word, then let the AI read the changes: the fix is held ("by hand"); apply_fixes applies nothing and
       the cut stays. Quit and reopen: the next read still holds it (format 42).
 - [ ] On a real take, a round that cut inside a word: apply the ready fix, listen at the cut (the word whole, no click), then
