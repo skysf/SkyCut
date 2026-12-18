@@ -34,10 +34,11 @@ enum EditReceiptTranscription {
                                                                  trusted: true, started: started).entries
     }
 
-    /// Stretches of a file (its hash: the same bytes; its own seconds) whose language the recognizer couldn't tell: so little
-    /// speech fails the same way every time (an undo brings back a clip whose edges each need a second of words), so it is not
-    /// asked again in this run (acceptance 13.5 item 2: 4 s on every read after an undo). Their words stay unverified.
-    private static var undetected: [String: [ClosedRange<Double>]] = [:]
+    /// Requests whose language the recognizer couldn't tell, exactly as asked: each stretch's file (its hash: the same bytes) and
+    /// window (the identity's seconds), in order. The very same request fails the same way (an undo brings back a clip whose
+    /// edges each need a second of words: acceptance 13.5 item 2, 4 s on every read after an undo), so it is not asked again in
+    /// this run; detection listens to one probe of the batch, so another batch or a narrower window is (Codex CXRCPT10 finding 4).
+    private static var undetected: Set<String> = []
 
     /// How filling went: a note when it could not fill everything, and whether reading again later can (only when the slot
     /// was busy): then the receipt keeps its baseline, so the next read compares the same change again. A recognizer that
@@ -64,14 +65,12 @@ enum EditReceiptTranscription {
             sounds.append(found)
         }
         guard !sounds.isEmpty else { return Outcome() }
-        func window(_ found: Found) -> ClosedRange<Double> {   // in the identity's seconds (an upscaled clip's are its original's)
-            (found.sound.sourceStart + found.offset)...(found.sound.sourceStart + found.sound.sourceDuration + found.offset)
-        }
-        // Detection listens to the batch (its longest stretch): only a batch of nothing but stretches that failed is skipped.
-        let failed = undetected
-        guard !sounds.allSatisfy({ found in
-            (failed[found.hash] ?? []).contains { $0.lowerBound <= window(found).lowerBound + 1e-3 && window(found).upperBound <= $0.upperBound + 1e-3 }
-        }) else {
+        // The request as asked, its windows in the identity's seconds (an upscaled clip's are its original's).
+        let request = sounds.map { found in
+            "\(found.hash)@" + String(format: "%.3f-%.3f", found.sound.sourceStart + found.offset,
+                                       found.sound.sourceStart + found.sound.sourceDuration + found.offset)
+        }.joined(separator: ",")
+        guard !undetected.contains(request) else {
             return Outcome(note: "Transcribing the missing words failed before (\(LanguageUndetectedError().localizedDescription)): "
                 + "they stay unverified; transcribe those files with a language to check them.")
         }
@@ -108,7 +107,7 @@ enum EditReceiptTranscription {
             return Outcome(note: kept.isEmpty ? nil : "New words were not stored: " + kept.joined(separator: "; "))
         } catch {
             if error is CancellationError || Task.isCancelled { throw CancellationError() }
-            if error is LanguageUndetectedError { for found in sounds { undetected[found.hash, default: []].append(window(found)) } }
+            if error is LanguageUndetectedError { undetected.insert(request) }
             // Only a busy slot is worth reading again for (above); a recognizer that failed (no language detected, nothing
             // readable, no model) fails the same way next time: say so and move on, never hold the baseline on it (CXRCPT2 H).
             return Outcome(note: "Transcribing the missing words failed (\(error.localizedDescription)): they stay unverified; "

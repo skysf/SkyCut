@@ -111,6 +111,13 @@ func runRetryChecks(_ checks: Checks, media: Media) async throws {
     }
     _ = await read()
     checks.require(asked == firstCycle + 1 && sent >= 2, "a batch with a new stretch is sent whole (asked \(asked - firstCycle) more, \(sent) stretches)")
+    // Codex CXRCPT10 finding 4: detection listened to one probe of a request (a silent intro, say), so another request whose
+    // stretches all lie inside ones that failed (here 3-6 s of the music twice, inside 1-6 s and 3-6 s) is asked again: it may
+    // hold the speech the probe missed.
+    let before = asked
+    project.perform { $0.audioTracks[0].clips[0].sourceStart = 4; $0.audioTracks[0].clips[0].sourceDuration = 2 }
+    _ = await read()
+    checks.require(asked == before + 1, "another request inside stretches that failed is asked again (asked \(asked - before) more)")
 }
 
 /// Codex CXRCPT2 K: the receipt cancelling its transcription (`cancel(owning:)`) leaves a translation job beside it alone.
