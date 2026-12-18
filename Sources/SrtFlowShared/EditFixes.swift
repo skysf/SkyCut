@@ -271,7 +271,10 @@ public enum EditFixes {
         guard sameWindow(soundAfter, soundBefore), sameWindow(pictureAfter, pictureBefore) else {
             return hold(.trimmed)
         }
-        let headBefore = soundBefore.start - pictureBefore.start, tailBefore = soundBefore.end - pictureBefore.end
+        // The edges as they were in step: a "before" holding the pair drifted (PairInStep) holds its sound `lag` late.
+        func anchor(_ piece: SnapshotPiece) -> Double { piece.start - piece.sourceStart / max(piece.speed, 1e-9) }
+        let lag = anchor(soundBefore) - anchor(pictureBefore) - finding.offsetBefore
+        let headBefore = soundBefore.start - lag - pictureBefore.start, tailBefore = soundBefore.end - lag - pictureBefore.end
         guard abs(soundAfter.start + delta - pictureAfter.start - headBefore) <= epsilon,
               abs(soundAfter.end + delta - pictureAfter.end - tailBefore) <= epsilon else {
             return hold(.deliberateOffset)

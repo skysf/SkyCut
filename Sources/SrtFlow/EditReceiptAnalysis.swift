@@ -46,10 +46,12 @@ enum EditReceiptAnalysis {
     }
 
     /// `beforeIdentities` / `afterIdentities`: each side's media files as they were when it was taken (EditAssetKeys); nil
-    /// takes them now (two states whose files didn't change since, as in the checks).
+    /// takes them now (two states whose files didn't change since, as in the checks). `inStep`: pairs known in step at another
+    /// offset than `before` holds (the rolling baseline's).
     static func run(before: TimelineState, after: TimelineState, projectURL: URL?,
                     beforeIdentities: [String: EditAssetKeys.Identity]? = nil,
-                    afterIdentities: [String: EditAssetKeys.Identity]? = nil, fixing: Fixing? = nil) async throws -> Outcome {
+                    afterIdentities: [String: EditAssetKeys.Identity]? = nil, fixing: Fixing? = nil,
+                    inStep: [PairInStep] = []) async throws -> Outcome {
         let started = Date()
         var waiting = 0.0, notes: [String] = [], retryable = false
         var mark = Date()
@@ -63,8 +65,10 @@ enum EditReceiptAnalysis {
         let tolerances = Self.tolerances
         let provenance = AIListenVoiceCheck.provenance()
         let diff = await Task.detached(priority: .userInitiated) {
-            EditDiff.make(before: EditSnapshotAdapter.snapshot(of: before, keys: beforeKeys, provenance: provenance),
-                          after: EditSnapshotAdapter.snapshot(of: after, keys: keys, provenance: provenance), tolerances: tolerances)
+            var old = EditSnapshotAdapter.snapshot(of: before, keys: beforeKeys, provenance: provenance)
+            old.inStep = inStep
+            return EditDiff.make(before: old, after: EditSnapshotAdapter.snapshot(of: after, keys: keys, provenance: provenance),
+                                 tolerances: tolerances)
         }.value
         let assets = Set(diff.tracks.flatMap { $0.before + $0.after }.map(\.asset))
         mark = Date()

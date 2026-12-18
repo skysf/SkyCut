@@ -61,6 +61,8 @@ func runFixChecks(_ checks: Checks, media: Media) async throws {
                    "the fixes are one undo step of their own, named (\(project.effectiveUndoManager?.undoActionName ?? "nil"))")
     let whole = await read()
     checks.require(whole.changes["changes"]?["words"]?["clipped"]?.arrayValue?.isEmpty != false, "the word is whole again")
+    checks.require(whole.ready.isEmpty && whole.changes["changes"]?["cuts"]?.arrayValue?.allSatisfy { $0["clean"] == true } == true,
+                   "the cut reads clean and nothing is offered back (FixBackChecks: the other kinds)")
     let again = await call(.editClips, ["apply_fixes": .string(first.revision ?? "")])
     checks.require(again.encodedString().contains("stale_revision"), "the same revision again applies nothing (\(again.encodedString().prefix(200)))")
     _ = await call(.undo, ["steps": 1])

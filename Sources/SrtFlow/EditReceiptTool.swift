@@ -49,6 +49,7 @@ enum EditReceiptTool {
         let receipt = EditReceiptBaselines.shared.nextReceipt()
         let before: TimelineState, compared: String
         let beforeIdentities: [String: EditAssetKeys.Identity]
+        var inStep: [PairInStep] = []
         if let since {
             let version = try savedVersion(since, of: project)
             AICallLines.letGo()   // read off the line: a version file may sit on a slow drive
@@ -68,7 +69,7 @@ enum EditReceiptTool {
             compared = "saved version \(version.id)"
         } else if let baseline = EditReceiptBaselines.shared.baseline(of: project) {
             AICallLines.letGo()
-            before = baseline.state
+            (before, inStep) = (baseline.state, baseline.inStep)
             beforeIdentities = await baseline.identities.value
             compared = baseline.receipt == 0 ? "before the first change since SkyCut opened this project" : "your last read of the changes"
         } else {
@@ -83,11 +84,12 @@ enum EditReceiptTool {
                                                 handsOff: HandsOffRecorder.of(project).stored(for: project))
         let outcome = try await EditReceiptAnalysis.run(before: before, after: after, projectURL: folder,
                                                         beforeIdentities: beforeIdentities, afterIdentities: afterIdentities,
-                                                        fixing: fixing)
+                                                        fixing: fixing, inStep: inStep)
         try Task.checkCancellation()
         // Words a later read can still get (a busy transcription slot): the baseline stays, so that read compares this again.
         if since == nil, !outcome.retryable {
-            EditReceiptBaselines.shared.advance(project, generation: generation, to: after, identities: afterIdentities, receipt: receipt)
+            EditReceiptBaselines.shared.advance(project, generation: generation, to: after, identities: afterIdentities, receipt: receipt,
+                                                drifted: outcome.receipt.pairsInStep)
         }
         if let dry = outcome.fixes, let inputs = outcome.fixInputs {
             EditFixLedger.shared.record(.init(project: project.shortID, generation: generation, receipt: receipt, revision: fixing.revision,

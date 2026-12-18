@@ -1,4 +1,5 @@
 import Foundation
+import SrtFlowShared
 
 // MARK: - "Since my last look": the edit receipt's rolling baseline per project document (plan section 7)
 //
@@ -23,6 +24,9 @@ final class EditReceiptBaselines {
         var receipt: Int
         /// Its media files' identities as they were when it was taken (EditAssetKeys).
         var identities: Task<[String: EditAssetKeys.Identity], Never>
+        /// Pairs of a picture and another file's sound known in step at another offset than `state` may hold (EditPairs):
+        /// each drift a read found, and each resync applied, kept from baseline to baseline.
+        var inStep: [PairInStep] = []
     }
 
     private var baselines: [String: Baseline] = [:]
@@ -48,11 +52,22 @@ final class EditReceiptBaselines {
     }
 
     /// Receipt `receipt` completed, comparing up to `after` on document `generation`: the baseline moves there, unless the
-    /// document changed or a newer receipt already moved it.
+    /// document changed or a newer receipt already moved it. `drifted`: the pairs it found out of step, at the offset they were
+    /// in step at.
     func advance(_ project: VideoEditProject, generation: Int, to after: TimelineState,
-                 identities: [String: EditAssetKeys.Identity], receipt: Int) {
+                 identities: [String: EditAssetKeys.Identity], receipt: Int, drifted: [PairInStep] = []) {
         guard project.documentGeneration == generation else { return }
-        if let existing = baselines[project.shortID], existing.generation == generation, existing.receipt > receipt { return }
-        baselines[project.shortID] = Baseline(generation: generation, state: after, receipt: receipt, identities: Task { identities })
+        let existing = baselines[project.shortID].flatMap { $0.generation == generation ? $0 : nil }
+        if let existing, existing.receipt > receipt { return }
+        baselines[project.shortID] = Baseline(generation: generation, state: after, receipt: receipt, identities: Task { identities },
+                                              inStep: PairInStep.merged(existing?.inStep ?? [], drifted))
+    }
+
+    /// A resync put these pairs back in step: the next reads judge them by that offset, whatever the baseline holds (a read
+    /// before the fix may have left it at the drift, a `since` read never moves it).
+    func noteInStep(_ project: VideoEditProject, _ pairs: [PairInStep]) {
+        guard !pairs.isEmpty, var baseline = baseline(of: project) else { return }
+        baseline.inStep = PairInStep.merged(baseline.inStep, pairs)
+        baselines[project.shortID] = baseline
     }
 }

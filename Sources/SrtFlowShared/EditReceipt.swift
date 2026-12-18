@@ -120,6 +120,11 @@ public struct EditReceipt: Codable, Equatable, Sendable {
         return receipt
     }
 
+    /// The pairs found drifted, at the offset they were in step at: the reads after judge them by it (PairInStep).
+    public var pairsInStep: [PairInStep] {
+        sync.filter { $0.status == .drift && !$0.speedChanged }.map { PairInStep(picture: $0.picture, sound: $0.sound, offset: $0.offsetBefore) }
+    }
+
     /// The fixes the App's dry run found ready (and the held ones), with the summary line saying how many are ready.
     public mutating func setFixes(_ fixes: ReceiptFixes?) {
         self.fixes = fixes

@@ -5,13 +5,46 @@ import SrtFlowShared
 // picture is in step; a picture moved without its sound drifts (also once they no longer overlap); a J/L cut moves an edge,
 // not the mapping; a speed change drifts; a voice change (own sound muted, another file's voice and stem in the group) needs
 // a look, and one that starts 100 ms early is unverified; each piece against its own counterpart (CXRCPT3 F), of its own
-// link group (CXRCPT4 2).
+// link group (CXRCPT4 2); a pair whose "before" holds it drifted is judged by the offset it is in step at (13.5 item 1).
 
 func runPairChecks() {
     checkDrift()
     checkRepeatedPairs()
     checkPiecesApart()
     checkReplacedSound()
+    checkKnownInStep()
+}
+
+/// Acceptance 13.5 item 1: another file's voice in its picture's link group, read once slid 0.2 s late, so the next read's
+/// "before" holds it drifted, with the offset it is in step at (`EditReceipt.pairsInStep`). Put back (the resync applied, or
+/// the slide undone) it is in step: no drift, nothing to slide back; left drifted, nothing new; slid further, drift against
+/// the in-step offset, and its resync goes there and passes the dry run's test (not held as an offset set on purpose).
+private func checkKnownInStep() {
+    func voiced(at start: Double) -> EditSnapshot {
+        Fixture.snapshot([Fixture.picture([Fixture.piece("p", "A", 0, 10, source: 0, link: "g")]),
+                          Fixture.sound([Fixture.piece("v", "VOICE", start, start + 5, source: 0, link: "g", audioOnly: true)],
+                                        lane: "a2", name: "A2")])
+    }
+    var drifted = voiced(at: 0.2)
+    drifted.inStep = EditReceipt.make(diff: Fixture.diff(voiced(at: 0), drifted), cuts: [], words: .empty).pairsInStep
+    checkEqual(drifted.inStep, [PairInStep(picture: "p", sound: "v", offset: 0)], "the drift read notes the offset it was in step at")
+    let back = Fixture.diff(drifted, voiced(at: 0))
+    let fixed = EditPairs.check(back)
+    check(fixed.sync.isEmpty && fixed.unsettled.isEmpty, "put back in step, it reads in step: \(fixed.sync.map(\.why))")
+    check(EditFixes.propose(diff: back, cuts: [], words: .empty, sync: fixed.sync, handsOff: []).proposed.isEmpty,
+          "and nothing is offered to slide it back")
+    check(EditPairs.check(Fixture.diff(drifted, voiced(at: 0.2))).sync.isEmpty, "left as the drift read found it: nothing new")
+    let further = Fixture.diff(drifted, voiced(at: 0.3))
+    let again = EditPairs.check(further)
+    checkClose(again.sync.first?.offsetBefore, 0, "slid further: drift against the offset it is in step at")
+    let found = EditFixes.propose(diff: further, cuts: [], words: .empty, sync: again.sync, handsOff: [])
+    checkClose(found.proposed.first?.fix.to, 0, "its resync slides it there (held: \(found.held.map(\.why)))")
+    let test = found.proposed.first.flatMap { proposal in
+        EditFixes.refusal(proposal, dryRun: Fixture.diff(voiced(at: 0.3), voiced(at: 0)),
+                          allowed: [HandsOffRange(asset: "VOICE", file: "/media/VOICE.mov", source: SourceSpan(start: 0, end: 5))],
+                          clips: ["v"], words: .empty, handsOff: [], roundBefore: drifted)
+    }
+    check(found.proposed.count == 1 && test == nil, "and passes the dry run's test: \(String(describing: test))")
 }
 
 /// Two playbacks of the same take, each a picture on V1 linked to its own sound on A1 (Codex CXRCPT1 finding 10).

@@ -140,6 +140,9 @@ enum EditFixApply {
             project.effectiveUndoManager?.setActionName(undoName)
         }
         outcome.applied = result.ready.map(\.fix)
+        // A pair put back in step reads as in step from now on, whatever the rolling baseline holds (acceptance 13.5 item 1).
+        let resynced = Set(outcome.applied.filter { $0.kind == .resync }.map(\.clip))
+        EditReceiptBaselines.shared.noteInStep(project, entry.report.pairsInStep.filter { resynced.contains($0.sound) })
         EditFixLedger.shared.markApplied(outcome.applied, project: project, revision: entry.revision, reader: reader)
         AISession.shared.round(for: project).noteFixed(outcome.applied.count)
         return outcome

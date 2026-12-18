@@ -15,6 +15,7 @@ import SrtFlowMCPKit
 // - RetryChecks.swift: a read whose words can be had later keeps its baseline; a since read writes nothing.
 // - HandsOffChecks.swift: the person's hand edits recorded as hands-off ranges (not the AI's, not undo / redo / restores), saved.
 // - FixChecks.swift: the receipt's fixes through the real router (full access, request approval, stale, by hand, the banner).
+// - FixBackChecks.swift: every fix kind applied, then read: nothing offered back, the spot reads as fixed.
 // - PopoverChecks.swift: the AI banner popover's own read, two readers' fixes, when the popover reads, Fix these.
 // - PopoverReadChecks.swift: the popover's read while it transcribes (a stand-in recognizer): what lands and when it reads.
 // - RoundTimeChecks.swift: SkyCut's own time per round through the router (overlaps once, waits apart, jobs, get_status).
@@ -57,6 +58,7 @@ final class Checks {
             try await runRetryChecks(checks, media: media)
             try await runHandsOffChecks(checks, media: media)
             try await runFixChecks(checks, media: media)
+            try await runFixBackChecks(checks, media: media)
             try await runPopoverChecks(checks, media: media)
             try await runPopoverReadChecks(checks, media: media)
             try await runRoundTimeChecks(checks, media: media)
