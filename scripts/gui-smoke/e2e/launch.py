@@ -15,7 +15,8 @@ import time
 
 # Multiple healthy fixture jobs can take more than three minutes on a shared Mac. Measured on GitHub's runners before the
 # edit receipt (five PR runs, 2026-12-12/13): the MCP suite 94-115 s, the GUI suite 24-45 s. The receipt's part adds about
-# 6 s (run.py --receipt-only: 5.5-5.7 s with the App's start, debug build, 2026-12-18), so both stay well inside 300 s.
+# 6 s (run.py --receipt-only: 5.5-5.7 s with the App's start, debug build, 2026-12-18), the code shots' three small renders
+# about 27 s (run.py --code-shots-only: 32 s with the App's start, 2026-12-19), so both stay inside 300 s.
 SUITE_TIMEOUT = 300
 HOME_PROFILE = '(version 1) (allow default) (deny file-write* (subpath (param "REAL_HOME")))'
 

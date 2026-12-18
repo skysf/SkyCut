@@ -1592,6 +1592,35 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
     showed when the person clicked. A stale or busy project
     applies nothing (`stale_revision`, `busy`, `stopped`, `nothing_to_fix`) and says to read the changes again; the result lists
     `fixed`, `held` and `before_fixes_version`; the fixes are one undo step ("Apply AI Fixes") and count as the round's own.
+72. **Code shots: set_motion `range` and `ties`, add_clips `follow`; get_timeline's `moments` and `follows`; get_status's
+    `motion_rendering`** (2026-12-19; the contracts: [code shots](code-shots.md)). Ties and part renders are the AI's only in this
+    block (user, 2026-12-18: the person ties nothing by hand and has no part render in the inspector); code shots cost no credits
+    and never ask, in either permission mode, like every AI-written page (items 6 and 64).
+    - `set_motion clip_id=<shot> range=[from, to]` (page seconds; with a changed page, template, parameters or fonts; never beside
+      at, hit_at, hit, duration, format, track, ties or restore) draws only those frames over the shot's movie, keeps the rest byte
+      for byte and answers `part` (`drawn`, `kept_byte_for_byte`, `seams_checked_at`). A refusal is `isError` with `reason`, plain
+      words, `changed: false` and `next_step`: the same call without `range` (reasons in [code shots](code-shots.md) section 4).
+      `range[]` is one of set_motion's time paths, refused in the router outside 0–86,400 s
+      ([MCP edit parameters](mcp-edit-parameters.md)).
+    - `set_motion clip_id=<shot> ties: ["<item id>:<moment>", "<item id>:"]` goes alone and is a plain edit: one `perform` in one
+      `AIUndoGrouping.step`, `changed` read from the state, the round noted as for any edit; never AIMotionTool's render path,
+      which could call it unchanged. Refusals with a reason: `not_tieable`, `tied_elsewhere`, `moment_unknown`,
+      `moment_not_shown`.
+    - `add_clips` `follow: "<shot id>.<moment>"` lands an item's hit (else its start) on a moment and ties it there; refused
+      beside start, hit_at, insert=true or sound=separate, and for a picture not bound for V2 or higher. The moment is read again
+      inside the commit, after the item's awaits.
+    - set_motion's answer adds `moments`, `moment_warnings`, up to three shown moments in `look_times`, `note` when a whole render
+      dropped a recipe, and `method {used, wanted, why}` when the movie was drawn with a simpler method; its renders are the only
+      strict ones (a malformed `window.motion.moments` fails `frame_entry` in the AI's own call). Results that report linkage add
+      `followed` and `not_followed` ([linkage](timeline-linkage.md) rule 14); sync_voiceover's too.
+    - get_timeline: a web motion lists its `moments` (`name`, `local`, and `at` while its piece shows it), only when its page
+      names some; a tied clip says `follows: "<shot>.<moment>"`. The plan had every tied item say it, with `off_by` when off;
+      the code marks tied clips only, and the edit receipt's `off_moment` says who is off and by how much.
+    - get_status's `motion_rendering`: `"unknown"` until this launch's first calibration (when a page that names its methods first
+      renders), else the methods this Mac was measured to draw with and why WebGPU isn't one. It only reads what is kept: no probe,
+      no job.
+    - Catalog: 99,672 → 99,908 of 100,000; set_motion's parameters 2,348 bytes and add_clips' 2,538, of 4,500. No limit rose; the
+      room came from set_motion's own descriptions, which now point at its guide ([MCP guide](mcp-guide.md) item 22).
 
 ## 五、这一轮、停止、撤销这一轮
 

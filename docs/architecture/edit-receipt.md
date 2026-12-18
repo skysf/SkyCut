@@ -2,7 +2,8 @@
 
 > Since 2026-12-17 (PR 1 of the [edit receipt plan](../plans/2026-12-17-edit-receipt.md): the AI reads the receipt); since
 > 2026-12-18 PR 2 part A: who made each change, hands-off ranges, the receipt's fixes and the one path that applies them; PR 2
-> part B: the round's receipt in the AI banner's popover and watching its spots. **Read before changing** the shared module
+> part B: the round's receipt in the AI banner's popover and watching its spots; since 2026-12-19 (code shots, block 2): the
+> moments section (contract 22). **Read before changing** the shared module
 > `Sources/SrtFlowShared`, the receipt's adapters
 > (`EditSnapshotAdapter`, `EditSnapshotSettings`, `EditCutVerdictAdapter`, `EditContentHashes`), the word index
 > (`ProjectWordFile`, `ProjectWordStore`, `ProjectWordIndexing`, `EditReceiptTranscription`), the rolling baseline
@@ -10,8 +11,10 @@
 > (`EditOrigin`, `AIRound.noteCommit`), hands-off ranges (`HandsOffRecorder`, `ProjectHandsOff`, `EditHandsOff`), the fixes
 > (`EditFixes`, `EditFixRules`, `EditFixDryRun`, `EditFixLedger`, `EditFixApply`, `EditFixApproval`), how a change settles
 > (`TimelineSettlement`), the popover's receipt (`RoundReceiptStore`, `AIRoundReceiptView`, `ReceiptRows`, `ReceiptWords`,
-> `EditReceiptKinds`, `EditReceiptCounts`, `EditReceiptRows`), watching its spots (`SpotPlayer`, `PlaybackStop`), or anything
-> they read: the audio engine's segment list, transition handles, link groups, the cut judge.
+> `EditReceiptKinds`, `EditReceiptCounts`, `EditReceiptRows`), watching its spots (`SpotPlayer`, `PlaybackStop`), a code shot's
+> part of it (`EditSnapshotShots`, `EditMoments`, `EditNearMoments`, `EditMomentSpots`, `EditReceiptMoments`,
+> `EditSnapshotShotsAdapter`, `EditAssetKeys.movieDigests`), or anything they read: the audio engine's segment list, transition
+> handles, link groups, the cut judge, code shots' moments and ties ([code shots](code-shots.md)).
 
 ## 1. What it answers
 
@@ -45,6 +48,11 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
   rows (`ReceiptRows`), the kinds in the person's words (`ReceiptWords`), the spots played (`SpotPlayer`) and the master
   clock's stop before the end (`PlaybackStop`, `PlayerClock.stop`, kept through a rebuild by `PlayerClock.placeBack`); SkyCut's
   own time per round in get_status (`AIRoundTime`, plan section 10).
+- **Code shots** ([code shots](code-shots.md), plan section 9): in the module, the snapshot's code shots, ties and heard voices
+  (`EditSnapshotShots`), the moments section (`EditMoments`, `EditNearMoments`, its JSON `EditReceiptMoments`, its spots and
+  summary `EditMomentSpots`); in the App, their values from the timeline's records (`EditSnapshotShotsAdapter`: the moments
+  through `MotionMomentTimes`, the ties, anchors and voices through `TimelineMomentFollow`) and the digest a movie's receipt binds
+  it to (`EditAssetKeys.movieDigests`, `WebMotionReceipts.boundDigest`: read only).
 
 ## 3. Contracts (each must stay true)
 
@@ -72,7 +80,9 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
    cut is judged by must come from the frozen version of the file: only a whole reading carries the identity of the file it
    was read from, checked at its end (`WaveformPeaks.fileIdentity`: none on a part, none when the file changed during the
    read); another version is read again once, else unheard, and a file with no frozen identity (the files whose sound plays
-   are frozen too) is never trusted.
+   are frozen too) is never trusted. A code shot's page is its identity, but not all of it: the same page under another movie
+   key (another method, another rendering environment, another adapter or fonts: the record's `provenance.fingerprint`) was
+   drawn again, a change (`moments.drawn_again`), never counted unchanged (contract 22).
 4. **Runs join only at a neutral edge** (continuous on both axes within the epsilon, same asset, speed, settings and link
    relation, both heard or both shown, no fade or transition at the join): a split that changes nothing is no change, one
    that moves a fade to the cut is. Link relations count what a clip is linked to (pictures, sounds), never raw group ids.
@@ -85,7 +95,14 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
    behind one carried with its shot is no move), but a run moved just as much as the one before it that the picture carried
    is carried along too (where the picture under it changed, its shift isn't known), until a shift is explained on its track.
    A shift nothing explains (a gap that only grew or shrank) is reported under `moves` with the edges that moved, never as
-   "No changes", and its runs are not counted unchanged; the spots mark those edges, not the whole gap (`EditMoves`).
+   "No changes", and its runs are not counted unchanged; the spots mark those edges, not the whole gap (`EditMoves`). A tied
+   item that moved with its code shot's moment (tied to it by the same moment and offset before and after, on it both times) is
+   explained like what V1's picture carries, a run or an item alike (`EditDiff.followed`, listed under `moments.followed`), and is
+   no measure for the runs after it. A code shot's part render whose recipe kept the frames of the very movie the clip had before
+   the round (its base equals that movie's SHA-256 as its receipt binds it, the piece not moved) changed only the frames it drew:
+   its run change carries `redrawn` (those timeline seconds) and its spot covers only them; the kept seconds are byte for byte
+   what was there (`moments.part_renders`). Any other recipe, a base that can't be proven, or a shot also moved: the whole shot
+   changed.
    A hole that material removed or added opened or closed between two runs that stayed, on V1's picture or a sound
    track, is reported under `gaps` with the seconds of nothing before and after. Two runs swapped are a change. One frozen
    word revision serves both sides.
@@ -247,9 +264,9 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     on speech or other sound, a click hint, a split word, a pair out of step or unlinked, a replaced sound that needs a look,
     a subtitle that no longer matches, a frame rate), unverified (a cut not measured, a pair not told apart, a replacement that
     doesn't cover its span: `.replacedSound` carries its status), or plain (an edited or moved track, an item, a cut in a quiet
-    spot or at the file's own edge). A code shot's kinds ([code shots](../plans/2026-12-18-code-shots.md) section 9) have their
-    groups already (a tied item off its moment, an item no longer on one and a simpler drawing need a look; a moment that
-    changed and a motion rendered again are plain), but nothing finds or counts them until that plan's commit 11. The banner's header says the AI's own count as edits ("made N edits": `changeCount`, its
+    spot or at the file's own edge), and a code shot's (contract 22): a tied item off its moment, an item no longer on one and a
+    simpler drawing need a look; a moment that changed and a shot drawn again are plain and count under *changed*
+    (`ReceiptMoments.changedCount`, `needsLookCount`). The banner's header says the AI's own count as edits ("made N edits": `changeCount`, its
     changing calls), so it never reads like these places.
 20. **The person never reads the AI's English.** A spot's reasons, a held fix's why and "Fix these"'s why are text for the AI;
     each has a kind beside it (`SpotReason`, `HeldFix.Reason`: the English is made from the kind, so the AI's JSON is what it
@@ -272,6 +289,28 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     placements don't: the clock landing both again at the sound while it plays (drift too far, an output restart), and a
     rebuilt preview placing its playhead back (`PlayerClock.placeBack`: an optimized-media swap or a relink during a spot's
     positioned or cold start).
+22. **Code shots: the moments section** ([code shots](code-shots.md); plan section 9). The snapshot carries each code shot's piece
+    (its moments at their timeline times through `MotionMomentTimes`, shown or not; its movie key, rendering environment, method,
+    a composite's base and the page seconds its last part render drew; the before side's movie digest only where a part render
+    may have kept its frames), every tied item with where its anchor sits and what moves with it, every heard voice (the linkage's
+    own rule) and the Linkage switch the read froze. `moments` is in the JSON only when something in it is there, so a receipt of
+    a project without code shots, or one the round didn't touch, is byte for byte what it was. A shot's pieces are followed by
+    clip, or a split's piece by its page, track, speed and where the page's 0 s sits, so a split changes nothing. It lists:
+    `moved` (from, to: more than half a frame of the project's grid), `new`, `gone`, `not_shown` (trimmed out: where it would
+    be); `drawn_again` (contract 3; why: another_method, another_system or other) and `stepped_down` (a movie drawn this round
+    with a simpler method than its page asks for: needs a look); `part_renders` (contract 5); `followed` (contract 5);
+    `off_moment`: tied items more than half a frame off their moment plus offset (`off_by`), each with `why` when it can be told
+    (in this order: following would start it before 0:00, `before_start`; put its voice over another heard voice,
+    `voice_over_voice`; its shot was drawn again in another rendering environment with this moment moved, `other_system`; the
+    Linkage switch is off, `linkage_off`), else no why; one off by as much before the round is not said again; `near_moment`
+    (report only): untied items and V1 cuts that sat on a moment shown before and after and are off it now (moved by another
+    amount than the moment), and tied items gone with their tie (`gone`: a line merged into another keeps one tie, a tied item
+    deleted). Two of part 2's leftovers show here: add_clips `follow` whose moment moved so near 0:00 during its awaits that the
+    clip would start before it lands at 0:00, tied at the second meant for the moment, and reads `off_moment` / `before_start`;
+    merged tied lines read `near_moment` / `gone`. Kinds: `.moment`, `.drawnAgain` plain; `.offMoment` (its why optional),
+    `.nearMoment`, `.steppedDown` need a look. Cost: nothing without code shots or ties; else linear in shots, ties and items with
+    a binary search per moment (200 shots × 24 moments, 500 ties, 2,000 items in well under the 0.5 s `SrtFlowSharedChecks`
+    allows).
 
 ## 4. Tolerances
 
@@ -327,7 +366,10 @@ judges cuts by sound only, but a carried index is used.
   a linked sound (an ambience or music role too), drift (a pair already out of step too), another seam and a shaped edge, and
   an unproven identity meeting a range (`FixChecks`, `HandsOffChecks`); a pair known in step put back, left, moved further and
   cut after the drift read, a file replaced under its clip, the direction observed (`PairChecks`); an effect left behind its
-  moved shot, and one carried along where its shot changed (`MoveChecks`).
+  moved shot, and one carried along where its shot changed (`MoveChecks`); a code shot's moments section (`ReceiptMomentChecks`:
+  moved, new, gone, trimmed out, a split that changes nothing, drawn again never unchanged, a simpler drawing, a part render
+  narrowed only on the clip's own movie, tied items followed and explained, off their moment with each why and not twice, near
+  moments with a V1 cut and a merged line, no section without code shots, the counts and rows, its cost).
 - `scripts/check-edit-receipt.sh`: the adapters on real timelines and media, hashes, the word store and Save As carry, the
   baseline and `get_timeline changes=true` / `since` through the real router; hands-off ranges from real commits, saved and
   reopened, each undoable step kept (a click fade at an edge ⌘Z restored is held), Save As and a save while a trim lands
@@ -351,7 +393,11 @@ judges cuts by sound only, but a carried index is used.
   tail, a call after the round and its job (`listen mix=true`), a new round at zero beside a read that got its turn before it,
   the open project opened again keeping its round, finished or working, a fresh open showing none, another file opened into
   the window mid-round by open_project or by the person: an export before its first edit counts for no round, and the round
-  starts at that edit, so a change the person made before it is what the receipt compares with).
+  starts at that edit, so a change the person made before it is what the receipt compares with); code shots on real records
+  (`ShotChecks`: the adapter's snapshot, a re-render settled by `TimelineSettlement` with Linkage on (followed, explained) and
+  off (off_moment, linkage_off, through the analysis with the frozen switch), drawn again on another system, a part render's
+  base by its movie's receipt digest (read only, a replaced movie proves nothing), add_clips follow near 0:00 and merged tied
+  lines reported, no moments section without code shots).
 - `scripts/check-player-clock.sh` (`LandingChecks`): a stop before the end reached from the tick on a real player, the next
   start positioned, kept by a landing at the sound and by a rebuild during a positioned or cold start, dropped by Pause, a seek
   and an edit.
@@ -362,7 +408,9 @@ judges cuts by sound only, but a carried index is used.
   (three languages), its field never resigned (`TypingOverChecks`); Undo This Round at the round's start leaving no empty
   undo step; `scripts/check-project-saves.sh`: a named project's diff holds Quit, an untitled one's
   doesn't (`CloseQuitChecks`); `scripts/check-project-file.sh`: format 42 (a key without ranges is damaged).
-- `scripts/check-e2e.sh` (`scripts/gui-smoke/e2e/edit_receipt.py`): seeded defects through the real MCP helper.
+- `scripts/check-e2e.sh` (`scripts/gui-smoke/e2e/edit_receipt.py`): seeded defects through the real MCP helper;
+  `scripts/gui-smoke/e2e/code_shots.py`: a part render's receipt narrowed to its seconds and a re-render's moved moment with its
+  tied effect followed and explained.
 - `checks/shared-module-imports.sh`.
 
 ## 8. Manual regression list (before a release)
@@ -398,3 +446,7 @@ judges cuts by sound only, but a carried index is used.
       on the timeline or an edit ends it. Close and reopen the popover: no new read while nothing changed. In 简体中文 and
       Español no English reason shows. On a long take without words, close the popover while it checks: Generate subtitles
       is free at once (no progress, no Stop of the popover's).
+- [ ] On a real code shot with a tied effect and a tied narration line (Linkage on), let the AI re-render it so a moment
+      moves, then open the popover: the moved moment shows and nothing is off its moment; turn Linkage off, re-render again: the
+      rows say "Not on moment …: Linkage was off" (English, 简体中文, Español), and a range render's spot covers only its
+      seconds.

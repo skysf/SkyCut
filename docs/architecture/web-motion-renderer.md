@@ -4,6 +4,8 @@
 > (`WebMotionRenderer.render`), the page contract, the locks, the time and memory limits, the page clock, the transparent
 > background, the page checks before a movie is accepted (MCP-75), versions, packaging, and the checks that pin all of it.
 > Also covers MCP-74's stored source, project-relative cache and `set_motion` AI call (2026-11-17).
+> Since 2026-12-19 also the renderer's side of code shots: moments, the secure origin and the method ladder, part renders, a movie
+> and its receipt as a pair. Their long rules, and what follows a moment, are in [code shots](code-shots.md).
 > The shared library and panel contract is in [motion presets](motion-presets.md).
 > Its three original bundled pages use this same renderer and project/cache path; see the official-template contract there.
 >
@@ -29,20 +31,27 @@ moment; its WebKit processes (WebContent, GPU, Networking) end with it (measured
 
 ## 2. The renderer API
 
-`WebMotionRenderer.render(_ job: WebMotionJob, verify:) async throws -> WebMotionRender`
+`WebMotionRenderer.render(_ job: WebMotionJob, verify:, publish:) async throws -> WebMotionRender`
 
 - `WebMotionJob`: page HTML, parameters (a JSON object), duration, output size, fps, output URL; optional layout height
   (default 1080), seed, clock epoch, page instances (default 3), sample count for "same t twice" (default 8), alpha path
-  (default `.auto`), movie format (default `.auto`, section 8), limits (default `WebMotionLimits.standard(frames:)`).
+  (default `.auto`), movie format (default `.auto`, section 8), limits (default `WebMotionLimits.standard(frames:)`). Code shots
+  (2026-12-19) add the attempt's `method` and the `capability` that admits a `webgpu` one, `strictMoments` (a render the AI asked
+  for in this call) and a `composite` (part of a shot, or a composite drawn again): [code shots](code-shots.md).
 - `WebMotionRender`: the movie, the `WebMotionResult` (checks, frame hashes, alpha path and calibration, whether any frame
   is translucent, the movie's format and why, versions, timing) and the peak memory. The movie is written next to the output first; once the helper's
   checks and the caller's `verify` passed, it is renamed over whatever is at the output in one step
   (`WebMotionCacheFiles.install`, on `WebMotionCacheFiles.queue`). What was there is never removed first: a failed `verify`
-  or install leaves it as it was ([case](../bugfixes/2026-11-19-web-motion-rerender-deletes-cached-movie.md)).
+  or install leaves it as it was ([case](../bugfixes/2026-11-19-web-motion-rerender-deletes-cached-movie.md)). A `publish`
+  takes the place of that rename: the cache publishes the movie with its receipt as a pair (section 15).
 - Errors (`WebMotionRenderError`): `.rejected(result)` — the page failed a check or a time limit, `result.failure.message`
   is the page's own text (give it back to the AI verbatim); `.killed` — SkyCut stopped it (memory, or a helper that ignored
   its own limits); `.rendererFailed` — not the page's fault (a lock unavailable on this macOS, the encoder, a crash);
-  `.invalid`, `.helperMissing`, `.cancelled` (cancelling the task kills the helper).
+  `.invalid`, `.helperMissing`, `.cancelled` (cancelling the task kills the helper). Code shots add `.capability` (exit 5: the
+  method this attempt was given can't draw here, and SkyCut tries the next one), `.partRefused` (exit 6: part of the shot can't
+  be drawn this way, with one reason) and `.noMethod` (no method the page names can draw here).
+- `WebMotionRenderer.calibrate()` runs the helper's calibration task: two fixed pages of its own, no movie, and back comes what
+  this Mac's WebView can draw with (`WebMotionCapability`, [code shots](code-shots.md) section 5).
 - Callers that run it for AI work run it inside `AIJobs` (App Nap, [AI interface (MCP) rule 59](ai-control-mcp.md)).
 - The helper is found at `SRTFLOW_WEB_MOTION_HELPER` (checks), `SkyCut.app/Contents/Helpers/skycut-web-motion`, or next to
   SkyCut's own executable (`swift run` builds every product into one folder).
@@ -53,10 +62,12 @@ moment; its WebKit processes (WebContent, GPU, Networking) end with it (measured
 | --- | --- |
 | Entry point | `window.motion = { frame(t), duration?, ready? }`. `frame(t)` draws the picture for t seconds and nothing else. It may return a promise; `ready` (a promise) is awaited once after load (decode images, wait for fonts) — it must not wait on timers |
 | Parameters | `window.MOTION_PARAMS`: the job's JSON object, frozen, defined before any page script |
-| What is rendered | `window.MOTION_RENDER`: `{ width, height }` in CSS px, `pixelWidth`, `pixelHeight`, `fps`, `duration`, `frames` |
+| What is rendered | `window.MOTION_RENDER`: `{ width, height }` in CSS px, `pixelWidth`, `pixelHeight`, `fps`, `duration`, `frames`; and `method` only for a page that names its methods (below) |
+| Moments (2026-12-19) | `window.motion.moments = { land: 1.5 }`, or a function returning such an object, from `MOTION_PARAMS` and `MOTION_RENDER`'s size, fps and duration only (never its `method`). Names: a lowercase letter, then up to 31 lowercase letters, digits or underscores; at most 24; seconds inside the render; `hit` is SkyCut's. Read at load in every page instance and snapped to the first frame at or after each ([code shots](code-shots.md) section 2) |
+| Methods (2026-12-19) | A page that draws with the GPU names its methods, best first: `<meta name="skycut-methods" content="webgpu webgl2 2d">`. SkyCut sends one per attempt, read as `MOTION_RENDER.method`; WebGPU only through the OffscreenCanvas pattern. Without the tag nothing changes ([code shots](code-shots.md) section 5) |
 | Viewport | 1080 CSS px tall by default, width from the output's aspect ratio (607.5 for 1080 × 1920): SkyCut's text sizes are defined on a 1080-high canvas ([text overlays](text-overlays.md)), so a page's px match them. The page is drawn straight at the output size (vector zoom), never scaled from a bitmap |
 | Fonts | The Mac's own (same as SkyCut's text). No web fonts, no images except `data:` / `blob:` |
-| Pure function of t | No state carried between frames, randomness only from `Math.random` / `crypto` (seeded), CSS animations that exist at load (they run from t = 0). Frames are drawn by several page instances, out of order in the second pass |
+| Pure function of t | No state carried between frames, randomness only from `Math.random` / `crypto` (seeded), CSS animations that exist at load (they run from t = 0). Frames are drawn by several page instances, out of order in the second pass; a part render draws single frames (section 15) |
 | Not allowed | Network, files, frames, workers, eval, navigation, new windows, camera / microphone / location / clipboard / notifications, storage that survives |
 
 ## 4. The locks
@@ -70,18 +81,29 @@ itself is refused) — content rules and CSP do not cover either.
 | --- | --- | --- |
 | Content rules | `WKContentRuleList`, one rule blocking every URL | fetch, XHR, beacon, sockets, event source, images, styles, fonts, scripts, media, frames |
 | CSP in the page | `WebMotionPageHTML.locked`: Content-Security-Policy + `x-dns-prefetch-control: off` before any page markup (after a leading doctype), no line break added | the same loads in the page (each also by itself), workers, eval, form posts; violations become page errors the AI can read |
-| Navigation | only the first main-frame load (`about:blank` from `loadHTMLString(_:baseURL: nil)`); later navigations and subframes cancelled; `createWebViewWith` → nil | navigation, popups, downloads, subframe loads; no file URL, no origin |
+| Navigation | only the first main-frame load of the one URL that load was meant for (`about:blank` from `loadHTMLString(_:baseURL: nil)`; for a `webgpu` attempt only, the secure origin below); later navigations and subframes cancelled; `createWebViewWith` → nil | navigation, popups, downloads, subframe loads; no file URL, no origin (a `webgpu` attempt: only its own) |
 | Storage | non-persistent data store | cookies / localStorage / IndexedDB surviving a render |
 | Permissions | media capture denied in the UI delegate; no geolocation or notification delegate; JS dialogs answered at once | camera, microphone, location, notifications, clipboard (no user gesture), a dialog blocking a frame |
 | **WebKit feature switches** (non-public) | `Lockdown.switchOff`: `PeerConnectionEnabled`, `LinkPreconnect` (both leaked), `LinkDNSPrefetchEnabled`, `WebTransportEnabled`, `LinkPreconnectEarlyHintsEnabled`, `BeaconAPIEnabled`, each read back after setting | WebRTC (even from a fresh `about:blank` iframe realm: deleting the constructor in JS would not do), preconnect, DNS prefetch |
+| **Secure origin** (2026-12-19, a `webgpu` attempt and its calibration only) | the page loads at `https://motion.skycut.invalid/` (`loadHTMLString` with that base URL); `Lockdown.secureContextFeatures` switches off and reads back 33 more WebKit features; the GPU rules script removes the secure-context interfaces without a switch; admitted only with a calibration that proved it on this macOS build, WebKit and Mac | what a secure context adds besides the GPU: storage, the file system, the Cache API, cookies, broadcast and lock channels, service and shared workers, notifications and push, credentials and payments, clipboard and share, media devices, location, wake locks, speech, gamepads, device orientation |
 
 - **Fail closed.** A missing switch, a switch that stays on, or a rule list that does not compile refuses the render
   (`rendererFailed`). The network lock is never relaxed (user, 2026-11-16).
 - DNS prefetch cannot be observed without touching the Mac's DNS (not allowed on this machine): it is locked by the switch
   and the meta tag and verified by reading the switch back, not by watching DNS.
 - Pages only ever load in the helper: SkyCut's own web-motion code has no `WKWebView` (`checks/web-motion-wiring.sh`).
+- **The secure origin is gated** (code shots, 2026-12-19): WebGPU exists only in a secure context, so a `webgpu` attempt alone
+  loads there; every other page keeps `about:blank` and byte-identical scripts. The calibration run proves it under these very
+  locks (one delegate URL, the first load only, a secure context at that origin, cookies and storage refused, the page's surface
+  the legacy page's plus the GPU and the clock-seeded `crypto.randomUUID`, a second navigation refused); a newer WebKit that adds
+  anything fails the proof by name. After load, a `webgpu` page must be a secure context at that origin and every other page has
+  `about:blank`'s opaque origin, else the render is refused. A missing switch refuses the secure load; anything unproven makes
+  WebGPU unavailable, with why; no lock is relaxed for it. `.invalid` is a reserved name, not an egress guarantee: the locks are.
+  Rules: [code shots](code-shots.md) section 5.
 - What no lock can stop: a page can draw anything (a fake interface, misleading text) — a person looks at the result;
-  a page can tell which fonts this Mac has (nothing leaves the Mac).
+  a page can tell which fonts this Mac has (nothing leaves the Mac). Found 2026-12-19, not fixed: a same-origin `about:blank`
+  iframe inside a `webgpu` page keeps the interfaces the GPU rules removed (the script runs in the main frame only), and its GPU
+  queues aren't awaited; no network or storage is reachable from it.
 - **A page that navigates** (`location.href = …`) is refused, and WebKit then never settles `document.fonts.ready` although
   `document.fonts.status` is `loaded` (measured): the clock waits for fonts only while they are loading. Before that fix the
   render waited out its load limit and blamed "an endless loop". A navigation in `<head>` can also stop the parser: the
@@ -251,14 +273,28 @@ transparency is never HEVC; movies already in a project stay as they are until t
 | Check | Fails when |
 | --- | --- |
 | `loads` | load, fonts or `motion.ready` not done within the load limit; the page's WebKit process ended while loading |
-| `frame_entry` | no `window.motion.frame` function |
-| `same_twice` | a sample frame (8 spread evenly) drawn again, last first, on the next page instance, differs in any pixel (SHA-256) |
+| `frame_entry` | no `window.motion.frame` function; in a render the AI asked for in that call (`strictMoments`), a malformed `window.motion.moments` (elsewhere it reads as no moments, with a warning) |
+| `same_twice` | a sample frame (8 spread evenly) drawn again, last first, on the next page instance, differs in any pixel (SHA-256); page instances declare different moments (both values named) |
 | `no_blank_frames` | every frame is fully transparent, or a 1–2 frame empty gap sits between drawn frames (an image or font not ready). Empty frames at the start (fade in) and end (fade out), and longer gaps, pass |
 | `no_page_errors` | any error at load or while drawing (verbatim, with t); a blocked load (CSP: says what and why); the page's WebKit process ended |
 | `no_timeout` | a time limit was hit (says which, at which t) |
 
 The result lists every check (passed / failed / not reached) and the first failure with the page's own text, e.g.
 `ReferenceError: Can't find variable: undefinedFunction (at frame@about:blank:2:63) (while drawing t = 0.500 s)`.
+
+Code shots (2026-12-19; the rules: [code shots](code-shots.md)) add no check name; the six stay the page contract.
+
+- **Moments**: read and compared as above; a moment whose frame draws the same picture as the frame before is a warning
+  (`momentWarnings`), never a failure. The result, and so the receipt and a cache hit, carries the moments (`[]` when the page
+  declares none, `nil` only in receipts from before).
+- **Not the page's failure**: a capability failure (exit 5: a lost device, out of memory, no adapter, no WebGL2, a lost WebGL
+  context for the method this attempt was given; SkyCut steps down in a new run) and a part refusal (exit 6: `seams_differ`,
+  `see_through`, `format_differs`, `base_changed`, `join_failed`, `moment_twice`; the answer is to render the whole shot).
+- **A composite** (part of a shot drawn over a kept movie, or a composite drawn again by recovery): up to two kept frames each
+  side of a drawn run are drawn with the new page and must hash as the kept movie's receipt says (the seams); samples are drawn
+  again for each page that draws; the empty-frame rule runs over the whole movie, the kept frames' flags from the old receipt;
+  the moments are each part's; the join by passthrough is accepted only once proven (read back as one movie, every kept sample
+  byte for byte, the frames at each join decoded as drawn or kept, the kept movie unchanged).
 
 ## 10. Versions and determinism
 
@@ -282,6 +318,15 @@ after it loads. Never size a view from a display's scale, and never assume one s
 
 Renderer version 2 is the first with the pin. On a Retina display, version 1 drew small text larger. Version 3 (2026-12-13) writes opaque
 pages as HEVC; the frames themselves are version 2's.
+
+**Code shots bump nothing** (2026-12-19): a page that names no methods gets byte-identical scripts and the `about:blank` load,
+so its pixels and its key stay as they were and no existing movie renders again; the renderer is still version 3. The key
+(section 15) gains parts only where they apply: the method and, for `webgpu` and `webgl2`, the adapter's identity (vendor,
+architecture, device, description and a digest of its features and limits) for a page that names its methods, so a stepped-down
+movie, or one drawn on another GPU, never shares a file with the intended one; a composite's recipe, its earlier pages' digests
+and the digest of the movie it kept samples of. GPU pages follow the guide's determinism rules (devices and pipelines built in
+`ready`, randomness only from `MOTION_PARAMS`, `t` and the seeded `Math.random`); the `gpu` group draws every frame twice and
+compares two renders ([code shots](code-shots.md) section 5).
 
 Official templates are checked pages, rather than exceptions to these rules. Each shipped page is rendered completely twice in
 the App-linked motion checks and every frame hash must match; the helper's six checks also run on both renders. Their small bundled
@@ -334,6 +379,8 @@ processes, and a Developer-ID, hardened build rendered the E2E reference motion 
 | `scripts/check-web-motion.sh` (`checks/WebMotion/`) | the clock (production script driven directly in a WKWebView); normal pages pass, two renders identical, movie tagged premultiplied; alpha values, fast = public, broken fast path switches / is refused; which format a page becomes, its alpha from the first frame on, exact 10-bit colours, a missing / failing / stuck HEVC encoder; views given a Retina, a 1x or mixed backing scales draw the same frames at scale 1; hostile pages (loops, error, kept state, no entry, flicker, huge canvas) and an out-of-bounds request the helper refuses itself; a listener sees no connection or datagram, no file read, no permission, no surviving storage; hog killed at budget, injected pressure kills, both backstops; the check's own main thread never stalls (it stands in for SkyCut). `SRTFLOW_WEB_MOTION_CHECKS=group,…` runs some groups |
 | `checks/web-motion-wiring.sh` | packaging and signing order; pages only in the helper; one HTML loader, every load locked, every configuration from `Lockdown` with its locks; the fonts rule; no probe-tool clock names; the check in check-all |
 | `checks/release-signing.sh` | `sign-app.sh` signs four things (ffmpeg, `skycut-mcp`, `skycut-web-motion`, the app) |
+| `scripts/check-web-motion.sh` code-shot groups (2026-12-19): `secure`, `gpu`, `methods`, `moments`, `parts` | `secure`: the calibration's proof under the production lock (that URL first and once, a second navigation refused, a secure context, nothing added but the GPU, cookies and storage refused, the system it was measured on named); a missing switch and a broken proof fail by name while WebGL2's measurement stands; a measurement that comes back missing proves nothing; the reach and hostile pages at that origin. `gpu`: the OffscreenCanvas pattern right on every frame, frame 0 included, also when the page doesn't await its own work (a completion made late on purpose); a visible WebGPU canvas a page error; every frame drawn twice and two renders identical; alpha. `methods`: the tag, SkyCut's choice and `MOTION_RENDER.method` per method; untagged pages; a method the tag doesn't name refused; an injected lost device, out-of-memory error and lost WebGL context as capability failures with kind and why, the next method rendering after teardown; a page that loses its own context a page error; a failed attempt's moments kept; WebGPU switched off leaving WebGL2. `moments`: reading and snapping, a function of the parameters, none, two renders equal, malformed declarations failing when asked and read as none otherwise, disagreeing instances, the still-picture warning. `parts`: a range over an HEVC shot joined (kept samples compared here, not taken from the helper's word; retimed; one description; seams; moments), progress while it joins, refusals (a seam that differs, a see-through range into HEVC, encodes tagged BT.601 against the kept movie, a replaced base, one moment name twice, past the caps), recovery giving the same frames, and with alpha two overlapping ranges whose recovery reproduces every boundary and mark (lead-ins) |
+| `checks/web-motion-wiring.sh` (code shots) | section 4: one secure origin, used only for a `webgpu` attempt and its calibration, always with the secure-context switches; the clock's GPU rules only in a page with a method; the queue await itself. Section 10: a movie and its receipt published by `WebMotionReceipts` (never over a valid pair, the old receipt gone before the movie, the new one after it, under the place's lock) and carried by `WebMotionProjectFiles.carry`; a commit or recovery lands in the project's folder as it is now. Section 11: parts joined only in the helper (`MovieJoin`, called by `CompositeRun`), sample for sample, after the seams were compared, and proven against what was drawn and kept, never against the join's own plan |
 
 Test-only environment variables the helper reads: `SRTFLOW_WEB_MOTION_TEST_BREAK_FAST_ALPHA=1` (skip the fast switch, as a
 macOS without it would), `SRTFLOW_WEB_MOTION_TEST_LINGER=<s>` (keep the pages alive after the result, so a lock that
@@ -345,6 +392,19 @@ Mac whose displays differ. A scale that does not read back fails the render: wit
 and on CI's one display every case would pass anyway. `SRTFLOW_WEB_MOTION_TEST_BREAK_SCALE_OVERRIDE=1` acts as a WebKit
 without the override; the `scale` group requires that refusal. `SRTFLOW_WEB_MOTION_TEST_HEVC=missing|fails|hangs|unfinished` breaks
 the HEVC encoder: not there, failing on its third frame, taking no frame, never finishing (its patience is then 1 s).
+
+Since 2026-12-19 (code shots), also: `SRTFLOW_WEB_MOTION_TEST_GPU=lost|oom|webgl|pending` injects, once per page instance and
+through the real event, a lost device, an out-of-memory error or a lost WebGL context, or makes every GPU queue's completion
+300 ms late (`pending`: a clock that didn't await it would capture too early); `SRTFLOW_WEB_MOTION_TEST_NO_WEBGPU=1` switches
+WebKit's WebGPU off in every view (macOS 15's case, simulated); `SRTFLOW_WEB_MOTION_TEST_MISSING_SWITCH=1` asks for a
+secure-origin switch WebKit doesn't have (the secure load must be refused); `SRTFLOW_WEB_MOTION_TEST_BREAK_SECURE=1` keeps the
+secure-context interfaces the GPU rules remove (the proof must fail by name); `SRTFLOW_WEB_MOTION_TEST_MEASURE=surface|storage`
+makes the secure page's surface or its storage verdict come back missing (the proof must fail, never pass on nothing);
+`SRTFLOW_WEB_MOTION_TEST_COLOUR=601` tags the movies BT.601, as an encoder of another setting would (a part render must be
+refused with `format_differs`). The checks themselves read `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1`: without it, a runner without
+WebGPU fails the `gpu` group and WebGPU's part of `methods` (and motion placement's `shots`, without WebGL2); with it, `gpu` and
+`shots` print how many checks didn't run. In `secure` it excuses only WebGL2's own measurement (Codex CXSHOTS3 B5: it used to
+excuse the whole check). CI doesn't set it (2026-12-19: [code shots](code-shots.md) section 11).
 
 **Reverse verification (2026-11-17)**: each lock and rule sabotaged on its own, the relevant group run, restored.
 
@@ -385,6 +445,17 @@ for every input, ffmpeg's lines not read, a second run after Stop or on a full d
 50, 139, 115 instead of 53, 140, 116); and in the App: the forced format not passed on, not in
 the fingerprint, lost to a template, not in the project's version.
 
+Reverse verification of code shots (2026-12-19), each broken on its own and restored. `secure`, `gpu`, `methods`: the
+secure-context switches dropped, first-load-only dropped, the visible-canvas refusal dropped, method validation dropped, a device
+loss reported as a page error, the WebGPU-off switch ignored, `MOTION_RENDER.method` withheld; after review, a blanket no-GPU
+excuse, a storage write taken for a refusal, the secure origin admitted without a matching calibration or on a missing
+measurement, the clock's queue await removed (red only since the late-completion page: this WebKit's `transferToImageBitmap`
+waits for the GPU work itself, so the first version of the check could not see it). `moments`: strict moments ignored, snapping
+rounded down, agreement skipped, the warning dropped. `parts`: a join copying the wrong kept sample (refused by the helper's own
+proof, and with that proof off too, by the check's own byte comparison), seams not drawn, the see-through refusal dropped, the
+description check dropped, both base identity checks dropped, lead-ins dropped. `checks/web-motion-wiring.sh`: section 4 went red
+with the loader, the origin or the GPU rules taken out, section 10 with the valid-pair check or the folder re-check removed.
+
 ## 14. Manual regression (before a release)
 
 - [ ] Packaged app: `Contents/Helpers/skycut-web-motion` exists, is arm64, signed with the pinned certificate
@@ -395,22 +466,32 @@ the fingerprint, lost to a template, not in the project's version.
 - [ ] A Mac with a Retina panel plus a 1x external display: render a page via set_motion and via the Motion panel, once
       with the keyboard focus on each display. Every render is accepted, with the same frames.
 - [ ] A 4K, 60 s page: total time stays within its limit; SkyCut stays responsive.
+- [ ] Code shots (WebGPU and its step-down, part renders across their seams, ties, a composite after a clean-up): the list in
+      [code shots](code-shots.md) section 10.
 
 ## 15. Stored motion and the AI call (MCP-74, 2026-11-17)
 
 `EditClip.webMotion` stores the HTML, canonical JSON parameters, editable field descriptions, duration, local hit, output geometry,
 declared fonts and render provenance. This is project format v36: an older app must refuse rather than discard the only source for
 rebuilding a missing movie. Splitting/copying retains the full source and local hit; replacing the source with imported media clears it.
-The movie is absent from the imported-media/bookmark table. See [project files](video-edit-project-file.md).
+The movie is absent from the imported-media/bookmark table. See [project files](video-edit-project-file.md). Format v43 (code shots,
+2026-12-19) adds a shot's recipe of parts with the earlier pages that still draw them (`parts`, `earlier`) and two render facts,
+`provenance.moments` and `provenance.method` ([code shots](code-shots.md) sections 2, 4 and 5).
 
 `WebMotionCache` writes `SkyCut/Motion/motion-<SHA256>.mov` beside the project, plus optional HTML, parameter and check-receipt sidecars.
 The key includes the page, sorted parameters, duration/hit, output geometry/fps, renderer version, OS/build, WebKit, declared/current
 font-file identities and the movie format when the clip forces one. `MOTION_PARAMS.duration` and `MOTION_PARAMS.hit` are reserved and always match the source's timing controls.
-A changed input gets a new file so undo still has the previous render. A cache hit needs the movie and an accepted six-check receipt.
-Every caller reuses a hit, the inspector's Re-render included (same fingerprint, same frames); only checks that compare two real
-renders pass `force`. Rendering a fingerprint again (a missing or failing receipt, or `force`) never removes the movie that clips,
-undo or a Save As may be reading: the system identity is compared and the receipt written in `verify`, then the movie is renamed
-over the old one. The cache's receipt reads and writes, folder creation, the install and the sidecars (also Show Page's) run on
+Since 2026-12-19 the key also holds, only where they apply, a tagged page's method and adapter and a composite's recipe (section 10).
+A changed input gets a new file so undo still has the previous render. A cache hit needs the movie and an accepted receipt with each
+of the six checks once (six entries of one check are not six); since 2026-12-19 a receipt also binds its very movie (its SHA-256
+and size from the helper's read-back, the file's identity after the rename): a copy is hashed once and bound again, a receipt
+from before code shots keeps the old rule. Every caller reuses a hit, the inspector's Re-render included (same fingerprint, same frames); only
+checks that compare two real renders pass `force`. Rendering a fingerprint again (a missing or failing receipt, or `force`) never
+removes the movie that clips, undo or a Save As may be reading: the system identity is compared in `verify`, then the movie and its
+receipt are published as a pair (`WebMotionReceipts.publish`, under the place's lock: never over a valid pair; the old receipt
+goes, the movie is renamed in, its new receipt last, so a crash in between leaves no hit). Every save carries each movie with its
+receipt, checking sizes only, and a render whose project was saved elsewhere meanwhile is carried into the new folder as a pair
+before its commit ([code shots](code-shots.md) section 4). The cache's receipt reads and writes, folder creation, the install and the sidecars (also Show Page's) run on
 `WebMotionCacheFiles.queue`, not on the main thread or in the cooperative pool. Recovery's checks for a missing movie run on it
 too (since 2026-11-19; recovery runs on every preview rebuild and app activation, [case](../bugfixes/2026-11-19-drive-checks-on-main-thread.md)):
 the rule is `WebMotionProjectFiles.cache(for:projectURL:exists:)`, shared with the project load (which runs off the main thread
@@ -444,6 +525,18 @@ editing an existing clip retains its source geometry. Generated caches cannot en
 may move its hit into the new range. The default track is V2, with overlap lifted by the existing import landing rule. Hidden/removed
 targets become a new upper track; the helper never lands on V1.
 
+**Code shots** (2026-12-19; the rules: [code shots](code-shots.md)). `range=[from, to]`, with `clip_id` and a changed page, template,
+parameters or fonts, draws only those page seconds over the clip's movie and keeps its length, hit, size, frame rate, format and
+method; a refusal answers one `reason`, `changed: false` and the whole shot as `next_step`. `ties: ["<item>:<moment>"]`, alone, ties
+items to the clip's moments: a plain edit in one undo step, no render. add_clips' `follow: "<shot>.<moment>"` lands a new item
+on a moment and ties it there. set_motion's renders are the strict ones (malformed moments fail `frame_entry`). The answer adds
+`moments` (name, frame, time; only when the page names some), `moment_warnings`, up to three shown moments in `look_times`, `part`
+(`drawn`, `kept_byte_for_byte`, `seams_checked_at`) after a part render, `note` when a whole render dropped a recipe, and
+`method {used, wanted, why}` when the movie was drawn with a simpler method than the page wanted. get_timeline lists a web
+motion's `moments` (`local`, and `at` while its piece shows it) and a tied clip's `follows`; get_status gives `motion_rendering`.
+Recovery and Render Again draw a composite encode by encode with its recorded method and, on the same key, only as it drew
+before; one that can't be drawn again stays missing with the reason. They move no tied item.
+
 The user decided on 2026-12-05 that AI pages never ask: the locked helper has no network or file access, and a toggle was declined.
 A new AI-written page renders in either permission mode without a question (from 2026-11-17 until then it asked once in
 request-approval mode). `confirm_token` left `set_motion`'s schema; an older client still passing it is accepted and ignored
@@ -466,7 +559,9 @@ pages. It covers placement, template reuse, parameter edits, undo/redo, new page
 modes (and an older client's ignored token), error atomicity, system/font warnings, missing
 cache recovery, over-long durations / frame rates (AI calls and a reopened project) refused before any job or render, and
 same-fingerprint renders that keep the cached movie (reuse, a failed install, another system identity, a Save As mid-install). `checks/MCP/motion-wiring.sh` pins router, that no web-motion file asks, jobs, generation guards, undo, discovery and recovery; it is sourced by
-`check-mcp`, including scans-only. Renderer lockdown checks remain `scripts/check-web-motion.sh`.
+`check-mcp`, including scans-only. Renderer lockdown checks remain `scripts/check-web-motion.sh`. Since 2026-12-19 the `core` group
+also pins a movie and its receipt as a pair (`ReceiptPairs`, `ReceiptPairRaces`), and a sixth group, `shots`, pins code shots
+through the real App and helper ([code shots](code-shots.md) section 9).
 The timeline drop wiring guard counts `WebMotionActions` as a separate, exactly-once consumer of `mediaImportLandings`, like the
 AI importer; the file drop's preview and commit must still be its only two calls. No second landing calculation is permitted.
 
