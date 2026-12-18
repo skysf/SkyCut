@@ -130,12 +130,14 @@ final class AIToolRouter {
         return ["project:" + id]
     }
 
-    /// The person's "Fix these" waits its turn on the project's line like an AI call, so it never lands inside one (EditFixApply).
-    func onProjectLine<T>(_ project: VideoEditProject, _ work: @MainActor () async -> T) async -> T {
-        let place = lines.join(["project:" + project.shortID], tool: "fix_these", session: "banner", client: "SkyCut")
+    /// The person's own work on a project, "Fix these" (EditFixApply) and the AI banner popover's read of the round
+    /// (RoundReceiptStore), waits its turn on the project's line like an AI call, so it never lands inside one; a read lets the
+    /// line go once it froze what it reads (`AICallLines.letGo()`, as the AI's changes read does). No AI call: no round, no job.
+    func onProjectLine<T>(_ project: VideoEditProject, tool: String, _ work: @MainActor () async -> T) async -> T {
+        let place = lines.join(["project:" + project.shortID], tool: tool, session: "banner", client: "SkyCut")
         await lines.waitForTurn(place)
         defer { place.letGo() }
-        return await work()
+        return await AICallLines.$current.withValue(place) { await work() }
     }
 
     private func enqueue(_ keys: [String], _ call: Call, _ work: @escaping @MainActor () async -> Answer) async -> Answer {

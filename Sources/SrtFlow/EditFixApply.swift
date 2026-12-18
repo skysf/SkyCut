@@ -4,9 +4,10 @@ import SrtFlowShared
 
 // MARK: - The one path that applies the receipt's fixes (plan section 8; the user's decision, 2026-12-17)
 //
-// What it covers: applying the ready fixes of a project's latest changes read (EditFixLedger), for the AI
-// (`edit_clips apply_fixes=<revision>`, asking first in request-approval mode: EditFixApproval) and for the person (the banner's
-// "Fix these", `fromBanner`: either mode, on the project's line like an AI call). Right before anything is applied, and again
+// What it covers: applying the ready fixes of a project's latest changes read (EditFixLedger), for the AI (its own latest read:
+// `edit_clips apply_fixes=<revision>`, asking first in request-approval mode: EditFixApproval) and for the person (the banner's
+// "Fix these", `fromBanner`: the popover's latest read, either mode, on the project's line like an AI call; what it ended with
+// as kinds the popover says in the person's language, `BannerOutcome`). Right before anything is applied, and again
 // after every wait: the same document; Stop not pressed; no job that lands on the timeline running for it; no gesture, subtitle
 // or marker note open; the same Linkage switch; the project still equal to the read's frozen "after" (canonical form), and its
 // media files still the ones the read was frozen with. Anything different: nothing applied, and the answer says to read again. Then every hand edit so far becomes a
@@ -14,7 +15,7 @@ import SrtFlowShared
 // now touches a hands-off range or anything beyond its span is held), the state before is saved as a version
 // (`before_fixes`), and the fixes land as one undo step of their own ("Apply AI Fixes"), the settled state the dry run checked,
 // adopted as it is. They count as the round's own change (the AI's call context; the banner's runs in the round's), so Undo
-// This Round still takes the whole round back.
+// This Round still takes the whole round back, and the round counts them as fixed (AIRound.fixedCount, the popover's "Fixed").
 // What it doesn't: which fixes there are (EditFixes, EditReceiptAnalysis), the buttons (part B of PR 2).
 
 @MainActor
@@ -28,11 +29,22 @@ enum EditFixApply {
         var versionNote: String?
     }
 
-    /// What the banner's "Fix these" ended with.
+    /// What the banner's "Fix these" ended with: kinds the popover says in the person's language (never the English why).
     enum BannerOutcome: Equatable {
-        case applied(Int)
-        /// Nothing applied: the status (stale_revision, busy, stopped, nothing_to_fix, nothing_applied) and why, in English.
-        case refused(status: String, why: String)
+        /// Applied as one undo step: the fixes that landed, and the ready ones the dry run held on the project as it is.
+        case applied(fixed: [ReceiptFix], held: [HeldFix])
+        /// Nothing applied: why as a kind (the English `why` is for logs and checks); nothing_applied lists the held fixes.
+        case refused(BannerRefusal, why: String, held: [HeldFix])
+    }
+
+    /// The statuses the AI is told, as the banner's kinds; anything else is `failed`.
+    enum BannerRefusal: String, Equatable {
+        case staleRevision = "stale_revision"
+        case busy
+        case stopped
+        case nothingToFix = "nothing_to_fix"
+        case nothingApplied = "nothing_applied"
+        case failed
     }
 
     /// The fixes' own undo step, as the Edit menu names it.
@@ -46,44 +58,46 @@ enum EditFixApply {
         guard let revision = try args.string("apply_fixes")?.trimmingCharacters(in: .whitespaces), !revision.isEmpty else {
             throw AIToolError("apply_fixes takes the revision of a changes read: get_timeline changes=true, its fixes.revision.")
         }
-        let entry = try latest(revision, project)
+        let entry = try latest(revision, project, reader: .ai)
         try ensureUnchanged(project, entry)
         if let question = try EditFixApproval.check(args, project: project, entry: entry) { return question }
-        return result(try await apply(entry, project))
+        return result(try await apply(entry, project, reader: .ai))
     }
 
     // MARK: The person
 
-    /// The banner's "Fix these": the latest read's ready fixes, in either permission mode, through the same path as the AI's.
+    /// The banner's "Fix these": the popover's latest read's ready fixes, in either permission mode, through the same path as
+    /// the AI's.
     static func fromBanner(_ project: VideoEditProject) async -> BannerOutcome {
-        await AIToolRouter.shared.onProjectLine(project) {
+        await AIToolRouter.shared.onProjectLine(project, tool: "fix_these") {
             let round = AISession.shared.round(for: project)
             let context = AICallContext(client: round.clientName.isEmpty ? "AI" : round.clientName, project: project.shortID,
                                         stopsWith: project.shortID).within(round)
             do {
                 let outcome = try await AICallContext.$current.withValue(context) { () async throws -> Outcome in
-                    guard let entry = EditFixLedger.shared.latest(for: project) else {
+                    guard let entry = EditFixLedger.shared.latest(for: project, reader: .popover) else {
                         throw stale("SkyCut has no list of fixes for this project.")
                     }
-                    return try await apply(try latest(entry.revision, project), project)
+                    return try await apply(try latest(entry.revision, project, reader: .popover), project, reader: .popover)
                 }
                 guard !outcome.applied.isEmpty else {
-                    return .refused(status: "nothing_applied", why: "every fix was held: " + outcome.held.map(\.why).joined(separator: "; "))
+                    return .refused(.nothingApplied, why: "every fix was held: " + outcome.held.map(\.why).joined(separator: "; "),
+                                    held: outcome.held)
                 }
                 round.noteChange()
-                return .applied(outcome.applied.count)
+                return .applied(fixed: outcome.applied, held: outcome.held)
             } catch let error as AIToolError {
-                return .refused(status: error.details["status"]?.stringValue ?? "refused", why: error.message)
+                return .refused(BannerRefusal(rawValue: error.details["status"]?.stringValue ?? "") ?? .failed, why: error.message, held: [])
             } catch {
-                return .refused(status: "refused", why: error.localizedDescription)
+                return .refused(.failed, why: error.localizedDescription, held: [])
             }
         }
     }
 
     // MARK: The one path
 
-    private static func latest(_ revision: String, _ project: VideoEditProject) throws -> EditFixLedger.Entry {
-        guard let entry = EditFixLedger.shared.latest(for: project) else {
+    private static func latest(_ revision: String, _ project: VideoEditProject, reader: EditFixLedger.Reader) throws -> EditFixLedger.Entry {
+        guard let entry = EditFixLedger.shared.latest(for: project, reader: reader) else {
             throw stale("SkyCut has no list of fixes for this project (lists don't survive a restart or another document).")
         }
         guard entry.revision == revision else { throw stale("\(revision) is not the latest list of fixes for this project (\(entry.revision) is).") }
@@ -94,7 +108,7 @@ enum EditFixApply {
         return entry
     }
 
-    private static func apply(_ entry: EditFixLedger.Entry, _ project: VideoEditProject) async throws -> Outcome {
+    private static func apply(_ entry: EditFixLedger.Entry, _ project: VideoEditProject, reader: EditFixLedger.Reader) async throws -> Outcome {
         try ensureUnchanged(project, entry)
         let recorder = HandsOffRecorder.of(project)
         await recorder.settle(project)
@@ -123,7 +137,8 @@ enum EditFixApply {
             project.effectiveUndoManager?.setActionName(undoName)
         }
         outcome.applied = result.ready.map(\.fix)
-        EditFixLedger.shared.markApplied(outcome.applied, project: project, revision: entry.revision)
+        EditFixLedger.shared.markApplied(outcome.applied, project: project, revision: entry.revision, reader: reader)
+        AISession.shared.round(for: project).noteFixed(outcome.applied.count)
         return outcome
     }
 

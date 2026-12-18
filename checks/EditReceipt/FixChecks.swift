@@ -7,8 +7,8 @@ import SrtFlowMCPKit
 // the read offers the cut moved into the pause after it; full access applies it at once (the word whole again, the state before
 // saved as a version, one undo step takes it back); request approval answers needs_confirmation and applies only with the
 // token; a stale revision applies nothing; a cut the person made by hand is never touched (the fix is held); the banner's
-// "Fix these" applies through the same path in request approval without asking, as the round's own change; nothing applies
-// while the person is dragging.
+// "Fix these" applies the popover's own read (since the round's starting point) through the same path in request approval
+// without asking, as the round's own change, counted as fixed; nothing applies while the person is dragging.
 
 @MainActor
 func runFixChecks(_ checks: Checks, media: Media) async throws {
@@ -93,16 +93,19 @@ func runFixChecks(_ checks: Checks, media: Media) async throws {
     checks.require(confirmed["fixed"]?.arrayValue?.count == 1 && tail >= 7.4 - 1e-6, "and applies with the user's token")
     _ = await call(.undo, ["steps": 1])
 
-    // The banner's "Fix these": the same path, in request approval without asking, the round's own change.
+    // The banner's "Fix these": the popover's read since the round's starting point, the same path, in request approval
+    // without asking, the round's own change, counted as fixed.
     let round = AISession.shared.round(for: project)
     _ = await clipAgain()
+    _ = try await EditReceiptTool.read(project, since: round.beforeVersion ?? "", reader: .popover)
     project.beginLiveEdit()
     let dragging = await EditFixApply.fromBanner(project)
     project.cancelLiveEdit()
-    checks.require(dragging == .refused(status: "busy", why: (dragging.why)), "nothing applies while the person drags: \(dragging)")
+    checks.require(dragging == .refused(.busy, why: dragging.why, held: []), "nothing applies while the person drags: \(dragging)")
+    let counted = round.fixedCount
     let banner = await EditFixApply.fromBanner(project)
-    checks.require(banner == .applied(1) && tail >= 7.4 - 1e-6 && round.undoRefusal(project, byAI: false) == nil,
-                   "the banner applies it in request approval, as the round's own (\(banner))")
+    checks.require(banner.fixed == 1 && tail >= 7.4 - 1e-6 && round.undoRefusal(project, byAI: false) == nil
+                   && round.fixedCount == counted + 1, "the banner applies it in request approval, as the round's own (\(banner))")
     project.effectiveUndoManager?.undo()   // the person's ⌘Z takes the banner's fixes back
     checks.require(abs(tail - 7.3) < 1e-6, "one ⌘Z takes the banner's fixes back")
 
@@ -202,9 +205,15 @@ private func checkHandCutUntouched(_ checks: Checks, media: Media, call: (MCPToo
                    "applying finds nothing ready and the person's cut stays (\(tried.encodedString().prefix(200)))")
 }
 
-private extension EditFixApply.BannerOutcome {
+extension EditFixApply.BannerOutcome {
     var why: String {
-        if case .refused(_, let why) = self { return why }
+        if case .refused(_, let why, _) = self { return why }
         return ""
+    }
+
+    /// How many fixes landed (0 when refused).
+    var fixed: Int {
+        if case .applied(let fixed, _) = self { return fixed.count }
+        return 0
     }
 }

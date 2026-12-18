@@ -43,6 +43,9 @@ final class AIRound: ObservableObject {
     @Published private(set) var clientName = ""
     /// 这一轮改了几处（每个改动工程的调用算一处）。
     @Published private(set) var changeCount = 0
+    /// The edit receipt's fixes applied in this round, by the AI (`edit_clips apply_fixes`) or the person ("Fix these"): the
+    /// popover's "Fixed" (a later read starts with none applied, so the round keeps the count until the next round starts).
+    @Published private(set) var fixedCount = 0
     /// The saved version that holds this round's starting point (v3), once the round's first change saved it. nil before that, and
     /// when there is none (the project was empty when the round began, or it could not be written).
     @Published private(set) var beforeVersion: String?
@@ -107,6 +110,11 @@ final class AIRound: ObservableObject {
         startOver(from: project)
         phase = .working
         scheduleRoundEnd()
+    }
+
+    /// Fixes of the edit receipt landed in this round (EditFixApply).
+    func noteFixed(_ count: Int) {
+        if count > 0 { fixedCount += count }
     }
 
     func noteChange() {
@@ -178,6 +186,7 @@ final class AIRound: ObservableObject {
         leftByAI = nil
         if othersChanged { othersChanged = false }
         changeCount = 0
+        if fixedCount != 0 { fixedCount = 0 }
         if beforeVersion != nil { beforeVersion = nil }  // published: the toolbar observes this round
         beforeVersionSettled = false
     }
@@ -203,6 +212,7 @@ final class AIRound: ObservableObject {
         ProjectVersionStore.for(project).save(project.state, kind: .beforeGoingBack)
         project.restoreTimeline(snapshot)
         changeCount = 0
+        if fixedCount != 0 { fixedCount = 0 }
         leftByAI = nil
         if othersChanged { othersChanged = false }   // the restore itself, outside an AI call, marked it
         if phase == .finished { phase = .idle }
