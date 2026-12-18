@@ -1054,3 +1054,9 @@ differs from items 102–108:
     arrive together, so the seam rule never compares them; the fix keeps window bounds through the trusted harvest); known
     offsets don't survive a restart (memory per document), so a `since` read after one can still offer a resync back to a
     saved drift; and item 108's list.
+115. **The fresh review** (Opus at xhigh, this round's diff) found nothing blocking. Fixed: known offsets were merged by clip
+    ids alone, so a replaced file's offset noted by a since read's resync gave way to the old file's (they are now the same
+    pair only with the same media and speed mapping). **Left** (backlog, rare): a `since` read takes the rolling baseline's
+    offsets even where a saved version holds the pair in step elsewhere (after a restart the baseline starts wherever the
+    project opened); a speed change on both clips of a pair whose picture starts past its media's 0 s reads as drift (the
+    offset is the anchors', which move with the speed; before this round too).
