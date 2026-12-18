@@ -75,9 +75,13 @@ enum WebMotionRenderError: Error, CustomStringConvertible {
 enum WebMotionRenderer {
     /// `verify` runs on `WebMotionCacheFiles.queue` once the helper passed every check and before anything at `job.output`
     /// is replaced: throwing there, like a failed install, leaves what was at `job.output` as it was. The movie then takes
-    /// its place in one rename (`WebMotionCacheFiles.install`); what was there is never removed first.
+    /// its place in one rename (`WebMotionCacheFiles.install`); what was there is never removed first. `publish`, when given,
+    /// takes the place of that rename (the cache publishes a movie with its receipt, `WebMotionReceipts.publish`) and returns
+    /// the result that stands for the movie now at `job.output`.
     static func render(_ job: WebMotionJob, watch: WebMotionHelperProcess.Watch = .init(),
-                       verify: @escaping @Sendable (WebMotionResult) throws -> Void = { _ in }) async throws -> WebMotionRender {
+                       verify: @escaping @Sendable (WebMotionResult) throws -> Void = { _ in },
+                       publish: (@Sendable (_ staged: URL, _ result: WebMotionResult) throws -> WebMotionResult)? = nil)
+        async throws -> WebMotionRender {
         guard let helper = helperURL() else { throw WebMotionRenderError.helperMissing }
         // A folder of this render's own beside the output: whatever the helper leaves, killed or not, goes with it, and nothing else does.
         let folder = job.output.deletingLastPathComponent()
@@ -101,6 +105,7 @@ enum WebMotionRenderer {
                 defer { try? FileManager.default.removeItem(at: folder) }
                 let result = try accepted(report.outcome)
                 try verify(result)
+                if let publish { return try publish(work, result) }
                 do {
                     try WebMotionCacheFiles.install(work, at: output)
                 } catch {

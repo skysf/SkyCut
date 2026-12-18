@@ -63,6 +63,8 @@ private enum MotionCheckGroup: String { case core, official, formats, cleanup, a
         try await runMotionRecoveryOffMainChecks(fixture)
         print("motion checks: cache commits")
         try await runMotionCacheCommitChecks(root)
+        print("motion checks: a movie and its receipt as a pair")
+        try await runMotionReceiptPairChecks(root)
         print("motion checks: saved versions")
         try await runMotionVersionChecks(root)
         print("motion checks: editor drafts, add and drop")

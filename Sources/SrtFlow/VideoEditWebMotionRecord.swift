@@ -29,6 +29,9 @@ struct WebMotionClipRecord: Hashable, Sendable, Codable {
     /// Where the mark of a movie cleaned up on purpose lies (`WebMotionProjectFiles.CleanMark`).
     static func cleanMark(beside movie: URL) -> URL { movie.deletingPathExtension().appendingPathExtension("cleaned") }
 
+    /// Where a movie's receipt lies: the page checks and what binds them to the movie (`WebMotionReceipts`).
+    static func receipt(beside movie: URL) -> URL { movie.deletingPathExtension().appendingPathExtension("render.json") }
+
     init(page: String, parametersJSON: String = "{}", templateID: String? = nil, name: String = "Web Motion",
          parameterFields: [WebMotionParameterField] = [], fonts: [String] = [], duration: Double = 3, hitTime: Double = 0,
          width: Int = 1920, height: Int = 1080, fps: Int, provenance: WebMotionClipProvenance? = nil,

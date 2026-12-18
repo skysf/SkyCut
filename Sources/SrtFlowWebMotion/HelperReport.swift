@@ -29,6 +29,8 @@ final class HelperReport {
     var alpha: WebMotionAlphaReport?
     var transparent = true
     var movie: WebMotionMovieReport?
+    /// The finished movie's SHA-256 and size (`WebMotionMovieDigest`), what SkyCut's receipt binds.
+    var movieDigest: (digest: String, bytes: Int64)?
     var versions: WebMotionVersions?
     var timing = WebMotionTiming()
     private var processes: [Int32] = []
@@ -73,12 +75,15 @@ final class HelperReport {
     }
 
     func result(accepted: Bool) -> WebMotionResult {
-        WebMotionResult(
+        var result = WebMotionResult(
             accepted: accepted,
             checks: WebMotionCheckName.allCases.map { checks[$0] ?? WebMotionCheck(name: $0, passed: nil, detail: "Not reached.") },
             failure: failure, pageErrors: pageErrors, frameCount: frameCount, frameHashes: frameHashes,
             blankFrames: blankFrames, alpha: alpha, transparent: transparent, movie: movie, versions: versions, timing: timing,
             webKitProcesses: processes)
+        result.movieSHA256 = movieDigest?.digest
+        result.movieBytes = movieDigest?.bytes
+        return result
     }
 
     /// Prints the result line once, runs the cleanups, exits.

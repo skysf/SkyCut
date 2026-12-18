@@ -101,6 +101,8 @@ public struct WebMotionTiming: Codable, Sendable, Equatable {
     /// Frames drawn per second in the main pass.
     public var framesPerSecond: Double = 0
     public var slowestFrameSeconds: Double = 0
+    /// Hashing the finished movie (nil in receipts from before code shots).
+    public var hashSeconds: Double?
 
     public init() {}
 }
@@ -125,6 +127,12 @@ public struct WebMotionResult: Codable, Sendable, Equatable {
     public var timing: WebMotionTiming
     /// The WebKit processes (WebContent, GPU, Networking) the helper's pages used.
     public var webKitProcesses: [Int32]
+    /// SHA-256 of the whole movie file as the helper read it back, and its size: what binds a receipt to its movie
+    /// (`WebMotionMovieBinding`). nil in receipts from before code shots, which keep the old rule for a cache hit.
+    public var movieSHA256: String?
+    public var movieBytes: Int64?
+    /// The published movie file's identity right after it was renamed into place; set by SkyCut, never by the helper.
+    public var movieFile: WebMotionFileIdentity?
 
     public static let maxPageErrors = 20
 

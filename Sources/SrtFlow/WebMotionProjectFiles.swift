@@ -91,9 +91,9 @@ enum WebMotionProjectFiles {
     /// (recovery, Render Again, a Save As); that must not refuse the edit.
     static func sameEdit(_ clip: EditClip?, _ before: EditClip?) -> Bool { clip.map(withoutItsMovie) == before.map(withoutItsMovie) }
 
-    /// Save As carries movies into the new project folder before the JSON is committed, and the mark of one that was cleaned up (or the
-    /// copy would render it at once). A cache or a mark causes a save failure only when it existed but could not be carried; a missing movie
-    /// never prevents saving its recoverable source page.
+    /// Save As carries movies into the new project folder before the JSON is committed, each with its receipt (`carry`), and the mark of one
+    /// that was cleaned up (or the copy would render it at once). A cache or a mark causes a save failure only when it existed but could not
+    /// be carried; a missing movie never prevents saving its recoverable source page.
     static func preparingForSave(_ original: TimelineState, projectURL: URL) throws -> TimelineState {
         let manager = FileManager.default
         var timeline = original
@@ -102,12 +102,10 @@ enum WebMotionProjectFiles {
             // Cleaned up here: the movie the clip came from (a Save As, then an undo) isn't carried in again.
             if !manager.fileExists(atPath: destination.path), !manager.fileExists(atPath: CleanMark.url(beside: destination).path),
                manager.fileExists(atPath: clip.sourceURL.path) {
-                try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                let temporary = destination.deletingLastPathComponent().appendingPathComponent(".motion-save-\(UUID().uuidString).mov")
-                defer { try? manager.removeItem(at: temporary) }
-                try manager.copyItem(at: clip.sourceURL, to: temporary)
-                // Another save of the same immutable fingerprint may have finished while this copy was in progress.
-                if !manager.fileExists(atPath: destination.path) { try manager.moveItem(at: temporary, to: destination) }
+                try carry(clip.sourceURL, to: destination)
+            } else if manager.fileExists(atPath: destination.path), destination.standardizedFileURL != clip.sourceURL.standardizedFileURL {
+                // Carried by an earlier save (maybe a SkyCut that carried no receipts): its receipt too, when there is none.
+                try? carryReceipt(from: clip.sourceURL, to: destination)
             } else if !manager.fileExists(atPath: destination.path) {
                 let mark = CleanMark.url(beside: clip.sourceURL), carried = CleanMark.url(beside: destination)
                 if manager.fileExists(atPath: mark.path), !manager.fileExists(atPath: carried.path) {
@@ -118,6 +116,40 @@ enum WebMotionProjectFiles {
             timeline.update(clip.id) { $0.sourceURL = destination }
         }
         return timeline
+    }
+
+    /// Copies a movie into another project's motion folder, then its receipt (docs/plans/2026-12-18-code-shots.md, section 7.6): sizes only,
+    /// so a save stays inside its deadline; the receipt's first use hashes the copy once (`WebMotionReceipts.hit`). Used by every save and by
+    /// a commit that finds its project saved elsewhere while it rendered (`WebMotionActions.inCurrentFolder`).
+    static func carry(_ source: URL, to destination: URL) throws {
+        let manager = FileManager.default
+        try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let temporary = destination.deletingLastPathComponent().appendingPathComponent(".motion-save-\(UUID().uuidString).mov")
+        defer { try? manager.removeItem(at: temporary) }
+        try manager.copyItem(at: source, to: temporary)
+        guard size(of: temporary) == size(of: source) else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "The copy of \(source.lastPathComponent) is incomplete."])
+        }
+        // Another save of the same immutable fingerprint may have finished while this copy was in progress.
+        if !manager.fileExists(atPath: destination.path) { try manager.moveItem(at: temporary, to: destination) }
+        try carryReceipt(from: source, to: destination)
+    }
+
+    /// The receipt beside `source` goes beside `destination` as it is, when that has none: whether it stands for the movie there is decided
+    /// at its first use (`WebMotionReceipts.hit`: the identity, else the hash).
+    static func carryReceipt(from source: URL, to destination: URL) throws {
+        let manager = FileManager.default
+        let receipt = WebMotionClipRecord.receipt(beside: source), carried = WebMotionClipRecord.receipt(beside: destination)
+        guard manager.fileExists(atPath: receipt.path), !manager.fileExists(atPath: carried.path) else { return }
+        let temporary = destination.deletingLastPathComponent().appendingPathComponent(".motion-save-\(UUID().uuidString).json")
+        defer { try? manager.removeItem(at: temporary) }
+        try manager.copyItem(at: receipt, to: temporary)
+        // A render publishing this fingerprint's own receipt meanwhile wins (moving onto an existing file fails).
+        if !manager.fileExists(atPath: carried.path) { try? manager.moveItem(at: temporary, to: carried) }
+    }
+
+    private static func size(of url: URL) -> Int64? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
     }
 
     /// The project-relative carried movie takes precedence over an absolute path from the original Mac. Existing movies

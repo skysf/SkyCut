@@ -229,7 +229,8 @@ enum WebMotionRecovery {
 
         @MainActor static func render(_ record: WebMotionClipRecord, for project: VideoEditProject) async throws -> Restored {
             let rendered = try await WebMotionCache.render(record, directory: WebMotionActions.cacheDirectory(for: project))
-            return Restored(rendered: rendered, info: try await MediaProbe.probe(url: rendered.file, ffmpeg: nil).get())
+            let info = try await MediaProbe.probe(url: rendered.file, ffmpeg: nil).get()
+            return Restored(rendered: try await WebMotionActions.inCurrentFolder(rendered, project: project), info: info)
         }
     }
 
@@ -301,8 +302,9 @@ enum WebMotionRecovery {
         var taken: Set<UUID> = []
         for movie in movies(cleaned, found) {
             guard let record = movie.clips[0].webMotion,
-                  let there = await WebMotionCache.existing(record, directory: WebMotionActions.cacheDirectory(for: project)),
-                  let info = try? await MediaProbe.probe(url: there.file, ffmpeg: nil).get() else { continue }
+                  let found = await WebMotionCache.existing(record, directory: WebMotionActions.cacheDirectory(for: project)),
+                  let info = try? await MediaProbe.probe(url: found.file, ffmpeg: nil).get(),
+                  let there = try? await WebMotionActions.inCurrentFolder(found, project: project) else { continue }
             guard !Task.isCancelled, project.isCurrentGeneration(generation) else { return cleaned }
             put(Restored(rendered: there, info: info), into: movie.clips, of: project, expected: &expected)
             taken.formUnion(movie.clips.map(\.id))

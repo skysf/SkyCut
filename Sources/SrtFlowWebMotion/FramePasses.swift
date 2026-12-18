@@ -53,7 +53,7 @@ final class FramePasses {
             }
         }
         report.frameHashes = hashes
-        report.timing.renderSeconds = report.elapsed - start - report.timing.finishSeconds
+        report.timing.renderSeconds = report.elapsed - start - report.timing.finishSeconds - (report.timing.hashSeconds ?? 0)
         report.timing.framesPerSecond = Double(drawn) / max(report.timing.renderSeconds, 0.001)
         report.timing.slowestFrameSeconds = slowest
         report.transparent = clearAt != nil
@@ -82,8 +82,9 @@ final class FramePasses {
             let finishing = report.elapsed
             try await encoder.finish(frames: request.frameCount)
             try await readBack(encoder)
+            try hash(encoder)
             try install(encoder)
-            report.timing.finishSeconds = report.elapsed - finishing
+            report.timing.finishSeconds = report.elapsed - finishing - (report.timing.hashSeconds ?? 0)
             return encoder.format
         } catch let failure as FrameEncoder.Failure where encoder?.format == .hevc {
             encoder?.abandon()
@@ -138,6 +139,17 @@ final class FramePasses {
         } catch {
             throw FrameEncoder.Failure(description: "The written movie could not be read back: \(error.localizedDescription)")
         }
+    }
+
+    /// The whole file, once, after it read back right: what SkyCut's receipt binds (code-shots plan 7.6). rename(2) keeps the bytes.
+    private func hash(_ encoder: FrameEncoder) throws {
+        let start = report.elapsed
+        do {
+            report.movieDigest = try WebMotionMovieDigest.sha256(of: encoder.url)
+        } catch {
+            throw HelperFailure(description: "The written movie could not be read to hash it: \(error.localizedDescription)")
+        }
+        report.timing.hashSeconds = report.elapsed - start
     }
 
     private func install(_ encoder: FrameEncoder) throws {

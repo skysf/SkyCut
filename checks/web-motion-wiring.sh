@@ -14,6 +14,8 @@
 #   7. scripts/check-web-motion.sh runs in check-all (CI).
 #   9. A rendered movie is deleted in one place (WebMotionCleanup.deleteMovie), called only by the clean-up the person asked for and by the
 #      silent one at close, both on the cache folder's queue; nothing else in the App's web-motion code removes files (marks: CleanMark.remove).
+#  10. A movie and its receipt are a pair: published by WebMotionReceipts (never over a valid pair, the receipt after its movie), carried
+#      by WebMotionProjectFiles.carry (the receipt after its movie), and a commit or recovery lands in the project's folder as it is now.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -146,7 +148,31 @@ then
   fail "web-motion movies may only be deleted by WebMotionCleanup and WebMotionUnusedRenders, through deleteMovie on the cache queue"
 fi
 
+echo "==> 10. A movie and its receipt are published and carried as a pair (code-shots plan 7.6)"
+if ! python3 - <<'PYTHON'
+import re
+from pathlib import Path
+app = Path("Sources/SrtFlow")
+code = {path: "\n".join(re.sub(r"//.*", "", line) for line in path.read_text().splitlines()) for path in app.rglob("*.swift")}
+receipts = code[app / "WebMotion/WebMotionReceipts.swift"]
+publish = receipts[receipts.index("static func publish("):]
+assert publish.index("if !force, let existing = hit(movie)") < publish.index("WebMotionCacheFiles.install(staged, at: movie)"), "publication looks for a valid pair before it installs anything"
+assert publish.index("WebMotionCacheFiles.install(staged, at: movie)") < publish.index("try write(result, beside: movie)"), "the receipt is written after its movie is in place"
+named = sorted(path.name for path, text in code.items() if '"render.json"' in text)
+assert named == ["VideoEditWebMotionRecord.swift", "WebMotionFolderUse.swift"], f"a receipt's place is named outside WebMotionClipRecord.receipt(beside:) (and Clean Up's reader): {named}"
+cache = code[app / "WebMotion/WebMotionCache.swift"]
+assert "WebMotionReceipts.hit(place.movie)" in cache and "WebMotionReceipts.publish(staged: staged, result: result, at: movie, force: force)" in cache, "the cache hits and publishes only through WebMotionReceipts"
+files = code[app / "WebMotionProjectFiles.swift"]
+carry = files[files.index("static func carry("):]
+assert carry.index("try manager.moveItem(at: temporary, to: destination)") < carry.index("try carryReceipt(from: source, to: destination)"), "a save carries the receipt after its movie"
+assert "let rendered = try await inCurrentFolder(made, project: project)" in code[app / "WebMotion/WebMotionActions.swift"], "a commit carries its pair into the project's folder as it is now"
+assert code[app / "WebMotion/WebMotionRecovery.swift"].count("WebMotionActions.inCurrentFolder(") == 2, "recovery and a cleaned clip taking today's movie land in the folder as it is now"
+PYTHON
+then
+  fail "a rendered movie and its receipt must be published, read and carried as a pair (WebMotionReceipts, WebMotionProjectFiles.carry)"
+fi
+
 if [ "${FAILED}" -ne 0 ]; then
   exit 1
 fi
-echo "✓ web-motion-wiring: helper packaged and signed in order, pages only in the helper, every page locked"
+echo "✓ web-motion-wiring: helper packaged and signed in order, pages only in the helper, every page locked, movies and receipts published as pairs"
