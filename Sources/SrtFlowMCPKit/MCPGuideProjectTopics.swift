@@ -17,7 +17,8 @@ enum MCPGuideProjectTopics {
 
             Read-only. Call it first: the project (name, path, length, unsaved), open projects with ids and owners, folders, jobs, screen \
             recording state, permission and leftovers, and cloud_tasks grouped by project: closed ones too. models=true: Sky Studio models, \
-            prices, limits (free); screen=true: recording sources; film_contract=true: the film contract.
+            prices, limits (free); screen=true: recording sources; film_contract=true: the film contract. motion_rendering: what this \
+            Mac was measured to draw code shots with (unknown until a page that names its methods rendered).
             """),
             MCPGuideSection(name: "status", about: "what the plain call reports", text: """
             What it reports. The open project (name, path, length, unsaved changes); every open project with its id (p1, p2…), \

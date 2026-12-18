@@ -55,6 +55,8 @@ enum AITimelineTools {
         var start: Double?
         /// 视频文件的声音怎么放（J/L cut）：nil = 跟着画面走。
         var sound: ClipSoundMode?
+        /// Lands on a code shot's moment and is tied to it (AIClipFollow).
+        var follow: AIClipFollow.Target?
 
         var isSubtitle: Bool { url.map(MediaFileTypes.isSubtitle) ?? false }
     }
@@ -70,6 +72,7 @@ enum AITimelineTools {
                 track: try entry.string("track"), start: try entry.double("start"),
                 sound: try entry.choice("sound", from: MCPVocabulary.clipSounds).flatMap(ClipSoundMode.init(rawValue:))
             )
+            if let target = try AIClipFollow.target(entry, index: index, in: project.state) { (request.hitAt, request.follow) = (target.at, target) }
             try AIEditLimits.nonnegative("clips[\(index)].start", request.start)
             try AIEditLimits.nonnegative("clips[\(index)].hit_at", request.hitAt)
             try AIEditLimits.nonnegative("clips[\(index)].hit", request.hit)
@@ -104,6 +107,7 @@ enum AITimelineTools {
         var landings: [UUID: AIClipHit.Landing] = [:]
         var requestedByID: [UUID: JSONValue] = [:]
         var tracks: [UUID: AITrackLanding.Request] = [:]
+        var follows: [UUID: AIClipFollow.Target] = [:]
         // A call that fails after making sound effects removes the files it made (a failed call changes nothing).
         let soundFiles = AISoundEffectFiles()
         var committed = false
@@ -167,6 +171,7 @@ enum AITimelineTools {
             let track = try request.track.map { try AITrackLanding.request($0, in: project.state) }
             try check(track?.target, isAudio: isAudio, name: name, index: index)
             requestedByID[clip.id] = items[index]
+            if let follow = request.follow { follows[clip.id] = follow }
             tracks[clip.id] = track
             plans.append(.init(
                 clip: clip, isAudio: isAudio, target: track?.target, start: request.start, separateSound: request.sound == .separate,
@@ -186,7 +191,12 @@ enum AITimelineTools {
                     throw AIToolError(project.notice ?? "SkyCut could not read \(subtitle.lastPathComponent).")
                 }
             }
-            return project.perform { notes = AITimelineEdits.place(plans, insert: insert, linkage: linkage, in: &$0) }
+            return project.perform { state in
+                var plans = plans
+                AIClipFollow.adjust(&plans, follows, in: state)
+                notes = AITimelineEdits.place(plans, insert: insert, linkage: linkage, in: &state)
+                AIClipFollow.tie(follows, in: &state)
+            }
         }
         committed = true
         // 图片和拖进来一样：先上轨，静帧视频在后台转，转完无感替换。

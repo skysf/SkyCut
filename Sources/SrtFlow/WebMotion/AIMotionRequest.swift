@@ -15,8 +15,12 @@ struct AIMotionRequest {
     var expectedTargetLaneID: UUID?
     /// The movie format this call named; the answer words what came out of it.
     var askedFormat: WebMotionFormatRequest?
+    /// Draw only these page seconds of the clip's shot over its movie (code-shots plan 7.1): with clip_id and a changed page,
+    /// template, parameters or fonts; never with at, hit_at, hit, duration, format or track.
+    var range: ClosedRange<Double>?
 
     init(_ args: AIToolArguments, state: TimelineState, playhead: Double) throws {
+        range = try Self.range(args)
         let replacing = try args.string("clip_id").map { try AIShortIDs(state: state).resolve($0) }
         let current = replacing.flatMap { state.clip(with: $0) }
         if replacing != nil, current?.webMotion == nil { throw AIToolError("clip_id must be a web-motion clip.") }
@@ -84,6 +88,22 @@ struct AIMotionRequest {
         self.hitAt = hitAt
         self.target = target
         self.expectedTargetLaneID = targetLaneID
+    }
+
+    /// `range`: two finite page seconds, 0 ≤ from < to, with clip_id and something that changes the page; refused beside the timing,
+    /// format and track fields (the merged record's own checks follow in WebMotionPartRender).
+    private static func range(_ args: AIToolArguments) throws -> ClosedRange<Double>? {
+        guard args.has("range") else { return nil }
+        guard let values = try args.array("range")?.compactMap(\.doubleValue), values.count == 2, values.allSatisfy(\.isFinite),
+              values[0] >= 0, values[0] < values[1] else {
+            throw AIToolError("range must be [from, to]: two page seconds, 0 ≤ from < to.")
+        }
+        let beside = ["at", "hit_at", "hit", "duration", "format", "track", "ties", "restore"].filter { args.has($0) }
+        guard beside.isEmpty else { throw AIToolError("range keeps the shot's timing, format and track: leave out \(beside.joined(separator: ", ")).") }
+        guard args.has("clip_id"), ["page", "template", "parameters", "fonts"].contains(where: args.has) else {
+            throw AIToolError("range needs clip_id and a changed page, template, parameters or fonts.")
+        }
+        return values[0]...values[1]
     }
 
     /// Existing destinations follow their identity across a queued job. A missing or hidden lane takes the existing upper

@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import SrtFlowMCPKit
 import SrtFlowShared
 import SrtFlowWebMotionKit
 
@@ -52,6 +53,15 @@ actor WebMotionCapabilities {
     func known() -> WebMotionCapability? {
         guard let kept, kept.key == Self.systemKey else { return Self.forChecks }
         return kept.capability
+    }
+
+    /// get_status's `motion_rendering`: "unknown" until measured, else the methods this Mac has and why one isn't there.
+    static func summary(_ capability: WebMotionCapability?) -> JSONValue {
+        guard let capability else { return "unknown" }
+        let methods = MotionMethod.allCases.filter { available(in: capability).contains($0) }.map { JSONValue.string($0.rawValue) }
+        var value: [String: JSONValue] = ["methods": .array(methods)]
+        if !available(in: capability).contains(.webgpu) { value["webgpu_why"] = .string(whyNot(.webgpu, in: capability)) }
+        return .object(value)
     }
 
     /// For the checks only: forget what was measured.

@@ -14,7 +14,8 @@ enum MCPGuideTimelineEditTopics {
         previousCard: MCPGuidePreviousCardsBatch2.getTimeline,
         sections: [
             MCPGuideWrittenTopics.overview(MCPGuidePreviousCardsBatch2.getTimeline, """
-            get_timeline reads the whole timeline; it never changes anything.
+            get_timeline reads the whole timeline; it never changes anything. A code shot's web_motion lists its moments, and a \
+            clip tied to one says follows (skycut_guide topic=set_motion section=ties).
             """),
             // Inspector names and ids: docs/architecture/ai-control-mcp.md section 4, item 23.
             MCPGuideSection(name: "contents", about: "tracks, items, ids and settings in the result", text: """

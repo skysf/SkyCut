@@ -98,7 +98,8 @@ enum MCPGuideTimelineTopics {
         sections: [
             MCPGuideWrittenTopics.overview(addClipsPreviousCard, """
             add_clips is the only way to put media on the timeline: files the user gave you or SkyCut made (generate_media results, \
-            recordings), music and sound effects from find_audio, and sound effects made on this Mac. The whole call is one undo step.
+            recordings), music and sound effects from find_audio, and sound effects made on this Mac. The whole call is one undo step. \
+            follow: "c4.land" lands an item on a code shot's moment and ties it there (skycut_guide topic=set_motion section=ties).
             """),
             // 2026-11-17 (MCP-2, MCP-4): an A-number past the last audio track is created; audio that does not fit on its track goes
             // on another new track; moves are adjustments (ai-control-mcp.md section 4 item 2, AITrackLanding).

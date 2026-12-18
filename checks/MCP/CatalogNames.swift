@@ -38,6 +38,11 @@ func catalogKnownNames() -> Set<String> {
     // Saved versions (2026-11-17, the undo topic's versions section): the round's first change returns before_round_version,
     // undo version= returns saved_before_going_back (AIRoundVersions).
     names.formUnion(["before_round_version", "saved_before_going_back"])
+    // Code shots (2026-12-19, set_motion's moments / ties / part_render / methods sections; AIMotionReport, AILinkageReport, get_timeline).
+    names.formUnion(["moments", "moment_warnings", "followed", "not_followed", "follows", "motion_rendering", "seams_differ", "timing_differs",
+                     "method_differs", "receipt_unbound", "key_changed", "method_unavailable", "clean_up_running", "range_outside",
+                     "range_empty", "range_whole", "past_caps", "see_through", "format_differs", "base_changed", "moment_twice",
+                     "webgpu", "webgl2", "skycut", "methods", "web_motion", "drawImage", "getContext", "transferToImageBitmap"])
     // The edit receipt (get_timeline changes=true, 2026-12-17; EditReceipt's JSON): the guide's changes section names these.
     names.formUnion(["could_not_check", "more_spots", "replaced_sound", "in_pause", "quiet_spot", "moves", "gaps", "unlinked"])
     // The receipt's fixes (edit_clips apply_fixes, 2026-12-18; EditFixApply): the result's version and the stale-read status.

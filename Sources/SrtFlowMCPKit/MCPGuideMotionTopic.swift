@@ -93,6 +93,45 @@ enum MCPGuideMotionTopic {
             lasting storage. These locks are never relaxed, including in full access mode. An unavailable lock refuses \
             the render. The page runs only in the separate locked renderer helper.
             """),
+            MCPGuideSection(name: "moments", about: "a page's named moments, where they land on the timeline, look_times", text: """
+            A page may name its key moments: window.motion.moments = { land: 1.5, shatter: 2.25 } (or a function returning \
+            that), computed only from MOTION_PARAMS and MOTION_RENDER's size, fps and duration, never from its method. Names: \
+            a lowercase letter, then up to 31 lowercase letters, digits or underscores; at most 24; seconds inside the page. \
+            hit is SkyCut's own (the clip's hit counts as a moment named hit). Each moment snaps to the first frame drawn at \
+            or after it. The result lists moments (name, frame, time) and moment_warnings (for example a moment where the \
+            picture doesn't change); look_times includes up to three shown moments. get_timeline gives each web_motion its \
+            moments with at (timeline second, while the piece shows it) and local (page second). A malformed moments value \
+            fails frame_entry in your call.
+            """),
+            MCPGuideSection(name: "ties", about: "follow on add_clips, ties on set_motion: what follows a moment and when it doesn't", text: """
+            Tie a sound, text, shape, filter or typed subtitle line to a code shot's moment and it follows that moment: when \
+            the shot is rendered again, moved, trimmed, sped up or split, in the same undo step, while Linkage is on. \
+            add_clips follow: "c4.land" lands the clip's hit (a sound effect's peak, or hit) on the moment, else its start, \
+            and ties it (not with start or hit_at). set_motion clip_id=c4 ties: ["a2:land", "t1:land"] ties items where \
+            they are (the offset is kept); "a2:" unties. ties goes alone, without a render. Not tieable: V1 clips, clips in \
+            a link group, code shots, preset groups, and lines made from a sound (they follow their sound). Moving a tied \
+            item off its moment by hand unties it; copies aren't tied. A move before 0:00 or a voice landing over another \
+            voice isn't made: results list followed and not_followed (with why). get_timeline marks tied clips with follows.
+            """),
+            MCPGuideSection(name: "part_render", about: "range: redraw only some frames of a shot over its movie, and the refusals", text: """
+            With clip_id and a changed page, template, parameters or fonts, range=[from, to] (page seconds) draws only \
+            those frames; the others are kept byte for byte from the shot's movie, and two frames each side are drawn and \
+            must match (else seams_differ). The length, hit, size, frame rate, format and method stay. Refused with one \
+            reason and nothing changed: timing_differs, method_differs, receipt_unbound (render the whole shot once first), \
+            key_changed (drawn on another system), method_unavailable, clean_up_running, range_outside, range_empty, \
+            range_whole, past_caps, see_through, format_differs, base_changed, moment_twice; then render the whole shot. \
+            A later call without range draws every frame with the newest page and drops the parts. Worth it for heavy \
+            shots where only part changes.
+            """),
+            MCPGuideSection(name: "methods", about: "pages that draw with the GPU: skycut-methods, the fallback, what a step-down says", text: """
+            A page that draws with the GPU names its methods, best first: <meta name="skycut-methods" content="webgpu \
+            webgl2 2d">, reads MOTION_RENDER.method and draws with it. Always write a fallback (2d at least). WebGPU: draw \
+            on new OffscreenCanvas(w, h).getContext('webgpu'), await the GPU work, transferToImageBitmap(), drawImage into \
+            a 2D canvas, close the bitmap; build devices and pipelines in ready; randomness only from MOTION_PARAMS, t and \
+            Math.random. SkyCut picks the best method this Mac has; when it fails (a lost device, out of memory) it draws \
+            the next one: the result says which was used, which wanted and why. Never name graphics methods in words \
+            the user sees. get_status motion_rendering says what this Mac was measured to draw with.
+            """),
             MCPGuideSection(name: "results", about: "page checks, verbatim errors, render time, look times and portable caches", text: """
             The accepted result identifies the clip and reports render_seconds, format, movie_mb, checks, and look_times: \
             inspect those timeline moments with look before calling it finished. The six checks are loads, frame_entry, same_twice, \
@@ -125,6 +164,6 @@ enum MCPGuideMotionTopic {
             ["clip_id": "c1", "parameters": ["text": "TO THE POLE"]]
         ],
         related: ["set_text", "get_timeline", "get_job", "look", "rules"],
-        readingTip: "For a stored template or a parameter change, read only section=placing; for a new page, also read section=page_contract."
+        readingTip: "For a stored template or a parameter change, read only section=placing; for a new page, also read section=page_contract; moments, ties, part_render and methods when you use them."
     )
 }

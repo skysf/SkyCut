@@ -21,6 +21,7 @@ import SrtFlowWebMotionKit
     try await refusals(fixture)
     try await recoversComposite(fixture)
     try await runMotionShotTieChecks(fixture)
+    try await runMotionShotAIChecks(fixture)
     try await runMotionShotMethodChecks(fixture)
 }
 

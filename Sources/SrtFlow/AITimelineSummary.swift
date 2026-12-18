@@ -92,8 +92,9 @@ enum AITimelineSummary {
             "source_out": AIFormat.seconds(clip.sourceStart + clip.sourceDuration)
         ]
         // 音乐库的一首：文件在缓存里（路径没意义、清了缓存还会变），写它在库里的 id（署名、再找同一首都靠它）。
+        if let tie = clip.momentTie { object["follows"] = .string("\(context.ids.short(tie.shot)).\(tie.moment)") }
         if let motion = clip.webMotion {
-            object["web_motion"] = AIMotionSummary.clip(motion)
+            object["web_motion"] = AIMotionSummary.clip(motion, in: clip)
         } else if let key = clip.remoteKey {
             object["library_id"] = .string(key)
             if let title = context.libraryTitles[key] { object["title"] = .string(title) }

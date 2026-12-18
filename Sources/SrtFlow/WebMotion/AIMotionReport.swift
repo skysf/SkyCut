@@ -44,10 +44,50 @@ enum AIMotionReport {
         payload.merge(movie(rendered.result, bytes: clip.info?.fileBytes ?? 0, asked: asked)) { _, new in new }
         if let track = state.location(of: clip.id)?.track { payload["track"] = .string(AITrackName.name(of: track)) }
         if !placement.warnings.isEmpty { payload["warnings"] = .array(placement.warnings.map(JSONValue.string)) }
+        shots(placement, into: &payload)
         return .ok(.object(payload), changed: true)
     }
 
+    /// What a code shot's render adds (code-shots plan 5.4, 7.4, 8.3): its moments and their warnings, the moments it shows among
+    /// look_times, what a part render drew and kept, a recipe dropped by a whole render, a method other than the page wanted.
+    private static func shots(_ placement: WebMotionActions.Placement, into payload: inout [String: JSONValue]) {
+        let (clip, rendered) = (placement.clip, placement.rendered)
+        if let moments = rendered.record.provenance?.moments {
+            payload["moments"] = .array(moments.map { ["name": .string($0.name), "frame": .number(Double($0.frame)), "time": AIFormat.seconds($0.time)] })
+            let piece = TimelineLinkage.Piece(clip)
+            let shown = moments.map { piece.time(atSource: $0.time) }.filter { $0 >= clip.timelineStart && $0 < clip.timelineEnd }.prefix(3)
+            let looks = (payload["look_times"]?.arrayValue?.compactMap(\.doubleValue) ?? []) + shown
+            payload["look_times"] = .array(Array(Set(looks)).sorted().map(AIFormat.seconds))
+        }
+        if let warnings = rendered.result.momentWarnings, !warnings.isEmpty { payload["moment_warnings"] = .array(warnings.map(JSONValue.string)) }
+        if let part = rendered.result.part, !rendered.cacheHit {
+            payload["part"] = ["drawn": .array(part.drawn.map { .array([.number(Double($0.lowerBound)), .number(Double($0.upperBound))]) }),
+                               "kept_byte_for_byte": part.keptByteForByte.map(JSONValue.bool) ?? .null,
+                               "seams_checked_at": .number(Double(part.seamFramesDecoded))]
+        }
+        if placement.droppedParts {
+            payload["note"] = "This render drew every frame with the newest page: the shot's earlier parts are gone."
+        }
+        if let method = rendered.record.provenance?.method, method.used != method.wanted {
+            payload["method"] = ["used": .string(method.used), "wanted": .string(method.wanted), "why": method.why.map(JSONValue.string) ?? .null]
+        }
+    }
+
+    /// A refusal with one reason code and what to do instead; nothing changed.
+    static func refused(reason: String, message: String, next: String) -> AIToolResult {
+        AIToolResult(payload: .object(["error": .string(message), "reason": .string(reason), "changed": false, "next_step": .string(next),
+                                       "guide": "skycut_guide topic=set_motion"]), isError: true)
+    }
+
     static func failure(_ error: Error) -> AIToolResult {
+        // Part of a shot that can't be drawn this way: one reason, and the whole shot is the next step (code-shots plan 7.2).
+        let whole = "Render the whole shot: the same set_motion call without range."
+        if let refusal = error as? WebMotionPartRender.Refusal { return refused(reason: refusal.reason, message: refusal.message, next: whole) }
+        if case WebMotionRenderError.partRefused(let refusal) = error { return refused(reason: refusal.reason.rawValue, message: refusal.message, next: whole) }
+        // A capability failure reaches the AI only where no other method may be tried: a range keeps the shot's recorded method.
+        if case WebMotionRenderError.capability(let failure) = error {
+            return refused(reason: "method_unavailable", message: "The shot's method can't draw here now: \(failure.why)", next: whole)
+        }
         var payload: [String: JSONValue] = ["error": .string(String(describing: error)), "changed": false,
                                           "guide": "skycut_guide topic=set_motion"]
         if case WebMotionRenderError.rejected(let result) = error {
