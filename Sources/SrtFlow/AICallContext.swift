@@ -28,6 +28,9 @@ struct AICallContext: Sendable {
     /// The round this call runs in (`AIRound.id`, set by the router once the call's round has begun): what the call and the jobs
     /// it starts commit counts as that round's own, and only that round's (`AIRound.noteCommit`).
     var round: Int?
+    /// The round whose time this call and the jobs it starts count in (AIRoundTime): the same round, only when it was working as
+    /// the call got its turn (a read or an export after a round finished counts for none). Not `round`, which marks commits.
+    var timingRound: Int?
 
     @TaskLocal static var current: AICallContext?
 }

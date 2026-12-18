@@ -205,7 +205,6 @@ final class AIToolRouter {
         let outcome = await AICallContext.$current.withValue(context) {
             await run(call, project, onProject: target != nil, exportState: exportState)
         }
-        if let target { AIRoundTime.noteCall(arrived: call.arrived, on: target) }   // SkyCut's time in the round
         // A read verifies Doubao Work only through the helper's parent (request.host), never the client's own name.
         if let verified = AIConnectClient.verifiedClient(tool: call.tool, failed: outcome.failed, host: call.request.host) {
             AIClientSetup.shared.verifiedRead(verified)
@@ -223,6 +222,9 @@ final class AIToolRouter {
     }
 
     private func run(_ call: Call, _ project: VideoEditProject, onProject: Bool, exportState: TimelineState?) async -> Outcome {
+        // SkyCut's time in the round that was working when this call got its turn, charged at its end (AIRoundTime).
+        var timing: Int?
+        defer { AIRoundTime.noteCall(arrived: call.arrived, round: timing, on: project) }
         do {
             // 窗口只在开工程时摆一次（方案板 3，取代 docs/plans/2026-09-27-mcp.md 第 32 条「每一轮开始摆一次」）：工程窗口开的时候
             // 摆过（OpenProjects）、开 / 建进主窗口时摆过（AIProjectOpenTools）；会话第一次在主窗口那个（这一次打开）上做要摆剪辑页的事
@@ -239,6 +241,7 @@ final class AIToolRouter {
             if call.policy.startsRound { AISession.shared.round(for: project).beginIfNeeded(project: project) }
             // This call and the jobs it starts belong to the round it runs in, and only to it (AIRound.noteCommit).
             let inRound = onProject ? AICallContext.current?.within(AISession.shared.round(for: project)) : AICallContext.current
+            timing = inRound?.timingRound
             var result = try await AICallContext.$current.withValue(inRound) {
                 try await dispatch(call.tool, call.arguments, project, exportState: exportState)
             }

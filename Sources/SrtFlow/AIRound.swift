@@ -326,10 +326,12 @@ enum RoundUndoRefusal: Equatable {
 
 extension AICallContext {
     /// This call's context inside `round`: what the call and the jobs it starts commit counts as that round's own
-    /// (`AIRound.noteCommit`). The router binds it once the call's round has begun.
+    /// (`AIRound.noteCommit`), and their time counts for it while it is working now (`timingRound`, AIRoundTime). The router binds
+    /// it once per call, at its turn, after the call's round has begun.
     @MainActor func within(_ round: AIRound) -> AICallContext {
         var context = self
         context.round = round.id
+        context.timingRound = round.phase == .working ? round.id : nil
         return context
     }
 }

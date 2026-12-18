@@ -3,9 +3,9 @@ import SrtFlowMCPKit
 
 // MARK: - SkyCut's own time in a round of AI edits (edit receipt plan section 10)
 //
-// What it covers: how long SkyCut itself worked on a project's round, as wall time: each AI call on the project that ends while
-// the round is working, from its turn on the project's line (AICallLines) to its result, and each job the round started
-// (AIJobs, start to finish, whenever it lands before the next round starts); overlapping calls and jobs count once. A call's
+// What it covers: how long SkyCut itself worked on a project's round, as wall time: each AI call on the project that got its
+// turn on the project's line (AICallLines) while the round was working, from that turn to its result, and each job such a call
+// started (AIJobs, start to finish, whenever it lands before the next round starts); overlapping calls and jobs count once. A call's
 // wait for its turn is kept apart: the seconds in which the round's calls only waited (behind another session's call, the
 // person's "Fix these" or popover read) and nothing of the round ran. The AI's thinking between calls and the idle tail that
 // ends a round count nowhere. get_status shows the project's latest round (`round`), kept until the next one starts.
@@ -59,17 +59,19 @@ struct RoundTime: Equatable {
 
 @MainActor
 enum AIRoundTime {
-    /// An AI call on `project` ended (the router, after the tool ran): its time counts for the round working now. `arrived`: when
-    /// the router took it; its turn is the line's (AICallLines.current), none for a call that doesn't queue.
-    static func noteCall(arrived: Date, on project: VideoEditProject) {
-        let round = AISession.shared.round(for: project)
-        guard round.phase == .working else { return }
+    /// An AI call on `project` ended (the router, after the tool ran): its time counts for `round`, the round that was working
+    /// when it got its turn (`AICallContext.timingRound`; none after a round finished, so a read that began before a round never
+    /// counts for it), and only while that is still the project's round. `arrived`: when the router took it; its turn is the
+    /// line's (AICallLines.current), none for a call that doesn't queue.
+    static func noteCall(arrived: Date, round id: Int?, on project: VideoEditProject) {
+        guard let id, let round = AISession.shared.existingRound(for: project), round.id == id else { return }
         round.time.call(arrived: arrived, turn: AICallLines.current?.startedAt ?? arrived, done: Date())
     }
 
-    /// A job ended (AIJobs.finish): a job the project's current round started adds its time, whenever it lands.
+    /// A job ended (AIJobs.finish): it adds its time to the round that was working when the call that started it got its turn
+    /// (`timingRound`), whenever it lands while that is still the project's round.
     static func noteJob(_ job: AIJobs.Job) {
-        guard let id = job.round, let shortID = job.project, let finished = job.finishedAt,
+        guard let id = job.timingRound, let shortID = job.project, let finished = job.finishedAt,
               let project = OpenProjects.shared.project(shortID: shortID),
               let round = AISession.shared.existingRound(for: project), round.id == id else { return }
         round.time.job(started: job.startedAt, finished: finished)

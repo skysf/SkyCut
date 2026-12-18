@@ -5,8 +5,9 @@ import SrtFlowMCPKit
 
 // SkyCut's own time per round (edit receipt plan section 10; AIRoundTime), on real App objects through the real router:
 // two calls at once count once, a call's wait for its turn is kept apart, a job of the round landing later adds its time, the
-// idle tail and calls after the round add nothing, a new round starts at zero, and get_status shows the latest round. The
-// two calls at once are changes reads held in their transcription by a stand-in recognizer (no speech model is asked).
+// idle tail, calls after the round and their jobs add nothing, a new round starts at zero (a read that got its turn before it
+// adds nothing), and get_status shows the latest round. The calls held open are changes reads held in their transcription by a
+// stand-in recognizer (no speech model is asked).
 // They need macOS 26 (the receipt transcribes only there; CI's runners have it): elsewhere they fail.
 
 @MainActor
@@ -86,22 +87,35 @@ func runRoundTimeChecks(_ checks: Checks, media: Media) async throws {
     let landed = round.time.seconds - beforeJob, ran = Date().timeIntervalSince(jobStarted)
     checks.require(landed > 0.35 && landed <= ran + 0.01, "a job of the round landing later adds its time (\(landed) s of \(ran) s)")
 
-    // The idle tail ends the round and adds nothing, nor does a call after it; get_status shows the round, kept.
+    // The idle tail ends the round and adds nothing, nor does a call after it, nor a job such a call starts (Codex CXRCPT7
+    // finding 2: listen mix=true measures in a job, as export_video renders in one); get_status shows the round, kept.
     let ended = round.time
     try? await Task.sleep(nanoseconds: 200_000_000)
     round.finishRound()
     _ = await call(.getTimeline, [:])
-    checks.require(round.phase == .finished && round.time == ended, "the idle tail and a call after the round add nothing")
+    let measured = await call(.listen, ["mix": true, "to": 1])
+    checks.require(round.phase == .finished && round.time == ended && measured["mix"] != nil,
+                   "the idle tail and a call after the round add nothing, nor its job (\(round.time.seconds - ended.seconds) s added)")
     let shown = (await call(.getStatus, [:]))["project"]?["round"]
     checks.require(shown?["phase"] == "finished" && shown?["edits"]?.doubleValue == Double(round.changeCount)
                    && shown?["fixes"]?.doubleValue == 0 && shown?["skycut_seconds"]?.doubleValue == (ended.seconds * 10).rounded() / 10
                    && shown?["queued_seconds"]?.doubleValue == (ended.queued * 10).rounded() / 10,
                    "get_status shows the latest round (\(shown?.encodedString() ?? "none"))")
 
-    // The next round starts at zero.
+    // The next round starts at zero, even beside a read that got its turn before it began and ends inside it (Codex CXRCPT7
+    // finding 2): a since read of the last round transcribes the trimmed music and holds while the AI's next edit begins it.
+    let reads = recognizer.started
+    recognizer.holds = true
+    let early = Task { await call(.getTimeline, ["changes": true, "since": .string(round.beforeVersion ?? "")]) }
+    await until { recognizer.started > reads }
+    try? await Task.sleep(nanoseconds: 300_000_000)
     let next = Date()
     _ = await call(.setText, ["text": "Next round", "start": 2, "duration": 1])
     let took = Date().timeIntervalSince(next)
-    checks.require(round.phase == .working && round.time.seconds <= took + 0.01 && round.time.queued < 0.05,
-                   "a new round starts at zero (\(round.time.seconds) s of a \(took) s call)")
+    try? await Task.sleep(nanoseconds: 300_000_000)
+    recognizer.holds = false
+    _ = await early.value
+    checks.require(recognizer.started > reads && round.phase == .working && round.time.seconds <= took + 0.01
+                   && round.time.queued < 0.05,
+                   "a new round starts at zero, a read that began before it adds nothing (\(round.time.seconds) s of a \(took) s call)")
 }
