@@ -2028,6 +2028,7 @@
 "Not on moment “%@”: it would start before 0:00" = "没对上“%@”时刻：会落到 0:00 之前";
 "Not on moment “%@”: it would cover other speech" = "没对上“%@”时刻：会压住别的人声";
 "Not on moment “%@”: its motion was rendered again in another rendering environment" = "没对上“%@”时刻：动效在另一个渲染环境里重新渲染过";
+"Not on moment “%@”" = "没对上“%@”时刻";
 "No longer on moment “%@”" = "不再对着“%@”时刻";
 "Motion on %@ drawn with a simpler method" = "%@ 的动效用了更简单的画法";
 "Neural Engine" = "神经网络引擎";

@@ -62,8 +62,11 @@ private func checkGroupsAgreeWithCounts() {
     }
     let deleted = [Fixture.piece("a", "T", 0, 3, source: 0), Fixture.piece("c", "T", 3, 7, source: 6, settings: "c")]
     let inWord = [Fixture.piece("a", "T", 0, 3, source: 0), Fixture.piece("c", "T", 3, 6.5, source: 6.5, settings: "c")]
+    // A code shot's kinds too (code-shots plan 9): a tied item off its moment, an item no longer on one, a simpler drawing (needs a
+    // look); a moment that moved, one gone, a shot drawn again (plain).
     for (name, receipt) in [("a cut in a word on speech", judged(inWord, .onSpeech)), ("a clean cut", judged(deleted, .inPause)),
-                            ("a cut not measured", judged(deleted, nil)), ("a cut in a quiet spot", judged(deleted, .quietSpot))] {
+                            ("a cut not measured", judged(deleted, nil)), ("a cut in a quiet spot", judged(deleted, .quietSpot))]
+        + momentReceiptsForRows() {
         let groups = Set(receipt.spots.flatMap(\.kinds).map(\.group))
         check(!groups.contains(.needsLook) || receipt.counts.needsLook > 0, "\(name): a needs-a-look row is counted there")
         check(!groups.contains(.unverified) || receipt.counts.unverified > 0, "\(name): an unverified row is counted there")

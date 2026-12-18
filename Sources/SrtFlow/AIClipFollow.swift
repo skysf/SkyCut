@@ -8,7 +8,7 @@ import SrtFlowMCPKit
 // hit_at, insert or sound=separate; a picture only on a video track above V1: V1 clips and linked pictures aren't tied), the moment's
 // time before the item's awaits (the item's hit lands there, a sound effect's peak or the `hit` asked for, else its start: AITimelineTools'
 // `land`), and inside the commit's perform the moment's time again (a shot moved meanwhile still gets it right) and the tie: anchor = the
-// source second that landed on the moment, offset 0. What it doesn't: placing (AITimelineEdits.place), following later (rule 14).
+// source second meant to land on the moment (one that couldn't, as near 0:00, is reported off it by the edit receipt), offset 0. What it doesn't: placing (AITimelineEdits.place), following later (rule 14).
 
 @MainActor
 enum AIClipFollow {
@@ -46,18 +46,27 @@ enum AIClipFollow {
     }
 
     /// Inside the commit's perform, before placing: each following clip's start moved by how far its moment moved since the call was read.
-    static func adjust(_ plans: inout [AITimelineEdits.PlannedClip], _ targets: [UUID: Target], in state: TimelineState) {
+    /// Returns each clip's anchor: the source second its plan lands on the moment (its hit, else its first second).
+    @discardableResult
+    static func adjust(_ plans: inout [AITimelineEdits.PlannedClip], _ targets: [UUID: Target], in state: TimelineState) -> [UUID: Double] {
+        var anchors: [UUID: Double] = [:]
         for index in plans.indices {
-            guard let target = targets[plans[index].clip.id], let now = momentTime(target, in: state), let start = plans[index].start else { continue }
-            plans[index].start = start + (now - target.at)
+            let clip = plans[index].clip
+            guard let target = targets[clip.id], let now = momentTime(target, in: state), let start = plans[index].start else { continue }
+            anchors[clip.id] = clip.sourceStart + (target.at - start) * clip.speed
+            // Never before 0:00 (an audio track takes the start as it is): it lands later, off its moment, and is reported so.
+            plans[index].start = max(0, start + (now - target.at))
         }
+        return anchors
     }
 
-    /// After placing: each following clip tied to its moment, its anchor the source second that landed on it (never a clip that can't be).
-    static func tie(_ targets: [UUID: Target], in state: inout TimelineState) {
+    /// After placing: each following clip tied to its moment, its anchor the source second meant to land on it, offset 0 (never a clip that
+    /// can't be). A clip that couldn't land there (its moment moved so near 0:00 meanwhile that it would start before it) is tied all the
+    /// same and left where it landed: the edit receipt reports it off its moment (off_moment, before_start), never as on it.
+    static func tie(_ targets: [UUID: Target], anchors: [UUID: Double] = [:], in state: inout TimelineState) {
         for (id, target) in targets {
             guard AIMotionTies.tieable(id, in: state) != nil, let clip = state.clip(with: id), let now = momentTime(target, in: state) else { continue }
-            let anchor = TimelineLinkage.Piece(clip).source(at: now)
+            let anchor = anchors[id] ?? TimelineLinkage.Piece(clip).source(at: now)
             state.update(id) { $0.momentTie = MomentTie(shot: target.shot, moment: target.moment, anchor: anchor, offset: 0) }
         }
     }

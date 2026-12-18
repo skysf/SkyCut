@@ -29,6 +29,9 @@ public struct RunChangeEntry: Codable, Equatable, Sendable {
     public var sourceAfter: SourceSpan?
     /// For a change by its neighbour: the clip whose transition changed it.
     public var neighbour: String?
+    /// A code shot's part render that kept the frames of the movie the clip had before the round (EditMoments): only these timeline
+    /// seconds were drawn again; the rest of the run is byte for byte what it was. nil for every other change.
+    public var redrawn: [SourceSpan]? = nil
 }
 
 /// A subtitle cue in an edited span whose text no longer matches the words heard there.
@@ -84,7 +87,8 @@ public struct SpotMark: Equatable, Sendable {
 }
 
 enum EditReceiptParts {
-    static func runChanges(_ diff: EditDiff) -> [RunChangeEntry] {
+    /// `partRenders`: code shots whose change is only the frames a part render drew (their entries say which).
+    static func runChanges(_ diff: EditDiff, partRenders: [PartRender] = []) -> [RunChangeEntry] {
         var result: [RunChangeEntry] = []
         func entry(_ kind: RunChangeEntry.Kind, _ track: EditTrackDiff, before: EditRun?, after: EditRun?) -> RunChangeEntry {
             RunChangeEntry(kind: kind, track: track.name, clip: (after ?? before)!.pieces[0], file: (after ?? before)!.file,
@@ -100,6 +104,7 @@ enum EditReceiptParts {
                 var item = entry(change.byNeighbour ? .changedByNeighbour : .changed, track, before: track.before[change.before],
                                  after: track.after[change.after])
                 if change.byNeighbour { item.neighbour = neighbour(of: change.after, in: track) }
+                if let part = narrowed(track.before[change.before], track.after[change.after], partRenders) { item.redrawn = part.redrawn }
                 result.append(item)
             }
         }
@@ -110,6 +115,12 @@ enum EditReceiptParts {
             result.append(item)
         }
         return result.sorted { ($0.after?.start ?? $0.before?.start ?? 0) < ($1.after?.start ?? $1.before?.start ?? 0) }
+    }
+
+    /// The part render a changed run is (the same single code shot before and after, narrowed by EditMoments), else nil.
+    static func narrowed(_ before: EditRun, _ after: EditRun, _ partRenders: [PartRender]) -> PartRender? {
+        guard !partRenders.isEmpty, before.pieces.count == 1, before.pieces == after.pieces else { return nil }
+        return partRenders.first { $0.shot == after.pieces[0] }
     }
 
     /// The adjacent run with a transition at the shared edge: the clip whose change changed this one.

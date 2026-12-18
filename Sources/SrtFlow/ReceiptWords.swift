@@ -67,11 +67,12 @@ enum ReceiptWords {
         case .drawnAgain(let track): return String(format: L10n("Motion on %@ rendered again"), track)
         case .offMoment(let name, let why):
             switch why {
-            case .linkageOff: return String(format: L10n("Not on moment “%@”: Linkage was off"), name)
-            case .beforeStart: return String(format: L10n("Not on moment “%@”: it would start before 0:00"), name)
-            case .voiceOverVoice: return String(format: L10n("Not on moment “%@”: it would cover other speech"), name)
-            case .otherSystem:
+            case .linkageOff?: return String(format: L10n("Not on moment “%@”: Linkage was off"), name)
+            case .beforeStart?: return String(format: L10n("Not on moment “%@”: it would start before 0:00"), name)
+            case .voiceOverVoice?: return String(format: L10n("Not on moment “%@”: it would cover other speech"), name)
+            case .otherSystem?:
                 return String(format: L10n("Not on moment “%@”: its motion was rendered again in another rendering environment"), name)
+            case nil: return String(format: L10n("Not on moment “%@”"), name)
             }
         case .nearMoment(let name): return String(format: L10n("No longer on moment “%@”"), name)
         case .steppedDown(let track): return String(format: L10n("Motion on %@ drawn with a simpler method"), track)

@@ -37,11 +37,11 @@ public enum EditHandsOff {
     /// or later): for their runs only the seconds gained or lost at the head count. A person's edit is measured without it.
     public static func ranges(_ diff: EditDiff, slipping: Set<String> = []) -> [HandsOffRange] {
         let epsilon = diff.tolerances.epsilon
-        let picture = PictureShifts(diff.track("picture:main"))
+        let picture = PictureShifts(diff.track("picture:main")), moments = diff.followedShifts
         var result: [HandsOffRange] = []
         func whole(_ run: EditRun) { result.append(range(run, from: run.sourceStart, to: run.sourceEnd)) }
         for track in diff.tracks {
-            let movers = EditMoves.movers(track, picture: track.track == "picture:main" ? nil : picture, epsilon: epsilon)
+            let movers = EditMoves.movers(track, picture: track.track == "picture:main" ? nil : picture, moments: moments, epsilon: epsilon)
             for pair in track.unchanged where movers.contains(pair.after) {
                 whole(track.before[pair.before])
                 whole(track.after[pair.after])

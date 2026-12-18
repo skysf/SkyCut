@@ -12,18 +12,21 @@ import SrtFlowShared
 // and filters. Media identity is the content hash (`EditAssetKeys`): an upscaled clip is its original file plus
 // `upscale.sourceOffset`, a still its PNG, a web-motion clip its page; the movie path never counts. A picture's edges carry
 // the transition's kind and the entrance or exit animation; a sound's, its fades. Each pipeline's seam rule goes with its
-// tracks: the export's `>` for V1's picture, the engine's `<` for V1's sound. Which stored field is compared where:
-// EditSnapshotFields.
+// tracks: the export's `>` for V1's picture, the engine's `<` for V1's sound. Code shots, ties and heard voices:
+// EditSnapshotShotsAdapter. Which stored field is compared where: EditSnapshotFields.
 // What it doesn't: comparing (SrtFlowShared), which file is which (EditAssetKeys, EditContentHashes), what counts as a setting
 // (EditSnapshotSettings).
 
 enum EditSnapshotAdapter {
     /// `provenance`: where the sounds came from (`AIListenVoiceCheck.provenance()`, read on the main actor), for each sound's
-    /// role: a clip's saved role first, as the delivery checks name it.
+    /// role: a clip's saved role first, as the delivery checks name it. `linkage`: the Linkage switch frozen with this side (nil:
+    /// not known), for why a tied item didn't follow its code shot's moment.
     static func snapshot(of state: TimelineState, keys: EditAssetKeys,
-                         provenance: AIListenVoicePlan.Provenance = AIListenVoicePlan.Provenance()) -> EditSnapshot {
-        EditSnapshot(output: output(state), tracks: pictureTracks(state, keys) + soundTracks(state, keys, provenance: provenance),
-                     subtitles: subtitles(state), items: items(state))
+                         provenance: AIListenVoicePlan.Provenance = AIListenVoicePlan.Provenance(), linkage: Bool? = nil) -> EditSnapshot {
+        var snapshot = EditSnapshot(output: output(state), tracks: pictureTracks(state, keys) + soundTracks(state, keys, provenance: provenance),
+                                    subtitles: subtitles(state), items: items(state))
+        EditSnapshotShotsAdapter.fill(&snapshot, from: state, keys: keys, linkage: linkage)
+        return snapshot
     }
 
     /// What a clip's sound is, as the delivery checks name it (its saved role, else where it came from).

@@ -7,9 +7,8 @@ import Foundation
 // sound or no longer linked to it, a replaced sound that needs a look, a subtitle that no longer matches, a clip at another
 // frame rate), unverified (a cut side not measured, a pair or a replacement SkyCut can't tell), or a plain change (an edited
 // or moved track, a text, shape, filter or cue, a cut in a quiet spot or at the file's own edge). A code shot's kinds (code-shots
-// plan section 9) take their groups here already: a tied item off its moment, an item no longer on one and a simpler drawing
-// need a look, a moment that changed and a shot drawn again are plain; the receipt finds them and the counts count them from
-// its moments section (that plan's commit 11), nothing before. Inside a group, a priority:
+// plan section 9): a tied item off its moment, an item no longer on one and a simpler drawing need a look, a moment that changed
+// and a shot drawn again are plain, as the counts count them from the moments section. Inside a group, a priority:
 // a word cut first, then sync and sound, subtitles, clicks; every needs-a-look reason before every unverified one before every
 // plain one. A row names its spot's first reason by priority (the earlier on a tie), shows that reason's own time, and its
 // rows come by that reason's group, then by its time. A click on a row lands a spot's padding before that time

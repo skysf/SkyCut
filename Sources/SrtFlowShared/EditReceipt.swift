@@ -38,6 +38,9 @@ public struct EditReceipt: Codable, Equatable, Sendable {
     public var couldNotCheck: [String]
     /// Fixes that keep every heard word, for this receipt's frozen "after" (EditFixes; filled by the App after its dry run).
     public var fixes: ReceiptFixes?
+    /// What the round did to code shots and to what follows their moments (EditMoments); nil, and not in the JSON, when there is
+    /// nothing of it: a receipt without code shots is byte for byte what it was.
+    public var moments: ReceiptMoments?
     /// Every spot, merged and in time order, before the cap (`spots` is its first `maxSpots`, `moreSpots` the rest): the
     /// person's rows rank the problems from it, so one past the cap still leads (Codex CXRCPT5). Not in the JSON, so the AI's
     /// spots, their order and `more_spots` stay as they were; empty in a receipt read back from JSON.
@@ -48,7 +51,7 @@ public struct EditReceipt: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case summary, wordsRevision, output, words, cuts, sync, replacedSound, subtitles, frameRate, changes, moves, gaps, items
-        case unchanged, spots, moreSpots, couldNotCheck, fixes
+        case unchanged, spots, moreSpots, couldNotCheck, fixes, moments
     }
 
     public struct Words: Codable, Equatable, Sendable {
@@ -83,7 +86,7 @@ public struct EditReceipt: Codable, Equatable, Sendable {
     public var isEmpty: Bool {
         output.isEmpty && words.lost.isEmpty && words.added.isEmpty && words.clipped.isEmpty && cuts.isEmpty && sync.isEmpty
             && replacedSound.isEmpty && subtitles.isEmpty && frameRate.isEmpty && changes.isEmpty && moves.isEmpty && gaps.isEmpty
-            && items.isEmpty
+            && items.isEmpty && (moments?.isEmpty ?? true)
     }
 
     /// The receipt for `before` → `after`, with the cuts the App judged (`EditCuts.exposed` of the same diff, verdicts and
@@ -91,10 +94,11 @@ public struct EditReceipt: Codable, Equatable, Sendable {
     public static func make(diff: EditDiff, cuts judged: [EditCut], words: WordRevision) -> EditReceipt {
         let tolerances = diff.tolerances
         let pairs = EditPairs.check(diff)
-        let picture = PictureShifts(diff.track("picture:main"))
+        let picture = PictureShifts(diff.track("picture:main")), followed = diff.followedShifts
         let moves = diff.tracks.flatMap { track in
-            EditMoves.moved(track, picture: track.track == "picture:main" ? nil : picture, epsilon: tolerances.epsilon)
+            EditMoves.moved(track, picture: track.track == "picture:main" ? nil : picture, moments: followed, epsilon: tolerances.epsilon)
         }
+        let moments = EditMoments.section(diff)
         let subtitles = EditReceiptParts.subtitleMismatches(diff, moves: moves, words: words)
         let changes = EditWords.changes(diff, words: words)
         let clipped = EditCuts.clipped(judged, words: words)
@@ -110,9 +114,10 @@ public struct EditReceipt: Codable, Equatable, Sendable {
             cuts: cuts, sync: pairs.sync, replacedSound: pairs.replaced,
             subtitles: subtitles.found,
             frameRate: EditReceiptParts.frameRateMismatches(diff),
-            changes: EditReceiptParts.runChanges(diff), moves: moves, gaps: diff.tracks.flatMap { EditMoves.gaps($0, epsilon: diff.tolerances.epsilon) },
-            items: diff.items, unchanged: unchanged(diff, unsettled: pairs.unsettled),
-            spots: [], moreSpots: 0, couldNotCheck: []
+            changes: EditReceiptParts.runChanges(diff, partRenders: moments?.partRenders ?? []), moves: moves,
+            gaps: diff.tracks.flatMap { EditMoves.gaps($0, epsilon: diff.tolerances.epsilon) },
+            items: diff.items, unchanged: unchanged(diff, unsettled: pairs.unsettled, drawnAgain: Set(moments?.drawnAgain.map(\.shot) ?? [])),
+            spots: [], moreSpots: 0, couldNotCheck: [], moments: moments
         )
         let spots = EditReceiptSummary.spots(receipt, diff: diff)
         receipt.allSpots = spots
@@ -137,14 +142,18 @@ public struct EditReceipt: Codable, Equatable, Sendable {
             + EditCuts.uncoveredEdges(EditCuts.exposed(diff), words: words, reach: diff.tolerances.edgeReach))
     }
 
-    static func unchanged(_ diff: EditDiff, unsettled: Set<String>) -> Unchanged {
+    /// `drawnAgain`: code shots drawn again under another movie with their page unchanged (EditMoments): a change, never unchanged.
+    static func unchanged(_ diff: EditDiff, unsettled: Set<String>, drawnAgain: Set<String> = []) -> Unchanged {
         var runs = 0, moved = 0
         var quiet: [String] = []
-        let picture = PictureShifts(diff.track("picture:main"))
+        let picture = PictureShifts(diff.track("picture:main")), followed = diff.followedShifts
         for track in diff.tracks {
-            let movers = EditMoves.movers(track, picture: track.track == "picture:main" ? nil : picture, epsilon: diff.tolerances.epsilon)
-            // A run whose media identity isn't proven on both sides can't be called unchanged (named under could_not_check).
-            let unproven = Set(track.unchanged.filter { !track.before[$0.before].assetProven || !track.after[$0.after].assetProven }.map(\.after))
+            let movers = EditMoves.movers(track, picture: track.track == "picture:main" ? nil : picture, moments: followed,
+                                          epsilon: diff.tolerances.epsilon)
+            // A run whose media identity isn't proven on both sides can't be called unchanged (named under could_not_check), nor
+            // one with a code shot drawn again.
+            let unproven = Set(track.unchanged.filter { !track.before[$0.before].assetProven || !track.after[$0.after].assetProven
+                || (!drawnAgain.isEmpty && !drawnAgain.isDisjoint(with: track.after[$0.after].pieces)) }.map(\.after))
             for pair in track.unchanged where !unsettled.contains("\(track.track)#\(pair.after)") && !movers.contains(pair.after)
                 && !unproven.contains(pair.after) {
                 runs += 1

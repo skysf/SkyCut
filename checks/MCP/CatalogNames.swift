@@ -45,6 +45,9 @@ func catalogKnownNames() -> Set<String> {
                      "webgpu", "webgl2", "skycut", "methods", "web_motion", "drawImage", "getContext", "transferToImageBitmap"])
     // The edit receipt (get_timeline changes=true, 2026-12-17; EditReceipt's JSON): the guide's changes section names these.
     names.formUnion(["could_not_check", "more_spots", "replaced_sound", "in_pause", "quiet_spot", "moves", "gaps", "unlinked"])
+    // Its code shots' section (2026-12-19, EditReceiptMoments' JSON).
+    names.formUnion(["not_shown", "drawn_again", "stepped_down", "part_renders", "off_moment", "off_by", "near_moment", "before_start",
+                     "voice_over_voice", "other_system", "linkage_off"])
     // The receipt's fixes (edit_clips apply_fixes, 2026-12-18; EditFixApply): the result's version and the stale-read status.
     names.formUnion(["before_fixes_version", "stale_revision"])
     // Time per round (2026-12-18, AIRoundTime): get_status's round, named in its guide topic.

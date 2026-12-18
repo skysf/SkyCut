@@ -198,9 +198,9 @@ enum AITimelineTools {
             }
             return project.perform { state in
                 var plans = plans
-                AIClipFollow.adjust(&plans, follows, in: state)
+                let anchors = AIClipFollow.adjust(&plans, follows, in: state)
                 notes = AITimelineEdits.place(plans, insert: insert, linkage: linkage, in: &state)
-                AIClipFollow.tie(follows, in: &state)
+                AIClipFollow.tie(follows, anchors: anchors, in: &state)
             }
         }
         committed = true

@@ -176,6 +176,13 @@ enum EditReceiptTool {
             steps.append("link pictures and their own sound again (sync unlinked) unless that was meant")
         }
         if !receipt.moves.isEmpty { steps.append("check that what moved (moves) still meets the music, graphics and words around it") }
+        if let moments = receipt.moments, !moments.offMoment.isEmpty || !moments.nearMoment.isEmpty {
+            steps.append("put the items in moments.off_moment and moments.near_moment back on their moment (or tie them again with "
+                + "set_motion ties) unless that was meant")
+        }
+        if let moments = receipt.moments, !moments.steppedDown.isEmpty {
+            steps.append("look at the code shots in moments.stepped_down: they were drawn with a simpler method")
+        }
         if !receipt.gaps.isEmpty { steps.append("close or fill the gaps that opened (gaps) unless the silence or black is wanted") }
         if !receipt.words.unknown.isEmpty { steps.append("transcribe the files in words.unknown to check their words") }
         return "Then " + steps.joined(separator: ", ") + "; tell the user which spots to watch."

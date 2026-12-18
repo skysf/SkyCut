@@ -13,12 +13,20 @@ import Foundation
 enum EditReceiptSummary {
     static func spots(_ receipt: EditReceipt, diff: EditDiff) -> [Spot] {
         var marks: [(SourceSpan, SpotReason)] = []
+        let parts = Dictionary((receipt.moments?.partRenders ?? []).map { ($0.shot, $0) }, uniquingKeysWith: { first, _ in first })
         for track in diff.tracks {
             // A span where only a gap changed is marked by the edges that moved (below), never as the whole gap.
             for span in track.spans where !(span.beforeRuns.isEmpty && span.afterRuns.isEmpty) {
-                marks.append((span.after, .edited(track: track.name, sound: track.kind == .sound)))
+                let edited = SpotReason.edited(track: track.name, sound: track.kind == .sound)
+                // Only part renders that kept the clip's movie: the frames they drew, not the whole shot (code-shots plan 9).
+                if let redrawn = narrowed(span, track, parts) {
+                    for drawn in redrawn { marks.append((drawn, edited)) }
+                } else {
+                    marks.append((span.after, edited))
+                }
             }
         }
+        marks += EditMomentSpots.marks(receipt.moments)
         for move in receipt.moves {
             let why = SpotReason.moved(track: move.track, sound: move.kind == .sound, shift: move.shift)
             for edge in move.edges { marks.append((SourceSpan(start: edge, end: edge), why)) }
@@ -55,6 +63,14 @@ enum EditReceiptSummary {
             }
         }
         return spots
+    }
+
+    /// The frames an edited span's part renders drew, when it holds nothing else (the same shots before and after, each narrowed).
+    static func narrowed(_ span: EditedSpan, _ track: EditTrackDiff, _ parts: [String: PartRender]) -> [SourceSpan]? {
+        guard !parts.isEmpty, !span.afterRuns.isEmpty else { return nil }
+        let after = span.afterRuns.flatMap { track.after[$0].pieces }, before = span.beforeRuns.flatMap { track.before[$0].pieces }
+        guard Set(after) == Set(before), after.allSatisfy({ parts[$0] != nil }) else { return nil }
+        return after.flatMap { parts[$0]!.redrawn }
     }
 
     static func couldNotCheck(_ receipt: EditReceipt, diff: EditDiff, uncheckedCues: [SnapshotCue] = []) -> [String] {
@@ -110,6 +126,7 @@ enum EditReceiptSummary {
             let listed = receipt.moves.prefix(3).map { "\($0.track) \($0.kind == .sound ? "sound" : "picture") \(signed($0.shift)) s" }
             parts.append("\(runs) run(s) moved against what is around them (\(listed.joined(separator: ", "))\(receipt.moves.count > 3 ? ", …" : ""))")
         }
+        parts += EditMomentSpots.summary(receipt.moments)
         if !receipt.gaps.isEmpty {
             let listed = receipt.gaps.prefix(3).map { "\($0.track) \(seconds($0.before)) → \(seconds($0.after)) s" }
             parts.append("\(receipt.gaps.count) gap(s) changed (\(listed.joined(separator: ", "))\(receipt.gaps.count > 3 ? ", …" : ""))")
@@ -160,11 +177,13 @@ enum EditReceiptRounding {
         copy.subtitles = receipt.subtitles.map { var item = $0; item.at = span(item.at); return item }
         copy.frameRate = receipt.frameRate.map { var item = $0; item.at = span(item.at); return item }
         copy.changes = receipt.changes.map { var item = $0; item.before = item.before.map(span); item.after = item.after.map(span)
-            item.sourceBefore = item.sourceBefore.map(span); item.sourceAfter = item.sourceAfter.map(span); return item }
+            item.sourceBefore = item.sourceBefore.map(span); item.sourceAfter = item.sourceAfter.map(span)
+            item.redrawn = item.redrawn.map { $0.map(span) }; return item }
         copy.moves = receipt.moves.map { var item = $0; item.before = span(item.before); item.after = span(item.after)
             item.shift = ms(item.shift); item.edges = item.edges.map(ms); return item }
         copy.gaps = receipt.gaps.map { var item = $0; item.at = span(item.at); item.before = ms(item.before); item.after = ms(item.after); return item }
         copy.items = receipt.items.map { var item = $0; item.before = item.before.map(span); item.after = item.after.map(span); return item }
+        copy.moments = receipt.moments.map(EditMomentSpots.rounded)
         copy.spots = receipt.spots.map { Spot(from: ms($0.from), to: ms($0.to), reasons: $0.reasons, marks: $0.marks) }
         copy.fixes = receipt.fixes.map { fixes in
             ReceiptFixes(revision: fixes.revision,
