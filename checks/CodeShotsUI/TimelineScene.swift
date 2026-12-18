@@ -5,7 +5,7 @@ import SrtFlowCore
 
 // The code-shots pictures' timeline (scripts/render-code-shots.sh): a code shot on V2 with three moments and a part seam, a
 // picture on V1, a narration on A1 and an impact on A2 tied to "shatter" (on it), a thud on A2 tied to "settle" (off it, as
-// with the Linkage switch off), and a title tied to "shatter". The production blocks (ClipBlockView, TextBlockView) in lanes
+// with the Linkage switch off: still tied, not followed), and a title tied to "shatter". The production blocks (ClipBlockView, TextBlockView) in lanes
 // like the timeline's, fed the sample marks; a hover picture adds the tooltip bubble the strip would show (the real one is a
 // panel of its own, which a window capture can't hold). Only images, no verdicts.
 
@@ -120,7 +120,7 @@ enum CodeShotsScene {
             tooltip(String(format: L10n("Moment “%@”"), "shatter")).offset(x: shatterX - 50, y: 26 + 4 + 56 + 6)
         case "follower":
             // Below A2's impact head (T, V2, V1, A1, then A2's bottom edge).
-            tooltip(String(format: L10n("Follows “%@”"), "shatter")).offset(x: shatterX - 50, y: 26 + 56 + 56 + 44 + 44 + 4 * 4 + 6)
+            tooltip(String(format: L10n("Tied to moment “%@”"), "shatter")).offset(x: shatterX - 50, y: 26 + 56 + 56 + 44 + 44 + 4 * 4 + 6)
         default:
             EmptyView()
         }

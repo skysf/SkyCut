@@ -129,7 +129,7 @@ struct ClipBlockView: View, Equatable {
                 background
                 content(name: name)
                 if let shotMarks, !shotMarks.isEmpty {
-                    CodeShotMarksView(layout: shotMarks.layout(on: clip, pps: pps), height: height)
+                    CodeShotMarksView(layout: shotMarks.layout(on: clip, pps: pps), width: width, height: height)
                 }
                 if let tieMark { MomentTieMarkView(mark: tieMark, pps: pps, width: width, height: height) }
             }

@@ -17,7 +17,7 @@ struct CodeShotNotesView: View {
         VStack(alignment: .leading, spacing: 6) {
             if !notes.moments.isEmpty {
                 Text("Key moments").font(.caption.weight(.medium))
-                Text("Set by the page. What the AI tied to a moment moves with it.")
+                Text("Set by the page. With Linkage on, what the AI tied to a moment moves with it.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 ForEach(Array(notes.moments.enumerated()), id: \.offset) { _, moment in

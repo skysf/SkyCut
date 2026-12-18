@@ -67,7 +67,7 @@ import SrtFlowCore
                 receipt.stage()
                 try await Snapshot.take(AIActivityDetails(project: receipt.project) {}, to: file(receipt.name), looksKey: true)
             }
-            try ContactSheet.make(names.map(file), to: file("sheet"), title: "Code shots: \(language.rawValue), \(look)")
+            try PictureSheet.make(names.map(file), to: file("sheet"), title: "Code shots: \(language.rawValue), \(look)")
         }
         for receipt in receipts { _ = OpenProjects.shared.close(receipt.project) }
         _ = OpenProjects.shared.close(project)

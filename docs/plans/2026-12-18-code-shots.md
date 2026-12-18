@@ -427,9 +427,10 @@ Block 1's receipt, spots, rows and kinds are reused; nothing is a second mechani
 
 ## 11. What the person sees
 
-- **Timeline**: ticks for a shot's moments on its block, drawn in the block's own drawing (no view per moment; the block reads only
-  its clip: [preview perf ratchet](../architecture/preview-perf-ratchet.md)), named on hover; a small mark on a tied item ("Follows
-  ‘shatter’"); a faint mark where a composite's parts meet.
+- **Timeline**: ticks for a shot's moments on its block, drawn in the block's own drawing (no view draws a moment, each has only a
+  small hover target inside the block; the block reads only its clip: [preview perf ratchet](../architecture/preview-perf-ratchet.md)),
+  named on hover; a small mark on a tied item ("Tied to moment ‘shatter’": true with Linkage off too, 2026-12-18 review of the
+  pictures); a faint mark where a composite's parts meet.
 - **Inspector** (`WebMotionInspectorSection`): the moments (read-only); "Part of this shot keeps an earlier version (0–4.96 s).
   Re-render draws the whole shot again."; "Drawn with a simpler method on this Mac: not enough graphics memory."
 - **The AI banner's receipt**: the new kinds' rows. No new button, panel or setting; ties and part renders are the AI's (2, item 7);

@@ -73,8 +73,10 @@ import SwiftUI
                 var names: [String] = []
                 for (name, report) in settings {
                     try await Snapshot.take(
+                        // As the Settings window draws its form: Forest hides the list's own background (SettingsWindowView).
                         Form { NeuralEngineSettingsRows(report: report, onRestart: {}, onCancel: {}) }
-                            .formStyle(.grouped).scrollDisabled(true),
+                            .formStyle(.grouped).scrollDisabled(true)
+                            .scrollContentBackground(AppThemePalette.current.isForest ? .hidden : .visible),
                         to: file(name), size: CGSize(width: 586, height: 270), looksKey: true)
                     names.append(name)
                 }
@@ -87,7 +89,7 @@ import SwiftUI
                         to: file(name), looksKey: true)
                     names.append(name)
                 }
-                try ContactSheet.make(names.map(file), to: file("sheet"), title: "Neural Engine: \(language.rawValue), \(look)")
+                try PictureSheet.make(names.map(file), to: file("sheet"), title: "Neural Engine: \(language.rawValue), \(look)")
             }
         }
         NSApp.appearance = nil

@@ -9,7 +9,7 @@ import SrtFlowCore
 // unverified spots and "and N more"; the receipt still being made; a round that left the project as it was; a round changed by
 // hand after the AI's last change (B139: the reason replaces Undo This Round). Each on its own headless project whose round of
 // AI changes just ended; the receipt is staged in the popover's store (no read runs), its numbers made to agree with its
-// rows. Then one contact sheet of the six per language and theme (ContactSheet). Its round and receipt builders also stage
+// rows. Then one sheet of the six per language and theme (PictureSheet). Its round and receipt builders also stage
 // scripts/render-code-shots.sh's receipt. Only images, no verdicts.
 
 @MainActor

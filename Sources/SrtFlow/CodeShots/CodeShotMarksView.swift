@@ -4,21 +4,25 @@ import SwiftUI
 //
 // What it covers: a code shot's moment ticks and part seams drawn on its block (one Canvas for all of them: no view draws a
 // moment), each tick named on hover through the strip's one anchor (InstantTooltipController.show(label:from:target:)); and
-// the small head on an item tied to a moment, «Follows “shatter”» on hover. A tick is a thin white line in a dark casing from
-// below the name row to a head on the block's bottom edge; a follower carries the same head at its anchor, so an item on its
-// moment sits right under (or over) the shot's tick. A seam is a faint dashed line. Both sit inside their block, before its
-// gestures, so a press on them still selects, drags or splits the block. Only a tick's narrow target takes the hover: a clear
-// frame per tick, as a marker's cap is (hover follows a view's frame); no continuous hover (the timeline's scrub owns the only
-// one: checks/timeline-drag-wiring.sh).
+// the small head on an item tied to a moment, «Tied to moment “shatter”» on hover (true with Linkage off too: the tie stays,
+// only the following waits). A tick is a thin white line in a dark casing from below the name row to a head on the block's
+// bottom edge; a follower carries the same head at the second tied to the moment, so an item on its moment sits right under
+// (or over) the shot's tick. Both are drawn at their true second, clipped to the block (a moment at the very start shows half
+// its head), and a tied second outside the item draws no head. A seam is a faint dashed line. They sit inside their block,
+// before its gestures, so a press on them still selects, drags or splits the block. Only a narrow target per tick or head
+// takes the hover, kept inside the block: a clear frame, as a marker's cap is (hover follows a view's frame), never over a
+// neighbour's trim handle; no continuous hover (the timeline's scrub owns the only one: checks/timeline-drag-wiring.sh).
 // What it doesn't: where they fall (CodeShotMarks.layout, MomentTieMark), what is tied (plan section 6), the block itself.
 
 /// The ticks and seams of one code shot's block.
 struct CodeShotMarksView: View {
     let layout: CodeShotMarks.Layout
+    let width: Double
     let height: Double
     @State private var anchor = TooltipAnchorBox()
-    /// The tick under the pointer: a box, not state, so hovering redraws nothing. Entering the next tick comes before leaving
-    /// the last (instant-tooltips.md section 5, item 3), so only the tick still named hides the bubble.
+    /// The tick under the pointer, by name (a page names each moment once): a box, not state, so hovering redraws nothing.
+    /// Entering the next tick comes before leaving the last (instant-tooltips.md section 5, item 3), so only the tick still
+    /// named hides the bubble.
     @State private var hover = HoverBox()
 
     var body: some View {
@@ -31,31 +35,30 @@ struct CodeShotMarksView: View {
                 for tick in layout.ticks { drawTick(at: tick.x, top: top, in: &context, height: size.height) }
             }
             .allowsHitTesting(false)
-            ForEach(Array(layout.ticks.enumerated()), id: \.offset) { index, tick in
-                let target = hitRect(at: tick.x, top: top)
-                Color.clear
-                    .frame(width: target.width, height: target.height)
-                    .contentShape(Rectangle())
-                    .onHover { inside in hovered(index, name: tick.name, inside: inside, target: target) }
-                    .offset(x: target.minX, y: target.minY)
+            ForEach(layout.ticks, id: \.name) { tick in
+                let target = MomentHead.target(x: tick.x, top: top, width: width, height: height)
+                if !target.isEmpty {
+                    Color.clear
+                        .frame(width: target.width, height: target.height)
+                        .contentShape(Rectangle())
+                        .onHover { inside in hovered(tick.name, inside: inside, target: target) }
+                        .offset(x: target.minX, y: target.minY)
+                }
             }
         }
+        .frame(width: width, height: height, alignment: .topLeading)
         .background(TooltipAnchorLayer(box: anchor))
     }
 
-    private func hovered(_ index: Int, name: String, inside: Bool, target: CGRect) {
+    private func hovered(_ name: String, inside: Bool, target: CGRect) {
         if inside {
-            hover.tick = index
+            hover.tick = name
             InstantTooltipController.shared.show(label: Text(verbatim: String(format: L10n("Moment “%@”"), name)), from: anchor,
                                                  target: target)
-        } else if hover.tick == index {
+        } else if hover.tick == name {
             hover.tick = nil
             InstantTooltipController.shared.hide(owner: anchor)
         }
-    }
-
-    private func hitRect(at x: Double, top: Double) -> CGRect {
-        CGRect(x: x - MomentHead.hitHalfWidth, y: top, width: 2 * MomentHead.hitHalfWidth, height: max(1, height - top))
     }
 
     private func drawTick(at x: Double, top: Double, in context: inout GraphicsContext, height: Double) {
@@ -64,10 +67,7 @@ struct CodeShotMarksView: View {
         line.addLine(to: CGPoint(x: x, y: height - MomentHead.size.height))
         context.stroke(line, with: .color(MomentHead.casing), lineWidth: 3)
         context.stroke(line, with: .color(MomentHead.fill), lineWidth: 1.25)
-        let head = MomentHead().path(in: CGRect(x: x - MomentHead.size.width / 2, y: height - MomentHead.size.height,
-                                                 width: MomentHead.size.width, height: MomentHead.size.height))
-        context.fill(head, with: .color(MomentHead.fill))
-        context.stroke(head, with: .color(MomentHead.casing), lineWidth: 1)
+        MomentHead.draw(at: x, in: &context, height: height)
     }
 
     private func drawSeam(at x: Double, in context: inout GraphicsContext, height: Double) {
@@ -79,11 +79,12 @@ struct CodeShotMarksView: View {
     }
 
     private final class HoverBox {
-        var tick: Int?
+        var tick: String?
     }
 }
 
-/// The head on an item tied to a code shot's moment, at the second that follows it, «Follows “shatter”» on hover.
+/// The head on an item tied to a code shot's moment, at the second tied to it, «Tied to moment “shatter”» on hover; nothing
+/// when that second lies outside the item.
 struct MomentTieMarkView: View {
     let mark: MomentTieMark
     let pps: Double
@@ -92,19 +93,25 @@ struct MomentTieMarkView: View {
 
     var body: some View {
         let _ = PerfCounters.body(Self.self)
-        let half = MomentHead.size.width / 2
-        ZStack(alignment: .bottomLeading) {
-            Color.clear.allowsHitTesting(false)
-            MomentHead()
-                .fill(MomentHead.fill)
-                .overlay { MomentHead().stroke(MomentHead.casing, lineWidth: 1) }
-                .frame(width: MomentHead.size.width, height: MomentHead.size.height)
-                .padding(.horizontal, MomentHead.hitHalfWidth - half)
-                .contentShape(Rectangle())
-                .instantHelp(verbatim: String(format: L10n("Follows “%@”"), mark.moment))
-                .offset(x: min(max(mark.offset * pps, half), max(half, width - half)) - MomentHead.hitHalfWidth)
+        let x = mark.offset * pps
+        if x >= 0, x <= width {
+            let target = MomentHead.target(x: x, top: height - MomentHead.size.height - 1, width: width, height: height)
+            ZStack(alignment: .topLeading) {
+                Canvas { context, size in
+                    PerfCounters.canvas(Self.self)
+                    MomentHead.draw(at: x, in: &context, height: size.height)
+                }
+                .allowsHitTesting(false)
+                // Resolved when the bubble shows, in the app's language then (this block is compared by value and may not be
+                // drawn again after a language switch).
+                Color.clear
+                    .frame(width: target.width, height: target.height)
+                    .contentShape(Rectangle())
+                    .instantHelp("Tied to moment “\(mark.moment)”")
+                    .offset(x: target.minX, y: target.minY)
+            }
+            .frame(width: width, height: height, alignment: .topLeading)
         }
-        .frame(width: width, height: height, alignment: .bottomLeading)
     }
 }
 
@@ -118,6 +125,21 @@ struct MomentHead: Shape {
 
     /// Where a tick's line starts: below the block's name row, or lower down a short block.
     static func lineTop(height: Double) -> Double { min(15, height * 0.45) }
+
+    /// A head on a block's bottom edge at `x` (its tip up), white in a dark casing.
+    static func draw(at x: Double, in context: inout GraphicsContext, height: Double) {
+        let head = MomentHead().path(in: CGRect(x: x - size.width / 2, y: height - size.height, width: size.width, height: size.height))
+        context.fill(head, with: .color(fill))
+        context.stroke(head, with: .color(casing), lineWidth: 1)
+    }
+
+    /// The hover target around `x`, from `top` to the block's bottom, kept inside the block: never over a neighbour's trim
+    /// handle. Empty when nothing of it is inside.
+    static func target(x: Double, top: Double, width: Double, height: Double) -> CGRect {
+        let around = CGRect(x: x - hitHalfWidth, y: top, width: 2 * hitHalfWidth, height: max(1, height - top))
+        let inside = around.intersection(CGRect(x: 0, y: 0, width: width, height: height))
+        return inside.isNull ? .zero : inside
+    }
 
     func path(in rect: CGRect) -> Path {
         Path { path in

@@ -40,7 +40,7 @@ for table in "${BUILD_DIR}/SrtFlow_SrtFlow.bundle"/*.lproj; do
 done
 xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/Modules" \
   checks/Shared/IsolatedRun.swift \
-  checks/NeuralEngineUI/Render.swift checks/OffscreenRender/Snapshot.swift checks/OffscreenRender/ContactSheet.swift \
+  checks/NeuralEngineUI/Render.swift checks/OffscreenRender/Snapshot.swift checks/OffscreenRender/PictureSheet.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/NeuralEngineRender"
 SRTFLOW_NEURAL_ENGINE_RENDER_OUT="${OUT_DIR}" SRTFLOW_SMOKE_SCRIPT="${ROOT}/isolated" SRTFLOW_SMOKE_MUTE=1 \
 python3 - "${APP}/Contents/MacOS/NeuralEngineRender" <<'PYTHON'

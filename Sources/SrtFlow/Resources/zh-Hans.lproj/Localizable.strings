@@ -2009,9 +2009,9 @@
 "Save the project first." = "先存一下工程。";
 "The project was moved or replaced meanwhile. Nothing was deleted." = "这个工程中途换了位置或者换成了别的工程，什么都没删。";
 "Moment “%@”" = "时刻“%@”";
-"Follows “%@”" = "跟着“%@”时刻";
+"Tied to moment “%@”" = "绑在“%@”时刻上";
 "Key moments" = "关键时刻";
-"Set by the page. What the AI tied to a moment moves with it." = "由页面给出。AI 绑在某个时刻上的东西会跟着它走。";
+"Set by the page. With Linkage on, what the AI tied to a moment moves with it." = "由页面给出。联动开着时，AI 绑在某个时刻上的东西会跟着它走。";
 "%@ s" = "%@ 秒";
 "%@ s, trimmed out" = "%@ 秒，已裁掉";
 "%1$@–%2$@ s" = "%1$@–%2$@ 秒";
@@ -2027,13 +2027,13 @@
 "Not on moment “%@”: Linkage is off" = "没对上“%@”时刻：联动关着";
 "Not on moment “%@”: it would start before 0:00" = "没对上“%@”时刻：会落到 0:00 之前";
 "Not on moment “%@”: it would cover other speech" = "没对上“%@”时刻：会压住别的人声";
-"Not on moment “%@”: its motion was rendered on another Mac" = "没对上“%@”时刻：它的动效是在另一台 Mac 上渲染的";
+"Not on moment “%@”: its motion was rendered again under another macOS or SkyCut version" = "没对上“%@”时刻：动效在另一个版本的 macOS 或 SkyCut 下重新渲染过";
 "No longer on moment “%@”" = "不再对着“%@”时刻";
 "Motion on %@ drawn with a simpler method" = "%@ 的动效用了更简单的画法";
 "Neural Engine" = "神经网络引擎";
 "Working normally" = "正常";
-"Slow for %1$@: %2$@" = "已等待%1$@：%2$@";
-"Unavailable for %1$@: %2$@" = "已有%1$@不可用：%2$@";
+"Slow for %1$@: %2$@" = "%2$@变慢，已持续%1$@";
+"Unavailable for %1$@: %2$@" = "%2$@暂不可用，已持续%1$@";
 "Not running" = "没有在运行";
 "Running; its activity can’t be read" = "在运行，但读不到它在做什么";
 "Busy for %@" = "已忙了%@";
@@ -2046,8 +2046,8 @@
 "Nothing was stopped: it had already ended or restarted" = "什么都没停：它已经结束或重新启动过了";
 "Nothing was stopped: SkyCut couldn’t make sure it was the Neural Engine" = "什么都没停：SkyCut 没法确认那就是神经网络引擎";
 "Couldn’t restart it" = "没能重新启动";
-"Slow since %1$@: %2$@" = "从 %1$@ 起变慢：%2$@";
-"Unavailable since %1$@: %2$@" = "从 %1$@ 起不可用：%2$@";
+"Slow since %1$@: %2$@" = "%2$@从 %1$@ 起变慢";
+"Unavailable since %1$@: %2$@" = "%2$@从 %1$@ 起暂不可用";
 "picture recognition" = "图片识别";
 "sound labels" = "声音标签";
 "SkyCut’s own voices" = "SkyCut 自带的声音";
@@ -2060,3 +2060,6 @@
 "The Neural Engine is busy" = "神经网络引擎很忙";
 "macOS: %@" = "macOS：%@";
 "There’s nothing to restart: the Neural Engine isn’t working on anything." = "没有可重新启动的：神经网络引擎现在什么都没在做。";
+"Slow for %@" = "变慢，已持续%@";
+"Unavailable for %@" = "暂不可用，已持续%@";
+"SkyCut can’t tell whether the Neural Engine is the cause, so restarting it may not help." = "SkyCut 判断不了是不是神经网络引擎的问题，重新启动它可能没有用。";

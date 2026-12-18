@@ -245,7 +245,9 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     on speech or other sound, a click hint, a split word, a pair out of step or unlinked, a replaced sound that needs a look,
     a subtitle that no longer matches, a frame rate), unverified (a cut not measured, a pair not told apart, a replacement that
     doesn't cover its span: `.replacedSound` carries its status), or plain (an edited or moved track, an item, a cut in a quiet
-    spot or at the file's own edge). The banner's header says the AI's own count as edits ("made N edits": `changeCount`, its
+    spot or at the file's own edge). A code shot's kinds ([code shots](../plans/2026-12-18-code-shots.md) section 9) have their
+    groups already (a tied item off its moment, an item no longer on one and a simpler drawing need a look; a moment that
+    changed and a motion rendered again are plain), but nothing finds or counts them until that plan's commit 11. The banner's header says the AI's own count as edits ("made N edits": `changeCount`, its
     changing calls), so it never reads like these places.
 20. **The person never reads the AI's English.** A spot's reasons, a held fix's why and "Fix these"'s why are text for the AI;
     each has a kind beside it (`SpotReason`, `HeldFix.Reason`: the English is made from the kind, so the AI's JSON is what it

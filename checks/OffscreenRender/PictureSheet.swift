@@ -1,13 +1,14 @@
 import AppKit
 @testable import SrtFlow
 
-// Contact sheets for the off-screen renders: the pictures of one language and look side by side, three to a row, each with its
+// Picture sheets for the off-screen renders: the pictures of one language and look side by side, three to a row, each with its
 // name above it, so a person can look at a whole set at once. Shared by scripts/render-project-versions.sh (the round's
-// receipt), scripts/render-code-shots.sh and scripts/render-neural-engine.sh. Moved here from checks/ProjectVersionsUI/
-// ReceiptRender.swift on 2026-12-18 (its second use), each picture drawn at two pixels a point. Only images, no verdicts.
+// receipt), scripts/render-code-shots.sh and scripts/render-neural-engine.sh; moved here from checks/ProjectVersionsUI/
+// ReceiptRender.swift on 2026-12-18 (its second use), each picture drawn at two pixels a point. Not the motion presets'
+// frame grid (checks/MotionPresetUI's ContactSheet: a preview beside its export, row by row). Only images, no verdicts.
 
 @MainActor
-enum ContactSheet {
+enum PictureSheet {
     /// The pictures side by side, three to a row, each with its name above it.
     static func make(_ files: [URL], to file: URL, title: String) throws {
         let images = files.compactMap { NSImage(contentsOf: $0).flatMap { $0.representations.first as? NSBitmapImageRep } }

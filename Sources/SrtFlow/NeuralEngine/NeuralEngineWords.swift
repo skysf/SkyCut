@@ -10,11 +10,14 @@ import Foundation
 // What it doesn't: the values (NeuralEngineStatusReport), the views.
 
 enum NeuralEngineWords {
-    /// SkyCut's own line.
+    /// SkyCut's own line: never "working normally" outside the normal state, even when it can't say what waits.
     static func skyCut(_ report: NeuralEngineStatusReport, locale: Locale) -> String {
-        guard report.state != .normal, !report.unavailable.isEmpty else { return L10n("Working normally") }
-        let format = report.state == .slow ? L10n("Slow for %1$@: %2$@") : L10n("Unavailable for %1$@: %2$@")
-        return String(format: format, duration(report.longestWait, locale: locale), abilities(report.unavailable, locale: locale))
+        guard report.state != .normal else { return L10n("Working normally") }
+        let wait = duration(report.longestWait, locale: locale)
+        let slow = report.state == .slow
+        guard !report.unavailable.isEmpty else { return String(format: slow ? L10n("Slow for %@") : L10n("Unavailable for %@"), wait) }
+        let format = slow ? L10n("Slow for %1$@: %2$@") : L10n("Unavailable for %1$@: %2$@")
+        return String(format: format, wait, abilities(report.unavailable, locale: locale))
     }
 
     /// macOS's line, apart from SkyCut's.
@@ -24,16 +27,19 @@ enum NeuralEngineWords {
         case .notRunning: return L10n("Not running")
         case .unreadable: return L10n("Running; its activity can’t be read")
         case .idle: return L10n("Idle")
-        case .busy(let minutes): return String(format: L10n("Busy for %@"), duration(Double(minutes) * 60, locale: locale))
+        case .busy(let minutes): return String(format: L10n("Busy for %@"), duration(Double(max(1, minutes)) * 60, locale: locale))
         }
     }
 
-    /// When SkyCut waits but the service isn't proven busy (plan 6.2, unknown): restarting it may not help, or there is
-    /// nothing to restart.
+    /// When SkyCut waits but the service isn't proven busy (plan 6.2, unknown), said as far as the readings go: idle, not
+    /// running, or SkyCut can't tell (not read yet, unreadable, or busy too rarely to be the cause).
     static func hint(_ report: NeuralEngineStatusReport) -> String? {
         guard report.state == .unknown else { return nil }
-        if case .notRunning = report.service { return L10n("There’s nothing to restart: the Neural Engine isn’t working on anything.") }
-        return L10n("The Neural Engine doesn’t look busy, so restarting it may not help.")
+        switch report.service {
+        case .idle: return L10n("The Neural Engine doesn’t look busy, so restarting it may not help.")
+        case .notRunning: return L10n("There’s nothing to restart: the Neural Engine isn’t working on anything.")
+        case .notRead, .unreadable, .busy: return L10n("SkyCut can’t tell whether the Neural Engine is the cause, so restarting it may not help.")
+        }
     }
 
     /// The restart's progress or outcome; nil before any.
@@ -69,10 +75,11 @@ enum NeuralEngineWords {
         }.formatted(.list(type: .and).locale(locale))
     }
 
-    /// Whole minutes, at least one; hours and minutes from an hour on ("2 hr, 5 min").
+    /// Seconds under a minute ("16 sec"), then whole minutes, never rounded up, with hours from an hour on ("2 hr, 5 min").
     static func duration(_ seconds: Double, locale: Locale) -> String {
-        let minutes = max(1, Int((seconds / 60).rounded()))
-        return Duration.seconds(minutes * 60)
+        let whole = max(1, Int(seconds.isFinite ? seconds : 0))
+        guard whole >= 60 else { return Duration.seconds(whole).formatted(.units(allowed: [.seconds], width: .abbreviated).locale(locale)) }
+        return Duration.seconds(whole / 60 * 60)
             .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 2).locale(locale))
     }
 }
