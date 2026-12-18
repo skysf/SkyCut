@@ -2019,6 +2019,10 @@
 "Rendered with a simpler method: there wasn’t enough graphics memory." = "渲染时换了更简单的画法：当时显存不够。";
 "Rendered with a simpler method: the graphics drawing was interrupted." = "渲染时换了更简单的画法：图形绘制中断了。";
 "Rendered with a simpler method: its best method wasn’t available then." = "渲染时换了更简单的画法：当时用不了它最好的画法。";
+"Rendered with a simpler method." = "渲染时换了更简单的画法。";
+"This motion couldn’t be drawn: there wasn’t enough graphics memory." = "这段动效画不出来：显存不够。";
+"This motion couldn’t be drawn: the graphics drawing was interrupted." = "这段动效画不出来：图形绘制中断了。";
+"This motion couldn’t be drawn: the graphics method it needs isn’t available." = "这段动效画不出来：用不了它需要的画法。";
 "Moment “%@” moved" = "“%@”时刻挪了位置";
 "New moment “%@”" = "新的时刻“%@”";
 "Moment “%@” is gone" = "“%@”时刻没有了";

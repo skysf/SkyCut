@@ -119,9 +119,12 @@ final class WebMotionEditorModel {
     }
 }
 
-// Renderer errors deliberately retain the page's exact diagnostic text; ordinary model errors expose their message.
+// Renderer errors deliberately retain the page's exact diagnostic text; ordinary model errors expose their message. SkyCut's own
+// capability failures are said as their kind in the person's language (code-shots plan 8.4: never a rendering API's name).
 enum WebMotionUIError {
     static func message(_ error: Error) -> String {
+        if case WebMotionRenderError.capability(let failure) = error { return MotionCapabilityWords.line(failure.kind) }
+        if case WebMotionRenderError.noMethod(let kind, _) = error { return MotionCapabilityWords.line(kind) }
         if let render = error as? WebMotionRenderError { return render.description }
         if let tool = error as? AIToolError { return tool.message }
         return error.localizedDescription

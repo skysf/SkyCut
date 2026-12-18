@@ -20,7 +20,8 @@ import SrtFlowWebMotionKit
                                                  project: fixture.project)
     let best: MotionMethod = real.webgl2.available ? .webgl2 : .canvas2d
     let method = first.clip.webMotion?.provenance?.method
-    motionRequire(method?.used == best.rawValue && method?.wanted == "webgpu" && method?.why?.contains("simulated") == true,
+    motionRequire(method?.used == best.rawValue && method?.wanted == "webgpu" && method?.why?.contains("simulated") == true
+                    && method?.kind == "unavailable",
                   "a page that names its methods draws with the best this Mac has, recording what it wanted and why not: \(String(describing: method))")
     let plain = try WebMotionCache.fingerprint(first.rendered.record, versions: WebMotionEnvironment.versions,
                                                fonts: WebMotionEnvironment.fontIdentities(WebMotionCache.fonts(of: first.rendered.record)))
@@ -37,8 +38,9 @@ import SrtFlowWebMotionKit
                                                    project: fixture.project)
     unsetenv("SRTFLOW_WEB_MOTION_TEST_GPU")
     let down = stepped.clip.webMotion?.provenance?.method
-    motionRequire(down?.used == "2d" && down?.wanted == "webgpu" && down?.why?.contains("WebGL context was lost") == true,
-                  "a lost WebGL context steps down to 2D in a new run, recording why: \(String(describing: down))")
+    motionRequire(down?.used == "2d" && down?.wanted == "webgpu" && down?.why?.contains("WebGL context was lost") == true
+                    && down?.kind == "context_lost",
+                  "a lost WebGL context steps down to 2D in a new run, recording why and its kind: \(String(describing: down))")
     // Recovery redraws with the recorded method: never an upgrade, also where the better one works again.
     let movie = stepped.clip.sourceURL
     fixture.resetUndo()

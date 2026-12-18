@@ -2017,6 +2017,10 @@
 "Rendered with a simpler method: there wasn’t enough graphics memory." = "Se renderizó con un método más sencillo: no había suficiente memoria gráfica.";
 "Rendered with a simpler method: the graphics drawing was interrupted." = "Se renderizó con un método más sencillo: el dibujo gráfico se interrumpió.";
 "Rendered with a simpler method: its best method wasn’t available then." = "Se renderizó con un método más sencillo: su mejor método no estaba disponible entonces.";
+"Rendered with a simpler method." = "Se renderizó con un método más sencillo.";
+"This motion couldn’t be drawn: there wasn’t enough graphics memory." = "No se pudo dibujar esta animación: no había suficiente memoria gráfica.";
+"This motion couldn’t be drawn: the graphics drawing was interrupted." = "No se pudo dibujar esta animación: el dibujo gráfico se interrumpió.";
+"This motion couldn’t be drawn: the graphics method it needs isn’t available." = "No se pudo dibujar esta animación: el método gráfico que necesita no está disponible.";
 "Moment “%@” moved" = "El momento «%@» se movió";
 "New moment “%@”" = "Momento nuevo «%@»";
 "Moment “%@” is gone" = "El momento «%@» ya no está";

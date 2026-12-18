@@ -153,11 +153,20 @@ struct WebMotionClipMoment: Hashable, Sendable, Codable {
 }
 
 /// How the movie was drawn, for a page that names its methods: the method used, the one the page wanted most, and why not that one
-/// (what a calibration or a failed attempt said), so nothing ever claims the intended look (code-shots plan 8.3).
+/// (what a calibration or a failed attempt said), so nothing ever claims the intended look (code-shots plan 8.3). `kind`: that why
+/// as a kind (`WebMotionCapabilityFailure.Kind`'s raw values), what the person reads in their language; nil when none was recorded.
 struct WebMotionClipMethod: Hashable, Sendable, Codable {
     var used: String
     var wanted: String
     var why: String?
+    var kind: String?
+
+    init(used: String, wanted: String, why: String? = nil, kind: String? = nil) {
+        self.used = used
+        self.wanted = wanted
+        self.why = why
+        self.kind = kind
+    }
 }
 
 struct WebMotionParameterField: Hashable, Sendable, Codable {

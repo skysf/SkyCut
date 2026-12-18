@@ -11,6 +11,7 @@ import SrtFlowWebMotionKit
 // another key) has its reason and changes nothing.
 
 @MainActor func runMotionShotChecks(_ root: URL) async throws {
+    runMotionShotUIChecks()
     let fixture = try MotionFixture(root: root.appendingPathComponent("shots"))
     defer { _ = OpenProjects.shared.close(fixture.project) }
     let placed = try await WebMotionActions.place(record: ShotPage.record(fixture, ["late": "#e0e0e0"]), at: 1, project: fixture.project)

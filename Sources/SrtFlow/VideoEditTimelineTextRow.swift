@@ -39,9 +39,6 @@ struct TextBlockView: View, Equatable {
     let project: VideoEditProject
     /// 指针进出块上的标记帽子：只往上报，扫帧 peek 的所有者是时间线容器（同剪辑块）。
     let onMarkerPeek: (Double?) -> Void
-    /// The head of a text tied to a code shot's moment (code-shots plan section 11): only the pictures pass it until ties are
-    /// stored (that plan's commit 9); then the block makes it from its text.
-    var tieMark: MomentTieMark?
 
     /// 拖动中的渲染位移（秒）。nil = 没在被拖，按模型里的位置画。从 `drag.$offsets` 收。
     @State private var dragOffset: Double?
@@ -57,7 +54,6 @@ struct TextBlockView: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.overlay == rhs.overlay && lhs.pps == rhs.pps && lhs.isSelected == rhs.isSelected
             && lhs.canTrim == rhs.canTrim && lhs.drag === rhs.drag && lhs.isDragMember == rhs.isDragMember
-            && lhs.tieMark == rhs.tieMark
     }
 
     var body: some View {
@@ -82,7 +78,10 @@ struct TextBlockView: View, Equatable {
                 .fill(AppThemePalette.current.blockFill(classic: TrackPalette.textBlock, kind: .text))
         )
         .overlay(alignment: .bottomLeading) {
-            if let tieMark { MomentTieMarkView(mark: tieMark, pps: pps, width: width, height: TimelineMarquee.textHeight) }
+            // A text tied to a code shot's moment (code-shots plan section 11), from its own tie.
+            if let tie = MomentTieMark(tie: overlay.momentTie) {
+                MomentTieMarkView(mark: tie, pps: pps, width: width, height: TimelineMarquee.textHeight)
+            }
         }
         .timelineHiddenLook(overlay.isHidden)
         .overlay {

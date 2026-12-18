@@ -36,8 +36,9 @@ struct WebMotionAttempts: Sendable {
     private let policy: Policy
     private let recorded: WebMotionClipMethod?
     private var failed: [MotionMethod: String] = [:]
-    /// What the last failed attempt of this render said (the cause a step-down records first).
+    /// What the last failed attempt of this render said, and its kind (the cause a step-down records first).
     private var lastFailure: String?
+    private var lastKind: WebMotionCapabilityFailure.Kind?
     /// The moments of the last attempt whose pages loaded: the next attempt must give the same.
     private(set) var moments: [WebMotionMoment]?
 
@@ -68,14 +69,24 @@ struct WebMotionAttempts: Sendable {
         let candidates = policy == .recordedOnly ? Array(declared[from...].prefix(1)) : Array(declared[from...])
         guard let chosen = candidates.first(where: { available.contains($0) && failed[$0] == nil }) else {
             let last = candidates.last.map { failed[$0] ?? WebMotionCapabilities.whyNot($0, in: capability) } ?? "no method is named"
-            throw WebMotionRenderError.rendererFailed("This page can't be drawn on this Mac with the methods it names: \(last)")
+            // The AI reads the text; the person reads the kind in their language (never a rendering API's name).
+            throw WebMotionRenderError.noMethod(lastKind ?? .unavailable,
+                                                "This page can't be drawn on this Mac with the methods it names: \(last)")
         }
         // Why not the page's best: what this render's last failed attempt said, else what the calibration said about the best,
-        // else what the movie recorded.
-        let why: String? = chosen == best ? nil
-            : lastFailure ?? (available.contains(best) ? nil : WebMotionCapabilities.whyNot(best, in: capability)) ?? recorded?.why
+        // else what the movie recorded; with its kind.
+        var why: String?, kind: String?
+        if chosen != best {
+            if let lastFailure {
+                (why, kind) = (lastFailure, lastKind?.rawValue)
+            } else if !available.contains(best) {
+                (why, kind) = (WebMotionCapabilities.whyNot(best, in: capability), WebMotionCapabilityFailure.Kind.unavailable.rawValue)
+            } else {
+                (why, kind) = (recorded?.why, recorded?.kind)
+            }
+        }
         return Method(method: chosen, adapter: WebMotionCapabilities.adapter(for: chosen, in: capability), capability: capability,
-                      recorded: WebMotionClipMethod(used: chosen.rawValue, wanted: best.rawValue, why: why))
+                      recorded: WebMotionClipMethod(used: chosen.rawValue, wanted: best.rawValue, why: why, kind: kind))
     }
 
     /// An attempt failed for its method: it isn't tried again, and its moments are what the next attempt must give. Throws when they
@@ -83,6 +94,7 @@ struct WebMotionAttempts: Sendable {
     mutating func failed(_ method: MotionMethod, _ failure: WebMotionCapabilityFailure) throws {
         failed[method] = failure.why
         lastFailure = failure.why
+        lastKind = failure.kind
         try agree(failure.moments)
         if policy == .recordedOnly {
             throw WebMotionRenderError.capability(failure)
