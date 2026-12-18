@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Off-screen renders of the saved-versions UI (the Versions sheet with and without versions, the AI banner's details naming the
-# version from before the round) in en / zh-Hans / es, forest and classic on dark, for PR images and a look before a release.
+# version from before the round) and of the round's receipt in that popover (six states, with one contact sheet of them per
+# language and theme) in en / zh-Hans / es, forest and classic on dark, for PR images and a look before a release.
 # Usage: scripts/render-project-versions.sh <output folder>
 # Needs a graphical session (real NSWindows, placed behind everything, never activated) and Screen Recording for the terminal
 # (screencapture); **not in check-all.sh**. Isolated bundle id, temporary projects / media / versions root; touches nothing of
@@ -40,7 +41,7 @@ for table in "${BUILD_DIR}/SrtFlow_SrtFlow.bundle"/*.lproj; do
 done
 xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/Modules" \
   checks/Shared/IsolatedRun.swift \
-  checks/ProjectVersionsUI/Render.swift checks/OffscreenRender/Snapshot.swift \
+  checks/ProjectVersionsUI/Render.swift checks/ProjectVersionsUI/ReceiptRender.swift checks/OffscreenRender/Snapshot.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/ProjectVersionsRender"
 SRTFLOW_VERSIONS_RENDER_OUT="${OUT_DIR}" SRTFLOW_VERSIONS_RENDER_WORK="${ROOT}/work" SRTFLOW_VERSIONS_ROOT="${ROOT}/versions" \
 SRTFLOW_SMOKE_SCRIPT="${ROOT}/isolated" SRTFLOW_SMOKE_MUTE=1 \

@@ -5,9 +5,11 @@ import SrtFlowMCPKit
 @testable import SrtFlow
 
 // Off-screen renders of the saved-versions UI (scripts/render-project-versions.sh), for the PR's images: the Versions sheet with
-// six versions and with none, and the AI banner's details naming the version from before the round — in English, Simplified Chinese
-// and Spanish, in the forest theme (always light) and the classic theme on a dark system. Only images, no verdicts: the behavior is
-// pinned by scripts/check-project-versions.sh. Temporary projects, media and versions root; nothing of the user's is touched.
+// six versions and with none, the AI banner's details naming the version from before the round, and the round's receipt in that
+// popover in six states with a contact sheet of them (ReceiptRender.swift) — in English, Simplified Chinese and Spanish, in the
+// forest theme (always light) and the classic theme on a dark system. Only images, no verdicts: the behavior is pinned by
+// scripts/check-project-versions.sh and scripts/check-edit-receipt.sh. Temporary projects, media and versions root; nothing of
+// the user's is touched.
 
 @main enum ProjectVersionsRender {
     @MainActor static func main() async {
@@ -22,24 +24,48 @@ import SrtFlowMCPKit
         do {
             try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
             let scene = try RenderScene(work: work)
-            for (look, theme, dark) in [("forest", AppTheme.forest, false), ("classic-dark", AppTheme.classic, true)] {
-                AppThemeStore.shared.setTheme(theme)
-                // Only this process's appearance (as checks/ThemeSwitch does): the user's system setting is not touched.
-                NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-                for language in [AppLanguage.english, .simplifiedChinese, .spanish] {
-                    AppLanguageStore.shared.language = language
-                    func file(_ name: String) -> URL { out.appendingPathComponent("\(name)-\(language.rawValue)-\(look).png") }
-                    try await Snapshot.take(ProjectVersionsSheet(project: scene.trip), to: file("1-versions"))
-                    try await Snapshot.take(ProjectVersionsSheet(project: scene.untouched), to: file("2-no-versions"))
-                    try await Snapshot.take(AIActivityDetails(project: scene.edited) {}, to: file("3-ai-details"))
+            func file(_ name: String, _ language: AppLanguage, _ look: String) -> URL {
+                out.appendingPathComponent("\(name)-\(language.rawValue)-\(look).png")
+            }
+            try await everyLook { look, language in
+                try await Snapshot.take(ProjectVersionsSheet(project: scene.trip), to: file("1-versions", language, look))
+                try await Snapshot.take(ProjectVersionsSheet(project: scene.untouched), to: file("2-no-versions", language, look))
+                try await Snapshot.take(AIActivityDetails(project: scene.edited) {}, to: file("3-ai-details", language, look))
+            }
+            // The receipt's states, one project at a time (SkyCut keeps at most eight projects open), then a sheet of them.
+            for name in ReceiptRender.names {
+                let receipt = try ReceiptRender.scene(name, work: work, state: scene.state)
+                try await everyLook { look, language in
+                    // Again before each picture, once the last one's popover has gone: its close clears what Fix these ended with.
+                    try await Task.sleep(nanoseconds: 300_000_000)
+                    receipt.stage()
+                    try await Snapshot.take(AIActivityDetails(project: receipt.project) {}, to: file(name, language, look))
                 }
+                _ = OpenProjects.shared.close(receipt.project)
+            }
+            try await everyLook { look, language in
+                try ReceiptRender.contactSheet(ReceiptRender.names.map { file($0, language, look) }, to: file("receipt-sheet", language, look),
+                                               title: "\(language.rawValue), \(look)")
             }
         } catch {
             print("FAIL: versions render: \(error)")
             exit(1)
         }
-        print("PASS: rendered the versions UI in en, zh-Hans and es (forest, classic dark) to \(out.path)")
+        print("PASS: rendered the versions UI and the round's receipt in en, zh-Hans and es (forest, classic dark) to \(out.path)")
         exit(0)
+    }
+
+    /// Runs `body` in each theme (forest; classic on a dark system) and app language.
+    @MainActor private static func everyLook(_ body: (String, AppLanguage) async throws -> Void) async throws {
+        for (look, theme, dark) in [("forest", AppTheme.forest, false), ("classic-dark", AppTheme.classic, true)] {
+            AppThemeStore.shared.setTheme(theme)
+            // Only this process's appearance (as checks/ThemeSwitch does): the user's system setting is not touched.
+            NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            for language in [AppLanguage.english, .simplifiedChinese, .spanish] {
+                AppLanguageStore.shared.language = language
+                try await body(look, language)
+            }
+        }
     }
 }
 
@@ -49,6 +75,8 @@ private struct RenderScene {
     let trip: VideoEditProject
     let untouched: VideoEditProject
     let edited: VideoEditProject
+    /// The timeline every project starts from.
+    let state: TimelineState
 
     init(work: URL) throws {
         let media = work.appendingPathComponent("media", isDirectory: true)
@@ -59,6 +87,7 @@ private struct RenderScene {
         state.mainClips = [EditClip(sourceURL: clip, sourceDuration: 8, timelineStart: 0)]
         state.textOverlays = [TextOverlay(text: "South Pole", timelineStart: 0, duration: 3, row: 0)]
         state.assignMissingTrackColors()
+        self.state = state
         trip = try Self.project("Trip to the South Pole.skycut", in: work, state: state)
         untouched = try Self.project("Interview.skycut", in: work, state: state)
         edited = try Self.project("Teaser.skycut", in: work, state: state)
@@ -76,12 +105,16 @@ private struct RenderScene {
         }
         store.refresh()
 
-        // A finished round of 23 changes by Claude Code: its first change saved the start as v1.
+        // A finished round of 23 changes by Claude Code, in its call context (the round's own changes, so Undo This Round is
+        // offered: a change outside it would be the person's, B139): its first change saved the start as v1.
         let round = AISession.shared.round(for: edited)
         round.noteCall(client: "claude-code")
         round.beginIfNeeded(project: edited)
+        let context = AICallContext(client: "Claude Code", project: edited.shortID, stopsWith: edited.shortID).within(round)
         for index in 0..<23 {
-            _ = AIUndoGrouping.step(edited.effectiveUndoManager) { edited.perform { $0.textOverlays[0].text = "Teaser \(index)" } }
+            AICallContext.$current.withValue(context) {
+                _ = AIUndoGrouping.step(edited.effectiveUndoManager) { edited.perform { $0.textOverlays[0].text = "Teaser \(index)" } }
+            }
             round.noteChange()
         }
         round.finishRound()
