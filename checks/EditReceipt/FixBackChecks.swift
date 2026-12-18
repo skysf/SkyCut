@@ -75,7 +75,7 @@ private func checkResyncNotOfferedBack(_ checks: Checks, media: Media) async thr
     checks.require(shown(sinceFixes).map { $0.ready.isEmpty && $0.sync.isEmpty } == true,
                    "read since the version before the fixes: in step, nothing offered back (\(sinceFixes.encodedString().prefix(300)))")
     let fixed = await ask(.getTimeline, ["changes": true])
-    checks.require(ready(fixed).isEmpty && fixed["changes"]?["sync"]?.arrayValue?.isEmpty != false,
+    checks.require(shown(fixed).map { $0.ready.isEmpty && $0.sync.isEmpty } == true,
                    "read after the resync: in step, nothing offered back (\(fixed["changes"]?.encodedString().prefix(400) ?? "nil"))")
     _ = await ask(.undo, ["steps": 1])   // the fix taken back: out of step again
     let undone = await ask(.getTimeline, ["changes": true])
@@ -83,7 +83,7 @@ private func checkResyncNotOfferedBack(_ checks: Checks, media: Media) async thr
                    "the fix undone: out of step again, offered back to 0 s (\(ready(undone)))")
     _ = await ask(.undo, ["steps": 1])   // the slide itself undone instead of fixed
     let unslid = await ask(.getTimeline, ["changes": true])
-    checks.require(abs(at) < 1e-6 && ready(unslid).isEmpty && unslid["changes"]?["sync"]?.arrayValue?.isEmpty != false,
+    checks.require(abs(at) < 1e-6 && shown(unslid).map { $0.ready.isEmpty && $0.sync.isEmpty } == true,
                    "the slide undone: in step, nothing offered (\(unslid["changes"]?.encodedString().prefix(400) ?? "nil"))")
     // SkyCut restarted (no rolling baseline: another document generation stands for it), the AI reads since the round's start
     // and applies that read's resync: the apply's own change takes the baseline at the drift, the pair noted with it.
@@ -93,7 +93,7 @@ private func checkResyncNotOfferedBack(_ checks: Checks, media: Media) async thr
     let since = await ask(.getTimeline, ["changes": true, "since": .string(version)])
     _ = await ask(.editClips, ["apply_fixes": .string(since["changes"]?["fixes"]?["revision"]?.stringValue ?? "")])
     let restarted = await ask(.getTimeline, ["changes": true])
-    checks.require(!version.isEmpty && abs(at) < 1e-6 && ready(restarted).isEmpty && restarted["changes"]?["sync"]?.arrayValue?.isEmpty != false,
+    checks.require(!version.isEmpty && abs(at) < 1e-6 && shown(restarted).map { $0.ready.isEmpty && $0.sync.isEmpty } == true,
                    "a since read's resync applied, then read: in step (\(restarted["changes"]?.encodedString().prefix(400) ?? "nil"))")
     // Codex CXRCPT10 finding 1, the popover: the round ends at the drift, the fix applied begins the next one, whose starting
     // version holds the drift; the popover's read since it finds the pair in step and nothing to fix.
@@ -130,7 +130,9 @@ private func checkClickFadeNotOfferedBack(_ checks: Checks, media: Media) async 
     checks.require(applied["fixed"]?.arrayValue?.count == 1 && project.state.mainClips[0].fadeOutDuration > 0,
                    "full access applies the fade (\(applied.encodedString().prefix(200)))")
     let faded = await ask(.getTimeline, ["changes": true])
-    let hints = faded["changes"]?["cuts"]?.arrayValue?.compactMap { $0["click_hint"] }.filter { $0 != .null } ?? []
-    checks.require(ready(faded).isEmpty && hints.isEmpty,
+    // The faded edge is a cut of its own again (its edge changed), now with no click hint.
+    checks.require(shown(faded).map { read in
+        read.ready.isEmpty && !read.cuts.isEmpty && !read.cuts.contains { $0["click_hint"].map { $0 != .null } ?? false }
+    } == true,
                    "read after the fade: no click hint, nothing offered back (\(faded["changes"]?.encodedString().prefix(400) ?? "nil"))")
 }
