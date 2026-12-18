@@ -24,9 +24,11 @@ import SrtFlowWebMotionKit
 enum PageClock {
     static let controlName = "__SKYCUT_MOTION_CLOCK__"
 
-    /// The clock and error capture, injected at document start in the page's world, main frame only.
-    static func bootstrap(seed: UInt32, epochMilliseconds: Double) -> String {
+    /// The clock and error capture, injected at document start in the page's world, main frame only. `method` (a page that
+    /// names its methods) adds the GPU rules (`PageClockGPU`); without it the script is what every page always got.
+    static func bootstrap(seed: UInt32, epochMilliseconds: Double, method: String? = nil, inject: String? = nil) -> String {
         clockSource
+            .replacingOccurrences(of: "__GPU_RULES__", with: PageClockGPU.source(method: method, inject: inject))
             .replacingOccurrences(of: "__CONTROL__", with: controlName)
             .replacingOccurrences(of: "__SEED__", with: String(seed))
             .replacingOccurrences(of: "__EPOCH__", with: String(Int64(epochMilliseconds.rounded(.down))))
@@ -35,9 +37,11 @@ enum PageClock {
     /// `window.MOTION_PARAMS` (the request's parameters) and `window.MOTION_RENDER` (what is being rendered), frozen.
     static func parameters(for request: WebMotionRequest) -> String {
         let literal = (try? JSONEncoder().encode(request.parametersJSON)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"{}\""
+        // `method` only for a page that names its methods (validated against its tag): every other page sees what it always did.
+        let method = request.method.map { ", method: '\($0)'" } ?? ""
         let render = """
             { width: \(request.layoutWidth), height: \(request.layoutHeight), pixelWidth: \(request.width), \
-            pixelHeight: \(request.height), fps: \(request.fps), duration: \(request.duration), frames: \(request.frameCount) }
+            pixelHeight: \(request.height), fps: \(request.fps), duration: \(request.duration), frames: \(request.frameCount)\(method) }
             """
         return """
             (() => {
@@ -56,8 +60,11 @@ enum PageClock {
     /// Body for `callAsyncJavaScript` after the page loaded: fonts, `motion.ready`, then what the renderer validates.
     static let finishLoadingCall = "return await window.\(controlName).finishLoading();"
 
-    /// Body for `callAsyncJavaScript` drawing one frame (arguments `t`, `backdrop`). Returns the errors of this frame.
+    /// Body for `callAsyncJavaScript` drawing one frame (arguments `t`, `backdrop`). Returns `{ errors, capability }`.
     static let drawFrameCall = "return await window.\(controlName).drawFrame(t, backdrop);"
+
+    /// Body for `callAsyncJavaScript`: a capability failure the GPU rules saw (null when none, or for an untagged page).
+    static let capabilityCall = "return window.\(controlName).capability();"
 
     /// Body for `callAsyncJavaScript` changing the opaque backdrop of the public alpha path (argument `backdrop`).
     static let setBackdropCall = "window.\(controlName).setBackdrop(backdrop); return null;"
@@ -246,6 +253,9 @@ enum PageClock {
         savedStyle = undefined;
       };
 
+      // ---- the GPU rules, for a page that names its methods (PageClockGPU; `null` for every other page)
+      __GPU_RULES__
+
       // ---- what the renderer calls
       const advance = (seconds) => {
         const target = seconds * 1000;
@@ -269,6 +279,7 @@ enum PageClock {
         if (motion && motion.ready && typeof motion.ready.then === 'function') {
           try { await motion.ready; } catch (error) { report('motion.ready failed: ' + text(error)); }
         }
+        if (gpuRules) await gpuRules.settle();
         settle();
         await null;
         const ready = window.motion;
@@ -277,11 +288,14 @@ enum PageClock {
           hasFrame: !!(ready && typeof ready.frame === 'function'),
           duration: ready && typeof ready.duration === 'number' ? ready.duration : null,
           width: window.innerWidth, height: window.innerHeight, ratio: window.devicePixelRatio,
+          secure: window.isSecureContext === true, href: String(location.href),
+          capability: gpuRules ? gpuRules.failure() : null,
         };
       };
       const drawFrame = async (seconds, backdrop) => {
         clearBackdrop();
         advance(seconds);
+        if (gpuRules) await gpuRules.inject(seconds);
         try {
           const motion = window.motion;
           if (!motion || typeof motion.frame !== 'function') throw new TypeError('window.motion.frame is not a function');
@@ -290,14 +304,16 @@ enum PageClock {
         } catch (error) {
           report(text(error) + ' (while drawing t = ' + seconds.toFixed(3) + ' s)');
         }
+        if (gpuRules) await gpuRules.settle();
         settle();
         await null;
         await null;
         if (typeof backdrop === 'string') setBackdrop(backdrop);
-        return takeErrors();
+        return { errors: takeErrors(), capability: gpuRules ? gpuRules.failure() : null };
       };
+      const capability = () => (gpuRules ? gpuRules.failure() : null);
       Object.defineProperty(window, '__CONTROL__', {
-        value: Object.freeze({ finishLoading, drawFrame, setBackdrop }),
+        value: Object.freeze({ finishLoading, drawFrame, setBackdrop, capability }),
         writable: false, configurable: false, enumerable: false,
       });
     })();

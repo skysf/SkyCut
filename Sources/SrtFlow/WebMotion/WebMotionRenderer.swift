@@ -32,12 +32,14 @@ struct WebMotionJob: Sendable {
     var format: WebMotionFormatRequest = .auto
     /// nil = `WebMotionLimits.standard(frames:)`.
     var limits: WebMotionLimits?
+    /// How this attempt draws, for a page whose skycut-methods tag names it (`MotionMethods.choose`); nil for every other page.
+    var method: String?
 
-    func request(writingTo path: URL) -> WebMotionRequest {
+    func request(writingTo path: URL, task: WebMotionTask = .render) -> WebMotionRequest {
         WebMotionRequest(html: page, parametersJSON: String(decoding: parameters, as: UTF8.self), duration: duration,
                          width: width, height: height, fps: fps, outputPath: path.path, layoutHeight: layoutHeight,
                          seed: seed, clockEpochMilliseconds: clockEpochMilliseconds, workers: workers, samples: samples,
-                         alpha: alpha, format: format, limits: limits)
+                         alpha: alpha, format: format, limits: limits, method: method, task: task)
     }
 }
 
@@ -58,6 +60,9 @@ enum WebMotionRenderError: Error, CustomStringConvertible {
     case killed(WebMotionKill)
     /// The renderer could not do its job (a lock unavailable on this macOS, the encoder failed, it crashed).
     case rendererFailed(String)
+    /// The method this attempt was given can't draw on this Mac (a lost or missing graphics device, no WebGL2): not the page's
+    /// fault; the next method is tried in a new run.
+    case capability(WebMotionCapabilityFailure)
     case cancelled
 
     var description: String {
@@ -67,6 +72,7 @@ enum WebMotionRenderError: Error, CustomStringConvertible {
         case .rejected(let result): result.failure?.message ?? "The page did not pass SkyCut's checks."
         case .killed(let kill): kill.message
         case .rendererFailed(let message): message
+        case .capability(let failure): failure.why
         case .cancelled: "The render was cancelled."
         }
     }
@@ -129,6 +135,8 @@ enum WebMotionRenderer {
         case .finished(let result?, let status, _, _)
             where status == WebMotionExitCode.rejected || status == WebMotionExitCode.timeLimit:
             throw WebMotionRenderError.rejected(result)
+        case .finished(let result?, let status, _, _) where status == WebMotionExitCode.capability && result.capabilityFailure != nil:
+            throw WebMotionRenderError.capability(result.capabilityFailure!)
         case .finished(let result, let status, let signaled, let log):
             if let message = result?.failure?.message { throw WebMotionRenderError.rendererFailed(message) }
             var message = signaled ? "The motion renderer was stopped by the system (signal \(status))."
@@ -137,6 +145,24 @@ enum WebMotionRenderer {
             let tail = log.split(separator: "\n").suffix(5).joined(separator: "\n")
             throw WebMotionRenderError.rendererFailed(tail.isEmpty ? message : message + "\n" + tail)
         }
+    }
+
+    /// Measures what this Mac's WebView can draw with (`WebMotionCapability`): the helper's calibration run, under the same
+    /// lock, gate and watch as a render; nothing is written. docs/plans/2026-12-18-code-shots.md, section 8.4.
+    static func calibrate(watch: WebMotionHelperProcess.Watch = .init()) async throws -> WebMotionCapability {
+        guard let helper = helperURL() else { throw WebMotionRenderError.helperMissing }
+        let job = WebMotionJob(page: "<!doctype html>", parameters: Data("{}".utf8), duration: 1, width: 64, height: 16, fps: 1,
+                               output: FileManager.default.temporaryDirectory.appendingPathComponent("calibration.mov"))
+        let request = job.request(writingTo: job.output, task: .calibrate)
+        guard await WebMotionRenderGate.shared.enter() else { throw WebMotionRenderError.cancelled }
+        defer { Task { await WebMotionRenderGate.shared.leave() } }
+        if Task.isCancelled { throw WebMotionRenderError.cancelled }
+        Quarantine.repairOwnBundleIfNeeded()
+        let report = await WebMotionHelperProcess().run(request, helper: helper, watch: watch)
+        guard let capability = try accepted(report.outcome).capability else {
+            throw WebMotionRenderError.rendererFailed("The motion renderer's calibration reported nothing.")
+        }
+        return capability
     }
 
     /// `SRTFLOW_WEB_MOTION_HELPER` (checks), the app bundle's Contents/Helpers, or next to SkyCut's own executable

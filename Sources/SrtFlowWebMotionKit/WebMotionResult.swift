@@ -133,6 +133,12 @@ public struct WebMotionResult: Codable, Sendable, Equatable {
     public var movieBytes: Int64?
     /// The published movie file's identity right after it was renamed into place; set by SkyCut, never by the helper.
     public var movieFile: WebMotionFileIdentity?
+    /// The method the frames were drawn with (nil: a page without a skycut-methods tag).
+    public var method: String?
+    /// Why the method given can't draw here (exit `capability`): SkyCut steps down to the next one.
+    public var capabilityFailure: WebMotionCapabilityFailure?
+    /// What a calibration run measured (`WebMotionTask.calibrate`).
+    public var capability: WebMotionCapability?
 
     public static let maxPageErrors = 20
 
@@ -204,4 +210,6 @@ public enum WebMotionExitCode {
     public static let timeLimit: Int32 = 3
     /// The renderer could not do its job (a lock unavailable, the encoder failed, WebKit missing).
     public static let internalFailure: Int32 = 4
+    /// The method given can't draw on this Mac (`WebMotionResult.capabilityFailure`); not the page's fault.
+    public static let capability: Int32 = 5
 }

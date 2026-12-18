@@ -58,9 +58,11 @@ final class FramePasses {
         report.timing.slowestFrameSeconds = slowest
         report.transparent = clearAt != nil
         report.movie = WebMotionMovieReport(format: written ?? .prores4444, clearAt: clearAt, hevcProblem: clearAt == nil ? hevcProblem : nil)
+        try await checkCapability()
         report.pass(.noPageErrors, "No page errors.")
         try checkBlankFrames()
         try await drawSamplesAgain()
+        try await checkCapability()
         report.pass(.noTimeout, "Slowest frame " + String(format: "%.2f", slowest) + " s (limits: script "
             + "\(Deadline.format(request.limits.script)) s, snapshot \(Deadline.format(request.limits.snapshot)) s, total "
             + "\(Deadline.format(request.limits.total)) s).")
@@ -230,14 +232,16 @@ final class FramePasses {
         let limits = request.limits
         let stamp = String(format: "%.3f", t)
         let backdrop: String? = path == .public ? "#000" : nil
-        let errors = try await guarded(t) {
+        let drawn = try await guarded(t) {
             try await Deadline.within(limits.script, "Drawing the frame at t = \(stamp) s took longer than "
                 + "\(Deadline.format(limits.script)) s (an endless loop in motion.frame(t)?).", time: t) {
                 try await worker.draw(t: t, backdrop: backdrop)
             }
         }
-        if let first = errors.first {
-            report.addPageErrors(errors)
+        // The method can't draw here: not the page's fault, whatever the page said about it.
+        if let capability = drawn.capability { throw capability }
+        if let first = drawn.errors.first {
+            report.addPageErrors(drawn.errors)
             throw PageFailure(check: .noPageErrors, message: first, time: t)
         }
         let late = "Capturing the frame at t = \(stamp) s took longer than \(Deadline.format(limits.snapshot)) s."
@@ -261,6 +265,14 @@ final class FramePasses {
     }
 
     // MARK: The checks
+
+    /// A device lost or out of memory after a page instance's last frame is still a capability failure (its frames can't be trusted).
+    private func checkCapability() async throws {
+        guard request.method != nil else { return }
+        for worker in workers {
+            if let capability = try await guarded(0, { try await worker.capabilityFailure() }) { throw capability }
+        }
+    }
 
     private func checkBlankFrames() throws {
         let verdict = WebMotionBlankFrames.verdict(blank: blank)

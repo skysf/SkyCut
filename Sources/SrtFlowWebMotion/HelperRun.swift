@@ -1,13 +1,17 @@
 import Darwin
 import Foundation
+import SrtFlowShared
 import SrtFlowWebMotionKit
 import WebKit
 
 // MARK: - One render, start to finish
 //
-// Owns the order: versions → time limits → network lock → calibration (device scale, then which alpha path) → page
-// instances loaded and validated → `FramePasses` (frames, checks, movie) → the exit. Every way out goes through
-// `HelperReport.finish`. Does not own: drawing a frame (`FramePasses`, `PageWorker`), the locks (`Lockdown`).
+// Owns the order: versions → time limits → network lock → the method (a page that names its methods: the one SkyCut chose,
+// checked against the page's own tag; `webgpu` alone loads at the secure origin) → calibration (device scale, then which
+// alpha path) → page instances loaded and validated → `FramePasses` (frames, checks, movie) → the exit. A calibration run
+// (`WebMotionTask.calibrate`) measures this Mac's WebView instead (`CapabilityRun`). Every way out goes through
+// `HelperReport.finish`; a capability failure exits `capability` (the method can't draw here: SkyCut steps down).
+// Does not own: drawing a frame (`FramePasses`, `PageWorker`), the locks (`Lockdown`), the GPU rules (`PageClockGPU`).
 // docs/architecture/web-motion-renderer.md.
 
 /// The renderer could not do its job (not the page's fault).
@@ -23,6 +27,8 @@ final class HelperRun {
     private var deviceScale = 1.0
     private var path: WebMotionAlphaPath = .fast
     private var workers: [PageWorker] = []
+    /// A `webgpu` attempt: its pages load at the secure origin.
+    private var secure: Bool { request.method == MotionMethod.webgpu.rawValue }
     /// Every page instance made, kept until the process exits: a page rejected while loading stays alive (and keeps its
     /// WebKit process) until the result is out, instead of being torn down mid-attempt by going out of scope.
     private var created: [PageWorker] = []
@@ -42,6 +48,12 @@ final class HelperRun {
         Deadline.watchParent()
         do {
             try await prepareLock()
+            if request.task == .calibrate {
+                report.capability = try await CapabilityRun(ruleList: try lockedRules(), retain: retain).run()
+                report.finish(WebMotionExitCode.accepted)
+            }
+            try checkMethod()
+            report.method = request.method
             try await calibrate()
             report.timing.setupSeconds = report.elapsed
             try await loadPages()
@@ -50,6 +62,9 @@ final class HelperRun {
         } catch let failure as PageFailure {
             report.fail(failure)
             report.finish(WebMotionExitCode.rejected)
+        } catch let failure as CapabilityFailure {
+            report.capabilityFailure = WebMotionCapabilityFailure(method: request.method ?? "", kind: failure.kind, why: failure.why)
+            report.finish(WebMotionExitCode.capability)
         } catch {
             report.internalFailure("\(error)")
         }
@@ -67,12 +82,32 @@ final class HelperRun {
         try? FileManager.default.removeItem(at: store)
     }
 
-    private func configuration() throws -> WKWebViewConfiguration {
+    private func lockedRules() throws -> WKContentRuleList {
         guard let ruleList else { throw HelperFailure(description: "The network lock was not prepared.") }
-        return try Lockdown.configuration(ruleList: ruleList, scripts: [
-            PageClock.bootstrap(seed: request.seed, epochMilliseconds: request.clockEpochMilliseconds),
+        return ruleList
+    }
+
+    private func retain(_ page: PageWorker) {
+        created.append(page)
+        processTracker.sample()
+    }
+
+    private func configuration() throws -> WKWebViewConfiguration {
+        try Lockdown.configuration(ruleList: try lockedRules(), scripts: [
+            PageClock.bootstrap(seed: request.seed, epochMilliseconds: request.clockEpochMilliseconds, method: request.method,
+                                inject: PageClockGPU.injected),
             PageClock.parameters(for: request),
-        ])
+        ], secure: secure)
+    }
+
+    /// A method is sent only for a page whose skycut-methods tag names it (SkyCut chose it with the same rule); a page without
+    /// the tag gets none and renders exactly as before.
+    private func checkMethod() throws {
+        guard let method = request.method else { return }
+        guard case .methods(let named) = MotionMethods.declared(in: request.html),
+              let chosen = MotionMethod(rawValue: method), named.contains(chosen) else {
+            throw HelperFailure(description: "The method \(method) was sent for a page whose skycut-methods tag doesn't name it.")
+        }
     }
 
     /// Measures WebKit's backing scale on a calibration page at zoom 1 (the pinned scale wherever WebKit takes the pin,
@@ -82,9 +117,9 @@ final class HelperRun {
         let size = CGSize(width: WebMotionAlphaCalibration.cssWidth, height: WebMotionAlphaCalibration.cssHeight)
         let pixels = (Int(size.width), Int(size.height))
         let wantFast = request.alpha != .public
-        let page = try PageWorker(configuration: try configuration(), points: size, zoom: 1, pixels: pixels, transparent: wantFast)
-        created.append(page)
-        processTracker.sample()
+        let page = try PageWorker(configuration: try configuration(), points: size, zoom: 1, pixels: pixels, transparent: wantFast,
+                                  secure: secure)
+        retain(page)
         let limit = request.limits.load
         let loadDeadline = ProcessInfo.processInfo.systemUptime + limit
         let loaded = try await Deadline.within(limit, "The calibration page did not load within \(Deadline.format(limit)) s.") {
@@ -146,9 +181,8 @@ final class HelperRun {
         var declared: Double?
         for index in 0..<count {
             let worker = try PageWorker(configuration: try configuration(), points: points, zoom: zoom,
-                                        pixels: (request.width, request.height), transparent: path == .fast)
-            created.append(worker)
-            processTracker.sample()
+                                        pixels: (request.width, request.height), transparent: path == .fast, secure: secure)
+            retain(worker)
             let loaded: PageWorker.Loaded
             do {
                 loaded = try await Deadline.within(limit, "The page did not finish loading within \(Deadline.format(limit)) s "
@@ -176,6 +210,12 @@ final class HelperRun {
     }
 
     private func validate(_ loaded: PageWorker.Loaded) throws {
+        // Fail closed: a `webgpu` attempt's page must be where the lock put it, in a secure context; every other page never is.
+        guard loaded.secureContext == secure, loaded.href == (secure ? Lockdown.secureOrigin.absoluteString : "about:blank") else {
+            throw HelperFailure(description: "SkyCut's page lock did not hold: the page is at \(loaded.href.prefix(80)) "
+                + "(secure context: \(loaded.secureContext)).")
+        }
+        if let capability = loaded.capability { throw capability }
         if !loaded.errors.isEmpty {
             report.addPageErrors(loaded.errors)
             report.pass(.loads, "Loaded, with errors.")

@@ -72,13 +72,19 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
     public var limits: WebMotionLimits
     /// Where the helper writes the movie (SkyCut passes a work path and moves the file into place after a pass).
     public var outputPath: String
+    /// How this attempt draws (`MotionMethod`'s raw value: webgpu, webgl2 or 2d), for a page whose skycut-methods tag names
+    /// it; nil for every other page, which loads and draws exactly as before (docs/plans/2026-12-18-code-shots.md, 8.3).
+    public var method: String?
+    /// A render, or the calibration run that measures this Mac's WebView.
+    public var task: WebMotionTask
 
     public init(html: String, parametersJSON: String, duration: Double, width: Int, height: Int, fps: Int,
                 outputPath: String, layoutHeight: Double = WebMotionCaps.referenceLayoutHeight,
                 seed: UInt32 = WebMotionCaps.defaultSeed,
                 clockEpochMilliseconds: Double = WebMotionCaps.defaultClockEpochMilliseconds,
                 workers: Int = WebMotionCaps.defaultWorkers, samples: Int = WebMotionCaps.defaultSamples,
-                alpha: WebMotionAlphaPath = .auto, format: WebMotionFormatRequest = .auto, limits: WebMotionLimits? = nil) {
+                alpha: WebMotionAlphaPath = .auto, format: WebMotionFormatRequest = .auto, limits: WebMotionLimits? = nil,
+                method: String? = nil, task: WebMotionTask = .render) {
         self.html = html
         self.parametersJSON = parametersJSON
         self.duration = duration
@@ -95,6 +101,8 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
         self.format = format
         let count = WebMotionRequest.frameCount(duration: duration, fps: fps)
         self.limits = limits ?? .standard(frames: count)
+        self.method = method
+        self.task = task
     }
 
     /// round(duration × fps), or 0 unless both are inside the caps (so at most 60 s × 120 fps = 7,200 frames). The caps
@@ -116,6 +124,13 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
 
     /// Seconds into the motion of frame `index`.
     public func time(ofFrame index: Int) -> Double { Double(index) / Double(fps) }
+
+    /// The first frame this render draws at or after `time` (a moment snaps here), rounding as FrameGrid does: a time within
+    /// a millionth of a frame of a boundary counts as on it, so float noise never moves a moment a whole frame.
+    public func firstFrame(atOrAfter time: Double) -> Int {
+        guard time.isFinite else { return 0 }
+        return Int((time * Double(fps) - 1e-6).rounded(.up))
+    }
 
     /// The viewport width in CSS px (may be fractional on portrait canvases, e.g. 607.5 for 1080 × 1920).
     public var layoutWidth: Double { layoutHeight * Double(width) / Double(height) }
@@ -152,6 +167,7 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
         if !outputPath.hasPrefix("/") || !outputPath.lowercased().hasSuffix(".mov") {
             found.append("The output path must be an absolute .mov path.")
         }
+        if let method, !["webgpu", "webgl2", "2d"].contains(method) { found.append("The method must be webgpu, webgl2 or 2d.") }
         return found
     }
 

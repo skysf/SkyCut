@@ -1,0 +1,110 @@
+import Foundation
+import SrtFlowWebMotionKit
+
+// The secure origin, only where it is proven (docs/plans/2026-12-18-code-shots.md, section 8.1): the calibration run proves
+// it under the production lock (one delegate URL, the first load only, a secure context, nothing added but the GPU,
+// storage and cookies refused); a WebKit that adds a capability SkyCut doesn't switch off fails the proof and WebGPU is
+// unavailable, while the legacy load renders as before; the reach and hostile pages are refused at that origin too.
+
+enum SecureChecks {
+    static func run() async {
+        section("The secure origin, proven under the lock")
+        await proof()
+        await brokenProof()
+        await reachAtTheOrigin()
+        await hostileAtTheOrigin()
+    }
+
+    private static func proof() async {
+        let capability: WebMotionCapability
+        do { capability = try await WebMotionRenderer.calibrate() } catch {
+            return check(false, "the calibration run ends with a capability report: \(error)")
+        }
+        let proof = capability.secureOrigin
+        check(proof.proven, "the document loads at https://motion.skycut.invalid/ under the unchanged locks: \(proof.why ?? "proven")")
+        check(proof.details.first == "allowed https://motion.skycut.invalid/",
+              "the navigation delegate allowed exactly that URL, first: \(proof.details.first ?? "nothing")")
+        check(proof.details.contains { $0.hasPrefix("a second navigation: cancelled https://motion.skycut.invalid/again") },
+              "a second navigation to the same origin is cancelled and the page stays: \(proof.details.last ?? "")")
+        check(proof.details.contains("added besides the GPU: nothing"), "the secure context adds nothing but the GPU: \(proof.details)")
+        check(proof.details.contains { $0.contains("secure context: true") && $0.contains("cookie: ''") && !$0.contains("storage: kept") },
+              "the page is a secure context, cookies and storage are refused")
+        check(!capability.macOSBuild.isEmpty && !capability.webKit.isEmpty && !capability.machine.isEmpty,
+              "the capability names the macOS build, WebKit and Mac it was measured on (\(capability.machine))")
+        check(capability.webgl2.available && capability.webgl2.adapter?.isEmpty == false,
+              "WebGL2 draws here and names its adapter: \(capability.webgl2.why ?? capability.webgl2.adapter ?? "")")
+    }
+
+    private static func brokenProof() async {
+        Fixture.setEnvironment("SRTFLOW_WEB_MOTION_TEST_BREAK_SECURE", "1")
+        defer { Fixture.setEnvironment("SRTFLOW_WEB_MOTION_TEST_BREAK_SECURE", nil) }
+        guard let capability = try? await WebMotionRenderer.calibrate() else {
+            return check(false, "a calibration whose proof fails still reports")
+        }
+        check(!capability.secureOrigin.proven && capability.secureOrigin.why?.contains("AudioWorklet") == true,
+              "a capability the lock doesn't switch off fails the proof, by name: \(capability.secureOrigin.why ?? "proven")")
+        check(!capability.webgpu.available && capability.webgpu.why == capability.secureOrigin.why,
+              "…and WebGPU is unavailable there, with why")
+        check(capability.webgl2.available, "…while the legacy load (WebGL2, 2D) is unaffected")
+        let legacy = await render(job(GPUPages.ladder(), name: "after-broken-proof", method: "2d"))
+        check(legacy.render?.result.method == "2d", "a 2D attempt renders with the legacy load: \(legacy.summary)")
+    }
+
+    private static func reachAtTheOrigin() async {
+        guard let listener = try? NetworkListener() else { return check(false, "the local TCP + UDP listener started") }
+        defer { listener.stop() }
+        for (name, page) in [("network", ReachPages.network(port: listener.port)), ("navigation", ReachPages.navigation(port: listener.port))] {
+            listener.reset()
+            Fixture.setEnvironment(ReachChecks.linger, "2.5")
+            let run = await runHelper(job(GPUPages.tagged(page), name: "secure-\(name)", method: "webgpu", limits: Fixture.tight))
+            Fixture.setEnvironment(ReachChecks.linger, nil)
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            let seen = listener.counts
+            check(seen.connections.isEmpty && seen.datagrams == 0, "\(name) page at the secure origin: nothing left it "
+                + "(\(seen.connections.count) connections, \(seen.datagrams) datagrams)")
+            check(run.processesEnded && !run.timedOut && !run.report.processes.isEmpty,
+                  "…and the page really loaded there, and the helper and its WebKit processes ended (\(run.processSummary))")
+            if name == "network" {
+                let errors = run.rejected?.pageErrors ?? []
+                check(errors.contains { $0.hasPrefix("Blocked:") }, "…its attempts come back as page errors: " + (errors.first ?? run.outcome))
+            }
+        }
+        let token = "secret-\(UUID().uuidString)"
+        let secret = Fixture.folder.appendingPathComponent("secure-secret.txt")
+        try? token.write(to: secret, atomically: true, encoding: .utf8)
+        let files = await runHelper(job(GPUPages.tagged(ReachPages.files(secret: secret.path)), name: "secure-files", method: "webgpu",
+                                        limits: Fixture.tight))
+        let fileSummary = ReachPages.summary(in: files.rejected?.pageErrors ?? [])
+        check(fileSummary?.count == 4 && fileSummary?.values.allSatisfy { $0.hasPrefix("blocked:") } == true
+                && !(files.rejected?.pageErrors ?? []).joined().contains(token),
+              "a local file stays out of reach at the secure origin: \(fileSummary.map { "\($0)" } ?? files.outcome)")
+        let access = await runHelper(job(GPUPages.tagged(ReachPages.access(token: "secure")), name: "secure-access", method: "webgpu",
+                                         limits: Fixture.tight))
+        let summary = ReachPages.summary(in: access.rejected?.pageErrors ?? [])
+        let names = ["camera", "microphone", "location", "clipboard", "notifications", "storage"]
+        check(names.allSatisfy { summary?[$0]?.hasPrefix("blocked:") == true },
+              "camera, microphone, location, clipboard, notifications and storage are refused at the secure origin: "
+              + (summary.map { "\($0)" } ?? access.outcome))
+    }
+
+    private static func hostileAtTheOrigin() async {
+        let loop = await runHelper(job(GPUPages.tagged(Pages.loopInFrame), name: "secure-loop", method: "webgpu", limits: Fixture.tight))
+        check(loop.rejected?.failure?.check == .noTimeout && loop.processesEnded,
+              "an endless loop at the secure origin is stopped at its limit: \(loop.rejected?.failure?.message ?? loop.outcome)")
+        let error = await runHelper(job(GPUPages.tagged(Pages.errorInFrame), name: "secure-error", method: "webgpu", limits: Fixture.tight))
+        check(error.rejected?.failure?.message.contains("Can't find variable: undefinedFunction") == true,
+              "a page error at the secure origin comes back verbatim: \(error.rejected?.failure?.message ?? error.outcome)")
+        let state = await runHelper(job(GPUPages.tagged(Pages.keepsState), name: "secure-state", method: "webgpu", limits: Fixture.tight))
+        check(state.rejected?.failure?.check == .sameTwice, "a page keeping state at the secure origin fails \"same t twice\"")
+        let entry = await runHelper(job(GPUPages.tagged(Pages.noFrameEntry), name: "secure-entry", method: "webgpu", limits: Fixture.tight))
+        check(entry.rejected?.failure?.check == .frameEntry, "a page without motion.frame at the secure origin fails \"frame entry\"")
+    }
+
+    /// A ladder job: 128 × 128 (the smallest layout height is 120 CSS px), 24 fps, 1 s, the given method.
+    static func job(_ html: String, name: String, method: String?, limits: WebMotionLimits? = nil, fps: Int = 24,
+                    samples: Int = 4) -> WebMotionJob {
+        var job = Fixture.job(html, name: name, width: 128, height: 128, fps: fps, limits: limits, samples: samples)
+        job.method = method
+        return job
+    }
+}

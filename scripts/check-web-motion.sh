@@ -8,6 +8,10 @@
 #   - formats: opaque pages are HEVC with every frame whole, see-through ones ProRes 4444 with alpha from the first frame on (also when
 #     they turn see-through late), the 10-bit colours are exact, a missing / failing / stuck HEVC encoder never costs a render;
 #   - backing scale: views given a Retina, a 1x or mixed scales (injected) draw the same frames, never a refusal;
+#   - the secure origin a webgpu attempt loads at, proven by the calibration run under the lock (and refused where it isn't);
+#     WebGPU drawn through the OffscreenCanvas pattern on every frame (without an adapter the gpu group fails unless
+#     SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 says the runner has none); the ladder's methods, injected capability failures,
+#     WebGPU switched off (docs/plans/2026-12-18-code-shots.md, section 8);
 #   - hostile pages: endless loops (frame, load), page error, kept state, no motion.frame, a huge canvas;
 #   - nothing reaches outside: a local TCP + UDP listener sees no connection or datagram, no file is read, no permission;
 #   - memory: a hog is killed at its budget, injected "out of memory" kills, the backstops stop a helper with no limits;
@@ -53,9 +57,11 @@ xcrun swiftc \
   Sources/SrtFlow/AppThemeAppearance.swift \
   Sources/SrtFlow/PerfCounters.swift \
   Sources/SrtFlowWebMotion/PageClock.swift \
+  Sources/SrtFlowWebMotion/PageClockGPU.swift \
   Sources/SrtFlowWebMotion/PageProcessTracker.swift \
   checks/WebMotion/*.swift \
   "${BUILD_DIR}"/SrtFlowCore.build/*.o \
+  "${BUILD_DIR}"/SrtFlowShared.build/*.o \
   "${BUILD_DIR}"/SrtFlowWebMotionKit.build/*.o
 
 echo "==> run (bounded: a hang is a failure after 600 s, not a stuck check)"

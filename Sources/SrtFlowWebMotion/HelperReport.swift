@@ -32,6 +32,9 @@ final class HelperReport {
     /// The finished movie's SHA-256 and size (`WebMotionMovieDigest`), what SkyCut's receipt binds.
     var movieDigest: (digest: String, bytes: Int64)?
     var versions: WebMotionVersions?
+    var method: String?
+    var capabilityFailure: WebMotionCapabilityFailure?
+    var capability: WebMotionCapability?
     var timing = WebMotionTiming()
     private var processes: [Int32] = []
     private var cleanups: [() -> Void] = []
@@ -83,6 +86,9 @@ final class HelperReport {
             webKitProcesses: processes)
         result.movieSHA256 = movieDigest?.digest
         result.movieBytes = movieDigest?.bytes
+        result.method = method
+        result.capabilityFailure = capabilityFailure
+        result.capability = capability
         return result
     }
 

@@ -5,9 +5,11 @@
 #   2. build-app.sh copies the helper into Contents/Helpers before signing; sign-app.sh refuses to sign without it and
 #      signs it before the outer bundle (a nested binary signed after the outer one breaks the outer signature).
 #   3. Pages are only ever rendered in the helper: no WKWebView in SkyCut's own web-motion code.
-#   4. Every page goes through the lock: one place loads HTML (baseURL nil), the helper loads only locked HTML, every
+#   4. Every page goes through the lock: one place loads HTML (about:blank, or the one secure origin, only for a webgpu attempt
+#      and its calibration, with what a secure context adds switched off), the helper loads only locked HTML, every
 #      configuration comes from Lockdown, which blocks every URL, keeps no data, opens no window, and switches off and
-#      reads back the WebKit features that leaked past CSP and content rules (WebRTC, link preconnect).
+#      reads back the WebKit features that leaked past CSP and content rules (WebRTC, link preconnect); the clock's GPU
+#      rules only in a page with a method.
 #   5. The page clock waits for document.fonts.ready only while fonts are loading (after a refused navigation it never
 #      settles: the render hung until its load limit).
 #   6. The clock takeover was written for SkyCut: the probe tool's names (derived from OpenFilm) appear nowhere in Sources.
@@ -59,14 +61,28 @@ fi
 
 echo "==> 4. Every page goes through the lock"
 LOADERS="$({ grep -rlF 'loadHTMLString(' "${HELPER_DIR}" || true; })"
-if [ "${LOADERS}" != "${HELPER_DIR}/PageWorker.swift" ] || [ "$(count 'loadHTMLString(html, baseURL: nil)' "${HELPER_DIR}/PageWorker.swift")" -ne 1 ]; then
-  fail "only PageWorker may load HTML, once, with baseURL nil (no file URL, no origin); found: ${LOADERS:-none}"
+if [ "${LOADERS}" != "${HELPER_DIR}/PageWorker.swift" ] \
+  || [ "$(count 'loadHTMLString(html, baseURL: secure ? Lockdown.secureOrigin : nil)' "${HELPER_DIR}/PageWorker.swift")" -ne 1 ] \
+  || [ "$({ grep -rhoE 'loadSimulatedRequest|loadFileURL|\.load\(URLRequest|baseURL: URL' "${HELPER_DIR}" || true; } | wc -l | tr -d ' ')" -ne 0 ]; then
+  fail "only PageWorker may load HTML, once: about:blank, or the one secure origin for a webgpu attempt (no file URL, no other origin); found: ${LOADERS:-none}"
+fi
+if [ "$({ grep -rhF 'motion.skycut.invalid' "${HELPER_DIR}" || true; } | grep -vE '^[[:space:]]*//' | wc -l | tr -d ' ')" -ne 1 ] \
+  || [ "$(count 'static let secureOrigin = URL(string: "https://motion.skycut.invalid/")!' "${HELPER_DIR}/Lockdown.swift")" -ne 1 ] \
+  || [ "$(count 'private var secure: Bool { request.method == MotionMethod.webgpu.rawValue }' "${HELPER_DIR}/HelperRun.swift")" -ne 1 ] \
+  || [ "$(count 'if secure { try switchOff(secureContextFeatures, in: configuration.preferences) }' "${HELPER_DIR}/Lockdown.swift")" -ne 1 ]; then
+  fail "one secure origin (Lockdown.secureOrigin), used only for a webgpu attempt and its calibration, always with the secure-context switches off"
 fi
 RUN="${HELPER_DIR}/HelperRun.swift"
+CAL="${HELPER_DIR}/CapabilityRun.swift"
 PAGE_LOADS="$({ grep -ohE '(page|worker)\.load\(' "${HELPER_DIR}"/*.swift || true; } | wc -l | tr -d ' ')"
-if [ "$(count 'WebMotionPageHTML.locked(' "${RUN}")" -ne 2 ] || [ "${PAGE_LOADS}" -ne 2 ] \
-  || [ "$({ grep -cE '(page|worker)\.load\(' "${RUN}" || true; })" -ne 2 ]; then
-  fail "the helper must load exactly two pages (calibration, the page), both through WebMotionPageHTML.locked(…) in ${RUN}"
+if [ "$(count 'WebMotionPageHTML.locked(' "${RUN}")" -ne 2 ] || [ "$({ grep -cE '(page|worker)\.load\(' "${RUN}" || true; })" -ne 2 ] \
+  || [ "$(count 'try await page.load(WebMotionPageHTML.locked(Self.html))' "${CAL}")" -ne 1 ] || [ "${PAGE_LOADS}" -ne 3 ]; then
+  fail "the helper loads three pages (the alpha calibration and the page in ${RUN}, the capability calibration in ${CAL}), each through WebMotionPageHTML.locked(…)"
+fi
+CLOCK_GPU="${HELPER_DIR}/PageClockGPU.swift"
+if [ "$(count '__GPU_RULES__' "${HELPER_DIR}/PageClock.swift")" -ne 2 ] || [ "$(count 'guard let method else { return "const gpuRules = null;" }' "${CLOCK_GPU}")" -ne 1 ] \
+  || [ "$(count 'if (gpuRules) await gpuRules.settle();' "${HELPER_DIR}/PageClock.swift")" -ne 2 ]; then
+  fail "the clock's GPU rules go only into a page with a method, and the clock awaits every GPU queue before load ends and before a frame is captured"
 fi
 CONFIGS="$({ grep -rlF 'WKWebViewConfiguration()' "${HELPER_DIR}" || true; })"
 if [ "${CONFIGS}" != "${HELPER_DIR}/Lockdown.swift" ]; then

@@ -13,7 +13,9 @@ import WebKit
 @MainActor
 final class PageWorker {
     let web: WKWebView
-    let navigation = LockedNavigation()
+    let navigation: LockedNavigation
+    /// Loads at the secure origin (a `webgpu` attempt) instead of `about:blank`.
+    let secure: Bool
     private let pixelWidth: Int
     private let pixelHeight: Int
 
@@ -25,6 +27,17 @@ final class PageWorker {
         let width: Double
         let height: Double
         let ratio: Double
+        /// `isSecureContext` and `location.href` as the page sees them.
+        let secureContext: Bool
+        let href: String
+        /// The method given can't draw here (the GPU rules saw it while loading).
+        let capability: CapabilityFailure?
+    }
+
+    /// One frame: the page's errors (verbatim) and a capability failure the GPU rules saw.
+    struct Drawn {
+        let errors: [String]
+        let capability: CapabilityFailure?
     }
 
     struct Failure: Error, CustomStringConvertible {
@@ -36,7 +49,10 @@ final class PageWorker {
     ///   - zoom: `pageZoom` (CSS px → points).
     ///   - transparent: switch WebKit's background off (the fast alpha path).
     /// - Throws: only when a test asked for a display scale that cannot be given (`BackingScale.simulateDisplay`).
-    init(configuration: WKWebViewConfiguration, points: CGSize, zoom: Double, pixels: (Int, Int), transparent: Bool) throws {
+    init(configuration: WKWebViewConfiguration, points: CGSize, zoom: Double, pixels: (Int, Int), transparent: Bool,
+         secure: Bool = false) throws {
+        self.secure = secure
+        navigation = LockedNavigation(expected: secure ? Lockdown.secureOrigin : nil)
         web = WKWebView(frame: CGRect(origin: .zero, size: points), configuration: configuration)
         try BackingScale.simulateDisplay(web)
         BackingScale.pin(web)
@@ -64,8 +80,9 @@ final class PageWorker {
         web.pageZoom = zoom
     }
 
+    /// The one place a page is loaded: `about:blank`, or the secure origin for a `webgpu` attempt (and its calibration).
     func load(_ html: String) async throws {
-        try await navigation.waitForLoad { web.loadHTMLString(html, baseURL: nil) }
+        try await navigation.waitForLoad { web.loadHTMLString(html, baseURL: secure ? Lockdown.secureOrigin : nil) }
     }
 
     func finishLoading() async throws -> Loaded {
@@ -76,14 +93,21 @@ final class PageWorker {
         func number(_ key: String) -> Double { (report[key] as? NSNumber)?.doubleValue ?? -1 }
         return Loaded(errors: report["errors"] as? [String] ?? [], hasFrame: report["hasFrame"] as? Bool ?? false,
                       declaredDuration: (report["duration"] as? NSNumber)?.doubleValue,
-                      width: number("width"), height: number("height"), ratio: number("ratio"))
+                      width: number("width"), height: number("height"), ratio: number("ratio"),
+                      secureContext: report["secure"] as? Bool ?? false, href: report["href"] as? String ?? "",
+                      capability: CapabilityFailure(report["capability"]))
     }
 
-    /// Draws frame t; the page's errors from this frame (empty = none). `backdrop` paints an opaque background after
-    /// the frame (public alpha path).
-    func draw(t: Double, backdrop: String?) async throws -> [String] {
-        let value = try await call(PageClock.drawFrameCall, ["t": t, "backdrop": backdrop ?? false])
-        return value as? [String] ?? []
+    /// Draws frame t: the page's errors from this frame (empty = none) and a capability failure. `backdrop` paints an opaque
+    /// background after the frame (public alpha path).
+    func draw(t: Double, backdrop: String?) async throws -> Drawn {
+        let value = try await call(PageClock.drawFrameCall, ["t": t, "backdrop": backdrop ?? false]) as? [String: Any]
+        return Drawn(errors: value?["errors"] as? [String] ?? [], capability: CapabilityFailure(value?["capability"]))
+    }
+
+    /// A capability failure the GPU rules saw since the last frame (a device lost after the page's last draw).
+    func capabilityFailure() async throws -> CapabilityFailure? {
+        CapabilityFailure(try await call(PageClock.capabilityCall, [:]))
     }
 
     func setBackdrop(_ color: String) async throws {
@@ -113,6 +137,9 @@ final class PageWorker {
     }
 
     var processIdentifiers: [Int32] { Lockdown.processIdentifiers(of: web) }
+
+    /// Runs a script of the helper's own in the page (the calibration run's questions; never the caller's code).
+    func evaluate(_ body: String) async throws -> Any? { try await call(body, [:]) }
 
     private func call(_ body: String, _ arguments: [String: Any]) async throws -> Any? {
         do {
