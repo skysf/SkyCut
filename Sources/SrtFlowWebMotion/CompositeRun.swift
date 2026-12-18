@@ -34,6 +34,8 @@ final class CompositeRun {
     private var hint: CMFormatDescription?
     private var hashes: [String?]
     private var blank: [Bool]
+    /// Each frame's transparency evidence: drawn now, or as the kept movie's receipt says (nil: unknown).
+    private var seeThrough: [Bool?]
     private var drawnBy: [Int: (source: Int, worker: Int)] = [:]
     /// Where each drawn frame's sample is: its encode and its place in that encode (after a lead-in, if any).
     private var encodeOf: [Int: (encode: Int, position: Int)] = [:]
@@ -62,6 +64,7 @@ final class CompositeRun {
         scratch = FrameMemory(width: request.width, height: request.height)
         hashes = Array(repeating: nil, count: request.frameCount)
         blank = Array(repeating: false, count: request.frameCount)
+        seeThrough = Array(repeating: nil, count: request.frameCount)
     }
 
     private var frames: Int { request.frameCount }
@@ -115,9 +118,11 @@ final class CompositeRun {
             throw refuse(.baseChanged, changed)
         }
         hint = description
+        let clear = base.seeThroughFrames.map(Set.init)
         for frame in 0..<frames where !isDrawn(frame) {
             hashes[frame] = base.frameHashes[frame]
             blank[frame] = base.blankFrames.contains(frame)
+            seeThrough[frame] = clear.map { $0.contains(frame) }
         }
     }
 
@@ -223,6 +228,7 @@ final class CompositeRun {
                 if !(leadIn && at == 0) {
                     hashes[frame] = WebMotionPixels.digest(pixels)
                     blank[frame] = alpha.max == 0
+                    seeThrough[frame] = alpha.min < WebMotionPixels.opaqueAlpha
                     drawnBy[frame] = (source, at % workers.count)
                     encodeOf[frame] = (encode, at)
                 }
@@ -363,8 +369,18 @@ final class CompositeRun {
         report.timing.hashSeconds = report.elapsed - start
         report.frameCount = frames
         report.frameHashes = hashes.map { $0 ?? "" }
-        report.transparent = hasAlpha
-        report.movie = WebMotionMovieReport(format: format)
+        // The frames' own evidence, never the channel's presence (Codex CXSHOTS3 B8: a range that made the only see-through frames
+        // opaque was still called transparent). Kept frames without a record leave it unmeasured: nil, and "has alpha".
+        if seeThrough.allSatisfy({ $0 != nil }) {
+            let clear = seeThrough.indices.filter { seeThrough[$0] == true }
+            report.seeThroughFrames = clear
+            report.transparent = !clear.isEmpty
+            report.movie = WebMotionMovieReport(format: format, clearAt: clear.first.map(request.time(ofFrame:)))
+        } else {
+            report.seeThroughFrames = nil
+            report.transparent = hasAlpha
+            report.movie = WebMotionMovieReport(format: format)
+        }
         guard rename(joined.path, request.outputPath) == 0 else {
             throw HelperFailure(description: "The joined movie could not be moved into place: \(String(cString: strerror(errno))).")
         }

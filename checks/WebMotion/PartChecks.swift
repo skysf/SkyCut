@@ -23,6 +23,27 @@ enum PartChecks {
         await refusals(base)
         await recovered(base)
         await alphaMarks()
+        await transparencyFromTheFrames()
+    }
+
+    /// Codex CXSHOTS3 B8: a composite's transparency comes from its frames, never from the channel. A ProRes base whose only
+    /// see-through frames are 8..<16 (its ground cleared there), with that range drawn opaque: the composite has alpha, yet no
+    /// see-through frame; and without the kept movie's record it says so: unmeasured.
+    private static func transparencyFromTheFrames() async {
+        guard let base = await render(job(name: "clear-base", parameters: ["clear": [0.6, 1.3]])).render else {
+            return check(false, "a shot see-through in frames 8..<16 renders")
+        }
+        check(base.result.seeThroughFrames == Array(range) && base.result.movie?.format == .prores4444,
+              "its receipt keeps the see-through frames: \(base.result.seeThroughFrames.map { "\($0)" } ?? "none")")
+        let run = await render(job(name: "clear-filled", composite: rangeOver(base)))
+        guard let part = run.render else { return check(false, "the range drawn opaque is accepted: \(run.summary)") }
+        check(!part.result.transparent && part.result.seeThroughFrames == [] && part.result.movie?.clearAt == nil,
+              "the composite with alpha but no see-through frame left is not transparent and has no first clear frame")
+        var unrecorded = rangeOver(base)
+        unrecorded.base?.seeThroughFrames = nil
+        let unknown = await render(job(name: "clear-unrecorded", composite: unrecorded))
+        check(unknown.render?.result.seeThroughFrames == nil && unknown.render?.result.movie?.clearAt == nil,
+              "…and with no record of the kept frames, its transparency is unmeasured (nil), never guessed: \(unknown.summary)")
     }
 
     /// 2 s at 12 fps, 128 × 128: a box moving over a ground; amber inside `amber` (seconds), clear inside `clear`.
@@ -55,7 +76,8 @@ enum PartChecks {
 
     static func base(of render: WebMotionRender) -> WebMotionBase {
         WebMotionBase(path: render.file.path, file: WebMotionFileIdentity.of(render.file)!, sha256: render.result.movieSHA256 ?? "",
-                      frameHashes: render.result.frameHashes, blankFrames: render.result.blankFrames, moments: render.result.moments ?? [])
+                      frameHashes: render.result.frameHashes, blankFrames: render.result.blankFrames, moments: render.result.moments ?? [],
+                      seeThroughFrames: render.result.seeThroughFrames)
     }
 
     static func rangeOver(_ render: WebMotionRender) -> WebMotionComposite {
@@ -179,6 +201,8 @@ enum PartChecks {
         guard let one = await render(job(name: "alpha-one", parameters: first, composite: rangeOver(base))).render else {
             return check(false, "a range over a see-through shot is accepted")
         }
+        check(one.result.transparent && one.result.seeThroughFrames == Array(0..<24) && one.result.movie?.clearAt == 0,
+              "a see-through range over a see-through shot: every frame see-through, the first at 0 s")
         var second = ground
         second["amber"] = [0.0, 1.3]
         let over = WebMotionComposite(encodes: [WebMotionEncodePlan(source: 0, firstFrame: 0, frames: [0..<12])], base: Self.base(of: one))

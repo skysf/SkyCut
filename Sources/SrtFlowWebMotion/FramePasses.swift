@@ -29,6 +29,8 @@ final class FramePasses {
     private var blank: [Bool] = []
     /// The time of the first frame with a pixel below the opaque alpha (the movie must carry alpha).
     private var clearAt: Double?
+    /// Every frame with a pixel below the opaque alpha (the receipt keeps them: a later part render recomputes its transparency).
+    private var seeThrough = Set<Int>()
     private var hevcProblem: String?
     /// Where movies are begun (`stagingFolder`), and how many have been.
     private var staging: URL?
@@ -60,6 +62,7 @@ final class FramePasses {
         report.timing.framesPerSecond = Double(drawn) / max(report.timing.renderSeconds, 0.001)
         report.timing.slowestFrameSeconds = drawer.slowest
         report.transparent = clearAt != nil
+        report.seeThroughFrames = seeThrough.sorted()
         report.movie = WebMotionMovieReport(format: written ?? .prores4444, clearAt: clearAt, hevcProblem: clearAt == nil ? hevcProblem : nil)
         try await drawer.checkCapability(workers)
         report.pass(.noPageErrors, "No page errors.")
@@ -191,6 +194,7 @@ final class FramePasses {
         let opaque = alpha.min >= WebMotionPixels.opaqueAlpha
         try note(index, hash: WebMotionPixels.digest(pixels), blank: alpha.max == 0)
         if !opaque, clearAt == nil { clearAt = request.time(ofFrame: index) }
+        if !opaque { seeThrough.insert(index) }
         return (pixels, opaque)
     }
 

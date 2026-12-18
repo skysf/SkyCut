@@ -29,6 +29,7 @@ final class HelperReport {
     var alpha: WebMotionAlphaReport?
     var transparent = true
     var movie: WebMotionMovieReport?
+    var seeThroughFrames: [Int]?
     /// The finished movie's SHA-256 and size (`WebMotionMovieDigest`), what SkyCut's receipt binds.
     var movieDigest: (digest: String, bytes: Int64)?
     var versions: WebMotionVersions?
@@ -88,6 +89,7 @@ final class HelperReport {
             failure: failure, pageErrors: pageErrors, frameCount: frameCount, frameHashes: frameHashes,
             blankFrames: blankFrames, alpha: alpha, transparent: transparent, movie: movie, versions: versions, timing: timing,
             webKitProcesses: processes)
+        result.seeThroughFrames = seeThroughFrames
         result.movieSHA256 = movieDigest?.digest
         result.movieBytes = movieDigest?.bytes
         result.method = method

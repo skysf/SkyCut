@@ -125,6 +125,10 @@ public struct WebMotionResult: Codable, Sendable, Equatable {
     public var transparent: Bool
     /// The movie's format and why; nil in receipts from before 2026-12-13 (ProRes 4444).
     public var movie: WebMotionMovieReport?
+    /// The frames with a pixel below the opaque alpha, in order: the per-frame evidence `transparent` and `movie.clearAt` come
+    /// from. nil = not measured: receipts from before code shots, and a composite whose kept movie's receipt had no such record
+    /// (then `transparent` only says that the movie has alpha). Codex CXSHOTS3 B8.
+    public var seeThroughFrames: [Int]?
     public var versions: WebMotionVersions?
     public var timing: WebMotionTiming
     /// The WebKit processes (WebContent, GPU, Networking) the helper's pages used.

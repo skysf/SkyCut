@@ -47,15 +47,18 @@ public struct WebMotionBase: Codable, Equatable, Sendable {
     public var frameHashes: [String]
     public var blankFrames: [Int]
     public var moments: [WebMotionMoment]
+    /// Its receipt's see-through frames (nil when the receipt has no such record: the composite's transparency is then unmeasured).
+    public var seeThroughFrames: [Int]?
 
     public init(path: String, file: WebMotionFileIdentity, sha256: String, frameHashes: [String], blankFrames: [Int],
-                moments: [WebMotionMoment]) {
+                moments: [WebMotionMoment], seeThroughFrames: [Int]? = nil) {
         self.path = path
         self.file = file
         self.sha256 = sha256
         self.frameHashes = frameHashes
         self.blankFrames = blankFrames
         self.moments = moments
+        self.seeThroughFrames = seeThroughFrames
     }
 }
 
