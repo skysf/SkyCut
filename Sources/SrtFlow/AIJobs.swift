@@ -40,6 +40,9 @@ final class AIJobs {
         let id: String
         let kind: Kind
         let startedAt = Date()
+        /// When this attempt began: `startedAt`, again at each `reopen` (a download tried again), so the round's time counts the
+        /// attempts, never the idle time between them (AIRoundTime).
+        fileprivate(set) lazy var attemptStartedAt = startedAt
         /// 跑着的时候的进度（0…1），读不到就是 nil。
         let progress: @MainActor () -> Double?
         /// 跑着的时候的明细（Sky Studio 的生成、upscale、变声：`phase`、`queue_position`、`transfer_percent`、`phase_seconds`、
@@ -147,6 +150,7 @@ final class AIJobs {
     func reopen(_ job: Job) {
         guard job.status != .running else { return }
         job.status = .running
+        job.attemptStartedAt = Date()
         job.message = nil
         job.detail = nil
         job.finishedAt = nil

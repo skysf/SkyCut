@@ -68,13 +68,14 @@ enum AIRoundTime {
         round.time.call(arrived: arrived, turn: AICallLines.current?.startedAt ?? arrived, done: Date())
     }
 
-    /// A job ended (AIJobs.finish): it adds its time to the round that was working when the call that started it got its turn
-    /// (`timingRound`), whenever it lands while that is still the project's round.
+    /// A job ended (AIJobs.finish): it adds this attempt's time (a download tried again counts from its own start) to the round
+    /// that was working when the call that started it got its turn (`timingRound`), whenever it lands while that is still the
+    /// project's round.
     static func noteJob(_ job: AIJobs.Job) {
         guard let id = job.timingRound, let shortID = job.project, let finished = job.finishedAt,
               let project = OpenProjects.shared.project(shortID: shortID),
               let round = AISession.shared.existingRound(for: project), round.id == id else { return }
-        round.time.job(started: job.startedAt, finished: finished)
+        round.time.job(started: job.attemptStartedAt, finished: finished)
     }
 
     /// get_status: the project's latest round (of the document open now), kept until the next one starts.
