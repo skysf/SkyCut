@@ -18,7 +18,7 @@ enum KokoroPieceReader {
         case empty
     }
 
-    /// 只在 `MediaReadQueue.voice` 上调（模型不同时跑两次）。`force`：切不开了，截断着也要读出来（极少见：一个词就超了）。
+    /// 只在 NeuralWork 的 voice 队列上调（模型不同时跑两次）。`force`：切不开了，截断着也要读出来（极少见：一个词就超了）。
     static func read(
         _ piece: KokoroVoicePieces.Piece, of text: String, language: String, voice: String, speed: Float,
         engine: KokoroEngine, force: Bool = false

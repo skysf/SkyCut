@@ -35,6 +35,27 @@ enum AIListenSourceReport {
     enum Words: Sendable {
         case found([Word])
         case notChecked(String)
+
+        var reason: String? {
+            if case .notChecked(let reason) = self { return reason }
+            return nil
+        }
+    }
+
+    /// What macOS's sound classifier said, or why it didn't (its call didn't answer by its deadline, or failed).
+    enum Labels: Sendable {
+        case checked([SoundLabelScores.Window])
+        case notChecked(String)
+
+        var windows: [SoundLabelScores.Window] {
+            if case .checked(let windows) = self { return windows }
+            return []
+        }
+
+        var reason: String? {
+            if case .notChecked(let reason) = self { return reason }
+            return nil
+        }
     }
 
     /// The words heard, as text, at most this many characters (enough to tell on-camera speech from noise).
@@ -42,9 +63,10 @@ enum AIListenSourceReport {
 
     /// `readStart`: the source second of the first sample; windows' starts are seconds from it.
     static func json(
-        traits: [SourceSoundDescription.Window], labels: [SoundLabelScores.Window], words: Words,
+        traits: [SourceSoundDescription.Window], labels classified: Labels, words: Words,
         readStart: Double, readEnd: Double, place: Place
     ) -> [String: JSONValue] {
+        let labels = classified.windows
         let window = SourceSoundDescription.windowSeconds
         let count = Int(((readEnd - readStart) / window + 1e-9).rounded(.down))
         var traitCounts: [String: Int] = [:]
@@ -79,7 +101,10 @@ enum AIListenSourceReport {
         ]
         let average = labelSums.map { (name: $0.key, score: $0.value / Double(max(1, count))) }
             .filter { $0.score >= labelFloor }.sorted { $0.score > $1.score }.prefix(labelsPerWindow)
-        summary["labels"] = .array(average.map { ["label": .string($0.name), "score": hundredths($0.score)] })
+        switch classified {
+        case .checked: summary["labels"] = .array(average.map { ["label": .string($0.name), "score": hundredths($0.score)] })
+        case .notChecked(let reason): summary["labels"] = .string("not checked: \(reason)")
+        }
         switch words {
         case .found(let found):
             summary["words"] = .number(Double(found.count))
@@ -92,6 +117,10 @@ enum AIListenSourceReport {
         return [
             "windows": .array(listed),
             "summary": .object(summary),
+            "coverage": [
+                "labels": .string(coverageLine(classified.reason)),
+                "words": .string(coverageLine(words.reason))
+            ],
             "note": .string(
                 "Words, not a verdict. traits: SkyCut's measures (low_drone, broadband_noise, pitched, rhythmic, speech_like; "
                     + "thresholds from one film). labels: macOS's sound classifier, each label's own score (it calls a low drone "
@@ -99,6 +128,8 @@ enum AIListenSourceReport {
             )
         ]
     }
+
+    private static func coverageLine(_ reason: String?) -> String { reason.map { "not_checked: \($0)" } ?? "checked" }
 
     private static func measures(_ f: SourceSoundFeatures) -> JSONValue {
         var object: [String: JSONValue] = [

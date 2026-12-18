@@ -11,6 +11,9 @@ import SrtFlowMCPKit
 // - ServiceChecks: finding the service and reading `ps` on this Mac, read only (no signal, ever).
 // - ReportChecks: get_status / get_settings' `neural_engine` from one report, and the words in the App's language.
 // - MonitorChecks: readings only while something is late or Settings shows the row; nothing at launch; the report follows.
+// - WorkChecks: NeuralWork's one reply (completion, deadline, cancellation, the stop flag), slots, dropped queued work.
+// - IsolationChecks and PromptReplyChecks: the bug's regression guard and its two reverse tests (Vision back on analysis;
+//   no deadline): hung Vision holds only its own slots, and every look, subject focus and listen describe still answers.
 @main enum NeuralEngineChecks {
     @MainActor static func main() async {
         KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
@@ -26,12 +29,20 @@ import SrtFlowMCPKit
         let work = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SRTFLOW_NEURAL_ENGINE_CHECK_DIR"]!).standardizedFileURL
         await runReportToolChecks(work)
         await runMonitorChecks()
+        await runWorkChecks()
+        await runIsolationChecks()
+        do {
+            try await runPromptReplyChecks(work)
+        } catch {
+            check(false, "the prompt-reply checks stopped: \(error)")
+        }
         if NeuralCheckLog.failures > 0 {
             print("FAIL: \(NeuralCheckLog.failures) Neural Engine checks")
             UserDefaults.standard.removePersistentDomain(forName: domain)
             exit(1)
         }
-        print("PASS: Neural Engine: \(NeuralCheckLog.passes) checks (state rules, the service read as the user, the report, the monitor)")
+        print("PASS: Neural Engine: \(NeuralCheckLog.passes) checks (state rules, the service read as the user, the report, the "
+            + "monitor, NeuralWork's replies and slots, isolation from analysis, prompt replies with coverage)")
     }
 }
 

@@ -10,8 +10,9 @@ import Observation
 // while an attempt is open or a kind is late, so waits grow on screen; whether this Mac has a Neural Engine at all, read once
 // off the main actor when first asked. Views subscribe only to this object.
 // Nothing here waits on a framework on the main actor: the readings hop to a utility queue and come back with one resume.
-// What it doesn't: the rules (NeuralEngineState), running attempts, the restart and the AI's request (plan N3, N4), the words
-// and views.
+// It also says whether every slot of a kind is held by work that never returned (NeuralWork.noSlotLeft).
+// What it doesn't: the rules (NeuralEngineState), running attempts (NeuralWork), the restart and the AI's request (plan N4), the
+// words and views.
 
 @MainActor
 @Observable
@@ -32,6 +33,8 @@ final class NeuralEngineMonitor {
     @ObservationIgnored private var sampler: Task<Void, Never>?
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var askedForDevices = false
+    /// Whether every slot of a kind is held by work past its deadline (NeuralWork.noSlotLeft; checks inject their own).
+    @ObservationIgnored var slotsGone: @Sendable () -> Bool = { NeuralWork.shared.noSlotLeft }
 
     private static let readQueue = DispatchQueue(label: "SrtFlow.NeuralEngine.readings", qos: .utility)
 
@@ -81,6 +84,7 @@ final class NeuralEngineMonitor {
         next.service = evaluation.service
         next.serviceRunning = evaluation.running
         next.readAt = evaluation.readAt.map(date)
+        next.noSlotLeft = slotsGone()
         if next != report { report = next }
         updateLoops()
         askForDevicesOnce()

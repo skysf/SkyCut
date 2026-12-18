@@ -508,6 +508,13 @@ xcrun swiftc \
   Sources/SrtFlow/AITextRegions.swift \
   Sources/SrtFlow/AICoverBox.swift \
   Sources/SrtFlow/AIVision.swift \
+  Sources/SrtFlow/AIVisionCoverage.swift \
+  Sources/SrtFlow/NeuralEngine/NeuralWork.swift \
+  Sources/SrtFlow/NeuralEngine/NeuralBudget.swift \
+  Sources/SrtFlow/NeuralEngine/NeuralEngineLedger.swift \
+  Sources/SrtFlow/NeuralEngine/NeuralEngineState.swift \
+  Sources/SrtFlow/NeuralEngine/NeuralEngineService.swift \
+  Sources/SrtFlow/NeuralEngine/NeuralEngineStatusReport.swift \
   Sources/SrtFlow/MediaReadQueue.swift \
   Sources/SrtFlow/MediaReadAudit.swift \
   Sources/SrtFlow/AIContactSheet.swift \

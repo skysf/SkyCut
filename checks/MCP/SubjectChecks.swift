@@ -95,7 +95,14 @@ private func checkVisionOrientation() async {
         check(false, "could not make the Vision test image")
         return
     }
-    let found = await AIVision.analyze(image, .subject).subject.salient
+    // Through NeuralWork with a look's budget: on a Mac whose compile service is stuck this says so in a minute instead of hanging
+    // (Neural Engine plan 9); on CI Vision answers.
+    let answer = await AIVision.analyze(image, .subject, budget: NeuralBudget(seconds: NeuralBudget.look))
+    if case .notChecked(let why) = answer {
+        check(false, "Neural Engine busy: Vision didn't answer the orientation check (\(why))")
+        return
+    }
+    let found = answer.findings?.subject.salient ?? []
     check(!found.isEmpty, "Vision finds the bright shape on a dark frame (got nothing)")
     if let box = found.first {
         check(box.midX < 0.5 && box.midY < 0.5, "Vision's box is turned so the top-left shape reads as top-left (got \(box))")

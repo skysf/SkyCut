@@ -33,6 +33,8 @@ enum AILookFiles {
         var entries: [JSONValue] = []
         var frames: [AIFrameSampler.Frame] = []
         var labels: [String] = []
+        let budget = NeuralBudget(seconds: NeuralBudget.look)
+        var coverage = AIVisionCoverage()
         for url in urls {
             try Task.checkCancellation()
             var entry: [String: JSONValue] = ["file": .string(AIWorkspace.shared.display(url))]
@@ -51,7 +53,7 @@ enum AILookFiles {
                 }
             }
             if let frame {
-                var seen = await AILookTool.describe(frame).objectValue ?? [:]
+                var seen = await AILookTool.describe(frame, budget: budget, coverage: &coverage).objectValue ?? [:]
                 if MediaFileTypes.isImage(url) { seen["time"] = nil }
                 entry.merge(seen) { mine, _ in mine }
                 frames.append(frame)
@@ -64,6 +66,7 @@ enum AILookFiles {
         var payload: [String: JSONValue] = [
             "looked_at": "files",
             "files": .array(entries),
+            "vision_coverage": coverage.json,
             "note": .string(
                 "One frame from the middle of each video (time is its second in the file). A video can hold several shots: "
                     + "look at it with shots=true to split it."

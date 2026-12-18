@@ -77,9 +77,26 @@ not found in the shared cache, so a fresh SkyCut build's first listen describe w
 first run did not answer within 200 s beside a waiting Vision request. **Not measured quiet**; the 180 s soft deadline stays
 (the plan's floor, above the 151 s seen under load).
 
-## 5. Files
+## 5. N3: a 12-frame look before and after (code-shots plan 12.2)
+
+The 49fbc507 build (A) against this branch (B), `TimingHarness` in `look` mode (one warm-up, then three timed 12-frame timeline
+looks; the median per run), runs in ABBA blocks, each capped at 150 s.
+
+- **The bug, reproduced by the before build** (06:34, the service busy): A's first run hung in Vision (`_ANEClient doLoadModel`
+  under `espresso_plan_build`, the stack in `before-look-hang-stack.txt`; an earlier run at 06:17 hung 6 minutes until stopped)
+  and was stopped at the cap with no answer; B's runs beside it answered in 4.6 s with every frame described. Once the network
+  was compiled both answered normally (`abba-first.jsonl`).
+- **Four blocks, a thread per attempt** (06:42, `abba-look-threads.jsonl`): A median 4.494 s, B 4.526 s; matched differences
+  B − A +0.021, +0.088, +0.047, +0.007 s, median +0.034 s; the spread 0.012 s. Over the bar.
+- **Four blocks after switching NeuralWork to reused GCD threads** (06:50, `abba-look.jsonl`; another worker's E2E ran at the
+  same time): A 4.461 s, B 4.512 s; matched differences +0.116, −0.001, +0.053, +0.009 s, median +0.031 s; the spread 0.072 s.
+  Within the bar, but the difference didn't move: B is about 30 ms (0.7 %) slower per 12-frame look in both runs.
+- Every B look described all 12 frames (`vision_coverage` 12 of 12).
+
+## 6. Files
 
 - `VisionLiveProbe.swift`, `VisionRevisionProbe.swift`, `KokoroLiveProbe.swift`, `CrossLiveProbe.swift`, `run-live.sh` (runs
   1–3; `run1-vision.jsonl`, `run1-kernel-log.txt`, `run2-vision-revisions.jsonl`, `run2-kokoro.jsonl`, `run3-cross.jsonl`,
   `service-readings.txt`); `ClassifierQuietProbe.swift` (the classifier's first run).
-- `TimingHarness.swift`, `run-timing.sh` (section 4, and N3's look before / after).
+- `TimingHarness.swift`, `run-timing.sh` (section 4, and N3's look before / after: `abba-first.jsonl`,
+  `abba-look-threads.jsonl`, `abba-look.jsonl`, `before-look-hang-stack.txt`).

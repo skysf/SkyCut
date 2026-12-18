@@ -9,9 +9,12 @@ import Vision
 // 模型写文字描述，都从这里拿。
 // 不管什么：拿这些结果干什么（AISubjectFocus、AIFrameDescription）、帧从哪来（AIFrameSampler / AIFrameComposer）。
 //
-// **Vision 的 `perform` 是同步的，会卡住调它的线程**，而且它在自己的队列上干活 —— 属于「等本进程里别的活」，
-// 照 docs/architecture/blocking-media-reads.md 一律挪出 Swift 并发的线程池：在 `MediaReadQueue.analysis`
-// 上跑，async 这边只是挂起等结果。
+// Vision's `perform` blocks its thread, and it can block for hours: a request whose network isn't compiled waits for macOS's
+// compile service, and while one waits every other Vision request in the process waits too, whatever its kind or device
+// (2026-12-18/19, docs/bugfixes/2026-12-18-vision-hangs-behind-neural-engine-compiles.md). So it runs only through NeuralWork
+// (its own threads, never MediaReadQueue): the caller gets the findings or, past its deadline (15 s a frame, or what is left of
+// the operation's budget), "not checked" with why; Vision's own errors come back the same way, never swallowed by `try?`.
+// Default devices only: N1 found no GPU / CPU placement that answers while a default request waits.
 
 enum AIVision {
     struct Options: OptionSet, Sendable {
@@ -45,12 +48,32 @@ enum AIVision {
     static let labelConfidence = 0.3
     static let maxLabels = 6
 
-    static func analyze(_ image: CGImage, _ options: Options) async -> Findings {
-        await MediaReadQueue.run(on: MediaReadQueue.analysis) { perform(image, options) }
+    /// One frame's findings, or why Vision didn't describe it (in the AI's terms, after "not checked: ").
+    enum Answer: Sendable {
+        case described(Findings)
+        case notChecked(String)
+
+        var findings: Findings? {
+            if case .described(let findings) = self { return findings }
+            return nil
+        }
     }
 
-    /// 同步地跑完所有要的请求。**只在 `MediaReadQueue.analysis` 上调。**
-    private static func perform(_ image: CGImage, _ options: Options) -> Findings {
+    /// Within `budget`: this frame waits at most Vision's soft deadline or what is left of the operation's budget.
+    static func analyze(_ image: CGImage, _ options: Options, budget: NeuralBudget) async -> Answer {
+        guard let seconds = budget.deadline(for: .vision) else { return .notChecked(NeuralBudget.spent) }
+        let perform = performer
+        switch await NeuralWork.shared.run(.vision, within: seconds, { try perform(image, options) }) {
+        case .success(let findings): return .described(findings)
+        case .failure(let miss): return .notChecked(miss.why)
+        }
+    }
+
+    /// What runs Vision's requests: the real requests; checks put a Vision that never answers here (scripts/check-neural-engine.sh).
+    nonisolated(unsafe) static var performer: @Sendable (CGImage, Options) throws -> Findings = { try perform($0, $1) }
+
+    /// Runs every request asked for, synchronously. **Only inside NeuralWork** (its own thread): it may block for hours.
+    private static func perform(_ image: CGImage, _ options: Options) throws -> Findings {
         let faces = VNDetectFaceRectanglesRequest()
         let people = VNDetectHumanRectanglesRequest()
         let salient = VNGenerateAttentionBasedSaliencyImageRequest()
@@ -71,7 +94,7 @@ enum AIVision {
         if wantsText { requests.append(text) }
         guard !requests.isEmpty else { return Findings() }
         let handler = VNImageRequestHandler(cgImage: image, orientation: .up, options: [:])
-        try? handler.perform(requests)
+        try handler.perform(requests)
 
         var findings = Findings()
         if options.contains(.subject) {

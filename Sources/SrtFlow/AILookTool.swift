@@ -17,7 +17,9 @@ import SrtFlowMCPKit
 //
 // 只读：不改工程、不动界面（不挪播放头、不摆窗口）。点名文件夹以外的文件照「动硬盘才问」的规矩先问。
 // Each way of looking reads the project only before its first await and then lets the project's line go (AICallLines.letGo()): edits
-// and looks sent after it do not wait for its frames. shots=true keeps the line until it is done (it reads the project at its end).
+// and looks sent after it do not wait for its frames; shots=true too (since 2026-12-19, Neural Engine plan 7.1).
+// Every frame's Vision work shares one 60 s budget (NeuralBudget) through NeuralWork; a frame past it says "not checked" and why,
+// and the answer's vision_coverage counts what was described.
 // A cancelled look (cancel_job on a look that became a job, AILookCall) stops between frames.
 // Timeline frames also say which edges and corners of the canvas no picture covers (`uncovered`, AIPictureCoverage: from the clips'
 // geometry, the same that decides get_timeline's fills_frame; docs/architecture/preview-free-transform.md).
@@ -37,7 +39,7 @@ enum AILookTool {
         }
         try AISoundStripRequest.refuseOutsideTimeline(args)
         if try args.bool("shots") == true {
-            // Keeps the project's line until it is done: AILookShots reads the project again at its end.
+            // Lets the project's line go once it has read its target and label (AILookShots).
             return try await AILookShots.look(args, project, size: size, wantsImage: wantsImage)
         }
         if try args.bool("text_scan") == true {
@@ -85,9 +87,12 @@ enum AILookTool {
         )
         guard !frames.isEmpty else { throw AIToolError("SkyCut could not render the timeline at those times.") }
         var described: [JSONValue] = []
+        // One budget for the whole look's Vision work (Neural Engine plan 7): past it, frames say "not checked".
+        let budget = NeuralBudget(seconds: NeuralBudget.look)
+        var coverage = AIVisionCoverage()
         for frame in frames {
             try Task.checkCancellation()
-            var entry = await describe(frame).objectValue ?? [:]
+            var entry = await describe(frame, budget: budget, coverage: &coverage).objectValue ?? [:]
             entry["on_screen"] = onScreen(state, at: frame.time, ids: ids)
             // Bare edges and corners of the canvas, from the clips' geometry (never from dark pixels): AIPictureCoverage.
             if let uncovered = AIPictureCoverage.uncovered(state, at: frame.time) { entry["uncovered"] = uncovered }
@@ -97,7 +102,8 @@ enum AILookTool {
         var payload: [String: JSONValue] = [
             "looked_at": "timeline",
             "canvas": ["width": .number(Double(Int(canvas.width))), "height": .number(Double(Int(canvas.height)))],
-            "frames": .array(described)
+            "frames": .array(described),
+            "vision_coverage": coverage.json
         ]
         await AIMotionFiles.reporting(state, projectURL: projectURL, at: frames.map(\.time), in: &payload)
         return finish(&payload, frames: frames, size: size, wantsImage: wantsImage, sound: try await strip)
@@ -159,13 +165,16 @@ enum AILookTool {
         // 一帧都取不出来：说为什么（hev1、这台 Mac 解不开、文件不在了）、怎么办（compress_videos 转一份）。
         guard !frames.isEmpty else { throw AIToolError(await AIUnreadableVideo.reason(for: url)) }
         var described: [JSONValue] = []
+        let budget = NeuralBudget(seconds: NeuralBudget.look)
+        var coverage = AIVisionCoverage()
         for frame in frames {
             try Task.checkCancellation()
-            described.append(await describe(frame))
+            described.append(await describe(frame, budget: budget, coverage: &coverage))
         }
         var payload: [String: JSONValue] = [
             "looked_at": .string(AIWorkspace.shared.display(url)),
-            "frames": .array(described)
+            "frames": .array(described),
+            "vision_coverage": coverage.json
         ]
         if let realSize { payload[MediaFileTypes.isImage(url) ? "image" : "video"] = realSize }
         if let first = frames.first?.image {
@@ -199,10 +208,11 @@ enum AILookTool {
         return times
     }
 
-    /// 一帧的文字描述：Vision 认一遍（缩小到 768 再认，够用又快）。
-    static func describe(_ frame: AIFrameSampler.Frame) async -> JSONValue {
+    /// 一帧的文字描述：Vision 认一遍（缩小到 768 再认，够用又快）, within the look's budget; `coverage` counts the frame.
+    static func describe(_ frame: AIFrameSampler.Frame, budget: NeuralBudget, coverage: inout AIVisionCoverage) async -> JSONValue {
         let small = AIContactSheet.scaled(frame.image, maxSide: 768) ?? frame.image
-        let vision = await AIVision.analyze(small, [.subject, .labels, .text])
+        let vision = await AIVision.analyze(small, [.subject, .labels, .text], budget: budget)
+        coverage.count(vision)
         return AIFrameDescription.describe(.init(time: frame.time,
                                                 luma: AIBlackBars.luma(of: frame.image, maxSide: AIBlackBars.measurementSide), vision: vision))
     }

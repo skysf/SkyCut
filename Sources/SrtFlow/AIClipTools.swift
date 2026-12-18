@@ -200,7 +200,7 @@ enum AIClipTools {
         let centre = CGPoint(x: active.midX, y: active.midY)
         let window = AIFrameFit.fillWindow(display: display, canvas: canvas, active: active, focus: centre)
         guard abs(window.width - active.width) > 0.001 || abs(window.height - active.height) > 0.001 else { return nil }
-        let samples = await AIPictureProbe.subjectSamples(of: clip)
+        let (samples, coverage) = await AIPictureProbe.subjectSamples(of: clip)
         let subject = AISubjectFocus.combine(samples.map(\.findings), window: window.size, textFirst: textFirst)
         var followed: AIFrameFit.Framing?
         if follow, !clip.isStillImage {
@@ -211,7 +211,7 @@ enum AIClipTools {
                 followed = AIFollowSubject.framing(path, window: window.size)
             }
         }
-        let json = AIPictureProbe.json(subject, window: window.size, followKeyframes: followed.map { $0.follow.count })
+        let json = AIPictureProbe.json(subject, window: window.size, followKeyframes: followed.map { $0.follow.count }, coverage: coverage)
         return (subject?.point ?? centre, json, followed)
     }
 

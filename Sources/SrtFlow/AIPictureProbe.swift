@@ -38,25 +38,37 @@ enum AIPictureProbe {
     }
 
     /// 这一段里主体在哪：沿着用到的那一截均匀抽帧，每帧让 Vision 认人脸 / 人 / 显眼的东西（源秒 + 认出来的框）。
-    static func subjectSamples(of clip: EditClip) async -> [AIFollowSubject.Sample] {
+    /// Inside an edit, so all of it within 15 s (NeuralBudget.subjectFocus): the frames Vision described, and how many of how many.
+    static func subjectSamples(of clip: EditClip) async -> (samples: [AIFollowSubject.Sample], coverage: AIVisionCoverage) {
         let count = clip.isStillImage ? 1 : subjectSampleCount(duration: clip.timelineDuration)
         let frames = await AIFrameSampler.frames(of: clip, count: count, maxSide: 640)
         var samples: [AIFollowSubject.Sample] = []
+        let budget = NeuralBudget(seconds: NeuralBudget.subjectFocus)
+        var coverage = AIVisionCoverage()
         for frame in frames {
             // 字在哪也认一下（fast，一帧几十毫秒）：没有人的幻灯片、录屏按字对准（AISubjectFocus）。
-            samples.append(.init(time: frame.time, findings: await AIVision.analyze(frame.image, [.subject, .textRegions]).subject))
+            let answer = await AIVision.analyze(frame.image, [.subject, .textRegions], budget: budget)
+            coverage.count(answer)
+            if let findings = answer.findings { samples.append(.init(time: frame.time, findings: findings.subject)) }
         }
-        return samples
+        return (samples, coverage)
     }
 
-    /// 写给 AI：认出了什么、对准哪；跟拍了就说几个关键帧，没跟但走动大就提醒。
-    static func json(_ subject: AISubjectFocus.Result?, window: CGSize, followKeyframes: Int?) -> JSONValue {
-        guard let subject else { return "none found: filled around the centre" }
+    /// 写给 AI：认出了什么、对准哪；跟拍了就说几个关键帧，没跟但走动大就提醒。With some frames not described, how many were;
+    /// with none, that the Neural Engine was busy (or why else) and the crop is centred.
+    static func json(_ subject: AISubjectFocus.Result?, window: CGSize, followKeyframes: Int?,
+                     coverage: AIVisionCoverage = AIVisionCoverage()) -> JSONValue {
+        guard let subject else {
+            guard coverage.described == 0, coverage.of > 0 else { return "none found: filled around the centre" }
+            return .string("not checked: Neural Engine busy, Vision described none of the \(coverage.of) frames "
+                + "(\(coverage.why ?? "no answer")): filled around the centre")
+        }
         var object: [String: JSONValue] = [
             "kind": .string(subject.kind.rawValue),
             "x": AIFormat.seconds(subject.point.x), "y": AIFormat.seconds(subject.point.y),
             "seen_in_frames": .number(Double(subject.frames))
         ]
+        if !coverage.complete { object["vision_coverage"] = coverage.json }
         if let followKeyframes {
             object["follows"] = .number(Double(followKeyframes))
             object["note"] = .string(

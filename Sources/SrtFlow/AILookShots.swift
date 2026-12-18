@@ -12,6 +12,8 @@ import SrtFlowMCPKit
 // 不管什么：怎么扫、怎么判断切点（AIShotScan、AIShotDetector）、描述和拼图（AILookTool 里共用的那两个）。
 //
 // 只读。点名文件夹以外的文件照规矩问一次（AIWorkspace.confirmReading）。
+// It reads the project only before its first await and then lets the project's line go (since 2026-12-19; before, it read its
+// label at the end and kept the line, so a shots look waiting on the Neural Engine held every edit behind it).
 
 @MainActor
 enum AILookShots {
@@ -28,6 +30,10 @@ enum AILookShots {
         case .ask(let question): return question
         case .target(let found): target = found
         }
+        // What this look needs from the project, read before its first await; then the calls behind it may go (AICallLines), as
+        // text_scan does: a shots look waiting for its frames' descriptions never holds the project's line (Neural Engine plan 7.1).
+        let label = target.label(project)
+        AICallLines.letGo()
         var scanned = try await AIShotScan.result(for: target.url, waiting: waitSeconds)
         if scanned == nil {
             if let job = AIShotScan.job(for: target.url) {
@@ -58,6 +64,8 @@ enum AILookShots {
         let frames = await AIFrameSampler.frames(ofVideo: target.url, at: middles, maxSide: 768, tolerance: 0.2)
         var described: [JSONValue] = []
         var labels: [String] = []
+        let budget = NeuralBudget(seconds: NeuralBudget.look)
+        var coverage = AIVisionCoverage()
         for item in page.items {
             var entry: [String: JSONValue] = ["shot": .number(Double(item.number))]
             if let clip = target.clip {
@@ -70,7 +78,8 @@ enum AILookShots {
                 entry["end"] = AIFormat.seconds(item.shot.end)
             }
             if let frame = frames.first(where: { abs($0.time - (item.shot.start + item.shot.end) / 2) < 0.001 }) {
-                var seen = await AILookTool.describe(frame).objectValue ?? [:]
+                try Task.checkCancellation()
+                var seen = await AILookTool.describe(frame, budget: budget, coverage: &coverage).objectValue ?? [:]
                 seen["time"] = nil
                 entry.merge(seen) { mine, _ in mine }
             }
@@ -78,9 +87,10 @@ enum AILookShots {
             labels.append(String(format: "#%d %.1fs", item.number, entry["start"]?.doubleValue ?? item.shot.start))
         }
         var payload: [String: JSONValue] = [
-            "looked_at": .string(target.label(project)),
+            "looked_at": .string(label),
             "shot_count": .number(Double(shots.count)),
             "shots": .array(described),
+            "vision_coverage": coverage.json,
             "note": .string(
                 "Each shot is described from its middle frame. Times are "
                     + (target.clip == nil ? "seconds in the file (use them as source_in / source_out in add_clips)."

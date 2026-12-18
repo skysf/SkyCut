@@ -28,7 +28,7 @@ func checkSourceSound() {
     let traits = SourceSoundDescription.describe(samples, sampleRate: rate)
     let words = AIListenSourceReport.Words.found([.init(start: 12.5, text: "hello"), .init(start: 13.1, text: "there"), .init(start: 18, text: "again")])
     // A clip from timeline 20 playing source 12–21 s at double speed: source 12 → 20, 15 → 21.5, 18 → 23.
-    let report = AIListenSourceReport.json(traits: traits, labels: labels, words: words, readStart: 12, readEnd: 21,
+    let report = AIListenSourceReport.json(traits: traits, labels: .checked(labels), words: words, readStart: 12, readEnd: 21,
                                            place: AIListenSourceReport.Place(start: 20, sourceStart: 12, speed: 2))
     let windows = report["windows"]?.arrayValue ?? []
     check(windows.count == 3 && windows.map { $0["from"]?.doubleValue } == [20, 21.5, 23],
@@ -45,12 +45,24 @@ func checkSourceSound() {
     check(report["summary"]?["words"]?.intValue == 3 && report["summary"]?["heard"]?.stringValue == "hello there again",
           "the summary counts the words and says what was heard")
     check(report["summary"]?["traits"]?["low_drone"]?.intValue == 1, "the summary counts each trait's windows")
-    let unchecked = AIListenSourceReport.json(traits: traits, labels: labels, words: .notChecked("no speech model"),
+    let unchecked = AIListenSourceReport.json(traits: traits, labels: .checked(labels), words: .notChecked("no speech model"),
                                               readStart: 0, readEnd: 9, place: AIListenSourceReport.Place())
     check(unchecked["summary"]?["words"]?.stringValue == "not checked: no speech model" && unchecked["windows"]?.arrayValue?.first?["words"] == nil,
           "not asked: says why, and no word counts")
     check(unchecked["note"]?.stringValue?.contains("not a verdict") == true, "the note says these are words, not a verdict")
-    let longWords = AIListenSourceReport.json(traits: [], labels: [], words: .found([.init(start: 0, text: String(repeating: "a", count: 200))]),
+    let longWords = AIListenSourceReport.json(traits: [], labels: .checked([]), words: .found([.init(start: 0, text: String(repeating: "a", count: 200))]),
                                             readStart: 0, readEnd: 3, place: .init())
     check(longWords["summary"]?["heard"]?.stringValue?.count == 120, "quoted recognition stays within the 120-character report budget")
+    check(report["coverage"]?["labels"]?.stringValue == "checked" && report["coverage"]?["words"]?.stringValue == "checked",
+          "coverage: labels and words both checked")
+    check(unchecked["coverage"]?["words"]?.stringValue == "not_checked: no speech model", "coverage says why the words weren't checked")
+    // The classifier didn't answer by its deadline (Neural Engine plan 7.4): SkyCut's traits stay, the labels say why, no window
+    // carries labels it didn't get.
+    let late = AIListenSourceReport.json(traits: traits, labels: .notChecked("the Neural Engine didn't answer in time"), words: words,
+                                         readStart: 12, readEnd: 21, place: AIListenSourceReport.Place(start: 20, sourceStart: 12, speed: 2))
+    check(late["summary"]?["labels"]?.stringValue == "not checked: the Neural Engine didn't answer in time"
+              && late["coverage"]?["labels"]?.stringValue == "not_checked: the Neural Engine didn't answer in time",
+          "labels not checked: the summary and coverage say why")
+    check((late["windows"]?.arrayValue ?? []).allSatisfy { $0["labels"] == nil && $0["traits"] != nil },
+          "no window carries labels; SkyCut's traits stay")
 }

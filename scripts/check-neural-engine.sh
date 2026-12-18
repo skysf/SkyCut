@@ -33,8 +33,23 @@ for table in "${BUILD_DIR}/SrtFlow_SrtFlow.bundle"/*.lproj; do
 done
 xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/Modules" \
   checks/NeuralEngine/Main.swift checks/NeuralEngine/StateChecks.swift checks/NeuralEngine/ServiceChecks.swift \
-  checks/NeuralEngine/ReportChecks.swift checks/NeuralEngine/MonitorChecks.swift \
+  checks/NeuralEngine/ReportChecks.swift checks/NeuralEngine/MonitorChecks.swift checks/NeuralEngine/WorkChecks.swift \
+  checks/NeuralEngine/IsolationChecks.swift checks/NeuralEngine/PromptReplyChecks.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/NeuralEngineCheck"
+# 24 one-second test patterns, each unlike the one before (a hard cut at every second), with a tone: a shots look, a timeline
+# look, subject focus and listen describe all have something to read.
+FFMPEG="${SRTFLOW_FFMPEG:-${PWD}/vendor/ffmpeg}"
+: > "${ROOT}/work/parts.txt"
+index=0
+for source in testsrc2 smptehdbars rgbtestsrc yuvtestsrc pal75bars smptebars testsrc2 smptehdbars rgbtestsrc yuvtestsrc pal75bars \
+  smptebars testsrc2 smptehdbars rgbtestsrc yuvtestsrc pal75bars smptebars testsrc2 smptehdbars rgbtestsrc yuvtestsrc pal75bars smptebars; do
+  "${FFMPEG}" -hide_banner -loglevel error -nostdin -f lavfi -i "${source}=size=640x360:rate=24" -t 1 -c:v libx264 -preset ultrafast \
+    -pix_fmt yuv420p "${ROOT}/work/part${index}.mp4"
+  printf "file '%s'\n" "${ROOT}/work/part${index}.mp4" >> "${ROOT}/work/parts.txt"
+  index=$((index + 1))
+done
+"${FFMPEG}" -hide_banner -loglevel error -nostdin -f concat -safe 0 -i "${ROOT}/work/parts.txt" \
+  -f lavfi -i "sine=frequency=440:duration=24" -map 0:v -map 1:a -c:v copy -c:a aac -shortest "${ROOT}/work/shots.mp4"
 SRTFLOW_NEURAL_ENGINE_CHECK_DIR="${ROOT}/work" SRTFLOW_SMOKE_SCRIPT="${ROOT}/isolated" SRTFLOW_SMOKE_MUTE=1 \
 python3 - "${APP}/Contents/MacOS/NeuralEngineCheck" <<'PYTHON'
 import subprocess

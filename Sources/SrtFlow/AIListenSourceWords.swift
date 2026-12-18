@@ -10,8 +10,17 @@ import SrtFlowCore
 // touches a transcript cache (listen is read-only).
 // Not here: the window reading's rules (QueuedAudioWindow), transcription itself (SpeechTranscriptionService), the report.
 
+// The whole step (locale, reservation, extraction, transcription) is one reply within `NeuralBudget.words` (BoundedReply): past
+// it the answer says not checked, and the abandoned step returns its model's reservation when it ends (Neural Engine plan 7.4).
+
 enum AIListenSourceWords {
+    static let late = "the speech recogniser didn't answer in time"
+
     static func words(_ url: URL, from: Double, to: Double) async -> AIListenSourceReport.Words {
+        await BoundedReply.within(NeuralBudget.words) { await step(url, from: from, to: to) } ?? .notChecked(late)
+    }
+
+    private static func step(_ url: URL, from: Double, to: Double) async -> AIListenSourceReport.Words {
         guard #available(macOS 26.0, *) else { return .notChecked("this Mac's speech recogniser needs macOS 26") }
         guard SpeechTranscriptionService.isAvailable else { return .notChecked("speech recognition is not available on this Mac") }
         guard let locale = await SpeechTranscriptionService.screeningLocale() else {
