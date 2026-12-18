@@ -7,9 +7,9 @@ import SrtFlowShared
 // lead reason (EditReceiptRows: the first by priority) and shows that reason's own time (the change itself, not the spot's
 // padded start); a held fix's row shows the fix's own time. A click on any row lands a spot's padding before that time, never
 // before the film's start (EditTolerances.landing), paused, so Play shows the change coming. The spots' rows come problems
-// first (needs a look, then unverified, then plain changes, each by time: `EditReceipt.spotRows`); the first `limit` are
-// shown and the rest counted, with the receipt's own overflow. "Watch only these spots" doesn't use these rows: it plays every
-// listed spot whole, in time order (SpotPlayer).
+// first (needs a look, then unverified, then plain changes, each by time: `EditReceipt.spotRows`), ranked from every spot,
+// those past the receipt's cap of listed spots too; the first `limit` are shown and the rest counted once. "Watch only these
+// spots" doesn't use these rows: it plays every listed spot whole, in time order (SpotPlayer).
 // What it doesn't: the order and the groups (SrtFlowShared's EditReceiptRows), the words (ReceiptWords), the view
 // (AIRoundReceiptView).
 
@@ -27,14 +27,15 @@ enum ReceiptRows {
     /// How many spots, and how many held fixes, are listed.
     static let limit = 4
 
-    /// The spots' rows, problems first, the first `limit`; and how many more there are (the receipt's overflow included).
+    /// The spots' rows, problems first (from every spot, past the receipt's cap too), the first `limit`; and how many more
+    /// there are, each counted once.
     static func spots(_ receipt: EditReceipt) -> (rows: [ReceiptRow], more: Int) {
         let ordered = receipt.spotRows
         let rows = ordered.prefix(limit).map { spot -> ReceiptRow in
             guard let lead = spot.lead else { return row(at: spot.from, L10n("Edited here"), help: L10n("Edited here")) }
             return row(at: lead.at, ReceiptWords.reason(lead.reason), help: ReceiptWords.reasons(spot))
         }
-        return (rows, ordered.count - rows.count + receipt.moreSpots)
+        return (rows, ordered.count - rows.count + receipt.unrankedSpots)
     }
 
     /// The held fixes' rows (after "Fix these"), the first `limit`, each at the fix's own time.

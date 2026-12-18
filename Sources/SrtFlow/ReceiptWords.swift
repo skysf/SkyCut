@@ -11,10 +11,14 @@ import SrtFlowShared
 // times (ReceiptRows), the popover itself (AIRoundReceiptView).
 
 enum ReceiptWords {
-    /// Every reason of a spot, the one its row names first (the row's help).
+    /// Every reason of a spot, the one its row names first (the row's help), each said once (two kinds can read alike).
     static func reasons(_ spot: Spot) -> String {
-        spot.marks.sorted { ($0.reason.priority, $0.at) < ($1.reason.priority, $1.at) }.map { reason($0.reason) }
-            .joined(separator: "\n")
+        var said: [String] = []
+        for mark in spot.marks.sorted(by: { ($0.reason.priority, $0.at) < ($1.reason.priority, $1.at) })
+        where !said.contains(reason(mark.reason)) {
+            said.append(reason(mark.reason))
+        }
+        return said.joined(separator: "\n")
     }
 
     static func reason(_ kind: SpotReason) -> String {

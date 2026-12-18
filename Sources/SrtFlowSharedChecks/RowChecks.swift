@@ -4,13 +4,16 @@ import SrtFlowShared
 // The person's rows of spots (edit receipt plan section 9; the user's notes, 2026-12-18): every reason's group is where the
 // counts count it, every needs-a-look reason comes before every unverified one before every plain one, a row names its spot's
 // lead reason and shows that reason's own time, the rows come problems first and then by time, and a click lands a second
-// before the time shown, never before the film's start.
+// before the time shown, never before the film's start. The rows rank every spot, past the JSON's cap of twelve too, and two
+// kinds reading the same keep their own groups, while the AI's JSON stays byte for byte what it was (Codex CXRCPT5).
 
 func runRowChecks() {
     checkGroups()
     checkGroupsAgreeWithCounts()
     checkLeadAndLanding()
     checkRowOrder()
+    checkProblemPastTheCap()
+    checkReplacedSoundsApart()
 }
 
 /// One of every kind, with its group.
@@ -96,4 +99,75 @@ private func checkRowOrder() {
                "the four rows shown are the problems")
     checkEqual(EditReceipt.rows(of: [Spot(from: 5, to: 6, reasons: ["?"]), spots[0]]).map(\.from), [0, 5],
                "a spot without kinds goes after the rest")
+}
+
+/// Fourteen plain changes, then a word cut after them: the JSON lists the first twelve in time and counts the rest, as the AI
+/// always read it; the person's first row is the word cut, and every other spot is counted once.
+private func checkProblemPastTheCap() {
+    let words = WordRevision(revision: "cap", assets: ["T": AssetWords(
+        covered: [SourceSpan(start: 0, end: 200)],
+        words: (0..<200).map { IndexWord(text: "w\($0)", start: Double($0) + 0.2, end: Double($0) + 0.8) }
+    )])
+    // Twenty-nine 2 s clips, 5 s apart, every other one left as it was (each change its own spot): the round changes the
+    // settings of fourteen and starts the last inside "w140".
+    func clips(_ changed: Bool) -> EditSnapshot {
+        Fixture.snapshot([Fixture.sound((0..<29).map { index -> SnapshotPiece in
+            let at = Double(index) * 5
+            guard changed, index % 2 == 0 else { return Fixture.piece("p\(index)", "T", at, at + 2, source: at) }
+            return index < 28 ? Fixture.piece("p\(index)", "T", at, at + 2, source: at, settings: "x")
+                : Fixture.piece("p\(index)", "T", at, at + 2, source: at + 0.5)
+        })])
+    }
+    let diff = Fixture.diff(clips(false), clips(true))
+    let cuts = EditCuts.exposed(diff).map { cut -> EditCut in
+        var judged = cut
+        let verdict = CutVerdict(kind: cut.at > 139 ? .onSpeech : .inPause)
+        judged.outgoing?.verdict = verdict
+        judged.incoming?.verdict = verdict
+        return judged
+    }
+    let receipt = EditReceipt.make(diff: diff, cuts: cuts, words: words)
+    checkEqual(receipt.allSpots.count, 15, "fifteen spots in all")
+    checkEqual(receipt.spots.map(\.from), Array(receipt.allSpots.prefix(12)).map(\.from), "the JSON lists the first twelve in time")
+    checkEqual(receipt.moreSpots, 3, "and counts the other three")
+    checkEqual(receipt.spotRows.first?.lead?.reason, .clippedWord("w140", maybe: false), "the first row is the word cut past them")
+    checkEqual(receipt.spotRows.count + receipt.unrankedSpots, 15, "every spot is a row or counted, once")
+    checkJSONUnchanged(receipt, "fourteen plain spots and a word cut")
+}
+
+/// A replaced sound that needs a look beside one that can't be told (100 ms off its picture), merged into one spot: the JSON
+/// names the reason once, as it did; the row leads with the one that needs a look, as the counts count it.
+private func checkReplacedSoundsApart() {
+    let before = Fixture.snapshot([
+        Fixture.picture([Fixture.piece("v1", "A", 0, 10, source: 0), Fixture.piece("v2", "B", 10, 20, source: 0)]),
+        Fixture.sound([Fixture.piece("v1", "A", 0, 10, source: 0), Fixture.piece("v2", "B", 10, 20, source: 0)])
+    ])
+    let after = Fixture.snapshot([
+        Fixture.picture([Fixture.piece("v1", "A", 0, 10, source: 0, link: "g1"), Fixture.piece("v2", "B", 10, 20, source: 0, link: "g2")]),
+        Fixture.sound([]),
+        Fixture.sound([Fixture.piece("voice1", "V1VOICE", 0.1, 10, source: 0, link: "g1", audioOnly: true)], lane: "a1", name: "A1"),
+        Fixture.sound([Fixture.piece("voice2", "V2VOICE", 10, 20, source: 0, link: "g2", audioOnly: true)], lane: "a2", name: "A2")
+    ])
+    let receipt = EditReceipt.make(diff: Fixture.diff(before, after), cuts: [], words: WordRevision(revision: "none", assets: [:]))
+    checkEqual(receipt.replacedSound.map(\.status), [.unverified, .needsLook], "one replacement unverified, one to look at")
+    let spot = receipt.spots.first { $0.kinds.contains(.replacedSound(.needsLook)) }
+    check(spot?.kinds.contains(.replacedSound(.unverified)) == true, "both kinds are in the one merged spot: \(receipt.spots.map(\.kinds))")
+    checkEqual(spot?.reasons.filter { $0 == "replaced sound: check the lips" }.count, 1, "its JSON reasons name it once, as before")
+    checkEqual(spot?.lead?.reason, .replacedSound(.needsLook), "its row leads with the one that needs a look")
+    checkJSONUnchanged(receipt, "two replaced sounds")
+}
+
+/// The AI's JSON is what it was: the same bytes without the rows' list, the keys it always had, the twelve spots it listed.
+private func checkJSONUnchanged(_ receipt: EditReceipt, _ name: String) {
+    var listedOnly = receipt
+    listedOnly.allSpots = []
+    guard let data = try? receipt.json(), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        check(false, "\(name): the receipt encodes as JSON")
+        return
+    }
+    checkEqual(data, try? listedOnly.json(), "\(name): the rows' list adds nothing to the JSON")
+    checkEqual(Set(object.keys), ["summary", "words_revision", "output", "words", "cuts", "sync", "replaced_sound", "subtitles",
+                                  "frame_rate", "changes", "moves", "gaps", "items", "unchanged", "spots", "more_spots",
+                                  "could_not_check"], "\(name): the JSON's keys")
+    checkEqual((object["spots"] as? [[String: Any]])?.count, receipt.spots.count, "\(name): the JSON's spots are the listed ones")
 }

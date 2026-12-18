@@ -72,8 +72,12 @@ extension Spot {
 }
 
 extension EditReceipt {
-    /// The listed spots as the person's rows: by their lead reason's group (needs a look, unverified, plain), then by its time.
-    public var spotRows: [Spot] { Self.rows(of: spots) }
+    /// Every spot as the person's rows: by their lead reason's group (needs a look, unverified, plain), then by its time. Ranked
+    /// from all of them (`allSpots`), not only the first `maxSpots` the JSON lists, so a problem past those still comes first.
+    public var spotRows: [Spot] { Self.rows(of: allSpots.isEmpty ? spots : allSpots) }
+
+    /// Spots the rows can't name: only a receipt without `allSpots` (read back from JSON) counts its overflow this way.
+    public var unrankedSpots: Int { allSpots.isEmpty ? moreSpots : 0 }
 
     /// `spots` in the rows' order (a spot without kinds, as one read back from JSON, goes last, in its place).
     public static func rows(of spots: [Spot]) -> [Spot] {

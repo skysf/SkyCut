@@ -38,6 +38,15 @@ public struct EditReceipt: Codable, Equatable, Sendable {
     public var couldNotCheck: [String]
     /// Fixes that keep every heard word, for this receipt's frozen "after" (EditFixes; filled by the App after its dry run).
     public var fixes: ReceiptFixes?
+    /// Every spot, merged and in time order, before the cap (`spots` is its first `maxSpots`, `moreSpots` the rest): the
+    /// person's rows rank the problems from it, so one past the cap still leads (Codex CXRCPT5). Not in the JSON, so the AI's
+    /// spots, their order and `more_spots` stay as they were; empty in a receipt read back from JSON.
+    public var allSpots: [Spot] = []
+
+    private enum CodingKeys: String, CodingKey {
+        case summary, wordsRevision, output, words, cuts, sync, replacedSound, subtitles, frameRate, changes, moves, gaps, items
+        case unchanged, spots, moreSpots, couldNotCheck, fixes
+    }
 
     public struct Words: Codable, Equatable, Sendable {
         public var lost: [WordPassage]
@@ -103,6 +112,7 @@ public struct EditReceipt: Codable, Equatable, Sendable {
             spots: [], moreSpots: 0, couldNotCheck: []
         )
         let spots = EditReceiptSummary.spots(receipt, diff: diff)
+        receipt.allSpots = spots
         receipt.spots = Array(spots.prefix(tolerances.maxSpots))
         receipt.moreSpots = max(0, spots.count - tolerances.maxSpots)
         receipt.couldNotCheck = EditReceiptSummary.couldNotCheck(receipt, diff: diff, uncheckedCues: subtitles.unchecked)

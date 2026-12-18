@@ -219,7 +219,9 @@ private func checkRows(_ checks: Checks, _ receipt: EditReceipt) {
     func spot(_ at: Double, _ reason: SpotReason) -> Spot {
         Spot(from: max(0, at - 1), to: at + 1, reasons: [reason.text], marks: [SpotMark(reason: reason, at: at)])
     }
+    // As read back from JSON (only the listed spots, the rest counted): four rows, problems first, the rest counted.
     var made = receipt
+    made.allSpots = []
     made.spots = [spot(0.4, .edited(track: "V1", sound: false)), spot(5, .cut(track: "V1", verdicts: [.unverified])),
                   spot(9, .clippedWord("w9", maybe: false)), spot(13, .moved(track: "A2", sound: true, shift: 0.5)),
                   spot(17, .sync(.drift)), spot(21, .sync(.unverified))]
@@ -228,8 +230,20 @@ private func checkRows(_ checks: Checks, _ receipt: EditReceipt) {
     checks.require(listed.rows.map(\.time) == [9, 17, 5, 21] && listed.more == 5,
                    "four rows, problems first, then unverified, each by time; the rest counted (\(listed.rows.map(\.time)), \(listed.more))")
     made.spots = [spot(0.4, .clippedWord("w0", maybe: true))]
+    made.moreSpots = 0
     checks.require(ReceiptRows.spots(made).rows.first.map { $0.time == 0.4 && $0.landing == 0 } == true,
                    "a change near the start shows its time and lands at 0")
+    // As made (every spot kept, Codex CXRCPT5): a word cut past the listed spots leads, and nothing is counted twice.
+    made.spots = [spot(0.4, .edited(track: "V1", sound: false)), spot(5, .cut(track: "V1", verdicts: [.unverified]))]
+    made.allSpots = made.spots + [spot(30, .clippedWord("w30", maybe: false))]
+    made.moreSpots = 1
+    let ranked = ReceiptRows.spots(made)
+    checks.require(ranked.rows.map(\.time) == [30, 5, 0.4] && ranked.more == 0,
+                   "a word cut past the listed spots leads; none counted twice (\(ranked.rows.map(\.time)), \(ranked.more))")
+    let alike = Spot(from: 0, to: 3, reasons: [SpotReason.replacedSound(.needsLook).text],
+                     marks: [SpotMark(reason: .replacedSound(.unverified), at: 1), SpotMark(reason: .replacedSound(.needsLook), at: 2)])
+    checks.require(ReceiptWords.reasons(alike) == ReceiptWords.reason(.replacedSound(.needsLook)),
+                   "two kinds that read alike are said once in a row's help (\(ReceiptWords.reasons(alike)))")
     let held = ReceiptRows.held([HeldFix(id: "f1", kind: .cutIntoPause, track: "V1", at: 45.2, clip: "b", reason: .handsOff),
                                  HeldFix(id: "f2", kind: .clickFade, track: "A1", at: 0.3, clip: "c", reason: .handsOff)])
     checks.require(held.map(\.time) == [45.2, 0.3] && abs(held[0].landing - 44.2) < 1e-9 && held[1].landing == 0,

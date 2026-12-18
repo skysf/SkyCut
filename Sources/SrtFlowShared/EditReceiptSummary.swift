@@ -44,11 +44,11 @@ enum EditReceiptSummary {
             let mark = SpotMark(reason: reason, at: min(max(0, span.start), length))
             if var last = spots.last, from <= last.to {
                 last.to = max(last.to, to)
-                // The JSON's reasons stay as they were: one text once (two kinds can read the same at a millisecond).
-                if !last.reasons.contains(reason.text) {
-                    last.reasons.append(reason.text)
-                    last.marks.append(mark)
-                }
+                // The JSON's reasons stay as they were: one text once (two kinds can read the same at a millisecond). The kinds
+                // are kept apart: a replaced sound that needs a look beside one not verified reads the same and is not the same
+                // group (Codex CXRCPT5).
+                if !last.reasons.contains(reason.text) { last.reasons.append(reason.text) }
+                if !last.marks.contains(where: { $0.reason == reason }) { last.marks.append(mark) }
                 spots[spots.count - 1] = last
             } else {
                 spots.append(Spot(from: from, to: to, reasons: [reason.text], marks: [mark]))
