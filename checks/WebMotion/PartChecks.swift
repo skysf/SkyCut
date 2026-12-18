@@ -19,6 +19,7 @@ enum PartChecks {
             return check(false, "the whole shot renders")
         }
         await joined(base)
+        await keepsSendingProgress()
         await refusals(base)
         await recovered(base)
         await alphaMarks()
@@ -32,7 +33,10 @@ enum PartChecks {
         const ctx = c.getContext('2d');
         const inside = (t, r) => !!r && t >= r[0] && t < r[1];
         window.motion = { moments: P.moments || {}, frame(t) {
-          ctx.clearRect(0, 0, W, H);
+          // A frame's own work (a fixed count: the clock's time doesn't pass inside a frame).
+          let work = 0;
+          for (let i = 0; i < (P.work || 0); i += 1) work += Math.sqrt(i);
+          ctx.clearRect(0, 0, W + (work < 0 ? 1 : 0), H);
           if (!inside(t, P.clear)) { ctx.fillStyle = P.ground || '#204060'; ctx.fillRect(0, 0, W, H); }
           if (P.corner) { ctx.clearRect(0, 0, 8, 8); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 8, 8); }
           ctx.fillStyle = inside(t, P.amber) ? '#ffbf00' : '#e0e0e0';
@@ -85,6 +89,26 @@ enum PartChecks {
         check(part.result.movieSHA256 != nil, "the composite's movie is hashed for its receipt")
     }
 
+    /// A long composite under a watch that stops a helper silent for 2.5 s: it keeps sending progress while it draws, joins,
+    /// proves and hashes (SkyCut's stall backstop would otherwise stop a real range render of a long shot).
+    private static func keepsSendingProgress() async {
+        // About 60 ms of work a frame: 104 frames on three page instances take a few seconds, longer than the watch allows silence.
+        var long = job(name: "part-long-base", parameters: ["work": 40_000_000])
+        long.duration = 10
+        guard let base = await render(long).render else { return check(false, "a 10 s shot renders") }
+        var part = job(name: "part-long", parameters: ["amber": [0.6, 9.3], "work": 40_000_000], composite: WebMotionComposite(
+            encodes: [WebMotionEncodePlan(source: 0, firstFrame: 8, frames: [8..<112])], base: Self.base(of: base)))
+        part.duration = 10
+        part.limits = WebMotionLimits(load: 2, script: 0.5, snapshot: 1, total: 300)
+        var watch = WebMotionHelperProcess.Watch()
+        watch.grace = 0
+        let started = ProcessInfo.processInfo.systemUptime
+        let run = await render(part, watch: watch)
+        let seconds = ProcessInfo.processInfo.systemUptime - started
+        check(run.render?.result.part?.drawn == [8..<112] && seconds > 3,
+              "a 104-frame range taking " + String(format: "%.1f", seconds) + " s keeps sending progress (never stopped as stalled): \(run.summary)")
+    }
+
     private static func refusals(_ base: WebMotionRender) async {
         let seam = await render(job(name: "part-seam", parameters: ["amber": [0.55, 1.3]], composite: rangeOver(base)))
         if case .failed(.partRefused(let refusal)) = seam {
@@ -134,7 +158,8 @@ enum PartChecks {
         let earlier = WebMotionSource(html: page, parametersJSON: String(data: try! JSONSerialization.data(withJSONObject: ["moments": ["start": 0.25, "land": 1.5]]), encoding: .utf8)!)
         let plans = overlay.recipe.encodePlans().map { WebMotionEncodePlan(source: $0.source, firstFrame: $0.firstFrame, frames: $0.frames) }
         let again = await render(job(name: "part-recovered", parameters: amber,
-                                     composite: WebMotionComposite(earlier: [earlier], encodes: plans, base: nil, format: .hevc, hasAlpha: false)))
+                                     composite: WebMotionComposite(earlier: [earlier], encodes: plans, base: nil,
+                                                                   format: base.result.movie?.format ?? .hevc, hasAlpha: false)))
         guard let recovered = again.render else { return check(false, "a composite is drawn again from its recipe: \(again.summary)") }
         check(recovered.result.frameHashes == part.result.frameHashes && recovered.result.part?.keptByteForByte == nil
                 && recovered.result.moments == part.result.moments,

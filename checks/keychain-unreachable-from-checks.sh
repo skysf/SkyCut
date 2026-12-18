@@ -90,7 +90,7 @@ for script in scripts:
                 continue
             if flag_value or token.startswith("-"):
                 continue
-            if re.fullmatch(r"\$\{?BUILD_DIR\}?/(SrtFlowCore|SrtFlowMCPKit|SrtFlowWebMotionKit|SrtFlowKokoro)\.build/\*\.o", token):
+            if re.fullmatch(r"\$\{?BUILD_DIR\}?/(SrtFlowCore|SrtFlowMCPKit|SrtFlowWebMotionKit|SrtFlowKokoro|SrtFlowShared)\.build/\*\.o", token):
                 continue   # a library target's objects: no keychain code in them (KeychainNative is the App's)
             if re.match(r"\$\{?BUILD_DIR\}?/SrtFlow\.(build|product)/", token):
                 links_app = True   # the App's own objects

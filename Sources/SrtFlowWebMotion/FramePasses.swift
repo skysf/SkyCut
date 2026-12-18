@@ -87,7 +87,7 @@ final class FramePasses {
             let finishing = report.elapsed
             try await encoder.finish(frames: request.frameCount)
             try await readBack(encoder)
-            try hash(encoder)
+            try await hash(encoder)
             try install(encoder)
             report.timing.finishSeconds = report.elapsed - finishing - (report.timing.hashSeconds ?? 0)
             return encoder.format
@@ -147,10 +147,10 @@ final class FramePasses {
     }
 
     /// The whole file, once, after it read back right: what SkyCut's receipt binds (code-shots plan 7.6). rename(2) keeps the bytes.
-    private func hash(_ encoder: FrameEncoder) throws {
+    private func hash(_ encoder: FrameEncoder) async throws {
         let start = report.elapsed
         do {
-            report.movieDigest = try WebMotionMovieDigest.sha256(of: encoder.url)
+            report.movieDigest = try await MovieHashing.digest(of: encoder.url)
         } catch {
             throw HelperFailure(description: "The written movie could not be read to hash it: \(error.localizedDescription)")
         }

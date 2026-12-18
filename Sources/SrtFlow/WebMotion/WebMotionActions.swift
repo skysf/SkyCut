@@ -40,7 +40,7 @@ enum WebMotionActions {
             throw AIToolError(L10n("The project, clip, or source track changed during rendering. The movie was kept in the cache; no edit was applied."))
         }
         // The last await before the commit: from here to `commit` nothing else runs.
-        let rendered = try await inCurrentFolder(made, project: project)
+        let rendered = try await inCurrentFolder(made, project: project, generation: generation)
         guard project.isCurrentGeneration(generation),
               id == nil || (WebMotionProjectFiles.sameEdit(project.state.clip(with: id!), before)
                 && WebMotionSourceLane.capture(id, in: project.state) == sourceLane) else {
@@ -140,10 +140,13 @@ enum WebMotionActions {
     /// generation (docs/plans/2026-12-18-code-shots.md, Fact 11), so the movie and its receipt are carried there first, with Save As's rule
     /// (`WebMotionProjectFiles.carry`), and a mark there goes (a render of the fingerprint removes it). Recovery, Render Again and a cleaned
     /// clip taking today's movie land through it too. Throws when the folder keeps moving.
-    static func inCurrentFolder(_ rendered: WebMotionCache.Rendered, project: VideoEditProject) async throws -> WebMotionCache.Rendered {
+    static func inCurrentFolder(_ rendered: WebMotionCache.Rendered, project: VideoEditProject,
+                                generation: Int) async throws -> WebMotionCache.Rendered {
         beforeFolderCheckForChecks?(project)
         var rendered = rendered
         for _ in 0..<3 {
+            // Never into another document's folder: the one this render began for must still be open, and the work still wanted.
+            guard project.isCurrentGeneration(generation), !Task.isCancelled else { break }
             let folder = cacheDirectory(for: project)
             guard rendered.file.deletingLastPathComponent().standardizedFileURL != folder.standardizedFileURL else { return rendered }
             let source = rendered.file, destination = folder.appendingPathComponent(rendered.file.lastPathComponent)

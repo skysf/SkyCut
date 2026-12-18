@@ -16,7 +16,9 @@ func runMomentChecks() {
     runMomentTimeChecks()
 }
 
-private func read(_ json: String?) -> MotionMoments.Reading { MotionMoments.read(json: json, lastFrame: 47, frameOf: frameOf) }
+private func read(_ json: String?) -> MotionMoments.Reading {
+    MotionMoments.read(json: json, lastFrame: 47, lastTime: timeOf(47), frameOf: frameOf)
+}
 
 private func isMalformed(_ reading: MotionMoments.Reading, saying text: String) -> Bool {
     if case .malformed(let why) = reading { return why.contains(text) }
@@ -44,6 +46,9 @@ private func runMomentReadingChecks() {
     if case .declared = read("{\"land\":\(47.0 / 24)}") {} else { check(false, "a moment on the last frame (47/24 s) is allowed") }
     checkEqual(read(#"{"one":1,"zero":0}"#), .declared(["one": 1, "zero": 0]), "the numbers 1 and 0 are seconds, not booleans")
     check(isMalformed(read(#"{"land":1.96}"#), saying: "outside the render"), "a moment after the last frame is refused")
+    var asked = false
+    let huge = MotionMoments.read(json: #"{"land":1e300}"#, lastFrame: 47, lastTime: timeOf(47)) { asked = true; return frameOf($0) }
+    check(isMalformed(huge, saying: "outside the render") && !asked, "a huge second is refused before it is made a frame number")
     let many = (0..<25).map { "\"m\($0)\":0" }.joined(separator: ",")
     check(isMalformed(read("{\(many)}"), saying: "at most 24"), "25 moments are refused")
     let enough = (0..<24).map { "\"m\($0)\":0" }.joined(separator: ",")

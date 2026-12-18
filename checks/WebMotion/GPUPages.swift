@@ -73,6 +73,39 @@ enum GPUPages {
         </script></body></html>
         """
 
+    /// A WebGPU page that makes and destroys its own device every frame: its own mistake, a page error.
+    static let destroysItsDevice = """
+        <!doctype html><html><head>\(tag)</head><body style="margin:0;background:transparent"><canvas id="c"></canvas><script>
+        const ctx = document.getElementById('c').getContext('2d');
+        window.motion = { async frame(t) {
+          const device = await (await navigator.gpu.requestAdapter()).requestDevice();
+          ctx.fillStyle = '#123'; ctx.fillRect(0, 0, 10, 10);
+          device.destroy();
+          await device.lost;
+        } };
+        </script></body></html>
+        """
+
+    /// A visible canvas handed to an OffscreenCanvas and asked for WebGPU there: a page error, as on the canvas itself.
+    static let transferredCanvas = """
+        <!doctype html><html><head>\(tag)</head><body style="margin:0;background:transparent"><canvas id="c"></canvas><script>
+        const context = document.getElementById('c').transferControlToOffscreen().getContext('webgpu');
+        window.motion = { frame() {} };
+        </script></body></html>
+        """
+
+    /// A WebGL2 page that loses its own context: its own mistake, a page error.
+    static let losesItsContext = """
+        <!doctype html><html><head>\(tag)</head><body style="margin:0;background:transparent"><canvas id="c"></canvas><script>
+        const gl = document.getElementById('c').getContext('webgl2');
+        const lost = new Promise((resolve) => gl.canvas.addEventListener('webglcontextlost', resolve, { once: true }));
+        window.motion = { async frame(t) {
+          if (t > 0) { gl.getExtension('WEBGL_lose_context').loseContext(); await lost; }
+          gl.clearColor(0, 1, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+        } };
+        </script></body></html>
+        """
+
     /// No tag: throws if it is told a method (it must see exactly what every page always saw).
     static let untagged = """
         <!doctype html><html><body style="margin:0;background:#123"><script>

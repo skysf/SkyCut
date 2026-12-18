@@ -245,7 +245,8 @@ final class HelperRun {
     /// What one page instance declared, read with the shared rules on this render's grid.
     private func reading(_ loaded: PageWorker.Loaded) -> MotionMoments.Reading {
         if let error = loaded.momentsError { return .malformed(error) }
-        return MotionMoments.read(json: loaded.momentsJSON, lastFrame: request.frameCount - 1, frameOf: request.firstFrame(atOrAfter:))
+        return MotionMoments.read(json: loaded.momentsJSON, lastFrame: request.frameCount - 1,
+                                  lastTime: request.time(ofFrame: request.frameCount - 1), frameOf: request.firstFrame(atOrAfter:))
     }
 
     /// Every page instance must declare the same, or the page is not a picture of its parameters: "same t twice" fails with both.
@@ -273,9 +274,11 @@ final class HelperRun {
     }
 
     private func validate(_ loaded: PageWorker.Loaded) throws {
-        // Fail closed: a `webgpu` attempt's page must be where the lock put it, in a secure context; every other page never is.
-        guard loaded.secureContext == secure, loaded.href == (secure ? Lockdown.secureOrigin.absoluteString : "about:blank") else {
-            throw HelperFailure(description: "SkyCut's page lock did not hold: the page is at \(loaded.href.prefix(80)) "
+        // Fail closed: a `webgpu` attempt's page must have the origin the lock gave it, in a secure context; every other page has
+        // about:blank's opaque origin. The origin, not the address: a page may change its address within its origin (pushState).
+        let origin = secure ? "https://" + (Lockdown.secureOrigin.host ?? "") : "null"
+        guard loaded.secureContext == secure, loaded.origin == origin else {
+            throw HelperFailure(description: "SkyCut's page lock did not hold: the page's origin is \(loaded.origin.prefix(80)) "
                 + "(secure context: \(loaded.secureContext)).")
         }
         if let capability = loaded.capability { throw capability }

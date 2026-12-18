@@ -42,12 +42,21 @@ final class CapabilityRun {
         let legacySurface = try await surface(of: legacy)
         let webgl2 = try await measureWebGL2(legacy)
         report.progress("calibrate", done: 1, total: 2)
-        let page = try await open(secure: true)
-        var proof = try await prove(page, legacySurface: legacySurface)
-        var webgpu = WebMotionCapability.Method(available: false, why: proof.why, adapter: nil)
-        if proof.proven { webgpu = try await measureWebGPU(page) }
-        if proof.proven { proof = try await refusesSecondNavigation(page, proof) }
-        if !proof.proven { webgpu = .init(available: false, why: proof.why, adapter: nil) }
+        var proof: WebMotionCapability.Proof
+        var webgpu: WebMotionCapability.Method
+        do {
+            let page = try await open(secure: true)
+            proof = try await prove(page, legacySurface: legacySurface)
+            webgpu = .init(available: false, why: proof.why, adapter: nil)
+            if proof.proven { webgpu = try await measureWebGPU(page) }
+            if proof.proven { proof = try await refusesSecondNavigation(page, proof) }
+            if !proof.proven { webgpu = .init(available: false, why: proof.why, adapter: nil) }
+        } catch {
+            // The secure lock can't even be set up here (a WebKit without one of its switches, say): WebGPU is unavailable, with
+            // why, and what was measured of the legacy load stands. The lock is never relaxed to get further.
+            let why = "SkyCut's secure page origin is not proven on this Mac: \(error)"
+            (proof, webgpu) = (.init(proven: false, why: why, details: []), .init(available: false, why: why, adapter: nil))
+        }
         report.progress("calibrate", done: 2, total: 2)
         let versions = HelperRun.versions()
         return WebMotionCapability(secureOrigin: proof, webgpu: webgpu, webgl2: webgl2, macOSBuild: versions.macOSBuild,

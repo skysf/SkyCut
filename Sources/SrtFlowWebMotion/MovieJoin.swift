@@ -57,7 +57,7 @@ enum MovieJoin {
     }
 
     /// Copies every piece's samples, in order, into one movie at `output`, each at its frame's time.
-    static func join(_ pieces: [Piece], hint: CMFormatDescription, frames: Int, fps: Int, to output: URL) async throws {
+    static func join(_ pieces: [Piece], hint: CMFormatDescription, frames: Int, fps: Int, to output: URL, pulse: ProgressPulse) async throws {
         var movies: [URL: Movie] = [:]
         for piece in pieces where movies[piece.movie] == nil { movies[piece.movie] = try await movie(piece.movie) }
         let sources = movies
@@ -74,8 +74,9 @@ enum MovieJoin {
             guard writer.startWriting() else { throw Failure(description: "The joined movie could not be started: \(String(describing: writer.error)).") }
             writer.startSession(atSourceTime: .zero)
             for piece in pieces {
-                try forEachSample(of: sources[piece.movie]!, from: piece.firstSample, count: piece.frames.count, fps: fps) { offset, sample in
-                    let retimed = try retime(sample, to: piece.frames.lowerBound + offset, fps: fps)
+                let samples = try SampleReader(sources[piece.movie]!, from: piece.firstSample, count: piece.frames.count, fps: fps)
+                for offset in 0..<piece.frames.count {
+                    let retimed = try retime(try samples.next(), to: piece.frames.lowerBound + offset, fps: fps)
                     while !input.isReadyForMoreMediaData {
                         guard writer.status == .writing else { break }
                         usleep(2_000)
@@ -83,6 +84,7 @@ enum MovieJoin {
                     guard writer.status == .writing, input.append(retimed) else {
                         throw Failure(description: "Frame \(piece.frames.lowerBound + offset) could not be joined: \(String(describing: writer.error)).")
                     }
+                    pulse.advance()
                 }
             }
             input.markAsFinished()
@@ -96,32 +98,47 @@ enum MovieJoin {
         }
     }
 
-    /// Calls `body` with each compressed sample `first..<first + count` of the track (in decode order: every frame is whole).
-    private static func forEachSample(of movie: Movie, from first: Int, count: Int, fps: Int,
-                                      _ body: (Int, CMSampleBuffer) throws -> Void) throws {
-        let reader = try AVAssetReader(asset: movie.asset)
-        let output = AVAssetReaderTrackOutput(track: movie.track, outputSettings: nil)
-        output.alwaysCopiesSampleData = false
-        reader.timeRange = CMTimeRange(start: CMTime(value: Int64(first), timescale: Int32(fps)),
-                                       duration: CMTime(value: Int64(count), timescale: Int32(fps)))
-        reader.add(output)
-        guard reader.startReading() else { throw Failure(description: "A movie could not be read: \(String(describing: reader.error)).") }
-        defer { reader.cancelReading() }
-        var offset = 0
-        // A passthrough buffer may hold several samples: each is taken on its own.
-        while offset < count, let buffer = output.copyNextSampleBuffer() {
-            for index in 0..<CMSampleBufferGetNumSamples(buffer) where offset < count {
-                var single: CMSampleBuffer?
-                guard CMSampleBufferCopySampleBufferForRange(allocator: nil, sampleBuffer: buffer, sampleRange: CFRange(location: index, length: 1),
-                                                             sampleBufferOut: &single) == noErr, let single,
-                      CMTimeCompare(CMSampleBufferGetPresentationTimeStamp(single), CMTime(value: Int64(first + offset), timescale: Int32(fps))) == 0 else {
-                    throw Failure(description: "Sample \(first + offset) of a movie is out of place.")
-                }
-                try body(offset, single)
-                offset += 1
-            }
+    /// The compressed samples `first..<first + count` of a movie, one at a time (a passthrough buffer may hold several), each
+    /// checked to be at its frame's time.
+    private final class SampleReader {
+        private let reader: AVAssetReader
+        private let output: AVAssetReaderTrackOutput
+        private let first: Int
+        private let fps: Int
+        private var buffer: CMSampleBuffer?
+        private var inBuffer = 0
+        private(set) var taken = 0
+
+        init(_ movie: Movie, from first: Int, count: Int, fps: Int) throws {
+            reader = try AVAssetReader(asset: movie.asset)
+            output = AVAssetReaderTrackOutput(track: movie.track, outputSettings: nil)
+            output.alwaysCopiesSampleData = false
+            reader.timeRange = CMTimeRange(start: CMTime(value: Int64(first), timescale: Int32(fps)),
+                                           duration: CMTime(value: Int64(count), timescale: Int32(fps)))
+            reader.add(output)
+            (self.first, self.fps) = (first, fps)
+            guard reader.startReading() else { throw Failure(description: "A movie could not be read: \(String(describing: reader.error)).") }
         }
-        guard offset == count else { throw Failure(description: "A movie has \(offset) of the \(count) samples asked for.") }
+
+        deinit { reader.cancelReading() }
+
+        func next() throws -> CMSampleBuffer {
+            while buffer == nil || inBuffer >= CMSampleBufferGetNumSamples(buffer!) {
+                guard let next = output.copyNextSampleBuffer() else {
+                    throw Failure(description: "A movie ran out of samples at \(first + taken).")
+                }
+                (buffer, inBuffer) = (next, 0)
+            }
+            var single: CMSampleBuffer?
+            guard CMSampleBufferCopySampleBufferForRange(allocator: nil, sampleBuffer: buffer!, sampleRange: CFRange(location: inBuffer, length: 1),
+                                                         sampleBufferOut: &single) == noErr, let single,
+                  CMTimeCompare(CMSampleBufferGetPresentationTimeStamp(single), CMTime(value: Int64(first + taken), timescale: Int32(fps))) == 0 else {
+                throw Failure(description: "Sample \(first + taken) of a movie is out of place.")
+            }
+            inBuffer += 1
+            taken += 1
+            return single
+        }
     }
 
     private static func retime(_ sample: CMSampleBuffer, to frame: Int, fps: Int) throws -> CMSampleBuffer {
@@ -137,19 +154,17 @@ enum MovieJoin {
     }
 
     /// Whether each sample of `piece` in `joined` (at its output frames) has exactly the bytes of its origin sample.
-    static func samplesEqual(_ piece: Piece, in joined: URL, fps: Int) async throws -> Bool {
-        let origin = try await movie(piece.movie), copy = try await movie(joined)
-        let tracks = (origin, copy)
+    static func samplesEqual(_ piece: Piece, in joined: URL, fps: Int, pulse: ProgressPulse) async throws -> Bool {
+        let tracks = (try await movie(piece.movie), try await movie(joined))
         return try await off {
-            var originals: [Data] = []
-            try forEachSample(of: tracks.0, from: piece.firstSample, count: piece.frames.count, fps: fps) { _, sample in
-                originals.append(try bytes(of: sample))
+            // In lockstep, one sample of each at a time: nothing of a long run is held at once.
+            let origin = try SampleReader(tracks.0, from: piece.firstSample, count: piece.frames.count, fps: fps)
+            let copy = try SampleReader(tracks.1, from: piece.frames.lowerBound, count: piece.frames.count, fps: fps)
+            for _ in 0..<piece.frames.count {
+                guard try bytes(of: try origin.next()) == bytes(of: try copy.next()) else { return false }
+                pulse.advance()
             }
-            var equal = true
-            try forEachSample(of: tracks.1, from: piece.frames.lowerBound, count: piece.frames.count, fps: fps) { offset, sample in
-                if try bytes(of: sample) != originals[offset] { equal = false }
-            }
-            return equal
+            return true
         }
     }
 

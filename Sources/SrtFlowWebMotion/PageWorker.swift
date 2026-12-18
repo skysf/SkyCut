@@ -27,9 +27,9 @@ final class PageWorker {
         let width: Double
         let height: Double
         let ratio: Double
-        /// `isSecureContext` and `location.href` as the page sees them.
+        /// `isSecureContext` and the page's origin as it sees them ("null" for about:blank).
         let secureContext: Bool
-        let href: String
+        let origin: String
         /// The method given can't draw here (the GPU rules saw it while loading).
         let capability: CapabilityFailure?
         /// `window.motion.moments` after a JSON round trip (nil: none declared), or why it couldn't be read.
@@ -97,7 +97,7 @@ final class PageWorker {
         return Loaded(errors: report["errors"] as? [String] ?? [], hasFrame: report["hasFrame"] as? Bool ?? false,
                       declaredDuration: (report["duration"] as? NSNumber)?.doubleValue,
                       width: number("width"), height: number("height"), ratio: number("ratio"),
-                      secureContext: report["secure"] as? Bool ?? false, href: report["href"] as? String ?? "",
+                      secureContext: report["secure"] as? Bool ?? false, origin: report["origin"] as? String ?? "",
                       capability: CapabilityFailure(report["capability"]),
                       momentsJSON: report["moments"] as? String, momentsError: report["momentsError"] as? String)
     }

@@ -29,7 +29,12 @@ enum MethodChecks {
             check(ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1",
                   "WebGPU's injected failures need WebGPU (\(capability.webgpu.why ?? "")); set SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 on a runner without it")
         }
-        if capability.webgl2.available { await injected("webgl", method: "webgl2", kind: .contextLost, available: available) }
+        if capability.webgl2.available {
+            await injected("webgl", method: "webgl2", kind: .contextLost, available: available)
+            let own = await render(SecureChecks.job(GPUPages.losesItsContext, name: "method-own-loss", method: "webgl2"))
+            check(own.rejected?.failure?.check == .noPageErrors && own.rejected?.failure?.message.contains("lost its own WebGL context") == true,
+                  "a page that loses its own WebGL context makes a page error, not a step-down: \(own.rejected?.failure?.message ?? own.summary)")
+        }
         await withoutWebGPU(webgl2: capability.webgl2.available)
     }
 

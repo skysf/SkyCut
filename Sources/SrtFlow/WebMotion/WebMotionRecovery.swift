@@ -212,7 +212,7 @@ enum WebMotionRecovery {
         for before in missing {
             guard let record = before.webMotion, !Task.isCancelled, project.isCurrentGeneration(generation) else { return }
             do {
-                let restored = try await Restored.render(record, for: project)
+                let restored = try await Restored.render(record, for: project, generation: generation)
                 guard !Task.isCancelled, project.isCurrentGeneration(generation) else { return }
                 put(restored, into: [before], of: project, expected: &expected)
             } catch {
@@ -227,10 +227,10 @@ enum WebMotionRecovery {
         var rendered: WebMotionCache.Rendered
         var info: MediaInfo
 
-        @MainActor static func render(_ record: WebMotionClipRecord, for project: VideoEditProject) async throws -> Restored {
+        @MainActor static func render(_ record: WebMotionClipRecord, for project: VideoEditProject, generation: Int) async throws -> Restored {
             let rendered = try await WebMotionCache.render(record, directory: WebMotionActions.cacheDirectory(for: project))
             let info = try await MediaProbe.probe(url: rendered.file, ffmpeg: nil).get()
-            return Restored(rendered: try await WebMotionActions.inCurrentFolder(rendered, project: project), info: info)
+            return Restored(rendered: try await WebMotionActions.inCurrentFolder(rendered, project: project, generation: generation), info: info)
         }
     }
 
@@ -304,7 +304,7 @@ enum WebMotionRecovery {
             guard let record = movie.clips[0].webMotion,
                   let found = await WebMotionCache.existing(record, directory: WebMotionActions.cacheDirectory(for: project)),
                   let info = try? await MediaProbe.probe(url: found.file, ffmpeg: nil).get(),
-                  let there = try? await WebMotionActions.inCurrentFolder(found, project: project) else { continue }
+                  let there = try? await WebMotionActions.inCurrentFolder(found, project: project, generation: generation) else { continue }
             guard !Task.isCancelled, project.isCurrentGeneration(generation) else { return cleaned }
             put(Restored(rendered: there, info: info), into: movie.clips, of: project, expected: &expected)
             taken.formUnion(movie.clips.map(\.id))
@@ -342,7 +342,7 @@ enum WebMotionRecovery {
                 return
             }
             do {
-                let restored = try await Restored.render(record, for: project)
+                let restored = try await Restored.render(record, for: project, generation: generation)
                 guard !Task.isCancelled, project.isCurrentGeneration(generation) else { return }
                 put(restored, into: movie.clips, of: project, expected: &expected)
             } catch {

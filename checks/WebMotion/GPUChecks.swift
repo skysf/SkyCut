@@ -16,7 +16,7 @@ enum GPUChecks {
         guard capability.webgpu.available else {
             let why = capability.webgpu.why ?? "no reason given"
             if ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1" {
-                print("  ! gpu: 9 checks not run: this runner has no WebGPU (\(why)); SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 says so")
+                print("  ! gpu: 11 checks not run: this runner has no WebGPU (\(why)); SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 says so")
                 return
             }
             return check(false, "WebGPU draws on this Mac (set SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 only on a runner without it): \(why)")
@@ -54,6 +54,12 @@ enum GPUChecks {
         let run = await render(SecureChecks.job(GPUPages.visibleCanvas, name: "gpu-visible", method: "webgpu"))
         check(run.rejected?.failure?.check == .noPageErrors && run.rejected?.failure?.message.contains("OffscreenCanvas") == true,
               "a visible canvas asked for WebGPU is a page error naming the pattern: \(run.rejected?.failure?.message ?? run.summary)")
+        let transferred = await render(SecureChecks.job(GPUPages.transferredCanvas, name: "gpu-transferred", method: "webgpu"))
+        check(transferred.rejected?.failure?.message.contains("handed to an OffscreenCanvas") == true,
+              "…also when it was handed to an OffscreenCanvas: \(transferred.rejected?.failure?.message ?? transferred.summary)")
+        let destroyed = await render(SecureChecks.job(GPUPages.destroysItsDevice, name: "gpu-destroyed", method: "webgpu"))
+        check(destroyed.rejected?.failure?.check == .noPageErrors && destroyed.rejected?.failure?.message.contains("destroyed its own") == true,
+              "a page that destroys its own device makes a page error, not a step-down: \(destroyed.rejected?.failure?.message ?? destroyed.summary)")
     }
 
     private static func alpha() async {

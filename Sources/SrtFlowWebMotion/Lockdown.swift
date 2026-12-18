@@ -73,6 +73,10 @@ enum Lockdown {
     /// WebGPU would be (macOS 15 is not testable on a real Mac here: docs/plans/2026-12-18-code-shots.md, section 2, item 7).
     static var testWithoutWebGPU: Bool { ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_TEST_NO_WEBGPU"] == "1" }
 
+    /// Checks only (`SRTFLOW_WEB_MOTION_TEST_MISSING_SWITCH=1`): one of the secure origin's switches is missing, as on a WebKit
+    /// that doesn't have it: the secure load is refused (fail closed) and the calibration says WebGPU is unavailable.
+    static var testMissingSwitch: Bool { ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_TEST_MISSING_SWITCH"] == "1" }
+
     /// One rule: block every URL. The page itself comes from `loadHTMLString`, which is not a load these rules see.
     static func compileRuleList(storeDirectory: URL) async throws -> WKContentRuleList {
         try FileManager.default.createDirectory(at: storeDirectory, withIntermediateDirectories: true)
@@ -104,7 +108,7 @@ enum Lockdown {
         configuration.allowsAirPlayForMediaPlayback = false
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         try switchOff(switchedOffFeatures, in: configuration.preferences)
-        if secure { try switchOff(secureContextFeatures, in: configuration.preferences) }
+        if secure { try switchOff(secureContextFeatures + (testMissingSwitch ? ["NoSuchFeatureForChecks"] : []), in: configuration.preferences) }
         if testWithoutWebGPU { try switchOff(["WebGPUEnabled"], in: configuration.preferences) }
         let content = WKUserContentController()
         content.add(ruleList)

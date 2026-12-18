@@ -305,7 +305,7 @@ enum PageClock {
           hasFrame: !!(ready && typeof ready.frame === 'function'),
           duration: ready && typeof ready.duration === 'number' ? ready.duration : null,
           width: window.innerWidth, height: window.innerHeight, ratio: window.devicePixelRatio,
-          secure: window.isSecureContext === true, href: String(location.href),
+          secure: window.isSecureContext === true, origin: String(self.origin),
           capability: gpuRules ? gpuRules.failure() : null,
         };
       };

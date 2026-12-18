@@ -10,6 +10,7 @@ enum SecureChecks {
     static func run() async {
         section("The secure origin, proven under the lock")
         await proof()
+        await missingSwitch()
         await brokenProof()
         await reachAtTheOrigin()
         await hostileAtTheOrigin()
@@ -35,6 +36,18 @@ enum SecureChecks {
         check((capability.webgl2.available && capability.webgl2.adapter?.isEmpty == false) || (noGPU && capability.webgl2.why != nil),
               "WebGL2 draws here and names its adapter (or, on a runner without a GPU, says why not): "
               + (capability.webgl2.why ?? capability.webgl2.adapter ?? ""))
+    }
+
+    /// A WebKit without one of the secure origin's switches: the secure load is refused, the calibration still reports.
+    private static func missingSwitch() async {
+        Fixture.setEnvironment("SRTFLOW_WEB_MOTION_TEST_MISSING_SWITCH", "1")
+        defer { Fixture.setEnvironment("SRTFLOW_WEB_MOTION_TEST_MISSING_SWITCH", nil) }
+        guard let capability = try? await WebMotionRenderer.calibrate() else {
+            return check(false, "a calibration on a WebKit missing a secure switch still reports what it measured")
+        }
+        check(!capability.secureOrigin.proven && capability.secureOrigin.why?.contains("NoSuchFeatureForChecks") == true
+                && !capability.webgpu.available && capability.webgl2.why == nil || ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1",
+              "a missing secure switch: WebGPU unavailable with why, WebGL2's measurement kept: \(capability.secureOrigin.why ?? "proven")")
     }
 
     private static func brokenProof() async {

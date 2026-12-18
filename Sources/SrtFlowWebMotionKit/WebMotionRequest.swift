@@ -139,7 +139,11 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
     /// a millionth of a frame of a boundary counts as on it, so float noise never moves a moment a whole frame.
     public func firstFrame(atOrAfter time: Double) -> Int {
         guard time.isFinite else { return 0 }
-        return Int((time * Double(fps) - 1e-6).rounded(.up))
+        // Never trap: a time past every frame a request may have (7,200) answers "after the end" without making a huge Int.
+        let frame = (time * Double(fps) - 1e-6).rounded(.up)
+        guard frame < 1e9 else { return 1_000_000_000 }
+        guard frame > -1e9 else { return -1_000_000_000 }
+        return Int(frame)
     }
 
     /// The viewport width in CSS px (may be fractional on portrait canvases, e.g. 607.5 for 1080 × 1920).

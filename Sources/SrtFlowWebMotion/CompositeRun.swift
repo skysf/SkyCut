@@ -41,6 +41,17 @@ final class CompositeRun {
     private var staging: URL?
     private var encodeMovies: [URL] = []
     private var fed: [[Int]] = []
+    /// Frames drawn so far and in all (seams, encodes with their lead-ins, samples): a progress event after each batch.
+    private var progressDone = 0
+    private lazy var progressTotal: Int = composite.encodes.reduce(0) { total, plan in
+        let frames = plan.frames.reduce(0) { $0 + $1.count }
+        return total + frames + (plan.frames.contains { $0.contains(plan.firstFrame) } ? 0 : 1)
+    } + 4 * composite.encodes.count + request.samples * (composite.earlier.count + 1)
+
+    private func drewFrames(_ count: Int) {
+        progressDone += count
+        report.progress("frames", done: min(progressDone, progressTotal), total: progressTotal)
+    }
 
     init(request: WebMotionRequest, composite: WebMotionComposite, drawer: FrameDrawer, load: @escaping Loader) {
         self.request = request
@@ -72,7 +83,7 @@ final class CompositeRun {
         let (joined, pieces) = try await joinMovies()
         let proofs = try await prove(joined, pieces)
         report.timing.joinSeconds = report.elapsed - joinStart
-        try finish(joined)
+        try await finish(joined)
         report.part = WebMotionPartReport(drawn: drawnRuns(), firstFrames: fed.map { $0[0] }, keptByteForByte: proofs.keptBytes,
                                           seamFramesDecoded: proofs.decoded, seamFramesDrawn: seams, base: composite.base?.sha256)
         report.pass(.noTimeout, "Slowest frame " + String(format: "%.2f", drawer.slowest) + " s.")
@@ -164,6 +175,7 @@ final class CompositeRun {
             let workers = sources[seam.source]!.workers
             let captured = try await drawer.draw(workers[seam.frame % workers.count], t: request.time(ofFrame: seam.frame))
             let pixels = try FrameCapture.write(captured, into: memory.base, bytesPerRow: memory.bytesPerRow, scratch: scratch)
+            drewFrames(1)
             guard WebMotionPixels.digest(pixels) == base.frameHashes[seam.frame] else {
                 throw refuse(.seamsDiffer, "The kept frame at t = " + String(format: "%.3f", request.time(ofFrame: seam.frame))
                     + " s (frame \(seam.frame)) draws differently with the new page, so its part wouldn't meet the kept frames. "
@@ -190,7 +202,6 @@ final class CompositeRun {
             }
             encodeMovies.append(url)
             fed.append(order)
-            report.progress("frames", done: index + 1, total: composite.encodes.count)
         }
     }
 
@@ -218,6 +229,7 @@ final class CompositeRun {
                 try await encoder.append(pixels, index: at)
             }
             position += batch.count
+            drewFrames(batch.count)
         }
     }
 
@@ -231,6 +243,7 @@ final class CompositeRun {
                 let frame = frames[pick], second = (drawnBy[frame]!.worker + 1) % workers.count
                 let captured = try await drawer.draw(workers[second], t: request.time(ofFrame: frame))
                 let pixels = try FrameCapture.write(captured, into: memory.base, bytesPerRow: memory.bytesPerRow, scratch: scratch)
+                drewFrames(1)
                 guard WebMotionPixels.digest(pixels) == hashes[frame] else {
                     throw drawer.changed(frame, how: workers.count == 1 ? "on the same page instance" : "on another page instance")
                 }
@@ -294,8 +307,11 @@ final class CompositeRun {
             }
         }
         let joined = try stagingFolder().appendingPathComponent("joined.mov")
+        let pulse = ProgressPulse()
         do {
-            try await MovieJoin.join(pieces, hint: hint, frames: frames, fps: request.fps, to: joined)
+            try await pulse.reporting("join", total: frames) {
+                try await MovieJoin.join(pieces, hint: hint, frames: frames, fps: request.fps, to: joined, pulse: pulse)
+            }
         } catch {
             throw refuse(.joinFailed, "The parts could not be joined: \(error)")
         }
@@ -311,10 +327,14 @@ final class CompositeRun {
         // What each frame must be, from what was drawn and kept, never from the join's own plan: a kept frame is the kept movie's
         // sample at the same index, a drawn one its encode's sample at the place it was fed.
         var keptBytes: Bool?
+        let pulse = ProgressPulse()
         if let baseURL {
             for run in keptRuns() {
-                guard try await MovieJoin.samplesEqual(MovieJoin.Piece(movie: baseURL, frames: run, firstSample: run.lowerBound), in: joined,
-                                                       fps: request.fps) else {
+                let equal = try await pulse.reporting("prove", total: frames) {
+                    try await MovieJoin.samplesEqual(MovieJoin.Piece(movie: baseURL, frames: run, firstSample: run.lowerBound), in: joined,
+                                                     fps: request.fps, pulse: pulse)
+                }
+                guard equal else {
                     throw refuse(.joinFailed, "A kept frame's sample changed in the join (frames \(run)).", frame: run.lowerBound)
                 }
                 keptBytes = true
@@ -325,6 +345,7 @@ final class CompositeRun {
         let checked = seamFrames.filter { (0..<frames).contains($0) }.sorted()
         for frame in checked {
             let expected = encodeOf[frame].map { (movie: encodeMovies[$0.encode], sample: $0.position) } ?? (movie: baseURL!, sample: frame)
+            report.progress("prove", done: frame, total: frames)
             guard try await MovieJoin.decodesEqual(joined, frame: frame, expected.movie, sample: expected.sample, fps: request.fps) else {
                 throw refuse(.joinFailed, "The frame at t = " + String(format: "%.3f", request.time(ofFrame: frame))
                     + " s decodes differently after the join.", frame: frame)
@@ -336,9 +357,9 @@ final class CompositeRun {
         return (keptBytes, checked.count)
     }
 
-    private func finish(_ joined: URL) throws {
+    private func finish(_ joined: URL) async throws {
         let start = report.elapsed
-        report.movieDigest = try WebMotionMovieDigest.sha256(of: joined)
+        report.movieDigest = try await MovieHashing.digest(of: joined)
         report.timing.hashSeconds = report.elapsed - start
         report.frameCount = frames
         report.frameHashes = hashes.map { $0 ?? "" }

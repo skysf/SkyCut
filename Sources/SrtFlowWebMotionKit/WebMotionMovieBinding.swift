@@ -33,8 +33,9 @@ public struct WebMotionFileIdentity: Codable, Equatable, Sendable {
 }
 
 public enum WebMotionMovieDigest {
-    /// The SHA-256 (lowercase hex) of the whole file and how many bytes it has, read once from start to end.
-    public static func sha256(of url: URL) throws -> (digest: String, bytes: Int64) {
+    /// The SHA-256 (lowercase hex) of the whole file and how many bytes it has, read once from start to end. `read` hears how
+    /// many bytes each chunk had (the helper's progress while it hashes a big movie).
+    public static func sha256(of url: URL, read: ((Int64) -> Void)? = nil) throws -> (digest: String, bytes: Int64) {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         var hasher = SHA256()
@@ -42,6 +43,7 @@ public enum WebMotionMovieDigest {
         while let chunk = try handle.read(upToCount: 4 * 1_048_576), !chunk.isEmpty {
             hasher.update(data: chunk)
             bytes += Int64(chunk.count)
+            read?(Int64(chunk.count))
         }
         return (hasher.finalize().map { String(format: "%02x", $0) }.joined(), bytes)
     }

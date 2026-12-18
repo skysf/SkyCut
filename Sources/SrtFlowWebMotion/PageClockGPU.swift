@@ -78,6 +78,10 @@ enum PageClockGPU {
         const queues = new Set();
         let lastDevice = null;
         let lastGL = null;
+        // What the page did to itself is the page's error, not this Mac's: a device it destroyed, a WebGL context it lost.
+        let injecting = false;
+        const pageLost = new WeakSet();
+        const placeholders = new WeakSet();
         if (METHOD === 'webgpu' && __REMOVE__) {
           const gone = (object, name) => { try { delete object[name]; } catch (error) {} };
           for (const name of [\#(removedList)]) {
@@ -96,8 +100,37 @@ enum PageClockGPU {
             return;
           }
           lastGL = context;
-          canvas.addEventListener('webglcontextlost', () => fail('context_lost', 'The WebGL context was lost.'));
+          canvas.addEventListener('webglcontextlost', () => {
+            if (pageLost.has(context)) {
+              report('The page lost its own WebGL context (WEBGL_lose_context) while SkyCut was drawing: keep it for the whole render.');
+            } else if (context === lastGL) {
+              fail('context_lost', 'The WebGL context was lost.');
+            }
+          });
         };
+        for (const Context of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
+          if (!Context) continue;
+          const originalGetExtension = Context.prototype.getExtension;
+          Context.prototype.getExtension = function getExtension(name, ...rest) {
+            const extension = originalGetExtension.call(this, name, ...rest);
+            if (extension && String(name).toLowerCase() === 'webgl_lose_context') {
+              const context = this, lose = extension.loseContext;
+              extension.loseContext = function loseContext(...args) {
+                if (!injecting) pageLost.add(context);
+                return lose.apply(this, args);
+              };
+            }
+            return extension;
+          };
+        }
+        if (HTMLCanvasElement.prototype.transferControlToOffscreen) {
+          const originalTransfer = HTMLCanvasElement.prototype.transferControlToOffscreen;
+          HTMLCanvasElement.prototype.transferControlToOffscreen = function transferControlToOffscreen(...args) {
+            const offscreen = originalTransfer.apply(this, args);
+            placeholders.add(offscreen);
+            return offscreen;
+          };
+        }
         const canvasContext = HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext = function getContext(type, ...rest) {
           if (String(type).toLowerCase() === 'webgpu') {
@@ -111,6 +144,11 @@ enum PageClockGPU {
         if (typeof OffscreenCanvas !== 'undefined') {
           const offscreenContext = OffscreenCanvas.prototype.getContext;
           OffscreenCanvas.prototype.getContext = function getContext(type, ...rest) {
+            if (String(type).toLowerCase() === 'webgpu' && placeholders.has(this)) {
+              report('A visible canvas handed to an OffscreenCanvas was asked for a "webgpu" context; its frames would be captured a '
+                + 'frame late. ' + PATTERN);
+              return null;
+            }
             const context = offscreenContext.call(this, type, ...rest);
             watchGL(this, type, context);
             return context;
@@ -127,8 +165,13 @@ enum PageClockGPU {
           GPUAdapter.prototype.requestDevice = async function requestDevice(...args) {
             const device = await originalRequestDevice.apply(this, args);
             lastDevice = device;
-            device.lost.then((info) => fail('device_lost', 'The graphics device was lost'
-              + (info && info.message ? ': ' + info.message : '.')));
+            device.lost.then((info) => {
+              if (info && info.reason === 'destroyed' && !injecting) {
+                report('The page destroyed its own graphics device (device.destroy()) while SkyCut was drawing: keep one device for the whole render.');
+              } else {
+                fail('device_lost', 'The graphics device was lost' + (info && info.message ? ': ' + info.message : '.'));
+              }
+            });
             device.addEventListener('uncapturederror', (event) => {
               if (typeof GPUOutOfMemoryError !== 'undefined' && event.error instanceof GPUOutOfMemoryError) {
                 fail('out_of_memory', 'The graphics device ran out of memory: ' + event.error.message);
@@ -157,6 +200,7 @@ enum PageClockGPU {
         const inject = async (seconds) => {
           if (!INJECT || injected || !(seconds > 0)) return;
           injected = true;
+          injecting = true;
           if (INJECT === 'lost' && lastDevice) {
             lastDevice.destroy();
             await lastDevice.lost;
@@ -171,6 +215,7 @@ enum PageClockGPU {
               await lost;
             }
           }
+          injecting = false;
         };
         return { settle, inject, failure: () => failure };
       })();

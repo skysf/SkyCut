@@ -71,7 +71,7 @@ fi
 if [ "$({ grep -rhF 'motion.skycut.invalid' "${HELPER_DIR}" || true; } | grep -vE '^[[:space:]]*//' | wc -l | tr -d ' ')" -ne 1 ] \
   || [ "$(count 'static let secureOrigin = URL(string: "https://motion.skycut.invalid/")!' "${HELPER_DIR}/Lockdown.swift")" -ne 1 ] \
   || [ "$(count 'private var secure: Bool { request.method == MotionMethod.webgpu.rawValue }' "${HELPER_DIR}/HelperRun.swift")" -ne 1 ] \
-  || [ "$(count 'if secure { try switchOff(secureContextFeatures, in: configuration.preferences) }' "${HELPER_DIR}/Lockdown.swift")" -ne 1 ]; then
+  || [ "$(count 'if secure { try switchOff(secureContextFeatures + (testMissingSwitch ? ["NoSuchFeatureForChecks"] : []), in: configuration.preferences) }' "${HELPER_DIR}/Lockdown.swift")" -ne 1 ]; then
   fail "one secure origin (Lockdown.secureOrigin), used only for a webgpu attempt and its calibration, always with the secure-context switches off"
 fi
 RUN="${HELPER_DIR}/HelperRun.swift"
@@ -183,7 +183,8 @@ assert "WebMotionReceipts.hit(place.movie)" in cache and "WebMotionReceipts.publ
 files = code[app / "WebMotionProjectFiles.swift"]
 carry = files[files.index("static func carry("):]
 assert carry.index("try manager.moveItem(at: temporary, to: destination)") < carry.index("try carryReceipt(from: source, to: destination)"), "a save carries the receipt after its movie"
-assert "let rendered = try await inCurrentFolder(made, project: project)" in code[app / "WebMotion/WebMotionActions.swift"], "a commit carries its pair into the project's folder as it is now"
+assert "let rendered = try await inCurrentFolder(made, project: project, generation: generation)" in code[app / "WebMotion/WebMotionActions.swift"], "a commit carries its pair into the project's folder as it is now"
+assert "guard project.isCurrentGeneration(generation), !Task.isCancelled else { break }" in code[app / "WebMotion/WebMotionActions.swift"], "a pair is carried only for the document its render began for"
 assert code[app / "WebMotion/WebMotionRecovery.swift"].count("WebMotionActions.inCurrentFolder(") == 2, "recovery and a cleaned clip taking today's movie land in the folder as it is now"
 PYTHON
 then

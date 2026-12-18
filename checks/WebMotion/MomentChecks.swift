@@ -52,7 +52,8 @@ enum MomentChecks {
     private static func refusedWhenAsked() async {
         let cases: [(String, String, String)] = [
             ("{ hit: 0.5 }", "hit", "may not name 'hit'"), ("'soon'", "string", "must be an object"),
-            ("{ late: 2 }", "late", "outside the render"), ("{ Land: 0.5 }", "name", "is not allowed"),
+            ("{ late: 2 }", "late", "outside the render"), ("{ huge: Number.MAX_VALUE }", "huge", "outside the render"),
+            ("{ Land: 0.5 }", "name", "is not allowed"),
             ("function () { return Promise.resolve({ land: 0.5 }); }", "promise", "not a promise"),
             ("function () { throw new Error('nope'); }", "throws", "could not be read"),
         ]

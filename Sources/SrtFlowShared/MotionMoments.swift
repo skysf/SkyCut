@@ -52,8 +52,10 @@ public enum MotionMoments {
     }
 
     /// Reads the page's declaration as the clock handed it over (JSON text after a round trip in the page; nil or "null" =
-    /// none). `lastFrame` is the render's last frame, `frameOf` the first frame at or after a time.
-    public static func read(json: String?, lastFrame: Int, frameOf: (Double) -> Int) -> Reading {
+    /// none). `lastFrame` is the render's last frame and `lastTime` its time, `frameOf` the first frame at or after a time. A
+    /// second past `lastTime` is refused before it is ever turned into a frame number (a huge one would not fit an Int:
+    /// docs/bugfixes/2026-11-19-web-motion-huge-duration-quits-app.md).
+    public static func read(json: String?, lastFrame: Int, lastTime: Double, frameOf: (Double) -> Int) -> Reading {
         guard let json, json != "null" else { return .none }
         let entries: [String: Second]
         do {
@@ -76,7 +78,7 @@ public enum MotionMoments {
             guard let second = entries[name]?.value, second.isFinite else {
                 return .malformed("The moment '\(name)' must be a number of seconds.")
             }
-            guard second >= 0, frameOf(second) <= lastFrame else {
+            guard second >= 0, second <= lastTime + 1e-6, frameOf(second) <= lastFrame else {
                 return .malformed("The moment '\(name)' is at \(second) s, outside the render (0 s to its last frame).")
             }
             declared[name] = second
