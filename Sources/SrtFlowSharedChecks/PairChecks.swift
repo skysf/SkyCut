@@ -37,7 +37,15 @@ private func checkKnownInStep() {
     check(EditPairs.check(Fixture.diff(drifted, voiced(at: 0.2))).sync.isEmpty, "left as the drift read found it: nothing new")
     let further = Fixture.diff(drifted, voiced(at: 0.3))
     let again = EditPairs.check(further)
-    checkClose(again.sync.first?.offsetBefore, 0, "slid further: drift against the offset it is in step at")
+    checkClose(again.sync.first?.inStepOffset, 0, "slid further: drift against the offset it is in step at")
+    // Codex CXRCPT10 finding 3: 200 ms late before, 100 ms late now: the voice moved earlier, as the JSON says; its resync still
+    // goes to the offset it is in step at.
+    let closer = Fixture.diff(drifted, voiced(at: 0.1))
+    let nearer = EditPairs.check(closer).sync.first
+    check(nearer?.why.contains("100 ms earlier") == true && abs((nearer?.offsetBefore ?? 0) - 0.2) < 1e-9,
+          "moved closer, it reads earlier than the 200 ms late before: \(nearer?.why ?? "nothing"), before \(nearer?.offsetBefore ?? .nan)")
+    let toward = EditFixes.propose(diff: closer, cuts: [], words: .empty, sync: nearer.map { [$0] } ?? [], handsOff: []).proposed
+    checkClose(toward.first?.fix.to, 0, "and its resync goes to where it is in step")
     let found = EditFixes.propose(diff: further, cuts: [], words: .empty, sync: again.sync, handsOff: [])
     checkClose(found.proposed.first?.fix.to, 0, "its resync slides it there (held: \(found.held.map(\.why)))")
     let test = found.proposed.first.flatMap { proposal in

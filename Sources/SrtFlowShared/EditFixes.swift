@@ -259,7 +259,8 @@ public enum EditFixes {
         guard !finding.speedChanged, let offsetAfter = finding.offsetAfter else {
             return hold(.speedChanged)
         }
-        let delta = finding.offsetBefore - offsetAfter
+        let target = finding.inStepOffset ?? finding.offsetBefore   // the offset the pair is in step at
+        let delta = target - offsetAfter
         guard let soundAfter = piece(finding.sound, .sound, in: diff.after), let soundBefore = piece(finding.sound, .sound, in: diff.before),
               let pictureAfter = piece(finding.picture, .picture, in: diff.after),
               let pictureBefore = piece(finding.picture, .picture, in: diff.before) else {
@@ -273,7 +274,7 @@ public enum EditFixes {
         }
         // The edges as they were in step: a "before" holding the pair drifted (PairInStep) holds its sound `lag` late.
         func anchor(_ piece: SnapshotPiece) -> Double { piece.start - piece.sourceStart / max(piece.speed, 1e-9) }
-        let lag = anchor(soundBefore) - anchor(pictureBefore) - finding.offsetBefore
+        let lag = anchor(soundBefore) - anchor(pictureBefore) - target
         let headBefore = soundBefore.start - lag - pictureBefore.start, tailBefore = soundBefore.end - lag - pictureBefore.end
         guard abs(soundAfter.start + delta - pictureAfter.start - headBefore) <= epsilon,
               abs(soundAfter.end + delta - pictureAfter.end - tailBefore) <= epsilon else {

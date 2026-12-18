@@ -38,6 +38,13 @@ public struct SyncFinding: Codable, Equatable, Sendable {
     public var offsetAfter: Double?
     public var speedChanged: Bool
     public var why: String
+    /// The offset the pair is in step at, where SkyCut knows one other than `offsetBefore` (PairInStep): what its resync puts
+    /// back. Not in the JSON, whose `offset_before` and why say what the "before" held (Codex CXRCPT10 finding 3).
+    public var inStepOffset: Double? = nil
+
+    private enum CodingKeys: String, CodingKey {
+        case status, picture, sound, at, offsetBefore, offsetAfter, speedChanged, why
+    }
 }
 
 /// A picture that had its own sound and now plays another file's sound: its lips need a person's look.
@@ -260,7 +267,7 @@ public enum EditPairs {
             findings.unsettled.insert(alone.key)
             findings.sync.append(SyncFinding(
                 status: .unverified, picture: shown, sound: heard, at: SourceSpan(start: alone.run.start, end: alone.run.end),
-                offsetBefore: was, offsetAfter: nil, speedChanged: false,
+                offsetBefore: held, offsetAfter: nil, speedChanged: false,
                 why: "this part of the picture or its sound has no counterpart playing the same media any more: whether they play in step can't be told"
             ))
         }
@@ -290,7 +297,7 @@ public enum EditPairs {
                 findings.unsettled.formUnion([couple.0.key, couple.1.key])
                 findings.sync.append(SyncFinding(
                     status: .unverified, picture: couple.0.run.pieces[0], sound: couple.1.run.pieces[0], at: couple.2,
-                    offsetBefore: was, offsetAfter: nil, speedChanged: false,
+                    offsetBefore: held, offsetAfter: nil, speedChanged: false,
                     why: "this picture and its sound are each used more than once now, at different offsets: which plays with which can't be told"
                 ))
             }
@@ -315,9 +322,10 @@ public enum EditPairs {
         findings.unsettled.formUnion([couple.0.key, couple.1.key])
         findings.sync.append(SyncFinding(
             status: .drift, picture: couple.0.run.pieces[0], sound: couple.1.run.pieces[0], at: couple.2,
-            offsetBefore: was, offsetAfter: now, speedChanged: speedChanged,
+            offsetBefore: held, offsetAfter: now, speedChanged: speedChanged,
             why: speedChanged ? "the picture and its sound now play at different speeds"
-                : "the sound now plays \(Int((abs(now - was) * 1000).rounded())) ms \(now > was ? "later" : "earlier") against its picture than before"
+                : "the sound now plays \(Int((abs(now - held) * 1000).rounded())) ms \(now > held ? "later" : "earlier") against its picture than before",
+            inStepOffset: abs(was - held) > epsilon ? was : nil
         ))
     }
 
