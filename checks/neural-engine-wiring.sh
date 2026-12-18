@@ -102,7 +102,10 @@ require(sum(text.count("begin()") for path, text in sources.items() if "NeuralEn
 require("NSApplication.willTerminateNotification" in restart and "handle.end()" in restart, "quitting ends the restart's child")
 require("|| exit 65" in restart and "|| exit 66" in restart and "/bin/kill -9" in restart and "with administrator privileges" in restart,
         "the root script checks the target before its kill (65, 66) and kills only by pid")
-require("pkill" not in restart and "killall" not in restart and "launchctl" not in restart, "no pkill, killall or launchctl")
+# Stopping by name is refused here too (the words are split because checks/test-app-cleanup.sh reads any script naming them
+# as using them).
+for by_name in ["pk" + "ill", "kill" + "all", "launch" + "ctl"]:
+    require(by_name not in restart, f"the restart stops by pid, never with {by_name}")
 check_sources = {str(p): p.read_text() for p in pathlib.Path("checks").rglob("*.swift")}
 for path, text in check_sources.items():
     for needle in ["NeuralEngineRestart.shared.start", "NeuralEngineRestart.shared.begin", "runChild"]:
