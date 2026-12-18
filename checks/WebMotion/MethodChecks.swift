@@ -16,6 +16,7 @@ enum MethodChecks {
         guard let capability = try? await WebMotionRenderer.calibrate() else {
             return check(false, "the calibration run reports what this Mac can draw with")
         }
+        SecureChecks.admit(capability)
         let available = Set(ladder.filter { $0 == .webgpu ? capability.webgpu.available : $0 == .webgl2 ? capability.webgl2.available : true })
         check(MotionMethods.declared(in: GPUPages.ladder()) == .methods(ladder), "the page's tag names webgpu, webgl2 and 2d, best first")
         check(MotionMethods.choose(ladder, available: available) == (capability.webgpu.available ? .webgpu : .webgl2),
@@ -99,7 +100,9 @@ enum MethodChecks {
         check(chosen == expected, "…so SkyCut chooses \(expected.rawValue)")
         let run = await render(SecureChecks.job(GPUPages.ladder(), name: "no-webgpu", method: chosen?.rawValue ?? "2d"))
         check(run.render?.result.method == expected.rawValue, "…which renders: \(run.summary)")
-        let forced = await runHelper(SecureChecks.job(GPUPages.ladder(), name: "no-webgpu-forced", method: "webgpu"))
+        var unproven = SecureChecks.job(GPUPages.ladder(), name: "no-webgpu-forced", method: "webgpu")
+        unproven.capability = capability
+        let forced = await runHelper(unproven)
         if case .capability(let failure)? = forced.error {
             check(failure.kind == .unavailable, "a webgpu attempt there is a capability failure (unavailable): \(failure.why)")
         } else {

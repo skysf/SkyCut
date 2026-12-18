@@ -97,9 +97,20 @@ final class CapabilityRun {
         try await Deadline.within(limit, "A calibration step took longer than \(Deadline.format(limit)) s.") { try await page.evaluate(body) }
     }
 
-    private func surface(of page: PageWorker) async throws -> Set<String> {
-        Set(try await evaluate(page, CapabilityScripts.surface) as? [String] ?? [])
+    /// The page's surface; a measurement that is missing, of the wrong type, empty or without the names every page has is no
+    /// measurement (Codex CXSHOTS3 B4: it used to read as an empty surface, which added nothing and passed).
+    private func surface(of page: PageWorker, secure: Bool = false) async throws -> Set<String> {
+        let script = secure && Self.testMeasure == "surface" ? "return null;" : CapabilityScripts.surface
+        guard let names = try await evaluate(page, script) as? [String], names.count >= 100,
+              names.contains("window.document"), names.contains("navigator.userAgent") else {
+            throw HelperFailure(description: "the page's surface could not be measured")
+        }
+        return Set(names)
     }
+
+    /// Checks only (`SRTFLOW_WEB_MOTION_TEST_MEASURE=surface|storage`): the secure page's surface, or its storage verdict, comes
+    /// back missing, as from a WebKit that answers differently: the proof must fail, never pass on nothing.
+    static var testMeasure: String? { ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_TEST_MEASURE"] }
 
     // MARK: The secure origin's proof (section 8.1)
 
@@ -114,7 +125,7 @@ final class CapabilityRun {
             let storage = 'absent';
             try { if (typeof localStorage !== 'undefined' && localStorage) { localStorage.setItem('skycut', '1'); storage = 'kept'; } }
             catch (error) { storage = 'refused'; }
-            return { secure: window.isSecureContext === true, href: String(location.href), origin: String(self.origin), cookie, storage };
+            return { secure: window.isSecureContext === true, href: String(location.href), origin: String(self.origin), cookie\(Self.testMeasure == "storage" ? "" : ", storage") };
             """) as? [String: Any] ?? [:]
         let secureContext = (state["secure"] as? Bool).map { String($0) } ?? "?"
         details.append("secure context: \(secureContext), origin: \(state["origin"] as? String ?? "?"), "
@@ -123,8 +134,11 @@ final class CapabilityRun {
             problems.append("the page is not a secure context at \(url)")
         }
         if (state["cookie"] as? String ?? "?") != "" { problems.append("cookies are kept") }
-        if state["storage"] as? String == "kept" { problems.append("local storage is kept") }
-        let added = try await surface(of: page).subtracting(legacySurface).filter { !Self.allowedAddition($0) }.sorted()
+        // Only a refusal (or no storage at all) proves it: "kept", or an answer that is missing, is not a proof.
+        if !["refused", "absent"].contains(state["storage"] as? String ?? "") {
+            problems.append(state["storage"] as? String == "kept" ? "local storage is kept" : "local storage could not be measured")
+        }
+        let added = try await surface(of: page, secure: true).subtracting(legacySurface).filter { !Self.allowedAddition($0) }.sorted()
         if !added.isEmpty {
             problems.append("the secure context adds \(added.count) capabilities SkyCut doesn't switch off: "
                 + added.prefix(12).joined(separator: ", "))

@@ -13,6 +13,7 @@ enum GPUChecks {
         guard let capability = try? await WebMotionRenderer.calibrate() else {
             return check(false, "the calibration run reports what this Mac can draw with")
         }
+        SecureChecks.admit(capability)
         guard capability.webgpu.available else {
             let why = capability.webgpu.why ?? "no reason given"
             if ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1" {

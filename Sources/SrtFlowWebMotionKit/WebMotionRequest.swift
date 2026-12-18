@@ -84,6 +84,9 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
     /// Only some frames drawn now (a range render over a kept movie), or a composite drawn again from its recipe; nil: every
     /// frame drawn with this page into one encode, as always.
     public var composite: WebMotionComposite?
+    /// The calibration that admits a `webgpu` attempt: the helper loads a page at the secure origin only when this run proved the
+    /// origin and WebGPU on this very macOS build, WebKit and Mac (Codex CXSHOTS3 B4); anything else is refused as unavailable.
+    public var capability: WebMotionCapability?
 
     public init(html: String, parametersJSON: String, duration: Double, width: Int, height: Int, fps: Int,
                 outputPath: String, layoutHeight: Double = WebMotionCaps.referenceLayoutHeight,
@@ -92,7 +95,7 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
                 workers: Int = WebMotionCaps.defaultWorkers, samples: Int = WebMotionCaps.defaultSamples,
                 alpha: WebMotionAlphaPath = .auto, format: WebMotionFormatRequest = .auto, limits: WebMotionLimits? = nil,
                 method: String? = nil, task: WebMotionTask = .render, strictMoments: Bool = false,
-                composite: WebMotionComposite? = nil) {
+                composite: WebMotionComposite? = nil, capability: WebMotionCapability? = nil) {
         self.html = html
         self.parametersJSON = parametersJSON
         self.duration = duration
@@ -113,6 +116,7 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
         self.task = task
         self.strictMoments = strictMoments
         self.composite = composite
+        self.capability = capability
     }
 
     /// round(duration × fps), or 0 unless both are inside the caps (so at most 60 s × 120 fps = 7,200 frames). The caps

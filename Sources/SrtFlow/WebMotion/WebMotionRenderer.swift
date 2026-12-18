@@ -38,13 +38,15 @@ struct WebMotionJob: Sendable {
     var strictMoments = false
     /// Only some frames drawn now, the others kept from a movie (a range render), or a composite drawn again from its recipe.
     var composite: WebMotionComposite?
+    /// The calibration that admits a `webgpu` attempt (the helper refuses one without a proven, matching calibration).
+    var capability: WebMotionCapability?
 
     func request(writingTo path: URL, task: WebMotionTask = .render) -> WebMotionRequest {
         WebMotionRequest(html: page, parametersJSON: String(decoding: parameters, as: UTF8.self), duration: duration,
                          width: width, height: height, fps: fps, outputPath: path.path, layoutHeight: layoutHeight,
                          seed: seed, clockEpochMilliseconds: clockEpochMilliseconds, workers: workers, samples: samples,
                          alpha: alpha, format: format, limits: limits, method: method, task: task, strictMoments: strictMoments,
-                         composite: composite)
+                         composite: composite, capability: capability)
     }
 }
 

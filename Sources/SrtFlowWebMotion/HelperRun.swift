@@ -53,6 +53,7 @@ final class HelperRun {
                 report.finish(WebMotionExitCode.accepted)
             }
             try checkMethod()
+            try admitSecureOrigin()
             report.method = request.method
             try await calibrate()
             report.timing.setupSeconds = report.elapsed
@@ -126,6 +127,19 @@ final class HelperRun {
                   let chosen = MotionMethod(rawValue: method), named.contains(chosen) else {
                 throw HelperFailure(description: "The method \(method) was sent for a page whose skycut-methods tag doesn't name it.")
             }
+        }
+    }
+
+    /// A `webgpu` attempt loads at the secure origin only with the calibration that proved it on this very system: the origin's
+    /// proof and WebGPU, measured on this macOS build, WebKit and Mac. Anything else can't draw with WebGPU here: a capability
+    /// failure (SkyCut steps down), before any page loads (Codex CXSHOTS3 B4: the method string alone used to admit it).
+    private func admitSecureOrigin() throws {
+        guard secure else { return }
+        let versions = HelperRun.versions()
+        guard let proof = request.capability, proof.secureOrigin.proven, proof.webgpu.available,
+              proof.macOSBuild == versions.macOSBuild, proof.webKit == versions.webKit, proof.machine == CapabilityRun.machine() else {
+            let why = request.capability.map { $0.secureOrigin.why ?? $0.webgpu.why ?? "it was measured on another system" } ?? "no calibration came with it"
+            throw CapabilityFailure(kind: .unavailable, why: "SkyCut's secure page origin is not proven for this render: \(why).")
         }
     }
 

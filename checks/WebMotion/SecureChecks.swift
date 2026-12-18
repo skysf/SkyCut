@@ -7,11 +7,20 @@ import SrtFlowWebMotionKit
 // unavailable, while the legacy load renders as before; the reach and hostile pages are refused at that origin too.
 
 enum SecureChecks {
+    /// The proven calibration every webgpu job is sent with (`job`): the helper admits the secure origin only with one that proved
+    /// it on this system (Codex CXSHOTS3 B4). Set by the first normal calibration of a group.
+    nonisolated(unsafe) static var admitted: WebMotionCapability?
+
+    static func admit(_ capability: WebMotionCapability) {
+        if capability.secureOrigin.proven && capability.webgpu.available { admitted = capability }
+    }
+
     static func run() async {
         section("The secure origin, proven under the lock")
         await proof()
         await missingSwitch()
         await brokenProof()
+        await unmeasured()
         await reachAtTheOrigin()
         await hostileAtTheOrigin()
     }
@@ -22,6 +31,7 @@ enum SecureChecks {
             return check(false, "the calibration run ends with a capability report: \(error)")
         }
         let proof = capability.secureOrigin
+        admit(capability)
         check(proof.proven, "the document loads at https://motion.skycut.invalid/ under the unchanged locks: \(proof.why ?? "proven")")
         check(proof.details.first == "allowed https://motion.skycut.invalid/",
               "the navigation delegate allowed exactly that URL, first: \(proof.details.first ?? "nothing")")
@@ -66,6 +76,34 @@ enum SecureChecks {
         check(capability.webgl2.available, "…while the legacy load (WebGL2, 2D) is unaffected")
         let legacy = await render(job(GPUPages.ladder(), name: "after-broken-proof", method: "2d"))
         check(legacy.render?.result.method == "2d", "a 2D attempt renders with the legacy load: \(legacy.summary)")
+        // The helper admits the secure origin only with a calibration that proved it here (Codex CXSHOTS3 B4).
+        var other = admitted
+        other?.macOSBuild = "0A000"
+        for (label, sent) in [("the calibration whose proof failed", Optional(capability)), ("no calibration", nil),
+                              ("a calibration from another system", other)] {
+            var attempt = job(GPUPages.ladder(), name: "webgpu-refused", method: "webgpu")
+            attempt.capability = sent
+            let outcome = await render(attempt)
+            guard case .failed(.capability(let failure)) = outcome else {
+                check(false, "a webgpu render sent with \(label) is refused before any page loads: \(outcome.summary)")
+                continue
+            }
+            check(failure.kind == .unavailable && failure.why.contains("not proven"),
+                  "a webgpu render sent with \(label) is refused before any page loads, as unavailable: \(failure.why)")
+        }
+    }
+
+    /// A measurement that comes back missing never proves the origin (Codex CXSHOTS3 B4: an empty surface and a missing storage
+    /// verdict both passed).
+    private static func unmeasured() async {
+        for (what, why) in [("surface", "surface could not be measured"), ("storage", "storage could not be measured")] {
+            Fixture.setEnvironment("SRTFLOW_WEB_MOTION_TEST_MEASURE", what)
+            let capability = try? await WebMotionRenderer.calibrate()
+            Fixture.setEnvironment("SRTFLOW_WEB_MOTION_TEST_MEASURE", nil)
+            check(capability.map { !$0.secureOrigin.proven && !$0.webgpu.available && $0.secureOrigin.why?.contains(why) == true } == true,
+                  "a secure \(what) measurement that comes back missing fails the proof: "
+                    + (capability.map { $0.secureOrigin.why ?? "proven" } ?? "no report"))
+        }
     }
 
     private static func reachAtTheOrigin() async {
@@ -125,6 +163,7 @@ enum SecureChecks {
                     samples: Int = 4) -> WebMotionJob {
         var job = Fixture.job(html, name: name, width: 128, height: 128, fps: fps, limits: limits, samples: samples)
         job.method = method
+        if method == "webgpu" { job.capability = admitted }
         return job
     }
 }
