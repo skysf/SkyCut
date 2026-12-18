@@ -244,18 +244,19 @@ final class AIRound: ObservableObject {
         // (CXRCPT6 finding 4): it then counts as someone else's change and the round is refused, never taken back with it nor
         // dropped (Codex CXRCPT5 finding 5). A draft typed over a change since it began would be dropped by settling: it is left
         // pending, and the round goes back only when its starting point puts back the text the draft began on, so the draft
-        // commits afterwards; otherwise the round is refused (CXRCPT6 finding 3).
+        // commits right after, as the person's own undo step (CXRCPT6 finding 3, CXRCPT8 finding 2); otherwise the round is refused.
         guard let snapshot, !project.typingOverAChange(goingBackTo: snapshot) else { return false }
         project.settleTypingBeforeRestore()
         guard canUndoRound(project), undoRefusal(project, byAI: false) == nil else { return false }
         // What the round made stays reachable after a restart: it becomes a version before the project goes back.
         ProjectVersionStore.for(project).save(project.state, kind: .beforeGoingBack)
-        project.restoreTimeline(snapshot)
+        AIUndoGrouping.step(project.effectiveUndoManager) { project.restoreTimeline(snapshot) }   // one step, closed before the typing's
         changeCount = 0
         if fixedCount != 0 { fixedCount = 0 }
         leftByAI = nil
         if othersChanged { othersChanged = false }   // the restore itself, outside an AI call, marked it
         if phase == .finished { phase = .idle }
+        project.commitTypingAfterRestore()
         return true
     }
 

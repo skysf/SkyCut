@@ -32,7 +32,7 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/M
   checks/Shared/IsolatedRun.swift \
   checks/ProjectVersions/Main.swift checks/ProjectVersions/FileChecks.swift checks/ProjectVersions/RoundChecks.swift \
   checks/ProjectVersions/TwoProjectChecks.swift checks/ProjectVersions/RoundUndoChecks.swift \
-  checks/ProjectVersions/RoundOriginChecks.swift \
+  checks/ProjectVersions/RoundOriginChecks.swift checks/ProjectVersions/TypingOverChecks.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/ProjectVersionsCheck"
 FFMPEG="${SRTFLOW_FFMPEG:-${PWD}/vendor/ffmpeg}"
 for name in a b c; do

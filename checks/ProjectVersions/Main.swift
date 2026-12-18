@@ -15,6 +15,8 @@ import SrtFlowMCPKit
 //   document was replaced; what counts as the round's own (a person's draft settled by an AI save, an earlier round's job);
 //   the person's typing (a field resigned by an AI save, a draft open at a round undo or going back) is never the AI's.
 // - RoundOriginChecks.swift: B139, a round with someone else's change inside it is never undone as a whole (AI or banner).
+// - TypingOverChecks.swift: a draft typed over a change: kept and committed at once after a restore that puts back its
+//   text (an undo then drops nothing), else every round undo and going back refuse, with words that keep the typing.
 
 @MainActor
 final class Checks {

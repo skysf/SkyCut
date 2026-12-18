@@ -10,9 +10,8 @@ import SrtFlowMCPKit
 // undo round=true and, since B139 (edit receipt PR 2), by the banner's Undo This Round too, while the round's own job landing
 // later (AICallContext of that call, naming its round) is not (Codex CXRCPT2 A). A person's draft settled by an AI save, and
 // an earlier round's job landing in a newer round, are not the round's own (Codex CXRCPT3 A); a draft typed over a change
-// since it began is never dropped: going back that puts back its text leaves it to commit, else every round undo and going back
-// refuse (Codex CXRCPT6 3). B139 itself (a hand edit or an earlier round's job inside the round, followed by an AI edit):
-// RoundOriginChecks.swift.
+// since it began is never dropped: TypingOverChecks.swift. B139 itself (a hand edit or an earlier round's job inside the
+// round, followed by an AI edit): RoundOriginChecks.swift.
 
 @MainActor
 func runRoundUndoChecks(_ checks: Checks, media: Media) async throws {
@@ -283,102 +282,4 @@ func runTypingChecks(_ checks: Checks, media: Media) async throws {
     checks.require(returned == edited && project.state == beforeEdit,
                    "with nothing typed, ⌘Z after going back returns what it left and a second ⌘Z the edit before it")
     try await runTypingOverAChangeChecks(checks, project: project, cue: cue.id, call: call)
-}
-
-// A draft begun before the AI changed its cue or marker note, still open (Codex CXRCPT6 finding 3): settling it would drop it
-// (its baseline no longer matches). Where the round's starting point or the version puts back the text it began on, undo
-// round=true, the banner's Undo This Round and going back go ahead and leave the draft pending, so it commits afterwards (the
-// fresh review of round 2a: refusing only left it to the next autosave, which drops it); where they don't (the AI changed the
-// cue before the draft began too), all three refuse, saying the person is typing, and keep the draft as it is. The fields
-// resign as the cell being typed in does: committing its draft as it loses focus (so a kept draft's field must not resign).
-@MainActor
-private func runTypingOverAChangeChecks(_ checks: Checks, project: VideoEditProject, cue: UUID,
-                                        call: (MCPToolName, [String: JSONValue]) async -> JSONValue) async throws {
-    let round = AISession.shared.round(for: project)
-    let resign = VideoEditProject.resignFields
-    defer { VideoEditProject.resignFields = resign }
-    VideoEditProject.resignFields = { project in
-        project.commitSubtitleDraft()
-        project.commitMarkerDraft()
-    }
-    func text() -> String? { project.state.subtitleCue(cue)?.text }
-    func goingBack(to version: String?) async -> String {
-        do {
-            _ = try await AIProjectTools.undo(AIToolArguments(["version": .string(version ?? "")]), project)
-            return "went back"
-        } catch {
-            return (error as? AIToolError)?.message ?? "\(error)"
-        }
-    }
-    /// The person types `typed` in the cue, then a new round's AI changes it: the text the draft began on.
-    func typeOver(_ typed: String, then changed: String) -> String? {
-        round.finishRound()
-        project.beginSubtitleDraft(cueID: cue)
-        project.updateSubtitleDraft(cueID: cue, text: typed)
-        let began = project.subtitleDraft?.baseline
-        _ = aiEdit(project) { $0.subtitle?.cues[0].text = changed }
-        return began
-    }
-    /// Gone back to `began` with the draft still pending, and the draft then commits.
-    func landed(_ typed: String, on began: String?) -> Bool {
-        let pending = text() == began && project.subtitleDraft?.text == typed
-        project.commitSubtitleDraft()
-        return pending && text() == typed
-    }
-
-    let began = typeOver("Typed over a change", then: "Changed by the AI meanwhile")
-    let undone = await call(.undo, ["round": true])
-    checks.require(undone["isError"]?.boolValue != true && landed("Typed over a change", on: began),
-                   "a draft begun before the AI changed its cue: undo round=true puts the cue back and the draft commits "
-                   + "(\(text() ?? "nil"), \(undone.encodedString().prefix(120)))")
-    let beganAgain = typeOver("Typed over another change", then: "Changed by the AI again meanwhile")
-    checks.require(round.undoRound(project: project) && landed("Typed over another change", on: beganAgain),
-                   "the banner's Undo This Round the same (\(text() ?? "nil"))")
-    let beganBefore = typeOver("Typed before going back over a change", then: "Changed before going back")
-    let back = await goingBack(to: round.beforeVersion)
-    checks.require(back == "went back" && landed("Typed before going back over a change", on: beganBefore),
-                   "going back to the version from before the change the same: \(back)")
-
-    // The AI changed the cue before the draft began too: no going back puts back the text the draft began on.
-    round.finishRound()
-    _ = aiEdit(project) { $0.subtitle?.cues[0].text = "First AI change" }
-    project.beginSubtitleDraft(cueID: cue)
-    project.updateSubtitleDraft(cueID: cue, text: "Typed between two AI changes")
-    _ = aiEdit(project) { $0.subtitle?.cues[0].text = "Second AI change" }
-    func kept() -> Bool { project.subtitleDraft?.text == "Typed between two AI changes" && text() == "Second AI change" }
-    let refused = await call(.undo, ["round": true])
-    checks.require(refused["isError"]?.boolValue == true && refused.encodedString().contains("user_typing") && kept(),
-                   "a draft no going back makes whole: undo round=true refuses and keeps it as it is "
-                   + "(\(project.subtitleDraft?.text ?? "no draft"), \(refused.encodedString().prefix(120)))")
-    checks.require(!round.undoRound(project: project) && round.undoRefusal(project, byAI: false) == .typing && kept(),
-                   "the banner's Undo This Round refuses too and keeps the draft")
-    let refusedBack = await goingBack(to: round.beforeVersion)
-    checks.require(refusedBack.contains("typing") && kept(), "going back to a version refuses and keeps it: \(refusedBack)")
-    // Nothing tells anyone to end the field, which drops this draft (Codex CXRCPT8 finding 3): the AI waits for the person, and
-    // the banner tells the person to copy their text first, in every language.
-    let waits = "Tell the user to copy what they typed before leaving the field, wait until they say it is safe, then try again."
-    checks.require(refused.encodedString().contains(waits) && refusedBack.contains(waits), "the AI is told to wait: \(refusedBack)")
-    let line = "This round can’t be undone while you are typing in something the AI changed since you began. Copy your text "
-        + "before you leave the field: it isn’t kept when the AI changed the same line or note."
-    for (language, copy) in [("en", "Copy your text"), ("zh-Hans", "请先复制"), ("es", "Copia tu texto")] {
-        let table = (try? Data(contentsOf: URL(fileURLWithPath: "Sources/SrtFlow/Resources/\(language).lproj/Localizable.strings")))
-            .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: String] }
-        checks.require(table?[line]?.contains(copy) == true, "the banner's typing line says to copy the text first (\(language))")
-    }
-    project.discardSubtitleDraft()
-
-    // A marker note begun before the AI changed it: undo round=true puts the note back and the draft commits.
-    let marker = ClipMarker(sourceTime: 0.1, text: "Note before the round")
-    let title = project.state.textOverlays[0].id
-    _ = aiEdit(project) { $0.textOverlays[0].markers = [marker] }
-    round.finishRound()
-    let ref = MarkerRef(owner: .text(title), markerID: marker.id)
-    project.updateMarkerDraft(ref, text: "Note typed over a change")
-    _ = aiEdit(project) { $0.textOverlays[0].markers[0].text = "Note changed by the AI" }
-    let markerUndone = await call(.undo, ["round": true])
-    let notePending = project.state.marker(ref)?.text == "Note before the round" && project.markerDraft?.text == "Note typed over a change"
-    project.commitMarkerDraft()
-    checks.require(markerUndone["isError"]?.boolValue != true && notePending && project.state.marker(ref)?.text == "Note typed over a change",
-                   "a marker note begun before the AI changed it: undo round=true puts it back and the note commits "
-                   + "(\(project.state.marker(ref)?.text ?? "nil"), \(markerUndone.encodedString().prefix(120)))")
 }

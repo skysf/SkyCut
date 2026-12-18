@@ -83,6 +83,20 @@ extension VideoEditProject {
         return restored.marker(draft.ref)?.text != draft.baseline
     }
 
+    /// Right after a round undo or going back put back the text a kept draft began on (and closed its own undo step): the draft
+    /// commits now, as the person's own undo step with no AI context, its field left open (further typing starts a new draft).
+    /// Left pending, an undo before the field ended would change its text again and the next settle would drop it (Codex
+    /// CXRCPT8 finding 2). A draft over a change still (none here: such a restore is refused) stays as it is.
+    func commitTypingAfterRestore() {
+        guard subtitleDraftCommits || markerDraftCommits else { return }
+        AIUndoGrouping.step(effectiveUndoManager) {
+            AICallContext.$current.withValue(nil) {
+                if markerDraftCommits { commitMarkerDraft() }
+                if subtitleDraftCommits { commitSubtitleDraft() }
+            }
+        }
+    }
+
     /// 输入框此刻该显示什么：这一格正在输入就显示草稿，否则显示模型里的值。
     func subtitleTextBinding(cueID: UUID) -> Binding<String> {
         Binding(

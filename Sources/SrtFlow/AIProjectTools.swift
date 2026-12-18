@@ -252,7 +252,8 @@ enum AIProjectTools {
             if let refusal = round.undoRefusal(project, byAI: true) {
                 throw AIToolError(refusal.message, details: ["status": .string(refusal.status), "retryable": false])
             }
-            guard AIUndoGrouping.step(project.effectiveUndoManager, { round.undoRound(project: project) }) else {
+            // Its restore is one undo step and a kept draft's commit another, after it (AIRound.undoRound): no group around both.
+            guard round.undoRound(project: project) else {
                 throw AIToolError("There is nothing from this round of AI edits to undo.")
             }
             return .ok(["undone": "round"], changed: true)

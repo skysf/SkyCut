@@ -193,6 +193,7 @@ final class ProjectVersionStore: ObservableObject {
         // Restored as is, like "Undo This Round": not through `perform`, whose magnet and linkage would change the version.
         // Its own undo group: the restore lands after an await, never inside a user event.
         AIUndoGrouping.step(project.effectiveUndoManager) { project.restoreTimeline(loaded.timeline) }
+        project.commitTypingAfterRestore()   // a draft kept through it commits now, its own step (Codex CXRCPT8 finding 2)
         WebMotionRecovery.start(for: project)
         if !loaded.stillsToRegenerate.isEmpty {
             let stills = loaded.stillsToRegenerate
