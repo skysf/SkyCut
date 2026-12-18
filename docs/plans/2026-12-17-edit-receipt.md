@@ -801,3 +801,38 @@ PR 2 part B (2026-12-18: what the person sees), where the code's facts differ fr
     App's rank became the shared `SpotReason.priority`, group first; `.replacedSound` carries its status so its group follows
     the counts (needs_look → needs a look, unverified → unverified); zh-Hans: 「剪辑点未能核实」, 「或之前的任务这时才完成」.
     The popover orders the 12 spots the receipt lists (in time); a problem past the 12th is counted in "and N more", not listed.
+
+PR 2 fix round 1a (Codex CXRCPT5, 2026-12-18: what the person keeps; the first fix round for these problems), where the code
+now differs from items 48–69:
+
+70. **Every write carries the settled ranges, within its deadline** (findings 3, 8). Save and Save As take their snapshot one
+    way (`preparedRequest`): settle the hand edits, again until no burst is open and no diff runs (an edit landing during a
+    diff used to stay out), then capture in the same turn. The diffs count against `ProjectFileWriter.deadline`: a media drive
+    holding a diff's `stat` ends a save as "not responding", the project stays dirty and the save goes on once the diffs are
+    in (a Save As doesn't go on: it never lands late); the writer counts the diffs as busy (`preparing`), so close and Quit
+    reach their waiting-for-the-drive decision as for a stalled write. Swept: the blocking saves (checks and dev hooks only)
+    and saved versions write the ranges recorded so far: they can't wait, and a version's ranges are never read back into
+    protection (going back keeps the project's own). A `handsOff` key without `ranges` reads as damaged (`everything`).
+71. **Undo and redo never take protection away** (finding 4). A burst keeps the state after each of its undoable steps (a
+    gesture's ticks are one step, its last tick standing for it) and diffs each step, so the ranges are the union of what every
+    step touched: 8.5 → 7 → 7.2 s protects 7–8.5 s, and ⌘Z back to 7 s finds the person's edge protected. A range or a touch
+    kept by path (its identity not proven: copied or relinked footage may be the same media) meets every asset over its
+    seconds, so the doubt holds the fix (Other findings, copied footage).
+72. **The person's typing is never the AI's** (finding 5). The drafts and the first responder's resignation (the inspector's
+    number fields commit synchronously as they resign) run without an AI call context. A draft or field still being typed when
+    a round undo arrives is settled first, as the person's, at both entry points (`undo round=true`, the banner's Undo This
+    Round): the round is then refused (B139) and the draft kept, never cleared against the restored text. Swept: going back to
+    a version settles it too, so it is kept in the version saved before going back.
+73. **A fix keeps every heard word on every sound it moves** (finding 1). The dry run holds every audible sound whose source
+    window the settled edit moves (linked partners included) to the proposal's word test: its words known where the edge
+    moved (otherwise held: "its words aren't known yet"), no word's midpoint crossed, no word cut at the new edge.
+74. **A fix never adds drift or moves another seam** (finding 2; Other findings, deliberate sound shaping). Each fix's dry run
+    is compared with the state just before it: new picture–sound drift (a resync's own sound is still checked against the
+    state before the round), a gap opened or an overlap made at a seam other than the edge the fix moves (on any track: the
+    clips' tail for an out point, their head for an in point), a fade, transition or animation at either edge of a clip it
+    moves (a click fade moves none), or a J/L offset (a linked clip's edge apart from its own) on a clip whose cut it moves:
+    held, with the existing kinds (`beyondSpan`, `softEdge`, `deliberateOffset`), so the person's words need no new strings.
+75. **Left**: nothing of this round's items. Round 1b (another worker): findings 6 and 7, the ledger and slot rows of the
+    other findings, the replaced-sound dedup, the twelve-spot cap, time per round. To the backlog: the 0.3003 s reach
+    (`EditFixes.swift:191`), every save writing format 42 (the latest-version policy), going back to a version not adding
+    that version's ranges, and parts A's and B's known leftovers.
