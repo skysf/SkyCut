@@ -75,7 +75,8 @@ final class HelperRun {
             report.fail(failure)
             report.finish(WebMotionExitCode.rejected)
         } catch let failure as CapabilityFailure {
-            report.capabilityFailure = WebMotionCapabilityFailure(method: request.method ?? "", kind: failure.kind, why: failure.why)
+            report.capabilityFailure = WebMotionCapabilityFailure(method: request.method ?? "", kind: failure.kind, why: failure.why,
+                                                                  moments: report.moments)
             report.finish(WebMotionExitCode.capability)
         } catch {
             report.internalFailure("\(error)")

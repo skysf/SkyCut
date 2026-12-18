@@ -20,7 +20,8 @@ enum GPUPages {
     /// `awaitsWork`: the page awaits its own GPU work before copying; without it the clock's await of every queue is what holds.
     /// `copiesWhenDone`: the page copies only in its own completion callback and returns at once: nothing but the clock's wait for
     /// every queue puts the copy before the capture.
-    static func ladder(alpha: Double = 1, awaitsWork: Bool = true, copiesWhenDone: Bool = false) -> String {
+    /// `moments`: a `window.motion.moments` expression, if any.
+    static func ladder(alpha: Double = 1, awaitsWork: Bool = true, copiesWhenDone: Bool = false, moments: String? = nil) -> String {
         let copy = "const bitmap = offscreen.transferToImageBitmap(); ctx.drawImage(bitmap, 0, 0); bitmap.close();"
         let afterSubmit = copiesWhenDone ? "device.queue.onSubmittedWorkDone().then(() => { \(copy) });"
             : (awaitsWork ? "await device.queue.onSubmittedWorkDone();\n" : "") + copy
@@ -34,6 +35,7 @@ enum GPUPages {
         const ctx = flat.getContext('2d');
         let device, offscreen, gpu, gl;
         window.motion = {
+          \(moments.map { "moments: \($0)," } ?? "")
           ready: (async () => {
             if (MOTION_RENDER.method === 'webgpu') {
               const adapter = await navigator.gpu.requestAdapter();

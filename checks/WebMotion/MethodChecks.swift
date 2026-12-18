@@ -26,6 +26,7 @@ enum MethodChecks {
         if capability.webgpu.available {
             await injected("lost", method: "webgpu", kind: .deviceLost, available: available)
             await injected("oom", method: "webgpu", kind: .outOfMemory, available: available)
+            await failedAttemptKeepsItsMoments(available: available)
         } else {
             check(ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1",
                   "WebGPU's injected failures need WebGPU (\(capability.webgpu.why ?? "")); set SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 on a runner without it")
@@ -82,6 +83,27 @@ enum MethodChecks {
         }
         let again = await render(SecureChecks.job(GPUPages.ladder(), name: "after-\(what)", method: next.rawValue))
         check(again.render?.result.method == next.rawValue, "…and the next method, \(next.rawValue), renders in a new run: \(again.summary)")
+    }
+
+    /// Codex CXSHOTS3 B7: a capability failure carries the moments its attempt loaded, so the next attempt's can be compared (a page
+    /// whose moment moves with the method is caught at the step-down). 1 s at 24 fps: 'land' at frame 12 with WebGPU, 18 without.
+    private static func failedAttemptKeepsItsMoments(available: Set<MotionMethod>) async {
+        let page = GPUPages.ladder(moments: "() => ({ land: MOTION_RENDER.method === 'webgpu' ? 0.5 : 0.75 })")
+        Fixture.setEnvironment("SRTFLOW_WEB_MOTION_TEST_GPU", "lost")
+        let failed = await render(SecureChecks.job(page, name: "moving-moment-lost", method: "webgpu"))
+        Fixture.setEnvironment("SRTFLOW_WEB_MOTION_TEST_GPU", nil)
+        guard case .failed(.capability(let failure)) = failed else {
+            return check(false, "a device lost under a page with moments is a capability failure: \(failed.summary)")
+        }
+        check(failure.moments?.contains { $0.name == "land" && $0.frame == 12 } == true,
+              "a capability failure carries the moments its attempt loaded: \(failure.moments.map { "\($0)" } ?? "none")")
+        guard let next = MotionMethods.choose(ladder, available: available, failed: [.webgpu]) else {
+            return check(false, "a method is left after webgpu failed")
+        }
+        let again = await render(SecureChecks.job(page, name: "moving-moment-next", method: next.rawValue))
+        func shared(_ moments: [WebMotionMoment]?) -> [MotionMoment] { (moments ?? []).map { MotionMoment(name: $0.name, frame: $0.frame, time: $0.time) } }
+        let differs = MotionMoments.disagreement(shared(failure.moments), shared(again.render?.result.moments))
+        check(again.render != nil && differs != nil, "…so the next method, whose page moves the moment, is caught: \(differs ?? again.summary)")
     }
 
     /// macOS 15's WebView may have no WebGPU: simulated by switching WebKit's WebGPU off; the calibration says so and the

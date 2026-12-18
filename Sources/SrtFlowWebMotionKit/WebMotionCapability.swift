@@ -74,11 +74,15 @@ public struct WebMotionCapabilityFailure: Codable, Equatable, Sendable {
     public var kind: Kind
     /// What was seen, in plain English (for the record; the person sees the kind in their own words).
     public var why: String
+    /// The moments this attempt's pages loaded with (nil when they never loaded): the next attempt must give the same, so SkyCut
+    /// compares them (`MotionMoments.disagreement`; Codex CXSHOTS3 B7).
+    public var moments: [WebMotionMoment]?
 
-    public init(method: String, kind: Kind, why: String) {
+    public init(method: String, kind: Kind, why: String, moments: [WebMotionMoment]? = nil) {
         self.method = method
         self.kind = kind
         self.why = why
+        self.moments = moments
     }
 }
 

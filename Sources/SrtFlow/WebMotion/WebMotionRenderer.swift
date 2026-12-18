@@ -147,7 +147,10 @@ enum WebMotionRenderer {
             where status == WebMotionExitCode.rejected || status == WebMotionExitCode.timeLimit:
             throw WebMotionRenderError.rejected(result)
         case .finished(let result?, let status, _, _) where status == WebMotionExitCode.capability && result.capabilityFailure != nil:
-            throw WebMotionRenderError.capability(result.capabilityFailure!)
+            // With the moments the attempt loaded, so the next attempt's can be compared with them (Codex CXSHOTS3 B7).
+            var failure = result.capabilityFailure!
+            failure.moments = failure.moments ?? result.moments
+            throw WebMotionRenderError.capability(failure)
         case .finished(let result?, let status, _, _) where status == WebMotionExitCode.partRefused && result.partRefusal != nil:
             throw WebMotionRenderError.partRefused(result.partRefusal!)
         case .finished(let result, let status, let signaled, let log):
