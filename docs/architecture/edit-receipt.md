@@ -96,10 +96,11 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
    is carried along too (where the picture under it changed, its shift isn't known), until a shift is explained on its track.
    A shift nothing explains (a gap that only grew or shrank) is reported under `moves` with the edges that moved, never as
    "No changes", and its runs are not counted unchanged; the spots mark those edges, not the whole gap (`EditMoves`). A tied
-   item that moved with its code shot's moment (tied to it by the same moment and offset before and after, on it both times) is
-   explained like what V1's picture carries, a run or an item alike (`EditDiff.followed`, listed under `moments.followed`), and is
+   item that moved with its code shot's moment (tied to the same shot's moment, or a piece split from it, by the same offset
+   before and after, on it both times, and moved by exactly as much as the moment) is explained like what V1's picture carries, a run or an item alike (`EditDiff.followed`, listed under `moments.followed`), and is
    no measure for the runs after it. A code shot's part render whose recipe kept the frames of the very movie the clip had before
-   the round (its base equals that movie's SHA-256 as its receipt binds it, the piece not moved) changed only the frames it drew:
+   the round (its base equals that movie's SHA-256 as its receipt binds it, the piece neither moved nor otherwise changed: its
+   settings, edges and level as they were) changed only the frames it drew:
    its run change carries `redrawn` (those timeline seconds) and its spot covers only them; the kept seconds are byte for byte
    what was there (`moments.part_renders`). Any other recipe, a base that can't be proven, or a shot also moved: the whole shot
    changed.
@@ -296,8 +297,8 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     own rule) and the Linkage switch the read froze. `moments` is in the JSON only when something in it is there, so a receipt of
     a project without code shots, or one the round didn't touch, is byte for byte what it was. A shot's pieces are followed by
     clip, or a split's piece by its page, track, speed and where the page's 0 s sits, so a split changes nothing. It lists:
-    `moved` (from, to: more than half a frame of the project's grid), `new`, `gone`, `not_shown` (trimmed out: where it would
-    be); `drawn_again` (contract 3; why: another_method, another_system or other) and `stepped_down` (a movie drawn this round
+    `moved` (from, to: moved within its piece, measured from the page's 0 s, by more than half a frame of the project's grid; a
+    shot carried whole by a ripple or by V1 moves none), `new`, `gone`, `not_shown` (trimmed out: where it would be); `drawn_again` (contract 3; why: another_method, another_system or other) and `stepped_down` (a movie drawn this round
     with a simpler method than its page asks for: needs a look); `part_renders` (contract 5); `followed` (contract 5);
     `off_moment`: tied items more than half a frame off their moment plus offset (`off_by`), each with `why` when it can be told
     (in this order: following would start it before 0:00, `before_start`; put its voice over another heard voice,

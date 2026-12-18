@@ -30,6 +30,7 @@ enum EditNearMoments {
             if let off = EditMoments.off(tie, times: was), abs(off) <= half { onBefore["\(tie.shot)#\(tie.moment)", default: []].append(tie.item) }
         }
         let cutsBefore = cuts(before).sorted { ($0.at, $0.key) < ($1.at, $1.key) }
+        let cutTimes = Dictionary(cutsBefore.map { ($0.key, $0.at) }, uniquingKeysWith: { first, _ in first })
         let cutsAfter = Dictionary(cuts(after).map { ($0.key, $0.at) }, uniquingKeysWith: { first, _ in first })
         var seen: Set<String> = []
         for old in families.before {
@@ -53,7 +54,7 @@ enum EditNearMoments {
                     }
                 }
                 for key in window(cutsBefore, around: moment.at, half) {
-                    guard let at = cutsAfter[key], let earlier = cutsBefore.first(where: { $0.key == key })?.at,
+                    guard let at = cutsAfter[key], let earlier = cutTimes[key],
                           abs((at - earlier) - delta) > half else { continue }
                     near(key, "cut")
                 }

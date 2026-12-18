@@ -17,6 +17,7 @@ func runReceiptMomentChecks() {
     checkNearMoments()
     checkWithoutCodeShots()
     checkMomentCounts()
+    checkReviewCases()
     checkMomentCost()
 }
 
@@ -267,6 +268,38 @@ private func checkMomentCounts() {
     check(rows.contains(.moment("land", .moved)) && rows.contains(.moment("crack", .moved)) == false, "the moved moment has its row")
     check(made.summary.contains("tied item(s) off their moment") && made.summary.contains("item(s) no longer on a moment"),
           "the summary line says them: \(made.summary)")
+}
+
+/// The fresh review's cases (2026-12-19): a part render beside another change to its shot, a shot carried whole, a tie moved to
+/// another shot's moment of the same name, a tied item nudged while its moment stayed.
+private func checkReviewCases() {
+    // Frames 3…5 s drawn again over the clip's own movie, and the shot dimmed in the same round: the whole shot changed.
+    let composite = SnapshotComposite(base: "d1", redrawn: [SourceSpan(start: 3, end: 5.875)])
+    var dimmed = timeline([shot(page: "glass2", movie: "m4", composite: composite)], fx: nil)
+    dimmed.tracks[1].pieces[0].settings = "opacity 0.5"
+    let both = receipt(timeline([shot(digest: "d1")], fx: nil), dimmed)
+    check(both.moments?.partRenders.isEmpty ?? true, "a part render beside another change to its shot is not narrowed")
+    checkEqual(both.changes.first { $0.clip == "S" }?.redrawn, nil, "and its change is the whole shot")
+    // The shot carried whole by 2 s (a ripple before it): no moment of its own moved; the effect left on "land" is no longer on it.
+    let carried = receipt(timeline([shot()]), timeline([shot(start: 3, end: 8)]))
+    check(carried.moments?.moved.isEmpty ?? true, "a shot carried whole moves no moment: \(String(describing: carried.moments?.moved))")
+    checkEqual(carried.moments?.nearMoment.map(\.item), ["fx"], "what sat on its moment and stayed is no longer on it")
+    // Played at twice the speed: its moments moved within it.
+    var fast = shot(end: 3.5)
+    fast.speed = 2
+    fast.moments = fast.moments?.map { var moment = $0; moment.at = 1 + moment.local / 2; return moment }
+    checkEqual(receipt(timeline([shot()], fx: nil), timeline([fast], fx: nil)).moments?.moved.map(\.moment), ["crack", "land"],
+               "a speed change moves its moments within the shot")
+    // An effect tied to S1's "land" (3 s) re-tied to S2's "land" (12 s): a move of its own, not one with its moment.
+    let other = shot("S2", page: "other", movie: "m9", start: 10, end: 15, moments: [("land", 2)])
+    let retied = receipt(timeline([shot(), other], ties: [tie(anchor: 3, start: 3, end: 3.5)]),
+                         timeline([shot(), other], fx: 12, ties: [tie(shot: "S2", anchor: 12, start: 12, end: 12.5)]))
+    check(retied.moments?.followed.isEmpty ?? true, "a tie moved to another shot's moment of that name is no follower")
+    check(retied.moves.contains { $0.track == "A1" }, "its move is reported as one: \(retied.moves)")
+    // Nudged by a hundredth of a second (inside half a frame) while its moment stayed: no follower either.
+    let nudged = receipt(timeline([shot()], ties: [tie(anchor: 3, start: 3, end: 3.5)]),
+                         timeline([shot()], fx: 3.01, ties: [tie(anchor: 3.01, start: 3.01, end: 3.51)]))
+    check(nudged.moments?.followed.isEmpty ?? true, "a tied item nudged while its moment stayed is no follower")
 }
 
 /// Receipts with each of a code shot's kinds, for RowChecks' rule that a row's group is where the counts count it.

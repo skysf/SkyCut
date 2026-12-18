@@ -39,17 +39,22 @@ public enum EditMoments {
         return anchor - (moment + tie.offset)
     }
 
-    /// Tied items that moved with their moment: tied to it by the same moment and offset before and after, on it both times, and
-    /// moved; with whatever moves with them (a line's translations, a narration's lines), at the same shift.
+    /// Tied items that moved with their moment: tied to the same shot's moment (or a piece a split cut from it) by the same offset
+    /// before and after, on it both times, and moved by exactly as much as the moment did; with whatever moves with them (a line's
+    /// translations, a narration's lines), at the same shift. An item re-tied to another shot's moment of that name, or nudged while
+    /// its moment stayed, is no follower.
     public static func followed(before: EditSnapshot, after: EditSnapshot, epsilon: Double) -> [FollowedItem] {
         guard !before.ties.isEmpty, !after.ties.isEmpty else { return [] }
         let half = halfFrame(after), was = times(before), now = times(after)
+        let origin = Families(before: before.shots, after: after.shots, epsilon: epsilon).origin
         let earlier = Dictionary(before.ties.map { ($0.item, $0) }, uniquingKeysWith: { first, _ in first })
         var result: [FollowedItem] = []
         for tie in after.ties {
-            guard let old = earlier[tie.item], old.moment == tie.moment, abs(old.offset - tie.offset) <= epsilon,
+            guard let old = earlier[tie.item], old.moment == tie.moment, origin[tie.shot] == old.shot, abs(old.offset - tie.offset) <= epsilon,
                   let offBefore = off(old, times: was), let offAfter = off(tie, times: now), abs(offBefore) <= half, abs(offAfter) <= half,
-                  let from = old.anchorAt, let to = tie.anchorAt, abs(to - from) > epsilon else { continue }
+                  let from = old.anchorAt, let to = tie.anchorAt, abs(to - from) > epsilon,
+                  let momentFrom = was[old.shot]?[old.moment], let momentTo = now[tie.shot]?[tie.moment],
+                  abs((momentTo - momentFrom) - (to - from)) <= epsilon else { continue }
             result.append(FollowedItem(item: tie.item, kind: tie.kind, moment: tie.moment, shift: to - from))
             for follower in tie.followers {
                 result.append(FollowedItem(item: follower.id, kind: follower.kind, moment: tie.moment, shift: to - from))
@@ -67,6 +72,7 @@ public enum EditMoments {
         let families = Families(before: before.shots, after: after.shots, epsilon: epsilon)
         compareMoments(&section, families: families, half: half)
         compareDrawings(&section, before: before, after: after, families: families, epsilon: epsilon)
+        section.partRenders = section.partRenders.filter { onlyRedrawn($0.shot, in: diff) }
         section.followed = diff.followed
         offMoments(&section, before: before, after: after, half: half, epsilon: epsilon)
         EditNearMoments.find(&section, before: before, after: after, families: families, half: half)
@@ -85,11 +91,11 @@ public enum EditMoments {
         init(before: [SnapshotShot], after: [SnapshotShot], epsilon: Double) {
             self.before = before
             beforeByID = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let byPage = Dictionary(grouping: before) { "\($0.track)\u{1}\($0.page)" }
             for shot in after {
-                let from = beforeByID[shot.id] ?? before.first { old in
-                    old.track == shot.track && old.page == shot.page && abs(old.speed - shot.speed) < 1e-9
-                        && abs(old.anchor - shot.anchor) <= epsilon && shot.sourceStart >= old.sourceStart - epsilon
-                        && shot.sourceEnd <= old.sourceEnd + epsilon
+                let from = beforeByID[shot.id] ?? byPage["\(shot.track)\u{1}\(shot.page)"]?.first { old in
+                    abs(old.speed - shot.speed) < 1e-9 && abs(old.anchor - shot.anchor) <= epsilon
+                        && shot.sourceStart >= old.sourceStart - epsilon && shot.sourceEnd <= old.sourceEnd + epsilon
                 }
                 if let from {
                     pieces[from.id, default: []].append(shot)
@@ -100,11 +106,14 @@ public enum EditMoments {
             }
         }
 
-        /// The moments some piece of `old`'s family shows after the round: the piece that shows it and its time.
-        func shownAfter(_ old: SnapshotShot) -> [String: (shot: String, at: Double)] {
-            var shown: [String: (shot: String, at: Double)] = [:]
+        /// The moments some piece of `old`'s family shows after the round: the piece that shows it, its time and the piece's anchor
+        /// (the timeline second of its page's 0 s).
+        func shownAfter(_ old: SnapshotShot) -> [String: (shot: String, at: Double, anchor: Double)] {
+            var shown: [String: (shot: String, at: Double, anchor: Double)] = [:]
             for piece in pieces[old.id] ?? [] {
-                for moment in piece.moments ?? [] where moment.shown && shown[moment.name] == nil { shown[moment.name] = (piece.id, moment.at) }
+                for moment in piece.moments ?? [] where moment.shown && shown[moment.name] == nil {
+                    shown[moment.name] = (piece.id, moment.at, piece.anchor)
+                }
             }
             return shown
         }
@@ -118,7 +127,9 @@ public enum EditMoments {
             let known = pieces.contains { $0.moments != nil }
             for moment in shownBefore {
                 if let now = shownAfter[moment.name] {
-                    if abs(now.at - moment.at) > half {
+                    // Moved within its piece (a render that drew it elsewhere, another speed): a shot carried whole, by a ripple or by
+                    // V1, moves no moment of its own (what sat on it and stayed is near_moment's).
+                    if abs((now.at - now.anchor) - (moment.at - old.anchor)) > half {
                         section.moved.append(MovedMoment(shot: now.shot, moment: moment.name, from: moment.at, to: now.at))
                     }
                 } else if pieces.isEmpty {
@@ -177,6 +188,19 @@ public enum EditMoments {
         }
     }
 
+    /// Whether the shot's run changed by its frames alone: one piece, the same before and after, its settings, edges and level as
+    /// they were, not changed by a neighbour's transition. Anything else changed on it, and the whole shot changed (contract 5).
+    static func onlyRedrawn(_ shot: String, in diff: EditDiff) -> Bool {
+        for track in diff.tracks where track.kind == .picture {
+            for change in track.changed where track.after[change.after].pieces == [shot] {
+                let before = track.before[change.before], after = track.after[change.after]
+                return !change.byNeighbour && before.pieces == [shot] && before.settings == after.settings && before.head == after.head
+                    && before.tail == after.tail && before.level == after.level
+            }
+        }
+        return false
+    }
+
     /// Page-second spans as the piece shows them on the timeline (clipped to it), in order.
     static func timeline(_ spans: [SourceSpan], in shot: SnapshotShot) -> [SourceSpan] {
         spans.compactMap { span -> SourceSpan? in
@@ -205,11 +229,12 @@ public enum EditMoments {
         guard !after.ties.isEmpty else { return }
         let now = times(after), was = times(before)
         let earlier = Dictionary(before.ties.map { ($0.item, $0) }, uniquingKeysWith: { first, _ in first })
+        let origin = Families(before: before.shots, after: after.shots, epsilon: epsilon).origin
         let moved = Set(section.moved.map { "\($0.shot)#\($0.moment)" })
         let elsewhere = Set(section.drawnAgain.filter { $0.why == .anotherSystem }.map(\.shot))
         for tie in after.ties {
             guard let off = off(tie, times: now), abs(off) > half, let at = tie.anchorAt else { continue }
-            if let old = earlier[tie.item], old.moment == tie.moment, abs(old.offset - tie.offset) <= epsilon,
+            if let old = earlier[tie.item], old.moment == tie.moment, origin[tie.shot] == old.shot, abs(old.offset - tie.offset) <= epsilon,
                let offBefore = Self.off(old, times: was), abs(offBefore - off) <= half { continue }
             let why = reason(tie, off: off, voices: after.voices, linkage: after.linkage, epsilon: epsilon,
                              recovered: elsewhere.contains(tie.shot) && moved.contains("\(tie.shot)#\(tie.moment)"))

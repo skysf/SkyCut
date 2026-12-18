@@ -346,13 +346,13 @@ The contracts are in [the edit receipt](edit-receipt.md); in short:
 
 - `get_timeline changes=true` gains a `moments` section only when something is in it: a receipt of a project without code shots,
   or one the round didn't touch, is byte for byte what it was.
-- Moments `moved` (from, to), `new`, `gone`, `not_shown`. `drawn_again`: the same page under another movie key (another method,
+- Moments `moved` (from, to; within its piece: a shot carried whole moves none), `new`, `gone`, `not_shown`. `drawn_again`: the same page under another movie key (another method,
   another rendering environment, or anything else in its key), never "unchanged". `stepped_down`: a movie drawn this round with a
   simpler method than its page asks for (needs a look). `part_renders`: a part render whose recipe kept the frames of the very
-  movie the clip had before the round, the piece not moved; only `redrawn` changed, `kept` is byte for byte what was there, the
+  movie the clip had before the round, the piece neither moved nor otherwise changed; only `redrawn` changed, `kept` is byte for byte what was there, the
   run's change entry carries `redrawn` and its spot covers only those seconds.
-- `followed`: tied items on their moment before and after, which moved with it (explained, never an unexplained move or a retimed
-  item). `off_moment`: tied items more than half a frame off their moment plus offset (by `off_by`), with `why` when it can tell
+- `followed`: tied items on the same shot's moment before and after, which moved by exactly as much as it did (explained, never an
+  unexplained move or a retimed item). `off_moment`: tied items more than half a frame off their moment plus offset (by `off_by`), with `why` when it can tell
   (`before_start`, `voice_over_voice`, `other_system`, `linkage_off`), never the same offness twice. `near_moment`: untied items
   and V1 cuts that sat on a moment shown before and after and are off it now, and tied items gone with their tie (report only).
 - Counts: moments that changed and shots drawn again count as changed; `off_moment`, `near_moment` and `stepped_down` need a look.
