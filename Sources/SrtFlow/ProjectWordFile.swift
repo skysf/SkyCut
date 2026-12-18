@@ -8,7 +8,8 @@ import SrtFlowShared
 // locale (a second language never overwrites the first), each with its covered source ranges and its words, the recognizer
 // and its config version, and when each covered range was recognized. Two ways in (ProjectWordRanges). Fresh recognition
 // (`merge`): a newly analysed range replaces the words whose midpoint falls in it and is recorded as covered, even when it had
-// no words, except where a newer recognition covers it (a late write of an older one never erases newer words). Words carried
+// no words, except where a newer recognition covers it (a late write of an older one never erases newer words); the same word
+// named on both sides of where two ranges meet is kept once. Words carried
 // from another folder at Save As (`fill`) only fill what this file doesn't cover: a range it has, it keeps; the follow after
 // the switch merges them by their own recognition times (`follow`: a tie keeps this file's). The times are stored exactly.
 // An entry that doesn't match is kept beside. The edit receipt reads one entry per file (`assetWords`): the one that covers
@@ -101,10 +102,22 @@ struct ProjectWordFile: Codable, Equatable, Sendable {
             let middle = (word.start + word.end) / 2
             return taken.contains { middle >= $0.start && middle < $0.end }
         }
-        entries[index].words = (entries[index].words.filter { !inside($0) } + incoming.words.filter(inside)).sorted { $0.start < $1.start }
+        let kept = entries[index].words.filter { !inside($0) }
+        // Where two recognized stretches meet, each recognizer hears part of the word across the seam and names it: the same
+        // word within a few hundredths of a second on both sides is one word, the one already here (acceptance 13.5 item 7).
+        func twin(_ word: TimedWord) -> Bool {
+            kept.contains { $0.start <= word.end + Self.seamSlack && word.start <= $0.end + Self.seamSlack && Self.spelled($0) == Self.spelled(word) }
+        }
+        entries[index].words = (kept + incoming.words.filter { inside($0) && !twin($0) }).sorted { $0.start < $1.start }
         ranges.write(to: &entries[index])
         return true
     }
+
+    /// How far apart the same word on both sides of a seam may be and still be one (seconds).
+    static let seamSlack = 0.05
+
+    /// A word as compared at a seam: its letters and digits, in lower case ("Ground." is "ground").
+    static func spelled(_ word: TimedWord) -> String { word.text.lowercased().filter { $0.isLetter || $0.isNumber } }
 
     /// The entry the receipt reads: the one covering the most media seconds (the newest on a tie), as plain values.
     var assetWords: AssetWords? {
