@@ -11,6 +11,7 @@ func runFixChecks() {
     checkClickAndResyncProposals()
     checkDryRunRefusals()
     checkLinkedWords()
+    checkAroundTheFix()
 }
 
 /// The take "T": words w0…w5, 0.3 s each, every 0.5 s from 0.5 s (pauses of 0.2 s between them), covered 0–10 s.
@@ -159,4 +160,47 @@ private func checkLinkedWords() {
     let clipped = refusal(WordRevision(revision: "r", assets: ["T": takeWords.assets["T"]!, "M": mic]))
     checkEqual(clipped, .wouldChangeWords("mic"), "a linked microphone's word cut by the moved edge holds the fix")
     checkEqual(refusal(takeWords), .wordsNotKnown, "a linked microphone whose words aren't known holds the fix")
+}
+
+/// Codex CXRCPT5 finding 2 and its note on sound shaping: a fix never adds drift or moves another seam. A separated sound's in
+/// point moved from 1.1 to 1.3 s with Linkage off slips its body 0.2 s ahead of its picture and opens a gap before the next
+/// sound: held. A resync of a sound that has a 300 ms fade at its head: held.
+private func checkAroundTheFix() {
+    // The picture on V1 (0–10 s of "T"); its own sound on A1 from 1.1 s, in step, then another file's sound touching it at 5 s.
+    func separated(in point: Double, link: String? = "g") -> EditSnapshot {
+        Fixture.snapshot([Fixture.picture([Fixture.piece("p", "T", 0, 10, source: 0, link: "g")]),
+                          Fixture.sound([Fixture.piece("s", "T", 1.1, 5 - (point - 1.1), source: point, link: link, audioOnly: true),
+                                         Fixture.piece("n", "U", 5, 7, source: 0, audioOnly: true)], lane: "a1", name: "A1")])
+    }
+    let head = FixProposal(fix: ReceiptFix(id: "f1", kind: .cutIntoPause, track: "A1", at: 1.1, clip: "s", field: .sourceIn,
+                                           from: 1.1, to: 1.3, word: nil, why: ""),
+                           asset: "T", file: "/media/T.mov", media: SourceSpan(start: 1.1, end: 1.3))
+    // A fragment (0.9–1.2 s, its midpoint not heard) goes; the next word starts at 1.4 s: no heard word changes.
+    let words = WordRevision(revision: "r", assets: ["T": AssetWords(covered: [SourceSpan(start: 0, end: 10)],
+                                                                     words: [IndexWord(text: "x", start: 0.9, end: 1.2),
+                                                                             IndexWord(text: "y", start: 1.4, end: 1.7)])])
+    func slip(link: String?) -> HeldFix.Reason? {
+        EditFixes.refusal(head, dryRun: Fixture.diff(separated(in: 1.1, link: link), separated(in: 1.3, link: link)),
+                          allowed: [HandsOffRange(asset: "T", file: "/media/T.mov", source: SourceSpan(start: 1.1, end: 1.3))],
+                          clips: ["s"], words: words, handsOff: [], roundBefore: nil)
+    }
+    let slipped = slip(link: "g")
+    check(slipped?.text.contains("out of step") == true, "an in point that slips a separated sound ahead of its picture is held: \(String(describing: slipped))")
+    let unlinked = slip(link: nil)   // no pair to drift: the gap it opens before the next sound is enough
+    check(unlinked?.text.contains("A1 gap") == true, "an in point that opens a gap at the sound's other seam is held: \(String(describing: unlinked))")
+
+    // A picture (0–10 s) and its own sound (9 s of it) the round slid 0.1 s late; the sound fades in over 300 ms.
+    func pair(sound start: Double) -> EditSnapshot {
+        Fixture.snapshot([Fixture.picture([Fixture.piece("p", "T", 0, 10, source: 0, link: "g")]),
+                          Fixture.sound([Fixture.piece("s", "T", start, start + 9, source: 0, head: SnapshotEdge(fade: 0.3), link: "g",
+                                                       audioOnly: true)], lane: "a1", name: "A1")])
+    }
+    let slid = Fixture.diff(pair(sound: 0), pair(sound: 0.1))
+    let resync = EditFixes.propose(diff: slid, cuts: [], words: takeWords, sync: EditPairs.check(slid).sync, handsOff: []).proposed
+    let shaped = resync.first.flatMap { proposal in
+        EditFixes.refusal(proposal, dryRun: Fixture.diff(pair(sound: 0.1), pair(sound: 0)),
+                          allowed: [HandsOffRange(asset: "T", file: "/media/T.mov", source: SourceSpan(start: 0, end: 9))],
+                          clips: ["s"], words: takeWords, handsOff: [], roundBefore: pair(sound: 0))
+    }
+    check(resync.count == 1 && shaped == .softEdge, "a resync of a sound with a fade at its head is held: \(resync.map(\.fix)), \(String(describing: shaped))")
 }

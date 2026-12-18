@@ -9,7 +9,9 @@ import Foundation
 // measured as for a person's edit, EditHandsOff, a cut moved by a clip's in point counting only the seconds its head slipped);
 // when anything it touches meets a hands-off range; when a heard word would be lost or added, or, on any sound whose window it
 // moves (linked partners included), its words aren't known there, a word's midpoint is crossed or a word is cut at the new edge;
-// and, for a picture's sound put back in step, when the pair is still not as it was before the round.
+// against the state just before it, for every kind, when a picture and its sound would drift apart, a seam other than the edge
+// it moves would open or overlap (any track), or a clip it moves has a fade, a transition, an animation or a J/L offset at an
+// edge; and, for a picture's sound put back in step, when the pair is still not as it was before the round.
 // What it doesn't: running the dry run (the App's EditFixDryRun), proposing fixes (EditFixes).
 
 extension EditFixes {
@@ -35,6 +37,7 @@ extension EditFixes {
         let heard = EditWords.changes(dryRun, words: words)
         if !heard.lost.isEmpty || !heard.added.isEmpty { return .wouldChangeWords(nil) }
         if let reason = movedEdgeWords(dryRun, words: words) { return reason }
+        if let reason = around(proposal, dryRun) { return reason }
         if proposal.fix.kind == .resync {
             guard let roundBefore else { return .noStateBefore }
             let pairs = EditPairs.check(EditDiff.make(before: roundBefore, after: dryRun.after, tolerances: dryRun.tolerances))
@@ -62,6 +65,54 @@ extension EditFixes {
             }
         }
         return nil
+    }
+
+    /// What a fix may not do around what it changes, against the state just before it (Codex CXRCPT5 finding 2; Other findings,
+    /// deliberate sound shaping): put a picture and its sound out of step (a resync's own sound is checked against the state
+    /// before the round instead); open a gap or make an overlap, on any track, at a seam other than the edge it moves (its
+    /// clips' tail for an out point, their head for an in point); move a clip with a fade, a transition or an animation at
+    /// either edge; or move a cut on a clip whose linked clip's edge sits apart from its own (a J or L cut).
+    static func around(_ proposal: FixProposal, _ dryRun: EditDiff) -> HeldFix.Reason? {
+        let epsilon = dryRun.tolerances.epsilon, fix = proposal.fix
+        if EditPairs.check(dryRun).sync.contains(where: { $0.status == .drift && !(fix.kind == .resync && $0.sound == fix.clip) }) {
+            return .beyondSpan("a picture and its sound out of step")
+        }
+        let moved = movedClips(dryRun, resync: fix.kind == .resync ? fix.clip : nil)
+        for track in dryRun.after.tracks {
+            let was = Dictionary((dryRun.before.track(track.id)?.pieces ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let pieces = track.pieces.sorted { ($0.start, $0.id) < ($1.start, $1.id) }
+            for (a, b) in zip(pieces, pieces.dropFirst()) {
+                guard let a0 = was[a.id], let b0 = was[b.id] else { continue }
+                let own = (fix.field == .sourceOut && moved.contains(a.id)) || (fix.field == .sourceIn && moved.contains(b.id))
+                let gap = b.start - a.end, gapBefore = b0.start - a0.end
+                guard !own, gap > gapBefore + epsilon || (gap < -epsilon && gap < gapBefore - epsilon) else { continue }
+                return .beyondSpan("\(track.name) \(gap > gapBefore ? "gap" : "overlap") at \(EditReceiptSummary.seconds(a.end)) s")
+            }
+        }
+        let pieces = dryRun.before.tracks.flatMap(\.pieces), shaped = pieces.filter { moved.contains($0.id) }
+        if shaped.contains(where: { !$0.head.isNeutral || !$0.tail.isNeutral }) { return .softEdge }
+        guard fix.kind != .resync else { return nil }   // its edges are checked against the state before the round (EditFixes)
+        let apart = shaped.contains { piece in
+            piece.link.map { link in
+                pieces.contains { $0.link == link && (abs($0.start - piece.start) > epsilon || abs($0.end - piece.end) > epsilon) }
+            } ?? false
+        }
+        return apart ? .deliberateOffset : nil
+    }
+
+    /// The clips whose media window the fix changes (the fixed clip and the partners that followed it: clips a ripple only moved
+    /// keep theirs), and a resync's sound, which it moves whole.
+    static func movedClips(_ dryRun: EditDiff, resync: String?) -> Set<String> {
+        let epsilon = dryRun.tolerances.epsilon
+        var moved: Set<String> = resync.map { [$0] } ?? []
+        for track in dryRun.after.tracks {
+            let was = Dictionary((dryRun.before.track(track.id)?.pieces ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            for piece in track.pieces {
+                guard let old = was[piece.id] else { continue }
+                if abs(old.sourceStart - piece.sourceStart) > epsilon || abs(old.sourceEnd - piece.sourceEnd) > epsilon { moved.insert(piece.id) }
+            }
+        }
+        return moved
     }
 
     /// The seconds of V1's picture with nothing shown, from the film's start: gaps between shown pieces by V1's own seam rule.
