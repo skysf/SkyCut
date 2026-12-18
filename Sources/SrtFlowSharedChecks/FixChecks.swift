@@ -140,26 +140,32 @@ private func checkDryRunRefusals() {
 
 /// Codex CXRCPT5 finding 1: a tail moved from 1.1 to 0.9 s (taking out the fragment of "w1") also trims the linked microphone,
 /// whose word "mic" (0.61–1.06 s, its midpoint still heard) the new edge would cut: held; held too when the microphone's words
-/// aren't known. Every sound whose window the fix moves is held to the proposal's word test.
+/// aren't known. Every sound whose window the fix moves is held to the proposal's word test. Codex CXRCPT6 finding 5: the same
+/// microphone saved as ambience or music still keeps its known word; the role only spares it words where none are known.
 private func checkLinkedWords() {
     let fix = FixProposal(fix: ReceiptFix(id: "f1", kind: .cutIntoPause, track: "V1", at: 1.1, clip: "a", field: .sourceOut,
                                           from: 1.1, to: 0.9, word: "w1", why: ""),
                           asset: "T", file: "/media/T.mov", media: SourceSpan(start: 0.9, end: 1.1))
-    func linked(_ tail: Double) -> EditSnapshot {
+    func linked(_ tail: Double, micRole: String?) -> EditSnapshot {
         Fixture.snapshot([Fixture.picture([Fixture.piece("a", "T", 0, tail, source: 0, link: "g")]),
                           Fixture.sound([Fixture.piece("a", "T", 0, tail, source: 0, link: "g")]),
-                          Fixture.sound([Fixture.piece("m", "M", 0, tail, source: 0, link: "g", audioOnly: true)], lane: "a1", name: "A1")])
+                          Fixture.sound([Fixture.piece("m", "M", 0, tail, source: 0, link: "g", audioOnly: true, role: micRole)],
+                                        lane: "a1", name: "A1")])
     }
     let allowed = [HandsOffRange(asset: "T", file: "/media/T.mov", source: SourceSpan(start: 0.9, end: 1.1)),
                    HandsOffRange(asset: "M", file: "/media/M.mov", source: SourceSpan(start: 0.9, end: 1.1))]
     let mic = AssetWords(covered: [SourceSpan(start: 0, end: 10)], words: [IndexWord(text: "mic", start: 0.61, end: 1.06)])
-    let diff = Fixture.diff(linked(1.1), linked(0.9))
-    func refusal(_ words: WordRevision) -> HeldFix.Reason? {
-        EditFixes.refusal(fix, dryRun: diff, allowed: allowed, clips: ["a", "m"], words: words, handsOff: [], roundBefore: nil)
+    let known = WordRevision(revision: "r", assets: ["T": takeWords.assets["T"]!, "M": mic])
+    func refusal(_ words: WordRevision, micRole: String? = nil) -> HeldFix.Reason? {
+        EditFixes.refusal(fix, dryRun: Fixture.diff(linked(1.1, micRole: micRole), linked(0.9, micRole: micRole)), allowed: allowed,
+                          clips: ["a", "m"], words: words, handsOff: [], roundBefore: nil)
     }
-    let clipped = refusal(WordRevision(revision: "r", assets: ["T": takeWords.assets["T"]!, "M": mic]))
-    checkEqual(clipped, .wouldChangeWords("mic"), "a linked microphone's word cut by the moved edge holds the fix")
+    checkEqual(refusal(known), .wouldChangeWords("mic"), "a linked microphone's word cut by the moved edge holds the fix")
     checkEqual(refusal(takeWords), .wordsNotKnown, "a linked microphone whose words aren't known holds the fix")
+    for role in ["ambience", "music"] {
+        checkEqual(refusal(known, micRole: role), .wouldChangeWords("mic"), "a linked \(role) sound's known word cut by the moved edge holds the fix")
+        checkEqual(refusal(takeWords, micRole: role), nil, "a linked \(role) sound needs no words where none are known")
+    }
 }
 
 /// Codex CXRCPT5 finding 2 and its note on sound shaping: a fix never adds drift or moves another seam. A separated sound's in

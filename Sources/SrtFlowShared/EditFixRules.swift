@@ -8,7 +8,8 @@ import Foundation
 // a clip's track, more black on V1's picture (a gap opened), or any media other than what the fix itself may change (what an edit touched is
 // measured as for a person's edit, EditHandsOff, a cut moved by a clip's in point counting only the seconds its head slipped);
 // when anything it touches meets a hands-off range; when a heard word would be lost or added, or, on any sound whose window it
-// moves (linked partners included), its words aren't known there, a word's midpoint is crossed or a word is cut at the new edge;
+// moves (linked partners included), a known word's midpoint is crossed or a known word is cut at the new edge, whatever its
+// role, or its words aren't known there (a sound that may carry words);
 // against the state just before it, for every kind, when a picture and its sound would drift apart, a seam other than the edge
 // it moves would open or overlap (any track), or a clip it moves has a fade, a transition, an animation or a J/L offset at an
 // edge; and, for a picture's sound put back in step, when the pair is still not as it was before the round.
@@ -47,18 +48,21 @@ extension EditFixes {
     }
 
     /// Every heard sound whose source window the settled fix moves (the fixed clip and every partner that followed it) held to
-    /// the proposal's own word test (Codex CXRCPT5 finding 1): its words known where an edge moved (none known: held), no word's
-    /// midpoint between the old edge and the new, no word cut at the new edge.
+    /// the proposal's own word test (Codex CXRCPT5 finding 1): no known word's midpoint between the old edge and the new, no
+    /// known word cut at the new edge, whatever the sound's role; and, for a sound that may carry words, its words known where an
+    /// edge moved (none known: held). Music, effects, ambience and objects need no words there, but the words known for them
+    /// count (CXRCPT6 finding 5: an ambience or music role used to skip them).
     static func movedEdgeWords(_ dryRun: EditDiff, words: WordRevision) -> HeldFix.Reason? {
         let epsilon = dryRun.tolerances.epsilon
         for track in dryRun.tracks where track.kind == .sound {
             for change in track.changed {
                 let before = track.before[change.before], after = track.after[change.after]
-                guard after.isActive, after.mayCarryWords, before.asset == after.asset else { continue }
+                guard after.isActive, before.asset == after.asset else { continue }
                 for (old, new) in [(before.sourceStart, after.sourceStart), (before.sourceEnd, after.sourceEnd)] where abs(old - new) > epsilon {
                     let moved = SourceSpan(start: min(old, new), end: max(old, new))
-                    guard let index = words.assets[after.asset], covers(index.covered, moved) else { return .wordsNotKnown }
-                    if let word = index.words.first(where: { moved.contains($0.midpoint) || ($0.start < new - epsilon && new + epsilon < $0.end) }) {
+                    let index = words.assets[after.asset]
+                    if after.mayCarryWords, !(index.map { covers($0.covered, moved) } ?? false) { return .wordsNotKnown }
+                    if let word = index?.words.first(where: { moved.contains($0.midpoint) || ($0.start < new - epsilon && new + epsilon < $0.end) }) {
                         return .wouldChangeWords(word.text.trimmingCharacters(in: .whitespacesAndNewlines))
                     }
                 }
