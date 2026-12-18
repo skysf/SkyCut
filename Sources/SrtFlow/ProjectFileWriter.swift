@@ -78,6 +78,10 @@ final class ProjectFileWriter {
     var landed: ((ProjectFileWriteRequest, ProjectFileWriteResult) -> Void)?
     /// The write itself (a seam: the checks pass a drive that is slow or never answers). Runs off the main thread.
     var perform: @Sendable (ProjectFileWriteRequest) -> ProjectFileWriteResult = ProjectFileWriter.write
+    /// What a save waits for before it takes its snapshot (the hand edits' ranges still being diffed: HandsOffRecorder), set by
+    /// the project. Part of the write: busy while it runs, and `waitUntilIdle` waits for it, so close and Quit wait for a media
+    /// drive holding it as for a drive holding the write (Codex CXRCPT5 finding 8).
+    var preparing: (@MainActor () -> Task<Void, Never>?)?
 
     private let queue: DispatchQueue
     /// The write on the queue now (it may be stuck on the drive), then the ones waiting, oldest first.
@@ -90,8 +94,8 @@ final class ProjectFileWriter {
         queue = DispatchQueue(label: "SrtFlow.projectFile.\(label)", qos: .userInitiated)
     }
 
-    /// A write is running or waiting.
-    var isBusy: Bool { running != nil || !waiting.isEmpty }
+    /// A write is running or waiting, or what a save will hold is still being prepared.
+    var isBusy: Bool { running != nil || !waiting.isEmpty || preparing?() != nil }
 
     func noteChange() { revision &+= 1 }
 
@@ -106,15 +110,38 @@ final class ProjectFileWriter {
         return await wait(for: ticket, deadline: deadline)
     }
 
-    /// Waits until nothing is running or waiting, at most `deadline` (nil: no limit). false = still busy.
+    /// Waits until nothing is running, waiting or being prepared, at most `deadline` (nil: no limit). false = still busy.
     func waitUntilIdle(deadline: TimeInterval?) async -> Bool {
         let started = ProcessInfo.processInfo.systemUptime
-        while let last = waiting.last ?? running {
+        while isBusy {
             let left = deadline.map { $0 - (ProcessInfo.processInfo.systemUptime - started) }
             if let left, left <= 0 { return false }
-            guard await wait(for: last, deadline: left) != nil else { return false }
+            if let prepared = preparing?() {
+                guard await Self.ended(prepared, within: left) else { return false }
+            } else if let last = waiting.last ?? running {
+                guard await wait(for: last, deadline: left) != nil else { return false }
+            }
         }
         return true
+    }
+
+    /// Whether `task` ends within `deadline` (nil: waits until it does); it goes on either way.
+    static func ended(_ task: Task<Void, Never>, within deadline: TimeInterval?) async -> Bool {
+        guard let deadline else {
+            await task.value
+            return true
+        }
+        let answer = FirstAnswer()
+        return await withCheckedContinuation { continuation in
+            answer.continuation = continuation
+            Task { @MainActor in
+                await task.value
+                answer.give(true)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(0, deadline)) {
+                MainActor.assumeIsolated { answer.give(false) }
+            }
+        }
     }
 
     /// Checks and dev hooks only (the blocking saves, VideoEditProjectSaving.swift): the same write on the caller's
@@ -218,6 +245,17 @@ final class ProjectFileWriter {
         /// One caller's deadline passed: it gets nil (still writing); the write goes on.
         func expire(_ id: UUID) {
             waiters.removeValue(forKey: id)?.resume(returning: nil)
+        }
+    }
+
+    /// The first of a task's end and a deadline answers the one waiting (`ended`); the other is dropped.
+    @MainActor
+    private final class FirstAnswer {
+        var continuation: CheckedContinuation<Bool, Never>?
+
+        func give(_ value: Bool) {
+            continuation?.resume(returning: value)
+            continuation = nil
         }
     }
 

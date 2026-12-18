@@ -51,6 +51,12 @@ func checkHandsOff(root: URL) throws {
     let keyLoaded = try VideoEditProjectIO.load(from: damagedKey)
     checkEqual(keyLoaded.handsOff, ProjectHandsOff(ranges: [ProjectHandsOff.everything]),
                "an unreadable key opens as a range that holds back every fix")
+    // A key without its ranges is damaged too, never no protection (Codex CXRCPT5).
+    let emptyKey = dir.appendingPathComponent("empty-key.skycut")
+    try (String(text[..<keyRange.lowerBound]) + #""handsOff" : {}, "unused" : {"#
+        + String(text[keyRange.upperBound...])).write(to: emptyKey, atomically: true, encoding: .utf8)
+    checkEqual(try VideoEditProjectIO.load(from: emptyKey).handsOff, ProjectHandsOff(ranges: [ProjectHandsOff.everything]),
+               "a key with no ranges (handsOff: {}) opens as a range that holds back every fix")
     let damagedRange = dir.appendingPathComponent("damaged-range.skycut")
     try text.replacingOccurrences(of: #""end" : 5.25"#, with: #""end" : 2"#).write(to: damagedRange, atomically: true, encoding: .utf8)
     let rangeLoaded = try VideoEditProjectIO.load(from: damagedRange).handsOff

@@ -70,4 +70,78 @@ func runHandsOffChecks(_ checks: Checks, media: Media) async throws {
     let talkHash = try media.talkHash
     checks.require(placed[0].asset.isEmpty && placed[1].asset == "sha256:" + talkHash,
                    "a missing file's range meets every asset; a known file's takes its identity: \(placed.map(\.asset))")
+    try await checkSavesSettle(checks, media: media, folder: folder)
+}
+
+/// Every write carries the settled ranges, within its deadline (Codex CXRCPT5 findings 3 and 8, its table): Save As right
+/// after a trim carries it; a save while another trim lands during its diff carries both; a diff held by a slow media drive
+/// ends the save at its deadline with the project still dirty and busy for close, and the save goes on once the diff is in.
+@MainActor
+private func checkSavesSettle(_ checks: Checks, media: Media, folder: URL) async throws {
+    var start = TimelineState()
+    start.mainClips = [media.talkClip(to: 7)]
+    let project = try makeProject("Saves.skycut", in: folder, state: start)
+    let diff = HandsOffRecorder.diff, quiet = HandsOffRecorder.quiet
+    defer {
+        HandsOffRecorder.diff = diff
+        HandsOffRecorder.quiet = quiet
+        _ = OpenProjects.shared.close(project)
+    }
+    let talk = media.talk.standardizedFileURL.path
+    func saved(_ url: URL?) -> (tail: Double?, ranges: [SourceSpan]) {
+        guard let url, let loaded = try? VideoEditProjectIO.load(from: url) else { return (nil, []) }
+        return (loaded.timeline.mainClips.first?.sourceDuration,
+                loaded.handsOff.ranges.filter { $0.file == talk }.map { SourceSpan(start: $0.start, end: $0.end) })
+    }
+    func trim(_ tail: Double) {
+        _ = AIUndoGrouping.step(project.effectiveUndoManager) { project.perform { $0.mainClips[0].sourceDuration = tail } }
+    }
+    func covers(_ ranges: [SourceSpan], _ from: Double, _ to: Double) -> Bool {
+        ranges.contains { $0.start <= from + 1e-6 && $0.end >= to - 1e-6 }
+    }
+
+    // Save As right after trimming 7 → 6 s, the hand edit still open: the new file carries 6–7 s.
+    trim(6)
+    let copy = folder.appendingPathComponent("Saved As.skycut")
+    let savedAs = await project.saveAs(copy, replacing: false)
+    checks.require(savedAs && covers(saved(copy).ranges, 6, 7), "Save As right after a trim carries its range: \(saved(copy))")
+
+    // A save while another trim lands during its diff (each diff 0.3 s; the person's rest longer than both): 5–7 s, tail 5 s.
+    HandsOffRecorder.diff = { before, after in
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        return await HandsOffRecorder.touched(before, after)
+    }
+    HandsOffRecorder.quiet = 2
+    trim(5.5)
+    let landing = Task { @MainActor in
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        _ = AIUndoGrouping.step(project.effectiveUndoManager) { project.perform { $0.mainClips[0].sourceDuration = 5 } }
+    }
+    let during = await project.saveToFile()
+    _ = await landing.value
+    let both = saved(project.documentURL)
+    checks.require(during == .saved && both.tail.map { abs($0 - 5) < 1e-6 } == true && covers(both.ranges, 5, 7),
+                   "a save while another trim lands carries both trims' ranges with the timeline it wrote: \(both)")
+
+    // A media drive holding the diff (0.4 s) and a 10 ms deadline: the save ends at the deadline, the project stays dirty and
+    // busy, close waits for the drive as for a stalled write, and the save goes on once the diff is in.
+    HandsOffRecorder.diff = { before, after in
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        return await HandsOffRecorder.touched(before, after)
+    }
+    trim(4.5)
+    let asked = ProcessInfo.processInfo.systemUptime
+    let late = await project.saveToFile(deadline: 0.01)
+    let waited = ProcessInfo.processInfo.systemUptime - asked
+    checks.require(late == .notResponding && waited < 0.25 && project.hasUnsavedChanges && project.fileWriter.isBusy,
+                   "a diff held by a media drive ends the save at its deadline, dirty and busy (\(late), \(waited) s)")
+    let closing = await project.prepareToClose(deadline: 0.01)
+    checks.require(closing == .waitingForDrive, "close waits for the drive holding the diff, as for a write: \(closing)")
+    let end = ProcessInfo.processInfo.systemUptime + 5
+    while project.hasUnsavedChanges || project.fileWriter.isBusy, ProcessInfo.processInfo.systemUptime < end {
+        try? await Task.sleep(nanoseconds: 20_000_000)
+    }
+    let after = saved(project.documentURL)
+    checks.require(!project.hasUnsavedChanges && after.tail.map { abs($0 - 4.5) < 1e-6 } == true && covers(after.ranges, 4.5, 7),
+                   "the save goes on once the diff is in, and marks the project saved: \(after)")
 }

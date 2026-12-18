@@ -10,8 +10,9 @@ import SrtFlowShared
 // its last are then diffed with the shared snapshot code off the main thread (EditHandsOff.ranges), the media keyed by the
 // content hashes this Mac remembers (a `stat` each, never reading a file; an unknown file by its path). The person's undo and
 // redo and saved states put back are no new work: nothing is recorded for them (what they bring back was recorded when it was
-// made). `settle` closes the edit in progress and waits for every diff: a save, a receipt's fixes and applying them call it
-// first, so whatever the person did before is in the ranges. A new or opened document starts from its file's ranges (none
+// made). `settle` closes the edit in progress and waits for every diff (again for an edit landing meanwhile): every save (within
+// its deadline: the writer counts the diffs as part of the write), a receipt's fixes and applying them call it first, so
+// whatever the person did before is in the ranges. A new or opened document starts from its file's ranges (none
 // for a new one); a range is never removed.
 // What it doesn't: who made a change (EditOrigin), what an edit touched (EditHandsOff), applying fixes (EditFixApply).
 
@@ -80,14 +81,27 @@ final class HandsOffRecorder {
         }
     }
 
-    /// Every hand edit so far is in `stored`: the one in progress closes now and every diff is waited for.
-    func settle(_ project: VideoEditProject) async {
-        follow(project)
-        if let base = openBase {
-            openBase = nil
-            enqueue(base, project.state, project)
+    /// Every hand edit so far is in `stored` once this returns true, with no wait before the caller takes its snapshot: the edit
+    /// in progress closes and every diff is waited for, again for an edit landing meanwhile, until the timeline, the document and
+    /// the ranges agree (Codex CXRCPT5 finding 3). false once `end` (system uptime) passed with a diff still running (a media
+    /// file's `stat` held by a stalled drive, finding 8): the diff goes on.
+    @discardableResult
+    func settle(_ project: VideoEditProject, until end: TimeInterval = .infinity) async -> Bool {
+        while true {
+            follow(project)
+            if let base = openBase {
+                openBase = nil
+                enqueue(base, project.state, project)
+            }
+            guard let running = diffing else { return true }
+            let left = end.isFinite ? end - ProcessInfo.processInfo.systemUptime : nil
+            guard await ProjectFileWriter.ended(running, within: left) else { return false }
         }
-        while let running = diffing { await running.value }
+    }
+
+    /// The project's hand-edit diffs still running, if any (its writer counts them as part of a save); nil without a recorder.
+    static func settling(_ project: VideoEditProject) -> Task<Void, Never>? {
+        recorders[project.shortID]?.diffing
     }
 
     // MARK: Inside
@@ -120,7 +134,7 @@ final class HandsOffRecorder {
         diffing = Task { [weak self, weak project] in
             while let self, let next = self.waiting.first {
                 self.waiting.removeFirst()
-                let found = await Self.touched(next.before, next.after)
+                let found = await Self.diff(next.before, next.after)
                 guard self.generation == next.generation, let project else { continue }
                 self.add(found, project)
             }
@@ -136,6 +150,9 @@ final class HandsOffRecorder {
         // Dirty, so the file gets them: the hand edit's own autosave is still pending (it waits for this diff: `settle`).
         project.noteUnsavedChange()
     }
+
+    /// What one hand edit touched (`touched`; a seam: the checks pass a media drive whose `stat` is slow).
+    nonisolated(unsafe) static var diff: @Sendable (TimelineState, TimelineState) async -> [HandsOffRange] = { await touched($0, $1) }
 
     /// What one hand edit touched, off the main thread: both timelines keyed by the hashes this Mac remembers, snapshot and diffed.
     nonisolated static func touched(_ before: TimelineState, _ after: TimelineState) async -> [HandsOffRange] {

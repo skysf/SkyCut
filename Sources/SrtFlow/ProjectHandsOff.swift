@@ -32,8 +32,8 @@ struct ProjectHandsOff: Codable, Equatable, Sendable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        guard c.contains(.ranges) else { return }
-        guard let read = try? c.decode([Lenient].self, forKey: .ranges) else {
+        // A key without its ranges is damaged too (`handsOff: {}`, Codex CXRCPT5): never no protection.
+        guard c.contains(.ranges), let read = try? c.decode([Lenient].self, forKey: .ranges) else {
             ranges = [Self.everything]
             return
         }

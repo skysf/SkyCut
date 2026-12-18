@@ -9,7 +9,8 @@ import Foundation
 // nothing changed since it was taken (`adoptWritten`). A drive that does not answer: a "not responding" notice, the project
 // stays dirty and open, the write goes on, and a late success clears the notice; a late failure is said.
 // Save As takes its new identity only when its write succeeded in time (docs/architecture/video-edit-project-file.md
-// §5 item 6).
+// §5 item 6). Save and Save As take their snapshot right after the hand edits' hands-off ranges settle (`preparedRequest`),
+// within the same deadline: a media drive holding those diffs is "not responding" like a drive holding the write.
 // The blocking saves (`saveNow`, `flushAutosave`, `saveDocument(as:)`) write on the caller's thread: **checks and dev
 // hooks only**, never production code (checks/project-file-wiring.sh).
 // What it doesn't: the write (ProjectFileWriter); opening and switching (VideoEditProjectDocument.swift); whether a
@@ -79,9 +80,20 @@ extension VideoEditProject {
     func saveToFile(deadline: TimeInterval = ProjectFileWriter.deadline) async -> ProjectSaveOutcome {
         // 定时自动保存、另存为、重链接回存都直接进这里，也要先落定输入。
         endPendingTextEditing()
-        // Every hand edit so far goes into the file's hands-off ranges with it (a diff off the main thread, waited for here).
-        await HandsOffRecorder.of(self).settle(self)
-        guard let request = writeRequest(.save) else { return .failed }
+        let end = ProcessInfo.processInfo.systemUptime + deadline
+        let prepared = await preparedRequest(.save, until: end)
+        guard prepared.inTime else {
+            // Like a write past its deadline, the save goes on once the hand edits are in; the project stays dirty until then.
+            let generation = documentGeneration
+            Task { [weak self] in
+                guard let self else { return }
+                await HandsOffRecorder.of(self).settle(self)
+                if self.isCurrentGeneration(generation) { await self.saveToFile() }
+            }
+            return documentURL.map(notResponding) ?? .failed
+        }
+        guard let request = prepared.request else { return .failed }
+        let deadline = max(0, end - ProcessInfo.processInfo.systemUptime)
         switch await connectedWriter().write(request, deadline: deadline) {
         case .saved?: return .saved      // applied by `applyWrite` before this caller resumed
         case .failed?, .occupied?: return .failed    // said by `applyWrite` (a project's own file is never `.occupied`)
@@ -173,7 +185,13 @@ extension VideoEditProject {
 
     private func writeSaveAs(_ url: URL, replacing: Bool, deadline: TimeInterval) async -> SaveAsEnd {
         endPendingTextEditing()
-        guard let request = writeRequest(.saveAs, to: url, replacing: replacing) else { return .notSaved }
+        let end = ProcessInfo.processInfo.systemUptime + deadline
+        let prepared = await preparedRequest(.saveAs, to: url, replacing: replacing, until: end)
+        guard prepared.inTime, let request = prepared.request else {
+            if !prepared.inTime { _ = notResponding(url) }   // a Save As never lands late: nothing goes on
+            return .notSaved
+        }
+        let deadline = max(0, end - ProcessInfo.processInfo.systemUptime)
         guard let result = await connectedWriter().write(request, deadline: deadline) else {
             _ = notResponding(url)
             return .notSaved
@@ -240,6 +258,17 @@ extension VideoEditProject {
 
     // MARK: - Taking a snapshot, applying what the drive said
 
+    /// The snapshot for a write (`request`: nil without a file), taken right after every hand edit so far went into its
+    /// hands-off ranges (HandsOffRecorder.settle, with no wait between: the timeline, the document and the ranges agree), by
+    /// `end` (system uptime): the diffs count against the write's deadline (Codex CXRCPT5 findings 3, 8). Not `inTime`: a diff
+    /// still runs (a media file's `stat` held by a stalled drive), nothing is taken and the project stays dirty.
+    private func preparedRequest(_ kind: ProjectFileWriteRequest.Kind, to target: URL? = nil, replacing: Bool = true,
+                                 until end: TimeInterval) async -> (request: ProjectFileWriteRequest?, inTime: Bool) {
+        _ = connectedWriter()   // close and Quit see the diffs as part of this write from now on
+        guard await HandsOffRecorder.of(self).settle(self, until: end) else { return (nil, false) }
+        return (writeRequest(kind, to: target, replacing: replacing), true)
+    }
+
     private func writeRequest(
         _ kind: ProjectFileWriteRequest.Kind, to target: URL? = nil, replacing: Bool = true
     ) -> ProjectFileWriteRequest? {
@@ -257,6 +286,7 @@ extension VideoEditProject {
     private func connectedWriter() -> ProjectFileWriter {
         if fileWriter.landed == nil {
             fileWriter.landed = { [weak self] request, result in self?.applyWrite(request, result) }
+            fileWriter.preparing = { [weak self] in self.flatMap(HandsOffRecorder.settling) }
         }
         return fileWriter
     }
