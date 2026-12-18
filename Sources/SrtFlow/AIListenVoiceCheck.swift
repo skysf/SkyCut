@@ -53,3 +53,12 @@ enum AIListenVoiceCheck {
         return AIListenVoicePlan.Provenance(library: library, folders: folders)
     }
 }
+
+extension AIListenVoiceCheck {
+    /// Rule 14's "voice never over voice" counts a clip without a saved role as a voice the way the delivery checks infer one: by
+    /// SkyCut's own voice-over folders (`provenance`; Codex CXSHOTS4 C7). Installed once, when the open projects' registry starts.
+    static func installMomentVoices() {
+        let provenance = AIListenVoicePlan.Provenance(folders: provenance().folders)
+        TimelineMomentFollow.inferredVoice = { provenance.kind(of: $0) == .voice }
+    }
+}

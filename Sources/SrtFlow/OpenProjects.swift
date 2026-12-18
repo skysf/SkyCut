@@ -39,6 +39,7 @@ final class OpenProjects {
     @ObservationIgnored private var cascade = NSPoint.zero
 
     private init() {
+        AIListenVoiceCheck.installMomentVoices()
         var ids = ProjectShortIDs()
         primary = VideoEditProject(shortID: ids.next())
         shortIDs = ids

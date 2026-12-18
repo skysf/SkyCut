@@ -87,10 +87,21 @@ enum TimelineMomentFollow {
     /// The items that are their moment's (V1's rules leave them alone): every tied item, and the translations of a tied original.
     static func owned(in state: TimelineState) -> Set<UUID> {
         guard hasTies(state) else { return [] }
-        var ids = Set(tied(in: state).map(\.id))
-        for (translation, link) in state.subtitleCompanion?.translationLinks ?? [:]
-            where !link.sourceIDs.isEmpty && link.sourceIDs.allSatisfy(ids.contains) { ids.insert(translation) }
-        return ids
+        let tied = tied(in: state)
+        let lines = Dictionary(tied.filter { $0.kind == .cue }.map { ($0.id, $0.tie) }, uniquingKeysWith: { first, _ in first })
+        return Set(tied.map(\.id)).union(translations(state.subtitleCompanion?.translationLinks ?? [:], of: lines).keys)
+    }
+
+    /// The translations that go with tied lines (Codex CXSHOTS4 C8): every line it was made from is tied, all to one moment, so they
+    /// move by one shift; translation → its lines.
+    static func translations(_ links: [UUID: TranslationLink], of lines: [UUID: MomentTie]) -> [UUID: [UUID]] {
+        var owned: [UUID: [UUID]] = [:]
+        for (translation, link) in links where !link.sourceIDs.isEmpty {
+            let keys = link.sourceIDs.map { lines[$0].map(key) }
+            guard keys.allSatisfy({ $0 != nil }), Set(keys).count == 1 else { continue }
+            owned[translation] = link.sourceIDs
+        }
+        return owned
     }
 
     // MARK: Bookkeeping (plan 6.4 step 2), whatever the Linkage switch
@@ -108,7 +119,9 @@ enum TimelineMomentFollow {
         var dropped = ineligible(in: next)
         for item in tied(in: next) where !dropped.contains(item.id) {
             let shot = clipsNow[item.tie.shot]
-            let gone = shot.map { $0.webMotion?.provenance?.moments != nil && second(of: item.tie.moment, in: $0) == nil } ?? true
+            // Gone: the shot, a moment its movie doesn't have, or the shot itself as a code shot (an ordinary file replaced it, keeping its
+            // id: Codex CXSHOTS4 C9).
+            let gone = shot.map { $0.webMotion == nil || ($0.webMotion?.provenance?.moments != nil && second(of: item.tie.moment, in: $0) == nil) } ?? true
             if gone || item.anchorTime == nil { dropped.insert(item.id); continue }
             if item.kind == .clip, let old = clipsBefore[item.id], let now = clipsNow[item.id],
                old.sourceURL != now.sourceURL || old.stillImageURL != now.stillImageURL {
@@ -210,15 +223,21 @@ enum TimelineMomentFollow {
         let (was, now) = (Previous(before), Previous(after))
         let items = tied(in: after).filter { was.untouched($0, now: now) }
         let ids = Set(items.map(\.id)), voices = heardVoices(in: after)
-        let plan = MomentTies.plan(
-            items.map { MomentTies.Item(id: $0.id, key: key($0.tie), start: $0.start, end: $0.end, voice: voices[$0.id] != nil) },
+        let cues = Dictionary(after.allSubtitleCues.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let lines = Dictionary(tied(in: after).filter { $0.kind == .cue }.map { ($0.id, $0.tie) }, uniquingKeysWith: { first, _ in first })
+        let groups = translations(after.subtitleCompanion?.translationLinks ?? [:], of: lines)
+        // A line's span takes in its translations: none of them may cross 0:00 either (nothing is trimmed there; C8).
+        var heads: [UUID: Double] = [:]
+        for (translation, sources) in groups { for source in sources { heads[source] = min(heads[source] ?? .infinity, cues[translation]?.start ?? .infinity) } }
+        var plan = MomentTies.plan(
+            items.map { MomentTies.Item(id: $0.id, key: key($0.tie), start: min($0.start, heads[$0.id] ?? .infinity), end: $0.end,
+                                        voice: voices[$0.id] != nil) },
             before: momentsBefore, after: momentsAfter,
             voices: voices.filter { !ids.contains($0.key) }.map { (start: $0.value.start, end: $0.value.end) }, epsilon: epsilon)
+        together(&plan, groups)
         var outcome = Outcome()
         outcome.notFollowed = plan.stays.mapValues(\.rawValue)
         var timings: [UUID: SubtitleTrackEditing.Timing] = [:]
-        let links = after.subtitleCompanion?.translationLinks ?? [:]
-        let cues = Dictionary(after.allSubtitleCues.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for item in items {
             guard let delta = plan.moves[item.id] else { continue }
             outcome.followed.insert(item.id)
@@ -228,10 +247,15 @@ enum TimelineMomentFollow {
             case .filter: outcome.filters.insert(item.id)
             case .shape: break
             case .cue:
-                // The line and every translation made from it alone, whole (rule 12's two-end retiming is V1's).
-                let moved = [item.id] + links.filter { $0.value.sourceIDs == [item.id] }.map(\.key)
-                for id in moved { if let cue = cues[id] { timings[id] = .init(start: cue.start + delta, end: cue.end + delta, words: cue.words) } }
+                // The line whole (rule 12's two-end retiming is V1's); its translations below.
+                if let cue = cues[item.id] { timings[item.id] = .init(start: cue.start + delta, end: cue.end + delta, words: cue.words) }
             }
+        }
+        // A translation moves whole with its lines, by their one shift, when they all move.
+        for (translation, sources) in groups {
+            guard let delta = sources.first.flatMap({ plan.moves[$0] }), sources.allSatisfy({ plan.moves[$0] == delta }),
+                  let cue = cues[translation] else { continue }
+            timings[translation] = .init(start: cue.start + delta, end: cue.end + delta, words: cue.words)
         }
         let moves = plan.moves
         for index in after.overlayTracks.indices { for at in after.overlayTracks[index].clips.indices {
@@ -245,6 +269,23 @@ enum TimelineMomentFollow {
             after.editSubtitleTracks { original, companion in SubtitleTrackEditing.setTimings(timings, original: &original, companion: &companion) }
         }
         return outcome
+    }
+
+    /// Lines that share a translation move together or stay together: one that stays keeps its fellows where they are, with its reason.
+    private static func together(_ plan: inout MomentTies.Plan, _ groups: [UUID: [UUID]]) {
+        var settled = false
+        while !settled {
+            settled = true
+            for sources in groups.values {
+                let stays = plan.stays
+                guard let why = sources.compactMap({ stays[$0] }).first else { continue }
+                for source in sources where plan.moves[source] != nil {
+                    plan.moves[source] = nil
+                    plan.stays[source] = why
+                    settled = false
+                }
+            }
+        }
     }
 
     /// A piece this change cut from a shot (a split, `cutFrom`) had its moments where its origin had them before the change: its tied
@@ -305,12 +346,20 @@ enum TimelineMomentFollow {
         }
     }
 
-    /// Every heard voice clip and its span, V1's included: a saved voice role, or the source of original lines (narration, an
-    /// interview, a presenter on V1); not muted, silent, hidden or on a hidden lane.
+    /// How SkyCut infers a voice for a clip without a saved role, as the delivery checks do (its own voice-over folders:
+    /// AIListenVoicePlan.Provenance); installed by the open projects' registry (AIListenVoiceCheck.installMomentVoices). The checks that
+    /// run linkage alone install their own.
+    nonisolated(unsafe) static var inferredVoice: ((EditClip) -> Bool)?
+
+    /// Every heard voice clip and its span, V1's included: a saved role says (voice or not); without one, the source of original lines
+    /// (narration, an interview, a presenter on V1) or an inferred voice (narration SkyCut made, with or without lines; Codex CXSHOTS4
+    /// C7); not muted, silent, hidden or on a hidden lane.
     static func heardVoices(in state: TimelineState) -> [UUID: (start: Double, end: Double)] {
         let speakers = Set((state.subtitleCompanion?.cueMeta.values.compactMap { $0.provenance?.clipID }) ?? [])
+        let inferred = inferredVoice
         var voices: [UUID: (start: Double, end: Double)] = [:]
-        for clip in state.mainClips + state.laneClips where (clip.soundRole == .voice || speakers.contains(clip.id)) && clip.hasAudio
+        for clip in state.mainClips + state.laneClips
+            where (clip.soundRole.map { $0 == .voice } ?? (speakers.contains(clip.id) || inferred?(clip) == true)) && clip.hasAudio
             && !clip.isMuted && clip.volume > 0 && !clip.isHidden && !(state.location(of: clip.id).map { state.isLaneHidden($0.track) } ?? true) {
             voices[clip.id] = (clip.timelineStart, clip.timelineEnd)
         }

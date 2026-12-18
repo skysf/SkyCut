@@ -120,7 +120,8 @@ func checkLinkageMoments() {
     check(together.clip(with: whoosh.id)?.momentTie != nil && near(together.clip(with: whoosh.id)?.timelineStart, 3.5),
           "moving the shot and its whoosh together keeps the tie and moves the whoosh once")
     let (noShot, _) = settled(state, deletes: true) { $0.remove(s.id) }
-    check(noShot.clip(with: whoosh.id)?.momentTie == nil && noShot.textOverlays.first { $0.id == title.id }?.momentTie == nil,
+    check(noShot.clip(with: whoosh.id) != nil && noShot.clip(with: whoosh.id)?.momentTie == nil
+            && noShot.textOverlays.first { $0.id == title.id }.map { $0.momentTie == nil } == true,
           "deleting the shot unties what followed it")
 
     // V1's rules leave tied items to their moment: delete 2 s of V1 under the shot with the magnet on.
@@ -147,6 +148,7 @@ func checkLinkageMoments() {
 
     checkLinkageMomentLines(state, shot: s)
     checkLinkageMomentEdges(state, shot: s)
+    checkLinkageMomentReview(state, shot: s)
     checkLinkageMomentScale()
 }
 
@@ -278,6 +280,59 @@ private func checkLinkageMomentLines(_ base: TimelineState, shot s: EditClip) {
         check(pieces.count == 2 && pieces.filter { $0.momentTie != nil }.count == 1 && holder == (side == "right" ? 1 : 0),
               "a tied clip split at \(at) s gives its one tie to the \(side) piece, the one that holds its anchor (half-open)")
     }
+}
+
+/// Codex CXSHOTS4: narration SkyCut made counts as a voice without a role or lines (C7); a translation that starts before its line keeps
+/// both where they are rather than be trimmed at 0:00, and a translation of two tied lines moves with them (C8); a shot replaced by an
+/// ordinary file takes its ties with it (C9).
+private func checkLinkageMomentReview(_ base: TimelineState, shot s: EditClip) {
+    // C7: generated narration [4.5, 6.5) in SkyCut's voice-over folder, no role, no lines; a tied voice moving onto it stays.
+    TimelineMomentFollow.inferredVoice = { $0.sourceURL.deletingLastPathComponent().lastPathComponent == "Voiceovers" }
+    defer { TimelineMomentFollow.inferredVoice = nil }
+    var talk = base
+    let made = EditClip(sourceURL: URL(fileURLWithPath: "/tmp/srtflow-snap-check/Voiceovers/line.wav"), isAudioOnly: true,
+                        sourceDuration: 2, timelineStart: 4.5)
+    var tied = EditClip(sourceURL: voFile, isAudioOnly: true, sourceDuration: 1, timelineStart: 2.5)
+    tied.soundRole = .voice
+    tied.momentTie = MomentTie(shot: s.id, moment: "land", anchor: 0.5, offset: 0)
+    talk.audioTracks.append(EditLane(clips: [made, tied]))
+    let (crowded, report) = settled(talk) { $0.update(s.id) { $0.timelineStart = 4 } }
+    check(near(crowded.clip(with: tied.id)?.timelineStart, 2.5) && report.notFollowed[tied.id] == "voice_over_voice",
+          "narration SkyCut made counts as a heard voice without a role or lines: a tied voice doesn't land on it")
+
+    // C8: a tied line [0.5, 1.5) whose translation starts at 0.3; 'land' moves 0.4 s earlier: the translation would cross 0:00.
+    var lines = base
+    let line = SubtitleCue(start: 0.5, end: 1.5, text: "boom"), early = SubtitleCue(start: 0.3, end: 1.5, text: "boum")
+    var original = SubtitleDocumentModel(format: .srt), translation = SubtitleDocumentModel(format: .srt)
+    (original.cues, translation.cues) = ([line], [early])
+    lines.subtitle = original
+    var companion = SubtitleCompanion(translation: translation)
+    companion.cueMeta[line.id] = CueMeta(origin: .editedManually, tie: MomentTie(shot: s.id, moment: "land", anchor: 0, offset: -2.5))
+    companion.translationLinks[early.id] = TranslationLink(sourceIDs: [line.id], sourceText: "boom")
+    lines.subtitleCompanion = companion
+    let (kept, keptReport) = settled(lines) { $0.update(s.id) { $0.timelineStart = 1.6 } }
+    check(near(kept.subtitleCues(of: .original).first?.start, 0.5) && near(kept.subtitleCues(of: .translation).first?.start, 0.3)
+            && near(kept.subtitleCues(of: .translation).first?.end, 1.5) && keptReport.notFollowed[line.id] == "before_start",
+          "a line whose translation would cross 0:00 stays with it, nothing trimmed (before_start)")
+    // Two tied lines on one moment, one translation made from both: it moves with them.
+    let second = SubtitleCue(start: 4, end: 5, text: "bang"), both = SubtitleCue(start: 3, end: 5, text: "boum bang")
+    var pair = base
+    var two = SubtitleDocumentModel(format: .srt), joined = SubtitleDocumentModel(format: .srt)
+    (two.cues, joined.cues) = ([SubtitleCue(id: line.id, start: 3, end: 4, text: "boom"), second], [both])
+    pair.subtitle = two
+    var meta = SubtitleCompanion(translation: joined)
+    meta.cueMeta[line.id] = CueMeta(origin: .editedManually, tie: MomentTie(shot: s.id, moment: "land", anchor: 0, offset: 0))
+    meta.cueMeta[second.id] = CueMeta(origin: .editedManually, tie: MomentTie(shot: s.id, moment: "land", anchor: 0, offset: 1))
+    meta.translationLinks[both.id] = TranslationLink(sourceIDs: [line.id, second.id], sourceText: "boom bang")
+    pair.subtitleCompanion = meta
+    let (moved, _) = settled(pair) { $0.update(s.id) { $0.timelineStart = 3 } }
+    check(near(moved.subtitleCues(of: .translation).first?.start, 4) && near(moved.subtitleCues(of: .original).last?.start, 5),
+          "a translation made from two lines tied to one moment moves with them")
+
+    // C9: the shot replaced by an ordinary file (its id kept, its web motion gone): its ties go.
+    let whoosh = base.audioTracks[0].clips[0]
+    let (replaced, _) = settled(base) { $0.update(s.id) { $0.webMotion = nil } }
+    check(replaced.clip(with: whoosh.id) != nil && replaced.clip(with: whoosh.id)?.momentTie == nil, "a shot replaced by an ordinary file takes its ties with it")
 }
 
 /// 2,000 items, 500 tied, 200 shots: one settle of a change that moves every moment, within 0.5 s.
