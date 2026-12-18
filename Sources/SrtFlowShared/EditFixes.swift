@@ -69,15 +69,23 @@ public struct HeldFix: Codable, Equatable, Sendable {
     public var track: String
     public var at: Double
     public var clip: String
+    /// The reason's English text, for the AI.
     public var why: String
+    /// Why, as a kind (EditReceiptKinds) the App says in the person's language; not in the JSON.
+    public var reason: Reason = .cantApply("")
 
-    public init(id: String, kind: ReceiptFix.Kind, track: String, at: Double, clip: String, why: String) {
+    public init(id: String, kind: ReceiptFix.Kind, track: String, at: Double, clip: String, reason: Reason) {
         self.id = id
         self.kind = kind
         self.track = track
         self.at = at
         self.clip = clip
-        self.why = why
+        self.why = reason.text
+        self.reason = reason
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, kind, track, at, clip, why
     }
 }
 
@@ -143,7 +151,7 @@ public enum EditFixes {
                 proposed.append(proposal)
             case .failure(let reason):
                 held.append(HeldFix(id: "f\(index + 1)", kind: reason.kind, track: reason.track, at: reason.at, clip: reason.clip,
-                                    why: reason.why))
+                                    reason: reason.reason))
             }
         }
         return (proposed, held)
@@ -155,7 +163,7 @@ public enum EditFixes {
         let track: String
         let at: Double
         let clip: String
-        let why: String
+        let reason: HeldFix.Reason
     }
 
     private static func at(_ result: Result<FixProposal, Held>) -> Double {
@@ -171,30 +179,30 @@ public enum EditFixes {
     static func cutIntoPause(_ cut: EditCut, side: CutSide, atEnd: Bool, words: WordRevision, tolerances: EditTolerances,
                              handsOff: [HandsOffRange]) -> Result<FixProposal, Held>? {
         guard let verdict = side.verdict, verdict.kind == .onSpeech else { return nil }
-        func hold(_ why: String) -> Result<FixProposal, Held> {
-            .failure(Held(kind: .cutIntoPause, track: cut.trackName, at: side.at, clip: side.clip, why: why))
+        func hold(_ reason: HeldFix.Reason) -> Result<FixProposal, Held> {
+            .failure(Held(kind: .cutIntoPause, track: cut.trackName, at: side.at, clip: side.clip, reason: reason))
         }
-        guard side.edge.isNeutral else { return hold("a fade or transition is at this cut: move it by hand") }
+        guard side.edge.isNeutral else { return hold(.softEdge) }
         guard let to = atEnd ? verdict.suggestedSourceOut : verdict.suggestedSourceIn, let target = verdict.suggestedMediaTime else {
-            return hold("the cut judge found no better place within reach")
+            return hold(.noBetterPlace)
         }
-        guard verdict.suggestedInPause == true else { return hold("no measured pause within reach") }
+        guard verdict.suggestedInPause == true else { return hold(.noPause) }
         let now = side.sourceTime
         guard abs(target - now) <= tolerances.fixReach + tolerances.epsilon else {
-            return hold("the nearest pause is more than \(tolerances.fixReach) s away")
+            return hold(.pauseTooFar(tolerances.fixReach))
         }
-        guard let index = words.assets[side.asset] else { return hold("no word data for this media: transcribe it first") }
+        guard let index = words.assets[side.asset] else { return hold(.noWordData) }
         let moved = SourceSpan(start: min(now, target), end: max(now, target))
-        guard covers(index.covered, moved) else { return hold("its words are not known there: transcribe it first") }
+        guard covers(index.covered, moved) else { return hold(.wordsNotKnown) }
         let between = index.words.filter { $0.midpoint >= moved.start && $0.midpoint < moved.end }
         guard between.isEmpty else {
-            return hold("it would change the words heard (\(EditWords.joined(between.map(\.text))))")
+            return hold(.wouldChangeWords(EditWords.joined(between.map(\.text))))
         }
         if let cut = index.words.first(where: { $0.start < target - tolerances.epsilon && target + tolerances.epsilon < $0.end }) {
-            return hold("its new place would still cut “\(cut.text.trimmingCharacters(in: .whitespacesAndNewlines))”")
+            return hold(.wouldStillCut(cut.text.trimmingCharacters(in: .whitespacesAndNewlines)))
         }
         if EditHandsOff.meets(handsOff, asset: side.asset, file: side.file, span: moved, epsilon: tolerances.epsilon) != nil {
-            return hold("it touches what the person changed by hand")
+            return hold(.handsOff)
         }
         let word = (index.words.first { $0.start < now && now < $0.end }?.text ?? verdict.word ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -219,15 +227,15 @@ public enum EditFixes {
 
     static func clickFade(_ cut: EditCut, side: CutSide, atEnd: Bool, run: EditRun?, tolerances: EditTolerances,
                           handsOff: [HandsOffRange]) -> Result<FixProposal, Held> {
-        func hold(_ why: String) -> Result<FixProposal, Held> {
-            .failure(Held(kind: .clickFade, track: cut.trackName, at: side.at, clip: side.clip, why: why))
+        func hold(_ reason: HeldFix.Reason) -> Result<FixProposal, Held> {
+            .failure(Held(kind: .clickFade, track: cut.trackName, at: side.at, clip: side.clip, reason: reason))
         }
         let speed = run?.speed ?? 1
         let reach = tolerances.clickFade * speed
         let media = atEnd ? SourceSpan(start: max(0, side.sourceTime - reach), end: side.sourceTime)
             : SourceSpan(start: side.sourceTime, end: side.sourceTime + reach)
         if EditHandsOff.meets(handsOff, asset: side.asset, file: side.file, span: media, epsilon: tolerances.epsilon) != nil {
-            return hold("it touches what the person changed by hand")
+            return hold(.handsOff)
         }
         let fix = ReceiptFix(id: "", kind: .clickFade, track: cut.trackName, at: side.at, clip: side.clip,
                              field: atEnd ? .fadeOut : .fadeIn, from: 0, to: tolerances.clickFade, word: nil,
@@ -245,32 +253,32 @@ public enum EditFixes {
     static func resync(_ finding: SyncFinding, diff: EditDiff, handsOff: [HandsOffRange]) -> Result<FixProposal, Held> {
         let epsilon = diff.tolerances.epsilon
         let soundTrack = diff.after.tracks.first { $0.kind == .sound && $0.pieces.contains { $0.id == finding.sound } }
-        func hold(_ why: String) -> Result<FixProposal, Held> {
-            .failure(Held(kind: .resync, track: soundTrack?.name ?? "", at: finding.at.start, clip: finding.sound, why: why))
+        func hold(_ reason: HeldFix.Reason) -> Result<FixProposal, Held> {
+            .failure(Held(kind: .resync, track: soundTrack?.name ?? "", at: finding.at.start, clip: finding.sound, reason: reason))
         }
         guard !finding.speedChanged, let offsetAfter = finding.offsetAfter else {
-            return hold("its speed changed: moving it can't put it back")
+            return hold(.speedChanged)
         }
         let delta = finding.offsetBefore - offsetAfter
         guard let soundAfter = piece(finding.sound, .sound, in: diff.after), let soundBefore = piece(finding.sound, .sound, in: diff.before),
               let pictureAfter = piece(finding.picture, .picture, in: diff.after),
               let pictureBefore = piece(finding.picture, .picture, in: diff.before) else {
-            return hold("SkyCut can't tell which clips were this pair before the round")
+            return hold(.pairUnknown)
         }
         func sameWindow(_ a: SnapshotPiece, _ b: SnapshotPiece) -> Bool {
             abs(a.sourceStart - b.sourceStart) <= epsilon && abs(a.sourceEnd - b.sourceEnd) <= epsilon && a.speed == b.speed
         }
         guard sameWindow(soundAfter, soundBefore), sameWindow(pictureAfter, pictureBefore) else {
-            return hold("the round also trimmed the picture or its sound: put them back by hand")
+            return hold(.trimmed)
         }
         let headBefore = soundBefore.start - pictureBefore.start, tailBefore = soundBefore.end - pictureBefore.end
         guard abs(soundAfter.start + delta - pictureAfter.start - headBefore) <= epsilon,
               abs(soundAfter.end + delta - pictureAfter.end - tailBefore) <= epsilon else {
-            return hold("a deliberate edge offset (a J or L cut) is at this pair")
+            return hold(.deliberateOffset)
         }
         let media = SourceSpan(start: soundAfter.sourceStart, end: soundAfter.sourceEnd)
         if EditHandsOff.meets(handsOff, asset: soundAfter.asset, file: soundAfter.file, span: media, epsilon: epsilon) != nil {
-            return hold("it touches what the person changed by hand")
+            return hold(.handsOff)
         }
         let fix = ReceiptFix(id: "", kind: .resync, track: soundTrack?.name ?? "", at: finding.at.start, clip: finding.sound,
                              field: .start, from: soundAfter.start, to: soundAfter.start + delta, word: nil,

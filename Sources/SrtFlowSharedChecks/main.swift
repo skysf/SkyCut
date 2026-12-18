@@ -45,6 +45,7 @@ runReceiptChecks()
 runMoveChecks()
 runHandsOffChecks()
 runFixChecks()
+runKindChecks()
 runPerformanceChecks()
 
 if failures == 0 {

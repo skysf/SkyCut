@@ -12,32 +12,31 @@ import Foundation
 // What it doesn't: running the dry run (the App's EditFixDryRun), proposing fixes (EditFixes).
 
 extension EditFixes {
-    /// Why the dry run `dryRun` of `proposal` can't be applied, or nil. `allowed`: the media the fix itself changes (per clip, from
+    /// Why the dry run `dryRun` of `proposal` can't be applied (its English text is the held fix's `why`), or nil. `allowed`: the media the fix itself changes (per clip, from
     /// the edit before it settled); `clips`: the clips it edits (the fixed clip and the partners that follow it); `handsOff`: what
     /// the person changed by hand; `roundBefore`: the state before the round (a resync is checked against it).
     public static func refusal(_ proposal: FixProposal, dryRun: EditDiff, allowed: [HandsOffRange], clips: Set<String>,
-                               words: WordRevision, handsOff: [HandsOffRange], roundBefore: EditSnapshot?) -> String? {
+                               words: WordRevision, handsOff: [HandsOffRange], roundBefore: EditSnapshot?) -> HeldFix.Reason? {
         let epsilon = dryRun.tolerances.epsilon
         let output = dryRun.output.filter { !($0.what == "length" && proposal.fix.kind == .cutIntoPause) }
-        if let change = output.first { return "it would change the whole film (\(change.lane.map { "\($0) " } ?? "")\(change.what))" }
-        if !dryRun.items.isEmpty { return "it would change a text, shape, filter or subtitle" }
-        if !dryRun.crossMoves.isEmpty { return "it would move a clip to another track" }
-        if black(in: dryRun.after) > black(in: dryRun.before) + epsilon { return "it would open a gap in the picture (black)" }
+        if let change = output.first { return .wholeFilm("\(change.lane.map { "\($0) " } ?? "")\(change.what)") }
+        if !dryRun.items.isEmpty { return .otherItems }
+        if !dryRun.crossMoves.isEmpty { return .otherTrack }
+        if black(in: dryRun.after) > black(in: dryRun.before) + epsilon { return .blackGap }
         let touched = EditHandsOff.ranges(dryRun, slipping: clips)
         if let beyond = touched.first(where: { range in !allowed.contains { within(range, $0, epsilon: epsilon) } }) {
             let name = URL(fileURLWithPath: beyond.file).lastPathComponent
-            return "it would change more than its own span (\(name) "
-                + "\(EditReceiptSummary.seconds(beyond.source.start))–\(EditReceiptSummary.seconds(beyond.source.end)) s)"
+            return .beyondSpan("\(name) \(EditReceiptSummary.seconds(beyond.source.start))–\(EditReceiptSummary.seconds(beyond.source.end)) s")
         }
         if touched.contains(where: { EditHandsOff.meets(handsOff, asset: $0.asset, file: $0.file, span: $0.source, epsilon: epsilon) != nil }) {
-            return "it touches what the person changed by hand"
+            return .handsOff
         }
         let heard = EditWords.changes(dryRun, words: words)
-        if !heard.lost.isEmpty || !heard.added.isEmpty { return "it would change the words heard" }
+        if !heard.lost.isEmpty || !heard.added.isEmpty { return .wouldChangeWords(nil) }
         if proposal.fix.kind == .resync {
-            guard let roundBefore else { return "SkyCut has no state from before the round to compare the pair with" }
+            guard let roundBefore else { return .noStateBefore }
             let pairs = EditPairs.check(EditDiff.make(before: roundBefore, after: dryRun.after, tolerances: dryRun.tolerances))
-            if pairs.sync.contains(where: { $0.sound == proposal.fix.clip }) { return "the picture and its sound would still not be in step" }
+            if pairs.sync.contains(where: { $0.sound == proposal.fix.clip }) { return .stillOutOfStep }
         }
         return nil
     }

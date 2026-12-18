@@ -103,7 +103,7 @@ private func checkDryRunRefusals() {
     func refusal(_ before: [SnapshotTrack], _ after: [SnapshotTrack], handsOff: [HandsOffRange] = [],
                  clips: Set<String> = ["a"], allowed: [HandsOffRange]? = nil, proposal: FixProposal? = nil) -> String? {
         EditFixes.refusal(proposal ?? fix, dryRun: Fixture.diff(Fixture.snapshot(before), Fixture.snapshot(after)),
-                          allowed: allowed ?? fixAllowed, clips: clips, words: takeWords, handsOff: handsOff, roundBefore: nil)
+                          allowed: allowed ?? fixAllowed, clips: clips, words: takeWords, handsOff: handsOff, roundBefore: nil)?.text
     }
     let fixAllowed = allowed
     let start = Fixture.talkingHead([("a", "T", 0, 1.2, 0), ("b", "U", 1.2, 3.2, 5)])

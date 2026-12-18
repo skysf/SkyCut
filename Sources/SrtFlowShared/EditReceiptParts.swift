@@ -52,7 +52,14 @@ public struct FrameRateMismatch: Codable, Equatable, Sendable {
 public struct Spot: Codable, Equatable, Sendable {
     public var from: Double
     public var to: Double
+    /// Why, in English, for the AI: the text of each of `kinds`.
     public var reasons: [String]
+    /// Why, as kinds (EditReceiptKinds) the App says in the person's language; not in the JSON.
+    public var kinds: [SpotReason] = []
+
+    private enum CodingKeys: String, CodingKey {
+        case from, to, reasons
+    }
 }
 
 enum EditReceiptParts {

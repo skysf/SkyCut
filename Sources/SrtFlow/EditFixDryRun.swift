@@ -50,25 +50,25 @@ enum EditFixDryRun {
                 let next = EditSnapshotAdapter.snapshot(of: settled, keys: inputs.keys, provenance: inputs.provenance)
                 let diff = EditDiff.make(before: snapshot, after: next, tolerances: inputs.tolerances)
                 let own = allowed(current, raw, keys: inputs.keys, sliding: proposal.fix.field == .start ? proposal.fix.clip : nil)
-                if let why = EditFixes.refusal(proposal, dryRun: diff, allowed: own, clips: clips,
-                                               words: inputs.words, handsOff: inputs.handsOff, roundBefore: inputs.roundBefore) {
-                    held.append(hold(proposal, why))
+                if let reason = EditFixes.refusal(proposal, dryRun: diff, allowed: own, clips: clips,
+                                                  words: inputs.words, handsOff: inputs.handsOff, roundBefore: inputs.roundBefore) {
+                    held.append(hold(proposal, reason))
                     continue
                 }
                 (current, snapshot) = (settled, next)
                 ready.append(proposal)
             } catch let error as AIToolError {
-                held.append(hold(proposal, "SkyCut can't apply it: \(error.message)"))
+                held.append(hold(proposal, .cantApply(error.message)))
             } catch {
-                held.append(hold(proposal, "SkyCut can't apply it: it would overlap another clip on its track"))
+                held.append(hold(proposal, .cantApply("it would overlap another clip on its track")))
             }
         }
         return Result(ready: ready, held: held, state: current)
     }
 
-    private static func hold(_ proposal: FixProposal, _ why: String) -> HeldFix {
+    private static func hold(_ proposal: FixProposal, _ reason: HeldFix.Reason) -> HeldFix {
         HeldFix(id: proposal.fix.id, kind: proposal.fix.kind, track: proposal.fix.track, at: proposal.fix.at, clip: proposal.fix.clip,
-                why: why)
+                reason: reason)
     }
 
     /// The fix applied as edit_clip applies that field, not yet settled; the values the App owns written into the fix.

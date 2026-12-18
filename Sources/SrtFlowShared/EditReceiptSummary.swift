@@ -12,43 +12,44 @@ import Foundation
 
 enum EditReceiptSummary {
     static func spots(_ receipt: EditReceipt, diff: EditDiff) -> [Spot] {
-        var marks: [(SourceSpan, String)] = []
+        var marks: [(SourceSpan, SpotReason)] = []
         for track in diff.tracks {
             // A span where only a gap changed is marked by the edges that moved (below), never as the whole gap.
             for span in track.spans where !(span.beforeRuns.isEmpty && span.afterRuns.isEmpty) {
-                marks.append((span.after, "\(track.name) \(track.kind == .sound ? "sound" : "picture") edited"))
+                marks.append((span.after, .edited(track: track.name, sound: track.kind == .sound)))
             }
         }
         for move in receipt.moves {
-            let why = "\(move.track) \(move.kind == .sound ? "sound" : "picture") moved \(EditReceiptSummary.signed(move.shift)) s"
+            let why = SpotReason.moved(track: move.track, sound: move.kind == .sound, shift: move.shift)
             for edge in move.edges { marks.append((SourceSpan(start: edge, end: edge), why)) }
         }
         for cut in receipt.cuts where !cut.clean || cut.clickHint != nil {
-            let kinds = Set([cut.outgoing, cut.incoming].compactMap { $0 }.map { $0.verdict?.kind.rawValue ?? "unverified" }).sorted()
-            let why = cut.clickHint != nil ? "click hint at a hard cut" : "cut \(kinds.joined(separator: ", "))"
-            marks.append((SourceSpan(start: cut.at, end: cut.at), "\(cut.track): \(why)"))
+            let kinds = Set([cut.outgoing, cut.incoming].compactMap { $0 }.map { $0.verdict?.kind ?? .unverified }).sorted { $0.rawValue < $1.rawValue }
+            let why = cut.clickHint != nil ? SpotReason.clickHint(track: cut.track) : .cut(track: cut.track, verdicts: kinds)
+            marks.append((SourceSpan(start: cut.at, end: cut.at), why))
         }
         for word in receipt.words.clipped {
-            marks.append((SourceSpan(start: word.at, end: word.at), "\(word.state == .clipped ? "clipped" : "maybe clipped") word “\(word.word)”"))
+            marks.append((SourceSpan(start: word.at, end: word.at), .clippedWord(word.word, maybe: word.state != .clipped)))
         }
-        for finding in receipt.sync {
-            let state = finding.status == .drift ? "out of step" : finding.status == .unlinked ? "no longer linked" : "unverified"
-            marks.append((finding.at, "picture and sound \(state)"))
-        }
-        for replaced in receipt.replacedSound { marks.append((replaced.at, "replaced sound: check the lips")) }
-        for cue in receipt.subtitles { marks.append((cue.at, "subtitle doesn't match the words heard")) }
-        for clip in receipt.frameRate { marks.append((clip.at, "frame rate \(clip.frameRate) in a \(clip.projectFrameRate) fps project")) }
-        for item in receipt.items { if let after = item.after { marks.append((after, "\(item.item) \(item.kind.rawValue)")) } }
+        for finding in receipt.sync { marks.append((finding.at, .sync(finding.status))) }
+        for replaced in receipt.replacedSound { marks.append((replaced.at, .replacedSound)) }
+        for cue in receipt.subtitles { marks.append((cue.at, .subtitle)) }
+        for clip in receipt.frameRate { marks.append((clip.at, .frameRate(clip.frameRate, project: clip.projectFrameRate))) }
+        for item in receipt.items { if let after = item.after { marks.append((after, .item(item.item, item.kind))) } }
         let length = max(diff.after.output.length, 0), padding = diff.tolerances.spotPadding
         var spots: [Spot] = []
         for (span, reason) in marks.sorted(by: { $0.0.start < $1.0.start }) {
             let from = min(max(0, span.start - padding), length), to = max(min(length, span.end + padding), from)
             if var last = spots.last, from <= last.to {
                 last.to = max(last.to, to)
-                if !last.reasons.contains(reason) { last.reasons.append(reason) }
+                // The JSON's reasons stay as they were: one text once (two kinds can read the same at a millisecond).
+                if !last.reasons.contains(reason.text) {
+                    last.reasons.append(reason.text)
+                    last.kinds.append(reason)
+                }
                 spots[spots.count - 1] = last
             } else {
-                spots.append(Spot(from: from, to: to, reasons: [reason]))
+                spots.append(Spot(from: from, to: to, reasons: [reason.text], kinds: [reason]))
             }
         }
         return spots
@@ -111,7 +112,8 @@ enum EditReceiptSummary {
             let listed = receipt.gaps.prefix(3).map { "\($0.track) \(seconds($0.before)) → \(seconds($0.after)) s" }
             parts.append("\(receipt.gaps.count) gap(s) changed (\(listed.joined(separator: ", "))\(receipt.gaps.count > 3 ? ", …" : ""))")
         }
-        let changed = receipt.changes.count + receipt.moves.count + receipt.gaps.count + receipt.items.count
+        // The same numbers the person sees (EditReceiptCounts): one definition of what changed and what is unverified.
+        let counts = receipt.counts, changed = counts.changed
         var line: String
         if parts.isEmpty && changed == 0 {
             line = "No changes."
@@ -122,7 +124,7 @@ enum EditReceiptSummary {
         let spots = receipt.spots.count + receipt.moreSpots
         if spots > 0 { line += " \(spots) spot(s) to watch." }
         line += " Unchanged: \(receipt.unchanged.runs) run(s)."
-        if !receipt.couldNotCheck.isEmpty { line += " Unverified: \(receipt.couldNotCheck.count) part(s), see could_not_check." }
+        if counts.unverified > 0 { line += " Unverified: \(counts.unverified) part(s), see could_not_check." }
         if let ready = receipt.fixes?.ready, !ready.isEmpty { line += " \(ready.count) fix(es) ready, see fixes." }
         return line
     }
@@ -161,7 +163,7 @@ enum EditReceiptRounding {
             item.shift = ms(item.shift); item.edges = item.edges.map(ms); return item }
         copy.gaps = receipt.gaps.map { var item = $0; item.at = span(item.at); item.before = ms(item.before); item.after = ms(item.after); return item }
         copy.items = receipt.items.map { var item = $0; item.before = item.before.map(span); item.after = item.after.map(span); return item }
-        copy.spots = receipt.spots.map { Spot(from: ms($0.from), to: ms($0.to), reasons: $0.reasons) }
+        copy.spots = receipt.spots.map { Spot(from: ms($0.from), to: ms($0.to), reasons: $0.reasons, kinds: $0.kinds) }
         copy.fixes = receipt.fixes.map { fixes in
             ReceiptFixes(revision: fixes.revision,
                          ready: fixes.ready.map { var fix = $0; fix.at = ms(fix.at); fix.from = ms(fix.from); fix.to = ms(fix.to); return fix },
