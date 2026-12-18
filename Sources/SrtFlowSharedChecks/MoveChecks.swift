@@ -4,13 +4,15 @@ import SrtFlowShared
 // Moves and holes (plan sections 3, 4.2; Codex CXRCPT1 finding 6, the WhyWithSky acceptance 12.5): a run moved over an
 // unchanged track is a change, never "No changes"; a shot moved with what sits on it is one move (its sounds follow V1);
 // the spots mark the edges that moved, not the whole gap; a sentence deleted without a ripple leaves a hole that is named;
-// a ripple delete moves what follows (explained) and leaves no hole; a narration moved on its own is a move of its own.
+// a ripple delete moves what follows (explained) and leaves no hole; a narration moved on its own is a move of its own; an
+// effect that stayed behind one that followed its shot is not listed moved (acceptance 13.5 item 4).
 
 func runMoveChecks() {
     checkOverlayMoved()
     checkMoveBehindAnEdit()
     checkMoveBehindADissolve()
     checkShotMovedWithItsSounds()
+    checkEffectThatStayed()
     checkHoles()
 }
 
@@ -105,6 +107,24 @@ private func checkShotMovedWithItsSounds() {
     alone.tracks[2].pieces[0].end += 0.2
     let voice = receipt(shotScene(shift: 0), alone)
     checkEqual(voice.moves.map(\.track), ["A2"], "a voice moved on its own is a move of its own")
+}
+
+/// Acceptance 13.5 item 4 (case 4 on the episode): a shot moved 0.2 s takes the effect sitting on it along; the next effect on
+/// that track, where V1 shows nothing (a V2 motion above), stayed, and is not listed moved +0.000 s: a shift the picture under a
+/// run explains says nothing about the runs after it on its track.
+private func checkEffectThatStayed() {
+    func scene(shift: Double) -> EditSnapshot {
+        Fixture.snapshot([
+            Fixture.picture([Fixture.piece("p0", "P", 0, 28.25, source: 0), Fixture.piece("p1", "Q", 28.25 + shift, 33.25 + shift, source: 0),
+                             Fixture.piece("p2", "R", 43.75, 49.25, source: 0)]),
+            Fixture.picture([Fixture.piece("motion", "M", 33.25, 43.75, source: 0)], lane: "v2", name: "V2"),
+            Fixture.sound([Fixture.piece("fx1", "FX1", 31.935 + shift, 35.946 + shift, source: 0, audioOnly: true),
+                           Fixture.piece("fx2", "FX2", 39.665, 43.676, source: 0, audioOnly: true)], lane: "a5", name: "A5")
+        ])
+    }
+    let moved = receipt(scene(shift: 0), scene(shift: 0.2))
+    checkEqual(moved.moves.map(\.track), ["V1"], "only the shot is listed moved, not the effect that stayed")
+    check(moved.spots.reduce(0) { $0 + $1.to - $1.from } <= 4.0001, "4 s to watch: the shot's two edges (\(moved.spots.map { [$0.from, $0.to] }))")
 }
 
 private func checkHoles() {
