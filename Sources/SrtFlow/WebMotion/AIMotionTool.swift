@@ -51,7 +51,8 @@ enum AIMotionTool {
                     throw AIToolError("The clip or its source track changed before rendering started; no edit was applied. Read get_timeline and retry.")
                 }
                 let placed = try await WebMotionActions.place(record: request.record, replacing: request.replacing,
-                                                              at: request.at, hitAt: request.hitAt, preferring: request.resolvedTarget(in: project.state), project: project)
+                                                              at: request.at, hitAt: request.hitAt, preferring: request.resolvedTarget(in: project.state),
+                                                              strict: true, project: project)
                 var answer = AIMotionReport.success(placed, asked: request.askedFormat, state: project.state)
                 // A job may finish after the router has answered. Note and save the edit here exactly once in both cases.
                 if request.expectedClip != placed.clip

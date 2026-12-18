@@ -78,7 +78,7 @@ require("Sources/SrtFlow/VideoEditInspector.swift", "displayName(seam.outgoing),
 require("Sources/SrtFlow/VideoEditInspector.swift", "clipHeader(clip)")
 require("Sources/SrtFlow/VideoEditInspector+ClipHeader.swift", "clip: clip, name: displayName(clip)")
 driver = "scripts/check-motion-placement.sh"
-require(driver, 'for group in ("core", "official", "formats", "cleanup", "again"):')
+require(driver, 'for group in ("core", "official", "formats", "cleanup", "again", "shots"):')
 require(driver, 'subprocess.Popen([sys.argv[1], group], stdin=subprocess.DEVNULL, env=env)')
 require(driver, 'env["SRTFLOW_MOTION_PLACEMENT_DIR"] = os.path.join(sys.argv[2], group)')
 require(driver, 'code = check.wait(timeout=240)')

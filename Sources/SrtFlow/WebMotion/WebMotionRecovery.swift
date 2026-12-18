@@ -85,6 +85,9 @@ enum WebMotionRecovery {
         _ = await one?.value
     }
 
+    /// A clean-up of this project's movies is under way: no part of a shot is drawn over a movie meanwhile (code-shots plan 7.2).
+    static func cleaningUp(_ project: VideoEditProject) -> Bool { paused.contains(project.documentGeneration) }
+
     /// `generation`: the document that was paused (another one may have taken its place).
     static func resume(_ project: VideoEditProject, generation: Int) {
         paused.remove(generation)
@@ -228,7 +231,8 @@ enum WebMotionRecovery {
         var info: MediaInfo
 
         @MainActor static func render(_ record: WebMotionClipRecord, for project: VideoEditProject, generation: Int) async throws -> Restored {
-            let rendered = try await WebMotionCache.render(record, directory: WebMotionActions.cacheDirectory(for: project))
+            // With the method the movie was drawn with (or one below it): recovery never upgrades a movie (code-shots plan 7.7).
+            let rendered = try await WebMotionCache.render(record, directory: WebMotionActions.cacheDirectory(for: project), policy: .recorded)
             let info = try await MediaProbe.probe(url: rendered.file, ffmpeg: nil).get()
             let (there, facts) = try await WebMotionActions.inCurrentFolder(rendered, info: info, project: project, generation: generation)
             return Restored(rendered: there, info: facts)
@@ -247,9 +251,11 @@ enum WebMotionRecovery {
             for before in same {
                 state.update(before.id) { clip in
                     clip.sourceURL = restored.rendered.file
-                    // Its own name and form; two clips can show one movie under different names.
+                    // Its own name and form; two clips can show one movie under different names. A recipe of parts keeps how each
+                    // part draws now (drawn again on another system, it draws as it does there).
                     clip.webMotion?.provenance = restored.rendered.record.provenance
                     clip.webMotion?.parametersJSON = restored.rendered.record.parametersJSON
+                    if restored.rendered.record.parts != nil { clip.webMotion?.parts = restored.rendered.record.parts }
                     clip.info = restored.info
                 }
             }

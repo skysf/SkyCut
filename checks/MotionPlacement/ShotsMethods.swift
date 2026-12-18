@@ -1,0 +1,65 @@
+import Foundation
+import SrtFlowShared
+import SrtFlowWebMotionKit
+@testable import SrtFlow
+
+// The ladder through the real App and helper (docs/plans/2026-12-18-code-shots.md, sections 8.3 and 7.7), with WebGPU simulated away
+// (macOS 15's case, plan section 2 item 7): a page that names its methods draws with the best this Mac has and records what it wanted
+// and why not; an injected lost WebGL context steps down to 2D in a new run, under a key of its own, recording why; recovery redraws
+// with the recorded method and never upgrades. On a Mac without WebGL2 the step-down from it can't be injected: said, not skipped.
+
+@MainActor func runMotionShotMethodChecks(_ fixture: MotionFixture) async throws {
+    guard let real = try? await WebMotionRenderer.calibrate() else {
+        return motionRequire(false, "the calibration run reports what this Mac can draw with")
+    }
+    var withoutGPU = real
+    withoutGPU.webgpu = .init(available: false, why: "WebGPU is not available in this WebView (simulated).", adapter: nil)
+    WebMotionCapabilities.forChecks = withoutGPU
+    defer { WebMotionCapabilities.forChecks = nil }
+    let first = try await WebMotionActions.place(record: ShotPage.record(fixture, ["tone": "#f0a020"], page: ladder), at: 4,
+                                                 project: fixture.project)
+    let best: MotionMethod = real.webgl2.available ? .webgl2 : .canvas2d
+    let method = first.clip.webMotion?.provenance?.method
+    motionRequire(method?.used == best.rawValue && method?.wanted == "webgpu" && method?.why?.contains("simulated") == true,
+                  "a page that names its methods draws with the best this Mac has, recording what it wanted and why not: \(String(describing: method))")
+    let plain = try WebMotionCache.fingerprint(first.rendered.record, versions: WebMotionEnvironment.versions,
+                                               fonts: WebMotionEnvironment.fontIdentities(WebMotionCache.fonts(of: first.rendered.record)))
+    motionRequire(first.clip.webMotion?.provenance?.fingerprint != plain, "the method (and its adapter) is in the movie's key")
+    guard real.webgl2.available else {
+        return print("  ! shots: the step-down from WebGL2 can't be injected on a Mac without WebGL2 (\(real.webgl2.why ?? "no reason")); 3 checks not run")
+    }
+    setenv("SRTFLOW_WEB_MOTION_TEST_GPU", "webgl", 1)
+    let stepped = try await WebMotionActions.place(record: ShotPage.record(fixture, ["tone": "#20a0f0"], page: ladder), at: 6,
+                                                   project: fixture.project)
+    unsetenv("SRTFLOW_WEB_MOTION_TEST_GPU")
+    let down = stepped.clip.webMotion?.provenance?.method
+    motionRequire(down?.used == "2d" && down?.wanted == "webgpu" && down?.why?.contains("WebGL context was lost") == true,
+                  "a lost WebGL context steps down to 2D in a new run, recording why: \(String(describing: down))")
+    // Recovery redraws with the recorded method: never an upgrade, also where the better one works again.
+    let movie = stepped.clip.sourceURL
+    fixture.resetUndo()
+    try FileManager.default.removeItem(at: movie)
+    fixture.project.revalidateMediaLocations()
+    let deadline = Date().addingTimeInterval(45)
+    while Date() < deadline, !(FileManager.default.fileExists(atPath: movie.path) && recoveryFinished(fixture.project)) {
+        try await Task.sleep(for: .milliseconds(100))
+    }
+    let back = fixture.project.state.clip(with: stepped.clip.id)
+    motionRequire(FileManager.default.fileExists(atPath: movie.path) && back?.sourceURL == movie && back?.webMotion?.provenance?.method?.used == "2d",
+                  "recovery draws the stepped-down movie again with its recorded method, under its own name")
+}
+
+/// Names its methods; draws with WebGL2 when told so (a context the checks can lose), else on a 2D canvas.
+private let ladder = #"""
+<!doctype html><html><head><meta name="skycut-methods" content="webgpu webgl2 2d"></head>
+<body style="margin:0;background:#000"><canvas id="g" style="position:absolute;left:0;top:0"></canvas><canvas id="c" style="position:absolute;left:0;top:0"></canvas><script>
+const W=MOTION_RENDER.pixelWidth,H=MOTION_RENDER.pixelHeight;
+const g=document.getElementById('g'),c=document.getElementById('c');g.width=W;g.height=H;c.width=W;c.height=H;
+const gl=MOTION_RENDER.method==='webgl2'?g.getContext('webgl2',{preserveDrawingBuffer:true}):null;
+const x=c.getContext('2d');
+window.motion={frame(t){
+  if(gl){gl.clearColor(0.2,0.4+t*0.4,0.6,1);gl.clear(gl.COLOR_BUFFER_BIT);}
+  else{x.fillStyle=MOTION_PARAMS.tone;x.fillRect(0,0,W,H);x.fillStyle='#ffffff';x.fillRect(10+t*80,40,40,40);}
+}};
+</script></body></html>
+"""#

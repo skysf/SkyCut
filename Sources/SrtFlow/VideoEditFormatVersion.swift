@@ -487,6 +487,16 @@ extension TimelineState {
     /// v41 keeps the movie format somebody asked for on a web-motion clip (`WebMotionClipRecord.forcedFormat`, 2026-12-13, omitted when
     /// SkyCut decides): an older writer would drop it, and the clip's next render would silently become HEVC.
     var requiresFormatVersion41: Bool { allClips.contains { $0.webMotion?.forcedFormat != nil } }
+    /// v43 keeps what a code shot's frames were made of and how (docs/plans/2026-12-18-code-shots.md, 2026-12-19): a recipe of parts
+    /// with the earlier pages that still draw them (`WebMotionClipRecord.parts` / `earlier`), and the render facts its ties and recovery
+    /// need (`WebMotionClipProvenance.moments` / `method`). An older writer would drop them: recovery would draw every frame with the
+    /// newest page, or another method, and what follows a moment would lose it.
+    var requiresFormatVersion43: Bool {
+        allClips.contains { clip in
+            guard let record = clip.webMotion else { return false }
+            return record.parts != nil || !record.earlier.isEmpty || record.provenance?.moments != nil || record.provenance?.method != nil
+        }
+    }
 }
 
 // v42 (2026-12-18): the hands-off ranges beside the timeline (`ProjectHandsOff.requiresFormatVersion42`, in ProjectHandsOff.swift

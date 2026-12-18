@@ -7,17 +7,24 @@ enum WebMotionActions {
         var clip: EditClip
         var rendered: WebMotionCache.Rendered
         var warnings: [String]
+        /// A whole render of a shot that was drawn in parts: its earlier parts are gone (the answer says so in plain words).
+        var droppedParts = false
     }
 
-    /// The cache file changes with its inputs, so undo continues to reference the preceding render.
+    /// The cache file changes with its inputs, so undo continues to reference the preceding render. `range` (page seconds) draws only
+    /// those frames of the clip's shot over its movie as it is (WebMotionPartRender); `strict`: the AI asked for this render in this call.
     static func place(record: WebMotionClipRecord, replacing id: UUID? = nil, at: Double? = nil, hitAt: Double? = nil,
-                      preferring target: TrackDropTarget? = nil, project: VideoEditProject) async throws -> Placement {
-        let record = try WebMotionParameters.normalized(record)
+                      preferring target: TrackDropTarget? = nil, range: ClosedRange<Double>? = nil, strict: Bool = false,
+                      project: VideoEditProject) async throws -> Placement {
+        var record = try WebMotionParameters.normalized(record)
         try WebMotionValidation.validate(record)
         let generation = project.documentGeneration
         let before = id.flatMap { project.state.clip(with: $0) }
         let sourceLane = WebMotionSourceLane.capture(id, in: project.state)
         if id != nil, before?.webMotion == nil { throw AIToolError(L10n("clip_id must identify an existing web-motion clip.")) }
+        // A whole render draws every frame with the newest page: a recipe of parts stays only when nothing about the shot changed.
+        let droppedParts = range == nil && (record.parts != nil || !record.earlier.isEmpty) && !sameShot(record, before?.webMotion)
+        if droppedParts { (record.parts, record.earlier) = (nil, []) }
         let start = try startTime(record, before: before, at: at, hitAt: hitAt)
         let requested = target ?? before.flatMap { project.state.location(of: $0.id)?.track }.flatMap { slot -> TrackDropTarget? in
             if case .overlay(let index) = slot { return .overlay(index) }
@@ -32,7 +39,15 @@ enum WebMotionActions {
         guard WebMotionActivity.claim(key) else { throw AIToolError(L10n("This motion is already rendering. Wait for that render to finish.")) }
         defer { WebMotionActivity.release(key) }
         let directory = cacheDirectory(for: project)
-        let made = try await WebMotionCache.render(record, directory: directory)
+        var part: WebMotionPartRender.Plan?
+        if let range, let before {
+            let planned = try await WebMotionPartRender.plan(record, over: before, from: range.lowerBound, to: range.upperBound,
+                                                             cleaningUp: WebMotionRecovery.cleaningUp(project))
+            (record, part) = (planned.record, planned.plan)
+        } else if range != nil {
+            throw AIToolError(L10n("clip_id must identify an existing web-motion clip."))
+        }
+        let made = try await WebMotionCache.render(record, directory: directory, strict: strict, part: part)
         let probed = await MediaProbe.probe(url: made.file, ffmpeg: nil)
         try Task.checkCancellation()
         guard project.isCurrentGeneration(generation) else {
@@ -40,14 +55,24 @@ enum WebMotionActions {
         }
         // The last await before the commit: from here to `commit` nothing else runs.
         let (rendered, info) = try await inCurrentFolder(made, info: try probed.get(), project: project, generation: generation)
+        // The clip (its recipe included), its lane and, for a part render, the movie it kept samples of (plan 7.7).
         guard project.isCurrentGeneration(generation),
               id == nil || (WebMotionProjectFiles.sameEdit(project.state.clip(with: id!), before)
-                && WebMotionSourceLane.capture(id, in: project.state) == sourceLane) else {
+                && WebMotionSourceLane.capture(id, in: project.state) == sourceLane),
+              part.map({ $0.stillKept(by: project.state.clip(with: id!)) }) ?? true else {
             throw AIToolError(L10n("The project, clip, or source track changed during rendering. The movie was kept in the cache; no edit was applied."))
         }
         let prepared = try preparedClip(before, rendered: rendered, info: info, start: start)
         let placed = try commit(prepared, replacing: id, requested: requested, laneID: laneID, explicitTarget: target, project: project)
-        return Placement(clip: placed, rendered: rendered, warnings: WebMotionEnvironment.warnings(for: rendered.record))
+        return Placement(clip: placed, rendered: rendered, warnings: WebMotionEnvironment.warnings(for: rendered.record), droppedParts: droppedParts)
+    }
+
+    /// The same shot: nothing but its render facts differs (an unchanged call keeps the movie, and a recipe of parts with it).
+    private static func sameShot(_ record: WebMotionClipRecord, _ before: WebMotionClipRecord?) -> Bool {
+        guard var before else { return false }
+        var record = record
+        (record.provenance, before.provenance) = (nil, nil)
+        return record == before
     }
 
     private static func preparedClip(_ before: EditClip?, rendered: WebMotionCache.Rendered,

@@ -17,12 +17,12 @@ func checkHandsOff(root: URL) throws {
         .init(asset: "path:/elsewhere/b.mov", file: "/elsewhere/b.mov", start: 0, end: 1)
     ])
     check(ranges.requiresFormatVersion42 && !ProjectHandsOff().requiresFormatVersion42, "ranges need v42; none don't")
-    checkEqual(VideoEditProjectFile.latestFormatVersion, 42, "the reader knows v42")
+    checkEqual(VideoEditProjectFile.latestFormatVersion, 43, "the reader knows v43")
 
     let file = dir.appendingPathComponent("hands-off.skycut")
     try VideoEditProjectIO.save(state, to: file, handsOff: ranges)
     let raw = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
-    checkEqual(raw?["formatVersion"] as? Int, 42, "a project is written as v42")
+    checkEqual(raw?["formatVersion"] as? Int, 43, "a project is written as v43")
     check(raw?["handsOff"] != nil, "the ranges are written beside the timeline")
     check((raw?["timeline"] as? [String: Any])?["handsOff"] == nil, "and not inside it: undo never takes them back")
     checkEqual(try VideoEditProjectIO.load(from: file).handsOff, ranges, "the ranges survive a round trip")
@@ -34,11 +34,11 @@ func checkHandsOff(root: URL) throws {
 
     // An older file (v41, no key): none. A newer one is refused, as every newer file is.
     let older = dir.appendingPathComponent("older.skycut")
-    try plainText.replacingOccurrences(of: #""formatVersion" : 42"#, with: #""formatVersion" : 41"#)
+    try plainText.replacingOccurrences(of: #""formatVersion" : 43"#, with: #""formatVersion" : 41"#)
         .write(to: older, atomically: true, encoding: .utf8)
     check(try VideoEditProjectIO.load(from: older).handsOff.isEmpty, "an older file reads as no ranges")
     let newer = dir.appendingPathComponent("newer.skycut")
-    try plainText.replacingOccurrences(of: #""formatVersion" : 42"#, with: #""formatVersion" : 43"#)
+    try plainText.replacingOccurrences(of: #""formatVersion" : 43"#, with: #""formatVersion" : 44"#)
         .write(to: newer, atomically: true, encoding: .utf8)
     check((try? VideoEditProjectIO.load(from: newer)) == nil, "a newer file is refused")
 
