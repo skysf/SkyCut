@@ -6,8 +6,9 @@ import SrtFlowShared
 // What it covers: per open project document, the person's hand edits (EditOrigin.hand) turned into hands-off ranges and kept
 // with the project (`stored`, written into its file at format 42). A burst of hand edits (a drag's ticks, typing, several
 // clicks) is one edit: it opens at the first hand change and closes once the person has rested `quiet` seconds with no
-// gesture open, or when anything else commits (the AI's change, an undo or redo, a saved state put back): its first state and
-// its last are then diffed with the shared snapshot code off the main thread (EditHandsOff.ranges), the media keyed by the
+// gesture open, or when anything else commits (the AI's change, an undo or redo, a saved state put back): each of its undoable
+// steps (a gesture's ticks are one) is then diffed with the shared snapshot code off the main thread (EditHandsOff.ranges) and
+// what any of them touched is kept, so undoing one step never uncovers what an earlier step made; the media keyed by the
 // content hashes this Mac remembers (a `stat` each, never reading a file; an unknown file by its path). The person's undo and
 // redo and saved states put back are no new work: nothing is recorded for them (what they bring back was recorded when it was
 // made). `settle` closes the edit in progress and waits for every diff (again for an edit landing meanwhile): every save (within
@@ -38,8 +39,11 @@ final class HandsOffRecorder {
 
     private var generation: Int
     private var ranges = ProjectHandsOff()
-    /// The hand edit in progress: the timeline just before it.
-    private var openBase: TimelineState?
+    /// The hand edit in progress: the timeline just before it, then after each of its undoable steps (a gesture's ticks are one
+    /// step, its latest tick standing for it), so an undo of a later step never takes away what an earlier one touched.
+    private var open: [TimelineState] = []
+    /// The start of the gesture whose tick the last step is, while its ticks come.
+    private var gesture: TimelineState?
     /// Closed hand edits waiting to be diffed, each with the document it belongs to (a diff of another one is dropped).
     private var waiting: [(before: TimelineState, after: TimelineState, generation: Int)] = []
     private var diffing: Task<Void, Never>?
@@ -59,7 +63,8 @@ final class HandsOffRecorder {
     func adopt(_ stored: ProjectHandsOff, for project: VideoEditProject) {
         generation = project.documentGeneration
         ranges = stored
-        openBase = nil
+        open = []
+        gesture = nil
         waiting = []
         resting?.cancel()
         resting = nil
@@ -70,14 +75,16 @@ final class HandsOffRecorder {
         follow(project)
         switch origin {
         case .hand:
-            if openBase == nil { openBase = previous }
+            if open.isEmpty { open = [previous] }
+            // A tick of the gesture the last step came from replaces it; any other change is a step of its own (Codex CXRCPT5
+            // finding 4: 8.5 → 7 → 7.2 s, then ⌘Z back to 7 s, leaves the person's 7 s edge protected too).
+            let tick = project.liveEditOrigin
+            if tick != nil, tick == gesture { open[open.count - 1] = project.state } else { open.append(project.state) }
+            gesture = tick
             rest(project)
         case .ai, .history, .restore:
             // The hand edit in progress ended where this change began.
-            if let base = openBase {
-                openBase = nil
-                enqueue(base, previous, project)
-            }
+            closeOpen(project)
         }
     }
 
@@ -89,10 +96,7 @@ final class HandsOffRecorder {
     func settle(_ project: VideoEditProject, until end: TimeInterval = .infinity) async -> Bool {
         while true {
             follow(project)
-            if let base = openBase {
-                openBase = nil
-                enqueue(base, project.state, project)
-            }
+            closeOpen(project)
             guard let running = diffing else { return true }
             let left = end.isFinite ? end - ProcessInfo.processInfo.systemUptime : nil
             guard await ProjectFileWriter.ended(running, within: left) else { return false }
@@ -119,11 +123,16 @@ final class HandsOffRecorder {
             guard !Task.isCancelled, let self, let project else { return }
             // A gesture still open (a trim being dragged) is the same edit: wait for it to end.
             if project.liveEditOrigin != nil { return self.rest(project) }
-            if let base = self.openBase {
-                self.openBase = nil
-                self.enqueue(base, project.state, project)
-            }
+            self.closeOpen(project)
         }
+    }
+
+    /// The hand edit in progress ends: each of its steps is diffed, and what any of them touched is kept.
+    private func closeOpen(_ project: VideoEditProject) {
+        let steps = open
+        open = []
+        gesture = nil
+        for (before, after) in zip(steps, steps.dropFirst()) { enqueue(before, after, project) }
     }
 
     private func enqueue(_ before: TimelineState, _ after: TimelineState, _ project: VideoEditProject) {

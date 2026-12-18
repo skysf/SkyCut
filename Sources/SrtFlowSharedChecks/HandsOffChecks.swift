@@ -75,4 +75,11 @@ private func checkMergingAndMeeting() {
     let unplaced = [HandsOffRange(asset: "", file: "/gone", source: SourceSpan(start: 3, end: 5))]
     check(EditHandsOff.meets(unplaced, asset: "U", file: "/u", span: SourceSpan(start: 4, end: 4.1), epsilon: 0.0005) != nil,
           "a range that can't be placed meets every asset over its seconds")
+    // Copied or relinked footage (Codex CXRCPT5): a range kept by path whose file has no remembered hash, and a touch whose
+    // identity isn't proven, may be the same media at another path: the doubt holds the fix.
+    let byPath = [HandsOffRange(asset: "path:/a/take.mov", file: "/a/take.mov", source: SourceSpan(start: 3, end: 5))]
+    check(EditHandsOff.meets(byPath, asset: "sha256:abc", file: "/b/take.mov", span: SourceSpan(start: 4, end: 4.1), epsilon: 0.0005) != nil,
+          "a range kept by path meets the same seconds of footage at another path")
+    check(EditHandsOff.meets(ranges, asset: "path:/b/copy.mov", file: "/b/copy.mov", span: SourceSpan(start: 4, end: 4.1),
+                             epsilon: 0.0005) != nil, "a touch whose identity isn't proven meets a range over its seconds")
 }

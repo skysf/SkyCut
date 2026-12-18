@@ -10,7 +10,7 @@ import Foundation
 // explained (a ripple) are untouched. The same rule tells what a fix touches in its dry run (EditFixes), so a fix and a hand
 // edit are measured alike. Then merging (overlapping or touching stretches of one asset joined), and the test a fix must pass:
 // nothing it touches meets a hands-off range, ends included. A range that can't be placed (asset "") meets every asset over its
-// seconds.
+// seconds, and so does a range or a touch whose identity isn't proven (a path: the same media may sit at another path).
 // What it doesn't: who made an edit (the App's EditOrigin), when the diff is taken or where ranges are kept (the App's
 // HandsOffRecorder and the project file, format 42).
 
@@ -124,12 +124,15 @@ public enum EditHandsOff {
         return result
     }
 
-    /// The first hands-off range a touch of `asset` (at `file`) over `span` meets: the same asset, the same file, or a range that
-    /// can't be placed; spans that overlap or only touch meet (an edge the person put there is theirs).
+    /// The first hands-off range a touch of `asset` (at `file`) over `span` meets: the same asset, the same file, a range that
+    /// can't be placed, or either identity not proven (kept by path: copied or relinked footage at another path may be the same
+    /// media, Codex CXRCPT5, so the doubt holds the fix); spans that overlap or only touch meet (an edge the person put there is
+    /// theirs).
     public static func meets(_ ranges: [HandsOffRange], asset: String, file: String, span: SourceSpan,
                              epsilon: Double) -> HandsOffRange? {
         ranges.first { range in
-            (range.asset == asset || range.asset.isEmpty || (!file.isEmpty && range.file == file))
+            (range.asset == asset || range.asset.isEmpty || range.asset.hasPrefix("path:") || asset.hasPrefix("path:")
+                || (!file.isEmpty && range.file == file))
                 && range.source.start <= span.end + epsilon && span.start <= range.source.end + epsilon
         }
     }

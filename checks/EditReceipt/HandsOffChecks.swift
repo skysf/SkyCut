@@ -36,15 +36,19 @@ func runHandsOffChecks(_ checks: Checks, media: Media) async throws {
     }
     checks.require(await ranges().isEmpty, "an AI change records nothing")
 
-    // The person trims the tail from 8.5 to 7 s, then nudges it to 7.2 s right away: one burst, one edit.
+    // The person trims the tail from 8.5 to 7 s, then nudges it to 7.2 s right away: one burst, each undoable step kept, so the
+    // 7 s edge of the first is protected too (Codex CXRCPT5 finding 4).
+    let beforeTrims = project.state
     _ = AIUndoGrouping.step(project.effectiveUndoManager) { project.perform { $0.mainClips[0].sourceDuration = 7 } }
     _ = AIUndoGrouping.step(project.effectiveUndoManager) { project.perform { $0.mainClips[0].sourceDuration = 7.2 } }
     let trimmed = await ranges()
-    checks.require(trimmed.count == 1 && trimmed.allSatisfy(isTake) && abs(trimmed[0].start - 7.2) < 1e-6 && abs(trimmed[0].end - 8.5) < 1e-6,
-                   "the person's trim touches 7.2–8.5 s of the take, edge included: \(trimmed)")
+    checks.require(trimmed.count == 1 && trimmed.allSatisfy(isTake) && abs(trimmed[0].start - 7) < 1e-6 && abs(trimmed[0].end - 8.5) < 1e-6,
+                   "the person's trims touch 7–8.5 s of the take, both edges included: \(trimmed)")
 
-    // Their undo and redo, and a saved state put back, bring back states that were there before: nothing new.
+    // Their undo and redo, and a saved state put back, bring back states that were there before: nothing new. ⌘Z takes the
+    // nudge back to the person's 7 s edge, which stays theirs: a click fade there is held, proposed and applied alike.
     project.effectiveUndoManager?.undo()
+    await checkClickFadeHeld(checks, project: project, before: beforeTrims, tail: 7)
     project.effectiveUndoManager?.redo()
     project.restoreTimeline(start)
     checks.require(await ranges() == trimmed, "undo, redo and a restore record nothing new")
@@ -71,6 +75,33 @@ func runHandsOffChecks(_ checks: Checks, media: Media) async throws {
     checks.require(placed[0].asset.isEmpty && placed[1].asset == "sha256:" + talkHash,
                    "a missing file's range meets every asset; a known file's takes its identity: \(placed.map(\.asset))")
     try await checkSavesSettle(checks, media: media, folder: folder)
+}
+
+/// A click fade at the take's tail (`tail`, its media seconds), loud there, where the person's own edge is (hands-off): held
+/// when proposed (EditFixes.propose) and in the dry run that would apply it (EditFixDryRun.run).
+@MainActor
+private func checkClickFadeHeld(_ checks: Checks, project: VideoEditProject, before: TimelineState, tail: Double) async {
+    let after = project.state
+    let keys = await Task.detached { EditAssetKeys.remembered(for: [before, after]) }.value
+    let tolerances = EditReceiptAnalysis.tolerances
+    let diff = EditDiff.make(before: EditSnapshotAdapter.snapshot(of: before, keys: keys),
+                             after: EditSnapshotAdapter.snapshot(of: after, keys: keys), tolerances: tolerances)
+    let placed = HandsOffRecorder.placed(HandsOffRecorder.of(project).stored(for: project))
+    var cuts = EditCuts.exposed(diff).filter { $0.outgoing.map { abs($0.sourceTime - tail) < 1e-6 } == true }
+    for index in cuts.indices { cuts[index].outgoing?.levelDB = -10 }
+    let proposed = EditFixes.propose(diff: diff, cuts: cuts, words: .empty, sync: [], handsOff: placed)
+    checks.require(!cuts.isEmpty && proposed.proposed.isEmpty && proposed.held.contains { $0.kind == .clickFade && $0.reason == .handsOff },
+                   "a click fade at the person's edge restored by ⌘Z is held when proposed: \(proposed.proposed.map(\.fix)), \(proposed.held)")
+    let clip = after.mainClips[0]
+    let key = keys.key(for: clip)
+    let fix = ReceiptFix(id: "f1", kind: .clickFade, track: "V1", at: clip.timelineEnd, clip: clip.id.uuidString, field: .fadeOut,
+                         from: 0, to: tolerances.clickFade, word: nil, why: "")
+    let proposal = FixProposal(fix: fix, asset: key.asset, file: key.file, media: SourceSpan(start: tail - tolerances.clickFade, end: tail))
+    let inputs = EditFixDryRun.Inputs(keys: keys, words: .empty, roundBefore: diff.before, provenance: .init(), tolerances: tolerances,
+                                      linkage: project.linkageEnabled, handsOff: placed)
+    let dry = EditFixDryRun.run([proposal], on: after, base: nil, inputs: inputs)
+    checks.require(dry.ready.isEmpty && dry.held.first?.reason == .handsOff,
+                   "and held by the dry run that would apply it: \(dry.ready.map(\.fix)), \(dry.held)")
 }
 
 /// Every write carries the settled ranges, within its deadline (Codex CXRCPT5 findings 3 and 8, its table): Save As right
