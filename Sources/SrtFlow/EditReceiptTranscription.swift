@@ -64,14 +64,14 @@ enum EditReceiptTranscription {
             sounds.append(found)
         }
         guard !sounds.isEmpty else { return Outcome() }
-        func window(_ found: Found) -> ClosedRange<Double> {
-            found.sound.sourceStart...(found.sound.sourceStart + found.sound.sourceDuration)
+        func window(_ found: Found) -> ClosedRange<Double> {   // in the identity's seconds (an upscaled clip's are its original's)
+            (found.sound.sourceStart + found.offset)...(found.sound.sourceStart + found.sound.sourceDuration + found.offset)
         }
+        // Detection listens to the batch (its longest stretch): only a batch of nothing but stretches that failed is skipped.
         let failed = undetected
-        sounds.removeAll { found in
+        guard !sounds.allSatisfy({ found in
             (failed[found.hash] ?? []).contains { $0.lowerBound <= window(found).lowerBound + 1e-3 && window(found).upperBound <= $0.upperBound + 1e-3 }
-        }
-        guard !sounds.isEmpty else {
+        }) else {
             return Outcome(note: "Transcribing the missing words failed before (\(LanguageUndetectedError().localizedDescription)): "
                 + "they stay unverified; transcribe those files with a language to check them.")
         }

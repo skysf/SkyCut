@@ -82,6 +82,9 @@ public struct PairFindings: Equatable, Sendable {
     public var replaced: [ReplacedSound]
     /// Run positions (track id, index after) whose pair drifted or can't be told: never counted as unchanged.
     public var unsettled: Set<String>
+    /// Pairs known in step elsewhere and still as the "before" held them, under the clips they live on in now (a split since
+    /// makes new ones): what the reads after judge them by.
+    public var inStep: [PairInStep] = []
 }
 
 public enum EditPairs {
@@ -288,7 +291,12 @@ public enum EditPairs {
                       into findings: inout PairFindings) {
         let now = offset(couple.0.run, couple.1.run)
         let speedChanged = abs(couple.1.run.speed / couple.0.run.speed - ratio) > 1e-9
-        guard speedChanged || (abs(now - was) > epsilon && abs(now - held) > epsilon) else { return }
+        guard speedChanged || (abs(now - was) > epsilon && abs(now - held) > epsilon) else {
+            if !speedChanged, abs(was - held) > epsilon, abs(now - held) <= epsilon {
+                findings.inStep.append(PairInStep(picture: couple.0.run.pieces[0], sound: couple.1.run.pieces[0], offset: was))
+            }
+            return
+        }
         findings.unsettled.formUnion([couple.0.key, couple.1.key])
         findings.sync.append(SyncFinding(
             status: .drift, picture: couple.0.run.pieces[0], sound: couple.1.run.pieces[0], at: couple.2,

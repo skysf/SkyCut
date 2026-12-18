@@ -75,6 +75,9 @@ public enum EditMoves {
         let anchors = track.unchanged
         var result: [Block] = []
         var reference = 0.0
+        // The shift of the run before that V1's picture carried, until one is explained on this track: a run moved just as
+        // much was carried along (where the picture under it changed, its shift isn't known).
+        var carried: Double?
         var block: Block?
         for (position, pair) in anchors.enumerated() {
             let shift = track.after[pair.after].start - track.before[pair.before].start
@@ -86,10 +89,11 @@ public enum EditMoves {
             let explained = abs(shift - reference) <= epsilon || (material && abs(shift - (reference + added)) <= epsilon)
             let followsPicture = picture?.shift(at: track.before[pair.before].start, epsilon: epsilon)
                 .map { abs($0 - shift) <= epsilon } == true
-            let moves = !explained && !followsPicture
+            let alongside = carried.map { abs(shift - $0) <= epsilon } == true
+            let moves = !explained && !followsPicture && !alongside
             // Only a shift explained on this track is what the runs after it are measured against: one the picture under it
             // explains (linkage carried it) says nothing about them, so an effect that stayed behind is no move (13.5 item 4).
-            if explained { reference = shift }
+            if explained { (reference, carried) = (shift, nil) } else if followsPicture { carried = shift }
             if moves, let current = block, current.last == position - 1, !material, abs(current.shift - shift) <= epsilon {
                 block?.last = position
                 continue

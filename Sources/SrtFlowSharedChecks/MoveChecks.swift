@@ -125,6 +125,22 @@ private func checkEffectThatStayed() {
     let moved = receipt(scene(shift: 0), scene(shift: 0.2))
     checkEqual(moved.moves.map(\.track), ["V1"], "only the shot is listed moved, not the effect that stayed")
     check(moved.spots.reduce(0) { $0 + $1.to - $1.from } <= 4.0001, "4 s to watch: the shot's two edges (\(moved.spots.map { [$0.from, $0.to] }))")
+
+    // The fresh review of round 2d: a ripple delete inside the first shot moves the rest 1 s earlier, and the third shot's tail
+    // is trimmed too (no shift known under it). Its effect, carried along like the one on the second shot, is no move.
+    func shots(_ second: Double, _ third: Double, thirdEnd: Double) -> [SnapshotPiece] {
+        [Fixture.piece("s1", "S", 0, 10, source: 0), Fixture.piece("s2", "T", second, second + 10, source: 0),
+         Fixture.piece("s3", "U", third, thirdEnd, source: 0)]
+    }
+    let before = Fixture.snapshot([Fixture.picture(shots(10, 20, thirdEnd: 30)),
+                                   Fixture.sound([Fixture.piece("fx1", "FX1", 12, 13, source: 0, audioOnly: true),
+                                                  Fixture.piece("fx2", "FX2", 22, 23, source: 0, audioOnly: true)], lane: "a5", name: "A5")])
+    var cut = shots(9, 19, thirdEnd: 28.5)
+    cut.replaceSubrange(0...0, with: [Fixture.piece("s1", "S", 0, 4, source: 0), Fixture.piece("s1b", "S", 4, 9, source: 5)])
+    let after = Fixture.snapshot([Fixture.picture(cut),
+                                  Fixture.sound([Fixture.piece("fx1", "FX1", 11, 12, source: 0, audioOnly: true),
+                                                 Fixture.piece("fx2", "FX2", 21, 22, source: 0, audioOnly: true)], lane: "a5", name: "A5")])
+    checkEqual(receipt(before, after).moves.map(\.track), [], "effects carried along with their shots are no move")
 }
 
 private func checkHoles() {

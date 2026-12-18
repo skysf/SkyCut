@@ -64,10 +64,11 @@ final class EditReceiptBaselines {
     }
 
     /// A resync put these pairs back in step: the next reads judge them by that offset, whatever the baseline holds (a read
-    /// before the fix may have left it at the drift, a `since` read never moves it).
+    /// before the fix may have left it at the drift, a `since` read never moves it). A pair the rolling reads already know in
+    /// step keeps that offset: a `since` read compares with an older state, which may hold the pair drifted.
     func noteInStep(_ project: VideoEditProject, _ pairs: [PairInStep]) {
         guard !pairs.isEmpty, var baseline = baseline(of: project) else { return }
-        baseline.inStep = PairInStep.merged(baseline.inStep, pairs)
+        baseline.inStep = PairInStep.merged(pairs, baseline.inStep)
         baselines[project.shortID] = baseline
     }
 }

@@ -45,6 +45,21 @@ private func checkKnownInStep() {
                           clips: ["v"], words: .empty, handsOff: [], roundBefore: drifted)
     }
     check(found.proposed.count == 1 && test == nil, "and passes the dry run's test: \(String(describing: test))")
+
+    // The fresh review of round 2d: a stretch cut out of both after the drift read (cut_speech: the halves rippled, the right
+    // ones new clips of a new link group), still out of step as before; the right voice then put back by hand reads in step.
+    func cut(voiceAt start: Double) -> EditSnapshot {
+        Fixture.snapshot([Fixture.picture([Fixture.piece("p", "A", 0, 2, source: 0, link: "g"), Fixture.piece("p2", "A", 2, 9, source: 3, link: "g2")]),
+                          Fixture.sound([Fixture.piece("v", "VOICE", 0.2, 2.2, source: 0, link: "g", audioOnly: true),
+                                         Fixture.piece("v2", "VOICE", start, start + 2, source: 3, link: "g2", audioOnly: true)],
+                                        lane: "a2", name: "A2")])
+    }
+    var halves = cut(voiceAt: 2.2)
+    let split = Fixture.diff(drifted, halves)
+    check(EditPairs.check(split).sync.isEmpty, "cut while drifted, both halves as before: nothing new")
+    halves.inStep = PairInStep.merged(drifted.inStep, EditReceipt.make(diff: split, cuts: [], words: .empty).pairsInStep)
+    let byHand = EditPairs.check(Fixture.diff(halves, cut(voiceAt: 2)))
+    check(byHand.sync.isEmpty, "the right half's voice put back by hand reads in step: \(byHand.sync.map(\.why))")
 }
 
 /// Two playbacks of the same take, each a picture on V1 linked to its own sound on A1 (Codex CXRCPT1 finding 10).

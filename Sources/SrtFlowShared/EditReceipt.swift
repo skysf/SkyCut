@@ -42,6 +42,8 @@ public struct EditReceipt: Codable, Equatable, Sendable {
     /// person's rows rank the problems from it, so one past the cap still leads (Codex CXRCPT5). Not in the JSON, so the AI's
     /// spots, their order and `more_spots` stay as they were; empty in a receipt read back from JSON.
     public var allSpots: [Spot] = []
+    /// Pairs known in step at another offset, still out of step as before, under their clips now (EditPairs; not in the JSON).
+    public var carriedInStep: [PairInStep] = []
 
     private enum CodingKeys: String, CodingKey {
         case summary, wordsRevision, output, words, cuts, sync, replacedSound, subtitles, frameRate, changes, moves, gaps, items
@@ -113,6 +115,7 @@ public struct EditReceipt: Codable, Equatable, Sendable {
         )
         let spots = EditReceiptSummary.spots(receipt, diff: diff)
         receipt.allSpots = spots
+        receipt.carriedInStep = pairs.inStep
         receipt.spots = Array(spots.prefix(tolerances.maxSpots))
         receipt.moreSpots = max(0, spots.count - tolerances.maxSpots)
         receipt.couldNotCheck = EditReceiptSummary.couldNotCheck(receipt, diff: diff, uncheckedCues: subtitles.unchecked)
@@ -120,9 +123,11 @@ public struct EditReceipt: Codable, Equatable, Sendable {
         return receipt
     }
 
-    /// The pairs found drifted, at the offset they were in step at: the reads after judge them by it (PairInStep).
+    /// The pairs found drifted, and those still out of step as before, at the offset they are in step at: the reads after
+    /// judge them by it (PairInStep).
     public var pairsInStep: [PairInStep] {
-        sync.filter { $0.status == .drift && !$0.speedChanged }.map { PairInStep(picture: $0.picture, sound: $0.sound, offset: $0.offsetBefore) }
+        carriedInStep + sync.filter { $0.status == .drift && !$0.speedChanged }
+            .map { PairInStep(picture: $0.picture, sound: $0.sound, offset: $0.offsetBefore) }
     }
 
     /// The fixes the App's dry run found ready (and the held ones), with the summary line saying how many are ready.

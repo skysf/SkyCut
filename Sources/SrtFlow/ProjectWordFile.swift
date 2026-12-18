@@ -106,7 +106,9 @@ struct ProjectWordFile: Codable, Equatable, Sendable {
         // Where two recognized stretches meet, each recognizer hears part of the word across the seam and names it: the same
         // word within a few hundredths of a second on both sides is one word, the one already here (acceptance 13.5 item 7).
         func twin(_ word: TimedWord) -> Bool {
-            kept.contains { $0.start <= word.end + Self.seamSlack && word.start <= $0.end + Self.seamSlack && Self.spelled($0) == Self.spelled(word) }
+            let spelled = Self.spelled(word)
+            return !spelled.isEmpty
+                && kept.contains { $0.start <= word.end + Self.seamSlack && word.start <= $0.end + Self.seamSlack && Self.spelled($0) == spelled }
         }
         entries[index].words = (kept + incoming.words.filter { inside($0) && !twin($0) }).sorted { $0.start < $1.start }
         ranges.write(to: &entries[index])

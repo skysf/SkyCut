@@ -96,6 +96,21 @@ func runRetryChecks(_ checks: Checks, media: Media) async throws {
     }
     checks.require(firstCycle >= 1 && asked == firstCycle && notes.filter { $0.contains("failed before") }.count == 2,
                    "the same change and undo again ask nothing more: unverified at once (asked \(firstCycle), then \(asked): \(notes))")
+    // The fresh review of round 2d: detection listens to the whole batch, so a stretch that failed before goes again beside one
+    // that hasn't (another file's): the recognizer is asked once more, about both.
+    var sent = 0
+    EditReceiptTranscription.recognize = { clips, _ in
+        (asked, sent) = (asked + 1, clips.count)
+        throw LanguageUndetectedError()
+    }
+    project.perform {
+        $0.audioTracks[0].clips[0].sourceStart = 3
+        $0.audioTracks[0].clips[0].sourceDuration = 3
+        $0.audioTracks.append(EditLane(clips: [EditClip(sourceURL: media.work.appendingPathComponent("edge.wav"), isAudioOnly: true,
+                                                        sourceDuration: 2.5, timelineStart: 0)]))
+    }
+    _ = await read()
+    checks.require(asked == firstCycle + 1 && sent >= 2, "a batch with a new stretch is sent whole (asked \(asked - firstCycle) more, \(sent) stretches)")
 }
 
 /// Codex CXRCPT2 K: the receipt cancelling its transcription (`cancel(owning:)`) leaves a translation job beside it alone.
