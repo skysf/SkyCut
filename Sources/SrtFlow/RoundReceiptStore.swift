@@ -137,7 +137,7 @@ final class RoundReceiptStore: ObservableObject {
                     try Task.checkCancellation()   // cancelled while it waited its turn: nothing frozen, nothing read
                     // The starting version as the round names it now, looked up in the same turn: a Save As while this waited
                     // saved it again in the new folder, where the id named before may be another version (Codex CXRCPT7).
-                    guard let round = AISession.shared.existingRound(for: project), round.id == key.id,
+                    guard let round = AISession.shared.existingRound(for: project), round.id == key.id, round.belongs(to: project),
                           let version = round.beforeVersion else { return .success(nil) }   // dropped where it lands
                     return .success(try await EditReceiptTool.read(project, since: version, reader: .popover))
                 } catch {

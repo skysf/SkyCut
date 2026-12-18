@@ -200,11 +200,12 @@ final class AIRound: ObservableObject {
     }
 
     /// AI 刚开 / 建好这个工程（或者往主窗口里装了别的内容）：快照换成它此刻的样子，「撤销这一轮」只退之后的改动。The document that is
-    /// open already, opened again with no round working on it, changes nothing: its latest round keeps its numbers, its receipt,
-    /// its starting version and Undo This Round (they went to zero with the phase kept: Codex CXRCPT7 finding 4). Another
-    /// document (or a fresh project) has no round of its own until one begins.
+    /// open already, opened again, changes nothing: its latest round, finished or still working, keeps its numbers, its receipt,
+    /// its starting version, its id and Undo This Round (they went to zero with the phase kept: Codex CXRCPT7 finding 4; a working
+    /// round restarted, and its earlier jobs then landed as another round's). Another document (or a fresh project) has no round
+    /// of its own until one begins.
     func rebase(project: VideoEditProject) {
-        guard phase == .working || !belongs(to: project) else { return }
+        guard !belongs(to: project) else { return }
         if phase != .working { began = false }
         startOver(from: project)
     }
@@ -250,7 +251,8 @@ final class AIRound: ObservableObject {
         guard canUndoRound(project), undoRefusal(project, byAI: false) == nil else { return false }
         // What the round made stays reachable after a restart: it becomes a version before the project goes back.
         ProjectVersionStore.for(project).save(project.state, kind: .beforeGoingBack)
-        AIUndoGrouping.step(project.effectiveUndoManager) { project.restoreTimeline(snapshot) }   // one step, closed before the typing's
+        // One step, closed before the typing's; none when the timeline already is the start (an empty group is a ⌘Z doing nothing).
+        if project.state != snapshot { AIUndoGrouping.step(project.effectiveUndoManager) { project.restoreTimeline(snapshot) } }
         changeCount = 0
         if fixedCount != 0 { fixedCount = 0 }
         leftByAI = nil

@@ -87,18 +87,18 @@ func runRoundTimeChecks(_ checks: Checks, media: Media) async throws {
     let landed = round.time.seconds - beforeJob, ran = Date().timeIntervalSince(jobStarted)
     checks.require(landed > 0.35 && landed <= ran + 0.01, "a job of the round landing later adds its time (\(landed) s of \(ran) s)")
 
-    // A download tried again (Download again: AIJobs.reopen) counts its attempts, 0.3 s and 0.2 s, never the 0.6 s between them
+    // A download tried again (Download again: AIJobs.reopen) counts its attempts, 0.3 s and 0.2 s, never the 0.8 s between them
     // (Codex CXRCPT7 finding 3).
     let beforeRetry = round.time.seconds
     let retried = AICallContext.$current.withValue(context.within(round)) { AIJobs.shared.start(.upscale, progress: { nil }, cancel: {}) }
     try? await Task.sleep(nanoseconds: 300_000_000)
     AIJobs.shared.finish(retried, .failed)
-    try? await Task.sleep(nanoseconds: 600_000_000)
+    try? await Task.sleep(nanoseconds: 800_000_000)
     AIJobs.shared.reopen(retried)
     try? await Task.sleep(nanoseconds: 200_000_000)
     AIJobs.shared.finish(retried, .done)
     let attempts = round.time.seconds - beforeRetry
-    checks.require(attempts > 0.45 && attempts < 0.8, "a download tried again counts its attempts only (\(attempts) s, 1.1 s since it began)")
+    checks.require(attempts > 0.45 && attempts < 1, "a download tried again counts its attempts only (\(attempts) s, 1.3 s since it began)")
 
     // The idle tail ends the round and adds nothing, nor does a call after it, nor a job such a call starts (Codex CXRCPT7
     // finding 2: listen mix=true measures in a job, as export_video renders in one); get_status shows the round, kept.
@@ -133,6 +133,16 @@ func runRoundTimeChecks(_ checks: Checks, media: Media) async throws {
     checks.require(recognizer.started > reads && round.phase == .working && round.time.seconds <= took + 0.01
                    && round.time.queued < 0.05,
                    "a new round starts at zero, a read that began before it adds nothing (\(round.time.seconds) s of a \(took) s call)")
+
+    // Opened again while it works, the round goes on as it was: the same round, its edits and time (the fresh review of round 2b).
+    let views = AISession.shared.defaultViewMode(session: session)
+    AISession.shared.setDefaultViewMode(.background, session: session)   // opened in the background: no window comes forward
+    let working = (id: round.id, edits: round.changeCount, time: round.time)
+    let reopened = await call(.openProject, ["path": .string(project.documentURL?.path ?? "")])
+    AISession.shared.setDefaultViewMode(views, session: session)
+    checks.require(reopened["already_open"] == true && round.phase == .working && round.id == working.id
+                   && round.changeCount == working.edits && round.time == working.time,
+                   "opening the open project again while its round works keeps that round (\(round.changeCount) edits)")
 }
 
 /// open_project on the file already open keeps its finished round as it was: its numbers, a fix it counted, its receipt and

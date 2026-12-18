@@ -275,7 +275,7 @@ final class AIToolRouter {
     /// 改工程的同步工具各包一层 `AIUndoGrouping.step`：一个工具 = 一步撤销（为什么不能靠按事件分组，见那个文件）。
     /// 异步的 add_clips 在它自己那一次 perform 外面包；edit_clip 先 await 看画面、再把同步的提交包起来；
     /// freeze_frame 抽帧转码要 await，把「提交那一下」交给定格去包（AIClipTools.freeze）；
-    /// 撤销的「一轮」在 AIProjectTools.undo 里包。
+    /// The round undo groups its own steps (AIRound.undoRound: the restore one step, a kept draft's commit another).
     private func dispatch(
         _ tool: MCPToolName, _ args: AIToolArguments, _ project: VideoEditProject, exportState: TimelineState?
     ) async throws -> AIToolResult {

@@ -281,5 +281,18 @@ func runTypingChecks(_ checks: Checks, media: Media) async throws {
     manager?.undo()
     checks.require(returned == edited && project.state == beforeEdit,
                    "with nothing typed, ⌘Z after going back returns what it left and a second ⌘Z the edit before it")
+
+    // The person took the AI's change back with ⌘Z, then pressed Undo This Round: the timeline already is the round's start, so
+    // it leaves no undo step, and the next ⌘Z takes back the hand edit before the round (the fresh review of round 2b).
+    round.finishRound()
+    let beforeHand = project.state
+    _ = AIUndoGrouping.step(manager) { project.perform { $0.subtitle?.cues[0].text = "By hand before the round" } }
+    let byHand = project.state
+    _ = aiEdit(project) { $0.subtitle?.cues[0].text = "Taken back by the person" }
+    manager?.undo()
+    let undoneByBanner = project.state == byHand && round.undoRound(project: project)
+    manager?.undo()
+    checks.require(undoneByBanner && project.state == beforeHand,
+                   "Undo This Round at the round's start leaves no empty undo step: the next ⌘Z takes back the hand edit")
     try await runTypingOverAChangeChecks(checks, project: project, cue: cue.id, call: call)
 }

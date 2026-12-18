@@ -193,6 +193,22 @@ private func checkStore(_ checks: Checks, project: VideoEditProject, round: AIRo
     _ = await settled()
     store.close()
 
+    // A read still waiting its turn when another file is opened into the window reads nothing (the fresh review of round 2b: the
+    // round's version id would be looked up in the new document's folder, and its fixes kept for that document).
+    title(project, "Four")
+    let late = Gate()
+    let held = Task { await AIToolRouter.shared.onProjectLine(project, tool: "hold") { await late.wait() } }
+    try? await Task.sleep(nanoseconds: 50_000_000)   // the holder is first on the line
+    store.open(project)
+    let waited = store.shown?.reading == true
+    project.invalidateDocumentGeneration()
+    late.open()
+    await held.value
+    _ = await settled()
+    checks.require(waited && EditFixLedger.shared.latest(for: project, reader: .popover) == nil,
+                   "a popover read still waiting when another document opened reads nothing for it")
+    store.close()
+
     // Another file opened into the window keeps the short id and the round (Codex CXRCPT5 finding 6): the round is not the
     // new document's, so it shows no receipt and opening the popover reads nothing (its version id is the other folder's).
     project.invalidateDocumentGeneration()
