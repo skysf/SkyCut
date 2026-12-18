@@ -165,4 +165,6 @@ Every check in one line, moved out of AGENTS.md on 2026-12-17.
 - `scripts/render-sky-studio-connect.sh <folder>` — Connect's Settings images. Graphical session.
 - `scripts/render-paid-panels.sh <folder>` — Upscale and change-voice panels with a paid result. Graphical session.
 - `scripts/render-motion-cleanup.sh <folder>` — Motion clean-up images. Graphical session.
+- `scripts/render-code-shots.sh <folder>` — Code shots' moment ticks, tie heads, inspector lines and receipt rows, from sample values. Graphical session.
+- `scripts/render-neural-engine.sh <folder>` — The Neural Engine's Settings row, pill and popover in every state, from sample values. Graphical session.
 - 官网（在 `website/`）：`tests/*.test.mjs` 和 `npm run check:seo` 在 CI 的网站那一步里；浏览器级的 `scripts/check-hero-browsers.mjs`、`scripts/check-legibility-browsers.mjs`（`npx -y -p playwright@1.65.0 node …`）是手动的、无头、只在 Mac 上；改了首屏场景的外观要 `npm run build:hero-still` 重烤。
