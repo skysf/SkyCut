@@ -6,7 +6,10 @@ import Foundation
 // needs a look (a cut with a side on speech or on other sound, a click hint, a split word, a picture out of step with its own
 // sound or no longer linked to it, a replaced sound that needs a look, a subtitle that no longer matches, a clip at another
 // frame rate), unverified (a cut side not measured, a pair or a replacement SkyCut can't tell), or a plain change (an edited
-// or moved track, a text, shape, filter or cue, a cut in a quiet spot or at the file's own edge). Inside a group, a priority:
+// or moved track, a text, shape, filter or cue, a cut in a quiet spot or at the file's own edge). A code shot's kinds (code-shots
+// plan section 9) take their groups here already: a tied item off its moment, an item no longer on one and a simpler drawing
+// need a look, a moment that changed and a shot drawn again are plain; the receipt finds them and the counts count them from
+// its moments section (that plan's commit 11), nothing before. Inside a group, a priority:
 // a word cut first, then sync and sound, subtitles, clicks; every needs-a-look reason before every unverified one before every
 // plain one. A row names its spot's first reason by priority (the earlier on a tie), shows that reason's own time, and its
 // rows come by that reason's group, then by its time. A click on a row lands a spot's padding before that time
@@ -30,13 +33,13 @@ extension SpotReason {
     /// Its group, as the counts count the finding it names.
     public var group: SpotGroup {
         switch self {
-        case .clippedWord, .clickHint, .subtitle, .frameRate: return .needsLook
+        case .clippedWord, .clickHint, .subtitle, .frameRate, .offMoment, .nearMoment, .steppedDown: return .needsLook
         case .cut(_, let verdicts):
             if verdicts.contains(.onSpeech) || verdicts.contains(.onSound) { return .needsLook }
             return verdicts.contains(.unverified) ? .unverified : .plain
         case .sync(let status): return status == .unverified ? .unverified : .needsLook
         case .replacedSound(let status): return status == .needsLook ? .needsLook : .unverified
-        case .moved, .edited, .item: return .plain
+        case .moved, .edited, .item, .moment, .drawnAgain: return .plain
         }
     }
 
@@ -44,8 +47,9 @@ extension SpotReason {
     public var priority: Int { group.rawValue * 100 + rankInGroup }
 
     /// Needs a look: a word cut, a cut on speech, a word maybe cut, out of step, unlinked, replaced sound, subtitle, click,
-    /// a cut on other sound, frame rate. Unverified: a cut not measured, a pair, a replacement. Plain: a cut in a quiet spot or
-    /// at the file's edge, a move, an edit, an item.
+    /// a cut on other sound, frame rate, then a code shot's: a tied item off its moment, an item no longer on one, a simpler
+    /// drawing. Unverified: a cut not measured, a pair, a replacement. Plain: a cut in a quiet spot or at the file's edge, a
+    /// move, an edit, an item, a moment that changed, a shot drawn again.
     private var rankInGroup: Int {
         switch self {
         case .clippedWord(_, let maybe): return maybe ? 2 : 0
@@ -57,9 +61,14 @@ extension SpotReason {
         case .subtitle: return 6
         case .clickHint: return 7
         case .frameRate: return 9
+        case .offMoment: return 10
+        case .nearMoment: return 11
+        case .steppedDown: return 12
         case .moved: return 1
         case .edited: return 2
         case .item: return 3
+        case .moment: return 4
+        case .drawnAgain: return 5
         }
     }
 }

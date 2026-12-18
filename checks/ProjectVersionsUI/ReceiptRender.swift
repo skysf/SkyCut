@@ -9,7 +9,8 @@ import SrtFlowCore
 // unverified spots and "and N more"; the receipt still being made; a round that left the project as it was; a round changed by
 // hand after the AI's last change (B139: the reason replaces Undo This Round). Each on its own headless project whose round of
 // AI changes just ended; the receipt is staged in the popover's store (no read runs), its numbers made to agree with its
-// rows. Then one contact sheet of the six per language and theme. Only images, no verdicts.
+// rows. Then one contact sheet of the six per language and theme (ContactSheet). Its round and receipt builders also stage
+// scripts/render-code-shots.sh's receipt. Only images, no verdicts.
 
 @MainActor
 enum ReceiptRender {
@@ -38,7 +39,7 @@ enum ReceiptRender {
     }
 
     /// The AI's changes, in its call context (they are the round's own), then the round's end; `byHand` adds the person's edit.
-    private static func finishedRound(_ project: VideoEditProject, changes: Int, byHand: Bool) -> AIRound {
+    static func finishedRound(_ project: VideoEditProject, changes: Int, byHand: Bool) -> AIRound {
         let round = AISession.shared.round(for: project)
         round.noteCall(client: "claude-code")
         round.beginIfNeeded(project: project)
@@ -105,8 +106,8 @@ enum ReceiptRender {
     /// A receipt whose counts agree with its rows: `changes` run changes, the words split, the pairs out of step, `unverified`
     /// parts SkyCut could not check, the spots (each its reasons at their own times, padded by a second) and how many more
     /// there are, the ready fixes.
-    private static func receipt(changes: Int, clipped: [ClippedWord] = [], sync: [SyncFinding] = [], unverified: Int = 0,
-                                spots: [[(SpotReason, Double)]], more: Int = 0, ready: [ReceiptFix] = []) -> EditReceipt {
+    static func receipt(changes: Int, clipped: [ClippedWord] = [], sync: [SyncFinding] = [], unverified: Int = 0,
+                        spots: [[(SpotReason, Double)]], more: Int = 0, ready: [ReceiptFix] = []) -> EditReceipt {
         let change = RunChangeEntry(kind: .changed, track: "V1", clip: "a", file: "/media/take.mov", before: nil, after: nil,
                                     sourceBefore: nil, sourceAfter: nil, neighbour: nil)
         var made = EditReceipt(
@@ -122,40 +123,5 @@ enum ReceiptRender {
         )
         made.setFixes(ReceiptFixes(revision: "render", ready: ready, held: []))
         return made
-    }
-
-    // MARK: Contact sheets
-
-    /// The pictures side by side, three to a row, each with its name above it.
-    static func contactSheet(_ files: [URL], to file: URL, title: String) throws {
-        let images = files.compactMap { NSImage(contentsOf: $0).flatMap { $0.representations.first as? NSBitmapImageRep } }
-        guard images.count == files.count, !images.isEmpty else { throw AIToolError("could not read the pictures for \(title)") }
-        let columns = 3, gap = 40, caption = 44
-        let cell = (width: images.map(\.pixelsWide).max()!, height: images.map(\.pixelsHigh).max()! + caption)
-        let rows = (images.count + columns - 1) / columns
-        let size = NSSize(width: columns * cell.width + (columns + 1) * gap, height: rows * cell.height + (rows + 1) * gap + caption)
-        guard let sheet = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height),
-                                           bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                           colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else {
-            throw AIToolError("could not make \(file.lastPathComponent)")
-        }
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: sheet)
-        NSColor(white: 0.5, alpha: 1).setFill()
-        NSRect(origin: .zero, size: size).fill()
-        let label: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 26, weight: .semibold), .foregroundColor: NSColor.white]
-        (title as NSString).draw(at: NSPoint(x: gap, y: Int(size.height) - gap - 26), withAttributes: label)
-        for (index, image) in images.enumerated() {
-            let column = index % columns, row = index / columns
-            let x = gap + column * (cell.width + gap)
-            let top = Int(size.height) - gap - caption - row * (cell.height + gap)
-            (files[index].deletingPathExtension().lastPathComponent as NSString)
-                .draw(at: NSPoint(x: x, y: top - 30), withAttributes: label)
-            image.draw(in: NSRect(x: x, y: top - caption - image.pixelsHigh, width: image.pixelsWide, height: image.pixelsHigh))
-        }
-        NSGraphicsContext.restoreGraphicsState()
-        guard let png = sheet.representation(using: .png, properties: [:]) else { throw AIToolError("could not encode \(file.lastPathComponent)") }
-        try png.write(to: file)
-        print("rendered \(file.lastPathComponent) \(Int(size.width))x\(Int(size.height))")
     }
 }

@@ -31,6 +31,45 @@ public enum SpotReason: Equatable, Sendable {
     case frameRate(Double, project: Double)
     /// A text, shape, filter, subtitle or translation cue (`ItemChange.item`) added, removed, changed or retimed.
     case item(String, ItemChange.Kind)
+    // A code shot's moments and drawing (code-shots plan section 9).
+    /// A shot's moment (its name) that moved, appeared, went, or is no longer shown in its piece.
+    case moment(String, MomentChange)
+    /// A shot whose page didn't change, drawn again under another movie: another method, another system or a recovery.
+    case drawnAgain(track: String)
+    /// An item tied to a moment (its name), more than half a frame off it plus its offset, and why it didn't follow.
+    case offMoment(String, why: OffMoment)
+    /// An untied item or a V1 cut that sat on a moment (its name) before the round and is off it now.
+    case nearMoment(String)
+    /// A shot drawn with a simpler method than its page asks for on this Mac.
+    case steppedDown(track: String)
+
+    /// What happened to a code shot's moment.
+    public enum MomentChange: String, Sendable {
+        case moved, new, gone
+        /// Trimmed out of its piece.
+        case hidden
+    }
+
+    /// Why a tied item isn't on its moment.
+    public enum OffMoment: String, Sendable {
+        /// The Linkage switch is off: nothing follows.
+        case linkageOff = "linkage_off"
+        /// Following would put it before 0:00.
+        case beforeStart = "before_start"
+        /// Following would put its voice over other heard voice.
+        case voiceOverVoice = "voice_over_voice"
+        /// Its shot was recovered on another system, with other moments.
+        case otherSystem = "other_system"
+
+        var text: String {
+            switch self {
+            case .linkageOff: return "the Linkage switch is off"
+            case .beforeStart: return "it would start before 0:00"
+            case .voiceOverVoice: return "it would put voice over voice"
+            case .otherSystem: return "its shot was recovered on another system"
+            }
+        }
+    }
 
     /// The English text the AI reads: each spot's `reasons` in the JSON.
     public var text: String {
@@ -47,6 +86,17 @@ public enum SpotReason: Equatable, Sendable {
         case .subtitle: return "subtitle doesn't match the words heard"
         case .frameRate(let rate, let project): return "frame rate \(rate) in a \(project) fps project"
         case .item(let item, let kind): return "\(item) \(kind.rawValue)"
+        case .moment(let name, let change):
+            switch change {
+            case .moved: return "moment “\(name)” moved"
+            case .new: return "new moment “\(name)”"
+            case .gone: return "moment “\(name)” gone"
+            case .hidden: return "moment “\(name)” no longer shown"
+            }
+        case .drawnAgain(let track): return "\(track) code shot drawn again"
+        case .offMoment(let name, let why): return "tied item off moment “\(name)”: \(why.text)"
+        case .nearMoment(let name): return "was on moment “\(name)”, now off it"
+        case .steppedDown(let track): return "\(track) code shot drawn with a simpler method"
         }
     }
 }

@@ -53,6 +53,18 @@ private func checkSpotTexts() {
     checkEqual(SpotReason.subtitle.text, "subtitle doesn't match the words heard", "a subtitle")
     checkEqual(SpotReason.frameRate(25, project: 30).text, "frame rate 25.0 in a 30.0 fps project", "a frame rate")
     checkEqual(SpotReason.item("text", .added).text, "text added", "an item")
+    // A code shot's kinds (code-shots plan section 9): the text each gives the AI once the receipt finds them.
+    checkEqual(SpotReason.moment("shatter", .moved).text, "moment “shatter” moved", "a moved moment")
+    checkEqual(SpotReason.moment("shatter", .new).text, "new moment “shatter”", "a new moment")
+    checkEqual(SpotReason.moment("shatter", .gone).text, "moment “shatter” gone", "a moment gone")
+    checkEqual(SpotReason.moment("shatter", .hidden).text, "moment “shatter” no longer shown", "a moment trimmed out")
+    checkEqual(SpotReason.drawnAgain(track: "V2").text, "V2 code shot drawn again", "a shot drawn again")
+    checkEqual(SpotReason.offMoment("shatter", why: .linkageOff).text,
+               "tied item off moment “shatter”: the Linkage switch is off", "a tied item off its moment")
+    checkEqual(SpotReason.offMoment("shatter", why: .otherSystem).text,
+               "tied item off moment “shatter”: its shot was recovered on another system", "off its moment after a recovery")
+    checkEqual(SpotReason.nearMoment("land").text, "was on moment “land”, now off it", "an item no longer on a moment")
+    checkEqual(SpotReason.steppedDown(track: "V2").text, "V2 code shot drawn with a simpler method", "a simpler drawing")
 
     // A cut inside "w6" judged on speech: the spots carry a kind for each reason, in the same order.
     let inWord = Fixture.snapshot([Fixture.sound([Fixture.piece("a", "T", 0, 3, source: 0),

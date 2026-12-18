@@ -6,14 +6,18 @@ import SrtFlowCore
 struct WebMotionInspectorSection: View {
     let project: VideoEditProject
     let clip: EditClip
+    /// A code shot's moments, kept spans and drawing method (code-shots plan section 11): only the pictures pass them until
+    /// they are stored (that plan's commits 8 and 12).
+    let notes: CodeShotNotes?
     @State private var model: WebMotionEditorModel
     @State private var pageError: String?
     @State private var isRevealing = false
     @Environment(\.locale) private var locale
 
-    init(project: VideoEditProject, clip: EditClip) {
+    init(project: VideoEditProject, clip: EditClip, notes: CodeShotNotes? = nil) {
         self.project = project
         self.clip = clip
+        self.notes = notes
         _model = State(initialValue: WebMotionEditorModel(project: project, clip: clip))
     }
 
@@ -40,6 +44,7 @@ struct WebMotionInspectorSection: View {
                 Text(verbatim: warning).font(.caption).foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let notes, !notes.isEmpty { CodeShotNotesView(notes: notes) }
             if model.isStale {
                 Text("This motion changed. Reload its parameters before re-rendering.")
                     .font(.caption).foregroundStyle(.orange)

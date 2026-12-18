@@ -209,10 +209,20 @@ final class InstantTooltipController {
     /// The strip has one AppKit anchor. Its pins are measured from the top left,
     /// while screen coordinates increase upwards.
     func showMarker(time: String, note: String, from box: TooltipAnchorBox, cap: CGRect) {
-        guard let strip = box.screenFrame else { return }
-        let frame = CGRect(x: strip.minX + cap.minX, y: strip.maxY - cap.maxY,
-                           width: cap.width, height: cap.height)
+        guard let frame = screenFrame(of: cap, in: box) else { return }
         show(.marker(time, note), from: box, anchor: frame)
+    }
+
+    /// Ordinary help for one small target of a strip with one anchor (a moment's tick on a code shot's block), measured
+    /// from the strip's top left like a marker's cap.
+    func show(label: Text, from box: TooltipAnchorBox, target: CGRect) {
+        guard let frame = screenFrame(of: target, in: box) else { return }
+        show(.standard(label, nil), from: box, anchor: frame)
+    }
+
+    private func screenFrame(of target: CGRect, in box: TooltipAnchorBox) -> CGRect? {
+        guard let strip = box.screenFrame else { return nil }
+        return CGRect(x: strip.minX + target.minX, y: strip.maxY - target.maxY, width: target.width, height: target.height)
     }
 
     private func show(_ message: TooltipContent.Message, from box: TooltipAnchorBox, anchor: CGRect) {

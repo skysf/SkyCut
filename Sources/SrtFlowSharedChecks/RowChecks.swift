@@ -23,11 +23,14 @@ private let everyKind: [(SpotReason, SpotGroup)] = [
     (.cut(track: "V1", verdicts: [.onSpeech, .unverified]), .needsLook), (.clickHint(track: "A1"), .needsLook),
     (.sync(.drift), .needsLook), (.sync(.unlinked), .needsLook), (.replacedSound(.needsLook), .needsLook),
     (.subtitle, .needsLook), (.frameRate(25, project: 30), .needsLook),
+    (.offMoment("shatter", why: .linkageOff), .needsLook), (.offMoment("shatter", why: .voiceOverVoice), .needsLook),
+    (.nearMoment("land"), .needsLook), (.steppedDown(track: "V2"), .needsLook),
     (.cut(track: "V1", verdicts: [.inPause, .unverified]), .unverified), (.sync(.unverified), .unverified),
     (.replacedSound(.unverified), .unverified),
     (.cut(track: "V1", verdicts: [.quietSpot]), .plain), (.cut(track: "V1", verdicts: [.fileEdge, .inPause]), .plain),
     (.moved(track: "A2", sound: true, shift: 0.2), .plain), (.edited(track: "V1", sound: false), .plain),
-    (.item("text", .added), .plain)
+    (.item("text", .added), .plain), (.moment("shatter", .moved), .plain), (.moment("land", .hidden), .plain),
+    (.drawnAgain(track: "V2"), .plain)
 ]
 
 private func checkGroups() {
