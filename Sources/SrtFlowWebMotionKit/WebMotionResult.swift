@@ -139,6 +139,11 @@ public struct WebMotionResult: Codable, Sendable, Equatable {
     public var capabilityFailure: WebMotionCapabilityFailure?
     /// What a calibration run measured (`WebMotionTask.calibrate`).
     public var capability: WebMotionCapability?
+    /// The page's moments, snapped to frames ([] when it declares none); nil in receipts from before moments ("unknown",
+    /// never "none"). Also on a capability failure when the pages loaded: the next attempt must give the same.
+    public var moments: [WebMotionMoment]?
+    /// Plain-English warnings about the moments (a malformed declaration read as none, a moment where the picture doesn't change).
+    public var momentWarnings: [String]?
 
     public static let maxPageErrors = 20
 

@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import SrtFlowShared
 import SrtFlowWebMotionKit
 
 // MARK: - Drawing every frame, then the checks that need the frames (MCP-75)
@@ -53,6 +54,7 @@ final class FramePasses {
             }
         }
         report.frameHashes = hashes
+        warnAboutStillMoments()
         report.timing.renderSeconds = report.elapsed - start - report.timing.finishSeconds - (report.timing.hashSeconds ?? 0)
         report.timing.framesPerSecond = Double(drawn) / max(report.timing.renderSeconds, 0.001)
         report.timing.slowestFrameSeconds = slowest
@@ -261,6 +263,15 @@ final class FramePasses {
             return try await work()
         } catch let ended as LockedNavigation.ProcessEnded {
             throw PageFailure(check: .noPageErrors, message: ended.description, time: t)
+        }
+    }
+
+    /// A moment where the picture doesn't change is likely a moment nothing marks (a warning, never a failure).
+    private func warnAboutStillMoments() {
+        let moments = (report.moments ?? []).map { MotionMoment(name: $0.name, frame: $0.frame, time: $0.time) }
+        for moment in MotionMoments.unchanged(moments, frameHashes: hashes) {
+            report.momentWarnings.append("The picture doesn't change at '\(moment.name)' (t = " + String(format: "%.3f", moment.time)
+                + " s): it looks the same as the frame before.")
         }
     }
 

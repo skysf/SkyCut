@@ -32,6 +32,9 @@ final class PageWorker {
         let href: String
         /// The method given can't draw here (the GPU rules saw it while loading).
         let capability: CapabilityFailure?
+        /// `window.motion.moments` after a JSON round trip (nil: none declared), or why it couldn't be read.
+        let momentsJSON: String?
+        let momentsError: String?
     }
 
     /// One frame: the page's errors (verbatim) and a capability failure the GPU rules saw.
@@ -95,7 +98,8 @@ final class PageWorker {
                       declaredDuration: (report["duration"] as? NSNumber)?.doubleValue,
                       width: number("width"), height: number("height"), ratio: number("ratio"),
                       secureContext: report["secure"] as? Bool ?? false, href: report["href"] as? String ?? "",
-                      capability: CapabilityFailure(report["capability"]))
+                      capability: CapabilityFailure(report["capability"]),
+                      momentsJSON: report["moments"] as? String, momentsError: report["momentsError"] as? String)
     }
 
     /// Draws frame t: the page's errors from this frame (empty = none) and a capability failure. `backdrop` paints an opaque

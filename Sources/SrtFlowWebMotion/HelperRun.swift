@@ -179,6 +179,7 @@ final class HelperRun {
         let start = report.elapsed
         let limit = request.limits.load
         var declared: Double?
+        var moments: MotionMoments.Reading?
         for index in 0..<count {
             let worker = try PageWorker(configuration: try configuration(), points: points, zoom: zoom,
                                         pixels: (request.width, request.height), transparent: path == .fast, secure: secure)
@@ -195,10 +196,12 @@ final class HelperRun {
             }
             report.addProcesses(worker.processIdentifiers)
             try validate(loaded)
+            moments = try agree(moments, reading(loaded))
             declared = loaded.declaredDuration
             workers.append(worker)
             report.progress("load", done: index + 1, total: count)
         }
+        try keep(moments ?? .none)
         report.timing.loadSeconds = report.elapsed - start
         report.pass(.loads, "Loaded on \(count) page instance\(count == 1 ? "" : "s") in "
             + String(format: "%.2f", report.timing.loadSeconds) + " s.")
@@ -207,6 +210,38 @@ final class HelperRun {
             entry += " The page says its duration is \(declared) s; \(request.duration) s were rendered."
         }
         report.pass(.frameEntry, entry)
+    }
+
+    // MARK: Moments (docs/plans/2026-12-18-code-shots.md, section 5)
+
+    /// What one page instance declared, read with the shared rules on this render's grid.
+    private func reading(_ loaded: PageWorker.Loaded) -> MotionMoments.Reading {
+        if let error = loaded.momentsError { return .malformed(error) }
+        return MotionMoments.read(json: loaded.momentsJSON, lastFrame: request.frameCount - 1, frameOf: request.firstFrame(atOrAfter:))
+    }
+
+    /// Every page instance must declare the same, or the page is not a picture of its parameters: "same t twice" fails with both.
+    private func agree(_ first: MotionMoments.Reading?, _ next: MotionMoments.Reading) throws -> MotionMoments.Reading {
+        guard let first, first != next else { return next }
+        var why = "The page's moments differ between page instances."
+        if case .declared(let a) = first, case .declared(let b) = next, let differs = MotionMoments.disagreement(a, b) { why = differs }
+        throw PageFailure(check: .sameTwice, message: why, time: nil)
+    }
+
+    /// The moments on the render's frames. A malformed declaration fails "frame entry" in a render asked for in this call, and is
+    /// read as none, with a warning, anywhere else.
+    private func keep(_ reading: MotionMoments.Reading) throws {
+        switch reading {
+        case .none:
+            report.moments = []
+        case .declared(let seconds):
+            report.moments = MotionMoments.snap(seconds, frameOf: request.firstFrame(atOrAfter:), timeOf: request.time(ofFrame:))
+                .map { WebMotionMoment(name: $0.name, frame: $0.frame, time: $0.time) }
+        case .malformed(let why):
+            guard !request.strictMoments else { throw PageFailure(check: .frameEntry, message: why, time: nil) }
+            report.moments = []
+            report.momentWarnings.append("The page's moments were read as none: " + why)
+        }
     }
 
     private func validate(_ loaded: PageWorker.Loaded) throws {

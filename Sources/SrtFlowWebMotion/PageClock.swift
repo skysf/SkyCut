@@ -283,7 +283,24 @@ enum PageClock {
         settle();
         await null;
         const ready = window.motion;
+        // The page's moments at render time 0, after fonts and ready, through a JSON round trip (SkyCut reads only names and numbers).
+        let moments = null;
+        let momentsError = null;
+        try {
+          const declared = ready ? ready.moments : undefined;
+          const value = typeof declared === 'function' ? declared.call(ready) : declared;
+          if (value !== undefined && value !== null) {
+            if (typeof value.then === 'function') {
+              momentsError = 'window.motion.moments must be an object of names and seconds, or a function returning one, not a promise.';
+            } else {
+              moments = JSON.stringify(value);
+            }
+          }
+        } catch (error) {
+          momentsError = 'window.motion.moments could not be read: ' + text(error);
+        }
         return {
+          moments, momentsError,
           errors: takeErrors(),
           hasFrame: !!(ready && typeof ready.frame === 'function'),
           duration: ready && typeof ready.duration === 'number' ? ready.duration : null,

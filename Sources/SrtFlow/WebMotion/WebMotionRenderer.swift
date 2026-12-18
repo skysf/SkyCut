@@ -34,12 +34,14 @@ struct WebMotionJob: Sendable {
     var limits: WebMotionLimits?
     /// How this attempt draws, for a page whose skycut-methods tag names it (`MotionMethods.choose`); nil for every other page.
     var method: String?
+    /// A render the AI asked for in this call: a malformed `window.motion.moments` fails instead of being read as none.
+    var strictMoments = false
 
     func request(writingTo path: URL, task: WebMotionTask = .render) -> WebMotionRequest {
         WebMotionRequest(html: page, parametersJSON: String(decoding: parameters, as: UTF8.self), duration: duration,
                          width: width, height: height, fps: fps, outputPath: path.path, layoutHeight: layoutHeight,
                          seed: seed, clockEpochMilliseconds: clockEpochMilliseconds, workers: workers, samples: samples,
-                         alpha: alpha, format: format, limits: limits, method: method, task: task)
+                         alpha: alpha, format: format, limits: limits, method: method, task: task, strictMoments: strictMoments)
     }
 }
 

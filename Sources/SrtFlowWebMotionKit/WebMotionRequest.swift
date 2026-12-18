@@ -77,6 +77,10 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
     public var method: String?
     /// A render, or the calibration run that measures this Mac's WebView.
     public var task: WebMotionTask
+    /// A render the AI asked for in this call: a malformed `window.motion.moments` fails "frame entry". false (recovery,
+    /// Render Again, and every caller that doesn't say): it counts as no moments, with a warning, because a page from before
+    /// moments may use the name for its own data.
+    public var strictMoments: Bool
 
     public init(html: String, parametersJSON: String, duration: Double, width: Int, height: Int, fps: Int,
                 outputPath: String, layoutHeight: Double = WebMotionCaps.referenceLayoutHeight,
@@ -84,7 +88,7 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
                 clockEpochMilliseconds: Double = WebMotionCaps.defaultClockEpochMilliseconds,
                 workers: Int = WebMotionCaps.defaultWorkers, samples: Int = WebMotionCaps.defaultSamples,
                 alpha: WebMotionAlphaPath = .auto, format: WebMotionFormatRequest = .auto, limits: WebMotionLimits? = nil,
-                method: String? = nil, task: WebMotionTask = .render) {
+                method: String? = nil, task: WebMotionTask = .render, strictMoments: Bool = false) {
         self.html = html
         self.parametersJSON = parametersJSON
         self.duration = duration
@@ -103,6 +107,7 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
         self.limits = limits ?? .standard(frames: count)
         self.method = method
         self.task = task
+        self.strictMoments = strictMoments
     }
 
     /// round(duration × fps), or 0 unless both are inside the caps (so at most 60 s × 120 fps = 7,200 frames). The caps
