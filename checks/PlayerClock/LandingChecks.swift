@@ -254,3 +254,55 @@ func checkStopBeforeTheEnd(clip: URL) {
     check(reached == 2 && clock.time > 14.2, "A dropped stop is never reached: playback goes on past it (time \(clock.time))")
     clock.detach()
 }
+
+/// The preview's own placements keep a stop (Codex CXRCPT5 finding 7): a rebuild (an optimized-media swap, a relink) landing
+/// during a spot's positioned start or its cold output start places the playhead back where it was, and the spot still stops
+/// at its end; a click on the timeline still drops it. Before, the rebuild's seek back dropped it and the film played on.
+func checkStopKeptThroughRebuild(clip: URL) {
+    let (clock, source, _) = playingClock(clip, interval: 0.05, start: 2)
+    pauseAndHold(clock)
+    var reached = 0, dropped = 0
+    func stop(at time: Double) -> PlaybackStop {
+        PlaybackStop(on: clock, at: time, reached: { reached += 1 }, dropped: { dropped += 1 })
+    }
+
+    // A spot's positioned start: Play waits for the picture placed at 8 to be primed; the preview rebuilds meanwhile.
+    clock.seek(to: 8)
+    clock.stop = stop(at: 10)
+    clock.play()
+    check(clock.isPositioningPreview && !source.isPlaying, "the spot's Play waits for its positioned picture")
+    rebuild(clock, clip)
+    waitForAudioClock { reached == 1 }
+    check(reached == 1 && dropped == 0 && abs(clock.time - 10) < 1e-9,
+          "a rebuild during the positioned start keeps the stop (reached \(reached), dropped \(dropped), time \(clock.time))")
+
+    // A cold output start (the engine's output stopped by the idle rule): Play waits for it to render; the preview rebuilds.
+    source.isRendering = false
+    clock.seek(to: 12)
+    clock.stop = stop(at: 14)
+    clock.play()
+    waitForAudioClock { !clock.isPositioningPreview }
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    check(!source.isPlaying && clock.stop != nil, "the spot's Play waits for the cold output")
+    rebuild(clock, clip)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    source.isRendering = true
+    waitForAudioClock { reached == 2 }
+    check(reached == 2 && dropped == 0 && abs(clock.time - 14) < 1e-9,
+          "a rebuild during a cold output start keeps the stop (reached \(reached), dropped \(dropped), time \(clock.time))")
+
+    // A click on the timeline is navigation: it drops the stop.
+    clock.seek(to: 4)
+    clock.stop = stop(at: 6)
+    clock.seek(to: 16)
+    check(dropped == 1 && clock.stop == nil, "a click on the timeline still drops it (dropped \(dropped))")
+    clock.detach()
+}
+
+/// A rebuilt preview landing, as VideoEditProject.scheduleRebuild lands it: a new item, the playhead placed back, Play resumed.
+private func rebuild(_ clock: PlayerClock, _ clip: URL) {
+    let wasPlaying = clock.isPlaying, time = clock.time
+    clock.attachItem(AVPlayerItem(url: clip))
+    clock.placeBack(at: time)
+    clock.resumeAfterPreviewRebuild(wasPlaying: wasPlaying)
+}

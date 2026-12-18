@@ -1185,7 +1185,7 @@ final class VideoEditProject {
             meters.beginComposition()
             self.clock.attachItem(item)
             self.audioEngineHost.apply(AudioEngineConfig.make(from: snapshot), clock: self.clock, meters: meters)
-            self.clock.seek(to: min(time, snapshot.duration), precise: true)
+            self.clock.placeBack(at: min(time, snapshot.duration))   // the preview's own placement: a spot's stop stays
             self.clock.resumeAfterPreviewRebuild(wasPlaying: wasPlaying)
             self.optimizedMedia.sync(state: snapshot, playhead: time)
         }
