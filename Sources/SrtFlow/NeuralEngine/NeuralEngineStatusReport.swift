@@ -24,7 +24,8 @@ struct NeuralEngineStatusReport: Equatable, Sendable {
         case voices
     }
 
-    /// macOS's compile service, read apart from SkyCut's waits (plan 6.1).
+    /// macOS's compile service, read apart from SkyCut's waits (plan 6.1). Only that service: its absence says nothing about the
+    /// rest of the Neural Engine's work.
     enum Service: Equatable, Sendable {
         /// No reading yet (busy needs two, a minute apart).
         case notRead
@@ -60,8 +61,9 @@ struct NeuralEngineStatusReport: Equatable, Sendable {
     }
 
     var state: State = .normal
-    /// When SkyCut's longest wait began.
+    /// When SkyCut's longest wait began: that attempt's start, not when an ability became unavailable.
     var since: Date?
+    /// The abilities with a late attempt; each may have waited less than `longestWait`, so the words never give them its length.
     var unavailable: [Ability] = []
     /// SkyCut's longest wait, in seconds.
     var longestWait: Double = 0

@@ -60,9 +60,9 @@ private func checkSpotTexts() {
     checkEqual(SpotReason.moment("shatter", .hidden).text, "moment “shatter” no longer shown", "a moment trimmed out")
     checkEqual(SpotReason.drawnAgain(track: "V2").text, "V2 code shot drawn again", "a shot drawn again")
     checkEqual(SpotReason.offMoment("shatter", why: .linkageOff).text,
-               "tied item off moment “shatter”: the Linkage switch is off", "a tied item off its moment")
+               "tied item off moment “shatter”: the Linkage switch was off", "a tied item off its moment")
     checkEqual(SpotReason.offMoment("shatter", why: .otherSystem).text,
-               "tied item off moment “shatter”: its shot was recovered on another system", "off its moment after a recovery")
+               "tied item off moment “shatter”: its shot was recovered in another rendering environment", "off its moment after a recovery")
     checkEqual(SpotReason.nearMoment("land").text, "was on moment “land”, now off it", "an item no longer on a moment")
     checkEqual(SpotReason.steppedDown(track: "V2").text, "V2 code shot drawn with a simpler method", "a simpler drawing")
 

@@ -4,8 +4,9 @@ import Foundation
 //
 // What it covers: the values and the person's words for the lines the inspector adds under a code shot's form: its moments,
 // read-only (the name, the second in the page, whether its piece shows it); the spans an earlier version of the page still
-// draws (a part render's kept parts) and what Re-render does then; a simpler drawing method used on this Mac, and why, in plain
-// words, never an API's name (plan 8.4).
+// draws (a part render's kept parts) and what Re-render does then; the simpler method the recorded render used, and why, in
+// plain words, never an API's name (plan 8.4): in the past tense and never «on this Mac» (a carried movie keeps its method and
+// reason on another Mac), and only a cause the render recorded.
 // What it doesn't: where the values come from (the stored moments, recipe and method: plan commits 8 and 12; until then only
 // the pictures pass them, scripts/render-code-shots.sh), the view (CodeShotNotesView).
 
@@ -48,14 +49,15 @@ struct CodeShotNotes: Equatable {
     }
 }
 
-/// A code shot drawn with a simpler method than its page asks for, and why (plan 8.3: the method's `why`, in plain words).
+/// A code shot rendered with a simpler method than its page asks for, and why (plan 8.3: the recorded method's `why`, in plain
+/// words, about that render, wherever the movie is opened now).
 struct MotionMethodNote: Equatable {
     enum Why: Equatable {
         /// The graphics processor ran out of memory.
         case graphicsMemory
-        /// The graphics processor stopped responding (a lost device or context).
+        /// The graphics drawing was lost partway (a lost device or context): not proof the processor stopped responding.
         case graphicsReset
-        /// The page's best method isn't available on this Mac.
+        /// The page's best method wasn't available to that render.
         case unavailable
     }
 
@@ -63,9 +65,9 @@ struct MotionMethodNote: Equatable {
 
     var line: String {
         switch why {
-        case .graphicsMemory: return L10n("Drawn with a simpler method on this Mac: not enough graphics memory.")
-        case .graphicsReset: return L10n("Drawn with a simpler method on this Mac: the graphics processor stopped responding.")
-        case .unavailable: return L10n("Drawn with a simpler method on this Mac: its best method isn’t available here.")
+        case .graphicsMemory: return L10n("Rendered with a simpler method: there wasn’t enough graphics memory.")
+        case .graphicsReset: return L10n("Rendered with a simpler method: the graphics drawing was interrupted.")
+        case .unavailable: return L10n("Rendered with a simpler method: its best method wasn’t available then.")
         }
     }
 }

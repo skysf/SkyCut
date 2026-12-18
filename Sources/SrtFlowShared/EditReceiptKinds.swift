@@ -52,21 +52,22 @@ public enum SpotReason: Equatable, Sendable {
 
     /// Why a tied item isn't on its moment.
     public enum OffMoment: String, Sendable {
-        /// The Linkage switch is off: nothing follows.
+        /// The Linkage switch was off when it would have followed (turning it on again moves nothing back).
         case linkageOff = "linkage_off"
         /// Following would put it before 0:00.
         case beforeStart = "before_start"
         /// Following would put its voice over other heard voice.
         case voiceOverVoice = "voice_over_voice"
-        /// Its shot was recovered on another system, with other moments.
+        /// Its shot was recovered in another rendering environment (macOS, WebKit, fonts or the graphics adapter can differ
+        /// alone), with other moments.
         case otherSystem = "other_system"
 
         var text: String {
             switch self {
-            case .linkageOff: return "the Linkage switch is off"
+            case .linkageOff: return "the Linkage switch was off"
             case .beforeStart: return "it would start before 0:00"
             case .voiceOverVoice: return "it would put voice over voice"
-            case .otherSystem: return "its shot was recovered on another system"
+            case .otherSystem: return "its shot was recovered in another rendering environment"
             }
         }
     }

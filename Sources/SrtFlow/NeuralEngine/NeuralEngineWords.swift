@@ -3,10 +3,12 @@ import Foundation
 // MARK: - The Neural Engine's status in the person's words (Neural Engine plan section 8.3)
 //
 // What it covers: what the Settings row, the pill and its popover say for a NeuralEngineStatusReport, in the app's language:
-// SkyCut's line (working normally, or slow / unavailable for how long, and what), macOS's line (checking, not running, can't
-// be read, idle, busy for how long), the restart's progress and outcome, the hint when the wait can't be pinned on the
-// service. Apple's name for the engine (神经网络引擎 in Chinese); never the compile service's process name, osascript's text
-// or an API's name (plan 8.3).
+// SkyCut's line (working normally, or slow / unavailable and what, with SkyCut's longest wait apart: each ability may have
+// waited less), macOS's line (checking, not running, can't be read, idle, busy for how long: its compile service only, never
+// all of the Neural Engine's work), when the longest wait began (an attempt's start, not when an ability became unavailable),
+// the restart's progress and outcome (it stops the service; only SkyCut's next success shows it helped), the hint when the
+// wait can't be pinned on the service. Apple's name for the engine (神经网络引擎 in Chinese); never the compile service's
+// process name, osascript's text or an API's name (plan 8.3).
 // What it doesn't: the values (NeuralEngineStatusReport), the views.
 
 enum NeuralEngineWords {
@@ -15,9 +17,11 @@ enum NeuralEngineWords {
         guard report.state != .normal else { return L10n("Working normally") }
         let wait = duration(report.longestWait, locale: locale)
         let slow = report.state == .slow
-        guard !report.unavailable.isEmpty else { return String(format: slow ? L10n("Slow for %@") : L10n("Unavailable for %@"), wait) }
-        let format = slow ? L10n("Slow for %1$@: %2$@") : L10n("Unavailable for %1$@: %2$@")
-        return String(format: format, wait, abilities(report.unavailable, locale: locale))
+        guard !report.unavailable.isEmpty else {
+            return String(format: slow ? L10n("Slow (longest wait %@)") : L10n("Unavailable (longest wait %@)"), wait)
+        }
+        let format = slow ? L10n("Slow: %1$@ (longest wait %2$@)") : L10n("Unavailable: %1$@ (longest wait %2$@)")
+        return String(format: format, abilities(report.unavailable, locale: locale), wait)
     }
 
     /// macOS's line, apart from SkyCut's.
@@ -31,37 +35,37 @@ enum NeuralEngineWords {
         }
     }
 
-    /// When SkyCut waits but the service isn't proven busy (plan 6.2, unknown), said as far as the readings go: idle, not
-    /// running, or SkyCut can't tell (not read yet, unreadable, or busy too rarely to be the cause).
+    /// When SkyCut waits but the service isn't proven busy (plan 6.2, unknown), said as far as the readings go: macOS's side
+    /// idle, not running, or SkyCut can't tell (not read yet, unreadable, or busy too rarely to be the cause).
     static func hint(_ report: NeuralEngineStatusReport) -> String? {
         guard report.state == .unknown else { return nil }
         switch report.service {
-        case .idle: return L10n("The Neural Engine doesn’t look busy, so restarting it may not help.")
-        case .notRunning: return L10n("There’s nothing to restart: the Neural Engine isn’t working on anything.")
-        case .notRead, .unreadable, .busy: return L10n("SkyCut can’t tell whether the Neural Engine is the cause, so restarting it may not help.")
+        case .idle: return L10n("macOS’s side looks idle, so restarting may not help.")
+        case .notRunning: return L10n("There’s nothing to restart now: the part of macOS that SkyCut can restart isn’t running.")
+        case .notRead, .unreadable, .busy: return L10n("SkyCut can’t tell whether it waits for macOS’s work, so restarting may not help.")
         }
     }
 
-    /// The restart's progress or outcome; nil before any.
+    /// The restart's progress or outcome; nil before any. A restart stops the service (plan 8.1); whether SkyCut works again
+    /// shows only at its next success, so the outcome says stopped, then checking.
     static func restart(_ restart: NeuralEngineStatusReport.Restart) -> String? {
         switch restart {
         case .none: return nil
         case .waitingForPassword: return L10n("Waiting for the password…")
-        case .stopped(let checking): return checking ? L10n("Restarted. Checking that it works…") : L10n("Restarted")
+        case .stopped(let checking): return checking ? L10n("Stopped. Checking whether SkyCut’s next try works…") : L10n("Stopped")
         case .stillEnding: return L10n("Stop sent; it’s still ending")
         case .cancelled: return L10n("Restart cancelled")
         case .targetGone: return L10n("Nothing was stopped: it had already ended or restarted")
-        case .notVerified: return L10n("Nothing was stopped: SkyCut couldn’t make sure it was the Neural Engine")
-        case .failed: return L10n("Couldn’t restart it")
+        case .notVerified: return L10n("Nothing was stopped: SkyCut couldn’t confirm it was the right process")
+        case .failed: return L10n("Couldn’t stop it")
         }
     }
 
-    /// "Unavailable since 21:40: picture recognition".
+    /// "Longest wait began at 21:40": when SkyCut's longest wait began, not when any ability became unavailable.
     static func since(_ report: NeuralEngineStatusReport, locale: Locale) -> String? {
-        guard let since = report.since, !report.unavailable.isEmpty else { return nil }
-        let time = since.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(locale))
-        let format = report.state == .slow ? L10n("Slow since %1$@: %2$@") : L10n("Unavailable since %1$@: %2$@")
-        return String(format: format, time, abilities(report.unavailable, locale: locale))
+        guard report.state != .normal, let since = report.since else { return nil }
+        return String(format: L10n("Longest wait began at %@"),
+                      since.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(locale)))
     }
 
     /// "picture recognition and sound labels".

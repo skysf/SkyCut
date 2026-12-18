@@ -3,12 +3,16 @@ import SwiftUI
 // MARK: - The toolbar's Neural Engine pill and its popover (Neural Engine plan section 8.3)
 //
 // What it covers: the pill's look (outlined, a warning sign, «Neural Engine», in the theme's colours: it sits after the update
-// pill in both toolbars) and what its popover says: what is unavailable and since when, macOS's line, what a restart does, and
-// Later / Restart…, then «Waiting for the password…» and Cancel, then the outcome. Shown only while stuck or after the AI's
-// request, in both permission modes; it never opens by itself. Drawn from one NeuralEngineStatusReport; the buttons only report
-// the click.
+// pill in both toolbars) and what its popover says, under a neutral title: what is unavailable with SkyCut's longest wait and
+// when it began, macOS's line, the AI's request, what a restart may do (stop macOS's work SkyCut may be waiting behind: a
+// condition, never a promise), and Later / Restart…, then «Waiting for the password…» and Cancel, then the outcome (stopped,
+// then checking SkyCut's next try). Shown only while stuck or after the AI's request, in both permission modes; it never opens
+// by itself. Drawn from one NeuralEngineStatusReport; the buttons only report the click.
 // What it doesn't: when it shows and what Later hides (the monitor: plan N2), the restart (N4), the words (NeuralEngineWords).
-// Until N4 puts the pill in the toolbars on real data, only the pictures draw these (scripts/render-neural-engine.sh).
+// Until N4 puts the pill in the toolbars on real data, only the pictures draw these (scripts/render-neural-engine.sh). For N4
+// (Codex CXSHOTS2): present the content with `.appLanguage()` (a popover doesn't inherit the app's language), give its buttons
+// instant help, keep `.equatable()` on the pill's wrapper (not around Settings' Section), and add the report's slot advice
+// (plan 8.1: quit and reopen when no slot is left) and Later's hiding.
 
 /// The pill itself, like the update pill's outlined look.
 struct NeuralEnginePillLabel: View {
@@ -44,15 +48,20 @@ struct NeuralEnginePopoverContent: View {
     var body: some View {
         let _ = PerfCounters.body(Self.self)
         VStack(alignment: .leading, spacing: 0) {
-            AppUpdateHeader(icon: "exclamationmark.triangle", title: title,
-                            subtitle: NeuralEngineWords.since(report, locale: locale) ?? NeuralEngineWords.skyCut(report, locale: locale))
+            AppUpdateHeader(icon: "exclamationmark.triangle", title: L10n("Neural Engine"),
+                            subtitle: NeuralEngineWords.skyCut(report, locale: locale))
             VStack(alignment: .leading, spacing: 6) {
+                if let since = NeuralEngineWords.since(report, locale: locale) { line(since) }
                 line(macOSLine)
                 if let hint = NeuralEngineWords.hint(report) { line(hint) }
+                if report.requestedByAI { line(L10n("The AI asked you to restart it.")) }
             }
             .padding(.top, 12)
-            AppUpdateNoteBox(text: L10n("Restarting ends the Neural Engine’s current work, so SkyCut can use it again."), tone: .amber)
-                .padding(.top, 12)
+            if report.service.isRunning {
+                AppUpdateNoteBox(text: L10n("Restarting stops what macOS is preparing for the Neural Engine; if SkyCut was waiting behind it, SkyCut can try again."),
+                                 tone: .amber)
+                    .padding(.top, 12)
+            }
             // An outcome gets a line of its own above the buttons (some are long in Spanish); the wait keeps its spinner beside
             // Cancel.
             if report.restart != .waitingForPassword, let outcome = NeuralEngineWords.restart(report.restart) {
@@ -90,11 +99,6 @@ struct NeuralEnginePopoverContent: View {
                     .tint(AppThemePalette.current.accent)
             }
         }
-    }
-
-    private var title: String {
-        report.requestedByAI && report.state != .stuck
-            ? L10n("The AI asks you to restart the Neural Engine") : L10n("The Neural Engine is busy")
     }
 
     private var macOSLine: String {
