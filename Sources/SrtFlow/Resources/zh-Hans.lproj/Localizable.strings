@@ -2059,3 +2059,4 @@
 "Slow (longest wait %@)" = "变慢（最长已等%@）";
 "Unavailable (longest wait %@)" = "暂不可用（最长已等%@）";
 "SkyCut can’t tell whether it waits for macOS’s work, so restarting may not help." = "SkyCut 判断不了是不是在等 macOS 那边的工作，重新启动可能没有用。";
+"Quit and reopen SkyCut to try again." = "退出 SkyCut 再重新打开，就能再试一次。";

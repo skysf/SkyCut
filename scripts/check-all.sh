@@ -131,6 +131,7 @@ run_check "region-framing（源矩形取景的 look / 预览 / 生产导出）" 
 run_check "parameter-limits（参数边界、实际生效值与素材加载重试）" scripts/check-parameter-limits.sh
 run_check "voice-recovery（旁白第二批本地失败后恢复，已有音频不重新生成，不重复入轨 / 字幕）" scripts/check-voice-recovery.sh
 run_check "video-inspection（成片疑点、真实混音/画面/字幕与试听证据）" scripts/check-video-inspection.sh
+run_check "neural-engine (SkyCut never waits on the Neural Engine: the state rules, NeuralWork's deadlines and slots, the bug's reverse tests, the restart against a recorder, the AI's request)" scripts/check-neural-engine.sh
 
 # ---- Shard 3: a full-App check and the export check, the two longest on CI ----
 shard 3

@@ -2057,3 +2057,4 @@
 "Slow (longest wait %@)" = "Slow (longest wait %@)";
 "Unavailable (longest wait %@)" = "Unavailable (longest wait %@)";
 "SkyCut can’t tell whether it waits for macOS’s work, so restarting may not help." = "SkyCut can’t tell whether it waits for macOS’s work, so restarting may not help.";
+"Quit and reopen SkyCut to try again." = "Quit and reopen SkyCut to try again.";

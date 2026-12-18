@@ -1,0 +1,98 @@
+import Foundation
+@testable import SrtFlow
+
+// The monitor (plan 6.1, 8.2): it reads the service only while something of SkyCut's is late or the Settings row shows, never
+// at launch, and its one report follows the ledger. A fake service and a hand-moved clock: no stuck service needed.
+
+/// A fake service that counts its readings.
+final class FakeService: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    var instance: NeuralEngineState.Instance? = NeuralEngineState.Instance(pid: 777, started: 1_000)
+    var cpu = 0.0
+    var cpuPerReading = 50.0
+    let clock: ManualClock
+
+    init(clock: ManualClock) { self.clock = clock }
+
+    var readings: Int { lock.withLock { count } }
+
+    func read() -> NeuralEngineState.Reading {
+        lock.withLock {
+            count += 1
+            cpu += cpuPerReading
+            return .init(at: clock.now, instance: instance, cpuSeconds: instance == nil ? nil : cpu)
+        }
+    }
+}
+
+@MainActor func runMonitorChecks() async {
+    group("monitor: nothing read at launch or in normal times; readings only while late or Settings shows")
+    let clock = ManualClock()
+    let ledger = NeuralEngineLedger(clock: clock.reading)
+    let service = FakeService(clock: clock)
+    let monitor = NeuralEngineMonitor(ledger: ledger, reader: { service.read() })
+    monitor.readingInterval = .milliseconds(40)
+    monitor.refreshInterval = .milliseconds(40)
+    try? await Task.sleep(for: .milliseconds(200))
+    checkEqual(service.readings, 0, "made, and nothing read (nothing sampled at launch)")
+    checkEqual(monitor.report.state, .normal, "normal")
+
+    let id = ledger.begin(.vision, instance: service.instance)
+    try? await Task.sleep(for: .milliseconds(200))
+    checkEqual(service.readings, 0, "an attempt inside its deadline reads nothing")
+    clock.advance(16)
+    try? await Task.sleep(for: .milliseconds(200))
+    checkEqual(monitor.report.state, .slow, "past Vision's soft deadline the report says slow (its own refresh, no call needed)")
+    checkEqual(monitor.report.unavailable, [.pictureRecognition], "picture recognition unavailable")
+    check(service.readings >= 1, "late: the service is read (\(service.readings) readings)")
+    check(monitor.report.since != nil, "since when")
+
+    ledger.end(id, succeeded: true)
+    try? await Task.sleep(for: .milliseconds(200))
+    checkEqual(monitor.report.state, .normal, "the attempt's success makes it normal")
+    let settled = service.readings
+    try? await Task.sleep(for: .milliseconds(300))
+    checkEqual(service.readings, settled, "normal again: no more readings")
+
+    monitor.settingsAppeared()
+    try? await Task.sleep(for: .milliseconds(300))
+    check(service.readings > settled, "the Settings row on screen: readings run (\(service.readings - settled))")
+    monitor.settingsDisappeared()
+    try? await Task.sleep(for: .milliseconds(100))
+    let hidden = service.readings
+    try? await Task.sleep(for: .milliseconds(300))
+    checkEqual(service.readings, hidden, "the row gone: readings stop")
+    check(monitor.report.available != nil, "whether this Mac has a Neural Engine was read once, off the main actor")
+
+    group("monitor: stuck from the ledger's readings, and the pill")
+    let stuckClock = ManualClock()
+    let stuckLedger = NeuralEngineLedger(clock: stuckClock.reading)
+    let quiet = FakeService(clock: stuckClock)
+    let stuckMonitor = NeuralEngineMonitor(ledger: stuckLedger, reader: { quiet.read() })
+    stuckMonitor.readingInterval = .seconds(3_600)   // only the readings fed below count
+    let instance = NeuralEngineState.Instance(pid: 778, started: 2_000)
+    quiet.instance = instance   // its one sampled reading, if any, is of the same instance
+    let hung = stuckLedger.begin(.classifier, instance: instance)
+    var cpu = 0.0
+    for _ in 0..<13 {
+        stuckLedger.record(.init(at: stuckClock.now, instance: instance, cpuSeconds: cpu))
+        stuckClock.advance(60)
+        cpu += 59
+    }
+    stuckMonitor.refresh()
+    checkEqual(stuckMonitor.report.state, .stuck, "late 13 minutes with the instance busy in every reading: stuck")
+    check(stuckMonitor.report.showsPill, "stuck shows the pill")
+    checkEqual(stuckMonitor.report.unavailable, [.soundLabels], "sound labels unavailable")
+    if case .busy(let minutes) = stuckMonitor.report.service {
+        checkEqual(minutes, Int((cpu - 59) / 60), "the service's own line: busy for its CPU minutes")
+    } else {
+        check(false, "the service's line says busy (\(stuckMonitor.report.service))")
+    }
+    stuckLedger.end(hung, succeeded: false)
+    stuckMonitor.refresh()
+    checkEqual(stuckMonitor.report.state, .stuck, "an error is no recovery: still stuck")
+    stuckLedger.end(stuckLedger.begin(.classifier, instance: instance), succeeded: true)
+    stuckMonitor.refresh()
+    checkEqual(stuckMonitor.report.state, .normal, "a success of the kind on the same instance: normal")
+}

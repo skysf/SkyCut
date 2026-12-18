@@ -1,0 +1,170 @@
+import Foundation
+@testable import SrtFlow
+
+// NeuralEngineState's rules (plan 6.2) on a hand-moved uptime clock: no stuck service, no real time.
+
+private typealias State = NeuralEngineState
+private let a = State.Instance(pid: 300, started: 1_734_000_000)
+private let b = State.Instance(pid: 301, started: 1_734_003_000)
+
+/// Readings of `instance` every 60 s from `from` to `to` (seconds), its CPU growing `share` of a core in each minute `busy` says.
+private func feed(_ state: inout State, _ instance: State.Instance?, from: Double, to: Double, cpu: inout Double,
+                  busy: (Double) -> Bool) {
+    var time = from
+    while time <= to + 1e-9 {
+        state.record(.init(at: time, instance: instance, cpuSeconds: instance == nil ? nil : cpu))
+        cpu += busy(time) ? 58 : 2
+        time += 60
+    }
+}
+
+func runStateChecks() {
+    group("state: cold start, slow, stuck and unknown")
+    var state = State()
+    checkEqual(state.evaluation(at: 10).state, .normal, "cold start is normal, with no busy check")
+    checkEqual(state.evaluation(at: 10).service, .notRead, "and the service not read yet")
+    state.begin(1, kind: .vision, at: 100, instance: a)
+    checkEqual(state.evaluation(at: 114.9).state, .normal, "an attempt inside its soft deadline is not late")
+    let slow = state.evaluation(at: 115)
+    checkEqual(slow.state, .slow, "past Vision's 15 s it is slow")
+    checkEqual(slow.unavailable, [.vision], "picture recognition is unavailable")
+    checkEqual(slow.since, 100, "since the attempt's start")
+    checkEqual(slow.longestWait, 15, "the longest wait")
+    var cpu = 0.0
+    feed(&state, a, from: 100, to: 700, cpu: &cpu) { _ in true }
+    checkEqual(state.evaluation(at: 699).state, .slow, "under 10 minutes it stays slow, busy or not")
+    checkEqual(state.evaluation(at: 700).state, .stuck, "late 10 minutes with the same instance busy in 7 of the last 10 readings: stuck")
+    checkEqual(state.evaluation(at: 700).service, .busy(minutes: Int(state.readings.last!.cpuSeconds! / 60)), "the service's own line: busy")
+
+    // Busy in only 6 of the last 10 readings: the wait can't be pinned on the service.
+    var six = State()
+    six.begin(1, kind: .vision, at: 100, instance: a)
+    var sixCPU = 0.0
+    var minute = 0
+    feed(&six, a, from: 100, to: 760, cpu: &sixCPU) { _ in minute += 1; return minute % 5 != 0 && minute % 5 != 2 }
+    check(six.busyReadings(of: a) < State.busyNeeded, "the fixture is busy in under 7 of 10 readings (\(six.busyReadings(of: a)))")
+    checkEqual(six.evaluation(at: 760).state, .unknown, "late 10 minutes, busy too rarely: unknown")
+
+    var gone = State()
+    gone.begin(1, kind: .classifier, at: 0, instance: a)
+    gone.record(.init(at: 590, instance: nil, cpuSeconds: nil))
+    checkEqual(gone.evaluation(at: 800).state, .unknown, "late 10 minutes with the service not running: unknown")
+    checkEqual(gone.evaluation(at: 800).service, .notRunning, "and the service says not running")
+    checkEqual(gone.evaluation(at: 800).unavailable, [.classifier], "sound labels unavailable")
+
+    var unreadable = State()
+    unreadable.begin(1, kind: .voice, at: 0, instance: a)
+    for time in stride(from: 0.0, through: 660, by: 60) { unreadable.record(.init(at: time, instance: a, cpuSeconds: nil)) }
+    checkEqual(unreadable.evaluation(at: 660).state, .unknown, "late 10 minutes, the service unreadable: unknown")
+    checkEqual(unreadable.evaluation(at: 660).service, .unreadable, "and the service says it can't be read")
+
+    group("state: one reading, readings under a minute apart")
+    var one = State()
+    one.begin(1, kind: .vision, at: 0, instance: a)
+    one.record(.init(at: 30, instance: a, cpuSeconds: 1_000))
+    checkEqual(one.evaluation(at: 700).service, .notRead, "one reading says nothing about busy")
+    checkEqual(one.evaluation(at: 700).state, .unknown, "so a 10-minute wait is unknown, never stuck")
+    one.record(.init(at: 80, instance: a, cpuSeconds: 1_050))
+    checkEqual(one.evaluation(at: 700).service, .notRead, "two readings 50 s apart give no verdict either")
+    one.record(.init(at: 140, instance: a, cpuSeconds: 1_100))
+    checkEqual(one.evaluation(at: 700).service, .busy(minutes: 18), "60 s or more apart: 1,100 − 1,000 over 110 s is busy (18 min of CPU)")
+
+    group("state: recovery needs a current-instance success; errors and time never recover")
+    var errored = State()
+    errored.begin(1, kind: .vision, at: 0, instance: a)
+    errored.end(1, at: 40, succeeded: false)
+    checkEqual(errored.evaluation(at: 41).state, .slow, "a late attempt that returns an error leaves the kind late")
+    checkEqual(errored.evaluation(at: 5_000).state, .slow, "and waiting alone never makes it normal (hysteresis)")
+    checkEqual(errored.evaluation(at: 5_000).longestWait, 40, "its wait is the 40 s it waited, not the hour since")
+    errored.begin(2, kind: .vision, at: 5_000, instance: a)
+    errored.end(2, at: 5_000.2, succeeded: true)
+    checkEqual(errored.evaluation(at: 5_001).state, .normal, "a later success of the same kind on the current instance is the proof")
+
+    var lateSuccess = State()
+    lateSuccess.begin(1, kind: .classifier, at: 0, instance: a)
+    checkEqual(lateSuccess.evaluation(at: 200).state, .slow, "the classifier late past 180 s")
+    lateSuccess.end(1, at: 250, succeeded: true)
+    checkEqual(lateSuccess.evaluation(at: 251).state, .normal, "the late attempt itself succeeding recovers (its networks are compiled now)")
+    checkEqual(lateSuccess.lastSuccess, 250, "the success is noted (a restart's checking ends there)")
+
+    var two = State()
+    two.begin(1, kind: .vision, at: 0, instance: a)
+    two.begin(2, kind: .vision, at: 1, instance: a)
+    two.end(2, at: 2, succeeded: true)
+    checkEqual(two.evaluation(at: 100).state, .normal, "an attempt older than a success of its kind no longer makes it late")
+    checkEqual(two.waitingKinds(at: 100), [], "and is not a reason to hold new attempts back")
+
+    group("state: replacement makes older attempts stale; no instance binds to the first seen")
+    var replaced = State()
+    replaced.begin(1, kind: .vision, at: 0, instance: a)
+    checkEqual(replaced.evaluation(at: 30).state, .slow, "late on instance A")
+    replaced.record(.init(at: 40, instance: b, cpuSeconds: 1))
+    checkEqual(replaced.evaluation(at: 41).state, .normal, "B replaced A: A's waits are stale and don't count")
+    checkEqual(replaced.waitingKinds(at: 41), [], "a stale attempt holds back nothing (it only holds its slot)")
+    replaced.end(1, at: 50, succeeded: true)
+    checkEqual(replaced.lastSuccess, nil, "a stale attempt's success is no proof for B")
+    replaced.begin(2, kind: .vision, at: 60, instance: b)
+    checkEqual(replaced.evaluation(at: 80).state, .slow, "after a replacement the next call starts a fresh attempt, which can be late")
+
+    var unbound = State()
+    unbound.begin(1, kind: .voice, at: 0, instance: nil)
+    checkEqual(unbound.evaluation(at: 61).state, .slow, "an attempt begun with no service running counts")
+    unbound.record(.init(at: 70, instance: a, cpuSeconds: 10))
+    checkEqual(unbound.open[1]?.instance, a, "and belongs to the first instance seen")
+    checkEqual(unbound.evaluation(at: 71).state, .slow, "still late, now on A")
+    unbound.end(1, at: 80, succeeded: true)
+    checkEqual(unbound.evaluation(at: 81).state, .normal, "its success on A recovers")
+
+    group("state: 12-18 replayed with its gaps")
+    replay1218()
+
+    group("ps time forms")
+    for (text, seconds) in [("0:01.58", 1.58), ("2882:32.40", 172_952.4), ("37:56", 2_276), ("05:50:02", 21_002),
+                            ("09-05:50:02", 798_602), (" 144:33.48\n", 8_673.48)] {
+        let parsed = NeuralEnginePSTime.seconds(text)
+        check(parsed.map { abs($0 - seconds) < 1e-6 } == true, "ps time \(text.debugDescription) is \(seconds) s (got \(String(describing: parsed)))")
+    }
+    for bad in ["", "abc", "1:2:3:4", "12:60", "-5:00", "1:-2", "5", "0x10:00", "１2:00"] {
+        check(NeuralEnginePSTime.seconds(bad) == nil, "ps time \(bad.debugDescription) is refused")
+    }
+}
+
+/// 12-18 (plan 3.2, 3.3): one compile at a time, 2.8–5.4 min each, short gaps and one 50-minute gap (readings every 60 s, so
+/// every event below falls on a reading's minute); SkyCut's first compile
+/// waited for the big one in progress (about 4 minutes) and then took a second. Waits under 10 minutes stay slow, never stuck;
+/// a wait over two big compiles is stuck; every wait ends in a success, and only that makes it normal again.
+private func replay1218() {
+    var state = State()
+    var cpu = 0.0
+    // Busy in compiles [0, 300), [330, 650), [660, 980), then idle [980, 3980) (the 50-minute gap), then [3980, 4300).
+    let busy: (Double) -> Bool = { t in (t < 300) || (t >= 330 && t < 650) || (t >= 660 && t < 980) || (t >= 3_980 && t < 4_300) }
+    var states: [(Double, NeuralEngineStatusReport.State)] = []
+    state.begin(1, kind: .vision, at: 60, instance: a)
+    var time = 0.0
+    while time <= 4_400 {
+        state.record(.init(at: time, instance: a, cpuSeconds: cpu))
+        if time == 300 { state.end(1, at: 301, succeeded: true) }      // returned once the big compile ended
+        if time == 360 { state.begin(2, kind: .vision, at: 360, instance: a) }
+        if time == 1_020 { state.end(2, at: 1_021, succeeded: true) }  // waited over two compiles, 11 minutes
+        if time == 3_000 { state.begin(3, kind: .classifier, at: 3_000, instance: a) }
+        if time == 3_060 { state.end(3, at: 3_061, succeeded: true) }  // in the gap: no wait at all
+        if time == 4_020 { state.begin(4, kind: .vision, at: 4_020, instance: a) }
+        if time == 4_320 { state.end(4, at: 4_321, succeeded: true) }
+        cpu += busy(time) ? 58 : 2
+        states.append((time + 30, state.evaluation(at: time + 30).state))
+        time += 60
+    }
+    let first = states.filter { $0.0 > 75 && $0.0 < 300 }
+    check(first.allSatisfy { $0.1 == .slow }, "a 4-minute wait for the big compile is slow throughout, never stuck")
+    check(states.first { $0.0 == 330 }?.1 == .normal, "and normal once it succeeded")
+    let second = states.filter { $0.0 >= 360 + 600 && $0.0 < 1_020 }
+    check(!second.isEmpty && second.allSatisfy { $0.1 == .stuck }, "a wait over two compiles, busy readings: stuck after 10 minutes")
+    check(states.filter { $0.0 > 375 && $0.0 < 960 }.allSatisfy { $0.1 == .slow }, "slow before its 10 minutes")
+    check(states.filter { $0.0 > 1_021 && $0.0 < 4_035 }.allSatisfy { $0.1 == .normal },
+          "normal from its success through the 50-minute gap (a classifier call there never waited)")
+    let next = states.filter { $0.0 > 4_035 && $0.0 < 4_321 }
+    check(!next.isEmpty && next.allSatisfy { $0.1 == .slow }, "the next wait in the next compile is slow")
+    check(states.last?.1 == .normal, "and normal after it")
+    check(!zip(states, states.dropFirst()).contains { $0.1 == .stuck && $1.1 == .normal && $1.0 < 1_021 },
+          "stuck never turned normal without a success")
+}

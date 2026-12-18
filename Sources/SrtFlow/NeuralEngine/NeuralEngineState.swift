@@ -1,0 +1,215 @@
+import Foundation
+
+// MARK: - SkyCut's Neural Engine state, from its own attempts and the service's readings (Neural Engine plan section 6.2)
+//
+// What it covers: a pure record, fed on an uptime clock (seconds, never wall time), of SkyCut's Neural Engine attempts (each with
+// its kind, its start and the compile service's instance at its start) and of the readings of that service (its instance and CPU
+// time); from them SkyCut's state: normal (nothing of SkyCut's late), slow (late under 10 minutes), stuck (late 10 minutes or
+// more with the same instance busy in at least 7 of the last 10 readings) or unknown (late as long, without that proof), what is
+// unavailable, since when and the longest wait; apart from it, the service's own line (not read, not running, unreadable, idle,
+// busy for how long).
+// The rules (plan 6.2): only attempts of the current instance count (a replacement makes older ones stale: they only hold slots,
+// in NeuralWork); an attempt begun with no instance running belongs to the first one seen; a kind is back only when a
+// current-instance attempt succeeds (a late one included), never on errors or on time alone (hysteresis: nothing leaves slow or
+// stuck by waiting, so nothing flaps across the service's idle gaps); busy only from the CPU delta of two readings of one
+// instance at least 60 s apart; cold start is normal with no busy check before a first attempt.
+// What it doesn't: running attempts or their slots (NeuralWork), reading the service (NeuralEngineService), when to read it and
+// the report's other parts (NeuralEngineMonitor), words and views.
+
+struct NeuralEngineState: Sendable {
+    /// What SkyCut runs on the Neural Engine (plan section 5).
+    enum Kind: String, CaseIterable, Sendable {
+        case vision, classifier, voice
+
+        /// Past this, an attempt is late (plan 6.1): Vision 15 s a frame (four first compiles took 4 s), the classifier at
+        /// least 180 s (its first run in a fresh binary, under load minutes), a Kokoro line 60 s.
+        var softDeadline: Double { Kind.softDeadlines[self] ?? 60 }
+
+        /// A variable only so checks can shorten it; the App never changes it.
+        nonisolated(unsafe) static var softDeadlines: [Kind: Double] = [.vision: 15, .classifier: 180, .voice: 60]
+
+        var ability: NeuralEngineStatusReport.Ability {
+            switch self {
+            case .vision: return .pictureRecognition
+            case .classifier: return .soundLabels
+            case .voice: return .voices
+            }
+        }
+    }
+
+    /// One run of the compile service: its pid and its start (seconds since 1970, from the kernel), so a new process with a
+    /// reused pid is another instance.
+    struct Instance: Hashable, Sendable {
+        var pid: Int32
+        var started: Double
+    }
+
+    /// One reading of the service: not running (`instance` nil), running but unreadable (`cpuSeconds` nil), or its CPU time.
+    struct Reading: Equatable, Sendable {
+        var at: Double
+        var instance: Instance?
+        var cpuSeconds: Double?
+    }
+
+    struct Attempt: Equatable, Sendable {
+        var kind: Kind
+        var start: Double
+        var instance: Instance?
+    }
+
+    /// A kind's wait: the attempt that went late, from its start; `until` once it returned without succeeding.
+    struct Lateness: Equatable, Sendable {
+        var attempt: UInt64
+        var instance: Instance?
+        var since: Double
+        var until: Double?
+    }
+
+    enum Busy: Equatable, Sendable { case busy, idle }
+
+    /// What the rules say now.
+    struct Evaluation: Equatable, Sendable {
+        var state: NeuralEngineStatusReport.State = .normal
+        /// The longest wait's start (uptime).
+        var since: Double?
+        var unavailable: [Kind] = []
+        var longestWait: Double = 0
+        var service: NeuralEngineStatusReport.Service = .notRead
+        /// Whether the latest reading found the service running (nil: never read).
+        var running: Bool?
+        /// When the latest reading was taken (uptime).
+        var readAt: Double?
+    }
+
+    static let stuckAfter: Double = 600
+    static let busyShare = 0.5
+    static let readingGap: Double = 60
+    static let window = 10
+    static let busyNeeded = 7
+
+    private(set) var open: [UInt64: Attempt] = [:]
+    private(set) var late: [Kind: Lateness] = [:]
+    private(set) var readings: [Reading] = []
+    /// The latest running instance seen (by a reading or an attempt's lookup); nil until one is seen.
+    private(set) var instance: Instance?
+    /// When a current-instance attempt of each kind last succeeded: attempts started before it no longer make it late.
+    private(set) var succeeded: [Kind: Double] = [:]
+    /// When a current-instance attempt of any kind last succeeded (a restart's "checking" ends there).
+    private(set) var lastSuccess: Double?
+
+    // MARK: Feeding it
+
+    mutating func begin(_ id: UInt64, kind: Kind, at time: Double, instance seen: Instance?) {
+        if let seen { observe(seen) }
+        open[id] = Attempt(kind: kind, start: time, instance: seen ?? instance)
+    }
+
+    /// The attempt returned: with its answer (`succeeded`) or an error. Only a return ends an attempt (NeuralWork's deadline only
+    /// stops its caller waiting).
+    mutating func end(_ id: UInt64, at time: Double, succeeded didSucceed: Bool) {
+        advance(to: time)
+        guard let attempt = open.removeValue(forKey: id) else { return }
+        let current = attempt.instance == instance
+        if didSucceed, current {
+            succeeded[attempt.kind] = time
+            lastSuccess = time
+            late[attempt.kind] = nil
+        } else if late[attempt.kind]?.attempt == id {
+            late[attempt.kind]?.until = time
+        }
+    }
+
+    mutating func record(_ reading: Reading) {
+        if let seen = reading.instance { observe(seen) }
+        readings.append(reading)
+        if readings.count > Self.window + 1 { readings.removeFirst(readings.count - Self.window - 1) }
+    }
+
+    /// A current-instance attempt past its soft deadline makes its kind late, from its start, unless the kind succeeded since.
+    mutating func advance(to now: Double) {
+        for (id, attempt) in open where attempt.instance == instance && now - attempt.start >= attempt.kind.softDeadline {
+            if let success = succeeded[attempt.kind], attempt.start < success { continue }
+            // The kind keeps its longest wait: an ended one until a still open one has waited longer.
+            if let known = late[attempt.kind], (known.until ?? now) - known.since >= now - attempt.start { continue }
+            late[attempt.kind] = Lateness(attempt: id, instance: attempt.instance, since: attempt.start, until: nil)
+        }
+    }
+
+    /// A running instance seen. A different one than before is a replacement: what was late on the old one is stale. Attempts
+    /// begun with none running belong to the first one seen.
+    private mutating func observe(_ seen: Instance) {
+        guard seen != instance else { return }
+        let replaced = instance != nil
+        for (id, attempt) in open where attempt.instance == nil { open[id]?.instance = seen }
+        for (kind, lateness) in late where lateness.instance == nil { late[kind]?.instance = seen }
+        instance = seen
+        if replaced { late = late.filter { $0.value.instance == seen } }
+    }
+
+    // MARK: Reading it
+
+    /// The kinds SkyCut can't use now: late on the current instance.
+    var lateKinds: Set<Kind> { Set(late.filter { $0.value.instance == instance }.map(\.key)) }
+
+    /// The kinds with a current-instance attempt still running past its soft deadline (and no success since it started):
+    /// NeuralWork starts no new attempts of them (plan 7).
+    func waitingKinds(at now: Double) -> Set<Kind> {
+        Set(open.values.filter { attempt in
+            attempt.instance == instance && now - attempt.start >= attempt.kind.softDeadline
+                && !(succeeded[attempt.kind].map { attempt.start < $0 } ?? false)
+        }.map(\.kind))
+    }
+
+    func evaluation(at now: Double) -> Evaluation {
+        var state = self
+        state.advance(to: now)
+        return state.evaluate(at: now)
+    }
+
+    private func evaluate(at now: Double) -> Evaluation {
+        var result = Evaluation(service: service(), running: readings.last.map { $0.instance != nil }, readAt: readings.last?.at)
+        let current = late.filter { $0.value.instance == instance }
+        guard let longest = current.max(by: { waited($0.value, now) < waited($1.value, now) }) else { return result }
+        result.unavailable = Kind.allCases.filter { current[$0] != nil }
+        result.longestWait = waited(longest.value, now)
+        result.since = longest.value.since
+        if result.longestWait < Self.stuckAfter {
+            result.state = .slow
+        } else if let instance, busyReadings(of: instance) >= Self.busyNeeded {
+            result.state = .stuck
+        } else {
+            result.state = .unknown
+        }
+        return result
+    }
+
+    private func waited(_ lateness: Lateness, _ now: Double) -> Double { (lateness.until ?? now) - lateness.since }
+
+    /// How many of the last `window` readings found this instance busy.
+    func busyReadings(of instance: Instance) -> Int {
+        readings.indices.suffix(Self.window).filter { verdict(at: $0) == .busy && readings[$0].instance == instance }.count
+    }
+
+    /// The reading's verdict against the latest earlier reading of the same instance at least `readingGap` before it: busy at half
+    /// a core or more; nil with no such reading (one reading says nothing), when not running, or when unreadable.
+    func verdict(at index: Int) -> Busy? {
+        let reading = readings[index]
+        guard let instance = reading.instance, let cpu = reading.cpuSeconds else { return nil }
+        guard let earlier = readings[..<index].last(where: {
+            $0.instance == instance && $0.cpuSeconds != nil && reading.at - $0.at >= Self.readingGap
+        }), let before = earlier.cpuSeconds else { return nil }
+        return (cpu - before) / (reading.at - earlier.at) >= Self.busyShare ? .busy : .idle
+    }
+
+    /// The service's own line: never derived from SkyCut's waits.
+    private func service() -> NeuralEngineStatusReport.Service {
+        guard let last = readings.last else { return .notRead }
+        guard last.instance != nil else { return .notRunning }
+        guard let cpu = last.cpuSeconds else { return .unreadable }
+        switch verdict(at: readings.count - 1) {
+        case .busy: return .busy(minutes: Int(cpu / 60))
+        case .idle: return .idle
+        case nil: return .notRead
+        }
+    }
+}

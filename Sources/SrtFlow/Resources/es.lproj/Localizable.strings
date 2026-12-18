@@ -2057,3 +2057,4 @@
 "Slow (longest wait %@)" = "Lento (la espera más larga: %@)";
 "Unavailable (longest wait %@)" = "No disponible (la espera más larga: %@)";
 "SkyCut can’t tell whether it waits for macOS’s work, so restarting may not help." = "SkyCut no puede saber si espera al trabajo de macOS, así que reiniciar puede no servir de nada.";
+"Quit and reopen SkyCut to try again." = "Sal de SkyCut y vuelve a abrirlo para intentarlo de nuevo.";

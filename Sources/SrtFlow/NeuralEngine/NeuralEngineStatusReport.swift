@@ -6,9 +6,10 @@ import Foundation
 // unknown), since when, what SkyCut can't do meanwhile and its longest wait; apart from it, what macOS's compile service is
 // doing (not read yet, not running, unreadable, idle, busy for how long); the restart's progress and outcome; and whether the
 // AI asked for a restart. SkyCut's delay and macOS's activity stay apart (plan 6.2).
-// What it doesn't: measuring (the monitor makes this value: plan N2) or restarting anything (N4), the words
-// (NeuralEngineWords), the views. get_status and get_settings read the same value from N2 on (plan 8.2). Until then only the
-// pictures (scripts/render-neural-engine.sh) pass sample values.
+// What it doesn't: measuring (NeuralEngineMonitor makes this value from NeuralEngineState) or restarting anything
+// (NeuralEngineRestart), the words (NeuralEngineWords), the views, the AI's JSON (NeuralEngineStatusJSON). The Settings row,
+// the pill, get_status and get_settings all read the one value the monitor publishes (plan 8.2); the pictures
+// (scripts/render-neural-engine.sh) pass sample values.
 
 struct NeuralEngineStatusReport: Equatable, Sendable {
     /// SkyCut's own state: nothing of SkyCut's late; an attempt late under 10 minutes; late 10 minutes or more with the service
@@ -71,6 +72,18 @@ struct NeuralEngineStatusReport: Equatable, Sendable {
     var restart: Restart = .none
     /// The AI asked the person to restart it (set_settings restart_neural_engine=true: plan 8.2).
     var requestedByAI = false
+    /// Whether the latest reading found the service running (nil: never read), and when it was taken.
+    var serviceRunning: Bool?
+    var readAt: Date?
+    /// When the restart's state last changed, and what macOS said (only for the log and get_status's `restart.detail`, never
+    /// shown to the person: plan 8.1).
+    var restartAt: Date?
+    var restartDetail: String?
+    /// Whether this Mac has a Neural Engine at all (nil until read once, off the main actor); not a health measure.
+    var available: Bool?
+    /// SkyCut has no room left to try its Neural Engine work again until it is reopened: every slot is held by work that
+    /// never returned (plan 8.1).
+    var noSlotLeft = false
 
     /// The toolbar pill: only while stuck, or once the AI asked (plan 8.3).
     var showsPill: Bool { state == .stuck || requestedByAI }

@@ -1,0 +1,68 @@
+import AppKit
+import Foundation
+import SrtFlowMCPKit
+@testable import SrtFlow
+
+// SkyCut never waits on a busy Neural Engine compile service, shows it, and lets the person restart it
+// (docs/plans/2026-12-18-neural-engine-status.md section 9). Real App objects, no stuck service needed: every path runs on
+// injected clocks, fake services and work that never answers. A CI runner has no stuck service, so nothing here may depend on one.
+// - StateChecks: NeuralEngineState's rules (slow, stuck, unknown; recovery only by a current-instance success; stale attempts;
+//   12-18 replayed with its gaps; one reading; attempts begun with no instance; `ps` time forms).
+// - ServiceChecks: finding the service and reading `ps` on this Mac, read only (no signal, ever).
+// - ReportChecks: get_status / get_settings' `neural_engine` from one report, and the words in the App's language.
+// - MonitorChecks: readings only while something is late or Settings shows the row; nothing at launch; the report follows.
+@main enum NeuralEngineChecks {
+    @MainActor static func main() async {
+        KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
+        let domain = Bundle.main.bundleIdentifier ?? ""
+        guard domain.hasPrefix("com.srtflow.SrtFlow.neuralenginecheck.") else { fatalError("Neural Engine checks require the isolated test bundle") }
+        UserDefaults.standard.removePersistentDomain(forName: domain)
+        defer { UserDefaults.standard.removePersistentDomain(forName: domain) }
+        setbuf(stdout, nil)
+        _ = NSApplication.shared
+        runStateChecks()
+        runServiceChecks()
+        runReportChecks()
+        let work = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SRTFLOW_NEURAL_ENGINE_CHECK_DIR"]!).standardizedFileURL
+        await runReportToolChecks(work)
+        await runMonitorChecks()
+        if NeuralCheckLog.failures > 0 {
+            print("FAIL: \(NeuralCheckLog.failures) Neural Engine checks")
+            UserDefaults.standard.removePersistentDomain(forName: domain)
+            exit(1)
+        }
+        print("PASS: Neural Engine: \(NeuralCheckLog.passes) checks (state rules, the service read as the user, the report, the monitor)")
+    }
+}
+
+enum NeuralCheckLog {
+    nonisolated(unsafe) static var failures = 0
+    nonisolated(unsafe) static var passes = 0
+    static let lock = NSLock()
+}
+
+func check(_ condition: Bool, _ message: String, line: Int = #line) {
+    NeuralCheckLog.lock.withLock {
+        if condition { NeuralCheckLog.passes += 1 } else { NeuralCheckLog.failures += 1 }
+    }
+    if !condition { print("FAIL (line \(line)): \(message)") }
+}
+
+func checkEqual<T: Equatable>(_ actual: T, _ expected: T, _ message: String, line: Int = #line) {
+    check(actual == expected, "\(message): expected \(expected), got \(actual)", line: line)
+}
+
+func group(_ name: String) { print("==> \(name)") }
+
+/// An uptime clock a check moves by hand.
+final class ManualClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Double
+
+    init(_ start: Double = 1_000) { value = start }
+
+    var now: Double { lock.withLock { value } }
+    func advance(_ seconds: Double) { lock.withLock { value += seconds } }
+    func set(_ seconds: Double) { lock.withLock { value = seconds } }
+    var reading: @Sendable () -> Double { { [self] in now } }
+}

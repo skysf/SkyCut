@@ -73,6 +73,8 @@ enum AISettingsTools {
                     "theme": .string(AppThemeStore.shared.theme.rawValue),
                     "default_theme": "forest",
                     "available_themes": .array(AppTheme.allCases.map { ["id": .string($0.rawValue), "name": .string(L10n($0.title))] }),
+                    // The same object as get_status's (one NeuralEngineStatusReport; Neural Engine plan 8.2).
+                    "neural_engine": NeuralEngineStatusJSON.current(),
                     "writable_fields": ["language", "theme"]
                 ]
             case .ai:
