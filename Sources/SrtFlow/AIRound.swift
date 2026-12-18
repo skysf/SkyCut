@@ -222,7 +222,7 @@ final class AIRound: ObservableObject {
         // pending, and the round goes back only when its starting point puts back the text the draft began on, so the draft
         // commits afterwards; otherwise the round is refused (CXRCPT6 finding 3).
         guard let snapshot, !project.typingOverAChange(goingBackTo: snapshot) else { return false }
-        AIUndoGrouping.step(project.effectiveUndoManager) { project.endPendingTextEditing(keepingTypingOverAChange: true) }
+        project.settleTypingBeforeRestore()
         guard canUndoRound(project), undoRefusal(project, byAI: false) == nil else { return false }
         // What the round made stays reachable after a restart: it becomes a version before the project goes back.
         ProjectVersionStore.for(project).save(project.state, kind: .beforeGoingBack)

@@ -39,4 +39,10 @@ extension VideoEditProject {
         guard let draft = markerDraft else { return false }
         return draft.text != draft.baseline && state.marker(draft.ref)?.text != draft.baseline
     }
+
+    /// The note's draft would commit now: changed, and the note still what it began on.
+    var markerDraftCommits: Bool {
+        guard let draft = markerDraft else { return false }
+        return draft.text != draft.baseline && state.marker(draft.ref)?.text == draft.baseline
+    }
 }

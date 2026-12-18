@@ -248,7 +248,7 @@ enum AIProjectTools {
             // pending (settling would drop it): the round's starting point either puts back the text it began on, so it commits
             // afterwards, or the round is refused (CXRCPT6 finding 3). Changed by someone else during the round (B139) or since
             // the AI's last change (CXRCPT1 finding 1): the snapshot would take that back too.
-            AIUndoGrouping.step(project.effectiveUndoManager) { project.endPendingTextEditing(keepingTypingOverAChange: true) }
+            project.settleTypingBeforeRestore()
             if let refusal = round.undoRefusal(project, byAI: true) {
                 throw AIToolError(refusal.message, details: ["status": .string(refusal.status), "retryable": false])
             }

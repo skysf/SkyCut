@@ -67,6 +67,12 @@ extension VideoEditProject {
         return draft.text != (draft.baseline ?? "") && subtitleModelText(cueID: draft.cueID) != draft.baseline
     }
 
+    /// The subtitle draft would commit now: changed, and its cue's text still what it began on.
+    var subtitleDraftCommits: Bool {
+        guard let draft = subtitleDraft else { return false }
+        return draft.text != (draft.baseline ?? "") && subtitleModelText(cueID: draft.cueID) == draft.baseline
+    }
+
     /// A subtitle or marker draft typed over a change that going back to `restored` (a round's starting point, a saved version)
     /// would not make whole again: its text there isn't what the draft began on, so the draft could only be dropped, and a round
     /// undo or going back is refused, the draft kept as it is (Codex CXRCPT6 finding 3). One whole again there is left pending

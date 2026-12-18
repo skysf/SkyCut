@@ -229,6 +229,14 @@ extension VideoEditProject {
         }
     }
 
+    /// `endPendingTextEditing` right before a restore (a round undo, going back to a version), drafts typed over a change kept: a
+    /// draft that commits is an undo step of its own, never folded into the restore's nor left as an open automatic group (Codex
+    /// CXRCPT6 finding 4); with no draft to commit there is no step (an empty one would be a ⌘Z that does nothing).
+    func settleTypingBeforeRestore() {
+        guard subtitleDraftCommits || markerDraftCommits else { return endPendingTextEditing(keepingTypingOverAChange: true) }
+        AIUndoGrouping.step(effectiveUndoManager) { endPendingTextEditing(keepingTypingOverAChange: true) }
+    }
+
     /// Makes this project's editor's own fields end their editing, so what is typed in them commits (a seam: the checks pass a
     /// field that commits as it resigns).
     static var resignFields: @MainActor (VideoEditProject) -> Void = { $0.resignEditorFields() }

@@ -270,6 +270,18 @@ func runTypingChecks(_ checks: Checks, media: Media) async throws {
     checks.require(wentBackTo != "Typed before going back" && firstUndo == "Typed before going back" && secondUndo == "Typed again",
                    "⌘Z after going back returns the typed text, a second ⌘Z the text before it "
                    + "(\(wentBackTo ?? "nil") → \(firstUndo ?? "nil") → \(secondUndo ?? "nil"))")
+
+    // Nothing typed: going back is one undo step, with no empty one before it (a ⌘Z that would do nothing).
+    round.finishRound()
+    let beforeEdit = project.state
+    _ = aiEdit(project) { $0.subtitle?.cues[0].text = "Changed by the AI once more" }
+    let edited = project.state
+    _ = try await AIProjectTools.undo(AIToolArguments(["version": .string(round.beforeVersion ?? "")]), project)
+    manager?.undo()
+    let returned = project.state
+    manager?.undo()
+    checks.require(returned == edited && project.state == beforeEdit,
+                   "with nothing typed, ⌘Z after going back returns what it left and a second ⌘Z the edit before it")
     try await runTypingOverAChangeChecks(checks, project: project, cue: cue.id, call: call)
 }
 

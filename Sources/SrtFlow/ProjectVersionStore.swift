@@ -173,7 +173,7 @@ final class ProjectVersionStore: ObservableObject {
         // began would be dropped by settling: it is left pending and commits afterwards when the version puts back the text it
         // began on; otherwise it stays as it is and nothing goes back (CXRCPT6 finding 3, swept).
         guard !project.typingOverAChange(goingBackTo: loaded.timeline) else { throw GoBackError.typing }
-        AIUndoGrouping.step(project.effectiveUndoManager) { project.endPendingTextEditing(keepingTypingOverAChange: true) }
+        project.settleTypingBeforeRestore()
         let leaving = project.state
         if let saved = ProjectVersionFiles.canonical(loaded.timeline), let current = ProjectVersionFiles.canonical(leaving),
            saved == current {
