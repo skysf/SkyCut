@@ -84,7 +84,9 @@ enum WebMotionCache {
     /// The movie a record would get today, when it is there already (another project beside this one rendered it, or this one did under an
     /// older name of it); renders nothing. nil: it would have to be rendered.
     static func existing(_ record: WebMotionClipRecord, directory: URL) async -> Rendered? {
-        guard let attempts = try? await WebMotionAttempts(record, policy: .recorded), let method = try? attempts.next(),
+        // A page without the tag has no method (nil), which is not a failure: only a throw is.
+        guard let attempts = try? await WebMotionAttempts(record, policy: .recorded),
+              case .success(let method) = Result(catching: { try attempts.next() }),
               let place = try? await place(record, method: method, in: directory) else { return nil }
         return await cached(place)
     }
