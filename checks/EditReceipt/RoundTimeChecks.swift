@@ -6,8 +6,8 @@ import SrtFlowMCPKit
 // SkyCut's own time per round (edit receipt plan section 10; AIRoundTime), on real App objects through the real router:
 // two calls at once count once, a call's wait for its turn is kept apart, a job of the round landing later adds its time, the
 // idle tail, calls after the round and their jobs add nothing, a new round starts at zero (a read that got its turn before it
-// adds nothing), and get_status shows the latest round. The calls held open are changes reads held in their transcription by a
-// stand-in recognizer (no speech model is asked).
+// adds nothing), and get_status shows the latest round, kept when the open project is opened again, none after a fresh open.
+// The calls held open are changes reads held in their transcription by a stand-in recognizer (no speech model is asked).
 // They need macOS 26 (the receipt transcribes only there; CI's runners have it): elsewhere they fail.
 
 @MainActor
@@ -38,7 +38,7 @@ func runRoundTimeChecks(_ checks: Checks, media: Media) async throws {
     let router = AIToolRouter(lines: AICallLines())
     func call(_ tool: MCPToolName, _ arguments: [String: JSONValue]) async -> JSONValue {
         var named = arguments
-        named["project"] = .string(project.shortID)
+        named["project"] = named["project"] ?? .string(project.shortID)
         let request = MCPBridge.Request(tool: tool.rawValue, arguments: .object(named), client: "EditReceiptCheck", session: session)
         let result = await router.routeValidated(request, tool: tool, begin: { true }).result
         return (try? JSONValue.decode(Data((result["content"]?.arrayValue?.first?["text"]?.stringValue ?? "").utf8))) ?? result
@@ -115,6 +115,8 @@ func runRoundTimeChecks(_ checks: Checks, media: Media) async throws {
                    && shown?["queued_seconds"]?.doubleValue == (ended.queued * 10).rounded() / 10,
                    "get_status shows the latest round (\(shown?.encodedString() ?? "none"))")
 
+    try await checkOpenAgain(checks, project: project, round: round, session: session, folder: folder, call: call)
+
     // The next round starts at zero, even beside a read that got its turn before it began and ends inside it (Codex CXRCPT7
     // finding 2): a since read of the last round transcribes the trimmed music and holds while the AI's next edit begins it.
     let reads = recognizer.started
@@ -131,4 +133,38 @@ func runRoundTimeChecks(_ checks: Checks, media: Media) async throws {
     checks.require(recognizer.started > reads && round.phase == .working && round.time.seconds <= took + 0.01
                    && round.time.queued < 0.05,
                    "a new round starts at zero, a read that began before it adds nothing (\(round.time.seconds) s of a \(took) s call)")
+}
+
+/// open_project on the file already open keeps its finished round as it was: its numbers, a fix it counted, its receipt and
+/// Undo This Round (they went to zero with the phase kept: Codex CXRCPT7 finding 4); a fresh open has no round before one begins.
+@MainActor
+private func checkOpenAgain(_ checks: Checks, project: VideoEditProject, round: AIRound, session: String, folder: URL,
+                            call: (MCPToolName, [String: JSONValue]) async -> JSONValue) async throws {
+    let views = AISession.shared.defaultViewMode(session: session)
+    AISession.shared.setDefaultViewMode(.background, session: session)   // opened in the background: no window comes forward
+    defer { AISession.shared.setDefaultViewMode(views, session: session) }
+    round.noteFixed(1)
+    let kept = (await call(.getStatus, [:]))["project"]?["round"]
+    let shows = (RoundReceiptStore.showsReceipt(round, in: project), round.canUndoRound(project))
+    let again = await call(.openProject, ["path": .string(project.documentURL?.path ?? "")])
+    let reopened = (await call(.getStatus, [:]))["project"]?["round"]
+    checks.require(again["already_open"] == true && kept?["phase"] == "finished" && kept?["fixes"]?.doubleValue == 1
+                   && reopened == kept && shows == (true, true)
+                   && (RoundReceiptStore.showsReceipt(round, in: project), round.canUndoRound(project)) == (true, true),
+                   "opening the open project again keeps its finished round (\(reopened?.encodedString() ?? "none"))")
+
+    var start = TimelineState()
+    start.mainClips = [project.state.mainClips[0]]
+    let closed = try makeProject("RoundTime fresh.skycut", in: folder, state: start)
+    let url = closed.documentURL
+    _ = OpenProjects.shared.close(closed)
+    let opened = await call(.openProject, ["path": .string(url?.path ?? "")])
+    let id = opened["project"]?.stringValue ?? ""
+    let fresh = (await call(.getStatus, ["project": .string(id)]))["project"]
+    checks.require(!id.isEmpty && fresh?["id"]?.stringValue == id && fresh?["round"] == nil,
+                   "a fresh open has no round before one begins (\(fresh?["round"]?.encodedString() ?? "none"))")
+    if let freshProject = OpenProjects.shared.project(shortID: id) {
+        AIProjectSessions.shared.release(freshProject)
+        _ = OpenProjects.shared.close(freshProject)
+    }
 }

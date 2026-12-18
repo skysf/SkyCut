@@ -78,9 +78,9 @@ enum AIRoundTime {
         round.time.job(started: job.attemptStartedAt, finished: finished)
     }
 
-    /// get_status: the project's latest round (of the document open now), kept until the next one starts.
+    /// get_status: the project's latest round that began (of the document open now), kept until the next one begins; none before.
     static func statusJSON(_ project: VideoEditProject) -> [String: JSONValue] {
-        guard let round = AISession.shared.existingRound(for: project), round.id > 0, round.belongs(to: project) else { return [:] }
+        guard let round = AISession.shared.existingRound(for: project), round.began, round.belongs(to: project) else { return [:] }
         let phase: String
         switch round.phase {
         case .idle: phase = "idle"

@@ -71,6 +71,9 @@ final class AIRound: ObservableObject {
     @Published private(set) var othersChanged = false
     /// SkyCut's own time in this round (AIRoundTime: its calls and jobs, overlaps once, the waits for a turn apart).
     var time = RoundTime()
+    /// A round began on this document (`beginIfNeeded`): get_status shows the latest one, with its numbers, until the next one
+    /// begins, and none before the first, as after a fresh open (Codex CXRCPT7 finding 4).
+    private(set) var began = false
     private var lastCallAt = Date.distantPast
     private var idleTask: Task<Void, Never>?
 
@@ -119,6 +122,7 @@ final class AIRound: ObservableObject {
         guard phase != .working else { return }
         startOver(from: project)
         phase = .working
+        began = true
         scheduleRoundEnd()
     }
 
@@ -195,8 +199,13 @@ final class AIRound: ObservableObject {
         beforeVersion = ProjectVersionStore.for(project).save(snapshot, kind: .beforeRound, datedAt: beforeSavedAt).version?.id
     }
 
-    /// AI 刚开 / 建好这个工程（或者往主窗口里装了别的内容）：快照换成它此刻的样子，「撤销这一轮」只退之后的改动。
+    /// AI 刚开 / 建好这个工程（或者往主窗口里装了别的内容）：快照换成它此刻的样子，「撤销这一轮」只退之后的改动。The document that is
+    /// open already, opened again with no round working on it, changes nothing: its latest round keeps its numbers, its receipt,
+    /// its starting version and Undo This Round (they went to zero with the phase kept: Codex CXRCPT7 finding 4). Another
+    /// document (or a fresh project) has no round of its own until one begins.
     func rebase(project: VideoEditProject) {
+        guard phase == .working || !belongs(to: project) else { return }
+        if phase != .working { began = false }
         startOver(from: project)
     }
 
