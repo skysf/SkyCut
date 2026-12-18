@@ -277,11 +277,18 @@ func runTypingChecks(_ checks: Checks, media: Media) async throws {
 // (its baseline no longer matches). Where the round's starting point or the version puts back the text it began on, undo
 // round=true, the banner's Undo This Round and going back go ahead and leave the draft pending, so it commits afterwards (the
 // fresh review of round 2a: refusing only left it to the next autosave, which drops it); where they don't (the AI changed the
-// cue before the draft began too), all three refuse, saying the person is typing, and keep the draft as it is.
+// cue before the draft began too), all three refuse, saying the person is typing, and keep the draft as it is. The fields
+// resign as the cell being typed in does: committing its draft as it loses focus (so a kept draft's field must not resign).
 @MainActor
 private func runTypingOverAChangeChecks(_ checks: Checks, project: VideoEditProject, cue: UUID,
                                         call: (MCPToolName, [String: JSONValue]) async -> JSONValue) async throws {
     let round = AISession.shared.round(for: project)
+    let resign = VideoEditProject.resignFields
+    defer { VideoEditProject.resignFields = resign }
+    VideoEditProject.resignFields = { project in
+        project.commitSubtitleDraft()
+        project.commitMarkerDraft()
+    }
     func text() -> String? { project.state.subtitleCue(cue)?.text }
     func goingBack(to version: String?) async -> String {
         do {

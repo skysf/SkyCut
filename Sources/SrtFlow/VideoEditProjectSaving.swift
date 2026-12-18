@@ -215,16 +215,17 @@ extension VideoEditProject {
     ///    退出那条路仍有残留窗口。彻底解决要把那些输入框也改成工程级草稿，
     ///    那是独立于本次改动的一轮（这些输入框在本次改动之前就是这样）。
     /// `keep`: a draft typed over a change (`subtitleDraftOverAChange`, `markerDraftOverAChange`) is left pending, not dropped by
-    /// its compare-and-set: a round undo or going back that puts back the text it began on lets it commit afterwards (Codex
-    /// CXRCPT6 finding 3).
+    /// its compare-and-set, and its field (the one being typed in) is not made to resign, which would commit it: a round undo or
+    /// going back that puts back the text it began on lets it commit afterwards (Codex CXRCPT6 finding 3).
     func endPendingTextEditing(keepingTypingOverAChange keep: Bool = false) {
         // A draft, and a field that commits as it resigns (the inspector's numbers, synchronously), are the person's typing,
         // never the AI's work, even when an AI save, a round undo or the autosave its edit scheduled (which inherits the call's
         // context) settles them: the round undo then refuses rather than take them back (Codex CXRCPT3 A, CXRCPT5 finding 5).
+        let kept = keep && (markerDraftOverAChange || subtitleDraftOverAChange)
         AICallContext.$current.withValue(nil) {
             if !(keep && markerDraftOverAChange) { commitMarkerDraft() }
             if !(keep && subtitleDraftOverAChange) { commitSubtitleDraft() }
-            Self.resignFields(self)
+            if !kept { Self.resignFields(self) }
         }
     }
 
