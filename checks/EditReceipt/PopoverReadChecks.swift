@@ -7,7 +7,9 @@ import SrtFlowMCPKit
 // The round trims a sound with no words in the index, so every read of the round transcribes its missing words; a stand-in
 // recognizer the check holds open stands in for the speech model (none is asked or downloaded):
 // - the timeline changed while an open popover's read transcribed: that read is dropped, never shown as current, and the
-//   popover reads again, so what it shows is the timeline as it is now.
+//   popover reads again, so what it shows is the timeline as it is now;
+// - the popover closed while its read transcribed: the read and its transcription stop (the slot is free for the person's
+//   Generate and the AI), and the next open reads again (Codex CXRCPT5, long untranscribed projects).
 // They need macOS 26 (the receipt transcribes only there; CI's runners have it): elsewhere they fail.
 
 @MainActor
@@ -59,6 +61,24 @@ func runPopoverReadChecks(_ checks: Checks, media: Media) async throws {
     await until { store.shown?.reading == false }
     checks.require(store.shown?.receipt != nil && store.shown?.after == project.state && recognizer.started == 2,
                    "a read frozen before the timeline changed is dropped and read again (\(recognizer.started) reads)")
+    store.close()
+
+    // The popover closes while its read transcribes: the transcription stops, and the next open reads again.
+    title(project, "Changed again")
+    recognizer.holds = true
+    store.open(project)
+    await until { recognizer.started == 3 }
+    store.close()
+    await until { recognizer.cancelled == 1 }
+    checks.require(recognizer.cancelled == 1 && store.shown?.reading == false,
+                   "closing the popover during a transcribing read stops its transcription (\(recognizer.cancelled) stopped)")
+    store.open(project)
+    checks.require(store.shown?.reading == true, "the next open reads again")
+    await until { recognizer.started == 4 }
+    recognizer.holds = false
+    await until { store.shown?.reading == false }
+    checks.require(recognizer.started == 4 && store.shown?.after == project.state,
+                   "with a new read of the timeline as it is now (\(recognizer.started) reads)")
     store.close()
 }
 

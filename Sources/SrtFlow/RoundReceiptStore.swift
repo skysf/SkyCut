@@ -12,11 +12,12 @@ import SrtFlowShared
 // the main thread. It is no AI call: nothing on the round is started, extended or noted, and it is no AI job. Meanwhile the
 // popover says so quietly and the last receipt stays until the new one replaces it. A read lands only as a read of this
 // round, of the document open now (a round's own generation: another file opened into the window keeps the round) and of the
-// timeline as it is now; anything else is dropped and, with the popover open, read again. A read still running when the
-// popover closes is kept for the next open (its words go into the project's word index either way); once the project changes
-// while the popover is closed it could only be thrown away, so it is cancelled (`projectChanged`). "Fix these" applies the
-// fixes of the list the popover shows (EditFixApply.fromBanner with its revision, bound at the click), keeps what it ended
-// with until the popover closes, and reads again after fixes landed or a stale list.
+// timeline as it is now; anything else is dropped and, with the popover open, read again. Reads run only while the popover
+// is open: one still running when it closes is cancelled (only the transcription it started stops; words it already wrote
+// stay), so it never holds the one transcription slot the person's Generate and the AI's transcriptions share while nobody
+// looks (Codex CXRCPT5), and the next open reads again. "Fix these" applies the fixes of the list the popover shows
+// (EditFixApply.fromBanner with its revision, bound at the click), keeps what it ended with until the popover closes, and
+// reads again after fixes landed or a stale list.
 // What it doesn't: the view (AIRoundReceiptView), applying (EditFixApply), the counts (EditReceiptCounts), playing spots
 // (SpotPlayer).
 
@@ -60,8 +61,6 @@ final class RoundReceiptStore: ObservableObject {
         return store
     }
 
-    static func existing(for project: VideoEditProject) -> RoundReceiptStore? { stores[project.shortID] }
-
     /// The project closed.
     static func forget(_ project: VideoEditProject) {
         stores[project.shortID]?.cancel()
@@ -84,15 +83,11 @@ final class RoundReceiptStore: ObservableObject {
         refresh(project)
     }
 
+    /// The popover closed: a read still running stops (its transcription with it), and the next open reads again.
     func close() {
         isOpen = false
-        if shown?.fixed != nil { shown?.fixed = nil }
-    }
-
-    /// The project's timeline changed: a read nobody is looking at would be thrown away at the next open, so it stops now.
-    func projectChanged() {
-        guard !isOpen, task != nil else { return }
         cancel()
+        if shown?.fixed != nil { shown?.fixed = nil }
     }
 
     /// "Fix these": the fixes of the list the popover shows (bound at the click: a newer read replacing it makes it stale), then
@@ -119,7 +114,7 @@ final class RoundReceiptStore: ObservableObject {
     // MARK: Reading
 
     private func refresh(_ project: VideoEditProject) {
-        guard !isStaged, let round = AISession.shared.existingRound(for: project), Self.showsReceipt(round, in: project),
+        guard isOpen, !isStaged, let round = AISession.shared.existingRound(for: project), Self.showsReceipt(round, in: project),
               let version = round.beforeVersion else { return }
         let key = Round(id: round.id, generation: project.documentGeneration)
         if shown?.round != key {
@@ -164,8 +159,8 @@ final class RoundReceiptStore: ObservableObject {
             shown?.receipt = read.outcome.receipt
             shown?.after = read.after
             shown?.failed = false
-        case .success(.some):   // the timeline changed while it read
-            if isOpen { refresh(project) }
+        case .success(.some):   // the timeline changed while it read: read it as it is now
+            refresh(project)
         case .success(nil), .failure:
             shown?.failed = true
         }

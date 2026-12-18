@@ -10,7 +10,7 @@ import SrtFlowMCPKit
 // - two readers, two ledger entries: a popover read never makes the AI's revision stale, the AI's next read never replaces
 //   the popover's, `apply_fixes` takes only the AI's revision, and applying either makes the other stale;
 // - the store reads only when the popover opens and the project changed since its last read, keeps the receipt until the next
-//   round, cancels a read nobody is looking at once the project changes, and "Fix these" reads again after fixes landed;
+//   round, cancels its read when the popover closes, and "Fix these" reads again after fixes landed;
 // - the rows (ReceiptRows): problems first, four shown and the rest counted, each at the change's own time, a click landing a
 //   second before it (never before 0), for spots and held fixes alike.
 
@@ -103,9 +103,8 @@ private func checkStore(_ checks: Checks, project: VideoEditProject, round: AIRo
     store.open(project)
     checks.require(store.shown?.reading == false, "opened again with the project as it was: no new read")
 
-    // A change while the popover is closed: a read that waits for the project's line is cancelled, not thrown away later. The
-    // person's changes here touch no media (a title), so they hold back no fix.
-    store.close()
+    // A change, then the popover opens: it reads again; closing it cancels that read (here still waiting for the project's
+    // line), and nothing of it lands. The person's changes here touch no media (a title), so they hold back no fix.
     title(project, "One")
     let gate = Gate()
     let holder = Task { await AIToolRouter.shared.onProjectLine(project, tool: "hold") { await gate.wait() } }
@@ -114,8 +113,8 @@ private func checkStore(_ checks: Checks, project: VideoEditProject, round: AIRo
     checks.require(store.shown?.reading == true && store.shown?.receipt == first?.receipt,
                    "a changed project reads again; the last receipt stays meanwhile")
     store.close()
+    checks.require(store.shown?.reading == false, "closing the popover cancels its read")
     title(project, "Two")
-    checks.require(store.shown?.reading == false, "a change while the popover is closed cancels the read")
     gate.open()
     await holder.value
     try? await Task.sleep(nanoseconds: 300_000_000)
