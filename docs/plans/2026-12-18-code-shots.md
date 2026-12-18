@@ -374,8 +374,8 @@ Otherwise the call is refused with one reason code, and `next_step` says to rend
   shares a file with the intended one.
 - A capability failure: after the helper and its WebKit processes are gone, `WebMotionCache` tries the next method in a new run.
   Recorded in `provenance.method` (`{used, wanted, why}`); recovery keeps the recorded one (7.7); an explicit render tries the
-  intended method again. Never claimed as the intended look: results, `get_timeline`, the inspector ("drawn with a simpler method
-  on this Mac", in plain words) and the receipt (9) say so.
+  intended method again. Never claimed as the intended look: results, `get_timeline`, the inspector ("rendered with a simpler
+  method", in plain words, in the past tense: a carried movie keeps its method on another Mac) and the receipt (9) say so.
 
 ### 8.4 What the AI and the person are told
 
@@ -432,7 +432,8 @@ Block 1's receipt, spots, rows and kinds are reused; nothing is a second mechani
   named on hover; a small mark on a tied item ("Tied to moment ‘shatter’": true with Linkage off too, 2026-12-18 review of the
   pictures); a faint mark where a composite's parts meet.
 - **Inspector** (`WebMotionInspectorSection`): the moments (read-only); "Part of this shot keeps an earlier version (0–4.96 s).
-  Re-render draws the whole shot again."; "Drawn with a simpler method on this Mac: not enough graphics memory."
+  Re-render draws the whole shot again."; "Rendered with a simpler method: there wasn't enough graphics memory." (Codex CXSHOTS2:
+  never "on this Mac", only a cause the render recorded.)
 - **The AI banner's receipt**: the new kinds' rows. No new button, panel or setting; ties and part renders are the AI's (2, item 7);
   following obeys the Linkage switch.
 - **Pictures first**: `scripts/render-code-shots.sh <folder>` (new, not in check-all; `checks/CodeShotsUI/` on `Snapshot.take`)
