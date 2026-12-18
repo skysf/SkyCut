@@ -89,6 +89,18 @@ starts the device before advancing the playhead, and the cold start above holds 
 user-presence signal can wake it ahead of Play. The two-minute
 policy and measured hardware behavior are in the [audio-engine contract](audio-engine.md).
 
+## A stop before the end
+
+The AI banner's "Watch only these spots" ([edit receipt](edit-receipt.md) contract 21, 2026-12-18) plays a few short
+stretches one after another. Each stops where the timeline's end stops playback: on the master clock's own tick
+(`PlayerClock.stop`, a `PlaybackStop`), with `finishAtEnd`'s pause of sound and picture and its placement of the playhead,
+never from a view subscription. The next stretch starts like Play after a click: a positioned seek, then Play, which waits
+for the placed, primed picture and starts both together. Any `pause()` drops a stop (the person's Pause or Space, a project
+switch, a failed item), so does any placement of the playhead (`PlayerClock.placed`: a click or a drag, a subtitle, Return,
+the timeline's end), and an edit clears it; only the clock landing both again where the sound already is (drift too far, an
+output restart: placed within 1 ms of the sound's own position) keeps it. `scripts/check-player-clock.sh` checks it on a
+real player (`LandingChecks`: reached, the next start in step, kept by a landing, dropped by Pause, a seek and an edit).
+
 ## Hover
 
 **A hover runs on its own player** (2026-11-20, approved by the user for up to 80 MB more memory while hovering:
@@ -355,5 +367,7 @@ resulting budget changes visible in review.
 - [ ] Leave the editor idle for more than two minutes. Compare Play as the first input with Play after returning
       the pointer to the window. Check the first frame and sound, including through the usual external output device.
 - [ ] Check lip sync at the first audible syllable and one second later with a real talking-head clip.
+- [ ] After an AI round, "Watch only these spots" on a long-GOP source in original mode: every spot starts with picture and
+      sound together and stops a second after its change; Space, a click on the timeline or an edit ends the list.
 - [ ] Right after installing a new build, launch it, open a larger project and press Play at once. CI does not score
       the first launch of a new build.

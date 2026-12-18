@@ -168,7 +168,9 @@ The full-App check (same procedure; "of 86" is the check before the magnet case 
 | Going back through `perform` | 0 of 86 — the scenarios had the magnet off, so the magnet-gap scenario was added: 1 of 87 (V1 packed to 0, 2 instead of 0, 3) |
 
 `scripts/render-project-versions.sh <folder>` (not in `check-all.sh`, graphical session) draws the Versions sheet with six
-versions and with none, and the AI banner's details, in en / zh-Hans / es, forest and classic on dark. Without Screen Recording
+versions and with none, and the AI banner's details, in en / zh-Hans / es, forest and classic on dark; since 2026-12-18 also
+the round's receipt in those details in six states, with one contact sheet of them per language and theme
+([edit receipt](edit-receipt.md) contracts 18–21). Without Screen Recording
 permission for the shell (an agent's), `SRTFLOW_RENDER_DRAW_FALLBACK=1` draws the views with `cacheDisplay` instead of
 `screencapture` (text and buttons come out right; text fields and pickers may not). The native project menu item itself cannot be
 drawn off screen.

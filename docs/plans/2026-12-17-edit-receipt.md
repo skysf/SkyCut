@@ -3,7 +3,8 @@
 > Status (2026-12-17): plan. The user approved the list it details. Codex reviewed this plan once (gpt-6.2-sol at xhigh, the
 > user's call: at most once). It said "revise first", and all 13 findings are worked in (section 16). PR 1 is implemented
 > on branch feat/edit-receipt (where its code differs from this plan: section 17); PR 2 part A (who made each change,
-> hands-off ranges, the fixes) on feat/edit-receipt-2 (section 17 items 48–58); the rules they settled live in
+> hands-off ranges, the fixes) on feat/edit-receipt-2 (section 17 items 48–58), part B (the popover, its spots) there too
+> (items 59–68); the rules they settled live in
 > [the edit receipt](../architecture/edit-receipt.md).
 > What it covers: block 1 of the work decided on 2026-12-17. After a round of AI edits, SkyCut tells the AI, and later the
 > user, what changed:
@@ -753,8 +754,41 @@ the code's facts differ from or add to sections 8 and 12:
 55. **The catalog**: `apply_fixes` and `confirm_token` on edit_clips (`clips` no longer required there), 99,672 of 100,000;
     the card says it may answer needs_confirmation (446 of 450).
 56. **The banner's entry point** is `EditFixApply.fromBanner(project)` (on the project's line, in the round's call context so
-    the fixes are the round's own; `BannerOutcome`); the latest read's receipt for the popover is `EditFixLedger.latest(for:)`.
+    the fixes are the round's own; `BannerOutcome`). Part B: it applies the popover's own latest read
+    (`EditFixLedger.latest(for:reader: .popover)`), never the AI's; each reader keeps its own entry (item 59).
 57. **The E2E can't make a hand edit** (every MCP call is the AI's): "a hand edit after a round stays untouched" is checked on
     real App objects through the real router (`checks/EditReceipt/FixChecks.swift`); the E2E covers the rest of section 13.
 58. **"Still equal to the revision" includes the media files**: a file replaced at its path leaves the timeline equal, so the
     files' identities frozen with the read (path, inode, device, size, time) must still hold before anything is applied.
+
+PR 2 part B (2026-12-18: what the person sees), where the code's facts differ from or add to sections 9 and 12:
+
+59. **Two readers, two ledger entries** (`EditFixLedger.Reader`: the AI's reads, the popover's): a popover read never makes the
+    AI's revision stale, the AI's next read never replaces the popover's; `apply_fixes` takes only the AI's revision, "Fix these"
+    only the popover's.
+60. **The popover's read is the AI's read** (`EditReceiptTool.read`, factored out of `changes`), `since` the round's
+    `beforeVersion`, on the project's line (`onProjectLine` now binds the line, so the read lets it go once frozen). A round
+    without a starting version (a project that was empty when the round began, or never saved) shows no receipt.
+61. **When it reads**: on opening the popover (or when the round finishes while it is open), only if no popover read of the
+    project as it is now exists; after "Fix these" landed fixes, or said the list was stale. A read running when the popover
+    closes is kept for the next open; a change to the project while the popover is closed cancels it. It transcribes missing
+    words like the AI's read (the same code), through the shared slot.
+62. **The counts** (contract 19): one row of four numbers with their labels (no plural forms to get wrong in any language);
+    the summary line now counts the whole film's properties as changes too ("1 change(s): output: canvas." where it said
+    "Changes: output: canvas.").
+63. **Kinds beside the English** (`SpotReason`, `HeldFix.Reason`, `BannerRefusal`): the English is made from the kind, so the
+    AI's JSON is byte for byte what it was; `EditFixes.refusal` returns the kind.
+64. **The rows**: the first 4 spots in time order, each its time (where a click puts the playhead: the spot's start, a second
+    before the change) and its most important reason; "and N more" counts the rest, the receipt's uncounted overflow included.
+    After "Fix these": "Fixed N." and the held ones with why (up to 4), until the popover closes.
+65. **"Watch only these spots" closes the popover** (it covers the preview) and plays the receipt's spots (at most 12); a click on
+    a spot row keeps it open.
+66. **The stop before the end is the clock's** (`PlayerClock.stop`, `PlaybackStop`): the tick's end check (`finishAtEnd`) stops
+    there too; any `pause()` or placement of the playhead drops it, except the clock landing both again at the sound while it
+    plays (placed within 1 ms of the sound's own position: drift too far, an output restart); an edit clears it
+    (`documentDidChange`). VideoPreviewView.swift is at its 600 lines with these two lines.
+67. **No AI activity**: the popover's read joins the project's line as the person's (`round_receipt`, session `banner`) and
+    nothing else: no round call, no job, no keep-awake.
+68. **Pictures**: `scripts/render-project-versions.sh` also renders the six receipt states and a contact sheet per language and
+    theme (`checks/ProjectVersionsUI/ReceiptRender.swift`); the 23 changes of its banner scene now run in the AI's call context
+    (since B139 a change outside it is the person's, and its picture would show the refusal).

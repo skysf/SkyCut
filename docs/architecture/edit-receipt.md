@@ -1,14 +1,17 @@
 # The edit receipt: what a round of edits changed, checked from the timeline
 
 > Since 2026-12-17 (PR 1 of the [edit receipt plan](../plans/2026-12-17-edit-receipt.md): the AI reads the receipt); since
-> 2026-12-18 PR 2 part A: who made each change, hands-off ranges, the receipt's fixes and the one path that applies them (the
-> user's view is part B). **Read before changing** the shared module `Sources/SrtFlowShared`, the receipt's adapters
+> 2026-12-18 PR 2 part A: who made each change, hands-off ranges, the receipt's fixes and the one path that applies them; PR 2
+> part B: the round's receipt in the AI banner's popover and watching its spots. **Read before changing** the shared module
+> `Sources/SrtFlowShared`, the receipt's adapters
 > (`EditSnapshotAdapter`, `EditSnapshotSettings`, `EditCutVerdictAdapter`, `EditContentHashes`), the word index
 > (`ProjectWordFile`, `ProjectWordStore`, `ProjectWordIndexing`, `EditReceiptTranscription`), the rolling baseline
 > (`EditReceiptBaselines`), `get_timeline changes=true` (`EditReceiptTool`, `EditReceiptAnalysis`), who made a change
 > (`EditOrigin`, `AIRound.noteCommit`), hands-off ranges (`HandsOffRecorder`, `ProjectHandsOff`, `EditHandsOff`), the fixes
 > (`EditFixes`, `EditFixRules`, `EditFixDryRun`, `EditFixLedger`, `EditFixApply`, `EditFixApproval`), how a change settles
-> (`TimelineSettlement`), or anything they read: the audio engine's segment list, transition handles, link groups, the cut judge.
+> (`TimelineSettlement`), the popover's receipt (`RoundReceiptStore`, `AIRoundReceiptView`, `ReceiptWords`, `EditReceiptKinds`,
+> `EditReceiptCounts`), watching its spots (`SpotPlayer`, `PlaybackStop`), or anything they read: the audio engine's segment
+> list, transition handles, link groups, the cut judge.
 
 ## 1. What it answers
 
@@ -36,6 +39,10 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
   (`EditFixes`) and the dry run's test (`EditFixRules`, `EditFixes.refusal`); in the App, who made a change (`EditOrigin`), the
   hand edits recorded (`HandsOffRecorder`) and stored (`ProjectHandsOff`, project format 42), the dry run (`EditFixDryRun`), the
   latest read's fixes (`EditFixLedger`), the one apply path (`EditFixApply`) and asking by permission mode (`EditFixApproval`).
+- **PR 2 part B**: in the module, each English reason's kind (`SpotReason`, `HeldFix.Reason`: `EditReceiptKinds`) and the
+  person's counts (`ReceiptCounts`: `EditReceiptCounts`); in the App, the popover's read and what it shows (`RoundReceiptStore`,
+  `AIRoundReceiptView` inside `AIActivityDetails`), the kinds in the person's words (`ReceiptWords`), the spots played
+  (`SpotPlayer`) and the master clock's stop before the end (`PlaybackStop`, `PlayerClock.stop`).
 
 ## 3. Contracts (each must stay true)
 
@@ -150,12 +157,46 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     length), opens black on V1, touches a hands-off range, loses or adds a heard word, or leaves the pair out of step.
 17. **One path applies them** (`EditFixApply`), for the AI (`edit_clips apply_fixes=<revision>`: full access applies at once,
     request approval answers `needs_confirmation` with the list and a `confirm_token`) and for the banner (`fromBanner`, either
-    mode, on the project's line). Right before the commit and after every wait: the same document, Stop not pressed, no job
+    mode, on the project's line). **Each reader keeps its own latest fixes** (`EditFixLedger.Reader`): the AI's reads and the
+    popover's (contract 18). `apply_fixes` takes only the AI's latest revision and "Fix these" applies only the popover's, so a
+    popover read never makes the AI's still-current revision stale and the AI's next read never replaces the popover's;
+    applying either changes the project, and the other then fails its "still equal" check below. Right before the commit and after every wait: the same document, Stop not pressed, no job
     that lands on the timeline running, no gesture or draft open, the same Linkage switch, the project equal to the revision
     (canonical form) and its media files the ones the read was frozen with (`EditAssetKeys` identities: a file replaced at its
     path leaves the timeline equal); anything different applies nothing and says to read again. The dry run runs again on the project as it is
     with the latest hands-off ranges; the state before is saved as a version (`before_fixes`); the fixes land as one undo step of
-    their own ("Apply AI Fixes"), the settled state the dry run checked, adopted as it is, as the round's own change.
+    their own ("Apply AI Fixes"), the settled state the dry run checked, adopted as it is, as the round's own change; the round
+    counts them (`AIRound.fixedCount`, the popover's "Fixed").
+18. **The popover reads the whole round** (`RoundReceiptStore`): the AI's reads compare with their last read, so they show part
+    of a round; the popover's read is `since` the round's saved starting point (`AIRound.beforeVersion`) through the AI's own
+    read (`EditReceiptTool.read`: there is no second way to make a receipt), and like every `since` read it leaves the rolling
+    baseline alone. It starts only when the person opens the popover, and only when there is no popover read of the project as
+    it is now (the timeline changed since, a new round began, another document is open); it waits its turn on the project's
+    line, freezes what it reads and lets the line go, and its analysis runs off the main thread. It is no AI call: it starts,
+    extends or notes nothing on the round and is no AI job. Meanwhile the popover says so quietly and the last receipt stays;
+    the receipt is kept until the next round starts. A read still running when the popover closes is kept for the next open
+    (words it transcribes go into the project's word index either way); a change to the project while the popover is closed
+    cancels it (only its own transcription stops: contract 11). Nothing opens by itself; there is no toolbar button.
+19. **The person's counts are defined once** (`EditReceipt.counts`, the summary line counts with the same numbers):
+    - *changed*: what the round changed: the whole film's properties, every run change, runs moved against what is around
+      them, holes opened or closed, texts, shapes, filters and subtitle cues (`output`, `changes`, `moves`, `gaps`, `items`);
+    - *fixed*: the fixes applied in the round, by the AI or the person (`AIRound.fixedCount`), kept with the round until the
+      next one starts (a later read's ledger entry starts with none applied);
+    - *needs a look*: each cut with a side on speech or on other sound, a click hint, or a word it splits (once per cut), a
+      split word at no listed cut, each picture out of step with its own sound or no longer linked to it, each replaced sound
+      that needs a look, each subtitle that no longer matches, each clip added at a frame rate that doesn't fit;
+    - *unverified*: the parts SkyCut could not check (`could_not_check`).
+20. **The person never reads the AI's English.** A spot's reasons, a held fix's why and "Fix these"'s why are text for the AI;
+    each has a kind beside it (`SpotReason`, `HeldFix.Reason`: the English is made from the kind, so the AI's JSON is what it
+    was and the kinds are not in it; `EditFixApply.BannerRefusal`), and the popover says the kinds in the app's language
+    (`ReceiptWords`; every string in every table). A spot's row shows the reason that matters most (a word cut, sync and sound,
+    subtitles, clicks, then where things only changed); its help lists them all.
+21. **Watching the spots** (`SpotPlayer`): a click on a spot moves the playhead to its start, paused, with a positioned seek;
+    "Watch only these spots" plays them one after another, each from its start to its end (a second around what changed),
+    every start a positioned one (placed and primed before Play starts sound and picture together:
+    [playback start](playback-start.md) "A stop before the end"), every stop from the master clock's own tick as at the
+    timeline's end (`PlaybackStop`), never from a view. Scrubbing, Play, Pause or any edit ends the list; the clock landing
+    both again at the sound while it plays (drift too far, an output restart) doesn't.
 
 ## 4. Tolerances
 
@@ -202,10 +243,15 @@ judges cuts by sound only, but a carried index is used.
 
 ## 7. Checks
 
-- `SrtFlowSharedChecks`: the pure rules, and a two-hour timeline (2,000 segments, 20,000 words, 200 cut sides) within 1 s.
+- `SrtFlowSharedChecks`: the pure rules, and a two-hour timeline (2,000 segments, 20,000 words, 200 cut sides) within 1 s;
+  every reason's kind, its English (the AI's JSON unchanged, no kind in it) and the counts (`KindChecks`).
 - `scripts/check-edit-receipt.sh`: the adapters on real timelines and media, hashes, the word store and Save As carry, the
   baseline and `get_timeline changes=true` / `since` through the real router; hands-off ranges from real commits, saved and
-  reopened; the fixes through the real router (full access, request approval, a stale revision, a hand cut held, the banner).
+  reopened; the fixes through the real router (full access, request approval, a stale revision, a hand cut held, the banner);
+  the popover's read (`PopoverChecks`: since the round's start, no AI call, the baseline left alone, two readers' fixes, when
+  the store reads, a read cancelled when the project changes while closed, "Fix these" and the read after it, a new round).
+- `scripts/check-player-clock.sh` (`LandingChecks`): a stop before the end reached from the tick on a real player, the next
+  start positioned, kept by a landing at the sound, dropped by Pause, a seek and an edit.
 - `scripts/check-project-versions.sh`: who made each change and the round's refusals (B139); `scripts/check-project-file.sh`:
   format 42.
 - `scripts/check-e2e.sh` (`scripts/gui-smoke/e2e/edit_receipt.py`): seeded defects through the real MCP helper.
@@ -232,3 +278,8 @@ judges cuts by sound only, but a carried index is used.
       the cut stays. Quit and reopen: the next read still holds it (format 42).
 - [ ] On a real take, a round that cut inside a word: apply the ready fix, listen at the cut (the word whole, no click), then
       one ⌘Z; in request approval the AI asks first.
+- [ ] After a round, open the AI banner's popover: "Checking this round's changes…" then the counts and spots; click a spot
+      (the playhead goes there, paused); "Fix these" (fixed and held say why, then it reads again); "Watch only these spots":
+      each spot plays from a second before to a second after, picture and sound together at every start, and Space, a click
+      on the timeline or an edit ends it. Close and reopen the popover: no new read while nothing changed. In 简体中文 and
+      Español no English reason shows.
