@@ -24,7 +24,7 @@
 - [剪辑页上记住的开关](editor-remembered-toggles.md) — 默认值和记忆只有 `EditorToggles` 一份；播放跟随默认关、联动默认开；磁吸跟着工程走。
 - [时间线缩放](timeline-pinch-zoom.md) — 锚点（捏合钉指针、工具栏钉播放头）从滚动几何量；纵向缩放统一行高。
 - [时间线上的复制 / 剪切 / 粘贴](timeline-clipboard.md) — 剪贴板只有一套且不写纯文本、换新身份走编码往返、落点鼠标优先、撞上往上抬。
-- [工程文件与素材重链接](video-edit-project-file.md) — Formats through v39, media paths, dirty state, autosave and upscale source records.
+- [工程文件与素材重链接](video-edit-project-file.md) — Formats through v43, media paths, dirty state, autosave and upscale source records.
 - [Saved project versions](project-versions.md) — Versions saved around each AI round: when (only if changed), where (per project file), pruning (30, 60 days), going back in one undo step, the AI's contract.
 - [The edit receipt](edit-receipt.md) — What a round changed, checked from the timeline: the shared module and its adapters, contracts, tolerances, what it may claim.
 - [App updates](app-updates.md) — the feed, who updates, the atomic install, the quiet pill.
@@ -40,6 +40,7 @@
 - [推子与电平表](audio-mixer.md) — 三级增益一条账；电平从渲染块来（无锁槽）；已知的偶发。
 - [听声音的引擎](listening-engine.md) — 替 AI 听声音的薄引擎分几层、谁调谁、只报不拦；ESTOI、拿掉谁涨多少、原声描述的纯计算和 numpy 版怎么对账；哪几条线是盲听定的。
 - [Web-motion renderer](web-motion-renderer.md) — a motion web page rendered into a movie by the helper `skycut-web-motion`: locks, page clock, alpha, HEVC or ProRes 4444, page checks, memory and time limits, versions.
+- [Code shots](code-shots.md) — moments a page names and what is tied to them (linkage rule 14, bookkeeping on every change), drawing part of a shot over its kept movie (proven passthrough or a refusal), a movie and its receipt as a pair, WebGPU at a proven secure origin and the method ladder; checks, manual list, known limits.
 - [画面渐入渐出](video-fades.md) — 渐变露出的是下一层、alpha 斜坡两条管线同账、和声音共用夹紧规则。
 - [主轨转场：借余料与定格补足](transition-handles.md) — 不挪用户片段、余料不够用首尾帧定格补、定格字段只在渲染副本里。
 - [画面段的入场 / 出场动画](clip-animation.md) — 五种效果落在三种斜坡上、和画面渐变共用一个槽、铺满不露边。

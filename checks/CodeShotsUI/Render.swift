@@ -4,15 +4,12 @@ import SrtFlowCore
 @testable import SrtFlowShared
 @testable import SrtFlow
 
-// Off-screen pictures of the code shots' UI (scripts/render-code-shots.sh; code-shots plan section 11), from sample values
-// only, before any of its logic: moment ticks and a part seam on a code shot's block with tied items under it, at two zooms
-// and with each hover's bubble; the web-motion inspector with the shot's moments and its two lines; and the AI banner's
-// receipt with every new kind of row. In en / zh-Hans / es, forest and classic on dark, with one contact sheet per language
-// and look. Only images, no verdicts.
-//
-// The receipts' counts stand in for what the receipt will count from its moments section (plan commit 11: each tied item off
-// its moment, each item no longer on one, each shot drawn with a simpler method): they are staged as frame-rate findings, which
-// no row lists, so the header reads as it will.
+// Off-screen pictures of the code shots' UI (scripts/render-code-shots.sh; code-shots plan section 11), from the records the
+// timeline keeps (a shot's moments, recipe and method, the items' ties: the blocks and the inspector make their marks and lines
+// from them): moment ticks and a part seam on a code shot's block with tied items under it, at two zooms and with each hover's
+// bubble; the web-motion inspector with the shot's moments and its two lines; and the AI banner's receipt with every new kind of
+// row, each receipt carrying the moments section its rows come from, so its counts are the receipt's own. In en / zh-Hans / es,
+// forest and classic on dark, with one contact sheet per language and look. Only images, no verdicts.
 
 @main enum CodeShotsRender {
     @MainActor static func main() async {
@@ -44,7 +41,6 @@ import SrtFlowCore
         project.restoreTimeline(state)
         project.effectiveUndoManager?.removeAllActions()
         _ = project.saveNow()
-        guard let shot = project.state.clip(with: clips.shot.id) else { throw AIToolError("the scene lost its code shot") }
         let receipts = try ["7-receipt-moments", "8-receipt-more", "9-receipt-rest"].map { try receiptScene($0, work: work, state: state) }
 
         try await everyLook { look, language in
@@ -53,9 +49,13 @@ import SrtFlowCore
             try await Snapshot.take(CodeShotsScene.view(clips, project: project, pps: 120, hover: "moment"), to: file("2-hover-moment"))
             try await Snapshot.take(CodeShotsScene.view(clips, project: project, pps: 120, hover: "follower"), to: file("3-hover-follower"))
             try await Snapshot.take(CodeShotsScene.view(clips, project: project, pps: 40), to: file("4-timeline-zoomed-out"))
-            for (name, notes) in [("5-inspector", allNotes), ("6-inspector-moments-only", CodeShotNotes(moments: allNotes.moments))] {
+            for (name, id) in [("5-inspector", clips.shot.id), ("6-inspector-moments-only", clips.plainShot.id)] {
+                // The clip as the project holds it now: motion recovery points it at the project's own movie name first, and an
+                // inspector made from an older copy would say the motion changed.
+                try await settled(project)
+                guard let clip = project.state.clip(with: id) else { throw AIToolError("the scene lost its code shots") }
                 try await Snapshot.take(
-                    WebMotionInspectorSection(project: project, clip: shot, notes: notes)
+                    WebMotionInspectorSection(project: project, clip: clip)
                         .padding(14)
                         .frame(width: 252, alignment: .topLeading)
                         .background(AppThemePalette.current.panel),
@@ -73,12 +73,18 @@ import SrtFlowCore
         _ = OpenProjects.shared.close(project)
     }
 
-    /// Every line: four moments (the last inside the 5.875 s render, trimmed out of the 5.4 s piece), the part an earlier version
-    /// keeps, a simpler method.
-    static let allNotes = CodeShotNotes(
-        moments: [.init(name: "crack", time: 1.1, shown: true), .init(name: "shatter", time: 2.4, shown: true),
-                  .init(name: "settle", time: 4.6, shown: true), .init(name: "after_the_long_shatter_echo", time: 5.6, shown: false)],
-        earlier: [.init(from: 0, to: 2.96)], method: MotionMethodNote(why: .graphicsMemory))
+    /// Waits (at most 20 s) until no motion recovery runs for the project, as the motion checks do (`WebMotionActivity`).
+    @MainActor static func settled(_ project: VideoEditProject) async throws {
+        let key = "recovery:\(project.documentGeneration)", deadline = Date().addingTimeInterval(20)
+        while Date() < deadline {
+            if WebMotionActivity.claim(key) {
+                WebMotionActivity.release(key)
+                return
+            }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        throw AIToolError("motion recovery kept running for the scene")
+    }
 
     /// Runs `body` in each look (forest; classic on a dark system) and app language.
     @MainActor static func everyLook(_ body: (String, AppLanguage) async throws -> Void) async throws {
@@ -104,27 +110,46 @@ import SrtFlowCore
         _ = project.saveNow()
         let round = ReceiptRender.finishedRound(project, changes: 6, byHand: false)
         let key = RoundReceiptStore.Round(id: round.id, generation: project.documentGeneration)
-        let (spots, needsLook) = staged(name)
-        var receipt = ReceiptRender.receipt(changes: 6, spots: spots, more: name == "7-receipt-moments" ? 1 : 0)
-        receipt.frameRate = (0..<needsLook).map {
-            FrameRateMismatch(clip: "stand-in \($0)", file: "", at: SourceSpan(start: 0, end: 1), frameRate: 24, projectFrameRate: 24)
-        }
+        let (spots, moments) = staged(name)
+        // Six changes in all, as the rows' moments count some of them (EditReceipt.counts).
+        var receipt = ReceiptRender.receipt(changes: 6 - moments.changedCount, spots: spots, more: name == "7-receipt-moments" ? 1 : 0)
+        receipt.moments = moments
         let shown = RoundReceiptStore.Shown(round: key, receipt: receipt, after: project.state)
         return ReceiptRender.Scene(name: name, project: project, stage: { RoundReceiptStore.of(project).show(shown) })
     }
 
-    /// The rows each receipt shows (every new kind and reason at least once), and how many of them need a look.
-    private static func staged(_ name: String) -> ([[(SpotReason, Double)]], Int) {
+    /// The rows each receipt shows (every new kind and reason at least once), and the moments section they come from (its counts
+    /// are the receipt's).
+    private static func staged(_ name: String) -> ([[(SpotReason, Double)]], ReceiptMoments) {
+        var moments = ReceiptMoments()
+        func off(_ moment: String, _ why: SpotReason.OffMoment, _ at: Double) -> OffMomentItem {
+            OffMomentItem(item: "item", kind: "clip", shot: "shot", moment: moment, offBy: 0.4, at: at, why: why.rawValue)
+        }
+        func drawn(_ track: String, _ at: Double, stepped: Bool) -> DrawnShot {
+            DrawnShot(shot: "shot", track: track, at: SourceSpan(start: at, end: at + 5), why: stepped ? nil : .anotherMethod,
+                      used: stepped ? "webgl2" : nil, wanted: stepped ? "webgpu" : nil)
+        }
         switch name {
         case "7-receipt-moments":
+            moments.steppedDown = [drawn("V2", 257, stepped: true)]
+            moments.offMoment = [off("shatter", .linkageOff, 259.4)]
+            moments.nearMoment = [NearMomentItem(item: "item", kind: "text", shot: "shot", moment: "land", was: 262.5, now: 262.1)]
+            moments.moved = [MovedMoment(shot: "shot", moment: "shatter", from: 259.4, to: 259.6)]
+            moments.drawnAgain = [drawn("V2", 257, stepped: false)]
             return ([[(.steppedDown(track: "V2"), 257)], [(.offMoment("shatter", why: .linkageOff), 259.4)],
-                     [(.nearMoment("land"), 262.1)], [(.moment("shatter", .moved), 259.6), (.drawnAgain(track: "V2"), 257)]], 3)
+                     [(.nearMoment("land"), 262.1)], [(.moment("shatter", .moved), 259.6), (.drawnAgain(track: "V2"), 257)]], moments)
         case "8-receipt-more":
+            moments.offMoment = [off("shatter", .voiceOverVoice, 12), off("crack", .beforeStart, 0.3)]
+            moments.appeared = [PlacedMoment(shot: "shot", moment: "spark", at: 15.2)]
+            moments.gone = [PlacedMoment(shot: "shot", moment: "land", at: 18)]
             return ([[(.offMoment("shatter", why: .voiceOverVoice), 12)], [(.offMoment("crack", why: .beforeStart), 0.3)],
-                     [(.moment("spark", .new), 15.2)], [(.moment("land", .gone), 18)]], 2)
+                     [(.moment("spark", .new), 15.2)], [(.moment("land", .gone), 18)]], moments)
         default:
+            moments.offMoment = [off("settle", .otherSystem, 30.5)]
+            moments.notShown = [PlacedMoment(shot: "shot", moment: "settle", at: 33)]
+            moments.drawnAgain = [drawn("V3", 35, stepped: false)]
             return ([[(.offMoment("settle", why: .otherSystem), 30.5)], [(.moment("settle", .hidden), 33)],
-                     [(.drawnAgain(track: "V3"), 35)]], 1)
+                     [(.drawnAgain(track: "V3"), 35)]], moments)
         }
     }
 }

@@ -26,7 +26,8 @@ enum AIMotionReport {
         return values
     }
 
-    static func success(_ placement: WebMotionActions.Placement, asked: WebMotionFormatRequest?, state: TimelineState) -> AIToolResult {
+    static func success(_ placement: WebMotionActions.Placement, asked: WebMotionFormatRequest?, state: TimelineState,
+                        range requested: ClosedRange<Double>? = nil) -> AIToolResult {
         let clip = placement.clip
         let rendered = placement.rendered
         let hit = clip.timelineStart + (rendered.record.hitTime - clip.sourceStart) / max(0.05, clip.speed)
@@ -45,6 +46,7 @@ enum AIMotionReport {
         if let track = state.location(of: clip.id)?.track { payload["track"] = .string(AITrackName.name(of: track)) }
         if !placement.warnings.isEmpty { payload["warnings"] = .array(placement.warnings.map(JSONValue.string)) }
         shots(placement, into: &payload)
+        range(requested: requested, placement: placement, into: &payload)
         return .ok(.object(payload), changed: true)
     }
 
@@ -73,6 +75,13 @@ enum AIMotionReport {
         }
     }
 
+    /// What part of a range render drew: the page seconds asked for and the ones drawn (an end past the shot's is drawn to its end).
+    static func range(requested: ClosedRange<Double>?, placement: WebMotionActions.Placement, into payload: inout [String: JSONValue]) {
+        guard let requested, let applied = placement.part?.applied else { return }
+        payload["range"] = ["requested": [AIFormat.seconds(requested.lowerBound), AIFormat.seconds(requested.upperBound)],
+                            "applied": [AIFormat.seconds(applied.lowerBound), AIFormat.seconds(applied.upperBound)]]
+    }
+
     /// A refusal with one reason code and what to do instead; nothing changed.
     static func refused(reason: String, message: String, next: String) -> AIToolResult {
         AIToolResult(payload: .object(["error": .string(message), "reason": .string(reason), "changed": false, "next_step": .string(next),
@@ -80,9 +89,13 @@ enum AIMotionReport {
     }
 
     static func failure(_ error: Error) -> AIToolResult {
-        // Part of a shot that can't be drawn this way: one reason, and the whole shot is the next step (code-shots plan 7.2).
+        // Part of a shot that can't be drawn this way: one reason, and the whole shot is the next step (code-shots plan 7.2); a movie from
+        // before code shots is drawn once as it is, and then the part can be (Codex CXSHOTS4 C6).
         let whole = "Render the whole shot: the same set_motion call without range."
-        if let refusal = error as? WebMotionPartRender.Refusal { return refused(reason: refusal.reason, message: refusal.message, next: whole) }
+        if let refusal = error as? WebMotionPartRender.Refusal {
+            let once = "Render the shot once as it is: set_motion with only its clip_id. Then repeat this call."
+            return refused(reason: refusal.reason, message: refusal.message, next: refusal.reason == "receipt_unbound" ? once : whole)
+        }
         if case WebMotionRenderError.partRefused(let refusal) = error { return refused(reason: refusal.reason.rawValue, message: refusal.message, next: whole) }
         // A capability failure reaches the AI only where no other method may be tried: a range keeps the shot's recorded method.
         if case WebMotionRenderError.capability(let failure) = error {
@@ -94,7 +107,18 @@ enum AIMotionReport {
             payload["error"] = .string(result.failure?.message ?? String(describing: error))
             payload["checks"] = checks(result)
             payload["page_errors"] = .array(result.pageErrors.map(JSONValue.string))
-        } else if let error = error as? AIToolError { payload["error"] = .string(error.message) }
+        } else if let error = error as? AIToolError {
+            payload.merge(error.details) { kept, _ in kept }
+            payload["error"] = .string(error.message)
+        }
         return AIToolResult(payload: .object(payload), isError: true)
+    }
+}
+
+extension AIToolError {
+    /// A refusal the AI can act on: one reason code and what to do instead (every refusal of set_motion's range and ties and of
+    /// add_clips' follow; Codex CXSHOTS4).
+    static func refusal(_ message: String, reason: String, next: String) -> AIToolError {
+        AIToolError(message, details: ["reason": .string(reason), "next_step": .string(next)])
     }
 }

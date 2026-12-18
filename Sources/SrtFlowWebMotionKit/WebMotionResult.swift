@@ -157,6 +157,11 @@ public struct WebMotionResult: Codable, Sendable, Equatable {
 
     public static let maxPageErrors = 20
 
+    /// How a render not asked for in its call starts the warning for a malformed moments declaration it read as none. A render asked
+    /// for in a call fails such a page instead, and never takes a result that has this warning (Codex CXSHOTS4 C4).
+    public static let momentsReadAsNone = "The page's moments were read as none: "
+    public var readMomentsAsNone: Bool { momentWarnings?.contains { $0.hasPrefix(Self.momentsReadAsNone) } ?? false }
+
     public init(accepted: Bool, checks: [WebMotionCheck], failure: WebMotionFailure?, pageErrors: [String],
                 frameCount: Int, frameHashes: [String], blankFrames: [Int], alpha: WebMotionAlphaReport?,
                 transparent: Bool = true, movie: WebMotionMovieReport? = nil, versions: WebMotionVersions?, timing: WebMotionTiming,

@@ -11,7 +11,7 @@ Every check in one line, moved out of AGENTS.md on 2026-12-17.
 ### 自检（在 `check-all.sh` 里；要编译，多数要 ffmpeg）
 
 - `swift run --arch arm64 SrtFlowCoreChecks` — 核心库：字幕去标点 / 断句 / 行数、折行的文字规矩、逐词高亮。
-- `swift run --arch arm64 SrtFlowSharedChecks` — the shared module SrtFlowShared: snapshots, runs and matching, moves and gaps, pairs, words, cuts, the receipt and its two-hour budget, hands-off ranges, fixes, reasons' kinds, the person's counts and rows.
+- `swift run --arch arm64 SrtFlowSharedChecks` — the shared module SrtFlowShared: snapshots, runs and matching, moves and gaps, pairs, words, cuts, the receipt and its two-hour budget, hands-off ranges, fixes, reasons' kinds, the person's counts and rows, code shots' moments.
 - `scripts/check-app-theme.sh` — 界面主题的偏好与色表。 Marker layout and priority.
 - `scripts/check-audio-engine.sh` — 音频引擎：离线渲染 vs oracle 混音器、换配置、空闲停图；另有三个真声卡的模式（`--realtime-recovery` / `--realtime-idle` / `--measure-idle`，只在开发机）。
 - `scripts/check-audio-fade.sh` — 渐入渐出 / 音量曲线 / 推子的真实包络、电平表、限幅器、响度（第 7b 组的偶发见推子与电平表）。
@@ -21,9 +21,9 @@ Every check in one line, moved out of AGENTS.md on 2026-12-17.
 - `scripts/check-cloud-media.sh` — 云端媒体共用的每日账与阶段。
 - `scripts/check-cover-export.sh` — Blur and mosaic in exports, including 20 stacked blurs.
 - `scripts/check-dmg.sh` — DMG 的真实组装、挂载和 Retina 背景。
-- `scripts/check-e2e.sh` — Scratch-only SkyCut and real MCP helper, with job deadlines, synthetic editing, focus, and independent delivered AAC checks.
+- `scripts/check-e2e.sh` — Scratch-only SkyCut and real MCP helper, with job deadlines, synthetic editing, focus, independent delivered AAC checks and code shots.
 - `scripts/check-e2e-gui.sh` — Isolated editor windows for export folders, Versions, and motion, with control and render diagnostics.
-- `scripts/check-edit-receipt.sh` — The edit receipt's App side: every stored field classified, real timelines, identities, hashes, the word store and Save As carry, transcription's windows, the baseline and retries, get_timeline changes=true through the router; hands-off ranges, the fixes and the popover's read; time per round.
+- `scripts/check-edit-receipt.sh` — The edit receipt's App side: every stored field classified, real timelines, identities, hashes, the word store and Save As carry, transcription's windows, the baseline and retries, get_timeline changes=true through the router; hands-off ranges, the fixes and the popover's read; time per round; code shots.
 - `scripts/check-engine-probe.sh` — 引擎启动探测：超时、输出上限、子进程回收、单次定位。
 - `scripts/check-export-alpha-compositing.sh` — 上层轨动画段的 fill + matte。
 - `scripts/check-export-frame-rate.sh` — 生产导出的帧率与分辨率（真跑导出数帧）；per-frame upper-video, cover and grade windows, including native look requests.
@@ -33,13 +33,13 @@ Every check in one line, moved out of AGENTS.md on 2026-12-17.
 - `scripts/check-filters.sh` — 调色：LUT 数学、预览与成片逐像素、纯黑不抬。
 - `scripts/check-freeze-frame.sh` — 定格的时间线变换。
 - `scripts/check-listening.sh` — 听声音的纯计算：ESTOI 和研究的 numpy 版逐数对账、论文的性质、拿掉谁涨多少、原声特征和描述; voice tiers and grey hints (`VoiceClarity`).
-- `scripts/check-localization-coverage.sh` — 界面文案在每张字符串表都配齐、占位符一致。
+- `scripts/check-localization-coverage.sh` — 界面文案在每张字符串表都配齐、占位符一致; no table names WebGPU or WebGL.
 - `scripts/check-look-jobs.sh` — Slow looks: the router's lines, a look behind an edit as a queued job, cancel, two sessions' parallel looks; `sound` under a look (real App objects).
 - `scripts/check-main-thread-watchdog.sh` — 主线程心跳看门狗、挂起抓栈期间不分配。
 - `scripts/check-mcp.sh` — AI 接口（MCP）：协议、清单和说明的上限、说明书、AI 改时间线的规则、客户端配置、词表对账（`--scans-only` 只跑编译之前的扫描，含 `checks/MCP/*-wiring.sh`）。
 - `scripts/check-media-import.sh` — 拖文件进轨道的落点。
 - `scripts/check-mix-layers.sh` — 按层量混音：频段 / 帧 / 响度的 oracle、和导出逐位对账; `listen voice=` / `describe=` checks.
-- `scripts/check-motion-placement.sh` — Stored web motion: real rendering, template reuse, pages that never ask, same-clip parameter edits, undo, cache recovery, clean-up and Render Again.
+- `scripts/check-motion-placement.sh` — Stored web motion: real rendering, template reuse, pages that never ask, same-clip parameter edits, undo, cache recovery, clean-up and Render Again; code shots (`shots`).
 - `scripts/check-neural-engine.sh` — The Neural Engine: state rules, NeuralWork's deadlines and slots, the bug's reverse tests, the restart against a recorder, the AI's request.
 - `scripts/check-move-to-applications.sh` — Moving SkyCut from the installer disk into Applications: the launch rule, the move against scratch folders, the disk image and its eject.
 - `scripts/check-app-update.sh` — The updater: feed, rules, states, downloads, install, killed swaps.
@@ -70,7 +70,7 @@ Every check in one line, moved out of AGENTS.md on 2026-12-17.
 - `scripts/check-voice-recovery.sh` — 旁白 / 声音库 / 变声 / 长期授权 / `KeepAwakeChecks`：真 App 对象对着假 Sky Studio。
 - `scripts/check-voiceover-sync.sh` — 按旁白段落同步时间线。
 - `scripts/check-waveform.sh` — 波形数据逐采样对账、很多文件同时读不死锁。
-- `scripts/check-web-motion.sh` — web-motion renderer: the page clock, nothing leaves a page, alpha, formats, hostile pages, memory kills and backstops, identical renders.
+- `scripts/check-web-motion.sh` — web-motion renderer: the page clock, nothing leaves a page, alpha, formats, hostile pages, memory kills and backstops, identical renders; secure origin, GPU, methods, moments, parts.
 - `python3 checks/MCP/SmokeClientChecks.py` — 冒烟客户端的断线、协议错误、超时和退出码。
 - `python3 checks/MergeSlot/MergeSlotChecks.py` — the merge slot's tests, batches and merges and `rerun-infra.yml`'s re-runs, against an in-memory GitHub; the workflows' wiring.
 
@@ -167,6 +167,6 @@ Every check in one line, moved out of AGENTS.md on 2026-12-17.
 - `scripts/render-sky-studio-connect.sh <folder>` — Connect's Settings images. Graphical session.
 - `scripts/render-paid-panels.sh <folder>` — Upscale and change-voice panels with a paid result. Graphical session.
 - `scripts/render-motion-cleanup.sh <folder>` — Motion clean-up images. Graphical session.
-- `scripts/render-code-shots.sh <folder>` — Code shots' moment ticks, tie heads, inspector lines and receipt rows, from sample values. Graphical session.
+- `scripts/render-code-shots.sh <folder>` — Code shots' moment ticks, tie heads, inspector lines and receipt rows, from stored records. Graphical session.
 - `scripts/render-neural-engine.sh <folder>` — The Neural Engine's Settings row, pill and popover in every state, from sample values. Graphical session.
 - 官网（在 `website/`）：`tests/*.test.mjs` 和 `npm run check:seo` 在 CI 的网站那一步里；浏览器级的 `scripts/check-hero-browsers.mjs`、`scripts/check-legibility-browsers.mjs`（`npx -y -p playwright@1.65.0 node …`）是手动的、无头、只在 Mac 上；改了首屏场景的外观要 `npm run build:hero-still` 重烤。

@@ -88,7 +88,11 @@ enum WebMotionCache {
         guard let attempts = try? await WebMotionAttempts(record, policy: .recorded),
               case .success(let method) = Result(catching: { try attempts.next() }),
               let place = try? await place(record, method: method, in: directory) else { return nil }
-        return await cached(place)
+        // A shot drawn in parts takes the movie there under its own key only when each part draws as recorded (C4).
+        let same = record.parts != nil && record.provenance?.fingerprint == place.record.provenance?.fingerprint
+        guard let found = await cached(place),
+              Acceptance(parts: same ? record.parts : nil).problem(with: found.result, found: true) == nil else { return nil }
+        return found
     }
 
     private static func cached(_ place: Place) async -> Rendered? {
@@ -113,25 +117,55 @@ enum WebMotionCache {
         return record
     }
 
+    /// What a result must show to be taken: rendered now, found cached, or found published by a competing render (Codex CXSHOTS4 C4,
+    /// C6). The moments of a failed attempt before it (moments may not depend on the method); drawn again on the same system, each part
+    /// as recorded (plan 7.7); asked for in this call, no malformed moments read as none; and a pair found there, for an explicit whole
+    /// render, a bound receipt (`WebMotionReceipts.complete`: one from before code shots is drawn again once).
+    struct Acceptance: Sendable {
+        var expected: [WebMotionMoment]?
+        var parts: WebMotionClipParts?
+        var strict = false
+        var whole = false
+
+        func problem(with result: WebMotionResult, found: Bool) -> String? {
+            if let differs = WebMotionAttempts.disagreement(expected, result.moments) { return differs }
+            if let parts, !WebMotionParts.drawnTheSame(parts, frameHashes: result.frameHashes) {
+                return "The shot's parts don't draw as they did when it was put together, so it can't be put together again: render the whole shot."
+            }
+            if strict, result.readMomentsAsNone { return "The page's moments can't be read." }
+            if found, whole, !WebMotionReceipts.complete(result) { return "The movie there was rendered before SkyCut could keep parts of one." }
+            return nil
+        }
+    }
+
     /// Renders a record (or takes its movie when it is there). `policy`: which methods a page that names them may use (an explicit render
-    /// the best; recovery the recorded one or below). `strict`: a render the AI asked for in this call (malformed moments fail it). A record
-    /// with parts is drawn again from its recipe with its recorded method; `part` draws only some frames over the clip's kept movie
+    /// the best; recovery the recorded one or below). `strict`: a render the AI asked for in this call (malformed moments fail it). `whole`:
+    /// an explicit whole render (set_motion without range, the inspector's Re-render), which takes a movie there only with a bound receipt.
+    /// A record with parts is drawn again from its recipe with its recorded method; `part` draws only some frames over the clip's kept movie
     /// (`WebMotionPartRender.Plan`, whose record this is).
     static func render(_ original: WebMotionClipRecord, directory: URL, force: Bool = false, policy: WebMotionAttempts.Policy = .best,
-                       strict: Bool = false, part: WebMotionPartRender.Plan? = nil) async throws -> Rendered {
+                       strict: Bool = false, whole: Bool = false, part: WebMotionPartRender.Plan? = nil) async throws -> Rendered {
         if let problem = WebMotionParts.problem(with: original) { throw WebMotionRenderError.rendererFailed(problem) }
         var attempts = try await WebMotionAttempts(original, policy: original.parts == nil && part == nil ? policy : .recordedOnly)
         while true {
             let method = try attempts.next()
             let place = try await place(original, method: method, in: directory)
-            // The same fingerprint draws the same frames, so a movie with a passing receipt is reused. `force` renders anyway, for the checks
-            // that compare two real renders; a re-render never removes the movie clips and undo may be using.
-            if !force, let cached = await cached(place) { return cached }
             // Drawn again on the same system (the same key): every part must draw as it did (plan 7.7). On another one it renders afresh.
             let proveParts = part == nil && original.parts != nil && original.provenance?.fingerprint == place.record.provenance?.fingerprint
+            let acceptance = Acceptance(expected: attempts.moments, parts: proveParts ? original.parts : nil, strict: strict, whole: whole)
+            // The same fingerprint draws the same frames, so a movie with a passing receipt is reused when it shows what a fresh render
+            // must. `force` renders anyway, for the checks that compare two real renders; a re-render never removes the movie clips and
+            // undo may be using.
+            if !force, let cached = await cached(place) {
+                if acceptance.problem(with: cached.result, found: true) == nil { return cached }
+                // A project shows that movie as an ordinary file: it is never drawn again in its place, so an explicit whole render takes
+                // it unbound when that is all it lacks (CXSHOTS4: publication would refuse it).
+                var unbound = acceptance
+                unbound.whole = false
+                if whole, unbound.problem(with: cached.result, found: true) == nil, await shownAsFile(place.movie) { return cached }
+            }
             do {
-                return try await renderOnce(place, method: method, expected: attempts.moments, force: force, strict: strict, part: part,
-                                            proveParts: proveParts)
+                return try await renderOnce(place, method: method, acceptance: acceptance, force: force, strict: strict, part: part)
             } catch WebMotionRenderError.capability(let failure) {
                 guard let method else { throw WebMotionRenderError.capability(failure) }
                 try attempts.failed(method.method, failure)
@@ -139,8 +173,8 @@ enum WebMotionCache {
         }
     }
 
-    private static func renderOnce(_ place: Place, method: WebMotionAttempts.Method?, expected: [WebMotionMoment]?, force: Bool,
-                                   strict: Bool, part: WebMotionPartRender.Plan?, proveParts: Bool) async throws -> Rendered {
+    private static func renderOnce(_ place: Place, method: WebMotionAttempts.Method?, acceptance: Acceptance, force: Bool,
+                                   strict: Bool, part: WebMotionPartRender.Plan?) async throws -> Rendered {
         let (record, versions, movie, directory) = (place.record, place.versions, place.movie, place.movie.deletingLastPathComponent())
         try await MediaReadQueue.run(on: WebMotionCacheFiles.queue) {
             Result { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
@@ -159,16 +193,13 @@ enum WebMotionCache {
             guard result.versions == versions else {
                 throw WebMotionRenderError.rendererFailed("The renderer's system identity changed; render again.")
             }
-            // A step-down whose moments differ from the attempt before is refused (moments may not depend on the method).
-            if let differs = WebMotionAttempts.disagreement(expected, result.moments) { throw WebMotionRenderError.rendererFailed(differs) }
-            if proveParts, let parts = record.parts, !WebMotionParts.drawnTheSame(parts, frameHashes: result.frameHashes) {
-                throw WebMotionRenderError.rendererFailed("The shot's parts don't draw as they did when it was put together, so it can't be put "
-                    + "together again: render the whole shot.")
-            }
+            // A step-down whose moments differ from the attempt before, parts that don't draw as recorded: refused.
+            if let problem = acceptance.problem(with: result, found: false) { throw WebMotionRenderError.rendererFailed(problem) }
             try part?.verify(result)
         }, publish: { staged, result in
-            // The movie, then its receipt bound to it; never over a valid pair another render published meanwhile.
-            let published = try WebMotionReceipts.publish(staged: staged, result: result, at: movie, force: force)
+            // The movie, then its receipt bound to it; never over a valid pair another render published meanwhile that shows the same.
+            let published = try WebMotionReceipts.publish(staged: staged, result: result, at: movie, force: force,
+                                                           accepts: { acceptance.problem(with: $0, found: true) == nil })
             kept.value = published.kept
             return published.result
         })
@@ -181,6 +212,13 @@ enum WebMotionCache {
         }.get()
         try Task.checkCancellation()
         return Rendered(record: recording(rendered.result, in: record), file: movie, result: rendered.result, cacheHit: kept.value)
+    }
+
+    /// A project shows the movie as an ordinary file (its `.plain` mark): it is never replaced.
+    static func shownAsFile(_ movie: URL) async -> Bool {
+        await MediaReadQueue.run(on: WebMotionCacheFiles.queue) {
+            FileManager.default.fileExists(atPath: WebMotionProjectFiles.plainMark(beside: movie).path)
+        }
     }
 
     /// Whether publication kept a valid pair it found in place (set on the cache queue, read after the render returned).

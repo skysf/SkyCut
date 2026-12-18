@@ -153,7 +153,7 @@
   fall back to the release's identity. Case: [test apps used the user's data](../bugfixes/2026-12-03-test-apps-used-the-users-data.md).
 
 - Web-motion renderer: `scripts/check-web-motion.sh` builds the helper, compiles SkyCut's side with `checks/WebMotion/` and renders real pages
-  (needs a logged-in session for WebKit, as on CI; about a minute; `SRTFLOW_WEB_MOTION_CHECKS=pure,clock,normal,alpha,format,scale,hostile,reach,memory,load-memory`
+  (needs a logged-in session for WebKit, as on CI; about a minute; `SRTFLOW_WEB_MOTION_CHECKS=pure,clock,normal,alpha,format,scale,secure,gpu,methods,moments,parts,hostile,reach,memory,load-memory`
   runs some groups): the page clock driven directly in a WKWebView, normal pages and identical renders, alpha values and fast = public,
   which movie a page becomes (opaque HEVC with every frame whole, see-through ProRes 4444 with alpha from the first frame, also when it turns
   see-through late; 10-bit colours against exact arithmetic; an HEVC encoder that isn't there, fails or hangs),
@@ -167,6 +167,28 @@
   enabled in full CI. Its budget has been 320 MB since 2026-11-20
   ([case](../bugfixes/2026-11-20-web-motion-hog-budget-at-its-edge.md)): with 600 MB a runner could stall below it. It still
   goes red if the budget is ignored, SkyCut never kills, or the WebKit processes are left uncounted (each tried).
+  Code shots (2026-12-19, [code shots](../architecture/code-shots.md)) add five groups. `secure`: the calibration run's proof of
+  the secure origin under the production lock (that URL first and once, a second navigation refused, a secure context, nothing
+  added but the GPU, cookies and storage refused), a missing switch (`SRTFLOW_WEB_MOTION_TEST_MISSING_SWITCH`) and a broken proof
+  (`…_TEST_BREAK_SECURE`) failing by name while WebGL2's measurement stands, a measurement that comes back missing
+  (`…_TEST_MEASURE=surface|storage`) proving nothing, the reach and hostile pages at that origin. `gpu`: the OffscreenCanvas
+  pattern on every frame, frame 0 included, also with every GPU queue's completion made 300 ms late (`…_TEST_GPU=pending`), a
+  visible WebGPU canvas a page error, every frame drawn twice and two renders identical, alpha. `methods`: the tag, the choice and
+  `MOTION_RENDER.method` per method, untagged pages, a method the tag doesn't name refused, injected lost device / out of memory /
+  lost WebGL context (`…_TEST_GPU=lost|oom|webgl`) as capability failures with kind and why and the next method after teardown, a
+  page that loses its own context a page error, a failed attempt's moments kept, WebGPU switched off
+  (`…_TEST_NO_WEBGPU=1`, macOS 15 simulated) leaving WebGL2. `moments`: reading and snapping, a function of the parameters, none,
+  two renders equal, malformed declarations failing `frame_entry` when asked and read as none otherwise, disagreeing instances
+  failing `same_twice`, the still-picture warning. `parts`: frames 8–15 of a 24-frame shot drawn with a new page over an HEVC movie
+  (the kept samples compared by the check itself, retimed, one description, seams, moments), progress while it joins, refusals (a
+  seam that differs, a see-through range into HEVC, encodes tagged BT.601 (`…_TEST_COLOUR=601`), a replaced base, one moment
+  name twice, four earlier pages), recovery giving the same frames, encodes and moments, and with alpha two overlapping ranges
+  whose recovery reproduces every boundary and mark. On a runner without WebGPU the `gpu` group and WebGPU's part of `methods`
+  fail unless `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` says so (then `gpu` prints how many checks didn't run; in `secure` it excuses
+  only WebGL2's own measurement); CI doesn't set it (2026-12-19). `checks/web-motion-wiring.sh` sections 4, 10 and 11 pin the
+  one secure origin, the GPU rules and the queue await, pairs published and carried in order, and joins only in the helper, by
+  proven passthrough.
+  Reverse verification: [web-motion renderer](../architecture/web-motion-renderer.md) section 13.
 
 - Web-motion placement: `scripts/check-motion-placement.sh` links real App objects in an isolated bundle and uses its own helper,
   defaults and temporary project. Small synthetic pages exercise checked upper-track placement, local hit alignment, the shared native/web
@@ -186,10 +208,60 @@
   quit, and the AI's side. The `again` group is
   Render Again, with the same films: each movie once, stop and go on, a failing page, no room, today's movie after an undo, who goes first.
   Contract: section 17 of the same document.
-  Core placement, the official-template suite, the movie formats, the clean-up and Render Again run in mandatory separate processes, each capped at 240
+  Code shots (2026-12-19, [code shots](../architecture/code-shots.md)): the `core` group also pins a movie and its receipt as a
+  pair (`ReceiptPairs`: binding, six distinct names, Save As carrying and first-use hashing, changed bytes, nothing published over a
+  valid pair, a crash between movie and receipt, a Save As while rendering; `ReceiptPairRaces`: Codex CXSHOTS3 B1–B3, each red
+  without its fix). A sixth group, `shots` (`ShotsParts`, `ShotsTies`, `ShotsAI`, `ShotsMethods`; 41 checks on 2026-12-19): a render
+  records its moments; part of a shot drawn over its movie keeps the rest byte for byte and records its recipe, earlier page and
+  base, under a key of its own, one undo step back and forth; an unchanged call keeps the composite, a changed whole render drops
+  the recipe and says so; a deleted composite drawn again from its recipe, drawn the same, without an undo step; an unreadable
+  recipe left missing with the reason; the part render's refusals with their reasons, changing nothing; a text tied to a moment
+  following a re-render in the same undo step, staying with Linkage off, untied by a hand move, a copy untied; set_motion `range`
+  answered with what it drew and kept, a refused range's reason and next step, `ties` as one undo step and its refusals, add_clips
+  `follow` tied on the moment (its refusals; a file with no hit landing its start); a shot drawn in parts on the clipboard as
+  version 2; the ladder with WebGPU simulated away (the best method recorded with what it wanted and why, the method in the key, an
+  injected lost WebGL context stepping down to 2D in a new run, recovery never upgrading). On a Mac without WebGL2 the step-down
+  checks fail unless `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` says so (then three checks are said not to run).
+  Core placement, the official-template suite, the movie formats, the clean-up, Render Again and code shots run in mandatory separate processes, each capped at 240
   seconds; any failure fails the script. Why so many: on CI the formats alone take 80 s and pushed the core group past its cap, and the clean-up with
   Render Again took 181 s on a fast runner, which would be 230 s on the slowest of the 14 runs before it (the core group: 151 to 206 s). The official group also checks every default twice, independent parameter pixels, portrait output, bundled
   preview receipts, persistence/reuse and mounted labels across language changes. All groups retain job/keep-awake cleanup checks.
+
+- Code shots' other checks (2026-12-19, [code shots](../architecture/code-shots.md) section 9; the edit receipt's and the UI's
+  checks have entries of their own). `swift run --arch arm64 SrtFlowSharedChecks`: the moment, moment-time, recipe and method
+  groups (names and bounds, `hit` refused, snapping, agreement between instances and attempts, the no-change warning, a composite's moments; half-open pieces through trims,
+  speed and splits; overlaying a range, the caps, seam frames, encode plans with lead-ins, a recipe whose sources are out of range
+  named instead of built on; the meta tag with comments, scripts and styles skipped). `swift run --arch arm64 SrtFlowCoreChecks`
+  (`MomentTieChecks`): `MomentTies`' anchors, upkeep, follow plan, before 0:00 and voice over voice, and a tied line split at, before
+  and after its anchor. `scripts/check-project-file.sh` groups 56–57 (`MotionParts.swift`): the v43 gate for a recipe, earlier
+  pages, moments, a method and a tie on each of the five kinds, none for a shot drawn whole or nothing tied, keys only when
+  present, round trips, an older file (drawn whole, moments unknown) and a newer one refused, a damaged recipe kept as one that
+  can't be joined, a damaged tie read as none, both halves of a split keeping the recipe. `scripts/check-voiceover-sync.sh`
+  (`momentsFollow`): a code shot the mapping moves takes its tied whoosh along in the same commit, `linkage.followed` lists it and
+  the note says so (red with rule 14 off or the old wording). `scripts/check-mcp.sh`: set_motion's documented fields with `range`
+  and `ties` (`GuidePilotChecks`), the new result names and reason codes known to the guide's checks (`CatalogNames.swift`), the
+  catalog within 100,000 (99,908 on 2026-12-19) and each schema within 4,500 bytes, edit_clip and generate_media aside
+  (set_motion 2,348, add_clips 2,538). Reverse verification of the AI's parameters: without `range` passed on, follow's tie or the
+  code-shot exclusion, 4 checks red; of rule 14: [linkage](../architecture/timeline-linkage.md) section 五; of the helper's groups:
+  [web-motion renderer](../architecture/web-motion-renderer.md) section 13.
+
+- Code shots in the edit receipt and in what the person sees (2026-12-19; contracts: [the edit receipt](../architecture/edit-receipt.md)
+  22, [code shots](../architecture/code-shots.md) sections 6–7). `SrtFlowSharedChecks` `ReceiptMomentChecks` (with the code shots'
+  receipts in `RowChecks`' rule that a row's group is where the counts count it; 586 checks in all on 2026-12-19): moments moved,
+  new, gone and trimmed out, a split that changes nothing, a shot drawn again never unchanged, a simpler drawing, a part render
+  narrowed only on the clip's own movie, tied items followed and explained, off their moment with each why and never twice, near
+  moments with a V1 cut, a merged line and a tie's followers, no section without code shots, the summary and counts, 200 shots ×
+  24 moments, 500 ties and 2,000 items in well under 0.5 s; eleven rules taken out, each red. `scripts/check-edit-receipt.sh`
+  `ShotChecks` (263 checks): the adapter's snapshot from real records, a re-render settled by `TimelineSettlement` with Linkage
+  on and off (through the analysis with the frozen switch), drawn again on another system, a part render's base by its movie's
+  receipt digest (read only; a movie replaced in place proves nothing), add_clips follow near 0:00 on a named audio track, merged
+  tied lines; the motion record's and its provenance's field tables; six rules taken out, each red. `scripts/check-motion-placement.sh`
+  `shots` (`ShotsUI`, 58 checks with the rest of the group): a block's ticks and seams and a tied item's head from its own
+  records through a trim and a speed change, the inspector's moments, earlier spans and recorded cause, a failed render said as a
+  kind; the ladder recording its cause's kind (six rules taken out, each red). `scripts/check-localization-coverage.sh`: no key or
+  value of any string table names WebGPU or WebGL (`RenderingNames.swift`; red with either put in). `scripts/check-e2e.sh`
+  (`code_shots.py`): the scenario in [code shots](../architecture/code-shots.md) section 9, through the real MCP helper.
+  `scripts/render-code-shots.sh <folder>` draws the pictures from stored records (graphical session; **not in `check-all.sh`**).
 
 - 官网样式表的先后（构建按共用关系分块，覆盖规则不许排在基础规则前面）：`website/tests/css-cascade.test.mjs`（源码级）和 `npm run check:seo`（按每个构建出来的页面实际加载的样式块核对），都在 CI 的网站那一步里。
 
@@ -421,10 +493,10 @@
   它的画面走：删 / 换位 / 切删 / 裁头 / 变速 / 定格 / 粘贴的同素材新段不算 / 撞上让开 / 拖动计划的名单，第 1f 组 `checks/TimelineSnap/Linkage.swift`；
   同 id 换了素材（upscale 换源、edit_clip 换文件）什么都不挪，第 1i 组 `LinkageSwap.swift`；画面自己分出去的声音（J / L 切）跟着那段画面走、
   挪到 0 之前的裁头，第 1j 组 `LinkagePartner.swift`；subtitles sitting on a sound off V1 (narration) follow that sound, not the picture, and ride a V1 drag
-  only with it — a new source range on a screen recording keeps them; typed subtitles over a silent picture follow it like text — group 1k `LinkageVoiceCues.swift`; a merged translation goes by all its originals' speech, head or tail trims alike — group 1l `LinkageMergedTranslation.swift`）：
+  only with it — a new source range on a screen recording keeps them; typed subtitles over a silent picture follow it like text — group 1k `LinkageVoiceCues.swift`; a merged translation goes by all its originals' speech, head or tail trims alike — group 1l `LinkageMergedTranslation.swift`; what is tied to a code shot's moment follows it (rule 14, 2026-12-19: a re-render, a move, speed and a trim of the shot; a split re-pointing ties and a narration's lines; the switch off and on again; before 0:00 and voice over voice, a presenter on V1 included; upkeep through a hand move, a volume edit and a deleted shot; V1 ripples and drags leaving tied items to their moment; a shot on V1 leading; ties that can't stay; a tied line and its translation; the half-open split of a tied clip; 2,000 items with 500 ties and 200 shots within 0.5 s, 120 drag steps over 400 generated lines within 0.75 s) — group 1n `LinkageMoments.swift`）：
   `scripts/check-timeline-snap.sh`；拖动/框选接线扫描：`checks/timeline-drag-wiring.sh`（拆在 `checks/timeline-drag-wiring/` 下的几节一起
   `source` 进来，含「拖动会话不进时间线的 @State」`drag-box.sh`、联动的接线 `linkage.sh`：`perform` / `liveApply` 收尾调 `TimelineLinkage.follow`、
-  只有 ⌫ / delete_items / cut_speech 传 `deletesContent: true`、三个拖动计划带上压着的东西；the teardown `teardown.sh`: the auto-scroll heartbeat stops and `dismantleNSView` lets go through `detach`, which publishes nothing）。
+  只有 ⌫ / delete_items / cut_speech 传 `deletesContent: true`、三个拖动计划带上压着的东西；since 2026-12-19 also `settle`'s and `settleLive`'s order (the magnet, the ties' bookkeeping outside the switch, then linkage), rule 14 run only from `TimelineLinkage`, and owned items skipped by V1's rules and the V1 drag；the teardown `teardown.sh`: the auto-scroll heartbeat stops and `dismantleNSView` lets go through `detach`, which publishes nothing）。
 - 冒烟拷工程的脚本不许整夹拷「下载」「桌面」「文稿」、家目录、根目录，太大的文件夹也不拷（真跑脚本、假的家目录）：`checks/copy-project-guard.sh`。
   Since 2026-12-03 also: an existing destination, named or reached through `..`, is refused with its files unchanged; a copy
   that stops half way leaves no `Edit.srtflowproj` and no mark; a finished one carries the mark the in-process smoke needs.

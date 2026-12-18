@@ -21,6 +21,9 @@ struct EditAssetKeys: Sendable {
     /// Standardized path → the file's identity the side was captured with (what a hash, a reading of its sound or new
     /// words must still match).
     var identities: [String: Identity] = [:]
+    /// A code shot's movie (standardized path) → the SHA-256 its receipt binds it to, read where a part render may have kept its
+    /// frames (`movieDigests`): what a composite's base must equal for its change to be only the frames it drew.
+    var movies: [String: String] = [:]
 
     struct Key: Equatable {
         var asset: String
@@ -92,6 +95,23 @@ struct EditAssetKeys: Sendable {
             }
         }
         return keys
+    }
+
+    /// The movies of `before`'s code shots that a part render may have kept frames of: the same clip in `after` drawn in parts,
+    /// under another movie. Each by the SHA-256 its receipt binds, only while the file is the one its receipt names (a stat): never
+    /// hashed or written here. Blocking: off the main thread.
+    static func movieDigests(before: TimelineState, after: TimelineState) -> [String: String] {
+        let composites = Dictionary((after.mainClips + after.laneClips).compactMap { clip in
+            clip.webMotion?.parts == nil ? nil : (clip.id, clip.webMotion?.provenance?.fingerprint)
+        }, uniquingKeysWith: { first, _ in first })
+        guard !composites.isEmpty else { return [:] }
+        var result: [String: String] = [:]
+        for clip in before.mainClips + before.laneClips {
+            guard let record = clip.webMotion, let key = composites[clip.id], key != record.provenance?.fingerprint,
+                  let digest = WebMotionReceipts.boundDigest(clip.sourceURL) else { continue }
+            result[clip.sourceURL.standardizedFileURL.path] = digest
+        }
+        return result
     }
 
     // MARK: Resolving

@@ -91,8 +91,9 @@ final class WebMotionEditorModel {
                     throw AIToolError(L10n("Choose an installed typeface before re-rendering."))
                 }
             }
-            // An unchanged draft has the same fingerprint as the clip's checked movie: that movie is reused, not rendered again.
-            let placed = try await WebMotionActions.place(record: record, replacing: original.id, project: project)
+            // An unchanged draft has the same fingerprint as the clip's checked movie: that movie is reused when its receipt binds it; a
+            // Re-render is a whole render (a shot drawn in parts is drawn whole again, plan 7.7; Codex CXSHOTS4 C6).
+            let placed = try await WebMotionActions.place(record: record, replacing: original.id, whole: true, project: project)
             original = placed.clip
             sourceLane = WebMotionSourceLane.capture(original.id, in: project.state)
             record = placed.rendered.record
@@ -119,9 +120,12 @@ final class WebMotionEditorModel {
     }
 }
 
-// Renderer errors deliberately retain the page's exact diagnostic text; ordinary model errors expose their message.
+// Renderer errors deliberately retain the page's exact diagnostic text; ordinary model errors expose their message. SkyCut's own
+// capability failures are said as their kind in the person's language (code-shots plan 8.4: never a rendering API's name).
 enum WebMotionUIError {
     static func message(_ error: Error) -> String {
+        if case WebMotionRenderError.capability(let failure) = error { return MotionCapabilityWords.line(failure.kind) }
+        if case WebMotionRenderError.noMethod(let kind, _) = error { return MotionCapabilityWords.line(kind) }
         if let render = error as? WebMotionRenderError { return render.description }
         if let tool = error as? AIToolError { return tool.message }
         return error.localizedDescription

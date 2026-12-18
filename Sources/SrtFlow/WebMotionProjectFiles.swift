@@ -104,7 +104,12 @@ enum WebMotionProjectFiles {
                manager.fileExists(atPath: clip.sourceURL.path) {
                 try carry(clip.sourceURL, to: destination)
             } else if manager.fileExists(atPath: destination.path), destination.standardizedFileURL != clip.sourceURL.standardizedFileURL {
+                // The file there must be this motion's movie before the clip shows it (Codex CXSHOTS4 C2), else the save is refused.
                 // Carried by an earlier save (maybe a SkyCut that carried no receipts): its receipt too, when there is none.
+                guard standsFor(destination, source: clip.sourceURL) else {
+                    throw CocoaError(.fileWriteFileExists, userInfo: [NSLocalizedDescriptionKey: "SkyCut/Motion/\(destination.lastPathComponent) "
+                        + "beside the new project isn't this project's motion movie. Move it away, then save again."])
+                }
                 try? carryReceipt(from: clip.sourceURL, to: destination)
             } else if !manager.fileExists(atPath: destination.path) {
                 let mark = CleanMark.url(beside: clip.sourceURL), carried = CleanMark.url(beside: destination)
@@ -162,6 +167,17 @@ enum WebMotionProjectFiles {
     private static func bindsItsMovie(_ receipt: URL) -> Bool {
         guard let data = try? Data(contentsOf: receipt), let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
         return object["movieSHA256"] is String
+    }
+
+    /// The movie at `destination` stands for the clip's (sizes only: a save stays inside its deadline): the size of the clip's own movie;
+    /// else another render of the key with a receipt there naming that file's size (one from before code shots names none: taken, as
+    /// before); without a receipt, only when the clip's own movie is gone (cleaned up: nothing to compare, the movie there is taken).
+    private static func standsFor(_ destination: URL, source: URL) -> Bool {
+        let there = size(of: destination), own = size(of: source)
+        if let own, there == own { return true }
+        guard let data = try? Data(contentsOf: WebMotionClipRecord.receipt(beside: destination)),
+              let receipt = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return own == nil }
+        return (receipt["movieBytes"] as? NSNumber).map { $0.int64Value == there } ?? true
     }
 
     private static func size(of url: URL) -> Int64? {

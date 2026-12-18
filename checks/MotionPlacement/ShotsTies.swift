@@ -39,8 +39,9 @@ import SrtFlowCore
                   "with Linkage off the title stays where it was, still tied")
     project.linkageEnabled = true
     edit { $0.updateTextOverlay(title.id) { $0.timelineStart += 2 } }
-    motionRequire(project.state.textOverlays.first { $0.id == title.id }?.momentTie == nil, "moving the tied title off its moment by hand unties it")
+    let handMoved = project.state.textOverlays.first { $0.id == title.id }
+    motionRequire(handMoved != nil && handMoved?.momentTie == nil, "moving the tied title off its moment by hand unties it")
     edit { $0.updateTextOverlay(title.id) { $0.momentTie = title.momentTie } }
     let copied = TimelineClipboardPayload(copying: project.state, clips: [], shapes: [], texts: [title.id], cues: [], filters: [])
-    motionRequire(copied?.texts.first?.momentTie == nil, "a copy carries no tie")
+    motionRequire(copied?.texts.count == 1 && copied?.texts.first?.momentTie == nil, "a copy carries no tie")
 }

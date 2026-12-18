@@ -19,6 +19,7 @@ from reference_edits import add_picture, add_titles, check_delivery_marks, check
 from reference_media import make_reference_media
 from reference_output import check_reference_output
 from edit_receipt import check_edit_receipt
+from code_shots import check_code_shots
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mcpclient import MCP
@@ -160,14 +161,15 @@ class Session:
         raise TimeoutError(f"Isolated SkyCut did not read the fixture license: {plan}")
 
 
-def main(bundle, ffmpeg, update_goldens, receipt_only=False):
+def main(bundle, ffmpeg, update_goldens, receipt_only=False, code_shots_only=False):
     work = bundle.parent / "work"
     work.mkdir()
-    if not receipt_only:
+    only = receipt_only or code_shots_only
+    if not only:
         make_media(work, ffmpeg)
     reference = work / "reference"
     reference.mkdir()
-    if not receipt_only:
+    if not only:
         make_reference_media(reference, ffmpeg)
     socket = bundle.parent / "bridge/mcp.sock"
     marker = socket.with_name("mcp-providers.json")
@@ -182,11 +184,15 @@ def main(bundle, ffmpeg, update_goldens, receipt_only=False):
             if receipt_only:   # a developer's run of the edit receipt's part alone (CI always runs the whole suite)
                 check_edit_receipt(session, work, ffmpeg)
                 return
+            if code_shots_only:   # a developer's run of the code shots' part alone
+                check_code_shots(session, work, ffmpeg)
+                return
             verify_mix_export(session, work, ffmpeg)
             session.edit("close_project")
             run_reference(session, reference, ffmpeg, update_goldens)
             session.edit("close_project")
             check_edit_receipt(session, work, ffmpeg)
+            check_code_shots(session, work, ffmpeg)
             # Last: it takes the front and the keyboard (project_focus.py says where it may run).
             if focus_enabled():
                 check_focus(session, bundle)
@@ -221,7 +227,9 @@ if __name__ == "__main__":
     parser.add_argument("ffmpeg", type=Path)
     parser.add_argument("--update-goldens", action="store_true")
     parser.add_argument("--receipt-only", action="store_true", help="only the edit receipt scenario (a developer's quick run)")
+    parser.add_argument("--code-shots-only", action="store_true", help="only the code shots scenario (a developer's quick run)")
     args = parser.parse_args()
     started = time.monotonic()
-    main(args.bundle.resolve(strict=True), args.ffmpeg.resolve(strict=True), args.update_goldens, args.receipt_only)
+    main(args.bundle.resolve(strict=True), args.ffmpeg.resolve(strict=True), args.update_goldens, args.receipt_only,
+         args.code_shots_only)
     print(f"E2E fixture and workflows completed in {time.monotonic() - started:.1f}s")

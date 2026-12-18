@@ -317,6 +317,8 @@ failures += verifyTables(named: "InfoPlist.strings", languages: languages, resou
 
 // zh-Hans names macOS apps and places the way Apple does (访达, not Finder): AppleNames.swift.
 failures += appleNameFailures(tables: ["Localizable.strings", "InfoPlist.strings"], resources: resources)
+// No table names a rendering API (WebGPU, WebGL): RenderingNames.swift.
+failures += renderingNameFailures(tables: ["Localizable.strings", "InfoPlist.strings"], languages: languages, resources: resources)
 
 let direct = scan(swiftFiles(under: sources))
 let occurrences = direct + dynamicKeys(in: swiftFiles(under: sources))

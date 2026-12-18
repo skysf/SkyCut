@@ -70,11 +70,6 @@ struct ClipBlockView: View, Equatable {
     /// 指针进出块上的标记帽子。扫帧 peek 的所有者是时间线容器，块只负责把
     /// 「悬着哪一枚」报上去（仲裁本体在 `VideoEditTimelineView.markerPeek`）。
     let onMarkerPeek: (Double?) -> Void
-    /// A code shot's moment ticks and part seams, and the head of an item tied to a moment (code-shots plan section 11). Only
-    /// the pictures pass them until moments and ties are stored (that plan's commits 8 and 9); then the block makes them from
-    /// its clip.
-    var shotMarks: CodeShotMarks?
-    var tieMark: MomentTieMark?
 
     /// 拖动中的渲染位移（秒）。nil = 没在被拖。被拖的块和跟着它动的伙伴都拿它
     /// 画位置 —— 拖动期间模型一个字都不改，所以 `timelineStart` 是拖前那个值。
@@ -114,7 +109,6 @@ struct ClipBlockView: View, Equatable {
         lhs.clip == rhs.clip && lhs.slot == rhs.slot && lhs.height == rhs.height
             && lhs.pps == rhs.pps && lhs.isSelected == rhs.isSelected
             && lhs.context == rhs.context && lhs.drag === rhs.drag && lhs.isDragMember == rhs.isDragMember
-            && lhs.shotMarks == rhs.shotMarks && lhs.tieMark == rhs.tieMark
     }
 
     var body: some View {
@@ -128,10 +122,12 @@ struct ClipBlockView: View, Equatable {
             ZStack(alignment: .topLeading) {
                 background
                 content(name: name)
-                if let shotMarks, !shotMarks.isEmpty {
-                    CodeShotMarksView(layout: shotMarks.layout(on: clip, pps: pps), width: width, height: height)
+                // A code shot's moment ticks and part seams, and the head of a clip tied to a moment (code-shots plan section 11):
+                // from this clip's own records only (a block reads nothing else).
+                if let marks = CodeShotMarks(clip: clip) {
+                    CodeShotMarksView(layout: marks.layout(on: clip, pps: pps), width: width, height: height)
                 }
-                if let tieMark { MomentTieMarkView(mark: tieMark, pps: pps, width: width, height: height) }
+                if let tie = MomentTieMark(clip: clip) { MomentTieMarkView(mark: tie, pps: pps, width: width, height: height) }
             }
             .timelineHiddenLook(clip.isHidden)
             if highlighted {

@@ -43,6 +43,8 @@ struct SubtitleCueBlockView: View, Equatable {
     let onToggleHidden: () -> Void
     /// 右键「剪切 / 拷贝 / 粘贴」（`VideoEditProject.runClipboardCommand`：右键的这一块在选中集合里就作用于整个选择）。
     let onClipboard: (TimelineClipboardCommand) -> Void
+    /// An original line tied to a code shot's moment (code-shots plan section 11): its row reads the line's tie and passes the value.
+    var tie: MomentTieMark? = nil
 
     /// 拖动中的渲染位移（秒）。nil = 没在被拖，按模型里的位置画。从 `drag.$offsets` 收。
     @State private var dragOffset: Double?
@@ -56,7 +58,7 @@ struct SubtitleCueBlockView: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.cue == rhs.cue && lhs.pps == rhs.pps && lhs.tint == rhs.tint
             && lhs.isSelected == rhs.isSelected && lhs.drag === rhs.drag && lhs.isDragMember == rhs.isDragMember
-            && lhs.canTrim == rhs.canTrim && lhs.isHidden == rhs.isHidden
+            && lhs.canTrim == rhs.canTrim && lhs.isHidden == rhs.isHidden && lhs.tie == rhs.tie
     }
 
     var body: some View {
@@ -77,6 +79,9 @@ struct SubtitleCueBlockView: View, Equatable {
             // 宽和高都与框选的命中判定共用常量：画多大就该按多大判，
             // 否则一条 0.05 秒的 cue 框得中却看不见、或反过来。
             .frame(width: width, height: TimelineMarquee.cueHeight)
+            .overlay(alignment: .bottomLeading) {
+                if let tie { MomentTieMarkView(mark: tie, pps: pps, width: width, height: TimelineMarquee.cueHeight) }
+            }
             // 把手要在 .offset 之前挂上，不然会留在块没偏移时的位置（同剪辑 / 形状块）。
             .overlay(alignment: .leading) { trimHandle(leading: true) }
             .overlay(alignment: .trailing) { trimHandle(leading: false) }

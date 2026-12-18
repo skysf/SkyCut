@@ -197,6 +197,20 @@
     `front` section (`editing_target`, `frontmost`); the map's Projects line names it. The new result names and reason codes
     are in `CatalogNames.swift`. No limit was raised: the catalog went from 98,081 to 98,420 of 100,000, the instructions
     stay at 1,115 of 1,200.
+22. **Code shots** (2026-12-19, [code shots](code-shots.md)): three parameters with one-line descriptions, set_motion's `range`
+    ("[from, to]: with clip_id, redraw only these frames") and `ties` ("Alone, with clip_id: tie items to its moments"), both
+    ending in their guide section, and add_clips' `follow` ("shot_id.moment: land its hit (else start) on a code shot's
+    moment, tied").
+    set_motion's topic gained four sections, `moments`, `ties`, `part_render` and `methods`, which its reading tip names ("moments,
+    ties, part_render and methods when you use them"): what a page may declare and what the answer and get_timeline say; what
+    can be tied, follow's refusals, what doesn't follow and why; a range's reason codes and when a part render pays; how a GPU
+    page names its methods, the OffscreenCanvas pattern, what a step-down says, and never naming graphics methods in words the
+    user sees. add_clips' overview names `follow`, get_timeline's the `moments` and `follows` in its result, get_status's
+    `motion_rendering`; the new result names and reason codes are in `CatalogNames.swift`. Room came from set_motion's own
+    descriptions: `page`, `fields`, `fonts`, `format` and `restore` were shortened, and three of them now point at the guide
+    sections that explain them (`page_contract`, `format`, `results`). No limit was raised: the catalog went from 99,672 to
+    99,908 of 100,000 (measured with the commit and again by Codex's review), set_motion's parameters take 2,348 bytes and
+    add_clips' 2,538, of 4,500.
 23. **The Neural Engine's status and the restart request** (2026-12-19, [the Neural Engine](neural-engine.md),
     [AI interface](ai-control-mcp.md) section 4, item 73): get_status's topic gains a `neural_engine` section (the states,
     `skycut` and `service` apart, the restart, the hint; calls never hang and say "not checked"; when stuck, tell the user

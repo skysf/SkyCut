@@ -4,8 +4,8 @@ import SrtFlowShared
 @testable import SrtFlow
 
 // No false "unchanged" (Codex CXRCPT1 sweep (a), docs/architecture/edit-receipt.md "Every stored field"):
-// - every stored field of TimelineState, EditClip, EditLane, the subtitle cue, document and companion, texts, shapes and
-//   filters is in EditSnapshotFields, compared or left out with a reason; a new field is red until it is classified, and a
+// - every stored field of TimelineState, EditClip, EditLane, the subtitle cue, document and companion, texts, shapes,
+//   filters, a code shot's record and its provenance is in EditSnapshotFields, compared or left out with a reason; a new field is red until it is classified, and a
 //   table naming a field that is gone is red too;
 // - each of the fields CXRCPT1 found unseen now shows: a transition's kind at the same length, an entrance or exit split
 //   off its clip (no change at all), a hidden cue, a translated line, the subtitles' visibility and style, the master moved
@@ -29,6 +29,9 @@ func runFieldChecks(_ checks: Checks, media: Media) throws {
     covered("TextOverlay", TextOverlay(text: "T", timelineStart: 0, duration: 1, row: 0), EditSnapshotFields.text)
     covered("ShapeAnnotation", ShapeAnnotation(kind: .rectangle, timelineStart: 0, duration: 1), EditSnapshotFields.shape)
     covered("FilterClip", FilterClip(preset: .coldIron, strength: 1, timelineStart: 0, duration: 1, layer: 0), EditSnapshotFields.filter)
+    covered("WebMotionClipRecord", WebMotionClipRecord(page: "", fps: 24), EditSnapshotFields.motionRecord)
+    covered("WebMotionClipProvenance", WebMotionClipProvenance(fingerprint: "", renderer: 0, macOS: "", webKit: ""),
+            EditSnapshotFields.motionProvenance)
     // Every key a clip writes to the project file is classified too (a field written under another name would slip by).
     if let data = try? VideoEditProjectIO.makeEncoder().encode(media.talkClip()),
        let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] {

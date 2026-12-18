@@ -116,12 +116,13 @@ enum MCPGuideMotionTopic {
             MCPGuideSection(name: "part_render", about: "range: redraw only some frames of a shot over its movie, and the refusals", text: """
             With clip_id and a changed page, template, parameters or fonts, range=[from, to] (page seconds) draws only \
             those frames; the others are kept byte for byte from the shot's movie, and two frames each side are drawn and \
-            must match (else seams_differ). The length, hit, size, frame rate, format and method stay. Refused with one \
-            reason and nothing changed: timing_differs, method_differs, receipt_unbound (render the whole shot once first), \
-            key_changed (drawn on another system), method_unavailable, clean_up_running, range_outside, range_empty, \
-            range_whole, past_caps, see_through, format_differs, base_changed, moment_twice; then render the whole shot. \
-            A later call without range draws every frame with the newest page and drops the parts. Worth it for heavy \
-            shots where only part changes.
+            must match (else seams_differ). The length, hit, size, frame rate, format and method stay; the answer's range \
+            says what was asked and drawn. Refused with one reason and nothing changed: timing_differs, method_differs, \
+            receipt_unbound (a movie from before parts: set_motion with only its clip_id draws it once as it is, then the \
+            range works), key_changed (drawn on another system), method_unavailable, clean_up_running, range_outside, \
+            range_empty, range_whole, past_caps, see_through, format_differs, base_changed, moment_twice; then render the \
+            whole shot. A later call without range (other than a move or a new name) draws every frame with the newest page \
+            and drops the parts. Worth it for heavy shots where only part changes.
             """),
             MCPGuideSection(name: "methods", about: "pages that draw with the GPU: skycut-methods, the fallback, what a step-down says", text: """
             A page that draws with the GPU names its methods, best first: <meta name="skycut-methods" content="webgpu \

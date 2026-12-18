@@ -48,6 +48,7 @@ runFixChecks()
 runKindChecks()
 runRowChecks()
 runMomentChecks()
+runReceiptMomentChecks()
 runRecipeChecks()
 runPerformanceChecks()
 

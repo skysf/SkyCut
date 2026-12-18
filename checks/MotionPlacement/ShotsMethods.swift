@@ -20,7 +20,8 @@ import SrtFlowWebMotionKit
                                                  project: fixture.project)
     let best: MotionMethod = real.webgl2.available ? .webgl2 : .canvas2d
     let method = first.clip.webMotion?.provenance?.method
-    motionRequire(method?.used == best.rawValue && method?.wanted == "webgpu" && method?.why?.contains("simulated") == true,
+    motionRequire(method?.used == best.rawValue && method?.wanted == "webgpu" && method?.why?.contains("simulated") == true
+                    && method?.kind == "unavailable",
                   "a page that names its methods draws with the best this Mac has, recording what it wanted and why not: \(String(describing: method))")
     let plain = try WebMotionCache.fingerprint(first.rendered.record, versions: WebMotionEnvironment.versions,
                                                fonts: WebMotionEnvironment.fontIdentities(WebMotionCache.fonts(of: first.rendered.record)))
@@ -37,8 +38,9 @@ import SrtFlowWebMotionKit
                                                    project: fixture.project)
     unsetenv("SRTFLOW_WEB_MOTION_TEST_GPU")
     let down = stepped.clip.webMotion?.provenance?.method
-    motionRequire(down?.used == "2d" && down?.wanted == "webgpu" && down?.why?.contains("WebGL context was lost") == true,
-                  "a lost WebGL context steps down to 2D in a new run, recording why: \(String(describing: down))")
+    motionRequire(down?.used == "2d" && down?.wanted == "webgpu" && down?.why?.contains("WebGL context was lost") == true
+                    && down?.kind == "context_lost",
+                  "a lost WebGL context steps down to 2D in a new run, recording why and its kind: \(String(describing: down))")
     // Recovery redraws with the recorded method: never an upgrade, also where the better one works again.
     let movie = stepped.clip.sourceURL
     fixture.resetUndo()
@@ -51,6 +53,13 @@ import SrtFlowWebMotionKit
     let back = fixture.project.state.clip(with: stepped.clip.id)
     motionRequire(FileManager.default.fileExists(atPath: movie.path) && back?.sourceURL == movie && back?.webMotion?.provenance?.method?.used == "2d",
                   "recovery draws the stepped-down movie again with its recorded method, under its own name")
+    // Codex CXSHOTS4 C5: part of the 2D shot drawn with a record that carries the WebGL2 shot's facts (as a template from it does):
+    // the range is drawn with the method the kept frames were drawn with.
+    guard let back, var other = first.clip.webMotion else { return }
+    other.parametersJSON = ##"{"from":0.5,"late":"#2050f0","tone":"#20a0f0"}"##
+    let part = try await WebMotionActions.place(record: other, replacing: back.id, range: 0.5...1.0, project: fixture.project)
+    motionRequire(part.clip.webMotion?.parts != nil && part.clip.webMotion?.provenance?.method?.used == "2d",
+                  "a range keeps the method its shot's kept frames were drawn with, whatever record it came with: \(String(describing: part.clip.webMotion?.provenance?.method))")
 }
 
 /// Names its methods; draws with WebGL2 when told so (a context the checks can lose), else on a 2D canvas.
@@ -63,7 +72,7 @@ const gl=MOTION_RENDER.method==='webgl2'?g.getContext('webgl2',{preserveDrawingB
 const x=c.getContext('2d');
 window.motion={frame(t){
   if(gl){gl.clearColor(0.2,0.4+t*0.4,0.6,1);gl.clear(gl.COLOR_BUFFER_BIT);}
-  else{x.fillStyle=MOTION_PARAMS.tone;x.fillRect(0,0,W,H);x.fillStyle='#ffffff';x.fillRect(10+t*80,40,40,40);}
+  else{const P=MOTION_PARAMS;x.fillStyle=(P.from!==undefined&&t>=P.from)?P.late:P.tone;x.fillRect(0,0,W,H);x.fillStyle='#ffffff';x.fillRect(10+t*80,40,40,40);}
 }};
 </script></body></html>
 """#

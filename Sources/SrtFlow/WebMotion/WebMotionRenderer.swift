@@ -73,6 +73,9 @@ enum WebMotionRenderError: Error, CustomStringConvertible {
     /// Part of the shot can't be drawn this way (the seams differ, a see-through frame into a movie without alpha, the kept
     /// movie changed…): render the whole shot.
     case partRefused(WebMotionPartRefusal)
+    /// No method the page names can draw here (each one failed or isn't available): the last failure's kind, for the person's words,
+    /// and the text for the AI.
+    case noMethod(WebMotionCapabilityFailure.Kind, String)
     case cancelled
 
     var description: String {
@@ -84,6 +87,7 @@ enum WebMotionRenderError: Error, CustomStringConvertible {
         case .rendererFailed(let message): message
         case .capability(let failure): failure.why
         case .partRefused(let refusal): refusal.message
+        case .noMethod(_, let message): message
         case .cancelled: "The render was cancelled."
         }
     }

@@ -49,7 +49,9 @@ import SrtFlowMCPKit
         try await AITimelineTools.addClips(AIToolArguments(["clips": [["sound_effect": ["preset": "whoosh"], "follow": .string("\(shotID).land")]]]), project)
     }
     let whoosh = project.state.allClips.first { $0.momentTie?.shot == placed.clip.id && $0.isAudioOnly }
-    motionRequire(!added.isError && whoosh != nil && abs(TimelineLinkage.Piece(whoosh!).time(atSource: whoosh!.momentTie!.anchor) - moment) < 0.001,
+    // The effect's own peak, as the answer places it (from the synth's hit, not from the tie): on the moment (Codex CXSHOTS4 C13).
+    let peak = added.payload["added"]?.arrayValue?.first?["hit_at"]?.doubleValue
+    motionRequire(!added.isError && whoosh?.momentTie?.moment == "land" && peak.map { abs($0 - moment) < 0.002 } == true,
                   "add_clips follow lands the effect's hit on the moment and ties it there: \(added.payload)")
     try await runMotionFollowEdges(fixture, shot: placed.clip.id, moment: moment)
 }
@@ -99,4 +101,24 @@ import SrtFlowMCPKit
     parts.parts[0].end = 2
     record.parts = parts
     motionRequire(WebMotionCache.recording(result, in: record).parts == parts, "a recipe that can't be read is kept as it is, never digested")
+
+    // Codex CXSHOTS4 C11: the moment trimmed out of the shot while the effect was made: refused with its reason, nothing added.
+    let length = project.state.clip(with: shot)?.sourceDuration ?? 1
+    AIClipFollow.beforeCommitForChecks = {
+        AIClipFollow.beforeCommitForChecks = nil
+        project.applyDocumentRepair { $0.update(shot) { $0.sourceDuration = 0.5 } }
+    }
+    defer {
+        AIClipFollow.beforeCommitForChecks = nil
+        project.applyDocumentRepair { $0.update(shot) { $0.sourceDuration = length } }
+    }
+    let clips = project.state.allClips.count
+    var reason: String?
+    do {
+        _ = try await AICallContext.$current.withValue(fixture.context) {
+            try await AITimelineTools.addClips(AIToolArguments(["clips": [["sound_effect": ["preset": "tick"], "follow": follow]]]), project)
+        }
+    } catch let error as AIToolError { reason = error.details["reason"]?.stringValue }
+    motionRequire(reason == "moment_not_shown" && project.state.allClips.count == clips,
+                  "a moment trimmed out while the effect was made: follow is refused (\(reason ?? "not refused")), nothing added")
 }
