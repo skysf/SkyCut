@@ -295,11 +295,16 @@ extension VideoEditProject {
         )
     }
 
-    /// The writer tells this project how each write really ended (even after its caller stopped waiting).
+    /// The writer tells this project how each write really ended (even after its caller stopped waiting). Its hand edits' diffs
+    /// are part of a write only while the document has a file: an untitled one's are no save's, so its close and Quit never
+    /// wait for them (Codex CXRCPT6 finding 2: Quit went round on an empty untitled document while a diff ran).
     private func connectedWriter() -> ProjectFileWriter {
         if fileWriter.landed == nil {
             fileWriter.landed = { [weak self] request, result in self?.applyWrite(request, result) }
-            fileWriter.preparing = { [weak self] in self.flatMap(HandsOffRecorder.settling) }
+            fileWriter.preparing = { [weak self] in
+                guard let self, self.documentURL != nil else { return nil }
+                return HandsOffRecorder.settling(self)
+            }
         }
         return fileWriter
     }
