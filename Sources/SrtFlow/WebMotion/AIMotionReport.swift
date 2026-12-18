@@ -52,7 +52,7 @@ enum AIMotionReport {
     /// look_times, what a part render drew and kept, a recipe dropped by a whole render, a method other than the page wanted.
     private static func shots(_ placement: WebMotionActions.Placement, into payload: inout [String: JSONValue]) {
         let (clip, rendered) = (placement.clip, placement.rendered)
-        if let moments = rendered.record.provenance?.moments {
+        if let moments = rendered.record.provenance?.moments, !moments.isEmpty {
             payload["moments"] = .array(moments.map { ["name": .string($0.name), "frame": .number(Double($0.frame)), "time": AIFormat.seconds($0.time)] })
             let piece = TimelineLinkage.Piece(clip)
             let shown = moments.map { piece.time(atSource: $0.time) }.filter { $0 >= clip.timelineStart && $0 < clip.timelineEnd }.prefix(3)

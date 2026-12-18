@@ -26,7 +26,8 @@ enum AIMotionSummary {
     /// A clip's web motion; `clip` gives its moments their timeline times (`at` while this piece shows them; `local`: page seconds).
     static func clip(_ record: WebMotionClipRecord, in clip: EditClip) -> JSONValue {
         guard case .object(var values) = Self.clip(record) else { return Self.clip(record) }
-        if let moments = record.provenance?.moments {
+        // Only a page that names moments says so: one without (or a movie from before moments) reads as before.
+        if let moments = record.provenance?.moments, !moments.isEmpty {
             let piece = TimelineLinkage.Piece(clip)
             values["moments"] = .array(moments.map { moment in
                 let at = piece.time(atSource: moment.time)
