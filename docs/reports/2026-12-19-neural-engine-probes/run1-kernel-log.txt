@@ -1,0 +1,2 @@
+2026-12-19 05:13:03.216 Df kernel[0:3433dfb] (AppleH11ANEInterface) : aneVnodeSecureLookup: Success vnode: <private> iocount: 1 usecount: 1 size: 5406720 filePath: <aned cache>/25G342/ModelAssetsCache/com.apple.SHARED_SYSTEM_MODELS/6E4DEF80D3900ED743F041034C07F5E21B283126420358C515E0BE1A5A2F3A18/45EF89817FA2EDB05D551192EE771796E
+2026-12-19 05:13:03.216 Df kernel[0:3433dfb] (AppleH11ANEInterface) : ANE_ProgramInitialSetup: Model verification passed - isPrecompiledModel: 0 isModelVerifiedBySignatureCheck: 0
