@@ -1628,10 +1628,12 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
   since its newest version. `undo version=` puts the whole project back to a saved version as one undo step; `get_status` lists them.
   "Undo This Round" above is unchanged (in memory, exact, latest round only); the versions are what survive a restart.
   A round's version is named only for the document it began on (another file opened into the window keeps the round), and
-  in the folder of the project's file now: Save As saves the round's starting point again in the new folder and names that.
+  in the folder of the project's file now: Save As saves the round's starting point again in the new folder and names that,
+  and a file moved behind a symbolic link (same path, another folder) names none until a save follows it.
 - **Time per round** (2026-12-18, [edit receipt plan](../plans/2026-12-17-edit-receipt.md) section 10, `AIRoundTime`):
   `get_status`'s project info has `round` for the project's latest round that began, kept until the next one begins (none
-  before the first; open_project on the open project keeps it): `phase`, `edits` (its changing calls), `fixes` (the receipt's
+  before the first; open_project on the open project keeps it; another file opened into the window has none until its first
+  change begins one): `phase`, `edits` (its changing calls), `fixes` (the receipt's
   fixes applied), `skycut_seconds` (SkyCut's own wall time: each AI call on the project that got its turn while the round
   worked, from that turn to its result, and each job such a call started, its attempts only, overlaps once) and
   `queued_seconds` (its calls only waiting for their turn). The AI's thinking and the idle tail count nowhere; two timestamps

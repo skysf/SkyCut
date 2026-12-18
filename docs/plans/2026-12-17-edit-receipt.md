@@ -400,7 +400,8 @@ them.
   overlapping calls and jobs count once. A call's wait for its turn is kept apart: the seconds in which the round's calls
   only waited and nothing of it ran. The AI's thinking and the 30 s idle tail are left out.
 - **Where it shows:** `get_status`'s project info, `round`, for the project's latest round that began, until the next one
-  begins (none before the first; opening the open project again keeps it): `phase`, `edits`, `fixes`, `skycut_seconds`
+  begins (none before the first; opening the open project again keeps it; another file opened into the window has none until
+  its first change, which begins one): `phase`, `edits`, `fixes`, `skycut_seconds`
   and `queued_seconds`. The receipt reports its own time, split into freezing, analysis and waiting for inputs.
 - **The rule:** time per round may not get slower, like export speed. A change that adds work to a changing call or to the
   receipt shows before and after numbers from the step-0 scenario in its PR.
@@ -964,3 +965,32 @@ the first for time per round, the third and last for the typing kept through a r
     (it is the last step) and a further AI edit clears its redo (`AIProjectTools.undo`): low likelihood, for the coordinator.
     To the backlog: CXRCPT8 finding 1 (Quit right after a Save As of an untitled, empty project), CXRCPT7's note (a queued
     banner click attaching to a newer round), and the earlier rounds' items as before.
+
+PR 2 fix round 2c (Codex CXRCPT9, 2026-12-18: the third and last fix round for the receipt's identity, the second for time
+per round; narrow, then merge without a further review round), where the code now differs from items 91–97:
+
+98. **A failed version write never deletes anything** (CXRCPT9 finding 3, brought in by item 91). The dated write removed
+    whatever was at the version's name when it failed, a folder the listing skips included, with its contents. Every version
+    is now written and dated under a private name and takes its name with `ExclusivePlacement.create`, which never replaces
+    anything: a name already taken is a failed save (that moment has no version), and a failure removes only the private file.
+99. **Another document never inherits a working round** (CXRCPT9 finding 1). The main window's project closed and another
+    opened there within the idle period kept the round working (item 94's `rebase` kept its phase and `began`): the new
+    document's first export counted for it, and its snapshot came before the person's own changes, so a receipt could compare
+    the opening state with itself. `rebase` onto another document now cancels the idle end, returns a working round to idle
+    and clears `began`; the document's first change begins its round (snapshot, id, timing owner). A round still working on
+    another document because the person opened a file into the window (nothing rebases it; the session's next calls are
+    refused as "replaced" until it opens that file, another session may take the main window's project over) begins again
+    at the next change of the new one (`beginIfNeeded`).
+100. **The starting version is named only in the folder it was saved in** (CXRCPT9 finding 2). The folder of versions follows
+    the symlink-resolved path at each request, while item 91's carry runs only when the document URL changes: a file moved
+    behind a symbolic link keeps its path but gets another folder, where the round's end may be saved as v1. The round keeps
+    the folder its starting version was saved in beside the id, and every reader asks `AIRound.startingVersion(of:)`
+    (get_status, the AI's result, `undo version=`'s suggestion, the banner's line, `showsReceipt` and the popover's read),
+    which names it only while that is still the project's folder: none (no receipt, no `before_round_version`) until a save
+    that follows the file carries it.
+101. **The fresh review** (Opus at xhigh, this round's diff) confirmed nothing under the bar. **Left**: nothing of this
+    round's items. To the backlog, low likelihood: the receipt's readers resolve the project's path on the main thread (the
+    popover's read already did, in the same turn), so a stalled drive delays the popover; a folder or link at the next
+    version's name makes that project's later versions fail until it is gone (nothing is replaced); an inspect_video mark or
+    a film production change that begins a round inside its call marks that round changed by others (the call's context
+    names the round before; for an idle round since before this round, now also for a round of another document).

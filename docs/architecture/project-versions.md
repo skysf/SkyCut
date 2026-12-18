@@ -35,9 +35,12 @@
 2. **Never an empty timeline** (nothing to keep) and **never a project without a file** (a version belongs to a project file).
 3. Writing is synchronous on the main actor (a project's own file is written off it since 2026-11-19, `ProjectFileWriter`;
    versions are not yet). If it fails (full disk), that moment has no version and the round goes
-   on; the AI's result then names no version. A version goes into the local Application Support folder, but its media may
-   sit on a sleeping or stuck external drive, so writing it asks the media files nothing: the media records are the
-   project's last ones (`mediaRecords: .known`; a media file the project has not saved yet gets only its path and name).
+   on; the AI's result then names no version. A version is written and dated under a private name and takes its name with
+   `ExclusivePlacement.create`: a name already taken (a folder the listing skips) is a failed save, and nothing at a version's
+   name is ever replaced or removed (2026-12-18, Codex CXRCPT9 finding 3). A version goes into the local Application Support
+   folder, but its media may sit on a sleeping or stuck external drive, so writing it asks the media files nothing: the
+   media records are the project's last ones (`mediaRecords: .known`; a media file the project has not saved yet gets only
+   its path and name).
    Since [subtitle and version saves touched drives on the main thread](../bugfixes/2026-11-19-subtitle-and-version-saves-touch-drives-on-main.md):
    before it, every version asked each media file for a bookmark and its size, on the main thread.
 
@@ -130,7 +133,8 @@ field, media references included.
 
 - Renaming or moving a project file starts a new list (the folder follows the path); the old versions stay until the age sweep.
   The AI round's starting version is saved again in the new list when Save As moves the file, dated when it was first saved,
-  so the id the round names is always this list's ([edit receipt](edit-receipt.md) contract 18).
+  so the id the round names is always this list's ([edit receipt](edit-receipt.md) contract 18). A file moved behind a symbolic
+  link keeps its path but changes its list: the round then names no starting version until a save follows the file.
 - Versions stay on this Mac; they are not part of the project when it is copied elsewhere.
 - Dates inside the timeline keep whole seconds in a version (the project file's format); the in-memory "Undo This Round" is exact.
 - Row heights are not restored (decoration).
@@ -147,7 +151,7 @@ field, media references included.
   to the same version changes nothing; `get_status`; pruning to 30 with numbers that keep counting; a never-saved project named
   only after its save; an empty start; the errors (unknown id, `round` with `version`, no versions); two projects interleaved keep
   their own versions and going back on one leaves the other alone; `undo round=true` is exact and keeps what it left; a version
-  whose media file was moved follows it.
+  whose media file was moved follows it; a folder at the next version's name stays with its contents, the save failing.
 - `checks/project-versions-wiring.sh` (scan): the router reports after `saveIfNeverSaved`, `undo` is async and hands `version` over
   first, the three save points in `AIRound`, the restore path (`restoreTimeline` in a step, no `perform`, `load`), `get_status`,
   forgetting a closed project's store, only `ProjectFileWriter` (a project's own file) and the store write project files, the menu item and its sheet.

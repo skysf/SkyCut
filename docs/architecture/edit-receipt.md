@@ -197,6 +197,10 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     starting version is an id of the project's folder of versions as it is now: when the project's file moves (Save As, a save
     that followed the moved file), the round saves its starting point again in the new folder, dated when it was first saved
     (`AIRound.projectMoved`), and names that one, none when it can't (no receipt): the new folder's v1 may be the round's end.
+    The round keeps the folder its starting version was saved in, and names it only while that is still the project's folder
+    (`AIRound.startingVersion`: a file moved behind a symbolic link keeps its path but not its folder): none until a save that
+    follows the file carries it. Another file opened into the window starts no round: a round still working goes idle, and the
+    new document's first change begins one, its snapshot taken then.
     The read looks the id up in the same turn it reads, and reads nothing once another document is open. A
     read starts only when the person opens the popover, and only when there is no popover read of the project as it is now
     (the timeline changed since, a new round began, another document is open); it waits its turn on the project's
@@ -306,13 +310,15 @@ judges cuts by sound only, but a carried index is used.
   the store reads, a read cancelled when the popover closes, "Fix these" and the read after it, a click whose shown list was
   replaced, a late read of an older document, a new round, another document opened into the window (a read still waiting
   then reads nothing), a Save As during the round (the receipt still lists the change, get_status names the start saved in
-  the new folder);
+  the new folder), a file moved behind a symbolic link (no start named, no receipt, until a save follows it and carries it);
   the rows: four, problems first, each at its own time, a click a second before it, for spots and held fixes, a problem past
   the listed spots, each spot counted once); a popover read while it transcribes (`PopoverReadChecks`, a held stand-in
   recognizer: the timeline changed during an open read, the popover closed during one); SkyCut's time per round through the
   router (`RoundTimeChecks`: overlaps once, a queued wait apart, a job landing later and one tried again (its attempts), the idle
   tail, a call after the round and its job (`listen mix=true`), a new round at zero beside a read that got its turn before it,
-  the open project opened again keeping its round, finished or working, a fresh open showing none).
+  the open project opened again keeping its round, finished or working, a fresh open showing none, another file opened into
+  the window mid-round by open_project or by the person: an export before its first edit counts for no round, and the round
+  starts at that edit, so a change the person made before it is what the receipt compares with).
 - `scripts/check-player-clock.sh` (`LandingChecks`): a stop before the end reached from the tick on a real player, the next
   start positioned, kept by a landing at the sound and by a rebuild during a positioned or cold start, dropped by Pause, a seek
   and an edit.
