@@ -52,13 +52,34 @@ public struct FrameRateMismatch: Codable, Equatable, Sendable {
 public struct Spot: Codable, Equatable, Sendable {
     public var from: Double
     public var to: Double
-    /// Why, in English, for the AI: the text of each of `kinds`.
+    /// Why, in English, for the AI: the text of each of `marks`.
     public var reasons: [String]
-    /// Why, as kinds (EditReceiptKinds) the App says in the person's language; not in the JSON.
-    public var kinds: [SpotReason] = []
+    /// Why, as kinds (EditReceiptKinds) the App says in the person's language, each with the change's own time; not in the JSON.
+    public var marks: [SpotMark] = []
+
+    public init(from: Double, to: Double, reasons: [String], marks: [SpotMark] = []) {
+        self.from = from
+        self.to = to
+        self.reasons = reasons
+        self.marks = marks
+    }
+
+    /// The reasons' kinds, in the order they were listed.
+    public var kinds: [SpotReason] { marks.map(\.reason) }
 
     private enum CodingKeys: String, CodingKey {
         case from, to, reasons
+    }
+}
+
+/// One reason a spot is listed, and the change's own time: timeline seconds after the round, unpadded, clamped to the film.
+public struct SpotMark: Equatable, Sendable {
+    public var reason: SpotReason
+    public var at: Double
+
+    public init(reason: SpotReason, at: Double) {
+        self.reason = reason
+        self.at = at
     }
 }
 

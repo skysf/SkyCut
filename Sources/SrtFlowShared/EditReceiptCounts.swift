@@ -11,8 +11,9 @@ import Foundation
 //   longer linked to it; each replaced sound that needs a look at the lips; each subtitle that no longer matches the words
 //   heard; each clip added at a frame rate that doesn't fit;
 // - unverified: the parts SkyCut could not check, as `could_not_check` names them.
-// The summary line the AI reads counts with the same numbers. The fourth, fixed, is not the receipt's: the App counts the
-// fixes applied in the round, by the AI or the person (AIRound), since a later read starts with none applied.
+// The summary line the AI reads counts with the same numbers, and each spot reason's group (EditReceiptRows) puts it where
+// these count it. The fourth, fixed, is not the receipt's: the App counts the fixes applied in the round, by the AI or the
+// person (AIRound), since a later read starts with none applied.
 // What it doesn't: the findings themselves (EditReceipt and its steps), how the App shows them.
 
 /// What the person's one line of counts says about a receipt.

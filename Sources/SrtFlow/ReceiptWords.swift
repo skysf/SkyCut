@@ -4,19 +4,17 @@ import SrtFlowShared
 // MARK: - The receipt in the person's words (edit receipt plan section 9)
 //
 // What it covers: what the AI banner's popover says for the receipt's kinds, in the app's language (L10n): why a spot is worth
-// watching (SpotReason; a row shows the one that matters most, its help lists them all), why a fix is held (HeldFix.Reason),
-// and what "Fix these" ended with (EditFixApply.BannerRefusal). The receipt's English text is for the AI and is never shown.
-// What it doesn't: which kinds there are (SrtFlowShared's EditReceiptKinds), the popover itself (AIRoundReceiptView).
+// watching (SpotReason: a row names its spot's lead reason, its help lists them all in priority order, both from
+// EditReceiptRows), why a fix is held (HeldFix.Reason), and what "Fix these" ended with (EditFixApply.BannerRefusal). The
+// receipt's English text is for the AI and is never shown.
+// What it doesn't: which kinds there are and their order (SrtFlowShared's EditReceiptKinds, EditReceiptRows), the rows'
+// times (ReceiptRows), the popover itself (AIRoundReceiptView).
 
 enum ReceiptWords {
-    /// The reason a spot's row shows: the one that matters most.
-    static func spot(_ kinds: [SpotReason]) -> String {
-        kinds.min { rank($0) < rank($1) }.map(reason) ?? L10n("Edited here")
-    }
-
-    /// Every reason of a spot, the one that matters most first (the row's help).
-    static func reasons(_ kinds: [SpotReason]) -> String {
-        kinds.sorted { rank($0) < rank($1) }.map(reason).joined(separator: "\n")
+    /// Every reason of a spot, the one its row names first (the row's help).
+    static func reasons(_ spot: Spot) -> String {
+        spot.marks.sorted { ($0.reason.priority, $0.at) < ($1.reason.priority, $1.at) }.map { reason($0.reason) }
+            .joined(separator: "\n")
     }
 
     static func reason(_ kind: SpotReason) -> String {
@@ -88,30 +86,10 @@ enum ReceiptWords {
         }
     }
 
-    // MARK: Order and numbers
+    // MARK: Words for a cut, numbers
 
-    /// What matters most comes first: a word cut, then sync and sound, subtitles, clicks, then where things only changed.
-    private static func rank(_ kind: SpotReason) -> Int {
-        switch kind {
-        case .clippedWord(_, let maybe): return maybe ? 2 : 0
-        case .cut(_, let verdicts):
-            switch worst(verdicts) {
-            case .onSpeech: return 1
-            case .onSound: return 8
-            default: return 9
-            }
-        case .sync(let status): return status == .drift ? 3 : status == .unlinked ? 4 : 10
-        case .replacedSound: return 5
-        case .subtitle: return 6
-        case .clickHint: return 7
-        case .frameRate: return 11
-        case .moved: return 12
-        case .edited: return 13
-        case .item: return 14
-        }
-    }
-
-    /// The side that matters most: on speech, on other sound, not measured, a quiet spot, the file's edge, a pause.
+    /// The side that matters most (as its group counts it): on speech, on other sound, not measured, a quiet spot, the file's
+    /// edge, a pause.
     private static func worst(_ verdicts: [CutVerdict.Kind]) -> CutVerdict.Kind {
         let order: [CutVerdict.Kind] = [.onSpeech, .onSound, .unverified, .quietSpot, .fileEdge, .inPause]
         return order.first { verdicts.contains($0) } ?? .unverified

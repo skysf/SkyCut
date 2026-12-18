@@ -1,7 +1,7 @@
 import Foundation
 import SrtFlowCore
 import SrtFlowMCPKit
-import SrtFlowShared
+@testable import SrtFlowShared
 @testable import SrtFlow
 
 // The AI banner popover's receipt (edit receipt plan section 9, PR 2 part B), on real App objects through the real router:
@@ -10,7 +10,9 @@ import SrtFlowShared
 // - two readers, two ledger entries: a popover read never makes the AI's revision stale, the AI's next read never replaces
 //   the popover's, `apply_fixes` takes only the AI's revision, and applying either makes the other stale;
 // - the store reads only when the popover opens and the project changed since its last read, keeps the receipt until the next
-//   round, cancels a read nobody is looking at once the project changes, and "Fix these" reads again after fixes landed.
+//   round, cancels a read nobody is looking at once the project changes, and "Fix these" reads again after fixes landed;
+// - the rows (ReceiptRows): problems first, four shown and the rest counted, each at the change's own time, a click landing a
+//   second before it (never before 0), for spots and held fixes alike.
 
 @MainActor
 func runPopoverChecks(_ checks: Checks, media: Media) async throws {
@@ -96,6 +98,7 @@ private func checkStore(_ checks: Checks, project: VideoEditProject, round: AIRo
     let first = await settled()
     checks.require(first?.receipt?.fixes?.ready.count == 1 && first?.receipt?.counts.needsLook ?? 0 > 0,
                    "the popover shows the round's receipt: the cut in the word, its fix ready")
+    if let receipt = first?.receipt { checkRows(checks, receipt) }
     store.close()
     store.open(project)
     checks.require(store.shown?.reading == false, "opened again with the project as it was: no new read")
@@ -150,6 +153,37 @@ private func title(_ project: VideoEditProject, _ text: String) {
     _ = AIUndoGrouping.step(project.effectiveUndoManager) {
         project.perform { $0.textOverlays = [TextOverlay(text: text, timelineStart: 0, duration: 2, row: 0)] }
     }
+}
+
+/// The rows of the round's real receipt (the take cut inside "s2w2" at 7.3 s, the film's new end), of a receipt with six
+/// spots in three groups, and of held fixes.
+@MainActor
+private func checkRows(_ checks: Checks, _ receipt: EditReceipt) {
+    let (rows, _) = ReceiptRows.spots(receipt)
+    let wordSpot = receipt.spots.first { $0.kinds.contains(.clippedWord("s2w2", maybe: false)) }
+    checks.require(rows.first?.text == ReceiptWords.reason(.clippedWord("s2w2", maybe: false))
+                   && abs((rows.first?.time ?? 0) - 7.3) < 1e-6 && abs((rows.first?.landing ?? 0) - 6.3) < 1e-6
+                   && wordSpot.map { abs($0.from - (rows.first?.time ?? 0)) > 0.5 } == true,
+                   "the word cut's row shows its own time, not the spot's start, and lands a second before (\(rows))")
+
+    func spot(_ at: Double, _ reason: SpotReason) -> Spot {
+        Spot(from: max(0, at - 1), to: at + 1, reasons: [reason.text], marks: [SpotMark(reason: reason, at: at)])
+    }
+    var made = receipt
+    made.spots = [spot(0.4, .edited(track: "V1", sound: false)), spot(5, .cut(track: "V1", verdicts: [.unverified])),
+                  spot(9, .clippedWord("w9", maybe: false)), spot(13, .moved(track: "A2", sound: true, shift: 0.5)),
+                  spot(17, .sync(.drift)), spot(21, .sync(.unverified))]
+    made.moreSpots = 3
+    let listed = ReceiptRows.spots(made)
+    checks.require(listed.rows.map(\.time) == [9, 17, 5, 21] && listed.more == 5,
+                   "four rows, problems first, then unverified, each by time; the rest counted (\(listed.rows.map(\.time)), \(listed.more))")
+    made.spots = [spot(0.4, .clippedWord("w0", maybe: true))]
+    checks.require(ReceiptRows.spots(made).rows.first.map { $0.time == 0.4 && $0.landing == 0 } == true,
+                   "a change near the start shows its time and lands at 0")
+    let held = ReceiptRows.held([HeldFix(id: "f1", kind: .cutIntoPause, track: "V1", at: 45.2, clip: "b", reason: .handsOff),
+                                 HeldFix(id: "f2", kind: .clickFade, track: "A1", at: 0.3, clip: "c", reason: .handsOff)])
+    checks.require(held.map(\.time) == [45.2, 0.3] && abs(held[0].landing - 44.2) < 1e-9 && held[1].landing == 0,
+                   "a held fix's row shows the fix's own time and lands a second before, never before 0 (\(held))")
 }
 
 /// Holds the project's line until opened.

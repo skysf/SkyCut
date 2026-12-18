@@ -3,11 +3,12 @@ import SrtFlowShared
 
 // MARK: - The receipt in the AI banner's popover (edit receipt plan section 9)
 //
-// What it covers: below "made N changes", this round's receipt as the person sees it: one row of counts (changed, fixed, needs
-// a look, unverified: EditReceiptCounts and AIRound.fixedCount), a few spots (a time and the reason that matters most; a click
-// moves the playhead there, paused: SpotPlayer.jump), "and N more", "Fix these" while ready fixes remain, and "Watch only
-// these spots" (it closes the popover so the preview can be seen, then SpotPlayer.watch). After "Fix these": how many were
-// fixed and which were held and why; a refusal gets its short line. While the receipt is being made it says so quietly and the
+// What it covers: below "made N edits", this round's receipt as the person sees it: one row of counts (changed, fixed, needs
+// a look, unverified: EditReceiptCounts and AIRound.fixedCount), a few spots, problems first (ReceiptRows: each the change's own
+// time and the reason that matters most; a click lands a second before it, paused: SpotPlayer.jump), "and N more", "Fix these"
+// while ready fixes remain, and "Watch only these spots" (it closes the popover so the preview can be seen, then
+// SpotPlayer.watch). After "Fix these": how many were fixed and which were held and why, each at its own time; a refusal gets
+// its short line. While the receipt is being made it says so quietly and the
 // last receipt stays. Everything shown is in the app's language (ReceiptWords), never the receipt's English. Nothing here opens
 // by itself: the popover is opened by the person, and the read starts then (RoundReceiptStore.open).
 // What it doesn't: reading or applying (RoundReceiptStore, EditFixApply), the rest of the popover (AIActivityDetails).
@@ -18,9 +19,6 @@ struct AIRoundReceiptView: View {
     let project: VideoEditProject
     /// Closes the popover (the preview must be seen while the spots play).
     let close: () -> Void
-
-    /// How many spots are listed before "and N more".
-    static let rows = 4
 
     var body: some View {
         let _ = PerfCounters.body(Self.self)
@@ -78,26 +76,23 @@ struct AIRoundReceiptView: View {
     }
 
     @ViewBuilder private func spots(_ receipt: EditReceipt) -> some View {
-        let listed = Array(receipt.spots.prefix(Self.rows))
-        ForEach(Array(listed.enumerated()), id: \.offset) { _, spot in
-            row(at: spot.from, ReceiptWords.spot(spot.kinds), help: ReceiptWords.reasons(spot.kinds))
-        }
-        let more = receipt.spots.count - listed.count + receipt.moreSpots
-        if more > 0 {
-            Text(verbatim: String(format: L10n("and %d more"), more))
+        let listed = ReceiptRows.spots(receipt)
+        ForEach(Array(listed.rows.enumerated()), id: \.offset) { _, line in row(line) }
+        if listed.more > 0 {
+            Text(verbatim: String(format: L10n("and %d more"), listed.more))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
     }
 
-    /// A time and why; a click moves the playhead there, paused.
-    private func row(at time: Double, _ text: String, help: String) -> some View {
-        Button { SpotPlayer.jump(to: time, in: project) } label: {
+    /// The change's own time and why; a click lands a second before it, paused.
+    private func row(_ line: ReceiptRow) -> some View {
+        Button { SpotPlayer.jump(to: line.landing, in: project) } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: TransportReadout.label(time))
+                Text(verbatim: TransportReadout.label(line.time))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                Text(verbatim: text)
+                Text(verbatim: line.text)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
@@ -105,7 +100,7 @@ struct AIRoundReceiptView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .instantHelp(verbatim: help)
+        .instantHelp(verbatim: line.help)
     }
 
     // MARK: Fix these, Watch only these spots
@@ -126,9 +121,7 @@ struct AIRoundReceiptView: View {
     @ViewBuilder private func heldRows(_ held: [HeldFix], header: Bool) -> some View {
         if !held.isEmpty {
             if header { receiptNote("Not fixed:") }
-            ForEach(Array(held.prefix(Self.rows).enumerated()), id: \.offset) { _, fix in
-                row(at: fix.at, ReceiptWords.held(fix.reason), help: ReceiptWords.held(fix.reason))
-            }
+            ForEach(Array(ReceiptRows.held(held).enumerated()), id: \.offset) { _, line in row(line) }
         }
     }
 

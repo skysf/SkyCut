@@ -3,11 +3,11 @@ import Foundation
 // MARK: - The receipt's reasons as kinds: why a spot is worth watching, why a fix is held (edit receipt plan section 9)
 //
 // What it covers: the structured kind beside each English reason the receipt gives the AI: a spot's reasons (`SpotReason`,
-// each spot's `kinds` beside its `reasons`) and a held fix's reason (`HeldFix.Reason`, beside its `why`). The English text is
+// each spot's `marks` beside its `reasons`) and a held fix's reason (`HeldFix.Reason`, beside its `why`). The English text is
 // made from the kind here, so the two never disagree and the AI's JSON stays as it was; the kinds themselves are not in the
 // JSON. The App shows the kinds in the person's language and never the English text.
-// What it doesn't: which spots and fixes there are (EditReceiptSummary, EditFixes, EditFixRules), the person's words (the
-// App's strings tables).
+// What it doesn't: which spots and fixes there are (EditReceiptSummary, EditFixes, EditFixRules), which reason a row names and
+// in what order the rows come (EditReceiptRows), the person's words (the App's strings tables).
 
 /// Why a spot is worth watching.
 public enum SpotReason: Equatable, Sendable {
@@ -23,8 +23,8 @@ public enum SpotReason: Equatable, Sendable {
     case clippedWord(String, maybe: Bool)
     /// A picture and its own sound out of step (drift), no longer linked, or not told apart (unverified).
     case sync(SyncFinding.Status)
-    /// A picture whose own sound was replaced: the lips need a look.
-    case replacedSound
+    /// A picture whose own sound was replaced: the lips need a look (`unverified`: the replacement doesn't cover its span).
+    case replacedSound(ReplacedSound.Status)
     /// A subtitle cue that no longer matches the words heard.
     case subtitle
     /// Material added at a frame rate that doesn't fit the project's.

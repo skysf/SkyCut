@@ -46,6 +46,7 @@ runMoveChecks()
 runHandsOffChecks()
 runFixChecks()
 runKindChecks()
+runRowChecks()
 runPerformanceChecks()
 
 if failures == 0 {

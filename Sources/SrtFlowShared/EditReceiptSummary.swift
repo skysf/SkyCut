@@ -32,7 +32,7 @@ enum EditReceiptSummary {
             marks.append((SourceSpan(start: word.at, end: word.at), .clippedWord(word.word, maybe: word.state != .clipped)))
         }
         for finding in receipt.sync { marks.append((finding.at, .sync(finding.status))) }
-        for replaced in receipt.replacedSound { marks.append((replaced.at, .replacedSound)) }
+        for replaced in receipt.replacedSound { marks.append((replaced.at, .replacedSound(replaced.status))) }
         for cue in receipt.subtitles { marks.append((cue.at, .subtitle)) }
         for clip in receipt.frameRate { marks.append((clip.at, .frameRate(clip.frameRate, project: clip.projectFrameRate))) }
         for item in receipt.items { if let after = item.after { marks.append((after, .item(item.item, item.kind))) } }
@@ -40,16 +40,18 @@ enum EditReceiptSummary {
         var spots: [Spot] = []
         for (span, reason) in marks.sorted(by: { $0.0.start < $1.0.start }) {
             let from = min(max(0, span.start - padding), length), to = max(min(length, span.end + padding), from)
+            // The change's own time, for the person's rows: unpadded, clamped to the film.
+            let mark = SpotMark(reason: reason, at: min(max(0, span.start), length))
             if var last = spots.last, from <= last.to {
                 last.to = max(last.to, to)
                 // The JSON's reasons stay as they were: one text once (two kinds can read the same at a millisecond).
                 if !last.reasons.contains(reason.text) {
                     last.reasons.append(reason.text)
-                    last.kinds.append(reason)
+                    last.marks.append(mark)
                 }
                 spots[spots.count - 1] = last
             } else {
-                spots.append(Spot(from: from, to: to, reasons: [reason.text], kinds: [reason]))
+                spots.append(Spot(from: from, to: to, reasons: [reason.text], marks: [mark]))
             }
         }
         return spots
@@ -163,7 +165,7 @@ enum EditReceiptRounding {
             item.shift = ms(item.shift); item.edges = item.edges.map(ms); return item }
         copy.gaps = receipt.gaps.map { var item = $0; item.at = span(item.at); item.before = ms(item.before); item.after = ms(item.after); return item }
         copy.items = receipt.items.map { var item = $0; item.before = item.before.map(span); item.after = item.after.map(span); return item }
-        copy.spots = receipt.spots.map { Spot(from: ms($0.from), to: ms($0.to), reasons: $0.reasons, kinds: $0.kinds) }
+        copy.spots = receipt.spots.map { Spot(from: ms($0.from), to: ms($0.to), reasons: $0.reasons, marks: $0.marks) }
         copy.fixes = receipt.fixes.map { fixes in
             ReceiptFixes(revision: fixes.revision,
                          ready: fixes.ready.map { var fix = $0; fix.at = ms(fix.at); fix.from = ms(fix.from); fix.to = ms(fix.to); return fix },

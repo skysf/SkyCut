@@ -45,6 +45,10 @@ public struct EditTolerances: Codable, Equatable, Sendable {
         self.fixReach = fixReach
         self.clickFade = clickFade
     }
+
+    /// Where a jump to something at `time` lands: a spot's padding before it (never before the film's start), so Play shows it
+    /// coming (the person's rows: EditReceiptRows).
+    public func landing(before time: Double) -> Double { max(0, time - spotPadding) }
 }
 
 /// How one pipeline judges a gap between two pieces on a track (section 4.5). The export starts a gap only past the tolerance

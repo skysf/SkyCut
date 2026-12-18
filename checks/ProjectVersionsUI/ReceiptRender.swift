@@ -70,25 +70,25 @@ enum ReceiptRender {
         switch name {
         case "4-receipt-fixes-ready":
             let ready = receipt(changes: 6, clipped: [across], sync: [drift], spots: [
-                (3.4, [.clippedWord("across", maybe: false), .cut(track: "V1", verdicts: [.inPause, .onSpeech])]),
-                (12.5, [.edited(track: "A2", sound: true), .sync(.drift)]),
-                (31, [.edited(track: "V1", sound: false)])
+                [(.clippedWord("across", maybe: false), 4.4), (.cut(track: "V1", verdicts: [.inPause, .onSpeech]), 4.4)],
+                [(.edited(track: "A2", sound: true), 13), (.sync(.drift), 13.5)],
+                [(.edited(track: "V1", sound: false), 32)]
             ], ready: fixes)
             return .init(round: key, receipt: ready, after: after)
         case "5-receipt-after-fix":
             let again = receipt(changes: 6, clipped: [ClippedWord(state: .clipped, word: "really", clip: "b", at: 45.2, verdict: .onSpeech)],
-                                spots: [(3.4, [.edited(track: "V1", sound: false)]), (12.5, [.edited(track: "A2", sound: true)]),
-                                        (31, [.edited(track: "V1", sound: false)]),
-                                        (44.2, [.cut(track: "V1", verdicts: [.onSpeech]), .clippedWord("really", maybe: false)])])
+                                spots: [[(.edited(track: "V1", sound: false), 3.9)], [(.edited(track: "A2", sound: true), 13)],
+                                        [(.edited(track: "V1", sound: false), 32)],
+                                        [(.cut(track: "V1", verdicts: [.onSpeech]), 45.2), (.clippedWord("really", maybe: false), 45.2)]])
             return .init(round: key, receipt: again, after: after, fixed: .applied(fixed: fixes, held: [held]))
         case "6-receipt-unverified":
             let maybe = ClippedWord(state: .maybeClipped, word: "three", clip: "c", at: 15.1, verdict: .unverified)
-            var spots: [(Double, [SpotReason])] = [
-                (2, [.cut(track: "V1", verdicts: [.unverified])]), (9.5, [.sync(.unverified)]),
-                (14.1, [.clippedWord("three", maybe: true), .cut(track: "V1", verdicts: [.inPause, .unverified])]),
-                (21, [.moved(track: "A2", sound: true, shift: 0.4)])
+            var spots: [[(SpotReason, Double)]] = [
+                [(.cut(track: "V1", verdicts: [.unverified]), 3)], [(.sync(.unverified), 10.5)],
+                [(.clippedWord("three", maybe: true), 15.1), (.cut(track: "V1", verdicts: [.inPause, .unverified]), 15.1)],
+                [(.moved(track: "A2", sound: true, shift: 0.4), 22)]
             ]
-            spots += (0..<8).map { (30 + 6 * Double($0), [SpotReason.edited(track: "V1", sound: false)]) }
+            spots += (0..<8).map { [(SpotReason.edited(track: "V1", sound: false), 31 + 6 * Double($0))] }
             return .init(round: key, receipt: receipt(changes: 14, clipped: [maybe], unverified: 2, spots: spots, more: 3), after: after)
         case "7-receipt-checking":
             return .init(round: key, reading: true)
@@ -96,16 +96,17 @@ enum ReceiptRender {
             return .init(round: key, receipt: receipt(changes: 0, spots: []), after: after)
         default:
             let handled = receipt(changes: 4, clipped: [across], spots: [
-                (3.4, [.clippedWord("across", maybe: false)]), (9, [.edited(track: "V1", sound: false)])
+                [(.clippedWord("across", maybe: false), 4.4)], [(.edited(track: "V1", sound: false), 10)]
             ], ready: [fixes[0]])
             return .init(round: key, receipt: handled, after: after)
         }
     }
 
     /// A receipt whose counts agree with its rows: `changes` run changes, the words split, the pairs out of step, `unverified`
-    /// parts SkyCut could not check, the spots (two seconds each) and how many more there are, the ready fixes.
+    /// parts SkyCut could not check, the spots (each its reasons at their own times, padded by a second) and how many more
+    /// there are, the ready fixes.
     private static func receipt(changes: Int, clipped: [ClippedWord] = [], sync: [SyncFinding] = [], unverified: Int = 0,
-                                spots: [(Double, [SpotReason])], more: Int = 0, ready: [ReceiptFix] = []) -> EditReceipt {
+                                spots: [[(SpotReason, Double)]], more: Int = 0, ready: [ReceiptFix] = []) -> EditReceipt {
         let change = RunChangeEntry(kind: .changed, track: "V1", clip: "a", file: "/media/take.mov", before: nil, after: nil,
                                     sourceBefore: nil, sourceAfter: nil, neighbour: nil)
         var made = EditReceipt(
@@ -113,7 +114,10 @@ enum ReceiptRender {
             words: EditReceipt.Words(lost: [], added: [], clipped: clipped, unknown: []), cuts: [], sync: sync, replacedSound: [],
             subtitles: [], frameRate: [], changes: Array(repeating: change, count: changes), moves: [], gaps: [], items: [],
             unchanged: EditReceipt.Unchanged(runs: 12, moved: 3, tracks: []),
-            spots: spots.map { Spot(from: $0.0, to: $0.0 + 2, reasons: $0.1.map(\.text), kinds: $0.1) }, moreSpots: more,
+            spots: spots.map { marks in
+                Spot(from: max(0, marks.map(\.1).min()! - 1), to: marks.map(\.1).max()! + 1, reasons: marks.map(\.0.text),
+                     marks: marks.map { SpotMark(reason: $0.0, at: $0.1) })
+            }, moreSpots: more,
             couldNotCheck: (0..<unverified).map { "part \($0)" }
         )
         made.setFixes(ReceiptFixes(revision: "render", ready: ready, held: []))
