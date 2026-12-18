@@ -977,7 +977,7 @@
 
 /* AI 剪辑（MCP，2026-09-27）：顶上的提示条、设置里的「AI」一节、AI 做出来的文件夹名 */
 "%@ is editing this project…" = "%@ 正在剪辑这个工程…";
-"%@ made %d changes." = "%@ 改了 %d 处。";
+"%@ made %d edits." = "%@ 改了 %d 次。";
 "You stopped the AI." = "已让 AI 停下。";
 "The AI" = "AI";
 "Stop the AI on this project and cancel its exports and subtitle jobs" = "让 AI 停下这个工程，并取消它在这个工程上起的导出和字幕任务";
@@ -989,7 +989,7 @@
 "Before AI round" = "AI 这一轮之前";
 "After AI round" = "AI 这一轮之后";
 "Before going back" = "回到旧版本之前";
-"This round can’t be undone as a whole: the project was also changed outside it (by hand, or by an earlier job). Undo step by step with ⌘Z, or go back to the version saved before this round." = "这一轮不能整轮撤销：这期间工程在这一轮之外也被改过（手动改过，或更早的任务落了进来）。请用 ⌘Z 一步步撤销，或回到这一轮之前存的版本。";
+"This round can’t be undone as a whole: the project was also changed outside it (by hand, or by an earlier job). Undo step by step with ⌘Z, or go back to the version saved before this round." = "这一轮不能整轮撤销：这期间工程在这一轮之外也被改过（手动改过，或之前的任务这时才完成）。请用 ⌘Z 一步步撤销，或回到这一轮之前存的版本。";
 "Apply AI Fixes" = "应用 AI 修正";
 "Before fixes" = "修正之前";
 "Saved version" = "存下的版本";
@@ -1019,7 +1019,7 @@
 "Word “%@” may be clipped" = "“%@”可能被剪到";
 "Cut on speech" = "剪在说话中间";
 "Cut on other sound" = "剪在别的声音中间";
-"Cut not measured" = "剪辑点没测到";
+"Cut not measured" = "剪辑点未能核实";
 "Cut in a quiet spot, not a pause" = "剪在较静处，不是停顿";
 "Cut at the file’s own edge" = "剪在文件本身的边缘";
 "Cut in a pause" = "剪在停顿里";

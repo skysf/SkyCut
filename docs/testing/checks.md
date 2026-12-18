@@ -11,7 +11,7 @@ Every check in one line, moved out of AGENTS.md on 2026-12-17.
 ### 自检（在 `check-all.sh` 里；要编译，多数要 ffmpeg）
 
 - `swift run --arch arm64 SrtFlowCoreChecks` — 核心库：字幕去标点 / 断句 / 行数、折行的文字规矩、逐词高亮。
-- `swift run --arch arm64 SrtFlowSharedChecks` — the shared module SrtFlowShared: snapshots, runs and matching, moves and gaps, pairs, words, cuts, the receipt and its two-hour budget, hands-off ranges, fixes, reasons' kinds and the person's counts.
+- `swift run --arch arm64 SrtFlowSharedChecks` — the shared module SrtFlowShared: snapshots, runs and matching, moves and gaps, pairs, words, cuts, the receipt and its two-hour budget, hands-off ranges, fixes, reasons' kinds, the person's counts and rows.
 - `scripts/check-app-theme.sh` — 界面主题的偏好与色表。 Marker layout and priority.
 - `scripts/check-audio-engine.sh` — 音频引擎：离线渲染 vs oracle 混音器、换配置、空闲停图；另有三个真声卡的模式（`--realtime-recovery` / `--realtime-idle` / `--measure-idle`，只在开发机）。
 - `scripts/check-audio-fade.sh` — 渐入渐出 / 音量曲线 / 推子的真实包络、电平表、限幅器、响度（第 7b 组的偶发见推子与电平表）。
