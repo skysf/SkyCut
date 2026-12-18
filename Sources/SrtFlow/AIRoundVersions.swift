@@ -19,7 +19,8 @@ enum AIRoundVersions {
     static func reporting(_ project: VideoEditProject, in result: AIToolResult) -> AIToolResult {
         let round = AISession.shared.round(for: project)
         round.settleBeforeVersion()
-        guard round.changeCount == 1, let id = round.beforeVersion, case .object(var payload) = result.payload else { return result }
+        guard round.changeCount == 1, let id = round.startingVersion(of: project),
+              case .object(var payload) = result.payload else { return result }
         payload["before_round_version"] = [
             "id": .string(id),
             "note": .string("SkyCut saved the project as \(id) before this round of edits. Tell the user; undo version=\(id) "
@@ -63,7 +64,7 @@ enum AIRoundVersions {
                     + "undo round=true reverts the current round.")
             } else {
                 let round = AISession.shared.round(for: project)
-                let before = round.belongs(to: project) ? round.beforeVersion : nil   // another document's round names none here
+                let before = round.startingVersion(of: project)   // another document's or another folder's names none here
                 let suggested = before.flatMap { allowed.contains($0) ? $0 : nil } ?? allowed[0]
                 details["suggested"] = .string(suggested)
                 message = "There is no saved version \(requested) for this project; it has \(allowed.joined(separator: ", ")). "
@@ -81,7 +82,7 @@ enum AIRoundVersions {
     }
 
     /// get_status: the project's newest versions and this round's starting point (only a round of the document open now: its
-    /// version id is that document's, Codex CXRCPT5 finding 6).
+    /// version id is that document's, Codex CXRCPT5 finding 6; and of the folder it was saved in, CXRCPT9 finding 2).
     static func statusJSON(_ project: VideoEditProject) -> [String: JSONValue] {
         let store = ProjectVersionStore.for(project)
         store.refresh()
@@ -93,7 +94,7 @@ enum AIRoundVersions {
             })
         }
         let round = AISession.shared.round(for: project)
-        if round.belongs(to: project), let id = round.beforeVersion { info["before_round_version"] = .string(id) }
+        if let id = round.startingVersion(of: project) { info["before_round_version"] = .string(id) }
         return info
     }
 }

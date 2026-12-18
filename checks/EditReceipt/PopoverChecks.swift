@@ -13,7 +13,8 @@ import SrtFlowMCPKit
 //   round, cancels its read when the popover closes, and "Fix these" reads again after fixes landed;
 // - the rows (ReceiptRows): problems first, four shown and the rest counted, each at the change's own time, a click landing a
 //   second before it (never before 0), for spots and held fixes alike;
-// - a Save As during the round: the starting point saved again in the new folder, so the receipt still lists the change.
+// - a Save As during the round: the starting point saved again in the new folder, so the receipt still lists the change;
+// - a folder of versions changed under the same path (a link's file moved): no starting version until a save carries it.
 
 @MainActor
 func runPopoverChecks(_ checks: Checks, media: Media) async throws {
@@ -84,6 +85,50 @@ func runPopoverChecks(_ checks: Checks, media: Media) async throws {
 
     try await checkStore(checks, project: project, round: round)
     try await checkSaveAsDuringRound(checks, media: media, session: session)
+    try await checkFolderMovedUnderLink(checks, media: media, session: session)
+}
+
+/// Codex CXRCPT9 finding 2: a project reached through a symbolic link keeps its path when its file moves in Finder, but its
+/// folder of versions follows what the path resolves to, where the round's end is saved as v1, the starting version's id. The
+/// round then names no starting version and shows no receipt (never the end compared with itself) until a save that follows
+/// the moved file carries the start into the folder of the new path and names it.
+@MainActor
+private func checkFolderMovedUnderLink(_ checks: Checks, media: Media, session: String) async throws {
+    let real = try media.seededFolder("popover-link")
+    let link = media.work.appendingPathComponent("popover-link-alias", isDirectory: true)
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+    var start = TimelineState()
+    start.mainClips = [media.talkClip()]
+    let project = try makeProject("Linked.skycut", in: link, state: start)
+    let started = project.state
+    AIProjectSessions.shared.own(project, session: session, client: "EditReceiptCheck")
+    defer {
+        AIProjectSessions.shared.release(project)
+        _ = OpenProjects.shared.close(project)
+    }
+    let clip = String(project.state.mainClips[0].id.uuidString.prefix(8))
+    let request = MCPBridge.Request(tool: MCPToolName.editClip.rawValue,
+                                    arguments: ["project": .string(project.shortID), "clip_id": .string(clip), "source_out": 7.3],
+                                    client: "EditReceiptCheck", session: session)
+    _ = await AIToolRouter(lines: AICallLines()).routeValidated(request, tool: .editClip, begin: { true })
+    let round = AISession.shared.round(for: project)
+    let first = ProjectVersionStore.for(project).folder
+    try FileManager.default.moveItem(at: real.appendingPathComponent("Linked.skycut"), to: real.appendingPathComponent("Moved.skycut"))
+    round.finishRound()   // its end saved in the folder the unchanged path now resolves to
+    let store = RoundReceiptStore.of(project)
+    store.open(project)
+    let reads = store.shown?.reading == true
+    store.close()
+    let named = AIRoundVersions.statusJSON(project)["before_round_version"]
+    checks.require(round.beforeVersion != nil && ProjectVersionStore.for(project).folder != first && named == nil && !reads
+                   && !RoundReceiptStore.showsReceipt(round, in: project),
+                   "another folder of versions under the same path: no starting version named, no receipt (\(named?.encodedString() ?? "none"))")
+    checks.require(project.saveNow(), "a save follows the moved file")
+    let carried = AIRoundVersions.statusJSON(project)["before_round_version"]?.stringValue
+    let version = ProjectVersionStore.for(project).versions.first { $0.id == carried }
+    checks.require(RoundReceiptStore.showsReceipt(round, in: project)
+                   && version.map { ProjectVersionFiles.canonicalTimeline(ofFile: $0.url) == ProjectVersionFiles.canonical(started) } == true,
+                   "a save that follows the moved file carries the start and names it (\(carried ?? "none"))")
 }
 
 /// Codex CXRCPT7 finding 1: the round's first edit in A, Save As B, the round ends, the popover opens. B's folder of versions

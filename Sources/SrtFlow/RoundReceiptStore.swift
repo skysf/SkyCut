@@ -69,10 +69,10 @@ final class RoundReceiptStore: ObservableObject {
 
     /// Whether the round has a receipt to show: it finished (or was stopped) after changing the project, its starting point was
     /// saved as a version to read since, and it began on the document open now (another file opened into the window keeps
-    /// the short id and the round, whose version id would be looked up in the new document's folder: Codex CXRCPT5 finding 6).
+    /// the short id and the round, whose version id would be looked up in the new document's folder: Codex CXRCPT5 finding 6),
+    /// with its versions still in the folder that version was saved in (`AIRound.startingVersion`, Codex CXRCPT9 finding 2).
     static func showsReceipt(_ round: AIRound, in project: VideoEditProject) -> Bool {
-        (round.phase == .finished || round.phase == .stopped) && round.changeCount > 0 && round.beforeVersion != nil
-            && round.belongs(to: project)
+        (round.phase == .finished || round.phase == .stopped) && round.changeCount > 0 && round.startingVersion(of: project) != nil
     }
 
     // MARK: The popover
@@ -137,8 +137,8 @@ final class RoundReceiptStore: ObservableObject {
                     try Task.checkCancellation()   // cancelled while it waited its turn: nothing frozen, nothing read
                     // The starting version as the round names it now, looked up in the same turn: a Save As while this waited
                     // saved it again in the new folder, where the id named before may be another version (Codex CXRCPT7).
-                    guard let round = AISession.shared.existingRound(for: project), round.id == key.id, round.belongs(to: project),
-                          let version = round.beforeVersion else { return .success(nil) }   // dropped where it lands
+                    guard let round = AISession.shared.existingRound(for: project), round.id == key.id,
+                          let version = round.startingVersion(of: project) else { return .success(nil) }   // dropped where it lands
                     return .success(try await EditReceiptTool.read(project, since: version, reader: .popover))
                 } catch {
                     return .failure(error)

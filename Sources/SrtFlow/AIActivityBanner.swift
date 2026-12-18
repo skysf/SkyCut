@@ -126,8 +126,8 @@ struct AIActivityDetails: View {
             Text(verbatim: message)
                 .fixedSize(horizontal: false, vertical: true)
             // The saved version from before this round (docs/architecture/project-versions.md): the same id the AI is told; none
-            // for a round of the document this window had before (its id is that document's).
-            if let version = round.beforeVersion, round.belongs(to: project) {
+            // for a round of the document this window had before (its id is that document's) or of another folder of versions.
+            if let version = round.startingVersion(of: project) {
                 Text(verbatim: String(format: L10n("Saved before this round as %@ (project menu ▸ Versions…)."), version))
                     .font(.caption)
                     .foregroundStyle(.secondary)

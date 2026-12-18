@@ -50,6 +50,8 @@ final class AIRound: ObservableObject {
     /// when there is none (the project was empty when the round began, or it could not be written). An id of the project's folder of
     /// versions as it is now: when the project file moves, the starting point is saved again in the new folder (`projectMoved`).
     @Published private(set) var beforeVersion: String?
+    /// The folder of versions `beforeVersion` was saved in (its name): the id names that file only there (`startingVersion`).
+    private var beforeFolder: String?
     /// When the starting point was first saved: its copy in another folder keeps that date (a `since` read trusts no media file
     /// touched after it, EditAssetKeys).
     private var beforeSavedAt: Date?
@@ -187,8 +189,19 @@ final class AIRound: ObservableObject {
         // Untitled: no place for versions yet, try again once it has a file. Empty or failed: no starting version this round.
         guard saved != .notSaved(.untitled) else { return }
         beforeVersion = saved.version?.id
+        beforeFolder = saved.version?.url.deletingLastPathComponent().lastPathComponent
         beforeSavedAt = saved.version?.savedAt
         beforeVersionSettled = true
+    }
+
+    /// The round's starting version for `project` now (get_status, the AI's result, the banner, the popover's read): only for the
+    /// document the round began on, and only while its versions are kept in the folder it was saved in. A project reached through
+    /// a symbolic link keeps its path when its file moves, but its folder follows what the path resolves to, where the id names
+    /// another version or none (Codex CXRCPT9 finding 2): none until a save that follows the move carries it (`projectMoved`).
+    func startingVersion(of project: VideoEditProject) -> String? {
+        guard belongs(to: project), let beforeVersion,
+              beforeFolder == ProjectVersionStore.for(project).folder?.lastPathComponent else { return nil }
+        return beforeVersion
     }
 
     /// The project's file moved (Save As, a save that followed the moved file): its versions are kept in another folder now,
@@ -197,7 +210,9 @@ final class AIRound: ObservableObject {
     /// no before_round_version): never a version of another folder (Codex CXRCPT7 finding 1).
     func projectMoved(_ project: VideoEditProject) {
         guard beforeVersion != nil, let snapshot, belongs(to: project) else { return }
-        beforeVersion = ProjectVersionStore.for(project).save(snapshot, kind: .beforeRound, datedAt: beforeSavedAt).version?.id
+        let saved = ProjectVersionStore.for(project).save(snapshot, kind: .beforeRound, datedAt: beforeSavedAt).version
+        beforeVersion = saved?.id
+        beforeFolder = saved?.url.deletingLastPathComponent().lastPathComponent
     }
 
     /// AI 刚开 / 建好这个工程（或者往主窗口里装了别的内容）：快照换成它此刻的样子，「撤销这一轮」只退之后的改动。The document that is
@@ -227,6 +242,7 @@ final class AIRound: ObservableObject {
         if fixedCount != 0 { fixedCount = 0 }
         time = RoundTime()
         if beforeVersion != nil { beforeVersion = nil }  // published: the toolbar observes this round
+        beforeFolder = nil
         beforeSavedAt = nil
         beforeVersionSettled = false
     }
