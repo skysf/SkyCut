@@ -127,7 +127,7 @@ struct AIRoundReceiptView: View {
 
     @ViewBuilder private func buttons(_ shown: RoundReceiptStore.Shown, _ receipt: EditReceipt) -> some View {
         let fixable = receipt.fixes?.ready.isEmpty == false && round.phase == .finished && !shown.fixing && !shown.reading
-        let watchable = !receipt.spots.isEmpty
+        let watchable = !receipt.watchedSpots.isEmpty
         if fixable || watchable {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { fixButton(fixable); watchButton(receipt, watchable) }
@@ -147,7 +147,7 @@ struct AIRoundReceiptView: View {
         if shown {
             Button("Watch only these spots") {
                 close()
-                SpotPlayer.watch(receipt.spots.map { $0.from...$0.to }, in: project)
+                SpotPlayer.watch(receipt.watchedSpots.map { $0.from...$0.to }, in: project)
             }
             .instantHelp("Play each spot from a second before to a second after; pause or click the timeline to stop")
         }

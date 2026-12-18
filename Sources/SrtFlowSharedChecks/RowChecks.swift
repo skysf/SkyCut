@@ -102,7 +102,8 @@ private func checkRowOrder() {
 }
 
 /// Fourteen plain changes, then a word cut after them: the JSON lists the first twelve in time and counts the rest, as the AI
-/// always read it; the person's first row is the word cut, and every other spot is counted once.
+/// always read it; the person's first row is the word cut, and every other spot is counted once; "Watch only these spots"
+/// plays all fifteen in time order, the word cut too (a receipt read back from JSON, the twelve it lists).
 private func checkProblemPastTheCap() {
     let words = WordRevision(revision: "cap", assets: ["T": AssetWords(
         covered: [SourceSpan(start: 0, end: 200)],
@@ -132,6 +133,11 @@ private func checkProblemPastTheCap() {
     checkEqual(receipt.moreSpots, 3, "and counts the other three")
     checkEqual(receipt.spotRows.first?.lead?.reason, .clippedWord("w140", maybe: false), "the first row is the word cut past them")
     checkEqual(receipt.spotRows.count + receipt.unrankedSpots, 15, "every spot is a row or counted, once")
+    checkEqual(receipt.watchedSpots.map(\.from), receipt.allSpots.map(\.from).sorted(), "watching plays all fifteen, in time order")
+    check(receipt.watchedSpots.last?.lead?.reason == .clippedWord("w140", maybe: false), "the word cut past the twelve listed is played too")
+    var readBack = receipt
+    readBack.allSpots = []
+    checkEqual(readBack.watchedSpots.map(\.from), receipt.spots.map(\.from), "a receipt read back from JSON plays the twelve it lists")
     checkJSONUnchanged(receipt, "fourteen plain spots and a word cut")
 }
 

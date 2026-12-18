@@ -79,6 +79,14 @@ extension EditReceipt {
     /// Spots the rows can't name: only a receipt without `allSpots` (read back from JSON) counts its overflow this way.
     public var unrankedSpots: Int { allSpots.isEmpty ? moreSpots : 0 }
 
+    /// What "Watch only these spots" plays: every spot the rows rank (`allSpots`; the listed `spots` for a receipt read back from
+    /// JSON), in time order, so a problem past the JSON's first `maxSpots` that leads the rows is played too (Codex CXRCPT5,
+    /// round 1b's "found, not fixed").
+    public var watchedSpots: [Spot] {
+        (allSpots.isEmpty ? spots : allSpots).enumerated().sorted { ($0.element.from, $0.offset) < ($1.element.from, $1.offset) }
+            .map(\.element)
+    }
+
     /// `spots` in the rows' order (a spot without kinds, as one read back from JSON, goes last, in its place).
     public static func rows(of spots: [Spot]) -> [Spot] {
         spots.enumerated().sorted { a, b in
