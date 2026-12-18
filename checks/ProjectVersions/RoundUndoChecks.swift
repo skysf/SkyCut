@@ -240,15 +240,20 @@ func runTypingChecks(_ checks: Checks, media: Media) async throws {
                    "a draft open at undo round=true is the person's: refused, the draft committed, not cleared "
                    + "(\(project.state.subtitleCue(cue.id)?.text ?? "nil"), \(draftUndo.encodedString().prefix(120)))")
 
-    // The banner's Undo This Round, the same.
+    // The banner's Undo This Round, the same; the draft is settled as an undo step of its own, no group left open after it
+    // (Codex CXRCPT6 finding 4, swept: an open group takes in whatever registers next, the AI's next edit included).
     round.finishRound()
     _ = aiEdit(project) { $0.subtitle?.cues[0].text = "Changed by the AI again" }
     draft("Typed again")
+    let manager = project.effectiveUndoManager
     checks.require(!round.undoRound(project: project) && round.undoRefusal(project, byAI: false) == .othersChanged
-                   && project.subtitleDraft == nil && project.state.subtitleCue(cue.id)?.text == "Typed again",
-                   "a draft open at the banner's Undo This Round is the person's: refused, the draft committed")
+                   && project.subtitleDraft == nil && project.state.subtitleCue(cue.id)?.text == "Typed again"
+                   && manager?.groupingLevel == 0,
+                   "a draft open at the banner's Undo This Round is the person's: refused, the draft committed as its own step "
+                   + "(undo groups left open: \(manager?.groupingLevel ?? -1))")
 
-    // Going back to a version (undo version=): the draft is kept in the version saved before going back.
+    // Going back to a version (undo version=): the draft is kept in the version saved before going back, as an undo step of
+    // its own: ⌘Z after going back returns the typed text, a second ⌘Z the text before it (Codex CXRCPT6 finding 4).
     let version = round.beforeVersion ?? ""
     draft("Typed before going back")
     let back = try await AIProjectTools.undo(AIToolArguments(["version": .string(version)]), project)
@@ -256,6 +261,14 @@ func runTypingChecks(_ checks: Checks, media: Media) async throws {
     let kept = versionFiles(project).first { $0.id == before }.flatMap { try? VideoEditProjectIO.load(from: $0.url) }
     checks.require(project.subtitleDraft == nil && kept?.timeline.subtitleCue(cue.id)?.text == "Typed before going back",
                    "going back keeps the draft in the version saved before (\(before ?? "nil"), \(version))")
+    let wentBackTo = project.state.subtitleCue(cue.id)?.text
+    manager?.undo()
+    let firstUndo = project.state.subtitleCue(cue.id)?.text
+    manager?.undo()
+    let secondUndo = project.state.subtitleCue(cue.id)?.text
+    checks.require(wentBackTo != "Typed before going back" && firstUndo == "Typed before going back" && secondUndo == "Typed again",
+                   "⌘Z after going back returns the typed text, a second ⌘Z the text before it "
+                   + "(\(wentBackTo ?? "nil") → \(firstUndo ?? "nil") → \(secondUndo ?? "nil"))")
     try await runTypingOverAChangeChecks(checks, project: project, cue: cue.id, call: call)
 }
 

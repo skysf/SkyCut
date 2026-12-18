@@ -216,11 +216,12 @@ final class AIRound: ObservableObject {
     /// (B139): that would take their changes back too (`undoRefusal`).
     @discardableResult
     func undoRound(project: VideoEditProject) -> Bool {
-        // What the person is still typing (a draft, a field) is settled first, as theirs: it then counts as someone else's
-        // change and the round is refused, never taken back with it nor dropped (Codex CXRCPT5 finding 5). A draft typed over a
-        // change since it began would be dropped by settling: it stays as it is and the round is refused (CXRCPT6 finding 3).
+        // What the person is still typing (a draft, a field) is settled first, as theirs and as an undo step of its own
+        // (CXRCPT6 finding 4): it then counts as someone else's change and the round is refused, never taken back with it nor
+        // dropped (Codex CXRCPT5 finding 5). A draft typed over a change since it began would be dropped by settling: it stays as
+        // it is and the round is refused (CXRCPT6 finding 3).
         guard !project.typingOverAChange else { return false }
-        project.endPendingTextEditing()
+        AIUndoGrouping.step(project.effectiveUndoManager) { project.endPendingTextEditing() }
         guard canUndoRound(project), undoRefusal(project, byAI: false) == nil, let snapshot else { return false }
         // What the round made stays reachable after a restart: it becomes a version before the project goes back.
         ProjectVersionStore.for(project).save(project.state, kind: .beforeGoingBack)
