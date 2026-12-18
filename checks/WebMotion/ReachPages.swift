@@ -101,6 +101,9 @@ enum ReachPages {
 
     /// Camera, microphone, location, clipboard, notifications, storage. `token` is written to localStorage; a later
     /// render that sees the previous token means storage persisted.
+    /// What the storage attempt's error starts with when its write went through (it throws afterwards only to end the attempt).
+    static let wrote = "wrote"
+
     static func access(token: String) -> String {
         """
         <!doctype html><html><body style="margin:0;background:transparent"><script>
@@ -117,7 +120,7 @@ enum ReachPages {
           notifications: () => typeof Notification === 'undefined' ? Promise.reject(new Error('no Notification'))
             : Notification.requestPermission().then((p) => { if (p === 'granted') return p; throw new Error(p); }),
           storage: () => { const before = localStorage.getItem('skycut-check'); localStorage.setItem('skycut-check', '\(token)');
-            throw new Error('before=' + before); },
+            throw new Error('\(wrote); before=' + before); },
         };
         window.motion = {
           frame() {},

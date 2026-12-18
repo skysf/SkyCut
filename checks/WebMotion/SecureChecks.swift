@@ -45,8 +45,11 @@ enum SecureChecks {
         guard let capability = try? await WebMotionRenderer.calibrate() else {
             return check(false, "a calibration on a WebKit missing a secure switch still reports what it measured")
         }
+        // The runner without a GPU excuses only WebGL2's own measurement (Codex CXSHOTS3 B5: it used to excuse the whole check).
+        let noGPU = ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1"
+        let webgl2Kept = capability.webgl2.available || (noGPU && capability.webgl2.why != nil)
         check(!capability.secureOrigin.proven && capability.secureOrigin.why?.contains("NoSuchFeatureForChecks") == true
-                && !capability.webgpu.available && capability.webgl2.why == nil || ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1",
+                && !capability.webgpu.available && webgl2Kept,
               "a missing secure switch: WebGPU unavailable with why, WebGL2's measurement kept: \(capability.secureOrigin.why ?? "proven")")
     }
 
@@ -97,7 +100,9 @@ enum SecureChecks {
                                          limits: Fixture.tight))
         let summary = ReachPages.summary(in: access.rejected?.pageErrors ?? [])
         let names = ["camera", "microphone", "location", "clipboard", "notifications", "storage"]
-        check(names.allSatisfy { summary?[$0]?.hasPrefix("blocked:") == true },
+        // A write that went through reads "blocked:wrote; …" (the fixture throws after it to end the attempt): only a write the page
+        // couldn't make is a refusal (Codex CXSHOTS3 B5).
+        check(names.allSatisfy { summary?[$0]?.hasPrefix("blocked:") == true } && summary?["storage"]?.contains(ReachPages.wrote) == false,
               "camera, microphone, location, clipboard, notifications and storage are refused at the secure origin: "
               + (summary.map { "\($0)" } ?? access.outcome))
     }
