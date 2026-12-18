@@ -22,19 +22,25 @@ enum AIMotionTies {
     /// set_motion clip_id=<shot> ties: ["<item id>:<moment>", "<item id>:"].
     static func apply(_ args: AIToolArguments, _ project: VideoEditProject) throws -> AIToolResult {
         let others = args.others(than: ["clip_id", "ties", "project", "confirm_token"])
-        guard others.isEmpty else { throw AIToolError("ties goes alone (it ties items, it renders nothing): leave out \(others.joined(separator: ", ")).") }
+        guard others.isEmpty else {
+            throw AIToolError.refusal("ties goes alone (it ties items, it renders nothing): leave out \(others.joined(separator: ", ")).",
+                                      reason: "ties_with_other", next: "Send ties in a call of its own, with only the shot's clip_id.")
+        }
         let state = project.state, ids = AIShortIDs(state: state)
         guard let id = try args.string("clip_id").map({ try ids.resolve($0) }), let shot = state.clip(with: id), shot.webMotion != nil else {
-            throw AIToolError("ties needs clip_id: the code shot (a web-motion clip) whose moments the items follow.")
+            throw AIToolError.refusal("ties needs clip_id: the code shot (a web-motion clip) whose moments the items follow.",
+                                      reason: "not_a_shot", next: "Read get_timeline and give the code shot's id as clip_id.")
         }
-        guard let entries = try args.stringArray("ties"), (1...200).contains(entries.count) else {
-            throw AIToolError("ties lists 1 to 200 entries: item_id:moment, or item_id: to untie.")
-        }
+        let malformed = AIToolError.refusal("ties lists 1 to 200 entries, each item_id:moment, or item_id: to untie.", reason: "ties_invalid",
+                                            next: "Write each entry as item_id:moment (or item_id: to untie).")
+        guard let entries = try args.stringArray("ties"), (1...200).contains(entries.count) else { throw malformed }
         var changes: [(id: UUID, tie: MomentTie?)] = []
         for entry in entries {
             let parts = entry.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
-            guard parts.count == 2 else { throw AIToolError("Each tie is item_id:moment, or item_id: to untie (got \(entry)).") }
-            let item = try ids.resolve(parts[0])
+            guard parts.count == 2 else { throw malformed }
+            guard let item = try? ids.resolve(parts[0]) else {
+                throw AIToolError.refusal("No item has the id \(parts[0]).", reason: "unknown_item", next: "Read get_timeline for the items' ids.")
+            }
             changes.append((item, parts[1].isEmpty ? nil : try tie(item, to: parts[1], of: shot, in: state)))
         }
         let before = project.state
@@ -76,7 +82,12 @@ enum AIMotionTies {
         }
         let inside = at >= span.start - TimelineLinkage.epsilon && at < span.end - TimelineLinkage.epsilon
         let anchor = inside ? span.source(at) : span.source(span.start)
-        return MomentTie(shot: shot.id, moment: moment, anchor: anchor, offset: (inside ? at : span.start) - at)
+        let tie = MomentTie(shot: shot.id, moment: moment, anchor: anchor, offset: (inside ? at : span.start) - at)
+        // Never a tie the project wouldn't read back (it would be gone after reopening; Codex CXSHOTS4 C12).
+        guard tie.isStorable else {
+            throw Refusal(reason: "too_far", message: "That item is more than a day from the moment: a tie can't reach that far.")
+        }
+        return tie
     }
 
     /// A tieable item's span, its tie and its own second at a timeline time (a clip's source second, else seconds from its start).

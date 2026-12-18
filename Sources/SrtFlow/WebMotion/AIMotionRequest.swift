@@ -18,6 +18,9 @@ struct AIMotionRequest {
     /// Draw only these page seconds of the clip's shot over its movie (code-shots plan 7.1): with clip_id and a changed page,
     /// template, parameters or fonts; never with at, hit_at, hit, duration, format or track.
     var range: ClosedRange<Double>?
+    /// An explicit whole render of the clip's shot: clip_id without range, and either something that changes the drawing or nothing at
+    /// all besides it (a call that only moves or renames the shot reuses its movie as it is; Codex CXSHOTS4 C6).
+    var whole = false
 
     init(_ args: AIToolArguments, state: TimelineState, playhead: Double) throws {
         range = try Self.range(args)
@@ -88,20 +91,30 @@ struct AIMotionRequest {
         self.hitAt = hitAt
         self.target = target
         self.expectedTargetLaneID = targetLaneID
+        let drawing = ["page", "template", "parameters", "fonts", "duration", "hit", "format"].contains(where: args.has)
+        let placing = ["at", "hit_at", "track", "name", "fields"].contains(where: args.has)
+        whole = replacing != nil && range == nil && (drawing || !placing)
     }
 
     /// `range`: two finite page seconds, 0 ≤ from < to, with clip_id and something that changes the page; refused beside the timing,
     /// format and track fields (the merged record's own checks follow in WebMotionPartRender).
     private static func range(_ args: AIToolArguments) throws -> ClosedRange<Double>? {
         guard args.has("range") else { return nil }
-        guard let values = try args.array("range")?.compactMap(\.doubleValue), values.count == 2, values.allSatisfy(\.isFinite),
-              values[0] >= 0, values[0] < values[1] else {
-            throw AIToolError("range must be [from, to]: two page seconds, 0 ≤ from < to.")
+        // Every entry a number: one that isn't is refused, never dropped (two entries would be left of three).
+        let entries = try args.array("range") ?? []
+        let values = entries.compactMap(\.doubleValue)
+        guard entries.count == 2, values.count == 2, values.allSatisfy(\.isFinite), values[0] >= 0, values[0] < values[1] else {
+            throw AIToolError.refusal("range must be [from, to]: two page seconds, 0 ≤ from < to.", reason: "range_invalid",
+                                      next: "Give range as two numbers: the page seconds to draw from and to.")
         }
         let beside = ["at", "hit_at", "hit", "duration", "format", "track", "ties", "restore"].filter { args.has($0) }
-        guard beside.isEmpty else { throw AIToolError("range keeps the shot's timing, format and track: leave out \(beside.joined(separator: ", ")).") }
+        guard beside.isEmpty else {
+            throw AIToolError.refusal("range keeps the shot's timing, format and track: leave out \(beside.joined(separator: ", ")).",
+                                      reason: "range_with_other", next: "Draw the range in its own call; move or retime the shot in another.")
+        }
         guard args.has("clip_id"), ["page", "template", "parameters", "fonts"].contains(where: args.has) else {
-            throw AIToolError("range needs clip_id and a changed page, template, parameters or fonts.")
+            throw AIToolError.refusal("range needs clip_id and a changed page, template, parameters or fonts.", reason: "range_needs_change",
+                                      next: "Name the shot with clip_id and what changes in the range.")
         }
         return values[0]...values[1]
     }
