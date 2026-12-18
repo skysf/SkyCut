@@ -83,11 +83,12 @@ private struct Rig {
     let work: NeuralWork
     let instance = InstanceBox()
 
-    init() {
+    /// `scan`: how long finding the service's instance takes at an attempt's start (the hand-moved clock moves by it).
+    init(scan: Double = 0) {
         timers = ManualTimers(clock: clock)
         ledger = NeuralEngineLedger(clock: clock.reading)
-        let box = instance
-        work = NeuralWork(ledger: ledger, instance: { box.value }, schedule: timers.schedule)
+        let box = instance, clock = clock
+        work = NeuralWork(ledger: ledger, instance: { clock.advance(scan); return box.value }, schedule: timers.schedule)
     }
 
     @discardableResult
@@ -188,7 +189,7 @@ func runWorkChecks() async {
         let (full, _) = rig.start(.vision, within: 5) { 9 }
         check(await eventually { full.result != nil }, "a kind whose slots are all held past their deadline answers at once")
         checkEqual(full.result.map { if case .failure(.full) = $0 { true } else { false } }, true, "as full")
-        check(rig.work.noSlotLeft, "and the report can say no slot is left")
+        check(!rig.work.noSlotLeft, "held on the current instance: a restart can still help, so no advice to reopen SkyCut")
 
         // Four in all, across instances: the service replaced, the stale attempts still hold their slots.
         rig.instance.value = NeuralEngineState.Instance(pid: 901, started: 2)
@@ -197,6 +198,7 @@ func runWorkChecks() async {
         let (sound, _) = rig.start(.classifier, within: 4) { voiceGate.pass(); return 5 }
         check(await eventually { voiceGate.started == 2 }, "after a replacement new attempts start beside the stale ones")
         checkEqual(rig.work.counts().total, 4, "four outstanding in all, two of them stale: nothing resets a count")
+        check(rig.work.noSlotLeft, "both Vision slots held by stale work that never returned: reopening SkyCut is the way back")
         let (fifth, _) = rig.start(.classifier, within: 4) { 6 }
         try? await Task.sleep(for: .milliseconds(80))
         check(fifth.result == nil, "a fifth waits (four in all)")
@@ -229,6 +231,43 @@ func runWorkChecks() async {
         let (after, _) = rig.start(.vision, within: 5) { 8 }
         check(await eventually { after.result != nil }, "and Vision starts again")
         if case .success(8)? = after.result {} else { check(false, "after recovery (\(String(describing: after.result)))") }
+    }
+
+    group("work: late the moment its caller waited out the soft deadline; queued work of a late kind is answered, not started")
+    do {
+        // Finding the instance took 10 ms, so at its caller's deadline the ledger still counts the attempt 14.99 s old.
+        let rig = Rig(scan: 0.01)
+        let gate = Gate()
+        let (first, _) = rig.start(.vision, within: 50) { gate.pass(); return 1 }
+        check(await eventually { gate.started == 1 }, "started")
+        rig.timers.advance(14.99)
+        check(await eventually { first.result != nil }, "answered at its 15 s deadline")
+        check(!rig.ledger.isWaiting(.vision), "the ledger doesn't call it late yet")
+        let (next, _) = rig.start(.vision, within: 50) { gate.pass(); return 2 }
+        check(await eventually { next.result != nil }, "the next call right after it answers at once")
+        checkEqual(next.result.map { if case .failure(.waiting) = $0 { true } else { false } }, true, "as waiting")
+        checkEqual(gate.started, 1, "and starts nothing behind the late one")
+        gate.open()
+        check(await eventually { rig.work.counts().total == 0 }, "returned")
+    }
+    do {
+        let rig = Rig()
+        let gate = Gate(), other = Gate()
+        let (late, _) = rig.start(.vision, within: 50) { gate.pass(); return 1 }
+        let (sound, _) = rig.start(.classifier, within: 50) { other.pass(); return 2 }
+        check(await eventually { gate.started == 1 && other.started == 1 }, "two in time: Vision and the classifier")
+        let (queued, _) = rig.start(.vision, within: 50) { gate.pass(); return 3 }
+        try? await Task.sleep(for: .milliseconds(50))
+        check(queued.result == nil && gate.started == 1, "a second Vision call queues")
+        rig.timers.advance(15.1)
+        check(await eventually { late.result != nil && queued.result != nil }, "at the first one's deadline both are answered")
+        checkEqual(queued.result.map { if case .failure(.waiting) = $0 { true } else { false } }, true, "the queued one as waiting")
+        try? await Task.sleep(for: .milliseconds(50))
+        checkEqual(gate.started, 1, "the freed in-time slot didn't start it behind the late one")
+        gate.open()
+        other.open()
+        check(await eventually { rig.work.counts().total == 0 }, "returned")
+        _ = sound
     }
 }
 

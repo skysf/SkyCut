@@ -54,14 +54,16 @@ enum AIPictureProbe {
         return (samples, coverage)
     }
 
-    /// 写给 AI：认出了什么、对准哪；跟拍了就说几个关键帧，没跟但走动大就提醒。With some frames not described, how many were;
-    /// with none, that the Neural Engine was busy (or why else) and the crop is centred.
+    /// 写给 AI：认出了什么、对准哪；跟拍了就说几个关键帧，没跟但走动大就提醒。When Vision didn't describe every frame, how many it
+    /// did and why not the rest: "Neural Engine busy" only when it kept SkyCut waiting, else its own error.
     static func json(_ subject: AISubjectFocus.Result?, window: CGSize, followKeyframes: Int?,
                      coverage: AIVisionCoverage = AIVisionCoverage()) -> JSONValue {
         guard let subject else {
-            guard coverage.described == 0, coverage.of > 0 else { return "none found: filled around the centre" }
-            return .string("not checked: Neural Engine busy, Vision described none of the \(coverage.of) frames "
-                + "(\(coverage.why ?? "no answer")): filled around the centre")
+            guard !coverage.complete else { return "none found: filled around the centre" }
+            let why = coverage.why ?? "no answer", busy = NeuralWork.Miss.saysBusy(why) ? "Neural Engine busy, " : ""
+            return .string(coverage.described == 0
+                ? "not checked: \(busy)Vision described none of the \(coverage.of) frames (\(why)): filled around the centre"
+                : "none found in the \(coverage.described) of \(coverage.of) frames Vision described (\(busy)\(why)): filled around the centre")
         }
         var object: [String: JSONValue] = [
             "kind": .string(subject.kind.rawValue),

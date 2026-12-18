@@ -37,7 +37,7 @@ struct NeuralEngineSettingsRows: View {
             if report.requestedByAI {
                 caption(L10n("The AI asked you to restart it."))
             }
-            if report.service.isRunning || report.restart != .none {
+            if report.canRestart || report.restart != .none {
                 restartRow
                 caption(L10n("Restarting asks for an administrator’s password; macOS may start its own work again."))
             }
@@ -58,7 +58,7 @@ struct NeuralEngineSettingsRows: View {
             Spacer(minLength: 8)
             if report.restart == .waitingForPassword {
                 NeuralEngineCancelButton()
-            } else if report.service.isRunning {
+            } else if report.canRestart {
                 NeuralEngineRestartButton()
             }
         }

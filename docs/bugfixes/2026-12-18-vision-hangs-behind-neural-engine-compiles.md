@@ -31,7 +31,8 @@ behind that look; a `listen describe=true` job could hold the one-at-a-time mix 
   a kind with a late attempt running starts none). The ledger (`NeuralEngineLedger`, `NeuralEngineState`) records every
   attempt with the service's instance for the status (Neural Engine plan N2).
 - **Answers with coverage.** Looks (timeline, file, files, shots) describe each frame or say `not checked` and why, with
-  `vision_coverage`; text_scan counts only described frames and draws no subtitle-overlap conclusion under half; subject
+  `vision_coverage`; text_scan counts only described frames and, with under half, says neither "no text stays on screen" nor
+  that subtitles are clear of text; subject
   focus uses the frames it got, else the centre, and says the Neural Engine was busy; listen describe keeps SkyCut's traits,
   bounds the classifier's whole call and the whole words step, and says `labels` / `words` checked or not; Kokoro fails a
   line with a retryable error and lands nothing.

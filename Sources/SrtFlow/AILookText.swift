@@ -53,22 +53,25 @@ enum AILookText {
         let report = AITextRegions.report(scanned)
         let timeline: (Double) -> Double = { target.clip?.timelineTime(atSource: $0) ?? $0 }
         var payload = AITextRegions.json(report, timeline: timeline)
+        // With under half the frames described there is too little to conclude anything from what wasn't seen: "no text stays on
+        // screen" and the subtitle-overlap check become "not checked" with why; text that was seen stays, its shares over the
+        // described frames.
+        let unchecked = coverage.mostlyDescribed ? nil
+            : "not checked: Vision described \(coverage.described) of \(coverage.of) frames, under half (\(coverage.why ?? "no answer"))"
+        if let unchecked, payload["found"] != nil { payload["found"] = .string(unchecked + "; whether text stays on screen isn't known") }
         // 看的是时间线上的一段：再给出盖住它的 set_shape 参数（源画面上的框换成画布上的；方案第 56 条）。
         if let clip = target.clip {
             let canvas = VideoEditCompositionBuilder.renderSize(for: state)
             AICoverBox.annotate(&payload, report: report, clip: clip, canvas: canvas, timeline: timeline)
             // 这一段期间显示的工程字幕，哪几句画在认出来的字上面（2026-10-15 用户转来的反馈：三行字幕碰到左下角的台标）。
-            // With under half the frames described there is too little to say a subtitle is clear of the text: no conclusion.
-            if coverage.mostlyDescribed {
+            if unchecked == nil {
                 AISubtitleOverlaps.annotate(
                     &payload, report: report, clip: clip, state: state,
                     style: state.subtitleStyle(appWide: EncodeQueue.burnIn.burnInStyle), canvas: canvas,
                     ids: AIShortIDs(state: state)
                 )
-            } else {
-                payload["subtitle_overlaps"] = .string(
-                    "not checked: Vision described \(coverage.described) of \(coverage.of) frames, under half, so SkyCut draws no conclusion"
-                )
+            } else if let unchecked {
+                payload["subtitle_overlaps"] = .string(unchecked + ", so SkyCut draws no conclusion")
             }
         }
         payload["looked_at"] = .string(label)

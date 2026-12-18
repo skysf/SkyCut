@@ -59,6 +59,12 @@ import SrtFlowMCPKit
     full4.noSlotLeft = true
     check(NeuralEngineStatusJSON.json(full4, readSecondsAgo: nil, locale: english)["hint"]?.stringValue?.contains("reopen") == true,
           "no slot left: the hint says to quit and reopen SkyCut")
+    var firstMinute = NeuralEngineStatusReport()
+    firstMinute.service = .notRead
+    firstMinute.serviceRunning = true
+    check(firstMinute.canRestart, "the first reading found the service running: Restart… is offered before its busy verdict")
+    firstMinute.serviceRunning = false
+    check(!firstMinute.canRestart, "not running: no Restart…")
     let states: [NeuralEngineStatusReport.Restart] = [.none, .waitingForPassword, .stopped(checking: false), .stopped(checking: true),
                                                       .stillEnding, .cancelled, .targetGone, .notVerified, .failed]
     checkEqual(Set(states.map(NeuralEngineStatusJSON.restartState)).count, states.count, "every restart state has its own name")

@@ -115,6 +115,32 @@ func runStateChecks() {
     unbound.end(1, at: 80, succeeded: true)
     checkEqual(unbound.evaluation(at: 81).state, .normal, "its success on A recovers")
 
+    var exited = State()
+    exited.record(.init(at: 0, instance: a, cpuSeconds: 1))
+    exited.begin(1, kind: .vision, at: 10, instance: nil)   // the lookup found none running, though A was seen before
+    checkEqual(exited.open[1]?.instance, nil, "an attempt begun with none running isn't tied to the last one seen")
+    checkEqual(exited.evaluation(at: 26).state, .slow, "it counts while unbound")
+    exited.record(.init(at: 30, instance: b, cpuSeconds: 1))
+    checkEqual(exited.open[1]?.instance, b, "and belongs to the first one seen after")
+    checkEqual(exited.evaluation(at: 31).since, 10, "its wait still from its start")
+    exited.end(1, at: 40, succeeded: true)
+    checkEqual(exited.evaluation(at: 41).state, .normal, "its success on B recovers")
+
+    group("state: stuck stays stuck through idle gaps until a success or a replacement")
+    var gap = State()
+    gap.begin(1, kind: .vision, at: 0, instance: a)
+    var gapCPU = 0.0
+    feed(&gap, a, from: 0, to: 660, cpu: &gapCPU) { _ in true }
+    checkEqual(gap.evaluation(at: 660).state, .stuck, "stuck: 11 minutes late, the service busy throughout")
+    feed(&gap, a, from: 720, to: 1_500, cpu: &gapCPU) { _ in false }
+    check(gap.busyReadings(of: a) < State.busyNeeded, "then an idle gap: busy in \(gap.busyReadings(of: a)) of the last 10 readings")
+    checkEqual(gap.evaluation(at: 1_500).state, .stuck, "still stuck: an idle gap between big compiles is no recovery")
+    var replacedGap = gap
+    gap.end(1, at: 1_510, succeeded: true)
+    checkEqual(gap.evaluation(at: 1_511).state, .normal, "its success recovers")
+    replacedGap.record(.init(at: 1_520, instance: b, cpuSeconds: 0))
+    checkEqual(replacedGap.evaluation(at: 1_521).state, .normal, "and so does a replacement (A's wait is stale)")
+
     group("state: 12-18 replayed with its gaps")
     replay1218()
 

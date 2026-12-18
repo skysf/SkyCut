@@ -54,7 +54,7 @@ struct NeuralEnginePopoverContent: View {
                 if report.noSlotLeft { line(L10n("Quit and reopen SkyCut to try again.")) }
             }
             .padding(.top, 12)
-            if report.service.isRunning {
+            if report.canRestart {
                 AppUpdateNoteBox(text: L10n("Restarting stops what macOS is preparing for the Neural Engine; if SkyCut was waiting behind it, SkyCut can try again."),
                                  tone: .amber)
                     .padding(.top, 12)
@@ -75,7 +75,7 @@ struct NeuralEnginePopoverContent: View {
                 buttons
             }
             .padding(.top, 12)
-            if report.service.isRunning {
+            if report.canRestart {
                 Text("Restarting asks for an administrator’s password; macOS may start its own work again.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
@@ -91,7 +91,7 @@ struct NeuralEnginePopoverContent: View {
         } else {
             Button("Later", action: onLater)
                 .instantHelp("Hide this until SkyCut waits again or the AI asks")
-            if report.service.isRunning {
+            if report.canRestart {
                 NeuralEngineRestartButton(prominent: true)
             }
         }

@@ -10,9 +10,10 @@ import Foundation
 // busy for how long).
 // The rules (plan 6.2): only attempts of the current instance count (a replacement makes older ones stale: they only hold slots,
 // in NeuralWork); an attempt begun with no instance running belongs to the first one seen; a kind is back only when a
-// current-instance attempt succeeds (a late one included), never on errors or on time alone (hysteresis: nothing leaves slow or
-// stuck by waiting, so nothing flaps across the service's idle gaps); busy only from the CPU delta of two readings of one
-// instance at least 60 s apart; cold start is normal with no busy check before a first attempt.
+// current-instance attempt succeeds (a late one included), never on errors or on time alone (hysteresis: nothing leaves slow by
+// waiting, and stuck stays stuck through the service's idle gaps until that success or a replacement, so the pill doesn't flap);
+// busy only from the CPU delta of two readings of one instance at least 60 s apart; cold start is normal with no busy check
+// before a first attempt.
 // What it doesn't: running attempts or their slots (NeuralWork), reading the service (NeuralEngineService), when to read it and
 // the report's other parts (NeuralEngineMonitor), words and views.
 
@@ -96,12 +97,15 @@ struct NeuralEngineState: Sendable {
     private(set) var succeeded: [Kind: Double] = [:]
     /// When a current-instance attempt of any kind last succeeded (a restart's "checking" ends there).
     private(set) var lastSuccess: Double?
+    /// Stuck since it was proven, until nothing of the current instance is late any more (a success or a replacement).
+    private(set) var stuckProven = false
 
     // MARK: Feeding it
 
+    /// `seen`: the service found running at its start; nil when none ran (it then belongs to the first one seen after).
     mutating func begin(_ id: UInt64, kind: Kind, at time: Double, instance seen: Instance?) {
         if let seen { observe(seen) }
-        open[id] = Attempt(kind: kind, start: time, instance: seen ?? instance)
+        open[id] = Attempt(kind: kind, start: time, instance: seen)
     }
 
     /// The attempt returned: with its answer (`succeeded`) or an error. Only a return ends an attempt (NeuralWork's deadline only
@@ -109,7 +113,7 @@ struct NeuralEngineState: Sendable {
     mutating func end(_ id: UInt64, at time: Double, succeeded didSucceed: Bool) {
         advance(to: time)
         guard let attempt = open.removeValue(forKey: id) else { return }
-        let current = attempt.instance == instance
+        let current = isCurrent(attempt.instance)
         if didSucceed, current {
             succeeded[attempt.kind] = time
             lastSuccess = time
@@ -125,13 +129,23 @@ struct NeuralEngineState: Sendable {
         if readings.count > Self.window + 1 { readings.removeFirst(readings.count - Self.window - 1) }
     }
 
-    /// A current-instance attempt past its soft deadline makes its kind late, from its start, unless the kind succeeded since.
+    /// The current instance, or none when it began (nil: it belongs to the first one seen after).
+    private func isCurrent(_ attempted: Instance?) -> Bool { attempted == nil || attempted == instance }
+
+    /// A current-instance attempt past its soft deadline makes its kind late, from its start, unless the kind succeeded since;
+    /// and stuck is proven once the longest wait reaches 10 minutes with the instance busy in 7 of the last 10 readings.
     mutating func advance(to now: Double) {
-        for (id, attempt) in open where attempt.instance == instance && now - attempt.start >= attempt.kind.softDeadline {
+        for (id, attempt) in open where isCurrent(attempt.instance) && now - attempt.start >= attempt.kind.softDeadline {
             if let success = succeeded[attempt.kind], attempt.start < success { continue }
             // The kind keeps its longest wait: an ended one until a still open one has waited longer.
             if let known = late[attempt.kind], (known.until ?? now) - known.since >= now - attempt.start { continue }
             late[attempt.kind] = Lateness(attempt: id, instance: attempt.instance, since: attempt.start, until: nil)
+        }
+        let waits = late.values.filter { isCurrent($0.instance) }.map { waited($0, now) }
+        if waits.isEmpty {
+            stuckProven = false
+        } else if let instance, (waits.max() ?? 0) >= Self.stuckAfter, busyReadings(of: instance) >= Self.busyNeeded {
+            stuckProven = true
         }
     }
 
@@ -149,33 +163,33 @@ struct NeuralEngineState: Sendable {
     // MARK: Reading it
 
     /// The kinds SkyCut can't use now: late on the current instance.
-    var lateKinds: Set<Kind> { Set(late.filter { $0.value.instance == instance }.map(\.key)) }
+    var lateKinds: Set<Kind> { Set(late.filter { isCurrent($0.value.instance) }.map(\.key)) }
 
     /// The kinds with a current-instance attempt still running past its soft deadline (and no success since it started):
     /// NeuralWork starts no new attempts of them (plan 7).
     func waitingKinds(at now: Double) -> Set<Kind> {
         Set(open.values.filter { attempt in
-            attempt.instance == instance && now - attempt.start >= attempt.kind.softDeadline
+            isCurrent(attempt.instance) && now - attempt.start >= attempt.kind.softDeadline
                 && !(succeeded[attempt.kind].map { attempt.start < $0 } ?? false)
         }.map(\.kind))
     }
 
-    func evaluation(at now: Double) -> Evaluation {
-        var state = self
-        state.advance(to: now)
-        return state.evaluate(at: now)
+    /// What the rules say at `now` (marking lateness and a proven stuck on the way).
+    mutating func evaluation(at now: Double) -> Evaluation {
+        advance(to: now)
+        return evaluate(at: now)
     }
 
     private func evaluate(at now: Double) -> Evaluation {
         var result = Evaluation(service: service(), running: readings.last.map { $0.instance != nil }, readAt: readings.last?.at)
-        let current = late.filter { $0.value.instance == instance }
+        let current = late.filter { isCurrent($0.value.instance) }
         guard let longest = current.max(by: { waited($0.value, now) < waited($1.value, now) }) else { return result }
         result.unavailable = Kind.allCases.filter { current[$0] != nil }
         result.longestWait = waited(longest.value, now)
         result.since = longest.value.since
         if result.longestWait < Self.stuckAfter {
             result.state = .slow
-        } else if let instance, busyReadings(of: instance) >= Self.busyNeeded {
+        } else if stuckProven {
             result.state = .stuck
         } else {
             result.state = .unknown

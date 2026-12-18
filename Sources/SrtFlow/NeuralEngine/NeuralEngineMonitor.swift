@@ -12,8 +12,10 @@ import Observation
 // Nothing here waits on a framework on the main actor: the readings hop to a utility queue and come back with one resume.
 // It also keeps what the report says about the restart (its state, when, macOS's detail; "checking" after a stop until SkyCut's
 // next Neural Engine work on the current instance succeeds), the AI's request (pending until the person clicks Restart…,
-// presses Later, or SkyCut is normal again), Later (hides the pill until stuck starts again or the AI asks), and whether every
-// slot of a kind is held by work that never returned (NeuralWork.noSlotLeft).
+// presses Later, or SkyCut is normal again), Later (hides the pill until stuck starts again or the AI asks), a restart started
+// from the pill (the pill stays through it and its outcome, so «Waiting for the password…», Cancel and the outcome are seen,
+// until Later, until SkyCut works again after a stop, or until SkyCut is normal with the restart over), and whether every slot
+// of a kind is held by stale work that never returned (NeuralWork.noSlotLeft).
 // What it doesn't: the rules (NeuralEngineState), running attempts (NeuralWork), running the restart (NeuralEngineRestart) or
 // answering the AI (NeuralEngineRequest), the words and views.
 
@@ -45,6 +47,8 @@ final class NeuralEngineMonitor {
     @ObservationIgnored private var stoppedAt: Double?
     @ObservationIgnored private var requested = false
     @ObservationIgnored private var laterHidden = false
+    /// A restart started while the pill showed: the pill stays through it and its outcome.
+    @ObservationIgnored private var restartFromPill = false
     @ObservationIgnored private var wasStuck = false
     /// Whether every slot of a kind is held by work past its deadline (NeuralWork.noSlotLeft; checks inject their own).
     @ObservationIgnored var slotsGone: @Sendable () -> Bool = { NeuralWork.shared.noSlotLeft }
@@ -92,7 +96,10 @@ final class NeuralEngineMonitor {
         restartAt = Date()
         restartDetail = detail
         stoppedAt = state == .stopped(checking: true) ? ledger.clock() : nil
-        if state == .waitingForPassword { requested = false }
+        if state == .waitingForPassword {
+            restartFromPill = showsPill
+            requested = false
+        }
         refresh()
     }
 
@@ -107,6 +114,7 @@ final class NeuralEngineMonitor {
     func later() {
         laterHidden = true
         requested = false
+        restartFromPill = false
         refresh()
     }
 
@@ -124,7 +132,15 @@ final class NeuralEngineMonitor {
         if case .stopped(checking: true) = restart, let stoppedAt, let success = ledger.snapshot().lastSuccess, success > stoppedAt {
             restart = .stopped(checking: false)
         }
-        if evaluation.state == .normal { requested = false }
+        if evaluation.state == .normal {
+            requested = false
+            // Working again: the pill goes once the restart is over (a stop still checking stays until SkyCut's next success).
+            switch restart {
+            case .waitingForPassword, .stopped(checking: true), .stillEnding: break
+            default: restartFromPill = false
+            }
+        }
+        if restart == .stopped(checking: false) { restartFromPill = false }
         let stuck = evaluation.state == .stuck
         if stuck, !wasStuck { laterHidden = false }
         wasStuck = stuck
@@ -134,7 +150,7 @@ final class NeuralEngineMonitor {
         next.requestedByAI = requested
         next.noSlotLeft = slotsGone()
         if next != report { report = next }
-        let pill = report.showsPill && !laterHidden
+        let pill = (report.showsPill || restartFromPill) && !laterHidden
         if pill != showsPill { showsPill = pill }
         updateLoops()
         askForDevicesOnce()

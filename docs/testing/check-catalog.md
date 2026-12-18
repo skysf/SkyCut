@@ -1558,19 +1558,23 @@
   no stuck service: injected clocks, a fake service, work that never answers; `checks/NeuralEngine/`, a 300 s watchdog).
   `StateChecks` — NeuralEngineState: cold start normal, slow past the soft deadline, stuck only with the same instance busy in
   7 of 10 readings a minute apart, unknown otherwise (busy too rarely, not running, unreadable, one reading), recovery only by a
-  current-instance success (errors and time never), stale attempts after a replacement, attempts begun with no instance, 12-18
-  replayed with its compiles and its 50-minute gap, `ps` time forms. `ServiceChecks` — the real lookup and `ps` reads on this
+  current-instance success (errors and time never), stuck through idle gaps until a success or a replacement, stale attempts
+  after a replacement, attempts begun with no instance (bound to the first one seen after), 12-18 replayed with its compiles
+  and its 50-minute gap, `ps` time forms. `ServiceChecks` — the real lookup and `ps` reads on this
   Mac or the runner (read only; a reused pid is never the same instance; a child past its deadline ends). `ReportChecks` —
   `neural_engine` minimal in normal times, every field otherwise, the hint in the App's language and never naming the service,
   get_status and get_settings through the real tools with the same object. `MonitorChecks` — nothing read at launch or in
-  normal times, readings only while late or while Settings shows the row, stuck and the pill. `WorkChecks` — NeuralWork on a
+  normal times, readings only while late or while Settings shows the row, stuck and the pill, the pill through a restart the AI
+  asked for. `WorkChecks` — NeuralWork on a
   hand-fired timer: one reply exactly once (completion, deadline = min(soft deadline, budget left), cancellation, the job's stop
   flag), the slot held until the work returns, two in time and four in all across instances, per-kind caps, two Vision attempts
-  that both hang, queued work dropped unstarted at its deadline, a waiting kind starting nothing. The bug's regression guard:
+  that both hang, queued work dropped unstarted at its deadline, a waiting kind starting nothing (also right after its caller
+  waited out the soft deadline, and queued work of it), no slot left only for stale work. The bug's regression guard:
   `IsolationChecks` (two Vision calls that never return through `AIVision.analyze` hold only their own slots; a job on
   `MediaReadQueue.analysis` still finishes; reverse test: Vision back on `analysis`, the job never ran) and `PromptReplyChecks`
   (with Vision and the classifier never answering, a 12-frame look, a shots look, subject focus and listen describe answer
-  within their shortened budgets with `vision_coverage` / `coverage`, and an edit queued behind the shots look finishes first;
+  within their shortened budgets with `vision_coverage` / `coverage`, a text_scan concludes nothing, and an edit queued behind
+  the shots look finishes first;
   reverse test: NeuralWork's deadline taken out, the look and listen describe never answered). `RestartChecks` — the restart
   against a recorder in place of osascript: the exact AppleScript and root script, the pid, start line and prompt as
   arguments, every outcome (0, -128, 65, 66, 67, other), stopped vs still ending, no service, a second click, SkyCut's Cancel,

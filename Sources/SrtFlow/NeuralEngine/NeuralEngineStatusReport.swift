@@ -87,4 +87,8 @@ struct NeuralEngineStatusReport: Equatable, Sendable {
 
     /// The toolbar pill: only while stuck, or once the AI asked (plan 8.3).
     var showsPill: Bool { state == .stuck || requestedByAI }
+
+    /// Restart… is offered while the latest reading found the service running, even before its busy verdict (which needs two
+    /// readings a minute apart); the sample reports of the pictures say it through `service` alone.
+    var canRestart: Bool { serviceRunning ?? service.isRunning }
 }

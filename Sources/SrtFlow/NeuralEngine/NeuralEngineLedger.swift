@@ -60,6 +60,12 @@ final class NeuralEngineLedger: @unchecked Sendable {
         lock.withLock { state.evaluation(at: clock()) }
     }
 
+    /// The latest running instance seen (NeuralWork tells its stale attempts from the current ones by it).
+    var instance: NeuralEngineState.Instance? { lock.withLock { state.instance } }
+
+    /// The kinds with a late current-instance attempt still running.
+    var waitingKinds: Set<NeuralEngineState.Kind> { lock.withLock { state.waitingKinds(at: clock()) } }
+
     /// The rules' whole record as of now (checks, and the monitor's questions below).
     func snapshot() -> NeuralEngineState {
         lock.withLock {

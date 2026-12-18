@@ -62,6 +62,7 @@ import SrtFlowMCPKit
         try await AICallContext.$current.withValue(context) { try await AILookTool.look(AIToolArguments(["times": times, "image": false]), project) }
     }
     check(look != nil, "a 12-frame look answers although Vision never does (\(lookSeconds) s)")
+    check(look == nil || look?.payload["vision_coverage"] != nil, "a look always says its vision_coverage")
     if let coverage = look?.payload["vision_coverage"] {
         checkEqual(coverage["described"]?.doubleValue, 0, "the look says Vision described none of its frames")
         checkEqual(coverage["of"]?.doubleValue, 12, "of 12")
@@ -117,6 +118,19 @@ import SrtFlowMCPKit
         check(false, "the shots look answered with its coverage (\(String(describing: shotsPayload)))")
     }
 
+    // text_scan with Vision already late: no negative conclusion from frames nobody described.
+    let (scan, scanSeconds) = await timedCall(40) {
+        try await AICallContext.$current.withValue(context) {
+            try await AILookTool.look(AIToolArguments(["text_scan": true, "clip_id": .string(clipID)]), project)
+        }
+    }
+    check(scan != nil, "a text_scan answers although Vision never does (\(scanSeconds) s)")
+    if let scan {
+        check(scan.payload["found"]?.stringValue?.hasPrefix("not checked") == true,
+              "it doesn't claim no text stays on screen (\(scan.payload["found"]?.stringValue ?? "-"))")
+        check(scan.payload["subtitle_overlaps"]?.stringValue?.hasPrefix("not checked") == true, "nor any subtitle-overlap conclusion")
+    }
+
     // Subject focus inside an edit: 2 s for all its frames, then the centre, said as the Neural Engine being busy.
     let focusStart = ProcessInfo.processInfo.systemUptime
     let (samples, coverage) = await AIPictureProbe.subjectSamples(of: clip)
@@ -130,7 +144,13 @@ import SrtFlowMCPKit
     some.count(.described(AIVision.Findings()))
     some.count(.notChecked("late"))
     let partial = AIPictureProbe.json(nil, window: CGSize(width: 0.5, height: 1), followKeyframes: nil, coverage: some)
-    check(partial.stringValue?.contains("none found") == true, "with some frames described and nothing found: none found, centred")
+    check(partial.stringValue?.contains("none found in the 1 of 2 frames") == true && partial.stringValue?.contains("centre") == true,
+          "with some frames described and nothing found: none found in those, the rest not checked, centred (\(partial))")
+    var failing = AIVisionCoverage()
+    failing.count(.notChecked("it failed (bad image)"))
+    let errored = AIPictureProbe.json(nil, window: CGSize(width: 0.5, height: 1), followKeyframes: nil, coverage: failing)
+    check(errored.stringValue?.contains("Neural Engine busy") == false && errored.stringValue?.contains("it failed") == true,
+          "Vision's own error is never called a busy Neural Engine (\(errored))")
 
     // listen describe: SkyCut's traits always; the classifier's call answers by its 3 s deadline; the job ends and frees the lane.
     let describe: JSONValue = ["describe": true, "clip_id": .string(clipID), "to": 9]
@@ -151,7 +171,8 @@ import SrtFlowMCPKit
             try await AIListenSourceSound.listen(AIToolArguments(describe), project, from: nil, to: 9)
         }
     }
-    check(again?.payload["status"]?.stringValue != "queued", "the mix lane is free for the next describe")
+    check(again != nil, "the next describe answers too")
+    check(again?.payload["status"]?.stringValue != "queued", "the mix lane is free for it")
     gate.open()
     check(await eventually(10) { NeuralWork.shared.counts().total == 0 }, "once Vision and the classifier return, every slot is free")
 }

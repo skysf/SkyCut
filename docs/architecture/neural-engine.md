@@ -29,19 +29,24 @@
    or text_scan 60 s, subject focus 15 s, listen's words 60 s, a Kokoro line 60 s), and cancellation (the caller's task, or a
    job's stop flag). Only the work's return frees its slot.
 3. **Slots**: at most two attempts within their deadline and four outstanding in all (late and stale ones included), per kind
-   Vision 2, the classifier 1, Kokoro 1. A kind with a late attempt still running starts no new one; a kind whose slots are all
-   held past their deadline answers at once; queued work is dropped unstarted at its deadline. Nothing resets a count.
+   Vision 2, the classifier 1, Kokoro 1. A kind with a late attempt still running starts no new one, queued ones included (late
+   by the ledger's clock, or the moment its caller waited out the soft deadline); a kind whose slots are all held past their
+   deadline answers at once; queued work is dropped unstarted at its deadline. Nothing resets a count. "Quit and reopen SkyCut"
+   only when stale attempts (on an instance since replaced) that never returned hold every slot of a kind.
 4. **Answers with coverage, never silence**: every look says per frame what Vision found or `not checked` and why, and
-   `vision_coverage`; text_scan counts only described frames and draws no subtitle-overlap conclusion under half; subject focus
-   uses the frames it got, else the centre, and says the Neural Engine was busy; listen describe keeps SkyCut's traits and says
+   `vision_coverage`; text_scan counts only described frames and, with under half described, concludes neither that no text
+   stays on screen nor that subtitles are clear of it; subject focus uses the frames it got, else the centre, and says the
+   Neural Engine was busy (or Vision's own error); listen describe keeps SkyCut's traits and says
    `labels` / `words` checked or `not_checked: why`; a Kokoro line fails with a retryable error and lands nothing. Vision's
    errors are returned, never swallowed by `try?`.
 5. **Nothing held while waiting**: every look, shots included, lets its project's line go once it has read the project; listen
    describe's job ends and frees the mix lane; the request below runs on no line.
 6. **The state is SkyCut's own** (`NeuralEngineState`, `NeuralEngineLedger`): normal, slow (late under 10 minutes), stuck
    (late 10 minutes or more with the same service instance busy, at least half a core, in 7 of the last 10 readings a minute
-   apart) or unknown (as long, without that proof). Only attempts of the current instance count; recovery only by a
-   current-instance success; errors and time never recover. The service's busy minutes never change the state alone.
+   apart) or unknown (as long, without that proof). Only attempts of the current instance count (one begun with none running
+   belongs to the first seen after); recovery only by a current-instance success; errors and time never recover, and stuck,
+   once proven, stays through the service's idle gaps until that success or a replacement. The service's busy minutes never
+   change the state alone.
 7. **Reading the service** (`NeuralEngineService`, the only place its path is written): every pid's path, the kernel's record
    (root, start time), `/bin/ps` for its CPU time and start line, as the user, with a deadline; every 60 s on a utility queue
    and only while SkyCut has something late or Settings shows the row (`NeuralEngineMonitor`). Nothing is read at launch.
@@ -56,8 +61,9 @@
     slow, stuck or unknown, shows the pill and answers `waiting_for_user`; the same in both permission modes; never a
     confirm_token, never a restart.
 11. **What the person sees**: Apple's name (神经网络引擎, Neural Engine), never `ANECompilerService`, osascript's text or an API
-    name; the pill only while stuck or after the AI asked, passive, Later hides it until stuck starts again or the AI asks;
-    nothing opens by itself; presented views with `.appLanguage()`, instant help, body counters.
+    name; the pill only while stuck or after the AI asked, passive, staying through a restart started from it and its outcome,
+    Later hides it until stuck starts again or the AI asks; Restart… as soon as a reading found the service running; nothing
+    opens by itself; presented views with `.appLanguage()`, instant help, body counters.
 
 Pinned by `scripts/check-neural-engine.sh` (the rules, NeuralWork, the bug's two reverse tests, the restart against a recorder,
 the request through the router) and `checks/neural-engine-wiring.sh` (the adapters, administrator rights, the clicks, the
