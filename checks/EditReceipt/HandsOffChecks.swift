@@ -75,6 +75,7 @@ func runHandsOffChecks(_ checks: Checks, media: Media) async throws {
     checks.require(placed[0].asset.isEmpty && placed[1].asset == "sha256:" + talkHash,
                    "a missing file's range meets every asset; a known file's takes its identity: \(placed.map(\.asset))")
     try await checkSavesSettle(checks, media: media, folder: folder)
+    try await checkSaveAsKeepsItsDocument(checks, media: media, folder: folder)
 }
 
 /// A click fade at the take's tail (`tail`, its media seconds), loud there, where the person's own edge is (hands-off): held
@@ -175,4 +176,40 @@ private func checkSavesSettle(_ checks: Checks, media: Media, folder: URL) async
     let after = saved(project.documentURL)
     checks.require(!project.hasUnsavedChanges && after.tail.map { abs($0 - 4.5) < 1e-6 } == true && covers(after.ranges, 4.5, 7),
                    "the save goes on once the diff is in, and marks the project saved: \(after)")
+}
+
+/// Save As never writes another document's timeline (Codex CXRCPT6 finding 1): an untitled project's Save As waits for its hand
+/// edit's diff; meanwhile the person discards that document and opens another file in the same window. Nothing is written at
+/// the place chosen for the untitled one, and the opened file keeps its own place.
+@MainActor
+private func checkSaveAsKeepsItsDocument(_ checks: Checks, media: Media, folder: URL) async throws {
+    var other = TimelineState()
+    other.mainClips = [media.talkClip(to: 3)]
+    let opened = try makeProject("Opened later.skycut", in: folder, state: other)
+    guard let openedURL = opened.documentURL else { return checks.require(false, "the other file exists") }
+    _ = OpenProjects.shared.close(opened)
+    let project = try makeProject("Reused window.skycut", in: folder, state: TimelineState())
+    await project.startNewProject()   // saved and clean: an untitled, empty document in a window that had a file
+    let diff = HandsOffRecorder.diff, untitled = ProjectCloseQuestions.untitled
+    defer {
+        _ = OpenProjects.shared.close(project)
+        HandsOffRecorder.diff = diff
+        ProjectCloseQuestions.untitled = untitled
+    }
+    HandsOffRecorder.diff = { before, after in
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        return await HandsOffRecorder.touched(before, after)
+    }
+    ProjectCloseQuestions.untitled = { _ in .discard }
+    _ = AIUndoGrouping.step(project.effectiveUndoManager) { project.perform { $0.mainClips = [media.talkClip(to: 6)] } }
+    let chosen = folder.appendingPathComponent("Chosen for the untitled one.skycut")
+    let saving = Task { @MainActor in await project.saveAs(chosen, replacing: false) }
+    try? await Task.sleep(nanoseconds: 100_000_000)
+    checks.require(project.isUntitled && HandsOffRecorder.settling(project) != nil, "the Save As waits for the hand edit's diff")
+    await project.openProject(at: openedURL)
+    let savedAs = await saving.value
+    checks.require(!savedAs && !FileManager.default.fileExists(atPath: chosen.path) && project.documentURL == openedURL
+                   && project.state.mainClips.map(\.sourceDuration) == [3],
+                   "a document opened while Save As waited is neither written to its place nor moved there "
+                   + "(saved \(savedAs), \(project.documentURL?.lastPathComponent ?? "untitled"))")
 }

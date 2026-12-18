@@ -269,11 +269,16 @@ extension VideoEditProject {
     /// The snapshot for a write (`request`: nil without a file), taken right after every hand edit so far went into its
     /// hands-off ranges (HandsOffRecorder.settle, with no wait between: the timeline, the document and the ranges agree), by
     /// `end` (system uptime): the diffs count against the write's deadline (Codex CXRCPT5 findings 3, 8). Not `inTime`: a diff
-    /// still runs (a media file's `stat` held by a stalled drive), nothing is taken and the project stays dirty.
+    /// still runs (a media file's `stat` held by a stalled drive), nothing is taken and the project stays dirty. Only for the
+    /// document the write began with: another one opened meanwhile (a Discard, then an Open) is never written in its place nor
+    /// to its Save As destination, and adopts nothing (`request` nil: Codex CXRCPT6 finding 1).
     private func preparedRequest(_ kind: ProjectFileWriteRequest.Kind, to target: URL? = nil, replacing: Bool = true,
                                  until end: TimeInterval) async -> (request: ProjectFileWriteRequest?, inTime: Bool) {
         _ = connectedWriter()   // close and Quit see the diffs as part of this write from now on
-        guard await HandsOffRecorder.of(self).settle(self, until: end) else { return (nil, false) }
+        let generation = documentGeneration
+        let settled = await HandsOffRecorder.of(self).settle(self, until: end)
+        guard isCurrentGeneration(generation) else { return (nil, true) }
+        guard settled else { return (nil, false) }
         return (writeRequest(kind, to: target, replacing: replacing), true)
     }
 
