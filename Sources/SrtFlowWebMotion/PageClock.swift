@@ -177,6 +177,8 @@ enum PageClock {
         return id;
       };
       const clearTimer = function clearTimeout(id) { timers.delete(id); };
+      // Real time, never the page's: only the checks' injected late GPU completion uses it (PageClockGPU, INJECT 'pending').
+      const wallTimeout = window.setTimeout.bind(window);
       window.setTimeout = function setTimeout(fn, delay, ...args) { return addTimer(fn, delay, args, false); };
       window.setInterval = function setInterval(fn, delay, ...args) { return addTimer(fn, delay, args, true); };
       window.clearTimeout = clearTimer;

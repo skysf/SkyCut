@@ -12,7 +12,9 @@ import SrtFlowWebMotionKit
 //   method can't draw here: SkyCut steps down), never a page error; everything else passes through;
 // - at the secure origin, what a secure context adds besides the GPU and has no WebKit switch is removed (the calibration
 //   diffs the surface against the legacy load's);
-// - the checks' injected failures (`SRTFLOW_WEB_MOTION_TEST_GPU=lost|oom|webgl`), each through the real event path.
+// - the checks' injected failures (`SRTFLOW_WEB_MOTION_TEST_GPU=lost|oom|webgl`), each through the real event path, and their
+//   late completion (`pending`: every queue's work counts as done 300 ms of real time late, so a clock that didn't wait for it
+//   would capture a frame before the page's own completion callback drew it).
 // Does not own: the clock itself (`PageClock`), the switches (`Lockdown`), what a failure leads to (SkyCut).
 
 /// A capability failure as the page's GPU rules reported it.
@@ -47,10 +49,10 @@ enum PageClockGPU {
     /// that adds a capability SkyCut doesn't know: the calibration's proof must fail and say what it found.
     static var keepsSecureExtras: Bool { ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_TEST_BREAK_SECURE"] == "1" }
 
-    /// Checks only: `SRTFLOW_WEB_MOTION_TEST_GPU=lost|oom|webgl`.
+    /// Checks only: `SRTFLOW_WEB_MOTION_TEST_GPU=lost|oom|webgl|pending`.
     static var injected: String? {
         let value = ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_TEST_GPU"] ?? ""
-        return ["lost", "oom", "webgl"].contains(value) ? value : nil
+        return ["lost", "oom", "webgl", "pending"].contains(value) ? value : nil
     }
 
     /// Secure-context interfaces without a WebKit switch, removed at the secure origin (measured 2026-12-18, macOS 26.7.3).
@@ -184,6 +186,17 @@ enum PageClockGPU {
             queues.add(this);
             return originalSubmit.apply(this, args);
           };
+          if (INJECT === 'pending') {
+            // The checks' late completion: every promise asked for meanwhile resolves when one real-time gate opens, in the order
+            // asked, so the page's own callback (asked first) runs before the clock's wait (asked in settle) ends.
+            const originalDone = GPUQueue.prototype.onSubmittedWorkDone;
+            let gate = null;
+            GPUQueue.prototype.onSubmittedWorkDone = function onSubmittedWorkDone(...args) {
+              if (gate === null) gate = new Promise((resolve) => wallTimeout(() => { gate = null; resolve(); }, 300));
+              const open = gate;
+              return originalDone.apply(this, args).then(() => open);
+            };
+          }
         } else if (METHOD === 'webgpu') {
           fail('unavailable', 'WebGPU is not available in this WebView.');
         }

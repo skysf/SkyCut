@@ -86,6 +86,11 @@ if [ "$(count '__GPU_RULES__' "${HELPER_DIR}/PageClock.swift")" -ne 2 ] || [ "$(
   || [ "$(count 'if (gpuRules) await gpuRules.settle();' "${HELPER_DIR}/PageClock.swift")" -ne 2 ]; then
   fail "the clock's GPU rules go only into a page with a method, and the clock awaits every GPU queue before load ends and before a frame is captured"
 fi
+# The wait itself, not only its calls (Codex CXSHOTS3 B6): settle awaits each queue's completion; the gpu group's late completion
+# proves it with pixels.
+if [ "$(count 'try { await queue.onSubmittedWorkDone(); }' "${CLOCK_GPU}")" -ne 1 ]; then
+  fail "the clock's settle no longer awaits each queue's onSubmittedWorkDone(): a frame could be captured before the page's GPU work is done"
+fi
 CONFIGS="$({ grep -rlF 'WKWebViewConfiguration()' "${HELPER_DIR}" || true; })"
 if [ "${CONFIGS}" != "${HELPER_DIR}/Lockdown.swift" ]; then
   fail "every web view configuration must come from Lockdown.configuration; WKWebViewConfiguration() found in: ${CONFIGS:-none}"

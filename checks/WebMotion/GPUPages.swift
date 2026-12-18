@@ -18,8 +18,13 @@ enum GPUPages {
 
     /// WebGPU frames are (r: t, g: 0, b: 1) at `alpha`; WebGL2 frames (r: 0, g: 1, b: t); 2D frames (r: 1, g: t, b: 0).
     /// `awaitsWork`: the page awaits its own GPU work before copying; without it the clock's await of every queue is what holds.
-    static func ladder(alpha: Double = 1, awaitsWork: Bool = true) -> String {
-        """
+    /// `copiesWhenDone`: the page copies only in its own completion callback and returns at once: nothing but the clock's wait for
+    /// every queue puts the copy before the capture.
+    static func ladder(alpha: Double = 1, awaitsWork: Bool = true, copiesWhenDone: Bool = false) -> String {
+        let copy = "const bitmap = offscreen.transferToImageBitmap(); ctx.drawImage(bitmap, 0, 0); bitmap.close();"
+        let afterSubmit = copiesWhenDone ? "device.queue.onSubmittedWorkDone().then(() => { \(copy) });"
+            : (awaitsWork ? "await device.queue.onSubmittedWorkDone();\n" : "") + copy
+        return """
         <!doctype html><html><head>\(tag)<style>html,body{margin:0;background:transparent;overflow:hidden}
         canvas{position:absolute;left:0;top:0;width:100%;height:100%}</style></head><body>
         <canvas id="flat"></canvas><canvas id="gl"></canvas><script>
@@ -48,10 +53,7 @@ enum GPUPages {
                 storeOp: 'store', clearValue: { r: t * A, g: 0, b: A, a: A } }] });
               pass.end();
               device.queue.submit([encoder.finish()]);
-              \(awaitsWork ? "await device.queue.onSubmittedWorkDone();" : "")
-              const bitmap = offscreen.transferToImageBitmap();
-              ctx.drawImage(bitmap, 0, 0);
-              bitmap.close();
+              \(afterSubmit)
             } else if (MOTION_RENDER.method === 'webgl2') {
               gl.clearColor(0, 1, t, 1);
               gl.clear(gl.COLOR_BUFFER_BIT);

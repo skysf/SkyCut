@@ -24,6 +24,7 @@ enum GPUChecks {
         check(capability.webgpu.adapter?.isEmpty == false, "the adapter has an identity for the key: \(capability.webgpu.adapter ?? "none")")
         await pattern(awaitsWork: true)
         await pattern(awaitsWork: false)
+        await lateCompletion()
         await visibleCanvas()
         await alpha()
     }
@@ -48,6 +49,28 @@ enum GPUChecks {
             return abs(pixel.r - Int((Double(index) / 24 * 255).rounded())) > 2 || pixel.b < 253 || pixel.g > 2 || pixel.a < 253
         }
         check(wrong.isEmpty, "…each frame shows its own time, frame 0 included (wrong: \(wrong))")
+    }
+
+    /// Codex CXSHOTS3 B6: the pixels above stay right without the clock's wait (this WebKit's transferToImageBitmap waits for the
+    /// GPU work itself), so the wait is proven with work that completes late on purpose (`SRTFLOW_WEB_MOTION_TEST_GPU=pending`:
+    /// 300 ms of real time) and a page that copies only in its own completion callback: every frame is right only when the clock
+    /// stays suspended until the completion resolves. 12 frames at 12 fps, each drawn twice.
+    private static func lateCompletion() async {
+        Fixture.setEnvironment("SRTFLOW_WEB_MOTION_TEST_GPU", "pending")
+        defer { Fixture.setEnvironment("SRTFLOW_WEB_MOTION_TEST_GPU", nil) }
+        var job = SecureChecks.job(GPUPages.ladder(copiesWhenDone: true), name: "gpu-late", method: "webgpu", fps: 12, samples: 12)
+        job.format = .prores4444
+        let run = await render(job)
+        guard let movie = run.render else {
+            return check(false, "a WebGPU page whose work completes late is accepted (the clock waits for it): \(run.summary)")
+        }
+        let frames = await MovieFrames.decode(movie.file, frames: Set(0..<12))
+        let wrong = (0..<12).filter { index in
+            guard let pixel = frames[index]?.pixel(x: 64, y: 64) else { return true }
+            return abs(pixel.r - Int((Double(index) / 12 * 255).rounded())) > 2 || pixel.b < 253 || pixel.a < 253
+        }
+        check(wrong.isEmpty, "…and the clock stayed suspended until each frame's late completion resolved: every frame was copied "
+            + "before it was captured (wrong: \(wrong))")
     }
 
     private static func visibleCanvas() async {
