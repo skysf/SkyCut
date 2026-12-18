@@ -20,6 +20,7 @@ import SrtFlowWebMotionKit
     try await keepsOrDropsTheRecipe(fixture, composite)
     try await refusals(fixture)
     try await recoversComposite(fixture)
+    try await runMotionShotTieChecks(fixture)
     try await runMotionShotMethodChecks(fixture)
 }
 

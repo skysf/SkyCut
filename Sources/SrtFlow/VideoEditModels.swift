@@ -103,6 +103,8 @@ struct EditClip: Identifiable, Hashable, Sendable {
 
     /// Stored page and parameters; sourceURL is its disposable rendered movie, never imported media.
     var webMotion: WebMotionClipRecord?
+    /// Tied to a code shot's moment (v43; rule 14 moves it with the moment: TimelineMomentFollow). Copies never carry it.
+    var momentTie: MomentTie?
 
     /// 探测到的源信息（时长、尺寸、有没有音轨）。纯音频素材是 nil。
     var info: MediaInfo?
@@ -364,49 +366,19 @@ struct TimelineState: Hashable, Sendable {
 
     // MARK: 主轨排列
 
-    /// 磁吸：主轨各段首尾相接，有转场的地方按转场时长叠进去。
+    /// 磁吸：主轨各段首尾相接，有转场的地方按转场时长叠进去（公式只有一份：`MainTrackPacking`）。
     mutating func packMain() {
-        for (index, start) in Self.packedStarts(mainClips).enumerated() {
+        for (index, start) in MainTrackPacking.starts(mainClips).enumerated() {
             mainClips[index].timelineStart = start
         }
     }
 
-    /// 这组块首尾相接（转场按 xfade 的收紧规则叠掉）后各自的起点。
-    ///
-    /// **磁吸排列和拖动中的主轨插入指示线共用这一份**。指示线必须在「插入之后的
-    /// 最终数组」上调它 —— 插进来的短块会改变相邻关系，能叠掉的量跟着变
-    /// （45% 是按**两边**任一段收紧的），拿插入前的数组算出来的缝会说谎。
-    static func packedStarts(_ clips: [EditClip]) -> [Double] {
-        var starts: [Double] = []
-        starts.reserveCapacity(clips.count)
-        var cursor = 0.0
-        for index in clips.indices {
-            starts.append(cursor)
-            cursor += clips[index].timelineDuration - transitionOverlap(in: clips, afterIndex: index)
-        }
-        return starts
-    }
-
     /// The overlap settled in a render copy; on touching user clips this answers the native fade-suppression test.
     ///
-    /// Packing uses the static overload below. Rendering must not apply that percentage to expanded clips again,
+    /// Packing uses `MainTrackPacking.overlap`. Rendering must not apply that percentage to expanded clips again,
     /// otherwise a longer centred dissolve is shortened a second time and the exported timeline can grow.
     func transitionOverlap(afterMainIndex index: Int) -> Double {
         TransitionDurationLimit.overlap(in: mainClips, after: index)
-    }
-
-    /// 同上，但对任意一组「排成主轨」的块算 —— 拖动中的插入位置预览
-    /// （`TimelineSnap.mainInsertion`）要在**去掉被拖块**的数组上重算一遍游标。
-    /// 公式只有这一份：预览和 `packMain` 用同一个，才不会指示线在这、落点在那。
-    static func transitionOverlap(in clips: [EditClip], afterIndex index: Int) -> Double {
-        guard index >= 0, index + 1 < clips.count else { return 0 }
-        let clip = clips[index]
-        guard clip.transitionAfter != .none else { return 0 }
-        return min(
-            clip.transitionDuration,
-            clip.timelineDuration * 0.45,
-            clips[index + 1].timelineDuration * 0.45
-        )
     }
 
     // MARK: 查找

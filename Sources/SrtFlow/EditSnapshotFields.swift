@@ -98,8 +98,12 @@ enum EditSnapshotFields {
         "needsStillConversion": .excluded("temporary: a still still being converted"),
         "renderHoldHead": .excluded("only in the render copy, which the snapshot reads its pieces from"),
         "renderHoldTail": .excluded("only in the render copy, which the snapshot reads its pieces from"),
-        "cutFrom": .excluded("which clip an edit cut this one from, for that edit's linkage; never saved")
+        "cutFrom": .excluded("which clip an edit cut this one from, for that edit's linkage; never saved"),
+        "momentTie": .excluded(tie)
     ]
+
+    /// A tie to a code shot's moment (code-shots plan 6.3): where the item plays is compared; how it follows is the moments section's.
+    private static let tie = "the code shot's moment it follows: where it plays is compared; following is the moments section's (plan 9)"
 
     static let lane: [String: Use] = [
         "id": .compared("the lane's identity: its tracks, fader, hiding and place in the layer order"),
@@ -148,6 +152,17 @@ enum EditSnapshotFields {
         "hiddenCueIDs": .compared("each cue's hidden flag")
     ]
 
+    /// Each original line's meta (`SubtitleCompanion.cueMeta`, keyed by the line): a table of its own, so a new field of it is
+    /// classified too (code-shots plan 6.3; it used to be one entry, where a new field would pass unseen).
+    static let cueMeta: [String: Use] = [
+        "recognitionConfidence": .excluded("how sure recognition was: not drawn"),
+        "translationStale": .excluded("an old project's mark, read once when it opens: not drawn"),
+        "origin": .excluded("whether a line was generated or edited by hand: the line's text is compared"),
+        "readingSpeedWarning": .excluded("a warning for people and the AI: not drawn"),
+        "provenance": .compared("which clip a line came from: its source's lane orders the lines drawn with it (the cue's stack)"),
+        "tie": .excluded(tie)
+    ]
+
     static let text: [String: Use] = item([
         "text", "centerX", "centerY", "boxWidth", "rotationDegrees", "style", "animation", "number", "row", "isHidden",
         "motionPreset"
@@ -166,7 +181,8 @@ enum EditSnapshotFields {
             "id": .compared("the item's identity"),
             "timelineStart": .compared("the item's span"),
             "duration": .compared("the item's span"),
-            "markers": .excluded(notes)
+            "markers": .excluded(notes),
+            "momentTie": .excluded(tie)
         ]
         for field in settings { table[field] = .setting(.both) }
         return table

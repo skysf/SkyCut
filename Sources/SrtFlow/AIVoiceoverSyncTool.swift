@@ -118,9 +118,11 @@ final class AIVoiceoverSyncTool {
                                    canvas: VideoEditCompositionBuilder.renderSize(for: state))
     }
 
-    func apply(_ plan: AIVoiceoverSyncPlan) async throws -> AIToolResult {
+    func apply(_ planned: AIVoiceoverSyncPlan) async throws -> AIToolResult {
         try checkCurrent()
         guard let project else { throw AIToolError("The project was closed. Nothing was applied.") }
+        var plan = planned
+        let moments = plan.settleMoments(linkage: project.linkageEnabled)
         try plan.validate()
         phase = "commit"
         _ = try AIBatchEditTools.commit(plan.edit, project, rebuildsPreview: true, alreadySettled: true)
@@ -135,6 +137,10 @@ final class AIVoiceoverSyncTool {
             "timeline_duration": .number(project.state.duration), "linkage_reapplied": false,
             "note": "Only explicitly mapped items were synchronized. Other items and global Linkage/Magnet settings were kept. All subtitle text and styles were preserved."
         ], changed: plan.edit.changed)
+        if case .object(var payload) = result.payload, let linkage = AILinkageReport.json(moments, ids: ids) {
+            payload["linkage"] = linkage
+            result.payload = .object(payload)
+        }
         if plan.edit.changed {
             AISession.shared.round(for: project).noteChange()
             result = await AIProjectTools.saveIfNeverSaved(project, after: result)

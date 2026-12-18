@@ -81,7 +81,7 @@ enum TimelineExportSelection {
         if willPack, !sub.mainClips.isEmpty {
             // 拼紧凑之后每一段落在哪。和下面那句 `packMain()` 同一个函数，
             // 所以画面挪到哪儿、调色就挪到哪儿。
-            let packedStarts = TimelineState.packedStarts(sub.mainClips)
+            let packedStarts = MainTrackPacking.starts(sub.mainClips)
             var pieces: [FilterClip] = []
             for filter in state.filters {
                 // 这一段滤镜刚刚落下的最后一截：紧挨着就续上去，别裂成一堆碎块。

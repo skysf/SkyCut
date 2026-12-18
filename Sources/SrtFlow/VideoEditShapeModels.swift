@@ -107,6 +107,8 @@ struct ShapeAnnotation: Identifiable, Hashable, Sendable {
     var animation = ShapeAnimation()
     /// 动效预设放上去的那一组里的哪一块（框、细线；`MotionPresetTag`，VideoEditTextModels.swift）。nil = 普通形状。按需写键，不抬格式版本。
     var motionPreset: MotionPresetTag?
+    /// Tied to a code shot's moment (v43; TimelineMomentFollow). Copies never carry it.
+    var momentTie: MomentTie?
 
     /// 这一个真的画成实心（线条、圆弧永远是一条线）。预览和导出都问它，不各判一份。
     var drawsFilled: Bool { isFilled && kind != .line && kind != .arc }
@@ -188,7 +190,7 @@ extension ShapeAnnotation: Codable {
     private enum CodingKeys: String, CodingKey {
         case id, kind, timelineStart, duration, color, lineWidth
         case centerX, centerY, width, height, rotationDegrees, isHidden, isFilled, coverAmount, markers, arcSweep
-        case animation, motionPreset
+        case animation, motionPreset, momentTie
     }
 
     init(from decoder: Decoder) throws {
@@ -220,6 +222,7 @@ extension ShapeAnnotation: Codable {
         animation = try c.decodeIfPresent(ShapeAnimation.self, forKey: .animation) ?? ShapeAnimation()
         // 缺键或读不懂 = 普通形状（同文字）。
         motionPreset = MotionPresetTag.decode(c, forKey: .motionPreset)
+        momentTie = (try? c.decodeIfPresent(MomentTie.self, forKey: .momentTie)) ?? nil   // v43; one that doesn't read is no tie
     }
 
     func encode(to encoder: Encoder) throws {
@@ -249,5 +252,6 @@ extension ShapeAnnotation: Codable {
         if !animation.isEmpty { try c.encode(animation, forKey: .animation) }
         // 按需写键、不抬格式版本：旧版读不懂就当普通形状，成片一帧不变（同文字的 `motionPreset`）。
         try c.encodeIfPresent(motionPreset, forKey: .motionPreset)
+        try c.encodeIfPresent(momentTie, forKey: .momentTie)
     }
 }

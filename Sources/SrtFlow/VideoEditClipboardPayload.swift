@@ -98,6 +98,8 @@ extension TimelineClipboardPayload {
     /// - 剪辑按时间线上的顺序：主轨 → 上层轨 → 音频轨。
     /// - **转场写在出场段身上**：主轨上一段的下一段没被一起拿走，这一段就不带转场（另一半不在，转场不成立）。
     /// - 字幕句记下在哪条轨、藏没藏。
+    /// - A copy follows no moment: ties to a code shot's moments stay with the originals (code-shots plan 6.3; a pasted line's meta
+    ///   isn't copied at all).
     init?(
         copying state: TimelineState,
         clips clipIDs: Set<UUID>, shapes shapeIDs: Set<UUID>, texts textIDs: Set<UUID>,
@@ -120,9 +122,10 @@ extension TimelineClipboardPayload {
                 payload.clips.append(Clip(clip, lane: .audio(id: lane.id, index: index)))
             }
         }
-        payload.shapes = state.shapes.filter { shapeIDs.contains($0.id) }
-        payload.texts = state.textOverlays.filter { textIDs.contains($0.id) }
-        payload.filters = state.filters.filter { filterIDs.contains($0.id) }
+        for index in payload.clips.indices { payload.clips[index].clip.momentTie = nil }
+        payload.shapes = state.shapes.filter { shapeIDs.contains($0.id) }.map { var shape = $0; shape.momentTie = nil; return shape }
+        payload.texts = state.textOverlays.filter { textIDs.contains($0.id) }.map { var text = $0; text.momentTie = nil; return text }
+        payload.filters = state.filters.filter { filterIDs.contains($0.id) }.map { var filter = $0; filter.momentTie = nil; return filter }
         for cue in state.subtitle?.cues ?? [] where cueIDs.contains(cue.id) {
             payload.cues.append(Cue(cue: cue, isTranslation: false, isHidden: state.isSubtitleCueHidden(cue.id)))
         }

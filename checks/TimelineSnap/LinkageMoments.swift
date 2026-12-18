@@ -1,0 +1,215 @@
+import Foundation
+import SrtFlowCore
+
+// Group 1n: what follows a code shot's moment (docs/plans/2026-12-18-code-shots.md, section 6; linkage rule 14), on plain states, in
+// settle's order (magnet, the ties' bookkeeping whatever the switch, linkage): a re-render that moves a moment takes its tied items
+// along, keeping their offsets; so do moving, speeding up and trimming the shot; a split at the moment re-points the tie to the right
+// piece (half-open), a split of a narration re-points its right piece's lines, a split of a tied clip gives the tie to the piece with its
+// anchor; with the switch off nothing follows (the bookkeeping still runs) and turning it on moves nothing; before 0:00 and voice over
+// voice stay and say why, nothing trimmed; a hand edit off the moment unties, a volume edit doesn't, a deleted shot unties; V1's rules
+// and a V1 drag leave tied items to their moment; a tied line moves whole with its translation; 2,000 items with 500 ties and 200 shots
+// plan within a generous bound.
+
+private let shotFile = URL(fileURLWithPath: "/tmp/srtflow-snap-check/motion-shot.mov")
+private let voFile = URL(fileURLWithPath: "/tmp/srtflow-snap-check/voice.m4a")
+private let fxFile = URL(fileURLWithPath: "/tmp/srtflow-snap-check/whoosh.wav")
+private let v1File = URL(fileURLWithPath: "/tmp/srtflow-snap-check/v1.mp4")
+
+/// A code shot of `seconds` with a 'land' moment at page second `land`.
+private func shot(at start: Double, land: Double, seconds: Double = 4) -> EditClip {
+    var clip = EditClip(sourceURL: shotFile, sourceDuration: seconds, timelineStart: start)
+    var record = WebMotionClipRecord(page: "<p>", duration: seconds, fps: 24)
+    record.provenance = WebMotionClipProvenance(fingerprint: String(repeating: "a", count: 64), renderer: 3, macOS: "26", webKit: "1",
+                                                moments: [WebMotionClipMoment(name: "land", frame: Int(land * 24), time: land)])
+    clip.webMotion = record
+    return clip
+}
+
+/// Settles `change` on top of `before` in settle's order (TimelineSettlement.settle without the canvas reframe and colours).
+private func settled(_ before: TimelineState, linkage: Bool = true, deletes: Bool = false,
+                     _ change: (inout TimelineState) -> Void) -> (TimelineState, TimelineLinkage.Report) {
+    var next = before
+    change(&next)
+    MainMagnet.settle(&next, after: before)
+    TimelineMomentFollow.keepUp(&next, after: before)
+    let basis = TimelineMomentFollow.aligningTies(before, with: next)
+    let report = linkage ? TimelineLinkage.follow(from: basis, to: &next, deletesContent: deletes) : TimelineLinkage.Report()
+    return (next, report)
+}
+
+private func near(_ a: Double?, _ b: Double) -> Bool { a.map { abs($0 - b) < 1e-6 } ?? false }
+
+func checkLinkageMoments() {
+    // V1: a picture [0, 20). V2: a shot at 2 s ('land' at page 1 s → 3 s). A1: a whoosh tied with its source second 0.5 on 'land'
+    // (start 2.5), an untied effect at 3; a text tied with its 0.25 s on 'land' + 0.1 (start 2.85); an untied text over V1.
+    var state = TimelineState()
+    state.mainClips = [EditClip(sourceURL: v1File, sourceDuration: 20)]
+    let s = shot(at: 2, land: 1)
+    state.overlayTracks = [EditLane(clips: [s])]
+    var whoosh = EditClip(sourceURL: fxFile, isAudioOnly: true, sourceDuration: 1, timelineStart: 2.5)
+    whoosh.momentTie = MomentTie(shot: s.id, moment: "land", anchor: 0.5, offset: 0)
+    let loose = EditClip(sourceURL: fxFile, isAudioOnly: true, sourceDuration: 1, timelineStart: 5)
+    state.audioTracks = [EditLane(clips: [whoosh, loose])]
+    var title = TextOverlay(text: "LAND", timelineStart: 2.85, duration: 1, row: 0)
+    title.momentTie = MomentTie(shot: s.id, moment: "land", anchor: 0.25, offset: 0.1)
+    let plain = TextOverlay(text: "plain", timelineStart: 10, duration: 1, row: 1)
+    state.textOverlays = [title, plain]
+
+    // A re-render that moves 'land' to page 1.5 s: the whoosh and the title move +0.5, the untied effect stays.
+    let (rerendered, report) = settled(state) { $0.update(s.id) { $0.webMotion?.provenance?.moments = [WebMotionClipMoment(name: "land", frame: 36, time: 1.5)] } }
+    check(near(rerendered.clip(with: whoosh.id)?.timelineStart, 3) && near(rerendered.textOverlays.first { $0.id == title.id }?.timelineStart, 3.35)
+            && near(rerendered.clip(with: loose.id)?.timelineStart, 5),
+          "a re-render that moves a moment takes what is tied to it along, keeping its offset; the untied effect stays")
+    check(report.followed == [whoosh.id, title.id] && report.notFollowed.isEmpty, "…and the report says who followed")
+
+    // Moving the shot, speeding it up, trimming its head: the tied items follow the moment's new time.
+    let (moved, _) = settled(state) { $0.update(s.id) { $0.timelineStart = 3 } }
+    check(near(moved.clip(with: whoosh.id)?.timelineStart, 3.5), "moving the shot by 1 s moves the tied whoosh by 1 s")
+    let (faster, _) = settled(state) { $0.update(s.id) { $0.speed = 2 } }
+    check(near(faster.clip(with: whoosh.id)?.timelineStart, 2), "at twice the speed 'land' is at 2.5 s: the whoosh follows (−0.5 s)")
+    let (trimmed, _) = settled(state) { $0.update(s.id) { $0.sourceStart = 0.5; $0.sourceDuration = 3.5 } }
+    check(near(trimmed.clip(with: whoosh.id)?.timelineStart, 2), "trimming 0.5 s off the shot's head moves 'land' 0.5 s earlier, and the whoosh")
+
+    // A split exactly at the moment gives it to the right piece; the tie re-points to it, and moving that piece moves the whoosh.
+    let (split, _) = settled(state) { $0.split(clipID: s.id, at: 3) }
+    let right = split.overlayTracks.flatMap(\.clips).first { $0.id != s.id && $0.webMotion != nil }
+    check(right != nil && split.clip(with: whoosh.id)?.momentTie?.shot == right?.id, "a split at the moment re-points the tie to the right piece")
+    if let right {
+        let (rightMoved, _) = settled(split) { $0.update(right.id) { $0.timelineStart += 1 } }
+        check(near(rightMoved.clip(with: whoosh.id)?.timelineStart, 3.5), "…and moving the right piece moves what is tied to its moment")
+    }
+
+    // The switch off: nothing follows, the bookkeeping still runs; turned on again, nothing moves until a moment moves.
+    let (off, offReport) = settled(state, linkage: false) { $0.update(s.id) { $0.timelineStart = 3 } }
+    check(near(off.clip(with: whoosh.id)?.timelineStart, 2.5) && off.clip(with: whoosh.id)?.momentTie != nil && offReport.followed.isEmpty,
+          "with Linkage off nothing follows, and the tie stays")
+    let (splitOff, _) = settled(state, linkage: false) { $0.split(clipID: s.id, at: 3) }
+    check(splitOff.clip(with: whoosh.id)?.momentTie?.shot != s.id, "…but the bookkeeping still runs: a split re-points the tie")
+    let (on, _) = settled(off) { $0.update(loose.id) { $0.volume = 0.5 } }
+    check(near(on.clip(with: whoosh.id)?.timelineStart, 2.5), "turning it back on moves nothing: the whoosh stays off its moment")
+
+    // Before 0:00: 'land' moved from 1 s to 0 s of the page would put the whoosh at −0.5 s: it stays, says so, nothing trimmed.
+    var atZero = state
+    atZero.update(s.id) { $0.timelineStart = 0 }
+    atZero.update(whoosh.id) { $0.timelineStart = 0.5; $0.momentTie?.offset = 0 }
+    let (pulled, pulledReport) = settled(atZero) { $0.update(s.id) { $0.webMotion?.provenance?.moments = [WebMotionClipMoment(name: "land", frame: 0, time: 0)] } }
+    check(near(pulled.clip(with: whoosh.id)?.timelineStart, 0.5) && pulled.clip(with: whoosh.id)?.sourceStart == 0
+            && pulledReport.notFollowed[whoosh.id] == "before_start",
+          "a move before 0:00 isn't made: the whoosh stays whole and is reported (before_start)")
+
+    // Voice over voice: a tied narration would land over another heard voice: it stays, voice_over_voice.
+    var voices = state
+    var narration = EditClip(sourceURL: voFile, isAudioOnly: true, sourceDuration: 2, timelineStart: 2)
+    narration.soundRole = .voice
+    narration.momentTie = MomentTie(shot: s.id, moment: "land", anchor: 1, offset: 0)
+    var other = EditClip(sourceURL: voFile, isAudioOnly: true, sourceDuration: 2, timelineStart: 5)
+    other.soundRole = .voice
+    voices.audioTracks.append(EditLane(clips: [narration, other]))
+    let (crowded, crowdedReport) = settled(voices) { $0.update(s.id) { $0.timelineStart = 4 } }
+    check(near(crowded.clip(with: narration.id)?.timelineStart, 2) && crowdedReport.notFollowed[narration.id] == "voice_over_voice",
+          "a voice that would land over another heard voice stays (voice_over_voice)")
+
+    // Upkeep: a hand edit off the moment unties, a volume edit keeps the tie, a deleted shot unties.
+    let (handMoved, _) = settled(state) { $0.update(whoosh.id) { $0.timelineStart = 4 } }
+    check(handMoved.clip(with: whoosh.id)?.momentTie == nil, "moving a tied item off its moment by hand unties it")
+    let (louder, _) = settled(state) { $0.update(whoosh.id) { $0.volume = 0.3 } }
+    check(louder.clip(with: whoosh.id)?.momentTie != nil, "a volume edit keeps the tie")
+    let (together, _) = settled(state) { $0.update(s.id) { $0.timelineStart = 3 }; $0.update(whoosh.id) { $0.timelineStart = 3.5 } }
+    check(together.clip(with: whoosh.id)?.momentTie != nil && near(together.clip(with: whoosh.id)?.timelineStart, 3.5),
+          "moving the shot and its whoosh together keeps the tie and moves the whoosh once")
+    let (noShot, _) = settled(state, deletes: true) { $0.remove(s.id) }
+    check(noShot.clip(with: whoosh.id)?.momentTie == nil && noShot.textOverlays.first { $0.id == title.id }?.momentTie == nil,
+          "deleting the shot unties what followed it")
+
+    // V1's rules leave tied items to their moment: delete 2 s of V1 under the shot with the magnet on.
+    var rippled = state
+    rippled.mainMagnet = true
+    rippled.mainClips = [EditClip(sourceURL: v1File, sourceDuration: 2), EditClip(sourceURL: v1File, sourceStart: 2, sourceDuration: 18, timelineStart: 2)]
+    let (gone, _) = settled(rippled, deletes: true) { $0.mainClips.removeFirst() }
+    let shotNow = gone.clip(with: s.id)
+    check(near(shotNow?.timelineStart, 0) && near(gone.clip(with: whoosh.id)?.timelineStart, 0.5)
+            && near(gone.textOverlays.first { $0.id == plain.id }?.timelineStart, 8),
+          "a V1 ripple moves the shot (V1's rule), the tied whoosh with its moment (rule 14), the untied text with V1")
+    // A tied whoosh over another V1 clip than its shot's: V1 ripples under the whoosh only, its moment stays, so it stays.
+    var apart = state
+    apart.mainMagnet = true
+    apart.mainClips = [EditClip(sourceURL: v1File, sourceDuration: 10), EditClip(sourceURL: v1File, sourceStart: 10, sourceDuration: 10, timelineStart: 10),
+                       EditClip(sourceURL: v1File, sourceStart: 20, sourceDuration: 10, timelineStart: 20)]
+    apart.update(whoosh.id) { $0.timelineStart = 25; $0.momentTie?.offset = 22 }
+    let (closed, _) = settled(apart, deletes: true) { $0.mainClips.remove(at: 1) }
+    check(near(closed.clip(with: whoosh.id)?.timelineStart, 25) && near(closed.clip(with: loose.id)?.timelineStart, 5),
+          "V1's rules leave a tied item to its moment: a ripple under it alone doesn't move it")
+    let carried = TimelineLinkage.attachments(of: Set(state.mainClips.map(\.id)), in: state)
+    check(!carried.ids.contains(whoosh.id) && !carried.ids.contains(title.id) && carried.ids.contains(plain.id),
+          "a V1 drag doesn't carry what is tied to a moment")
+
+    checkLinkageMomentLines(state, shot: s)
+    checkLinkageMomentScale()
+}
+
+/// A tied standalone line moves whole with its translation; a split narration's right-half lines name the right piece.
+private func checkLinkageMomentLines(_ base: TimelineState, shot s: EditClip) {
+    var state = base
+    let line = SubtitleCue(start: 3, end: 4, text: "boom"), translated = SubtitleCue(start: 3, end: 4, text: "boum")
+    var original = SubtitleDocumentModel(format: .srt)
+    original.cues = [line]
+    state.subtitle = original
+    var translation = SubtitleDocumentModel(format: .srt)
+    translation.cues = [translated]
+    var companion = SubtitleCompanion(translation: translation)
+    companion.cueMeta[line.id] = CueMeta(origin: .editedManually, tie: MomentTie(shot: s.id, moment: "land", anchor: 0, offset: 0))
+    companion.translationLinks[translated.id] = TranslationLink(sourceIDs: [line.id], sourceText: "boom")
+    state.subtitleCompanion = companion
+    let (moved, _) = settled(state) { $0.update(s.id) { $0.timelineStart = 3 } }
+    check(near(moved.subtitleCues(of: .original).first?.start, 4) && near(moved.subtitleCues(of: .translation).first?.start, 4),
+          "a tied line moves whole with its moment, and its translation with it")
+
+    var voiced = base
+    let voice = EditClip(sourceURL: voFile, isAudioOnly: true, sourceDuration: 8, timelineStart: 10)
+    voiced.audioTracks.append(EditLane(clips: [voice]))
+    let late = SubtitleCue(start: 15, end: 16, text: "late words")
+    var document = SubtitleDocumentModel(format: .srt)
+    document.cues = [late]
+    voiced.subtitle = document
+    var meta = SubtitleCompanion(origin: .generated)
+    meta.cueMeta[late.id] = CueMeta(provenance: CueProvenance(clipID: voice.id, sourceStart: 5, sourceEnd: 6))
+    voiced.subtitleCompanion = meta
+    let (cut, _) = settled(voiced) { $0.split(clipID: voice.id, at: 13) }
+    let rightPiece = cut.audioTracks.flatMap(\.clips).first { $0.sourceURL == voFile && $0.id != voice.id && near($0.timelineStart, 13) }
+    check(rightPiece != nil && cut.subtitleCompanion?.cueMeta[late.id]?.provenance?.clipID == rightPiece?.id,
+          "a split narration's right-half line names the right piece (rule 11 keeps its owner)")
+
+    // The whoosh [2.5, 3.5) has its anchor (source 0.5) at 3 s: split exactly there, the right piece takes the tie; split after it,
+    // the left piece keeps it.
+    let whoosh = base.audioTracks[0].clips[0]
+    for (at, side) in [(3.0, "right"), (3.25, "left")] {
+        var split = base
+        split.split(clipID: whoosh.id, at: at)
+        let pieces = split.audioTracks.flatMap(\.clips).filter { $0.sourceURL == fxFile && $0.timelineStart < 4.5 }.sorted { $0.timelineStart < $1.timelineStart }
+        let holder = pieces.firstIndex { $0.momentTie != nil }
+        check(pieces.count == 2 && pieces.filter { $0.momentTie != nil }.count == 1 && holder == (side == "right" ? 1 : 0),
+              "a tied clip split at \(at) s gives its one tie to the \(side) piece, the one that holds its anchor (half-open)")
+    }
+}
+
+/// 2,000 items, 500 tied, 200 shots: one settle of a change that moves every moment, within 0.5 s.
+private func checkLinkageMomentScale() {
+    var state = TimelineState()
+    state.mainClips = [EditClip(sourceURL: v1File, sourceDuration: 3_000)]
+    let shots = (0..<200).map { shot(at: Double($0) * 10, land: 1) }
+    state.overlayTracks = [EditLane(clips: shots)]
+    var texts: [TextOverlay] = []
+    for index in 0..<1_800 {
+        var text = TextOverlay(text: "t\(index)", timelineStart: Double(index), duration: 0.5, row: index % 4)
+        if index < 500 { text.momentTie = MomentTie(shot: shots[index % 200].id, moment: "land", anchor: 0, offset: 0.2) }
+        texts.append(text)
+    }
+    state.textOverlays = texts
+    let started = Date()
+    let (_, report) = settled(state) { state in
+        for shot in shots { state.update(shot.id) { $0.webMotion?.provenance?.moments = [WebMotionClipMoment(name: "land", frame: 48, time: 2)] } }
+    }
+    let seconds = Date().timeIntervalSince(started)
+    check(report.followed.count + report.notFollowed.count == 500 && seconds < 0.5,
+          "2,000 items, 500 ties, 200 shots: rule 14 plans and lands in " + String(format: "%.3f", seconds) + " s (bound 0.5 s)")
+}

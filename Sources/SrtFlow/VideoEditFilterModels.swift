@@ -174,6 +174,8 @@ struct FilterClip: Identifiable, Hashable, Sendable {
     /// 用户打在这一块上的标记（离块起点多少秒；裁头时留在原来的时间线时刻）。只影响编辑期的显示，
     /// 不进合成和导出。类型与读写见 VideoEditClipMarker.swift。v28 字段，按需写键。
     var markers: [ClipMarker] = []
+    /// Tied to a code shot's moment (v43; TimelineMomentFollow). Copies never carry it.
+    var momentTie: MomentTie?
 
     /// 按 + 或拖卡片落下来的默认时长。
     static let defaultDuration = 3.0
@@ -213,7 +215,7 @@ struct FilterClip: Identifiable, Hashable, Sendable {
 
 extension FilterClip: Codable {
     private enum CodingKeys: String, CodingKey {
-        case id, preset, strength, timelineStart, duration, layer, isHidden, markers
+        case id, preset, strength, timelineStart, duration, layer, isHidden, markers, momentTie
     }
 
     init(from decoder: Decoder) throws {
@@ -230,6 +232,7 @@ extension FilterClip: Codable {
         isHidden = try c.decodeIfPresent(Bool.self, forKey: .isHidden) ?? false
         // 缺键 = 没打过标记（v27 及更早滤镜段上打不了）。
         markers = try c.decodeIfPresent([ClipMarker].self, forKey: .markers) ?? []
+        momentTie = (try? c.decodeIfPresent(MomentTie.self, forKey: .momentTie)) ?? nil   // v43; one that doesn't read is no tie
     }
 
     func encode(to encoder: Encoder) throws {
@@ -244,6 +247,7 @@ extension FilterClip: Codable {
         if isHidden { try c.encode(isHidden, forKey: .isHidden) }
         // 同上：一枚标记都没有的不落键，免得被抬进 v28。
         if !markers.isEmpty { try c.encode(markers, forKey: .markers) }
+        try c.encodeIfPresent(momentTie, forKey: .momentTie)
     }
 }
 

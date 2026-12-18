@@ -39,6 +39,7 @@ func runSplitOutGroups(root: URL) {
         ("What an empty project is: nothing the person made", checkEmptyProject),  // 54: EmptyProject.swift
         ("Hands-off ranges: what the person changed by hand (v42)", checkHandsOff),  // 55: HandsOff.swift
         ("Code shots: a recipe of parts and render facts (v43)", checkMotionParts),  // 56: MotionParts.swift
+        ("Code shots: ties to a moment (v43)", checkMomentTies),  // 57: MotionParts.swift
     ]
     for group in groups {
         do {

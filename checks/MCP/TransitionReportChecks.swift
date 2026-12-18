@@ -58,7 +58,7 @@ func runTransitionReportChecks() {
     check(abs(expandedLong.transitionOverlap(afterMainIndex: 0) - 1.042) < 1e-9,
           "rendering reads the full geometric overlap instead of clipping it back to packing's percentage")
     check(abs(expandedLong.duration - 3) < 1e-9, "the long dissolve preserves the timeline length")
-    check(abs(TimelineState.transitionOverlap(in: long.mainClips, afterIndex: 0) - 0.675) < 1e-9,
+    check(abs(MainTrackPacking.overlap(in: long.mainClips, afterIndex: 0) - 0.675) < 1e-9,
           "magnet packing retains its separate legacy 45% ceiling")
     report = transition(.crossFade, 1.8, after: 0, in: &long, ids: &longIDs)
     checkEqual(report["seams"]?.arrayValue?.first?["duration"]?.doubleValue, 1.35, "a centred window leaves room for the clip's other end")

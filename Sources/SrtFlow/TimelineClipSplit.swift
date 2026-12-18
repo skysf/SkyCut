@@ -71,6 +71,9 @@ enum TimelineClipSplit {
         right.webMotion = left.webMotion
         // Where it came from, for this edit's linkage: what sat on the original's words now sits on this piece (TimelineLineage).
         right.cutFrom = left.id
+        // A tie to a moment goes with the piece that holds its anchor, half-open: a split exactly at the anchor gives it to the right
+        // piece (code-shots plan 6.3).
+        if let tie = left.momentTie, tie.anchor >= right.sourceStart - 1e-9 { (right.momentTie, left.momentTie) = (tie, nil) }
         left.sourceDuration = leftSourceLength
         // 切口是硬切，原来的转场跟着右半走。
         left.transitionAfter = .none

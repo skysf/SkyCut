@@ -83,3 +83,57 @@ func checkMotionParts(root: URL) throws {
     split.split(clipID: composite.id, at: 7)
     checkEqual(split.overlayTracks[0].clips.filter { $0.webMotion?.parts == parts }.count, 2, "both halves of a split keep the recipe")
 }
+
+/// Ties to a code shot's moment (MomentTie on clips, texts, shapes, filters and an original line's CueMeta; plan section 6.3; v43): the
+/// gate for each, written only when present, a round trip, a tie that doesn't read opens as no tie (the item where it is).
+func checkMomentTies(root: URL) throws {
+    let dir = root.appendingPathComponent("moment-ties")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let media = dir.appendingPathComponent("whoosh.wav")
+    try Data("w".utf8).write(to: media)
+    let tie = MomentTie(shot: UUID(), moment: "land", anchor: 0.5, offset: 0.1)
+    var clip = EditClip(sourceURL: media, isAudioOnly: true, sourceDuration: 1, timelineStart: 2)
+    var text = TextOverlay(text: "LAND", timelineStart: 2, duration: 1, row: 0)
+    var shape = ShapeAnnotation(kind: .rectangle, timelineStart: 2, duration: 1)
+    var filter = FilterClip(preset: .coldIron, strength: 1, timelineStart: 2, duration: 1, layer: 0)
+    let line = SubtitleCue(start: 2, end: 3, text: "boom")
+    var plain = TimelineState()
+    plain.audioTracks = [EditLane(clips: [clip])]
+    plain.textOverlays = [text]
+    plain.shapes = [shape]
+    plain.filters = [filter]
+    var document = SubtitleDocumentModel(format: .srt)
+    document.cues = [line]
+    plain.subtitle = document
+    check(!plain.requiresFormatVersion43, "nothing tied needs no v43")
+    let file = dir.appendingPathComponent("plain.skycut")
+    try VideoEditProjectIO.save(plain, to: file)
+    check(!(try String(contentsOf: file, encoding: .utf8)).contains("momentTie"), "nothing tied writes no tie key")
+
+    clip.momentTie = tie; text.momentTie = tie; shape.momentTie = tie; filter.momentTie = tie
+    var companion = SubtitleCompanion(origin: .imported)
+    companion.cueMeta[line.id] = CueMeta(origin: .editedManually, tie: tie)
+    let variants: [(String, (inout TimelineState) -> Void)] = [
+        ("a tied clip", { $0.audioTracks = [EditLane(clips: [clip])] }), ("a tied text", { $0.textOverlays = [text] }),
+        ("a tied shape", { $0.shapes = [shape] }), ("a tied filter", { $0.filters = [filter] }), ("a tied line", { $0.subtitleCompanion = companion }),
+    ]
+    var tied = plain
+    for (label, apply) in variants {
+        var one = plain
+        apply(&one)
+        check(one.requiresFormatVersion43, "\(label) needs v43: an older writer would drop the tie")
+        apply(&tied)
+    }
+    let tiedFile = dir.appendingPathComponent("tied.skycut")
+    try VideoEditProjectIO.save(tied, to: tiedFile)
+    let loaded = try VideoEditProjectIO.load(from: tiedFile).timeline
+    check(loaded.clip(with: clip.id)?.momentTie == tie && loaded.textOverlays.first?.momentTie == tie && loaded.shapes.first?.momentTie == tie
+            && loaded.filters.first?.momentTie == tie && loaded.subtitleCompanion?.cueMeta[line.id]?.tie == tie,
+          "every tie survives a round trip")
+    let damaged = dir.appendingPathComponent("damaged.skycut")
+    try String(contentsOf: tiedFile, encoding: .utf8).replacingOccurrences(of: "\"anchor\" : 0.5", with: "\"anchor\" : \"soon\"")
+        .write(to: damaged, atomically: true, encoding: .utf8)
+    let reread = try VideoEditProjectIO.load(from: damaged).timeline
+    check(reread.clip(with: clip.id)?.momentTie == nil && reread.textOverlays.first?.momentTie == nil && reread.clip(with: clip.id)?.timelineStart == 2,
+          "a tie that doesn't read opens as no tie, the item where it is")
+}

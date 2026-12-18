@@ -497,7 +497,7 @@ extension TimelineState {
             if renders, case .available = transitionCapacity(afterMainIndex: index) {
                 // Keep saved overlapping seams' original packing limit, including durations above today's UI ceiling.
                 if !Self.needsHandles(outgoing: mainClips[index], incoming: mainClips[index + 1]) {
-                    expanded.mainClips[index].transitionDuration = Self.transitionOverlap(in: mainClips, afterIndex: index)
+                    expanded.mainClips[index].transitionDuration = MainTrackPacking.overlap(in: mainClips, afterIndex: index)
                 }
             } else {
                 expanded.mainClips[index].transitionAfter = .none

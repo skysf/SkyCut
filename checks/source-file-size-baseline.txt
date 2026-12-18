@@ -7,7 +7,7 @@
 638 Sources/SrtFlow/ScreenRecordingWriter.swift
 833 Sources/SrtFlow/VideoEditCompositionBuilder.swift
 716 Sources/SrtFlow/VideoEditMediaFileDrop.swift
-1193 Sources/SrtFlow/VideoEditProject.swift
+1190 Sources/SrtFlow/VideoEditProject.swift
 922 Sources/SrtFlowCore/ScreenRecordingModels.swift
 1223 Sources/SrtFlowCoreChecks/ScreenRecordingChecks.swift
 621 checks/PreviewComposition/main.swift

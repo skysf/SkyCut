@@ -10,6 +10,8 @@ import SrtFlowMCPKit
 // 和底下的段整个没了又不是真删所以留在原地的（`left_subtitles`，少见）—— 人在时间线上一眼看得见，AI 只能从这里知道。
 // Clips moved before 0:00 with their picture lost their head to stay in sync (`trimmed_heads`, 2026-11-17): a J cut's lead-in is
 // shorter afterwards, which the AI cannot see.
+// Items tied to a code shot's moment that followed it (`followed`), and the ones whose moment moved but which stayed, with why
+// (`not_followed`: before_start, voice_over_voice, moment_unknown; code-shots plan 6.4), read from the final placement.
 // 什么都没动就不带（开关关着、或者这次没碰主轨的画面）。
 // 不管什么：联动本身（`TimelineLinkage`）、开关（`get_timeline` 的 `linkage` 字段报着）。
 
@@ -39,6 +41,16 @@ enum AILinkageReport {
                 .sorted { $0.id < $1.id }
                 .map { .object(["id": .string($0.id), "seconds": AIFormat.seconds($0.seconds)]) })
             notes.append("Clips in trimmed_heads were moved before 0:00 with the V1 clip they belong to: their first seconds were cut so they stay in sync with it (a J cut's lead-in is shorter now).")
+        }
+        if !report.followed.isEmpty {
+            entry["followed"] = list(report.followed, ids)
+            notes.append("Items in followed are tied to a code shot's moment and moved with it.")
+        }
+        if !report.notFollowed.isEmpty {
+            entry["not_followed"] = .array(report.notFollowed.map { (id: ids.short($0.key), why: $0.value) }.sorted { $0.id < $1.id }
+                .map { .object(["id": .string($0.id), "why": .string($0.why)]) })
+            notes.append("Items in not_followed are tied to a moment that moved, but stayed where they were (why: before_start, "
+                + "voice_over_voice or moment_unknown); nothing was trimmed. Move them yourself if they should follow.")
         }
         entry["note"] = .string(notes.joined(separator: " "))
         return .object(entry)

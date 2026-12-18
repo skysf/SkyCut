@@ -186,7 +186,7 @@ enum TimelineSnap {
         draggedCenter center: Double
     ) -> MainInsertion {
         // 1) 插哪条缝：拿 rest 自己的打包布局比中心。
-        let restStarts = TimelineState.packedStarts(rest)
+        let restStarts = MainTrackPacking.starts(rest)
         var index = rest.count
         for (i, clip) in rest.enumerated() where center < restStarts[i] + clip.timelineDuration / 2 {
             index = i
@@ -195,7 +195,7 @@ enum TimelineSnap {
         // 2) 落在哪一刻、占多长：都在最终数组上算。
         var final = rest
         final.insert(contentsOf: moving, at: index)
-        let finalStarts = TimelineState.packedStarts(final)
+        let finalStarts = MainTrackPacking.starts(final)
         let time = index < finalStarts.count ? finalStarts[index] : 0
         let lastIndex = index + moving.count - 1
         let end = lastIndex >= index && lastIndex < finalStarts.count

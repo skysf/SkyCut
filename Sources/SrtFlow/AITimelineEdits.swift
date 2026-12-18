@@ -255,7 +255,7 @@ enum AITimelineEdits {
             let overlap = min(clip.timelineEnd, other.timelineEnd) - max(clip.timelineStart, other.timelineStart)
             guard overlap > epsilon else { continue }
             if location.track.isMain, abs(otherIndex - index) == 1 {
-                let allowed = TimelineState.transitionOverlap(in: lane, afterIndex: min(index, otherIndex))
+                let allowed = MainTrackPacking.overlap(in: lane, afterIndex: min(index, otherIndex))
                 if overlap <= allowed + epsilon { continue }
             }
             return other

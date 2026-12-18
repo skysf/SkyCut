@@ -50,19 +50,23 @@ public struct CueMeta: Hashable, Sendable {
     /// 极端变速下阅读速度无解时的告警标记（分段器如实打标，不假装满足约束）。
     public var readingSpeedWarning: Bool
     public var provenance: CueProvenance?
+    /// A standalone original line (typed or imported: no provenance) tied to a code shot's moment (v43); its translations move with it.
+    public var tie: MomentTie?
 
     public init(
         recognitionConfidence: Double? = nil,
         translationStale: Bool = false,
         origin: CueOrigin = .generated,
         readingSpeedWarning: Bool = false,
-        provenance: CueProvenance? = nil
+        provenance: CueProvenance? = nil,
+        tie: MomentTie? = nil
     ) {
         self.recognitionConfidence = recognitionConfidence
         self.translationStale = translationStale
         self.origin = origin
         self.readingSpeedWarning = readingSpeedWarning
         self.provenance = provenance
+        self.tie = tie
     }
 }
 
@@ -206,7 +210,7 @@ extension CueProvenance: Codable {
 
 extension CueMeta: Codable {
     private enum CodingKeys: String, CodingKey {
-        case recognitionConfidence, translationStale, origin, readingSpeedWarning, provenance
+        case recognitionConfidence, translationStale, origin, readingSpeedWarning, provenance, tie
     }
 
     public init(from decoder: Decoder) throws {
@@ -216,7 +220,8 @@ extension CueMeta: Codable {
             translationStale: try c.decodeIfPresent(Bool.self, forKey: .translationStale) ?? false,
             origin: try c.decodeIfPresent(CueOrigin.self, forKey: .origin) ?? .generated,
             readingSpeedWarning: try c.decodeIfPresent(Bool.self, forKey: .readingSpeedWarning) ?? false,
-            provenance: try c.decodeIfPresent(CueProvenance.self, forKey: .provenance)
+            provenance: try c.decodeIfPresent(CueProvenance.self, forKey: .provenance),
+            tie: (try? c.decodeIfPresent(MomentTie.self, forKey: .tie)) ?? nil   // v43; one that doesn't read is no tie
         )
     }
 
@@ -227,6 +232,7 @@ extension CueMeta: Codable {
         try c.encode(origin, forKey: .origin)
         try c.encode(readingSpeedWarning, forKey: .readingSpeedWarning)
         try c.encodeIfPresent(provenance, forKey: .provenance)
+        try c.encodeIfPresent(tie, forKey: .tie)
     }
 }
 

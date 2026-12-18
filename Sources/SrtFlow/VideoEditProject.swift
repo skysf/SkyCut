@@ -468,10 +468,7 @@ final class VideoEditProject {
         guard let snapshot = liveEditSnapshot else { return }
         var next = snapshot
         mutate(&next)
-        MainMagnet.settle(&next, after: snapshot)
-        // 联动（同 `perform`）：裁主轨块的头尾、拖转场把手时，压在上面的东西实时跟着画面走；连续编辑不传真删（说的话被裁掉的字幕照样删：每拍从快照重放，拖回来就回来）。
-        if linkageEnabled { TimelineLinkage.follow(from: snapshot, to: &next, deletesContent: false) }
-        next.assignMissingTrackColors()
+        TimelineSettlement.settleLive(&next, after: snapshot, linkage: linkageEnabled)
         state = next
     }
 

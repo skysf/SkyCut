@@ -251,6 +251,7 @@ extension EditClip: Codable {
         case isHidden
         case volumeCurve, soundScene, voiceBandDB, soundRole
         case upscale, webMotion, isScreenRecording
+        case momentTie
     }
 
     init(from decoder: Decoder) throws {
@@ -306,6 +307,8 @@ extension EditClip: Codable {
         upscale = (try? c.decodeIfPresent(ClipUpscaleRecord.self, forKey: .upscale)) ?? nil
         webMotion = try c.decodeIfPresent(WebMotionClipRecord.self, forKey: .webMotion)
         isScreenRecording = try c.decodeIfPresent(Bool.self, forKey: .isScreenRecording) ?? false
+        // v43. A tie that doesn't read is no tie (the clip opens where it is).
+        momentTie = (try? c.decodeIfPresent(MomentTie.self, forKey: .momentTie)) ?? nil
         // v14 及更早：画面渐变只有时长、没有"效果"这个概念。合并成一个槽之后，
         // 这些段就是 In/Out = Fade —— 不认回来的话，老工程一打开，调好的淡入淡出
         // 会因为 `kind == .none` 当场失效（不变量见 `ClipPresetAnimation.isEmpty`）。
@@ -376,6 +379,7 @@ extension EditClip: Codable {
         try c.encodeIfPresent(upscale, forKey: .upscale)
         try c.encodeIfPresent(webMotion, forKey: .webMotion)
         if isScreenRecording { try c.encode(true, forKey: .isScreenRecording) }
+        try c.encodeIfPresent(momentTie, forKey: .momentTie)   // the same test as `requiresFormatVersion43`
     }
 }
 

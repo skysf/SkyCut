@@ -25,6 +25,7 @@ func runFieldChecks(_ checks: Checks, media: Media) throws {
     covered("SubtitleCue", SubtitleCue(), EditSnapshotFields.cue)
     covered("SubtitleDocumentModel", SubtitleDocumentModel(format: .srt), EditSnapshotFields.subtitleDocument)
     covered("SubtitleCompanion", SubtitleCompanion(), EditSnapshotFields.companion)
+    covered("CueMeta", CueMeta(), EditSnapshotFields.cueMeta)
     covered("TextOverlay", TextOverlay(text: "T", timelineStart: 0, duration: 1, row: 0), EditSnapshotFields.text)
     covered("ShapeAnnotation", ShapeAnnotation(kind: .rectangle, timelineStart: 0, duration: 1), EditSnapshotFields.shape)
     covered("FilterClip", FilterClip(preset: .coldIron, strength: 1, timelineStart: 0, duration: 1, layer: 0), EditSnapshotFields.filter)
