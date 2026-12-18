@@ -53,16 +53,22 @@ struct NeuralEnginePopoverContent: View {
             .padding(.top, 12)
             AppUpdateNoteBox(text: L10n("Restarting ends the Neural Engine’s current work, so SkyCut can use it again."), tone: .amber)
                 .padding(.top, 12)
+            // An outcome gets a line of its own above the buttons (some are long in Spanish); the wait keeps its spinner beside
+            // Cancel.
+            if report.restart != .waitingForPassword, let outcome = NeuralEngineWords.restart(report.restart) {
+                Text(verbatim: outcome).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 12)
+            }
             HStack(spacing: 8) {
-                if report.restart == .waitingForPassword { ProgressView().controlSize(.small) }
-                if let outcome = NeuralEngineWords.restart(report.restart) {
-                    Text(verbatim: outcome).font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                if report.restart == .waitingForPassword {
+                    ProgressView().controlSize(.small)
+                    Text(verbatim: NeuralEngineWords.restart(report.restart) ?? "").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
                 buttons
             }
-            .padding(.top, 14)
+            .padding(.top, 12)
             if report.service.isRunning {
                 Text("Restarting asks for an administrator’s password; macOS may start its own work again.")
                     .font(.system(size: 11))
