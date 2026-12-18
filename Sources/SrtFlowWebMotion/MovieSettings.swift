@@ -22,7 +22,11 @@ enum MovieSettings {
             AVVideoCodecKey: format == .hevc ? AVVideoCodecType.hevc : AVVideoCodecType.proRes4444,
             AVVideoWidthKey: width,
             AVVideoHeightKey: height,
-            AVVideoColorPropertiesKey: [
+            AVVideoColorPropertiesKey: otherColourForChecks ? [
+                AVVideoColorPrimariesKey: AVVideoColorPrimaries_SMPTE_C,
+                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_601_4,
+            ] : [
                 AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
                 AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
                 AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
@@ -42,6 +46,10 @@ enum MovieSettings {
     static func pixelFormat(_ format: WebMotionMovieFormat) -> OSType {
         format == .hevc ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_32BGRA
     }
+
+    /// Checks only (`SRTFLOW_WEB_MOTION_TEST_COLOUR=601`): movies tagged BT.601, as an encoder of another setting would write them:
+    /// a part render's new frames then can't share the kept movie's format description and must be refused.
+    static var otherColourForChecks: Bool { ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_TEST_COLOUR"] == "601" }
 
     /// Checks only (`SRTFLOW_WEB_MOTION_TEST_HEVC`): an HEVC encoder that isn't there, fails on its third frame, takes no frame any more, or
     /// never finishes.

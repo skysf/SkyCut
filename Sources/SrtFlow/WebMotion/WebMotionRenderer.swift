@@ -36,12 +36,15 @@ struct WebMotionJob: Sendable {
     var method: String?
     /// A render the AI asked for in this call: a malformed `window.motion.moments` fails instead of being read as none.
     var strictMoments = false
+    /// Only some frames drawn now, the others kept from a movie (a range render), or a composite drawn again from its recipe.
+    var composite: WebMotionComposite?
 
     func request(writingTo path: URL, task: WebMotionTask = .render) -> WebMotionRequest {
         WebMotionRequest(html: page, parametersJSON: String(decoding: parameters, as: UTF8.self), duration: duration,
                          width: width, height: height, fps: fps, outputPath: path.path, layoutHeight: layoutHeight,
                          seed: seed, clockEpochMilliseconds: clockEpochMilliseconds, workers: workers, samples: samples,
-                         alpha: alpha, format: format, limits: limits, method: method, task: task, strictMoments: strictMoments)
+                         alpha: alpha, format: format, limits: limits, method: method, task: task, strictMoments: strictMoments,
+                         composite: composite)
     }
 }
 
@@ -65,6 +68,9 @@ enum WebMotionRenderError: Error, CustomStringConvertible {
     /// The method this attempt was given can't draw on this Mac (a lost or missing graphics device, no WebGL2): not the page's
     /// fault; the next method is tried in a new run.
     case capability(WebMotionCapabilityFailure)
+    /// Part of the shot can't be drawn this way (the seams differ, a see-through frame into a movie without alpha, the kept
+    /// movie changed…): render the whole shot.
+    case partRefused(WebMotionPartRefusal)
     case cancelled
 
     var description: String {
@@ -75,6 +81,7 @@ enum WebMotionRenderError: Error, CustomStringConvertible {
         case .killed(let kill): kill.message
         case .rendererFailed(let message): message
         case .capability(let failure): failure.why
+        case .partRefused(let refusal): refusal.message
         case .cancelled: "The render was cancelled."
         }
     }
@@ -139,6 +146,8 @@ enum WebMotionRenderer {
             throw WebMotionRenderError.rejected(result)
         case .finished(let result?, let status, _, _) where status == WebMotionExitCode.capability && result.capabilityFailure != nil:
             throw WebMotionRenderError.capability(result.capabilityFailure!)
+        case .finished(let result?, let status, _, _) where status == WebMotionExitCode.partRefused && result.partRefusal != nil:
+            throw WebMotionRenderError.partRefused(result.partRefusal!)
         case .finished(let result, let status, let signaled, let log):
             if let message = result?.failure?.message { throw WebMotionRenderError.rendererFailed(message) }
             var message = signaled ? "The motion renderer was stopped by the system (signal \(status))."

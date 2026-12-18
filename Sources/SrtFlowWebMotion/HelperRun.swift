@@ -56,9 +56,20 @@ final class HelperRun {
             report.method = request.method
             try await calibrate()
             report.timing.setupSeconds = report.elapsed
-            try await loadPages()
-            try await FramePasses(request: request, workers: workers, path: path).run()
+            if let composite = request.composite {
+                try await CompositeRun(request: request, composite: composite, drawer: FrameDrawer(request: request, path: path)) {
+                    [unowned self] source, count in
+                    let loaded = try await loadSource(source == 0 ? own : composite.earlier[source - 1], count: count)
+                    return (loaded.workers, loaded.moments)
+                }.run()
+            } else {
+                try await loadPages()
+                try await FramePasses(request: request, workers: workers, path: path).run()
+            }
             report.finish(WebMotionExitCode.accepted)
+        } catch let refusal as WebMotionPartRefusal {
+            report.partRefusal = refusal
+            report.finish(WebMotionExitCode.partRefused)
         } catch let failure as PageFailure {
             report.fail(failure)
             report.finish(WebMotionExitCode.rejected)
@@ -92,21 +103,29 @@ final class HelperRun {
         processTracker.sample()
     }
 
-    private func configuration() throws -> WKWebViewConfiguration {
-        try Lockdown.configuration(ruleList: try lockedRules(), scripts: [
+    /// The request's own page (source 0 of a composite).
+    private var own: WebMotionSource { WebMotionSource(html: request.html, parametersJSON: request.parametersJSON) }
+
+    /// The locked configuration for one page: its parameters, and the clock (with the GPU rules for a page with a method).
+    private func configuration(for source: WebMotionSource? = nil) throws -> WKWebViewConfiguration {
+        var page = request
+        if let source { (page.html, page.parametersJSON) = (source.html, source.parametersJSON) }
+        return try Lockdown.configuration(ruleList: try lockedRules(), scripts: [
             PageClock.bootstrap(seed: request.seed, epochMilliseconds: request.clockEpochMilliseconds, method: request.method,
                                 inject: PageClockGPU.injected),
-            PageClock.parameters(for: request),
+            PageClock.parameters(for: page),
         ], secure: secure)
     }
 
-    /// A method is sent only for a page whose skycut-methods tag names it (SkyCut chose it with the same rule); a page without
-    /// the tag gets none and renders exactly as before.
+    /// A method is sent only for a page whose skycut-methods tag names it (SkyCut chose it with the same rule), every page of a
+    /// composite included; a page without the tag gets none and renders exactly as before.
     private func checkMethod() throws {
         guard let method = request.method else { return }
-        guard case .methods(let named) = MotionMethods.declared(in: request.html),
-              let chosen = MotionMethod(rawValue: method), named.contains(chosen) else {
-            throw HelperFailure(description: "The method \(method) was sent for a page whose skycut-methods tag doesn't name it.")
+        for page in [own] + (request.composite?.earlier ?? []) {
+            guard case .methods(let named) = MotionMethods.declared(in: page.html),
+                  let chosen = MotionMethod(rawValue: method), named.contains(chosen) else {
+                throw HelperFailure(description: "The method \(method) was sent for a page whose skycut-methods tag doesn't name it.")
+            }
         }
     }
 
@@ -173,15 +192,32 @@ final class HelperRun {
     /// Loads the page in each instance (the workers draw frames in turn) and checks what the page reports.
     private func loadPages() async throws {
         let count = min(request.workers, request.frameCount)
+        let start = report.elapsed
+        let loaded = try await loadSource(own, count: count)
+        workers = loaded.workers
+        report.moments = loaded.moments
+        report.timing.loadSeconds = report.elapsed - start
+        report.pass(.loads, "Loaded on \(count) page instance\(count == 1 ? "" : "s") in "
+            + String(format: "%.2f", report.timing.loadSeconds) + " s.")
+        var entry = "window.motion.frame(t) is defined."
+        if let declared = loaded.declared, abs(declared - request.duration) > 0.5 / Double(request.fps) {
+            entry += " The page says its duration is \(declared) s; \(request.duration) s were rendered."
+        }
+        report.pass(.frameEntry, entry)
+    }
+
+    /// One page loaded in `count` instances, each checked; its moments, the same in every instance.
+    private func loadSource(_ source: WebMotionSource, count: Int) async throws
+        -> (workers: [PageWorker], moments: [WebMotionMoment], declared: Double?) {
         let points = CGSize(width: Double(request.width) / deviceScale, height: Double(request.height) / deviceScale)
         let zoom = request.pixelRatio / deviceScale
-        let html = WebMotionPageHTML.locked(request.html)
-        let start = report.elapsed
+        let html = WebMotionPageHTML.locked(source.html)
         let limit = request.limits.load
         var declared: Double?
         var moments: MotionMoments.Reading?
+        var loadedWorkers: [PageWorker] = []
         for index in 0..<count {
-            let worker = try PageWorker(configuration: try configuration(), points: points, zoom: zoom,
+            let worker = try PageWorker(configuration: try configuration(for: source), points: points, zoom: zoom,
                                         pixels: (request.width, request.height), transparent: path == .fast, secure: secure)
             retain(worker)
             let loaded: PageWorker.Loaded
@@ -198,18 +234,10 @@ final class HelperRun {
             try validate(loaded)
             moments = try agree(moments, reading(loaded))
             declared = loaded.declaredDuration
-            workers.append(worker)
+            loadedWorkers.append(worker)
             report.progress("load", done: index + 1, total: count)
         }
-        try keep(moments ?? .none)
-        report.timing.loadSeconds = report.elapsed - start
-        report.pass(.loads, "Loaded on \(count) page instance\(count == 1 ? "" : "s") in "
-            + String(format: "%.2f", report.timing.loadSeconds) + " s.")
-        var entry = "window.motion.frame(t) is defined."
-        if let declared, abs(declared - request.duration) > 0.5 / Double(request.fps) {
-            entry += " The page says its duration is \(declared) s; \(request.duration) s were rendered."
-        }
-        report.pass(.frameEntry, entry)
+        return (loadedWorkers, try keep(moments ?? .none), declared)
     }
 
     // MARK: Moments (docs/plans/2026-12-18-code-shots.md, section 5)
@@ -230,17 +258,17 @@ final class HelperRun {
 
     /// The moments on the render's frames. A malformed declaration fails "frame entry" in a render asked for in this call, and is
     /// read as none, with a warning, anywhere else.
-    private func keep(_ reading: MotionMoments.Reading) throws {
+    private func keep(_ reading: MotionMoments.Reading) throws -> [WebMotionMoment] {
         switch reading {
         case .none:
-            report.moments = []
+            return []
         case .declared(let seconds):
-            report.moments = MotionMoments.snap(seconds, frameOf: request.firstFrame(atOrAfter:), timeOf: request.time(ofFrame:))
+            return MotionMoments.snap(seconds, frameOf: request.firstFrame(atOrAfter:), timeOf: request.time(ofFrame:))
                 .map { WebMotionMoment(name: $0.name, frame: $0.frame, time: $0.time) }
         case .malformed(let why):
             guard !request.strictMoments else { throw PageFailure(check: .frameEntry, message: why, time: nil) }
-            report.moments = []
             report.momentWarnings.append("The page's moments were read as none: " + why)
+            return []
         }
     }
 

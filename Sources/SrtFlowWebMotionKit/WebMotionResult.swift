@@ -103,6 +103,8 @@ public struct WebMotionTiming: Codable, Sendable, Equatable {
     public var slowestFrameSeconds: Double = 0
     /// Hashing the finished movie (nil in receipts from before code shots).
     public var hashSeconds: Double?
+    /// Joining a composite's parts and proving the join (nil for a movie drawn whole).
+    public var joinSeconds: Double?
 
     public init() {}
 }
@@ -144,6 +146,10 @@ public struct WebMotionResult: Codable, Sendable, Equatable {
     public var moments: [WebMotionMoment]?
     /// Plain-English warnings about the moments (a malformed declaration read as none, a moment where the picture doesn't change).
     public var momentWarnings: [String]?
+    /// A composite render: what it drew, kept and proved (`WebMotionPartReport`).
+    public var part: WebMotionPartReport?
+    /// Why part of the shot can't be drawn this way (exit `partRefused`).
+    public var partRefusal: WebMotionPartRefusal?
 
     public static let maxPageErrors = 20
 
@@ -217,4 +223,6 @@ public enum WebMotionExitCode {
     public static let internalFailure: Int32 = 4
     /// The method given can't draw on this Mac (`WebMotionResult.capabilityFailure`); not the page's fault.
     public static let capability: Int32 = 5
+    /// Part of the shot can't be drawn this way (`WebMotionResult.partRefusal`): render the whole shot.
+    public static let partRefused: Int32 = 6
 }

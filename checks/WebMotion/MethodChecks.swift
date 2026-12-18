@@ -29,8 +29,8 @@ enum MethodChecks {
             check(ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1",
                   "WebGPU's injected failures need WebGPU (\(capability.webgpu.why ?? "")); set SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 on a runner without it")
         }
-        await injected("webgl", method: "webgl2", kind: .contextLost, available: available)
-        await withoutWebGPU()
+        if capability.webgl2.available { await injected("webgl", method: "webgl2", kind: .contextLost, available: available) }
+        await withoutWebGPU(webgl2: capability.webgl2.available)
     }
 
     /// Frame 12 of 24 (t = 0.5) in each method's own colour, and the result names the method.
@@ -80,7 +80,7 @@ enum MethodChecks {
 
     /// macOS 15's WebView may have no WebGPU: simulated by switching WebKit's WebGPU off; the calibration says so and the
     /// choice falls to WebGL2, which renders.
-    private static func withoutWebGPU() async {
+    private static func withoutWebGPU(webgl2: Bool) async {
         Fixture.setEnvironment("SRTFLOW_WEB_MOTION_TEST_NO_WEBGPU", "1")
         defer { Fixture.setEnvironment("SRTFLOW_WEB_MOTION_TEST_NO_WEBGPU", nil) }
         guard let capability = try? await WebMotionRenderer.calibrate() else {
@@ -90,9 +90,10 @@ enum MethodChecks {
               "with WebGPU switched off the calibration says it isn't there (\(capability.webgpu.why ?? "available")), the origin still proven")
         let available: Set<MotionMethod> = capability.webgl2.available ? [.webgl2] : []
         let chosen = MotionMethods.choose(ladder, available: available)
-        check(chosen == .webgl2, "…so SkyCut chooses WebGL2")
+        let expected: MotionMethod = webgl2 ? .webgl2 : .canvas2d
+        check(chosen == expected, "…so SkyCut chooses \(expected.rawValue)")
         let run = await render(SecureChecks.job(GPUPages.ladder(), name: "no-webgpu", method: chosen?.rawValue ?? "2d"))
-        check(run.render?.result.method == "webgl2", "…which renders: \(run.summary)")
+        check(run.render?.result.method == expected.rawValue, "…which renders: \(run.summary)")
         let forced = await runHelper(SecureChecks.job(GPUPages.ladder(), name: "no-webgpu-forced", method: "webgpu"))
         if case .capability(let failure)? = forced.error {
             check(failure.kind == .unavailable, "a webgpu attempt there is a capability failure (unavailable): \(failure.why)")

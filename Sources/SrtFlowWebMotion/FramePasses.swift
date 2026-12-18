@@ -34,7 +34,7 @@ final class FramePasses {
     private var staging: URL?
     private var begun = 0
     private var drawn = 0
-    private var slowest = 0.0
+    private let drawer: FrameDrawer
 
     init(request: WebMotionRequest, workers: [PageWorker], path: WebMotionAlphaPath) {
         self.request = request
@@ -42,6 +42,7 @@ final class FramePasses {
         self.path = path
         memory = FrameMemory(width: request.width, height: request.height)
         scratch = FrameMemory(width: request.width, height: request.height)
+        drawer = FrameDrawer(request: request, path: path)
     }
 
     func run() async throws {
@@ -57,15 +58,15 @@ final class FramePasses {
         warnAboutStillMoments()
         report.timing.renderSeconds = report.elapsed - start - report.timing.finishSeconds - (report.timing.hashSeconds ?? 0)
         report.timing.framesPerSecond = Double(drawn) / max(report.timing.renderSeconds, 0.001)
-        report.timing.slowestFrameSeconds = slowest
+        report.timing.slowestFrameSeconds = drawer.slowest
         report.transparent = clearAt != nil
         report.movie = WebMotionMovieReport(format: written ?? .prores4444, clearAt: clearAt, hevcProblem: clearAt == nil ? hevcProblem : nil)
-        try await checkCapability()
+        try await drawer.checkCapability(workers)
         report.pass(.noPageErrors, "No page errors.")
         try checkBlankFrames()
         try await drawSamplesAgain()
-        try await checkCapability()
-        report.pass(.noTimeout, "Slowest frame " + String(format: "%.2f", slowest) + " s (limits: script "
+        try await drawer.checkCapability(workers)
+        report.pass(.noTimeout, "Slowest frame " + String(format: "%.2f", drawer.slowest) + " s (limits: script "
             + "\(Deadline.format(request.limits.script)) s, snapshot \(Deadline.format(request.limits.snapshot)) s, total "
             + "\(Deadline.format(request.limits.total)) s).")
     }
@@ -201,69 +202,13 @@ final class FramePasses {
             blank.append(isBlank)
             return
         }
-        guard hashes[index] == hash else { throw changed(index, how: "after other frames") }
+        guard hashes[index] == hash else { throw drawer.changed(index, how: "after other frames") }
     }
 
     private func drawBatch(from first: Int, count: Int) async throws -> [Result<CapturedFrame, Error>] {
-        var captured = [Result<CapturedFrame, Error>?](repeating: nil, count: count)
-        await withTaskGroup(of: (Int, Result<CapturedFrame, Error>, Double).self) { group in
-            for offset in 0..<count {
-                let worker = workers[(first + offset) % workers.count]
-                let t = request.time(ofFrame: first + offset)
-                group.addTask { @MainActor in
-                    let began = ProcessInfo.processInfo.systemUptime
-                    do {
-                        let frame = try await self.draw(worker, t: t)
-                        return (offset, .success(frame), ProcessInfo.processInfo.systemUptime - began)
-                    } catch {
-                        return (offset, .failure(error), ProcessInfo.processInfo.systemUptime - began)
-                    }
-                }
-            }
-            for await (offset, frame, seconds) in group {
-                captured[offset] = frame
-                slowest = max(slowest, seconds)
-            }
-        }
-        return captured.map { $0 ?? .failure(HelperFailure(description: "A frame went missing.")) }
-    }
-
-    /// One frame on one page instance, under the script and snapshot limits. The page's errors from this frame fail
-    /// the render with the first one verbatim.
-    private func draw(_ worker: PageWorker, t: Double) async throws -> CapturedFrame {
-        let limits = request.limits
-        let stamp = String(format: "%.3f", t)
-        let backdrop: String? = path == .public ? "#000" : nil
-        let drawn = try await guarded(t) {
-            try await Deadline.within(limits.script, "Drawing the frame at t = \(stamp) s took longer than "
-                + "\(Deadline.format(limits.script)) s (an endless loop in motion.frame(t)?).", time: t) {
-                try await worker.draw(t: t, backdrop: backdrop)
-            }
-        }
-        // The method can't draw here: not the page's fault, whatever the page said about it.
-        if let capability = drawn.capability { throw capability }
-        if let first = drawn.errors.first {
-            report.addPageErrors(drawn.errors)
-            throw PageFailure(check: .noPageErrors, message: first, time: t)
-        }
-        let late = "Capturing the frame at t = \(stamp) s took longer than \(Deadline.format(limits.snapshot)) s."
-        let image = try await guarded(t) { try await Deadline.within(limits.snapshot, late, time: t) { try await worker.snapshot() } }
-        guard path == .public else { return .single(image) }
-        try await guarded(t) {
-            try await Deadline.within(limits.script, "Changing the backdrop at t = \(stamp) s took longer than "
-                + "\(Deadline.format(limits.script)) s.", time: t) { try await worker.setBackdrop("#fff") }
-        }
-        let white = try await guarded(t) { try await Deadline.within(limits.snapshot, late, time: t) { try await worker.snapshot() } }
-        return .pair(black: image, white: white)
-    }
-
-    /// A page process that died is the page's failure (too much memory, a crash); anything else stays internal.
-    private func guarded<T>(_ t: Double, _ work: () async throws -> T) async throws -> T {
-        do {
-            return try await work()
-        } catch let ended as LockedNavigation.ProcessEnded {
-            throw PageFailure(check: .noPageErrors, message: ended.description, time: t)
-        }
+        await drawer.batch((0..<count).map { offset in
+            (workers[(first + offset) % workers.count], request.time(ofFrame: first + offset))
+        })
     }
 
     /// A moment where the picture doesn't change is likely a moment nothing marks (a warning, never a failure).
@@ -276,14 +221,6 @@ final class FramePasses {
     }
 
     // MARK: The checks
-
-    /// A device lost or out of memory after a page instance's last frame is still a capability failure (its frames can't be trusted).
-    private func checkCapability() async throws {
-        guard request.method != nil else { return }
-        for worker in workers {
-            if let capability = try await guarded(0, { try await worker.capabilityFailure() }) { throw capability }
-        }
-    }
 
     private func checkBlankFrames() throws {
         let verdict = WebMotionBlankFrames.verdict(blank: blank)
@@ -301,26 +238,18 @@ final class FramePasses {
         let start = report.elapsed
         for (done, index) in picks.reversed().enumerated() {
             let secondWorker = (index + 1) % workers.count
-            let frame = try await draw(workers[secondWorker], t: request.time(ofFrame: index))
+            let frame = try await drawer.draw(workers[secondWorker], t: request.time(ofFrame: index))
             let bytes = try FrameCapture.write(frame, into: memory.base, bytesPerRow: memory.bytesPerRow, scratch: scratch)
             guard WebMotionPixels.digest(bytes) == hashes[index] else {
                 let instances = workers.count == 1 ? "on the same page instance" :
                     "first on page instance \(index % workers.count + 1), then on \(secondWorker + 1)"
-                throw changed(index, how: "\(instances), after other frames")
+                throw drawer.changed(index, how: "\(instances), after other frames")
             }
             report.progress("verify", done: done + 1, total: picks.count)
         }
         report.timing.verifySeconds = report.elapsed - start
         report.pass(.sameTwice, "\(picks.count) frame\(picks.count == 1 ? "" : "s") drawn a second time (last first, on "
             + "\(workers.count == 1 ? "the same page instance" : "another page instance")) came out identical.")
-    }
-
-    private func changed(_ index: Int, how: String) -> PageFailure {
-        let t = request.time(ofFrame: index)
-        return PageFailure(check: .sameTwice, message: "The frame at t = " + String(format: "%.3f", t)
-            + " s came out different when drawn a second time (\(how)). A motion page must "
-            + "draw only from t: no state carried between frames, randomness only from Math.random (SkyCut seeds it), "
-            + "and images and fonts ready before drawing (wait for them in motion.ready).", time: t)
     }
 
     /// `count` frames spread evenly from the first to the last.

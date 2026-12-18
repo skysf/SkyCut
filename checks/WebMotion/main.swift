@@ -27,6 +27,7 @@ Task { @MainActor in
     if wanted("gpu") { await GPUChecks.run() }
     if wanted("methods") { await MethodChecks.run() }
     if wanted("moments") { await MomentChecks.run() }
+    if wanted("parts") { await PartChecks.run() }
     if wanted("hostile") { await HostileChecks.run() }
     if wanted("reach") { await ReachChecks.run() }
     if wanted("memory") { await MemoryChecks.run() }

@@ -31,8 +31,10 @@ enum SecureChecks {
               "the page is a secure context, cookies and storage are refused")
         check(!capability.macOSBuild.isEmpty && !capability.webKit.isEmpty && !capability.machine.isEmpty,
               "the capability names the macOS build, WebKit and Mac it was measured on (\(capability.machine))")
-        check(capability.webgl2.available && capability.webgl2.adapter?.isEmpty == false,
-              "WebGL2 draws here and names its adapter: \(capability.webgl2.why ?? capability.webgl2.adapter ?? "")")
+        let noGPU = ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1"
+        check((capability.webgl2.available && capability.webgl2.adapter?.isEmpty == false) || (noGPU && capability.webgl2.why != nil),
+              "WebGL2 draws here and names its adapter (or, on a runner without a GPU, says why not): "
+              + (capability.webgl2.why ?? capability.webgl2.adapter ?? ""))
     }
 
     private static func brokenProof() async {

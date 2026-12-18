@@ -12,6 +12,8 @@
 #     WebGPU drawn through the OffscreenCanvas pattern on every frame (without an adapter the gpu group fails unless
 #     SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 says the runner has none); the ladder's methods, injected capability failures,
 #     WebGPU switched off (docs/plans/2026-12-18-code-shots.md, section 8);
+#   - a code shot's moments, read at load; part of a shot drawn with a new page and joined by passthrough to the kept frames
+#     (kept byte for byte, seams drawn and decoded, refusals), and a composite drawn again from its recipe;
 #   - hostile pages: endless loops (frame, load), page error, kept state, no motion.frame, a huge canvas;
 #   - nothing reaches outside: a local TCP + UDP listener sees no connection or datagram, no file is read, no permission;
 #   - memory: a hog is killed at its budget, injected "out of memory" kills, the backstops stop a helper with no limits;

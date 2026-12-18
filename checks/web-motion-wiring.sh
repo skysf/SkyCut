@@ -18,6 +18,8 @@
 #      silent one at close, both on the cache folder's queue; nothing else in the App's web-motion code removes files (marks: CleanMark.remove).
 #  10. A movie and its receipt are a pair: published by WebMotionReceipts (never over a valid pair, the receipt after its movie), carried
 #      by WebMotionProjectFiles.carry (the receipt after its movie), and a commit or recovery lands in the project's folder as it is now.
+#  11. Parts of a shot are joined only in the helper (MovieJoin, called by CompositeRun), sample for sample, after the seams were
+#      compared, and the join is proven (read back, kept bytes, decoded seams, the base unchanged) or the render refused.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -63,7 +65,7 @@ echo "==> 4. Every page goes through the lock"
 LOADERS="$({ grep -rlF 'loadHTMLString(' "${HELPER_DIR}" || true; })"
 if [ "${LOADERS}" != "${HELPER_DIR}/PageWorker.swift" ] \
   || [ "$(count 'loadHTMLString(html, baseURL: secure ? Lockdown.secureOrigin : nil)' "${HELPER_DIR}/PageWorker.swift")" -ne 1 ] \
-  || [ "$({ grep -rhoE 'loadSimulatedRequest|loadFileURL|\.load\(URLRequest|baseURL: URL' "${HELPER_DIR}" || true; } | wc -l | tr -d ' ')" -ne 0 ]; then
+  || [ "$({ grep -rhoE 'loadSimulatedRequest|loadFileURL|\.load\(URLRequest|loadHTMLString\([^)]*baseURL: URL\(' "${HELPER_DIR}" || true; } | wc -l | tr -d ' ')" -ne 0 ]; then
   fail "only PageWorker may load HTML, once: about:blank, or the one secure origin for a webgpu attempt (no file URL, no other origin); found: ${LOADERS:-none}"
 fi
 if [ "$({ grep -rhF 'motion.skycut.invalid' "${HELPER_DIR}" || true; } | grep -vE '^[[:space:]]*//' | wc -l | tr -d ' ')" -ne 1 ] \
@@ -188,7 +190,35 @@ then
   fail "a rendered movie and its receipt must be published, read and carried as a pair (WebMotionReceipts, WebMotionProjectFiles.carry)"
 fi
 
+echo "==> 11. Parts of a shot are joined only in the helper, by passthrough, and proven (code-shots plan 7.3, 7.4)"
+if ! python3 - <<'PYTHON'
+import re
+from pathlib import Path
+sources = Path("Sources")
+code = {path: "\n".join(re.sub(r"//.*", "", line) for line in path.read_text().splitlines()) for path in sources.rglob("*.swift")}
+passthrough = sorted(str(path) for path, text in code.items() if "outputSettings: nil, sourceFormatHint:" in text)
+assert passthrough == ["Sources/SrtFlowWebMotion/MovieJoin.swift"], f"samples are copied into a movie outside the helper's MovieJoin: {passthrough}"
+joins = sorted(str(path) for path, text in code.items() if "MovieJoin.join(" in text)
+assert joins == ["Sources/SrtFlowWebMotion/CompositeRun.swift"], f"MovieJoin.join is called from {joins}"
+run = code[Path("Sources/SrtFlowWebMotion/CompositeRun.swift")]
+prove = run[run.index("private func prove("):]
+# Kept frames against the kept movie's sample at the same index, and each seam against what was drawn or kept, never against the
+# join's own plan (a plan that copied the wrong sample would prove itself).
+for needle in ["try await MovieReadBack.verify(joined,", "MovieJoin.Piece(movie: baseURL, frames: run, firstSample: run.lowerBound), in: joined",
+               "let expected = encodeOf[frame].map", "MovieJoin.decodesEqual(joined, frame: frame, expected.movie, sample: expected.sample",
+               "WebMotionFileIdentity.of(URL(fileURLWithPath: base.path)) != base.file"]:
+    assert needle in prove, f"the join's proof lost: {needle}"
+assert "origin(of:" not in prove, "the proof must not ask the join's plan what a frame should be"
+draw = run[run.index("private func drawSeams("):run.index("private func drawEncodes(")]
+assert "throw refuse(.seamsDiffer," in draw, "the seams are compared with the kept movie's receipt"
+assert "CMFormatDescriptionEqual(" in run and "throw refuse(.formatDiffers," in run, "a new encode's format description must equal the kept movie's"
+assert "StartOver" not in run and "makeEncoder" not in run, "a composite is never encoded another way: it is refused"
+PYTHON
+then
+  fail "parts of a shot are joined only in the helper's MovieJoin, by passthrough, after the seams, and proven before they are claimed"
+fi
+
 if [ "${FAILED}" -ne 0 ]; then
   exit 1
 fi
-echo "✓ web-motion-wiring: helper packaged and signed in order, pages only in the helper, every page locked, movies and receipts published as pairs"
+echo "✓ web-motion-wiring: helper packaged and signed in order, pages only in the helper, every page locked, movies and receipts published as pairs, parts joined by proven passthrough"

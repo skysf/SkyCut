@@ -37,6 +37,8 @@ final class HelperReport {
     var capability: WebMotionCapability?
     var moments: [WebMotionMoment]?
     var momentWarnings: [String] = []
+    var part: WebMotionPartReport?
+    var partRefusal: WebMotionPartRefusal?
     var timing = WebMotionTiming()
     private var processes: [Int32] = []
     private var cleanups: [() -> Void] = []
@@ -93,6 +95,8 @@ final class HelperReport {
         result.capability = capability
         result.moments = moments
         result.momentWarnings = momentWarnings.isEmpty ? nil : momentWarnings
+        result.part = part
+        result.partRefusal = partRefusal
         return result
     }
 
