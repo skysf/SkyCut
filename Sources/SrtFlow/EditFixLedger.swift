@@ -5,7 +5,7 @@ import SrtFlowShared
 //
 // What it covers: what the last completed changes read of a project found, kept in memory per project document and per reader,
 // so its fixes can be applied later through one path (EditFixApply): the revision (`<project>-r<receipt>`), the frozen "after"
-// and its canonical form (the project must still equal it), the Linkage switch it was read with, the dry run's inputs, the
+// (the project must still equal it), the Linkage switch it was read with, the dry run's inputs, the
 // ready fixes (with the values the dry run set) and the held ones, and the receipt itself. Two readers keep their own entry:
 // the AI's reads (`get_timeline changes=true`, applied by `edit_clips apply_fixes`) and the AI banner's popover (its read since
 // the round's "before" version, applied by "Fix these"), so a popover read never makes the AI's still-current revision stale
@@ -33,7 +33,6 @@ final class EditFixLedger {
         let receipt: Int
         let revision: String
         let after: TimelineState
-        let canonical: TimelineState?
         let inputs: EditFixDryRun.Inputs
         let ready: [FixProposal]
         let held: [HeldFix]

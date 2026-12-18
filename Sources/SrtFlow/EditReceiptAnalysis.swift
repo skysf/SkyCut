@@ -29,7 +29,6 @@ enum EditReceiptAnalysis {
         /// The fixes' dry run and what it was measured with, when they were asked for.
         var fixes: EditFixDryRun.Result?
         var fixInputs: EditFixDryRun.Inputs?
-        var canonicalAfter: TimelineState?
     }
 
     /// What the fixes are proposed with: the revision they are for, the Linkage switch frozen with the "after", and what the
@@ -96,7 +95,7 @@ enum EditReceiptAnalysis {
         }.value
         waiting += Date().timeIntervalSince(mark)
         let frozenWords = words
-        let made = await Task.detached(priority: .userInitiated) { () -> (EditReceipt, JSONValue, EditFixDryRun.Result?, EditFixDryRun.Inputs?, TimelineState?) in
+        let made = await Task.detached(priority: .userInitiated) { () -> (EditReceipt, JSONValue, EditFixDryRun.Result?, EditFixDryRun.Inputs?) in
             var receipt = EditReceipt.make(diff: diff, cuts: cuts, words: frozenWords)
             var fixes: EditFixDryRun.Result?, inputs: EditFixDryRun.Inputs?
             if let fixing {
@@ -110,10 +109,10 @@ enum EditReceiptAnalysis {
                                               held: (found.held + dry.held).sorted { ($0.at, $0.id) < ($1.at, $1.id) }))
             }
             let json = (try? receipt.json()).flatMap { try? JSONValue.decode($0) } ?? .string(receipt.summary)
-            return (receipt, json, fixes, inputs, fixing == nil ? nil : ProjectVersionFiles.canonical(after))
+            return (receipt, json, fixes, inputs)
         }.value
         return Outcome(receipt: made.0, json: made.1, analysis: Date().timeIntervalSince(started), waiting: waiting, notes: notes,
-                       retryable: retryable, fixes: made.2, fixInputs: made.3, canonicalAfter: made.4)
+                       retryable: retryable, fixes: made.2, fixInputs: made.3)
     }
 
     private static func identities(_ given: [String: EditAssetKeys.Identity]?, _ state: TimelineState) async

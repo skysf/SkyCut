@@ -159,7 +159,9 @@ enum EditFixApply {
             throw stillBusy("the user is in the middle of an edit (a drag, or typing a subtitle or a marker note)")
         }
         guard project.linkageEnabled == entry.inputs.linkage else { throw stale("Linkage was switched since that read.") }
-        guard project.state == entry.after || (entry.canonical != nil && ProjectVersionFiles.canonical(project.state) == entry.canonical) else {
+        // Equal, or equal as a project file keeps it: that form is made here, only when needed, never on every read.
+        guard project.state == entry.after
+            || ProjectVersionFiles.canonical(project.state).map({ $0 == ProjectVersionFiles.canonical(entry.after) }) == true else {
             throw stale("the project changed since that read.")
         }
     }

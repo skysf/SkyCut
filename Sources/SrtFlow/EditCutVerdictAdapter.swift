@@ -20,6 +20,7 @@ enum EditCutVerdictAdapter {
     /// file's levels waits until `deadline` at most.
     static func judge(_ cuts: [EditCut], after: TimelineState, words: WordRevision, keys: EditAssetKeys,
                       clickWindow: Double, deadline: Date) async -> [EditCut] {
+        guard !cuts.isEmpty else { return [] }   // no evidence to build when nothing is judged (a read with nothing new)
         let frame = after.frameRate.secondsPerFrame
         let subtitles = AIInspectionSpeech.subtitled(in: after)
         var heard: [URL: Heard] = [:]

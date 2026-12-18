@@ -291,7 +291,7 @@ private func checkShownList(_ checks: Checks, project: VideoEditProject, store: 
     // A read of an older document landing late (a later receipt number, an older generation) leaves the newer list.
     guard let latest else { return }
     EditFixLedger.shared.record(.init(project: latest.project, generation: latest.generation - 1, receipt: latest.receipt + 1,
-                                      revision: "\(latest.project)-r0", after: latest.after, canonical: latest.canonical,
+                                      revision: "\(latest.project)-r0", after: latest.after,
                                       inputs: latest.inputs, ready: latest.ready, held: latest.held, report: latest.report),
                                 reader: .popover)
     checks.require(EditFixLedger.shared.latest(for: project, reader: .popover)?.revision == latest.revision,

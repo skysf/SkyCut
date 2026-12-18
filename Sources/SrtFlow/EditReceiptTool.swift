@@ -93,7 +93,7 @@ enum EditReceiptTool {
         }
         if let dry = outcome.fixes, let inputs = outcome.fixInputs {
             EditFixLedger.shared.record(.init(project: project.shortID, generation: generation, receipt: receipt, revision: fixing.revision,
-                                              after: after, canonical: outcome.canonicalAfter, inputs: inputs, ready: dry.ready,
+                                              after: after, inputs: inputs, ready: dry.ready,
                                               held: outcome.receipt.fixes?.held ?? [], report: outcome.receipt), reader: reader)
         }
         return Read(outcome: outcome, compared: compared, after: after, generation: generation, frozen: frozen)

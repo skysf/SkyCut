@@ -9,7 +9,7 @@ import SrtFlowShared
 // sections 4, 5, 6): a no-op split is no change; a sentence deleted with a ripple loses its four words and makes one cut, in a
 // pause on both sides by the cut judge's measured levels, so clean; a trim inside a word clips it (on speech, with the index's
 // word); a muted master is an output change and nothing is heard; an upscaled clip is its original's identity; a relink to a
-// copy of the file is no change.
+// copy of the file is no change; the cut judge's subtitle evidence for 2,000 clips in milliseconds (acceptance 13.3).
 
 @MainActor
 func runAdapterChecks(_ checks: Checks, media: Media) async throws {
@@ -56,6 +56,7 @@ func runAdapterChecks(_ checks: Checks, media: Media) async throws {
                    "and the guide names the keys the JSON has")
 
     try await checkCutBesideAPause(checks, media: media)
+    checkSubtitleEvidenceScales(checks, media: media)
 
     var muted = take
     muted.masterVolume = 0
@@ -77,6 +78,25 @@ func runAdapterChecks(_ checks: Checks, media: Media) async throws {
     relinked.mainClips[0].sourceURL = media.work.appendingPathComponent("talk copy.mov")
     let relink = try await EditReceiptAnalysis.run(before: take, after: relinked, projectURL: project)
     checks.require(relink.receipt.isEmpty, "a relink to a copy of the same file is no change: \(relink.receipt.summary)")
+}
+
+/// Acceptance 13.3: the cut judge's subtitle evidence is built on every read that judges a cut; each cue finds its clip in one
+/// table, so 2,000 clips with a cue each take milliseconds (a scan of every clip per cue took a warm read's 12 ms on the
+/// episode, about a second here). A read with nothing to judge builds none (EditCutVerdictAdapter).
+@MainActor
+private func checkSubtitleEvidenceScales(_ checks: Checks, media: Media) {
+    var state = TimelineState()
+    state.mainClips = (0..<2_000).map { media.talkClip(from: 0, to: 1, at: Double($0)) }
+    let cues = state.mainClips.map { SubtitleCue(start: $0.timelineStart, end: $0.timelineStart + 1, text: "line") }
+    state.subtitle = SubtitleDocumentModel(cues: cues, format: .srt)
+    state.subtitleCompanion = SubtitleCompanion(cueMeta: Dictionary(uniqueKeysWithValues: zip(cues, state.mainClips).map { cue, clip in
+        (cue.id, CueMeta(provenance: CueProvenance(clipID: clip.id, sourceStart: 0, sourceEnd: 1)))
+    }))
+    let started = Date()
+    let evidence = AIInspectionSpeech.subtitled(in: state)
+    let seconds = Date().timeIntervalSince(started)
+    checks.require(evidence[media.talk]?.lines.count == 2_000 && seconds < 0.25,
+                   "the subtitle evidence of 2,000 clips and cues within 0.25 s (\(seconds) s, \(evidence[media.talk]?.lines.count ?? 0) lines)")
 }
 
 /// Codex CXRCPT2 G, through the judge and the receipt together: silence until 1.024 s, a word at −6 dBFS from there, the clip's
