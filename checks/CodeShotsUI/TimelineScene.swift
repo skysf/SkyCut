@@ -12,9 +12,11 @@ import SrtFlowCore
 @MainActor
 enum CodeShotsScene {
     static let shotStart = 1.0
-    /// The shot's moments, seconds into its page, and where its kept earlier part meets the redrawn one.
+    /// The shot's moments, seconds into its 5.875 s page (the last one inside the render but trimmed out of the 5.4 s piece, so
+    /// its block draws three), and where its kept earlier part meets the redrawn one.
     static let marks = CodeShotMarks(moments: [.init(name: "crack", time: 1.1), .init(name: "shatter", time: 2.4),
-                                                .init(name: "settle", time: 4.6)], seams: [3.0])
+                                                .init(name: "settle", time: 4.6), .init(name: "after_the_long_shatter_echo", time: 5.6)],
+                                      seams: [3.0])
 
     struct Clips {
         var picture: EditClip
@@ -34,7 +36,7 @@ enum CodeShotsScene {
             return url
         }
         let page = "<!doctype html><html><body><canvas></canvas><script>window.motion = {duration: 5.875};</script></body></html>"
-        var shot = EditClip(sourceURL: try file("motion-glass.mov"), sourceDuration: 5.875, timelineStart: shotStart)
+        var shot = EditClip(sourceURL: try file("motion-glass.mov"), sourceDuration: 5.4, timelineStart: shotStart)
         shot.webMotion = WebMotionClipRecord(
             page: page, parametersJSON: ##"{"glass":"#d9a441","title":"The glass"}"##, name: "01s · glass",
             // The page's own labels, shown as the page wrote them (as any page's are), in every language.

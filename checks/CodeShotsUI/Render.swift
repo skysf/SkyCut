@@ -73,10 +73,11 @@ import SrtFlowCore
         _ = OpenProjects.shared.close(project)
     }
 
-    /// Every line: four moments (one trimmed out of this piece), the part an earlier version keeps, a simpler method.
+    /// Every line: four moments (the last inside the 5.875 s render, trimmed out of the 5.4 s piece), the part an earlier version
+    /// keeps, a simpler method.
     static let allNotes = CodeShotNotes(
         moments: [.init(name: "crack", time: 1.1, shown: true), .init(name: "shatter", time: 2.4, shown: true),
-                  .init(name: "settle", time: 4.6, shown: true), .init(name: "after_the_long_shatter_echo", time: 6.2, shown: false)],
+                  .init(name: "settle", time: 4.6, shown: true), .init(name: "after_the_long_shatter_echo", time: 5.6, shown: false)],
         earlier: [.init(from: 0, to: 2.96)], method: MotionMethodNote(why: .graphicsMemory))
 
     /// Runs `body` in each look (forest; classic on a dark system) and app language.
