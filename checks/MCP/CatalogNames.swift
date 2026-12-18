@@ -42,6 +42,8 @@ func catalogKnownNames() -> Set<String> {
     names.formUnion(["could_not_check", "more_spots", "replaced_sound", "in_pause", "quiet_spot", "moves", "gaps", "unlinked"])
     // The receipt's fixes (edit_clips apply_fixes, 2026-12-18; EditFixApply): the result's version and the stale-read status.
     names.formUnion(["before_fixes_version", "stale_revision"])
+    // Time per round (2026-12-18, AIRoundTime): get_status's round, named in its guide topic.
+    names.formUnion(["skycut_seconds", "queued_seconds"])
     // set_transition explains shortened picture transitions with the native ceiling (MCP-6).
     names.formUnion(["max_duration", "shortened_from", "shortened_reason"])
     // Saved project ending and timed generation feedback (MCP-17 / MCP-9).

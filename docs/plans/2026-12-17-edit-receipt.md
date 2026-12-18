@@ -4,7 +4,7 @@
 > user's call: at most once). It said "revise first", and all 13 findings are worked in (section 16). PR 1 is implemented
 > on branch feat/edit-receipt (where its code differs from this plan: section 17); PR 2 part A (who made each change,
 > hands-off ranges, the fixes) on feat/edit-receipt-2 (section 17 items 48–58), part B (the popover, its spots) there too
-> (items 59–69); the rules they settled live in
+> (items 59–69), with its fix rounds 1a (items 70–75) and 1b (items 76–82, time per round included); the rules they settled live in
 > [the edit receipt](../architecture/edit-receipt.md).
 > What it covers: block 1 of the work decided on 2026-12-17. After a round of AI edits, SkyCut tells the AI, and later the
 > user, what changed:
@@ -393,10 +393,14 @@ them.
 
 ## 10. Time per round
 
-- **What is measured:** SkyCut's own time in a round. That is each call from arrival to result, plus the time of jobs that
-  land in the round, kept apart from waiting in the queue. The AI's thinking and the 30 s idle tail are left out.
-- **Where it shows:** in the round info in `get_status`. The receipt reports its own time, split into freezing, analysis
-  and waiting for inputs.
+- **What is measured:** SkyCut's own time in a round (`AIRoundTime`), as wall time: each AI call on the project that ends
+  while the round is working, from its turn on the project's line to its result, plus each job the round started (start to
+  finish, whenever it lands before the next round starts); overlapping calls and jobs count once. A call's wait for its turn
+  is kept apart: the seconds in which the round's calls only waited and nothing of it ran. The AI's thinking and the 30 s
+  idle tail are left out.
+- **Where it shows:** `get_status`'s project info, `round`, for the project's latest round until the next one starts:
+  `phase`, `edits`, `fixes`, `skycut_seconds` and `queued_seconds`. The receipt reports its own time, split into freezing,
+  analysis and waiting for inputs.
 - **The rule:** time per round may not get slower, like export speed. A change that adds work to a changing call or to the
   receipt shows before and after numbers from the step-0 scenario in its PR.
 - **Guard:** a pure check in `SrtFlowSharedChecks` builds a receipt for a synthetic two-hour timeline: 2,000 segments,
@@ -836,3 +840,35 @@ now differs from items 48–69:
     other findings, the replaced-sound dedup, the twelve-spot cap, time per round. To the backlog: the 0.3003 s reach
     (`EditFixes.swift:191`), every save writing format 42 (the latest-version policy), going back to a version not adding
     that version's ranges, and parts A's and B's known leftovers.
+
+PR 2 fix round 1b (Codex CXRCPT5, 2026-12-18: the popover, watching the spots, time per round; the first fix round for these
+problems), where the code now differs from items 56–69:
+
+76. **A receipt is this round's, this document's and this timeline's** (finding 6). A round shows a receipt only when it began
+    on the document open now (`AIRound.belongs`: another file opened into the window keeps the short id and the round, whose
+    version id would be looked up in the new document's folder); the banner's "Saved before this round" line and get_status's
+    `before_round_version` follow the same rule. A popover read lands only for the live round, that document and the timeline
+    it froze; anything else is dropped and, with the popover open, read again.
+77. **"Fix these" applies the list the popover showed** (Other findings, old and new reads). Its revision is bound at the click:
+    a newer popover read replacing it makes the click stale (nothing applied, read again). The ledger never lets a late read of
+    an older document replace a newer entry, and the apply path checks right before its commit that its entry is still the
+    reader's latest, none of it applied.
+78. **Watching spots survives the preview's own rebuild** (finding 7). A rebuild (an optimized-media swap, a relink) places its
+    playhead back with `PlayerClock.placeBack`, which keeps a spot's stop armed; before, its seek back during a spot's
+    positioned or cold start dropped the stop and the film played on. A Pause, a click or drag and any edit still end the list.
+79. **The popover's read never holds the transcription slot while nobody looks** (Other findings, long untranscribed projects).
+    Item 61's keep is gone: reads run only while the popover is open, closing it cancels one still running (only its own
+    transcription stops; words already written stay), and the next open reads again.
+80. **Every spot ranks the rows; alike kinds stay apart** (the spot cap; adjacent voice replacements). The receipt keeps its
+    merged spots before the cap (`EditReceipt.allSpots`, outside the JSON): the rows rank all of them, so a problem past the
+    twelfth leads, and "and N more" counts every other spot once (item 64's "the receipt's uncounted overflow" only for a
+    receipt read back from JSON). A merged spot dedupes its JSON reasons by text, as before, and its kinds by kind, so a
+    replaced sound that needs a look beside one not verified leads its row. "Watch only these spots" still plays the twelve
+    listed.
+81. **Time per round** (section 10, PR 2 item 4): `AIRoundTime` in the router (a call's arrival and end; its turn is the line's)
+    and in `AIJobs.finish` (a job carries the round of the call that started it); `round` in get_status's project info; one
+    line in the get_status topic. Checked through the router: two calls at once count once, a queued call's wait apart, a job
+    landing later, the idle tail, a new round at zero.
+82. **Left**: nothing of this round's items; the apply path's last recheck (item 77) has no check of its own (its race needs a
+    read to land inside the apply's own awaits). To the backlog, as briefed: the 0.3003 s reach, every save writing format 42,
+    going back to a version not adding its ranges, parts A's and B's known leftovers.

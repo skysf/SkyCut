@@ -23,7 +23,7 @@ Every check in one line, moved out of AGENTS.md on 2026-12-17.
 - `scripts/check-dmg.sh` — DMG 的真实组装、挂载和 Retina 背景。
 - `scripts/check-e2e.sh` — Scratch-only SkyCut and real MCP helper, with job deadlines, synthetic editing, focus, and independent delivered AAC checks.
 - `scripts/check-e2e-gui.sh` — Isolated editor windows for export folders, Versions, and motion, with control and render diagnostics.
-- `scripts/check-edit-receipt.sh` — The edit receipt's App side: every stored field classified, real timelines, identities, hashes, the word store and Save As carry, transcription's windows, the baseline and retries, get_timeline changes=true through the router; hands-off ranges, the fixes and the popover's read.
+- `scripts/check-edit-receipt.sh` — The edit receipt's App side: every stored field classified, real timelines, identities, hashes, the word store and Save As carry, transcription's windows, the baseline and retries, get_timeline changes=true through the router; hands-off ranges, the fixes and the popover's read; time per round.
 - `scripts/check-engine-probe.sh` — 引擎启动探测：超时、输出上限、子进程回收、单次定位。
 - `scripts/check-export-alpha-compositing.sh` — 上层轨动画段的 fill + matte。
 - `scripts/check-export-frame-rate.sh` — 生产导出的帧率与分辨率（真跑导出数帧）；per-frame upper-video, cover and grade windows, including native look requests.

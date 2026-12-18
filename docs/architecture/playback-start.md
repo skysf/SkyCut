@@ -97,9 +97,12 @@ stretches one after another. Each stops where the timeline's end stops playback:
 never from a view subscription. The next stretch starts like Play after a click: a positioned seek, then Play, which waits
 for the placed, primed picture and starts both together. Any `pause()` drops a stop (the person's Pause or Space, a project
 switch, a failed item), so does any placement of the playhead (`PlayerClock.placed`: a click or a drag, a subtitle, Return,
-the timeline's end), and an edit clears it; only the clock landing both again where the sound already is (drift too far, an
-output restart: placed within 1 ms of the sound's own position) keeps it. `scripts/check-player-clock.sh` checks it on a
-real player (`LandingChecks`: reached, the next start in step, kept by a landing, dropped by Pause, a seek and an edit).
+the timeline's end), and an edit clears it; only the preview's own placements keep it: the clock landing both again where
+the sound already is (drift too far, an output restart: placed within 1 ms of the sound's own position), and a rebuilt
+preview placing its playhead back (`PlayerClock.placeBack`, the rebuild's one placement: an optimized-media swap or a relink
+landing during the next stretch's positioned or cold start; `checks/playback-start-wiring.sh` pins it in the rebuild).
+`scripts/check-player-clock.sh` checks it on a real player (`LandingChecks`: reached, the next start in step, kept by a
+landing and by a rebuild during a positioned or cold start, dropped by Pause, a seek and an edit).
 
 ## Hover
 
