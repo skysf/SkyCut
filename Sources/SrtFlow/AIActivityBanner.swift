@@ -163,7 +163,7 @@ struct AIActivityDetails: View {
         switch round.phase {
         case .idle: return ""
         case .working: return session.hint ?? String(format: L10n("%@ is editing this project…"), client)
-        case .finished: return String(format: L10n("%@ made %d changes."), client, round.changeCount)
+        case .finished: return String(format: L10n("%@ made %d edits."), client, round.changeCount)
         case .stopped: return L10n("You stopped the AI.")
         }
     }
