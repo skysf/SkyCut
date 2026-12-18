@@ -1033,3 +1033,24 @@ high-value small ones fixed, the rest for the backlog), where the code now diffe
     start a model download from a read); the snapshots' 9 ms; and, from report 13.5, the cut fix on narration clips with
     de-click fades (item 3), far-away subtitle lines called unverified (item 5), the read after a click fade repeating the cut
     (item 6), `open_folder` scanning on the main thread (item 8).
+
+PR 2 fix round 2e (Codex CXRCPT10 on round 2d, 2026-12-18: "fix first", five findings; the last round), where the code now
+differs from items 102–108:
+
+109. **No resync offered back from a saved version** (finding 1). The version saved before the fixes, or the starting version
+    of a round the fix itself began, holds the drift: a read `since` it, or the popover's, offered the slide back. Saved-version
+    comparisons take the offsets the rolling baseline knows pairs in step at, the baseline left where it is.
+110. **A known offset belongs to its media** (finding 2). `PairInStep` holds the clips, both media identities and the speed
+    mapping; a file replaced under the same clip (the clip id kept) has its own offset, so its resync goes back to it, not to
+    the old file's. The refs are made where pairs are judged (`EditPairs`), drifted and carried alike.
+111. **The direction observed** (finding 3). `offset_before` and the why are what the "before" held (200 ms late, then 100 ms
+    late, reads "100 ms earlier"); the offset the pair is in step at travels apart to the resync's proposal and edges.
+112. **A failed detection is the request's** (finding 4). Remembered as the very request (stretches by file and window, in
+    order): a narrower window or another batch is asked again, since detection listened to one probe of it (a silent intro
+    kept 25–45 s of clear speech unrecognized); the repeated undo's identical request still isn't.
+113. **Checks that can't pass on a missing answer**: `FixBackChecks`' "nothing offered" checks first require the receipt's
+    arrays.
+114. **Left** (backlog): finding 5, a word doubled through one aggregate write of several harvested windows (both twins
+    arrive together, so the seam rule never compares them; the fix keeps window bounds through the trusted harvest); known
+    offsets don't survive a restart (memory per document), so a `since` read after one can still offer a resync back to a
+    saved drift; and item 108's list.

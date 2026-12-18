@@ -118,10 +118,11 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     receipt; the harvester's transcript cache writes go in order on their own queue. A read whose words a later read can
     still get (the transcription slot busy) keeps the baseline, so that read compares the same change again; a recognition
     that failed is not retried (it would fail the same way: contract 10), and a stretch whose language couldn't be told is
-    remembered for the run (by content hash and stretch, in the identity's seconds): a batch of nothing but such stretches is
-    not sent again, and the read says at once they stay unverified (detection listens to the whole batch, so one beside a new
-    stretch goes again); cancelling a read stops the transcription it
-    started, and only that one. `since` reads the version without writing anything (no motion marks).
+    remembered for the run as the very request that failed (each stretch's file by content hash and its window in the
+    identity's seconds, in order): that request is not sent again, and the read says at once its words stay unverified;
+    detection listens to one probe of a request, so any other request is sent, a narrower window or another batch included.
+    Cancelling a read stops the transcription it started, and only that one. `since` reads the version without writing
+    anything (no motion marks).
 12. **Every stored field is seen or left out on purpose** (`EditSnapshotFields`): each field of `TimelineState`, `EditClip`,
     `EditLane`, the subtitle cue, document and companion, texts, shapes and filters is a setting (canonical form), compared in
     its own way (named), or left out with the reason; `scripts/check-edit-receipt.sh` is red while a field is missing from
@@ -143,9 +144,13 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     A picture and another file's sound in its link group (a voice change) have no offset of their own: a pair the "before"
     holds drifted is judged by the offset it is known in step at (`PairInStep`, kept with the rolling baseline: each drift a
     read finds, each resync applied, a `since` read's too unless the rolling reads know the pair already, and a pair still as
-    the "before" held it, under the clips it lives on in now). Put back (fixed or undone) it reads in step and nothing is
-    offered; left as it was it is nothing new; moved further it drifts against that offset, and its resync goes there. So a
-    fix is never offered back (acceptance 13.5 item 1).
+    the "before" held it, under the clips it lives on in now), but only for the same clips playing the same media (content
+    identities) at the same speed mapping: a file replaced under a clip has an offset of its own. Comparisons with a saved
+    version (`since`, the popover's read) use the known offsets too, without moving the baseline. Put back (fixed or undone)
+    the pair reads in step and nothing is offered; left as it was it is nothing new; moved further it drifts against that
+    offset, and its resync goes there. So a fix is never offered back (acceptance 13.5 item 1, Codex CXRCPT10 finding 1). The
+    JSON's `offset_before` and the why say what the "before" held, so the direction is the one observed; the offset a resync
+    puts back travels apart (`SyncFinding.inStepOffset`, not in the JSON).
 
 14. **Who made each change** is marked as it commits (`EditOrigin`, asked by `documentDidChange` for every change that really
     changes the timeline): the AI's, under an AI call context for the project with its round; otherwise the person's: a hand
@@ -316,16 +321,18 @@ judges cuts by sound only, but a carried index is used.
   rows and two alike replaced sounds apart, the JSON byte for byte, watching every spot (`RowChecks`); the dry run's words on
   a linked sound (an ambience or music role too), drift (a pair already out of step too), another seam and a shaped edge, and
   an unproven identity meeting a range (`FixChecks`, `HandsOffChecks`); a pair known in step put back, left, moved further and
-  cut after the drift read (`PairChecks`); an effect left behind its moved shot, and one carried along where its shot changed
-  (`MoveChecks`).
+  cut after the drift read, a file replaced under its clip, the direction observed (`PairChecks`); an effect left behind its
+  moved shot, and one carried along where its shot changed (`MoveChecks`).
 - `scripts/check-edit-receipt.sh`: the adapters on real timelines and media, hashes, the word store and Save As carry, the
   baseline and `get_timeline changes=true` / `since` through the real router; hands-off ranges from real commits, saved and
   reopened, each undoable step kept (a click fade at an edge ⌘Z restored is held), Save As and a save while a trim lands
   carrying the settled ranges, a slow diff ending a save at its deadline, a Save As whose document was discarded and replaced
   while it waited writing nothing; the fixes through the real router (full access, request approval, a stale revision, a hand
   cut held, the banner); every fix kind applied, then read: nothing offered back, the spot reading as fixed (`FixBackChecks`: a
-  resync, the slide undone instead, a since read's resync with no baseline, a click fade; the cut into a pause in `FixChecks`);
-  a stretch whose language couldn't be told asked once, a batch with a new stretch sent whole (`RetryChecks`); the cut judge's
+  resync, a read since the version before the fixes, the slide undone instead, a since read's resync with no baseline, the
+  popover's read since a round begun at the drift, a click fade; each needs the receipt's arrays; the cut into a pause in
+  `FixChecks`); a request whose language couldn't be told asked once, another request inside it and a batch with a new
+  stretch asked again (`RetryChecks`); the cut judge's
   subtitle evidence for 2,000 clips within 0.25 s (`AdapterChecks`); a word once at a seam (`WordStoreChecks`);
   the popover's read (`PopoverChecks`: since the round's start, no AI call, the baseline left alone, two readers' fixes, when
   the store reads, a read cancelled when the popover closes, "Fix these" and the read after it, a click whose shown list was
