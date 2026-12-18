@@ -990,6 +990,7 @@
 "After AI round" = "AI 这一轮之后";
 "Before going back" = "回到旧版本之前";
 "This round can’t be undone as a whole: the project was also changed outside it (by hand, or by an earlier job). Undo step by step with ⌘Z, or go back to the version saved before this round." = "这一轮不能整轮撤销：这期间工程在这一轮之外也被改过（手动改过，或之前的任务这时才完成）。请用 ⌘Z 一步步撤销，或回到这一轮之前存的版本。";
+"This round can’t be undone while you are typing in something that changed since you began. Finish typing first." = "你正在输入的内容在你开始输入后被改过，现在不能整轮撤销这一轮。请先完成输入。";
 "Apply AI Fixes" = "应用 AI 修正";
 "Before fixes" = "修正之前";
 "Saved version" = "存下的版本";

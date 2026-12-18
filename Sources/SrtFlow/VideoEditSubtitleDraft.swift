@@ -60,6 +60,17 @@ extension VideoEditProject {
     /// 丢弃草稿（这条 cue 被删掉、字幕轨被换掉时）。
     func discardSubtitleDraft() { subtitleDraft = nil }
 
+    /// The person changed a subtitle or marker draft while the text it began on changed in the project (the AI, a translation
+    /// landing): settling it now drops the typing (the compare-and-set above), so a round undo or going back to a version is
+    /// refused and the draft stays as it is (Codex CXRCPT6 finding 3).
+    var typingOverAChange: Bool {
+        if let draft = subtitleDraft, draft.text != (draft.baseline ?? ""), subtitleModelText(cueID: draft.cueID) != draft.baseline {
+            return true
+        }
+        guard let draft = markerDraft else { return false }
+        return draft.text != draft.baseline && state.marker(draft.ref)?.text != draft.baseline
+    }
+
     /// 输入框此刻该显示什么：这一格正在输入就显示草稿，否则显示模型里的值。
     func subtitleTextBinding(cueID: UUID) -> Binding<String> {
         Binding(

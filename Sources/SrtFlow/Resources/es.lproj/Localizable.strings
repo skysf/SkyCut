@@ -990,6 +990,7 @@
 "After AI round" = "Después de la ronda de IA";
 "Before going back" = "Antes de volver atrás";
 "This round can’t be undone as a whole: the project was also changed outside it (by hand, or by an earlier job). Undo step by step with ⌘Z, or go back to the version saved before this round." = "Esta ronda no se puede deshacer entera: el proyecto también cambió fuera de ella (a mano o por una tarea anterior). Deshaz paso a paso con ⌘Z o vuelve a la versión guardada antes de esta ronda.";
+"This round can’t be undone while you are typing in something that changed since you began. Finish typing first." = "Esta ronda no se puede deshacer mientras escribes en algo que cambió desde que empezaste. Termina de escribir primero.";
 "Apply AI Fixes" = "Aplicar correcciones de IA";
 "Before fixes" = "Antes de las correcciones";
 "Saved version" = "Versión guardada";

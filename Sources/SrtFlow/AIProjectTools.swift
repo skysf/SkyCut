@@ -243,9 +243,11 @@ enum AIProjectTools {
         if args.has("version") { return try await AIRoundVersions.goBack(args, project) }
         if try args.bool("round") == true {
             let round = AISession.shared.round(for: project)
-            // What the person is still typing is settled first, as theirs (Codex CXRCPT5 finding 5). Changed by someone else
-            // during the round (B139) or since the AI's last change (CXRCPT1 finding 1): the snapshot would take that back too.
-            project.endPendingTextEditing()
+            // What the person is still typing is settled first, as theirs (Codex CXRCPT5 finding 5), unless it was typed over a
+            // change since it began: settling would drop it, so it stays as it is and the round is refused (CXRCPT6 finding 3).
+            // Changed by someone else during the round (B139) or since the AI's last change (CXRCPT1 finding 1): the snapshot
+            // would take that back too.
+            if !project.typingOverAChange { project.endPendingTextEditing() }
             if let refusal = round.undoRefusal(project, byAI: true) {
                 throw AIToolError(refusal.message, details: ["status": .string(refusal.status), "retryable": false])
             }

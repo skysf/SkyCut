@@ -137,13 +137,20 @@ struct AIActivityDetails: View {
             if RoundReceiptStore.showsReceipt(round, in: project) {
                 AIRoundReceiptView(store: RoundReceiptStore.of(project), round: round, project: project, close: close)
             }
-            // Others changed the project during the round (B139): undoing it as a whole would take their changes back too.
-            if round.undoRefusal(project, byAI: false) != nil {
-                Text("This round can’t be undone as a whole: the project was also changed outside it (by hand, or by an earlier job). Undo step by step with ⌘Z, or go back to the version saved before this round.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("ai-round-undo-refused")
+            // Others changed the project during the round (B139): undoing it as a whole would take their changes back too. Or the
+            // person is typing over a change since they began: undoing it would drop the typing (CXRCPT6 finding 3).
+            if let refusal = round.undoRefusal(project, byAI: false) {
+                Group {
+                    if refusal == .typing {
+                        Text("This round can’t be undone while you are typing in something that changed since you began. Finish typing first.")
+                    } else {
+                        Text("This round can’t be undone as a whole: the project was also changed outside it (by hand, or by an earlier job). Undo step by step with ⌘Z, or go back to the version saved before this round.")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("ai-round-undo-refused")
             } else if round.canUndoRound(project) {
                 Button("Undo This Round") { round.undoRound(project: project) }
                     .instantHelp("Put the project back to how it was before the AI started this round")

@@ -9,7 +9,8 @@ import SrtFlowMCPKit
 // replaced since keeps its new content; a hand edit after the round is refused (never with undo steps advice), by the AI's
 // undo round=true and, since B139 (edit receipt PR 2), by the banner's Undo This Round too, while the round's own job landing
 // later (AICallContext of that call, naming its round) is not (Codex CXRCPT2 A). A person's draft settled by an AI save, and
-// an earlier round's job landing in a newer round, are not the round's own (Codex CXRCPT3 A). B139 itself (a hand edit or an
+// an earlier round's job landing in a newer round, are not the round's own (Codex CXRCPT3 A); a draft typed over a change
+// since it began stays as it is and every round undo or going back refuses (Codex CXRCPT6 3). B139 itself (a hand edit or an
 // earlier round's job inside the round, followed by an AI edit): RoundOriginChecks.swift.
 
 @MainActor
@@ -255,4 +256,56 @@ func runTypingChecks(_ checks: Checks, media: Media) async throws {
     let kept = versionFiles(project).first { $0.id == before }.flatMap { try? VideoEditProjectIO.load(from: $0.url) }
     checks.require(project.subtitleDraft == nil && kept?.timeline.subtitleCue(cue.id)?.text == "Typed before going back",
                    "going back keeps the draft in the version saved before (\(before ?? "nil"), \(version))")
+    try await runTypingOverAChangeChecks(checks, project: project, cue: cue.id, call: call)
+}
+
+// A draft begun before the AI changed its cue or marker note, still open (Codex CXRCPT6 finding 3): settling it would drop it
+// (its baseline no longer matches), so it stays as it is and undo round=true, the banner's Undo This Round and going back to a
+// version all refuse, saying the person is typing.
+@MainActor
+private func runTypingOverAChangeChecks(_ checks: Checks, project: VideoEditProject, cue: UUID,
+                                        call: (MCPToolName, [String: JSONValue]) async -> JSONValue) async throws {
+    let round = AISession.shared.round(for: project)
+    func refusedForTyping(_ result: JSONValue) -> Bool {
+        result["isError"]?.boolValue == true && result.encodedString().contains("user_typing")
+    }
+    func goingBack() async -> String {
+        do {
+            _ = try await AIProjectTools.undo(AIToolArguments(["version": .string(round.beforeVersion ?? "")]), project)
+            return "went back"
+        } catch {
+            return (error as? AIToolError)?.message ?? "\(error)"
+        }
+    }
+
+    round.finishRound()
+    project.beginSubtitleDraft(cueID: cue)
+    project.updateSubtitleDraft(cueID: cue, text: "Typed over a change")
+    _ = aiEdit(project) { $0.subtitle?.cues[0].text = "Changed by the AI meanwhile" }
+    func subtitleKept() -> Bool {
+        project.subtitleDraft?.text == "Typed over a change" && project.state.subtitleCue(cue)?.text == "Changed by the AI meanwhile"
+    }
+    let undone = await call(.undo, ["round": true])
+    checks.require(refusedForTyping(undone) && subtitleKept(),
+                   "a subtitle draft begun before the AI changed its cue: undo round=true refuses and keeps it as it is "
+                   + "(\(project.subtitleDraft?.text ?? "no draft"), \(undone.encodedString().prefix(120)))")
+    checks.require(!round.undoRound(project: project) && round.undoRefusal(project, byAI: false) == .typing && subtitleKept(),
+                   "the banner's Undo This Round refuses too and keeps the draft")
+    let back = await goingBack()
+    checks.require(back.contains("typing") && subtitleKept(), "going back to a version refuses and keeps it: \(back)")
+    project.discardSubtitleDraft()
+
+    let marker = ClipMarker(sourceTime: 0.1, text: "Note before the round")
+    let title = project.state.textOverlays[0].id
+    _ = aiEdit(project) { $0.textOverlays[0].markers = [marker] }
+    round.finishRound()
+    let ref = MarkerRef(owner: .text(title), markerID: marker.id)
+    project.updateMarkerDraft(ref, text: "Note typed over a change")
+    _ = aiEdit(project) { $0.textOverlays[0].markers[0].text = "Note changed by the AI" }
+    let markerUndone = await call(.undo, ["round": true])
+    checks.require(refusedForTyping(markerUndone) && project.markerDraft?.text == "Note typed over a change"
+                   && project.state.marker(ref)?.text == "Note changed by the AI",
+                   "a marker note begun before the AI changed it: undo round=true refuses and keeps it "
+                   + "(\(project.markerDraft?.text ?? "no draft"), \(markerUndone.encodedString().prefix(120)))")
+    project.markerDraft = nil
 }

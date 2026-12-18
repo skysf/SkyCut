@@ -157,11 +157,13 @@ final class AIRound: ObservableObject {
     }
 
     /// Why the round can't be undone as a whole now (nil: it can, or there is nothing to undo). Others changed the project
-    /// during it (B139): refused for the AI and for the banner alike. The AI's own `undo round=true` is also refused when the
-    /// timeline differs from how its last change left it (CXRCPT1 finding 1: the person's undo, a repair).
+    /// during it (B139), or the person is typing over a change (settling that draft would drop it: CXRCPT6 finding 3): refused
+    /// for the AI and for the banner alike. The AI's own `undo round=true` is also refused when the timeline differs from how its
+    /// last change left it (CXRCPT1 finding 1: the person's undo, a repair).
     func undoRefusal(_ project: VideoEditProject, byAI: Bool) -> RoundUndoRefusal? {
         guard canUndoRound(project) else { return nil }
         if othersChanged { return .othersChanged }
+        if project.typingOverAChange { return .typing }
         if byAI, changedSinceAIChange(project) { return .changedAfterAI }
         return nil
     }
@@ -215,7 +217,9 @@ final class AIRound: ObservableObject {
     @discardableResult
     func undoRound(project: VideoEditProject) -> Bool {
         // What the person is still typing (a draft, a field) is settled first, as theirs: it then counts as someone else's
-        // change and the round is refused, never taken back with it nor dropped (Codex CXRCPT5 finding 5).
+        // change and the round is refused, never taken back with it nor dropped (Codex CXRCPT5 finding 5). A draft typed over a
+        // change since it began would be dropped by settling: it stays as it is and the round is refused (CXRCPT6 finding 3).
+        guard !project.typingOverAChange else { return false }
         project.endPendingTextEditing()
         guard canUndoRound(project), undoRefusal(project, byAI: false) == nil, let snapshot else { return false }
         // What the round made stays reachable after a restart: it becomes a version before the project goes back.
@@ -265,6 +269,8 @@ enum RoundUndoRefusal: Equatable {
     case othersChanged
     /// The timeline differs from how the AI's last change left it (the AI's own undo round=true only).
     case changedAfterAI
+    /// The person is typing in a subtitle or a marker note that changed since they began (VideoEditProject.typingOverAChange).
+    case typing
 
     /// What the AI is told (undo round=true), and its status.
     var message: String {
@@ -277,10 +283,27 @@ enum RoundUndoRefusal: Equatable {
             return "The project was changed after your last edit in this round (the user edited it, or a job started "
                 + "in an earlier round landed), so undo round=true would take that back too. Nothing was changed. "
                 + "Ask the user what to undo."
+        case .typing:
+            return Self.typingMessage("undoing the round")
         }
     }
 
-    var status: String { self == .othersChanged ? "changed_during_round" : "changed_after_round" }
+    var status: String {
+        switch self {
+        case .othersChanged: return "changed_during_round"
+        case .changedAfterAI: return "changed_after_round"
+        case .typing: return Self.typingStatus
+        }
+    }
+
+    /// The person's typing pending over a change: what the AI is told when `doing` (undoing the round, going back to a version)
+    /// would drop it, and its status.
+    static func typingMessage(_ doing: String) -> String {
+        "The user is typing in a subtitle or a marker note that changed after they began, and \(doing) now would drop what "
+            + "they typed. Nothing was changed. Ask the user what to undo once they have finished typing."
+    }
+
+    static let typingStatus = "user_typing"
 }
 
 extension AICallContext {

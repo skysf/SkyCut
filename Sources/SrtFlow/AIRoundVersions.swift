@@ -74,6 +74,9 @@ enum AIRoundVersions {
             return AIToolError("SkyCut could not read version \(id): \(reason) Nothing was changed.")
         case .projectChanged:
             return AIToolError("The project was replaced while the version was loading. Nothing was changed; check get_status.")
+        case .typing:
+            return AIToolError(RoundUndoRefusal.typingMessage("going back to a version"),
+                               details: ["status": .string(RoundUndoRefusal.typingStatus), "retryable": false])
         }
     }
 

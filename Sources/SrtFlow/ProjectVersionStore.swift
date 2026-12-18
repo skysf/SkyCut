@@ -143,6 +143,8 @@ final class ProjectVersionStore: ObservableObject {
         case unreadable(String, reason: String)
         /// The project's content was replaced (another file opened into it) while the version was loading.
         case projectChanged
+        /// The person is typing over a change since they began (VideoEditProject.typingOverAChange): settling it would drop it.
+        case typing
     }
 
     /// Puts the whole project back to a saved version as one undo step (Command-Z returns). The state being left is saved as a
@@ -165,7 +167,9 @@ final class ProjectVersionStore: ObservableObject {
         }
         guard project.isCurrentGeneration(generation) else { throw GoBackError.projectChanged }
         // What the person is still typing is settled first, as theirs: it is kept in the version saved before going back, never
-        // dropped against the version's text (Codex CXRCPT5 finding 5, swept).
+        // dropped against the version's text (Codex CXRCPT5 finding 5, swept). A draft typed over a change since it began would
+        // be dropped by settling: it stays as it is and nothing goes back (CXRCPT6 finding 3, swept).
+        guard !project.typingOverAChange else { throw GoBackError.typing }
         project.endPendingTextEditing()
         let leaving = project.state
         if let saved = ProjectVersionFiles.canonical(loaded.timeline), let current = ProjectVersionFiles.canonical(leaving),
