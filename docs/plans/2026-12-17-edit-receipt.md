@@ -4,7 +4,7 @@
 > user's call: at most once). It said "revise first", and all 13 findings are worked in (section 16). PR 1 is implemented
 > on branch feat/edit-receipt (where its code differs from this plan: section 17); PR 2 part A (who made each change,
 > hands-off ranges, the fixes) on feat/edit-receipt-2 (section 17 items 48–58), part B (the popover, its spots) there too
-> (items 59–68); the rules they settled live in
+> (items 59–69); the rules they settled live in
 > [the edit receipt](../architecture/edit-receipt.md).
 > What it covers: block 1 of the work decided on 2026-12-17. After a round of AI edits, SkyCut tells the AI, and later the
 > user, what changed:
@@ -778,9 +778,10 @@ PR 2 part B (2026-12-18: what the person sees), where the code's facts differ fr
     "Changes: output: canvas.").
 63. **Kinds beside the English** (`SpotReason`, `HeldFix.Reason`, `BannerRefusal`): the English is made from the kind, so the
     AI's JSON is byte for byte what it was; `EditFixes.refusal` returns the kind.
-64. **The rows**: the first 4 spots in time order, each its time (where a click puts the playhead: the spot's start, a second
-    before the change) and its most important reason; "and N more" counts the rest, the receipt's uncounted overflow included.
-    After "Fix these": "Fixed N." and the held ones with why (up to 4), until the popover closes.
+64. **The rows** (changed after the user's notes, item 69): the first 4 spots, problems first, each the change's own time and
+    its most important reason; a click lands a second before that time; "and N more" counts the rest, the receipt's uncounted
+    overflow included. After "Fix these": "Fixed N." and the held ones with why (up to 4, at their own times), until the
+    popover closes.
 65. **"Watch only these spots" closes the popover** (it covers the preview) and plays the receipt's spots (at most 12); a click on
     a spot row keeps it open.
 66. **The stop before the end is the clock's** (`PlayerClock.stop`, `PlaybackStop`): the tick's end check (`finishAtEnd`) stops
@@ -792,3 +793,11 @@ PR 2 part B (2026-12-18: what the person sees), where the code's facts differ fr
 68. **Pictures**: `scripts/render-project-versions.sh` also renders the six receipt states and a contact sheet per language and
     theme (`checks/ProjectVersionsUI/ReceiptRender.swift`); the 23 changes of its banner scene now run in the AI's call context
     (since B139 a change outside it is the person's, and its picture would show the refusal).
+69. **The user's notes on the pictures** (2026-12-18, 「都按你的建议改」): the header says the AI's count as edits ("%@ made %d
+    edits.", 「%@ 改了 %d 次。」), so it no longer reads like the receipt's places (the app has no form for a count of one, so
+    "1 edits" stays as "1 changes" did); every row shows the change's own time (a spot's lead reason's `SpotMark.at`, a held
+    fix's `at`) and a click lands a second before it (`EditTolerances.landing`, never before 0); rows come by group (needs a
+    look, unverified, plain: `SpotReason.group`, the counts' own split), then time, so the four shown are the problems; the
+    App's rank became the shared `SpotReason.priority`, group first; `.replacedSound` carries its status so its group follows
+    the counts (needs_look → needs a look, unverified → unverified); zh-Hans: 「剪辑点未能核实」, 「或之前的任务这时才完成」.
+    The popover orders the 12 spots the receipt lists (in time); a problem past the 12th is counted in "and N more", not listed.
