@@ -32,6 +32,14 @@ private func caller(_ project: VideoEditProject, session: String) -> (MCPToolNam
 
 private func ready(_ read: JSONValue) -> [JSONValue] { read["changes"]?["fixes"]?["ready"]?.arrayValue ?? [] }
 
+/// A read's ready fixes, sync findings and cuts; nil unless its receipt came back with all three (a missing answer never passes
+/// a "nothing offered" check: Codex CXRCPT10).
+private func shown(_ read: JSONValue) -> (ready: [JSONValue], sync: [JSONValue], cuts: [JSONValue])? {
+    guard let changes = read["changes"], let ready = changes["fixes"]?["ready"]?.arrayValue, let sync = changes["sync"]?.arrayValue,
+          let cuts = changes["cuts"]?.arrayValue else { return nil }
+    return (ready, sync, cuts)
+}
+
 @MainActor
 private func checkResyncNotOfferedBack(_ checks: Checks, media: Media) async throws {
     let folder = try media.seededFolder("fixes-back-resync")
@@ -62,6 +70,10 @@ private func checkResyncNotOfferedBack(_ checks: Checks, media: Media) async thr
                    "the voice slid 0.2 s late is offered back in step (\(drifted["changes"]?.encodedString().prefix(300) ?? "nil"))")
     let applied = await ask(.editClips, ["apply_fixes": .string(drifted["changes"]?["fixes"]?["revision"]?.stringValue ?? "")])
     checks.require(applied["fixed"]?.arrayValue?.count == 1 && abs(at) < 1e-6, "full access applies the resync (\(at))")
+    // Codex CXRCPT10 finding 1: the version saved before the fixes holds the drift; read since it, the pair is in step.
+    let sinceFixes = await ask(.getTimeline, ["changes": true, "since": .string(applied["before_fixes_version"]?.stringValue ?? "")])
+    checks.require(shown(sinceFixes).map { $0.ready.isEmpty && $0.sync.isEmpty } == true,
+                   "read since the version before the fixes: in step, nothing offered back (\(sinceFixes.encodedString().prefix(300)))")
     let fixed = await ask(.getTimeline, ["changes": true])
     checks.require(ready(fixed).isEmpty && fixed["changes"]?["sync"]?.arrayValue?.isEmpty != false,
                    "read after the resync: in step, nothing offered back (\(fixed["changes"]?.encodedString().prefix(400) ?? "nil"))")
@@ -83,6 +95,16 @@ private func checkResyncNotOfferedBack(_ checks: Checks, media: Media) async thr
     let restarted = await ask(.getTimeline, ["changes": true])
     checks.require(!version.isEmpty && abs(at) < 1e-6 && ready(restarted).isEmpty && restarted["changes"]?["sync"]?.arrayValue?.isEmpty != false,
                    "a since read's resync applied, then read: in step (\(restarted["changes"]?.encodedString().prefix(400) ?? "nil"))")
+    // Codex CXRCPT10 finding 1, the popover: the round ends at the drift, the fix applied begins the next one, whose starting
+    // version holds the drift; the popover's read since it finds the pair in step and nothing to fix.
+    _ = await ask(.editClip, slide)
+    let again = await ask(.getTimeline, ["changes": true])
+    let round = AISession.shared.round(for: project)
+    round.finishRound()
+    _ = await ask(.editClips, ["apply_fixes": .string(again["changes"]?["fixes"]?["revision"]?.stringValue ?? "")])
+    let popover = try await EditReceiptTool.read(project, since: round.beforeVersion ?? "", reader: .popover)?.outcome.receipt
+    checks.require(abs(at) < 1e-6 && popover?.sync.isEmpty == true && popover?.fixes?.ready.isEmpty == true,
+                   "the popover's read since a round begun at the drift: in step, nothing to fix (\(String(describing: popover?.summary)))")
 }
 
 /// The take cut inside a loud burst with no words known for it (a folder without a word index): no cut to move, a click fade.

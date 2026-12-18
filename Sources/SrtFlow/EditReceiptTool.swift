@@ -52,6 +52,9 @@ enum EditReceiptTool {
         var inStep: [PairInStep] = []
         if let since {
             let version = try savedVersion(since, of: project)
+            // A saved version may hold a pair drifted that the rolling reads know in step (a fix applied since, a round begun at
+            // the drift): judged by that offset too, the baseline left where it is (Codex CXRCPT10 finding 1).
+            inStep = EditReceiptBaselines.shared.baseline(of: project)?.inStep ?? []
             AICallLines.letGo()   // read off the line: a version file may sit on a slow drive
             // Read only: no motion mark or anything else written for a comparison.
             let loaded = try await Task.detached(priority: .userInitiated) {
