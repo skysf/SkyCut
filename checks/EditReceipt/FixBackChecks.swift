@@ -14,6 +14,7 @@ import SrtFlowMCPKit
 func runFixBackChecks(_ checks: Checks, media: Media) async throws {
     AIAccessStore.shared.setMode(.full)
     try await checkResyncNotOfferedBack(checks, media: media)
+    try await checkSpeedChangeUndone(checks, media: media)
     try await checkClickFadeNotOfferedBack(checks, media: media)
 }
 
@@ -105,6 +106,41 @@ private func checkResyncNotOfferedBack(_ checks: Checks, media: Media) async thr
     let popover = try await EditReceiptTool.read(project, since: round.beforeVersion ?? "", reader: .popover)?.outcome.receipt
     checks.require(abs(at) < 1e-6 && popover?.sync.isEmpty == true && popover?.fixes?.ready.isEmpty == true,
                    "the popover's read since a round begun at the drift: in step, nothing to fix (\(String(describing: popover?.summary)))")
+}
+
+/// Codex CXRCPT11: the voice sped to 2x, slid 0.2 s and back to 1x, each read, then the three edits undone (the timeline as it
+/// began). Its offset was known only at 2x, so the 0.2 s the read before held is no target: no resync is offered.
+@MainActor
+private func checkSpeedChangeUndone(_ checks: Checks, media: Media) async throws {
+    let folder = try media.seededFolder("fixes-back-speed")
+    let group = UUID()
+    var picture = media.talkClip()
+    picture.linkGroup = group
+    var voice = EditClip(sourceURL: media.work.appendingPathComponent("talk.wav"), isAudioOnly: true, sourceDuration: 8, timelineStart: 0)
+    voice.linkGroup = group
+    var start = TimelineState()
+    start.mainClips = [picture]
+    start.audioTracks = [EditLane(clips: [voice])]
+    let project = try makeProject("Speed.skycut", in: folder, state: start)
+    let session = "edit-receipt-fixes-back-speed-\(UUID())"
+    AIProjectSessions.shared.own(project, session: session, client: "EditReceiptCheck")
+    defer {
+        AIProjectSessions.shared.release(project)
+        _ = OpenProjects.shared.close(project)
+    }
+    let ask = caller(project, session: session)
+    _ = await ask(.getTimeline, ["changes": true])
+    let edits: [[String: JSONValue]] = [["speed": 2.0], ["start": 0.2], ["speed": 1.0]]
+    for change in edits {
+        _ = await ask(.editClip, change.merging(["clip_id": .string(String(voice.id.uuidString.prefix(8))), "alone": true]) { $1 })
+        _ = await ask(.getTimeline, ["changes": true])
+    }
+    _ = await ask(.undo, ["steps": 3])
+    let restored = await ask(.getTimeline, ["changes": true])
+    let now = project.state.audioTracks[0].clips[0]
+    checks.require(abs(now.timelineStart) < 1e-6 && now.speed == 1
+                   && shown(restored).map { !$0.ready.contains { $0["kind"]?.stringValue == "resync" } } == true,
+                   "a speed change and a slide undone: no resync to the drift the read before held (\(restored["changes"]?["fixes"]?.encodedString().prefix(300) ?? "nil"))")
 }
 
 /// The take cut inside a loud burst with no words known for it (a folder without a word index): no cut to move, a click fade.

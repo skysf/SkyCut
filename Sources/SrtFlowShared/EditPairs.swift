@@ -85,10 +85,10 @@ public struct PairInStep: Codable, Equatable, Sendable {
         self.offset = offset
     }
 
-    /// Whether it is the known offset of a pair of these runs: their clips, their media, their speed mapping.
-    func holds(for picture: EditRun, _ sound: EditRun) -> Bool {
+    /// Whether it is about a pair of these runs: their clips playing their media (at whatever speed mapping).
+    func plays(_ picture: EditRun, _ sound: EditRun) -> Bool {
         picture.pieces.contains(self.picture) && sound.pieces.contains(self.sound) && picture.asset == pictureAsset
-            && sound.asset == soundAsset && abs(sound.speed / picture.speed - ratio) <= 1e-9
+            && sound.asset == soundAsset
     }
 
     /// `known` with `found` noted in, a pair's newest offset winning. A pair is its clips with their media and speed mapping:
@@ -226,9 +226,13 @@ public enum EditPairs {
                        known: [PairInStep], epsilon: Double, into findings: inout PairFindings) {
         let picture = pictureRun.run, sound = soundRun.run
         guard let shared = overlap(picture, sound) else { return }
-        // `held`: the offset the "before" holds; `was`: the one they are in step at, another only for a pair known in step.
+        // `held`: the offset the "before" holds; `was`: the one they are in step at, another only for a pair known in step at
+        // this speed mapping. Known in step only at another mapping of the same media, the pair has no offset to go back to:
+        // the "before" may hold a drift (a speed changed, slid and changed back, then undone: Codex CXRCPT11), so none is taken.
         let held = offset(picture, sound), ratio = sound.speed / picture.speed
-        let was = known.first { $0.holds(for: picture, sound) }?.offset ?? held
+        let mine = known.filter { $0.plays(picture, sound) }
+        let was = mine.first { abs($0.ratio - ratio) <= 1e-9 }?.offset ?? held
+        let uncertain = !mine.isEmpty && !mine.contains { abs($0.ratio - ratio) <= 1e-9 }
         func lineal(_ run: Located) -> [Located] {
             (lineage.descendants[run.key] ?? []).compactMap { after.byKey[$0] }
                 .filter { $0.run.isActive && $0.run.asset == run.run.asset && $0.run.isAudioOnly == run.run.isAudioOnly }
@@ -257,10 +261,12 @@ public enum EditPairs {
             return one.isEmpty || other.isEmpty || !one.isDisjoint(with: other)
         }
         let lineCouples = pictures.flatMap { shown in sounds.filter { partners(shown, $0) }.compactMap { couple(shown, $0) } }
-        for one in lineCouples { drift(one, was: was, held: held, ratio: ratio, epsilon: epsilon, into: &findings) }
+        for one in lineCouples {
+            drift(one, was: was, held: held, uncertain: uncertain, ratio: ratio, epsilon: epsilon, into: &findings)
+        }
         let newCouples = newPictures.flatMap { shown in (sounds + newSounds).filter { linked(shown, $0) }.compactMap { couple(shown, $0) } }
             + newSounds.flatMap { heard in pictures.filter { linked($0, heard) }.compactMap { couple($0, heard) } }
-        judge(newCouples, was: was, held: held, ratio: ratio, epsilon: epsilon, into: &findings)
+        judge(newCouples, was: was, held: held, uncertain: uncertain, ratio: ratio, epsilon: epsilon, into: &findings)
         let coupled = Set((lineCouples + newCouples).flatMap { [$0.0.key, $0.1.key] })
         let allPictures = pictures + newPictures, allSounds = sounds + newSounds
         let shownAlone = allSounds.isEmpty ? [] : (pictures + newPictures.filter { shown in allSounds.contains { linked(shown, $0) } })
@@ -294,7 +300,7 @@ public enum EditPairs {
     }
 
     /// Couples that can't be told apart when their offsets disagree (unverified), else each compared with the pair before.
-    static func judge(_ couples: [Couple], was: Double, held: Double, ratio: Double, epsilon: Double,
+    static func judge(_ couples: [Couple], was: Double, held: Double, uncertain: Bool, ratio: Double, epsilon: Double,
                       into findings: inout PairFindings) {
         guard !couples.isEmpty else { return }
         let offsets = couples.map { offset($0.0.run, $0.1.run) }
@@ -309,12 +315,15 @@ public enum EditPairs {
             }
             return
         }
-        for couple in couples { drift(couple, was: was, held: held, ratio: ratio, epsilon: epsilon, into: &findings) }
+        for couple in couples {
+            drift(couple, was: was, held: held, uncertain: uncertain, ratio: ratio, epsilon: epsilon, into: &findings)
+        }
     }
 
     /// One couple against the pair before: drift when the speed ratio changed, or the offset is neither what the "before"
-    /// held (nothing new) nor the one the pair is in step at (put back).
-    static func drift(_ couple: Couple, was: Double, held: Double, ratio: Double, epsilon: Double,
+    /// held (nothing new) nor the one the pair is in step at (put back). `uncertain`: no offset is known for its speed mapping,
+    /// only for another: a change is unverified and nothing is offered to put it back.
+    static func drift(_ couple: Couple, was: Double, held: Double, uncertain: Bool, ratio: Double, epsilon: Double,
                       into findings: inout PairFindings) {
         let now = offset(couple.0.run, couple.1.run)
         let speedChanged = abs(couple.1.run.speed / couple.0.run.speed - ratio) > 1e-9
@@ -324,8 +333,16 @@ public enum EditPairs {
             if !speedChanged, abs(was - held) > epsilon, abs(now - held) <= epsilon { findings.inStep.append(known) }
             return
         }
-        if !speedChanged { findings.inStep.append(known) }
         findings.unsettled.formUnion([couple.0.key, couple.1.key])
+        if uncertain, !speedChanged {
+            findings.sync.append(SyncFinding(
+                status: .unverified, picture: couple.0.run.pieces[0], sound: couple.1.run.pieces[0], at: couple.2,
+                offsetBefore: held, offsetAfter: now, speedChanged: false,
+                why: "this picture and its sound were last known in step at another speed: whether they play in step now can't be told"
+            ))
+            return
+        }
+        if !speedChanged { findings.inStep.append(known) }
         findings.sync.append(SyncFinding(
             status: .drift, picture: couple.0.run.pieces[0], sound: couple.1.run.pieces[0], at: couple.2,
             offsetBefore: held, offsetAfter: now, speedChanged: speedChanged,

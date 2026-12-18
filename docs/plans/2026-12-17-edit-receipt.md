@@ -1060,3 +1060,7 @@ differs from items 102–108:
     offsets even where a saved version holds the pair in step elsewhere (after a restart the baseline starts wherever the
     project opened); a speed change on both clips of a pair whose picture starts past its media's 0 s reads as drift (the
     offset is the anchors', which move with the speed; before this round too).
+116. **No target where only another speed is known** (Codex CXRCPT11, round 2f): a pair known in step only at another speed
+    mapping of its media has no offset to go back to: the voice sped up, slid, slowed back and all undone left the read
+    before holding the slide, which became the resync's target. Such a pair's change now reads unverified with no resync; a
+    pair with no known offset at all is judged as before.

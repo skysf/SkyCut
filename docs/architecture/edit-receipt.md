@@ -145,7 +145,8 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     holds drifted is judged by the offset it is known in step at (`PairInStep`, kept with the rolling baseline: each drift a
     read finds, each resync applied, a `since` read's too unless the rolling reads know the pair already, and a pair still as
     the "before" held it, under the clips it lives on in now), but only for the same clips playing the same media (content
-    identities) at the same speed mapping: a file replaced under a clip has an offset of its own. Comparisons with a saved
+    identities) at the same speed mapping: a file replaced under a clip has an offset of its own, and a pair known in step only
+    at another speed mapping has none: its change reads unverified, with no resync (Codex CXRCPT11). Comparisons with a saved
     version (`since`, the popover's read) use the known offsets too, without moving the baseline. Put back (fixed or undone)
     the pair reads in step and nothing is offered; left as it was it is nothing new; moved further it drifts against that
     offset, and its resync goes there. So a fix is never offered back (acceptance 13.5 item 1, Codex CXRCPT10 finding 1). The
