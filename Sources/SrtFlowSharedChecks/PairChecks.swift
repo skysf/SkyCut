@@ -82,6 +82,11 @@ private func checkKnownInStep() {
     let later = Fixture.diff(swapped, replaced(at: 0.2))
     let resync = EditFixes.propose(diff: later, cuts: [], words: .empty, sync: EditPairs.check(later).sync, handsOff: []).proposed
     checkClose(resync.first?.fix.to, 0, "a replaced file's pair goes back to its own offset: the voice to 0 s (\(resync.map(\.fix.to)))")
+    // The fresh review of round 2e: the replaced file's offset, noted beside the old file's (the old one kept first, as a resync
+    // from a since read notes it), is kept: the same clips playing another file are another pair.
+    var replacedInStep = drifted.inStep[0]
+    (replacedInStep.soundAsset, replacedInStep.offset) = ("VOICE2", -1)
+    checkEqual(PairInStep.merged([replacedInStep], drifted.inStep).count, 2, "the old file's offset and the new file's are both kept")
 }
 
 /// Two playbacks of the same take, each a picture on V1 linked to its own sound on A1 (Codex CXRCPT1 finding 10).

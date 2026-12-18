@@ -91,9 +91,15 @@ public struct PairInStep: Codable, Equatable, Sendable {
             && sound.asset == soundAsset && abs(sound.speed / picture.speed - ratio) <= 1e-9
     }
 
-    /// `known` with `found` noted in, a pair's newest offset winning.
+    /// `known` with `found` noted in, a pair's newest offset winning. A pair is its clips with their media and speed mapping:
+    /// the same clips playing another file are another pair, kept apart (a file replaced under a clip).
     public static func merged(_ known: [PairInStep], _ found: [PairInStep]) -> [PairInStep] {
-        known.filter { old in !found.contains { $0.picture == old.picture && $0.sound == old.sound } } + found
+        known.filter { old in !found.contains { $0.samePair(as: old) } } + found
+    }
+
+    func samePair(as other: PairInStep) -> Bool {
+        picture == other.picture && sound == other.sound && pictureAsset == other.pictureAsset && soundAsset == other.soundAsset
+            && abs(ratio - other.ratio) <= 1e-9
     }
 }
 
