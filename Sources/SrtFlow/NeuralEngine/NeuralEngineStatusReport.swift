@@ -1,0 +1,75 @@
+import Foundation
+
+// MARK: - What SkyCut shows about the Neural Engine (Neural Engine plan sections 6.2, 8.2 and 8.3)
+//
+// What it covers: one value for the Settings row, the toolbar pill and its popover: SkyCut's own state (normal, slow, stuck,
+// unknown), since when, what SkyCut can't do meanwhile and its longest wait; apart from it, what macOS's compile service is
+// doing (not read yet, not running, unreadable, idle, busy for how long); the restart's progress and outcome; and whether the
+// AI asked for a restart. SkyCut's delay and macOS's activity stay apart (plan 6.2).
+// What it doesn't: measuring (the monitor makes this value: plan N2) or restarting anything (N4), the words
+// (NeuralEngineWords), the views. get_status and get_settings read the same value from N2 on (plan 8.2). Until then only the
+// pictures (scripts/render-neural-engine.sh) pass sample values.
+
+struct NeuralEngineStatusReport: Equatable, Sendable {
+    /// SkyCut's own state: nothing of SkyCut's late; an attempt late under 10 minutes; late 10 minutes or more with the service
+    /// proven busy; late as long, without that proof.
+    enum State: String, Sendable {
+        case normal, slow, stuck, unknown
+    }
+
+    /// What SkyCut can't do while its Neural Engine work waits (plan section 5).
+    enum Ability: String, CaseIterable, Sendable {
+        case pictureRecognition = "picture_recognition"
+        case soundLabels = "sound_labels"
+        case voices
+    }
+
+    /// macOS's compile service, read apart from SkyCut's waits (plan 6.1).
+    enum Service: Equatable, Sendable {
+        /// No reading yet (busy needs two, a minute apart).
+        case notRead
+        case notRunning
+        /// Running, but its activity can't be read.
+        case unreadable
+        case idle
+        /// Busy in most of the last readings, for this long.
+        case busy(minutes: Int)
+
+        var isRunning: Bool {
+            switch self {
+            case .unreadable, .idle, .busy: return true
+            case .notRead, .notRunning: return false
+            }
+        }
+    }
+
+    /// The restart, only ever started by the person's click (plan 8.1).
+    enum Restart: Equatable, Sendable {
+        case none
+        case waitingForPassword
+        /// The service ended; `checking` until SkyCut's next Neural Engine work succeeds.
+        case stopped(checking: Bool)
+        /// The stop was sent, but the service hasn't ended yet.
+        case stillEnding
+        case cancelled
+        /// Nothing was stopped: the service had already ended or been replaced.
+        case targetGone
+        /// Nothing was stopped: what would have been stopped couldn't be confirmed as the service.
+        case notVerified
+        case failed
+    }
+
+    var state: State = .normal
+    /// When SkyCut's longest wait began.
+    var since: Date?
+    var unavailable: [Ability] = []
+    /// SkyCut's longest wait, in seconds.
+    var longestWait: Double = 0
+    var service: Service = .notRead
+    var restart: Restart = .none
+    /// The AI asked the person to restart it (set_settings restart_neural_engine=true: plan 8.2).
+    var requestedByAI = false
+
+    /// The toolbar pill: only while stuck, or once the AI asked (plan 8.3).
+    var showsPill: Bool { state == .stuck || requestedByAI }
+}
