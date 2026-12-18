@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # PlayerClock 悬停预览（peek/endPeek/displayTime）状态机的自检，
 # 以及播放头的慢读法（PacedPlayhead：播放中不跟、停下追上一次），
-# 和卸片之后晚到的时间回调不许把播放头写回去（真播放器 + ffmpeg 现做的小视频）。
+# 和卸片之后晚到的时间回调不许把播放头写回去（真播放器 + ffmpeg 现做的小视频）；
+# a stop before the end (PlaybackStop, the receipt's spots): reached from the master clock's tick, dropped by Pause or a seek.
 #
 # 用法：
 #   scripts/check-player-clock.sh
@@ -59,6 +60,7 @@ xcrun swiftc \
   Sources/SrtFlow/MainThreadWatchdog.swift \
   Sources/SrtFlow/MainThreadStackCapture.swift \
   Sources/SrtFlow/PacedPlayhead.swift \
+  Sources/SrtFlow/PlaybackStop.swift \
   Sources/SrtFlow/TransportReadout.swift \
   Sources/SrtFlow/AudioEngine/PlaybackAudioSource.swift \
   Sources/SrtFlow/PerfCounters.swift \

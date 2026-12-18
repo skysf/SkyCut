@@ -96,6 +96,8 @@ checkOutputStartWaits(clip: URL(fileURLWithPath: CommandLine.arguments[3]))
 checkStalledStartPinsTheSound()
 checkSeekWhilePlayingLandsTogether(clip: URL(fileURLWithPath: CommandLine.arguments[3]))
 checkDriftCorrectionKeepsThePictureMoving(clip: URL(fileURLWithPath: CommandLine.arguments[3]))
+// A stop before the end (the receipt's spots): reached from the tick, the next start positioned, dropped by Pause, a seek, an edit.
+checkStopBeforeTheEnd(clip: URL(fileURLWithPath: CommandLine.arguments[3]))
 // The benchmark's sound position at a picture: a sliver between two audio blocks is not missing sound.
 checkAudioTimeline()
 

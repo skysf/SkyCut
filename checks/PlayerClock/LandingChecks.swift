@@ -206,3 +206,51 @@ func checkDriftCorrectionKeepsThePictureMoving(clip: URL) {
     check(abs(offset()) < 0.03, "After landing again picture and sound are together (\(offset()) s apart)")
     clock.detach()
 }
+
+/// A stop before the timeline's end (the spots the AI banner plays, `PlaybackStop`): the master clock's own tick stops sound and
+/// picture there as at the end and hands over once; the next spot's start is a positioned one (both start together); landing
+/// both again at the sound (drift too far) keeps the stop; a Pause, a seek and an edit (the stop cleared) drop it.
+func checkStopBeforeTheEnd(clip: URL) {
+    let (clock, source, _) = playingClock(clip, interval: 0.05, start: 2)
+    var reached = 0, dropped = 0
+    func stop(at time: Double) -> PlaybackStop {
+        PlaybackStop(on: clock, at: time, reached: { reached += 1 }, dropped: { dropped += 1 })
+    }
+
+    clock.stop = stop(at: 3)
+    waitForAudioClock { reached == 1 }
+    pumpRunLoop(0.2)
+    check(reached == 1 && dropped == 0 && !source.isPlaying && clock.player.rate == 0 && abs(clock.time - 3) < 1e-9,
+          "The tick stops sound and picture at the stop, the playhead on it (time \(clock.time), reached \(reached), dropped \(dropped))")
+
+    // The next spot: a positioned seek, then Play: sound and picture start together at its start.
+    let plays = source.plays
+    clock.seek(to: 8)
+    clock.stop = stop(at: 10)
+    clock.play()
+    waitForAudioClock { source.plays == plays + 1 && clock.player.rate > 0 }
+    check(startedTogether(source, at: 8), "The next spot starts both together: sound \(source.playedFrom ?? -1), picture \(source.pictureAtStart ?? -1)")
+    // Half a second apart is too far to run back: both land again at the sound, and the stop stays.
+    source.shift(by: -0.5)
+    waitForAudioClock { reached == 2 }
+    check(reached == 2 && dropped == 0 && abs(clock.time - 10) < 1e-9,
+          "Landing both again at the sound keeps the stop (reached \(reached), dropped \(dropped), time \(clock.time))")
+
+    // The person's Pause, a click on the timeline and an edit (its stop cleared) each drop it; none is reached.
+    clock.seek(to: 4)
+    clock.stop = stop(at: 6)
+    clock.play()
+    waitForAudioClock { source.isPlaying && clock.player.rate > 0 }
+    clock.togglePlayback()
+    check(dropped == 1 && clock.stop == nil, "Pause drops the stop (dropped \(dropped))")
+    clock.stop = stop(at: 6)
+    clock.seek(to: 12)
+    check(dropped == 2 && clock.stop == nil, "A seek drops it (dropped \(dropped))")
+    clock.stop = stop(at: 14)
+    clock.stop = nil
+    check(dropped == 3, "Clearing it (an edit) drops it (dropped \(dropped))")
+    clock.togglePlayback()
+    waitForAudioClock { source.isPlaying && clock.player.rate > 0 && clock.time > 14.2 }
+    check(reached == 2 && clock.time > 14.2, "A dropped stop is never reached: playback goes on past it (time \(clock.time))")
+    clock.detach()
+}

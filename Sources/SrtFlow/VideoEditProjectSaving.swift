@@ -48,6 +48,8 @@ extension VideoEditProject {
             }
             // A hand edit becomes hands-off for every automatic fix (HandsOffRecorder).
             HandsOffRecorder.of(self).noteCommit(from: previous, origin: origin, project: self)
+            // Any edit ends the spots being watched (SpotPlayer).
+            clock.stop = nil
         }
         noteUnsavedChange()
         scheduleAutosave()
