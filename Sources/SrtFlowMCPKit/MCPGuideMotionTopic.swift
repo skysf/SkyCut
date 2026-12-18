@@ -107,7 +107,7 @@ enum MCPGuideMotionTopic {
             Tie a sound, text, shape, filter or typed subtitle line to a code shot's moment and it follows that moment: when \
             the shot is rendered again, moved, trimmed, sped up or split, in the same undo step, while Linkage is on. \
             add_clips follow: "c4.land" lands the clip's hit (a sound effect's peak, or hit) on the moment, else its start, \
-            and ties it (not with start or hit_at). set_motion clip_id=c4 ties: ["a2:land", "t1:land"] ties items where \
+            and ties it (not with start, hit_at, insert or sound=separate; a picture goes on V2 or higher). set_motion clip_id=c4 ties: ["a2:land", "t1:land"] ties items where \
             they are (the offset is kept); "a2:" unties. ties goes alone, without a render. Not tieable: V1 clips, clips in \
             a link group, code shots, preset groups, and lines made from a sound (they follow their sound). Moving a tied \
             item off its moment by hand unties it; copies aren't tied. A move before 0:00 or a voice landing over another \

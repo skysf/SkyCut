@@ -52,8 +52,8 @@ enum AIMotionTies {
                             "note": "Tied items follow the moment while Linkage is on; moving one off its moment by hand unties it."]), changed: changed)
     }
 
-    /// The tie of `item` to `moment` of `shot`, made where the item is now; refused when the item can't be tied (plan 6.1).
-    static func tie(_ item: UUID, to moment: String, of shot: EditClip, in state: TimelineState) throws -> MomentTie {
+    /// Where `moment` of `shot` is on the timeline; refused when the shot has no such moment or this piece doesn't show it.
+    static func momentTime(_ moment: String, of shot: EditClip) throws -> Double {
         guard let second = TimelineMomentFollow.second(of: moment, in: shot) else {
             throw Refusal(reason: "moment_unknown", message: "\(shot.name) has no moment named \(moment) (get_timeline lists its moments).")
         }
@@ -61,7 +61,12 @@ enum AIMotionTies {
         guard second >= piece.sourceStart - TimelineLinkage.epsilon, second < piece.sourceEnd - TimelineLinkage.epsilon else {
             throw Refusal(reason: "moment_not_shown", message: "\(shot.name) doesn't show \(moment) (it is trimmed out of this piece).")
         }
-        let at = piece.time(atSource: second)
+        return piece.time(atSource: second)
+    }
+
+    /// The tie of `item` to `moment` of `shot`, made where the item is now; refused when the item can't be tied (plan 6.1).
+    static func tie(_ item: UUID, to moment: String, of shot: EditClip, in state: TimelineState) throws -> MomentTie {
+        let at = try momentTime(moment, of: shot)
         guard let span = tieable(item, in: state) else {
             throw Refusal(reason: "not_tieable", message: "That item can't follow a moment: V1 clips, clips in a link group, code shots, preset "
                 + "groups and lines made from a sound or translated aren't tied (skycut_guide topic=set_motion section=ties).")

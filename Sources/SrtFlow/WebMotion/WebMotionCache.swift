@@ -102,7 +102,7 @@ enum WebMotionCache {
     static func recording(_ result: WebMotionResult, in record: WebMotionClipRecord) -> WebMotionClipRecord {
         var record = record
         record.provenance?.moments = result.moments?.map { WebMotionClipMoment(name: $0.name, frame: $0.frame, time: $0.time) }
-        if var parts = record.parts, result.frameHashes.count == parts.frameCount {
+        if var parts = record.parts, WebMotionParts.problem(with: record) == nil, result.frameHashes.count == parts.frameCount {
             for index in parts.parts.indices {
                 parts.parts[index].drawn = WebMotionParts.digest(result.frameHashes, parts.parts[index].start..<parts.parts[index].end)
             }

@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import SrtFlowCore
 import SrtFlowMCPKit
@@ -6,7 +7,9 @@ import SrtFlowMCPKit
 // The AI's parameters through the real tools (docs/plans/2026-12-18-code-shots.md, sections 6.2 and 7.1): set_motion range draws part
 // of a shot and answers what it drew and kept, with its moments; a refused range answers one reason and the whole shot as the next step,
 // changing nothing; set_motion ties is a plain edit (changed, one undo step) that refuses an item that can't follow and goes alone;
-// add_clips follow lands a sound on the moment and ties it there.
+// add_clips follow lands a sound on the moment and ties it there. Review (2026-12-19): follow refuses insert, a separated picture sound
+// and a picture bound for V1; a file with no hit lands its start; a shot drawn in parts goes on the clipboard as version 2; a stored
+// recipe that can't be read is never digested.
 
 @MainActor func runMotionShotAIChecks(_ fixture: MotionFixture) async throws {
     let project = fixture.project
@@ -48,4 +51,52 @@ import SrtFlowMCPKit
     let whoosh = project.state.allClips.first { $0.momentTie?.shot == placed.clip.id && $0.isAudioOnly }
     motionRequire(!added.isError && whoosh != nil && abs(TimelineLinkage.Piece(whoosh!).time(atSource: whoosh!.momentTie!.anchor) - moment) < 0.001,
                   "add_clips follow lands the effect's hit on the moment and ties it there: \(added.payload)")
+    try await runMotionFollowEdges(fixture, shot: placed.clip.id, moment: moment)
+}
+
+/// follow's refusals and landing, the clipboard's version for a shot drawn in parts, a stored recipe that can't be read.
+@MainActor private func runMotionFollowEdges(_ fixture: MotionFixture, shot: UUID, moment: Double) async throws {
+    let project = fixture.project, shotID = AIShortIDs(state: project.state).short(shot)
+    AIReadGrants.shared.remember([fixture.root])
+    let movie = project.state.clip(with: shot)!.sourceURL
+    func add(_ item: [String: JSONValue], insert: Bool = false) async -> AIToolResult? {
+        var args: [String: JSONValue] = ["clips": [.object(item)]]
+        if insert { args["insert"] = true }
+        return try? await AICallContext.$current.withValue(fixture.context) { try await AITimelineTools.addClips(AIToolArguments(.object(args)), project) }
+    }
+    let follow = JSONValue.string("\(shotID).land"), before = project.state
+    let insert = await add(["sound_effect": ["preset": "pop"], "follow": follow], insert: true)
+    let separate = await add(["file": .string(movie.path), "sound": "separate", "track": "V2", "follow": follow])
+    let onV1 = await add(["file": .string(movie.path), "follow": follow])
+    motionRequire([insert, separate, onV1].allSatisfy { $0 == nil || $0?.isError == true } && project.state == before,
+                  "follow is refused with insert, beside a separated picture sound and for a picture bound for V1; nothing changed")
+
+    // A sound file with no known hit: its start lands on the moment (its loudest instant is at 0.5 s and is not what lands).
+    let click = fixture.root.appendingPathComponent("click.wav")
+    let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100)!
+    buffer.frameLength = 44_100
+    for i in 0..<44_100 { buffer.floatChannelData![0][i] = (22_050..<22_300).contains(i) ? 0.9 : 0 }
+    try AVAudioFile(forWriting: click, settings: format.settings).write(from: buffer)
+    let placed = await add(["file": .string(click.path), "follow": follow])
+    let landed = project.state.allClips.first { $0.sourceURL.standardizedFileURL == click.standardizedFileURL }
+    motionRequire(placed?.isError == false && landed.map { abs($0.timelineStart - moment) < 0.001 && abs(($0.momentTie?.anchor ?? -1) - $0.sourceStart) < 1e-9 } == true,
+                  "a file with no hit follows with its start on the moment, tied there: \(String(describing: placed?.payload))")
+
+    // A shot drawn in parts goes on the clipboard as version 2 (an older SkyCut pastes nothing rather than drop its recipe); a plain one 1.
+    let copied = TimelineClipboardPayload(copying: project.state, clips: [shot], shapes: [], texts: [], cues: [], filters: [])
+    let plain = landed.flatMap { TimelineClipboardPayload(copying: project.state, clips: [$0.id], shapes: [], texts: [], cues: [], filters: []) }
+    let back = copied?.encoded().flatMap(TimelineClipboardPayload.decoded(from:))
+    motionRequire(project.state.clip(with: shot)?.webMotion?.parts != nil && copied?.version == 2 && plain?.version == 1
+                    && back?.clips.first?.clip.webMotion?.parts != nil,
+                  "a shot drawn in parts is copied as clipboard version 2 and reads back with its recipe; a plain clip as version 1")
+
+    // A stored recipe whose part ends before it starts is left as it is, never digested (it used to trap).
+    guard let result = WebMotionReceipts.hit(movie), var record = project.state.clip(with: shot)?.webMotion, var parts = record.parts else {
+        return motionRequire(false, "the shot drawn in parts has its receipt and recipe")
+    }
+    parts.parts[0].start = 5
+    parts.parts[0].end = 2
+    record.parts = parts
+    motionRequire(WebMotionCache.recording(result, in: record).parts == parts, "a recipe that can't be read is kept as it is, never digested")
 }

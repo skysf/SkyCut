@@ -56,15 +56,16 @@ struct TimelineClipboardPayload: Codable, Equatable {
         var isHidden: Bool
     }
 
-    /// 载荷的版本：以后换了结构，老版本认不出就当剪贴板里没东西，不硬解出半截。
-    var version = TimelineClipboardPayload.currentVersion
+    /// 载荷的版本：以后换了结构，老版本认不出就当剪贴板里没东西，不硬解出半截。The lowest that reads it all: 2 when a code shot
+    /// carries its recipe of parts (an older build would drop it and later redraw every frame with the newest page).
+    var version = 1
     var clips: [Clip] = []
     var shapes: [ShapeAnnotation] = []
     var texts: [TextOverlay] = []
     var filters: [FilterClip] = []
     var cues: [Cue] = []
 
-    static let currentVersion = 1
+    static let currentVersion = 2
 
     var isEmpty: Bool {
         clips.isEmpty && shapes.isEmpty && texts.isEmpty && filters.isEmpty && cues.isEmpty
@@ -133,6 +134,7 @@ extension TimelineClipboardPayload {
             payload.cues.append(Cue(cue: cue, isTranslation: true, isHidden: state.isSubtitleCueHidden(cue.id)))
         }
         guard !payload.isEmpty else { return nil }
+        if payload.clips.contains(where: { $0.clip.webMotion.map { $0.parts != nil || !$0.earlier.isEmpty } ?? false }) { payload.version = 2 }
         self = payload
     }
 }

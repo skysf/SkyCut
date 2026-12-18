@@ -72,7 +72,9 @@ enum AITimelineTools {
                 track: try entry.string("track"), start: try entry.double("start"),
                 sound: try entry.choice("sound", from: MCPVocabulary.clipSounds).flatMap(ClipSoundMode.init(rawValue:))
             )
-            if let target = try AIClipFollow.target(entry, index: index, in: project.state) { (request.hitAt, request.follow) = (target.at, target) }
+            if let target = try AIClipFollow.target(entry, index: index, insert: try args.bool("insert") == true, in: project.state) {
+                (request.hitAt, request.follow) = (target.at, target)
+            }
             try AIEditLimits.nonnegative("clips[\(index)].start", request.start)
             try AIEditLimits.nonnegative("clips[\(index)].hit_at", request.hitAt)
             try AIEditLimits.nonnegative("clips[\(index)].hit", request.hit)
@@ -151,7 +153,9 @@ enum AITimelineTools {
                 if let sound = request.sound {
                     try soundOfVideo(&clip, &isAudio, mode: sound, kind: media.kind, name: name, index: index)
                 }
-                if request.hitAt != nil, media.kind == .image { throw AIToolError("clips[\(index)]: \(name) is an image; place it with start.") }
+                if request.hitAt != nil, media.kind == .image, request.follow == nil || request.hit != nil {
+                    throw AIToolError("clips[\(index)]: \(name) is an image; place it with start.")
+                }
                 landings[clip.id] = try await land(&request, known: nil, url: media.url, name: name, duration: media.duration, index: index)
                 if media.kind == .image {
                     let window = try AIBatchItems.entry("clips", index) { try AIClipSourceWindow.resolve(
@@ -170,6 +174,7 @@ enum AITimelineTools {
             }
             let track = try request.track.map { try AITrackLanding.request($0, in: project.state) }
             try check(track?.target, isAudio: isAudio, name: name, index: index)
+            try AIClipFollow.check(request.follow, isAudio: isAudio, target: track?.target, index: index)
             requestedByID[clip.id] = items[index]
             if let follow = request.follow { follows[clip.id] = follow }
             tracks[clip.id] = track
@@ -269,6 +274,8 @@ enum AITimelineTools {
     private static func land(
         _ request: inout ClipRequest, known: Double?, url: URL?, name: String, duration: Double, index: Int
     ) async throws -> AIClipHit.Landing? {
+        // follow, and nothing known or asked to hit: the item's start lands on the moment (AIClipFollow).
+        if request.follow != nil, known == nil, request.hit == nil { (request.start, request.hitAt) = (request.hitAt, nil); return nil }
         guard let hitAt = request.hitAt else { return nil }
         let landing = try await AIClipHit.land(hitAt: hitAt, hit: request.hit, known: known, url: url, name: name, sourceIn: request.sourceIn,
                                                sourceOut: request.sourceOut, duration: duration, index: index)

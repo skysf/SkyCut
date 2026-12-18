@@ -22,7 +22,9 @@ enum AILinkageReport {
         var entry: [String: JSONValue] = [:]
         if report.moved > 0 { entry["moved"] = .number(Double(report.moved)) }
         if report.deleted > 0 { entry["deleted"] = .number(Double(report.deleted)) }
-        var notes = ["Linkage is on: items on other tracks followed the V1 clips they sit on."]
+        // `moved` counts rule 14's moves too: V1's rules moved something only past those (sync_voiceover runs rule 14 alone).
+        var notes = report.moved > report.followed.count || report.deleted > 0
+            ? ["Linkage is on: items on other tracks followed the V1 clips they sit on."] : []
         if !report.shortenedCues.isEmpty {
             entry["shortened_subtitles"] = list(report.shortenedCues, ids)
             notes.append("Shortened subtitles lost part of the speech under them; their text may still have the cut words: check with get_subtitles.")

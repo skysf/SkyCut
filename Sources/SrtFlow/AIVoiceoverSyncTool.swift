@@ -134,8 +134,10 @@ final class AIVoiceoverSyncTool {
                  "from": .number(span.paragraph.from), "to": .number(span.paragraph.to),
                  "start": .number(span.start), "end": .number(span.end)]
             }),
-            "timeline_duration": .number(project.state.duration), "linkage_reapplied": false,
-            "note": "Only explicitly mapped items were synchronized. Other items and global Linkage/Magnet settings were kept. All subtitle text and styles were preserved."
+            "timeline_duration": .number(project.state.duration), "linkage_reapplied": .bool(!moments.followed.isEmpty),
+            "note": .string((moments.followed.isEmpty ? "Only explicitly mapped items were synchronized."
+                : "Explicitly mapped items were synchronized, and items tied to a code shot's moment followed it (linkage.followed).")
+                + " Other items and global Linkage/Magnet settings were kept. All subtitle text and styles were preserved.")
         ], changed: plan.edit.changed)
         if case .object(var payload) = result.payload, let linkage = AILinkageReport.json(moments, ids: ids) {
             payload["linkage"] = linkage

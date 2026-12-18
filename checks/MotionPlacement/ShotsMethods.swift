@@ -26,7 +26,11 @@ import SrtFlowWebMotionKit
                                                fonts: WebMotionEnvironment.fontIdentities(WebMotionCache.fonts(of: first.rendered.record)))
     motionRequire(first.clip.webMotion?.provenance?.fingerprint != plain, "the method (and its adapter) is in the movie's key")
     guard real.webgl2.available else {
-        return print("  ! shots: the step-down from WebGL2 can't be injected on a Mac without WebGL2 (\(real.webgl2.why ?? "no reason")); 3 checks not run")
+        // Only a runner that says it has no GPU may skip these (as the web-motion checks): anywhere else a missing WebGL2 is red.
+        guard ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1" else {
+            return motionRequire(false, "the step-down from WebGL2 needs WebGL2 here (\(real.webgl2.why ?? "no reason")); set SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 only on a runner without it")
+        }
+        return print("  ! shots: 3 checks not run: no WebGL2 here, and SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 says so")
     }
     setenv("SRTFLOW_WEB_MOTION_TEST_GPU", "webgl", 1)
     let stepped = try await WebMotionActions.place(record: ShotPage.record(fixture, ["tone": "#20a0f0"], page: ladder), at: 6,
