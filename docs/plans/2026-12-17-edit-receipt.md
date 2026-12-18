@@ -994,3 +994,42 @@ per round; narrow, then merge without a further review round), where the code no
     version's name makes that project's later versions fail until it is gone (nothing is replaced); an inspect_video mark or
     a film production change that begins a round inside its call marks that round changed by others (the call's context
     names the round before; for an idle round since before this round, now also for a round of another document).
+
+PR 2 fix round 2d (the acceptance on the episode, report section 13; 2026-12-18: new problems after three review rounds, the
+high-value small ones fixed, the rest for the backlog), where the code now differs from items 48–101:
+
+102. **A fix is never offered back** (13.5 item 1: in full access a loop). A picture and another file's sound in its link
+    group (a voice change, a screen recording's mic) have no offset of their own, so the read after a resync compared with
+    the drift its baseline held and offered the slide back. The rolling baseline now carries the offset such a pair is known
+    in step at (`PairInStep`): each drift a read finds, each resync applied (a `since` read's too, on the baseline its own
+    change takes, unless the rolling reads know the pair already), and a pair still drifted as before, under the clips it
+    lives on in now (a stretch cut out of both since). A pair the "before" holds drifted is judged by that offset: put back
+    (the fix, or the slide undone) it reads in step and nothing is offered; left as it was it is nothing new; moved further it
+    drifts against that offset, and its resync's edges are checked as they were in step. A pair of one file needs none (rule
+    13's mapping is its own offset).
+103. **A stretch whose language couldn't be told is asked once** (13.5 item 2; 13.3: 4 s on every read after an undo). The
+    restored clip's edges need half a second and a second of words around them, too little speech to detect a language. A
+    failed detection (`LanguageUndetectedError`; no other failure) is remembered for the run, per content hash and stretch in
+    the identity's seconds; a batch of nothing but such stretches is not sent again, and the read says at once they stay
+    unverified. Detection listens to the whole batch, so a remembered stretch beside a new one goes again.
+104. **Warm reads** (13.3): the cut judge's subtitle evidence finds each cue's clip in one table (a scan of every clip per
+    cue took about 12 ms a read on the episode) and isn't built when no cut is judged; a read no longer makes the project's
+    canonical form for the fixes' revision (6–7 ms): the apply makes both forms itself, only when the project isn't exactly
+    the read's frozen "after". The snapshots' share (about 9 ms) stays.
+105. **An effect that stayed is not listed as moved** (13.5 item 4). A shift V1's picture explains is no longer the measure
+    for the runs after it on its track; a run moved just as much as the run before it that the picture carried is carried
+    along too (where the picture under it changed, its shift isn't known), until a shift is explained on its own track. The
+    brief's "a run whose shift is within the tolerance is not a move" was not taken as it stands: a run after a gap that grew
+    on its own track (a clip moved by hand into a deleted one's place, the next one left) stays a move (contract 5).
+106. **A word once at a seam** (13.5 item 7): the word file's merge keeps one of the same word (letters and digits, any
+    case, within 0.05 s) named on both sides of where two recognized stretches meet; a real repeat that close to a seam is
+    merged too (accepted).
+107. **Time, measured fairly** (the brief's item 6): PR 1's code (`1d37e642`) and this round's, the same scenario in ABBA
+    order on the same evening; report section 13.3.
+108. **The fresh review** (Opus at xhigh, this round's diff) confirmed five, fixed: the cut after a drift read (item 102's
+    carry), a run carried along where the picture under it changed (item 105's second half), a failed detection kept per
+    batch, a `since` read's resync never replacing the rolling reads' offset, and tokens with no letters never one word.
+    **Left** (backlog): using the take's known language for a short stretch (verified words instead of unverified; it could
+    start a model download from a read); the snapshots' 9 ms; and, from report 13.5, the cut fix on narration clips with
+    de-click fades (item 3), far-away subtitle lines called unverified (item 5), the read after a click fade repeating the cut
+    (item 6), `open_folder` scanning on the main thread (item 8).

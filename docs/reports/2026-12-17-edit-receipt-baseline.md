@@ -360,6 +360,9 @@ speech", with the same word clipped twice, once per side, though no sound was re
 > Result in one line: section 12's two misses are gone. The fixes apply through `edit_clips apply_fixes` in both permission
 > modes, a stale revision is refused, and SkyCut's time per round matches the client's. Reads got slower: +0.04 s
 > warm, +0.8 s cold, and 4 s instead of 0.08 s after an undo. The read after a resync fix offers to undo that fix.
+> Fix round 2d (plan items 102–108): the resync loop, the 4 s on every read after an undo, the effect listed as moved and the
+> doubled word are fixed. Against PR 1's own build the same evening (13.3), every read is as fast or faster: warm, nothing
+> new and `since` 15 ms faster, the cold read the same within its noise, a read after an undo 0.1 s from the second one on.
 
 ### 13.1 Setup
 
@@ -423,17 +426,38 @@ The checks are `scripts/check-edit-receipt.sh` (FixChecks, HandsOffChecks, Popov
 
 ### 13.3 Times
 
-Debug build; wall time at the client, on a monotonic clock. The sampled phases are left out.
+Debug builds; wall time at the client, on a monotonic clock. The sampled phases are left out.
 
-| Read | Section 12 (b83231c6) | Now (ae29cc77) | Change |
-| --- | --- | --- | --- |
-| Step-0 edit, cold: a fresh app and no word index | 5.07, 4.46, 4.42 s | 5.29, 5.34, 5.21 s | +0.8 s median (+19%) |
-| Step-0 edit, a cold app with the word index carried | 0.136 s | 0.224 s | +0.09 s |
-| Step-0 edit, warm | 0.076, 0.077, 0.076 s | 0.113, 0.114, 0.112 s | +0.037 s (+48%) |
-| A read with nothing new | 0.070–0.078 s (14) | 0.110–0.143 s (13) | +0.04 s |
-| `since=<version>` | 0.090–0.097 s (6) | 0.134–0.158 s (6) | +0.05 s |
-| The first receipt over another take (cases 3 and 3b) | 4.55, 4.47 s | 4.75, 4.67 s | +0.2 s |
-| After an `undo` that brings the step-0 sentence back | 0.075–0.221 s (5) | 4.07–4.38 s (5) | ×19–54 |
+**PR 1 against PR 2, the same evening** (fix round 2d, item 6; it replaces the comparison with section 12's other day). Measured
+2026-12-18 20:25–20:36 on the same Mac and an APFS clone of the copy: debug builds of PR 1 (A: `1d37e642`, origin/main, in a
+temporary worktree) and of PR 2 after round 2d (B: `244fab29`); the driver's `timing` mode (the step-0 delete and the cold
+read; three warm cycles of undo, read, delete, read; three reads with nothing new; a `since` read; undo and two reads); one
+hidden launch at a time, A B B A twice, then twice more because the cold read spread widely. A launch's value is the median of
+its reads of that kind; each B launch is matched with the A launch beside it.
+
+| Read | PR 1 (A) | PR 2 after round 2d (B) | Median of matched B − A | Consecutive A runs: median (largest) |
+| --- | --- | --- | --- | --- |
+| Step-0 edit, cold: a fresh app, no word index (8 each) | 4.63–5.21 s, median 5.02 | 4.70–6.17 s, median 5.06 | +0.022 s (the first two sets: +0.205 s) | 0.167 s (0.421 s) |
+| Step-0 edit, warm (24 each) | 0.096–0.107 s, median 0.099 | 0.081–0.163 s, median 0.084 | −0.015 s | 0.001 s (0.003 s) |
+| A read with nothing new (24 each) | 0.096–0.101 s, median 0.099 | 0.080–0.103 s, median 0.083 | −0.015 s | 0.001 s (0.002 s) |
+| `since=<version>` (8 each) | 0.119–0.120 s | 0.104–0.109 s | −0.015 s | 0.000 s (0.001 s) |
+| The first read after the first undo (8 each) | 4.24–4.31 s | 4.18–4.35 s | both fail language detection once | |
+| Every later read after an undo (24 each) | 4.03–4.16 s | 0.099–0.123 s | −4.0 s | 0.022 s (0.070 s) |
+| The read after that (8 each) | 0.097–0.103 s | 0.083–0.085 s | −0.016 s | 0.002 s (0.005 s) |
+
+- Every read type meets the bar: the median of its matched differences is no larger than the spread of consecutive A runs.
+  The cold read's own work is about 80 ms in both. The rest is the wait for the system's speech service, whose spread the
+  first two sets show (one B launch at 6.2 s). The "+0.8 s cold" below, against section 12's other day, does not reproduce
+  against PR 1's own build.
+- Warm reads are 15 ms faster than PR 1's: round 2d made the cut judge's subtitle evidence cheap, and the canonical form PR 2
+  had added to every read is gone.
+- The person was away for every launch, no window came forward, and nothing was left in the login home. The results are in
+  `receipt-step0/results-pr2-T-A1` to `-T-B8`.
+
+Against section 12 (b83231c6, PR 1 before its fix rounds), at `ae29cc77` before round 2d: warm 0.076 → 0.113 s, nothing new
+0.074 → 0.117 s, `since` 0.093 → 0.140 s, cold 4.46 → 5.29 s (medians), a cold app with the word index carried 0.136 →
+0.224 s, the first receipt over another take 4.5 → 4.7 s, after an undo 0.075–0.221 → 4.07–4.38 s. Where that time went is
+below.
 
 **The edits got faster.** A round's first change also saves the round's starting version, so it is slower:
 - `delete_items`: 0.035–0.067 s → 0.006–0.012 s, and 0.035–0.040 s as a round's first change;
@@ -445,7 +469,8 @@ Debug build; wall time at the client, on a monotonic clock. The sampled phases a
 `edit_clips apply_fixes` took 0.149–0.172 s: the dry run again, the `before_fixes` version and the commit. Its question in
 request approval took 0.002 s.
 
-Where the time goes:
+Where the time went at `ae29cc77` (round 2d took out the subtitle evidence's scan and the canonical form, and remembers a
+failed detection):
 
 - **Warm, nothing new and `since` (+35–50 ms).**
   - All of it is analysis after the inputs are in. `analysis_ms` went from 68–74 to 103–126. Freezing added 2–6 ms and
@@ -503,7 +528,7 @@ closed. The driver's time is the sum of its own wall times for the same calls; i
 
 ### 13.5 False alarms, misses and odd things
 
-1. **The read after a resync fix offers to undo it** (Fail, P2-L2).
+1. **The read after a resync fix offers to undo it** (Fail, P2-L2). Fixed in round 2d (plan item 102).
    - After f1 put the voice back (A2 28.45 → 28.25 s), the next rolling read compares with the drifted state that its
      baseline holds.
    - It reports "1 picture(s) out of step with their sound" and "A2 sound −0.200 s", and lists a ready resync back to
@@ -511,23 +536,26 @@ closed. The driver's time is the sum of its own wall times for the same calls; i
    - In full access the AI applies ready fixes without asking, so it would put the sound out of step again, and the read
      after would offer the reverse: a loop.
    - Cut fixes don't loop: a cut in the pause is clean, and a faded cut holds its cut fix.
-2. **Reads after an undo take 4 s and end unverified, every time** (13.3).
-3. **The cut fix rarely reaches this episode's narration.**
+2. **Reads after an undo take 4 s and end unverified, every time** (13.3). Round 2d (plan item 103): from the second such
+   read on, 0.1 s; the words stay unverified.
+3. **The cut fix rarely reaches this episode's narration** (backlog).
    - Every narration clip carries de-click fades of 11 and 16 ms, and a fix never moves a clip with a fade at either
      edge.
    - A trim keeps the 16-ms fade at the cut, and a split leaves the left piece's 11-ms fade-in. So an AI's ordinary cut
      inside a word gets at most a click fade.
    - The word came back whole only on a piece with no fades, made with two splits.
-4. **A clip that didn't move is listed as moved +0.000 s** (case 4).
+4. **A clip that didn't move is listed as moved +0.000 s** (case 4). Fixed in round 2d (plan item 105).
    - Linkage moved one A5 effect (sfx_0017) with the picture.
    - The next A5 effect (sfx_0027, 39.665–43.676 s), which stayed where it was, is listed under `moves` with shift 0 and
      two spots: 4 of the 8 s of watch time (`P2-L1/043-c4-read.json`).
    - The effect that did move isn't listed: the picture under it explains its move.
-5. **Case 4's "Unverified" names 21 subtitle lines from 1.2 s on** (17 in case 4b), far from the edit at 28.25–33.45 s.
+5. **Case 4's "Unverified" names 21 subtitle lines from 1.2 s on** (17 in case 4b), far from the edit at 28.25–33.45 s
+   (backlog).
    They are lines whose speech has no word data.
-6. **The read after a click fade repeats the cut on speech and the clipped word.** The fade changes the edge, so the cut
-   counts as new again. The read doesn't say what was fixed; `round.fixes` in `get_status` counts it.
-7. **A word doubled where two transcribed windows meet.**
+6. **The read after a click fade repeats the cut on speech and the clipped word** (backlog). The fade changes the edge,
+   so the cut counts as new again. The read doesn't say what was fixed; `round.fixes` in `get_status` counts it.
+7. **A word doubled where two transcribed windows meet.** Fixed for new merges in round 2d (plan item 106); a words file
+   merged before keeps its doubled word until those words are recognized again.
    - After windows 1.288–3.703 s and 3.703–6.177 s, the index for the step-0 take holds "the" twice: 3.548–3.668 and
      3.683–3.803 s (`P2-L1/words-at-end`).
    - The verdict on the cut inside "ground." names "the", not "ground.".

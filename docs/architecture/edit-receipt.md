@@ -80,7 +80,10 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
    A matched run's shift is explained only by material removed or added before it on its track, by exactly the timeline
    seconds its coverage gained or lost, overlaps counted once (a ripple; a centred dissolve adds none, a dissolve the magnet
    packed its overlap), or by none (the gap took them; a settings change adds none), or by V1's picture under it (linkage
-   carries what sits on a shot); explained shifts are moves, not changes (the user's decision 2).
+   carries what sits on a shot); explained shifts are moves, not changes (the user's decision 2). Only a shift explained on
+   the run's own track is the measure for the runs after it: one the picture explains is not (an effect left where it was
+   behind one carried with its shot is no move), but a run moved just as much as the one before it that the picture carried
+   is carried along too (where the picture under it changed, its shift isn't known), until a shift is explained on its track.
    A shift nothing explains (a gap that only grew or shrank) is reported under `moves` with the edges that moved, never as
    "No changes", and its runs are not counted unchanged; the spots mark those edges, not the whole gap (`EditMoves`).
    A hole that material removed or added opened or closed between two runs that stayed, on V1's picture or a sound
@@ -107,13 +110,17 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
    `documentDidChange(from:)`), so jobs landing outside router calls count; it moves only to what a completed read compared,
    only forward, per document generation; after a restart or a new document there is none (`no_baseline`, asks for `since`).
    It stays for a retry only when the transcription slot was busy; a recognizer that failed says so and the baseline moves.
+   It carries the offsets pairs are known in step at (contract 13).
 11. **Off the line**: the call freezes its inputs and lets the project's line go before its first await
     (`AICallLines.letGo()`); the router times it like a slow look (about 25 s from arrival, then a job of kind `changes`).
     Its work stays off the main thread too: the files' identities, the word scan, the snapshots and diff, the cut judge's
     levels and verdicts (`EditCutVerdictAdapter` is not on the main actor; only the waveform request hops there), the
     receipt; the harvester's transcript cache writes go in order on their own queue. A read whose words a later read can
     still get (the transcription slot busy) keeps the baseline, so that read compares the same change again; a recognition
-    that failed is not retried (it would fail the same way: contract 10); cancelling a read stops the transcription it
+    that failed is not retried (it would fail the same way: contract 10), and a stretch whose language couldn't be told is
+    remembered for the run (by content hash and stretch, in the identity's seconds): a batch of nothing but such stretches is
+    not sent again, and the read says at once they stay unverified (detection listens to the whole batch, so one beside a new
+    stretch goes again); cancelling a read stops the transcription it
     started, and only that one. `since` reads the version without writing anything (no motion marks).
 12. **Every stored field is seen or left out on purpose** (`EditSnapshotFields`): each field of `TimelineState`, `EditClip`,
     `EditLane`, the subtitle cue, document and companion, texts, shapes and filters is a setting (canonical form), compared in
@@ -133,6 +140,12 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     with no counterpart while the other side still plays is `unverified` too. Clip by clip, a picture clip and the sound
     clip it was linked to, both still there, no longer in one link group are `unlinked` (joined pieces can swap partners). None of their runs counts as unchanged. Words in a run matched by content count as settled
     only when a clip of it stayed; otherwise they go through the lineage (the deleted twin loses its words, not the moved one).
+    A picture and another file's sound in its link group (a voice change) have no offset of their own: a pair the "before"
+    holds drifted is judged by the offset it is known in step at (`PairInStep`, kept with the rolling baseline: each drift a
+    read finds, each resync applied, a `since` read's too unless the rolling reads know the pair already, and a pair still as
+    the "before" held it, under the clips it lives on in now). Put back (fixed or undone) it reads in step and nothing is
+    offered; left as it was it is nothing new; moved further it drifts against that offset, and its resync goes there. So a
+    fix is never offered back (acceptance 13.5 item 1).
 
 14. **Who made each change** is marked as it commits (`EditOrigin`, asked by `documentDidChange` for every change that really
     changes the timeline): the AI's, under an AI call context for the project with its round; otherwise the person's: a hand
@@ -184,11 +197,12 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     document never replaces a newer entry (generations only grow); right before the commit the entry is still the reader's
     latest, none of it applied. Right before the commit and after every wait: the same document, Stop not pressed, no job
     that lands on the timeline running, no gesture or draft open, the same Linkage switch, the project equal to the revision
-    (canonical form) and its media files the ones the read was frozen with (`EditAssetKeys` identities: a file replaced at its
-    path leaves the timeline equal); anything different applies nothing and says to read again. The dry run runs again on the project as it is
-    with the latest hands-off ranges; the state before is saved as a version (`before_fixes`); the fixes land as one undo step of
-    their own ("Apply AI Fixes"), the settled state the dry run checked, adopted as it is, as the round's own change; the round
-    counts them (`AIRound.fixedCount`, the popover's "Fixed").
+    (exactly, or in canonical form, made then, never on every read) and its media files the ones the read was frozen with
+    (`EditAssetKeys` identities: a file replaced at its path leaves the timeline equal); anything different applies nothing
+    and says to read again. The dry run runs again on the project as it is with the latest hands-off ranges; the state
+    before is saved as a version (`before_fixes`); the fixes land as one undo step of their own ("Apply AI Fixes"), the
+    settled state the dry run checked, adopted as it is, as the round's own change; the round counts them
+    (`AIRound.fixedCount`, the popover's "Fixed").
 18. **The popover reads the whole round** (`RoundReceiptStore`): the AI's reads compare with their last read, so they show part
     of a round; the popover's read is `since` the round's saved starting point (`AIRound.beforeVersion`) through the AI's own
     read (`EditReceiptTool.read`: there is no second way to make a receipt), and like every `since` read it leaves the rolling
@@ -286,9 +300,11 @@ if that file is still the one read. Every harvested window of any run goes to th
 around it, for the projects that used the file when it was read and under the hash of the file as it was read
 (`ProjectWordIndexing.Destination`). Each covered range keeps the time it was recognized (`coveredAt`, `ProjectWordRanges`,
 stored exactly: Date's own seconds since 2001): fresh recognition replaces only what no newer recognition covers, so a write
-landing late never erases newer words. A window reserves a write in its folders before it is read; once Save As moved the
-project, the old folder's files follow when its reservations settle, whatever was on its way at the switch, merged by
-recognition time: newer wins, the new folder's own words stay when newer or recognized at the same time
+landing late never erases newer words. Where two recognized stretches meet, each recognizer hears part of the word across the
+seam: the same word named on both sides (its letters and digits, within 0.05 s: `ProjectWordFile.seamSlack`) is kept once, the
+one already there (a real repeat that close to a seam is merged too). A window reserves a write in its folders before it is
+read; once Save As moved the project, the old folder's files follow when its reservations settle, whatever was on its way at
+the switch, merged by recognition time: newer wins, the new folder's own words stay when newer or recognized at the same time
 (`ProjectWordIndexing.followPending`). On macOS 15–25 the receipt says words need macOS 26 and
 judges cuts by sound only, but a carried index is used.
 
@@ -299,13 +315,18 @@ judges cuts by sound only, but a carried index is used.
   against the counts, the lead reason, the rows' order and where a click lands, a word cut past the twelfth spot leading the
   rows and two alike replaced sounds apart, the JSON byte for byte, watching every spot (`RowChecks`); the dry run's words on
   a linked sound (an ambience or music role too), drift (a pair already out of step too), another seam and a shaped edge, and
-  an unproven identity meeting a range (`FixChecks`, `HandsOffChecks`).
+  an unproven identity meeting a range (`FixChecks`, `HandsOffChecks`); a pair known in step put back, left, moved further and
+  cut after the drift read (`PairChecks`); an effect left behind its moved shot, and one carried along where its shot changed
+  (`MoveChecks`).
 - `scripts/check-edit-receipt.sh`: the adapters on real timelines and media, hashes, the word store and Save As carry, the
   baseline and `get_timeline changes=true` / `since` through the real router; hands-off ranges from real commits, saved and
   reopened, each undoable step kept (a click fade at an edge ⌘Z restored is held), Save As and a save while a trim lands
   carrying the settled ranges, a slow diff ending a save at its deadline, a Save As whose document was discarded and replaced
   while it waited writing nothing; the fixes through the real router (full access, request approval, a stale revision, a hand
-  cut held, the banner);
+  cut held, the banner); every fix kind applied, then read: nothing offered back, the spot reading as fixed (`FixBackChecks`: a
+  resync, the slide undone instead, a since read's resync with no baseline, a click fade; the cut into a pause in `FixChecks`);
+  a stretch whose language couldn't be told asked once, a batch with a new stretch sent whole (`RetryChecks`); the cut judge's
+  subtitle evidence for 2,000 clips within 0.25 s (`AdapterChecks`); a word once at a seam (`WordStoreChecks`);
   the popover's read (`PopoverChecks`: since the round's start, no AI call, the baseline left alone, two readers' fixes, when
   the store reads, a read cancelled when the popover closes, "Fix these" and the read after it, a click whose shown list was
   replaced, a late read of an older document, a new round, another document opened into the window (a read still waiting
