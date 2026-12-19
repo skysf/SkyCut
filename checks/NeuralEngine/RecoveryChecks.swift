@@ -131,7 +131,7 @@ private func succeeded<T: Equatable>(_ outcome: Outcome<T>, _ value: T) -> Bool 
         rig.timers.advance(15.1)
         check(await eventually { hung.result != nil && beside.result != nil }, "both late")
         second.open()
-        check(await eventually { rig.ledger.snapshot().lastSuccess != nil }, "the second one comes back with its answer: Vision works")
+        check(await eventually { rig.ledger.snapshot().proven == [.vision] }, "the second one comes back with its answer: Vision works")
         let next = rig.start(.vision) { 3 }
         check(await eventually { next.result != nil }, "the next call answers")
         check(succeeded(next, 3), "by running (\(String(describing: next.result)))")
@@ -186,5 +186,46 @@ private func succeeded<T: Equatable>(_ outcome: Outcome<T>, _ value: T) -> Bool 
         let fresh = rig.start(.vision) { 5 }
         check(await eventually { succeeded(fresh, 5) }, "a fresh attempt on the new instance succeeds")
         check(await eventually { rig.monitor.report.restart == .stopped(checking: false) }, "which ends the checking")
+    }
+
+    group("recovery: replaced while the password dialog is up: neither a voice line nor the restart's end shows that pictures are recognised again")
+    do {
+        let rig = RecoveryRig(), gate = Gate(), dialog = Gate()
+        rig.recorder.onRun = { dialog.pass() }
+        rig.recorder.answer = .init(status: 1, error: "execution error: The command exited with a non-zero status. (65)\n")
+        let hung = rig.start(.vision) { gate.pass(); return 1 }
+        check(await eventually { gate.started == 1 }, "a Vision attempt on the running instance")
+        rig.timers.advance(15.1)
+        check(await eventually { hung.result != nil }, "late; it never returns")
+        press(rig.restart)
+        check(await eventually(5) { dialog.started == 1 }, "the dialog is up")
+        rig.finds(second)
+        let line = rig.start(.voice) { 2 }
+        check(await eventually { succeeded(line, 2) }, "a voice line read on the new instance")
+        dialog.open()
+        check(await eventually(5) { rig.monitor.report.restart == .targetGone }, "the script found the old one gone")
+        let english = Locale(identifier: "en")
+        rig.monitor.refresh()
+        checkEqual(NeuralEngineWords.skyCut(rig.monitor.report, locale: english), "Checking…", "picture recognition hasn't worked since: SkyCut doesn't say it does")
+        check(NeuralEngineStatusJSON.json(rig.monitor.report, readSecondsAgo: 0, locale: english)["hint"] != nil, "nor does get_status")
+        let fresh = rig.start(.vision) { 3 }
+        check(await eventually { succeeded(fresh, 3) }, "a picture recognised on the new instance")
+        check(await eventually { rig.monitor.refresh(); return NeuralEngineWords.skyCut(rig.monitor.report, locale: english) == "Working normally" },
+              "now it does")
+        gate.open()
+        check(await eventually { rig.work.counts().total == 0 }, "returned")
+    }
+    do {
+        let rig = RecoveryRig(), gate = Gate()
+        let hung = rig.start(.vision) { gate.pass(); return 1 }
+        check(await eventually { gate.started == 1 }, "another one, with no restart asked for")
+        rig.timers.advance(15.1)
+        check(await eventually { hung.result != nil }, "late; it never returns")
+        rig.finds(second)
+        check(await eventually { rig.monitor.refresh(); return rig.monitor.report.state == .normal }, "replaced by itself: nothing waits any more")
+        let status = NeuralEngineStatusJSON.json(rig.monitor.report, readSecondsAgo: 0, locale: Locale(identifier: "en"))
+        check(status != ["state": "normal"], "but get_status doesn't answer as in normal times: picture recognition hasn't worked since (\(status))")
+        gate.open()
+        check(await eventually { rig.work.counts().total == 0 }, "returned")
     }
 }

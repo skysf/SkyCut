@@ -12,12 +12,12 @@ import Foundation
 // older ones stale); an attempt begun with no instance running belongs to the first one seen; a late attempt keeps new ones of its
 // kind from starting only while it can still be waiting for the service (else it holds its slot and nothing more: NeuralWork asks
 // here which those are); looks at the service count in the order they were taken, not the one they arrive in; a kind is back
-// only when a current-instance attempt succeeds (a late one included), never on errors or on time alone (hysteresis: nothing
-// leaves slow by waiting, and stuck stays stuck through the service's idle gaps until that success or a replacement, so the
-// pill doesn't flap);
+// only when a current-instance attempt of that kind succeeds (a late one included), never on errors or on time alone (hysteresis:
+// nothing leaves slow by waiting, and stuck stays stuck through the service's idle gaps until that success or a replacement, so
+// the pill doesn't flap); a replacement or a stop ends the wait, but not the doubt: what had waited is unproven until then;
 // busy only from the CPU delta of two readings of one instance at least 60 s apart, and for how long from the stretch of such
-// readings without an idle one or a pause in the readings, never from the CPU time of its whole life; cold start is normal with
-// no busy check before a first attempt.
+// readings without an idle one or a pause in the ones that could be read, never from the CPU time of its whole life; cold start is
+// normal with no busy check before a first attempt.
 // What it doesn't: running attempts or their slots (NeuralWork), reading the service (NeuralEngineService), when to read it and
 // the report's other parts (NeuralEngineMonitor), words and views.
 
@@ -102,12 +102,11 @@ struct NeuralEngineState: Sendable {
     private(set) var instance: Instance?
     /// When a current-instance attempt of each kind last succeeded: attempts started before it no longer make it late.
     private(set) var succeeded: [Kind: Double] = [:]
-    /// When a current-instance attempt of any kind last succeeded; nil again once the instance is replaced or stopped.
-    private(set) var lastSuccess: Double?
-    /// The kinds of work that were waiting for the service, or on their way, when a restart by the person ended it, and haven't
-    /// succeeded since: not known to work yet (a restart's "checking" ends once this is empty). One of Vision and the classifier
-    /// succeeding shows that the service serves SkyCut again; a voice line runs on the GPU and shows only itself. Empty when
-    /// nothing waited: such a restart has nothing to prove.
+    /// The kinds that succeeded on the current instance: none again once it is replaced or stopped.
+    private(set) var proven: Set<Kind> = []
+    /// The kinds late when their instance was replaced, or waiting for it or on their way when the person's restart ended it, that
+    /// haven't succeeded since: not known to work yet (a restart's "checking" ends once this is empty). Each leaves only by a
+    /// success of its own kind. Empty when nothing waited: such a restart has nothing to prove.
     private(set) var unproven: Set<Kind> = []
     /// When the latest look at the service found none running (nil: the latest one found it, or there was none).
     private(set) var dormantSince: Double?
@@ -141,8 +140,8 @@ struct NeuralEngineState: Sendable {
         let current = isCurrent(attempt.instance)
         if didSucceed, current {
             succeeded[attempt.kind] = time
-            lastSuccess = time
-            if attempt.kind == .voice { unproven.remove(.voice) } else if unproven.contains(attempt.kind) { unproven = [] }
+            proven.insert(attempt.kind)
+            unproven.remove(attempt.kind)
             late[attempt.kind] = nil
         } else if late[attempt.kind]?.attempt == id {
             late[attempt.kind]?.until = time
@@ -153,7 +152,9 @@ struct NeuralEngineState: Sendable {
         if let seen = reading.instance, seen == stopped { return }
         if reading.at >= lookedAt, let ending, reading.instance != ending { retire(ending, at: reading.at) }
         guard look(reading.instance, at: reading.at) else { return }
-        if reading.instance != readings.last?.instance || reading.at - (readings.last?.at ?? reading.at) > Self.longestPause { busySince = nil }
+        // A stretch goes on only from reading to reading that gave its CPU time: what nobody measured isn't counted as busy.
+        let measured = readings.last { $0.cpuSeconds != nil }?.at ?? -.infinity
+        if reading.instance != readings.last?.instance || reading.at - measured > Self.longestPause { busySince = nil }
         readings.append(reading)
         switch recentVerdict {
         case .busy: busySince = busySince ?? basis(of: readings.count - 1)?.at
@@ -183,7 +184,7 @@ struct NeuralEngineState: Sendable {
         lookedAt = max(lookedAt, time)
         if let seen {
             dormantSince = nil
-            observe(seen)
+            observe(seen, at: time)
         } else {
             dormantSince = lookedAt
         }
@@ -197,7 +198,7 @@ struct NeuralEngineState: Sendable {
         ending = nil
         let waited = open.values.filter { $0.instance == target }.map(\.kind) + late.filter { $0.value.instance == target }.keys
         guard instance == target else {   // another one was seen already: observe made the old attempts stale
-            if lastSuccess == nil { unproven.formUnion(waited) }
+            unproven.formUnion(Set(waited).subtracting(proven))
             return
         }
         unproven.formUnion(waited)
@@ -206,7 +207,7 @@ struct NeuralEngineState: Sendable {
         instance = nil
         late = late.filter { isCurrent($0.value.instance) }
         stuckProven = false
-        lastSuccess = nil
+        proven = []
         readings = []
         busySince = nil
     }
@@ -231,19 +232,20 @@ struct NeuralEngineState: Sendable {
         }
     }
 
-    /// A running instance seen. A different one than before is a replacement: what was late on the old one is stale. Attempts
-    /// begun with none running belong to the first one seen.
-    private mutating func observe(_ seen: Instance) {
+    /// A running instance seen. A different one than before is a replacement: what was late on the old one by then is stale, and
+    /// unproven on this one. Attempts begun with none running belong to the first one seen.
+    private mutating func observe(_ seen: Instance, at time: Double) {
         guard seen != instance else { return }
-        let replaced = instance != nil
+        let old = instance
+        if old != nil { advance(to: time) }
         for (id, attempt) in open where attempt.instance == nil { open[id]?.instance = seen }
         for (kind, lateness) in late where lateness.instance == nil { late[kind]?.instance = seen }
         instance = seen
-        if replaced {
-            late = late.filter { $0.value.instance == seen }
-            stuckProven = false
-            lastSuccess = nil
-        }
+        guard old != nil else { return }
+        unproven.formUnion(late.filter { $0.value.instance == old }.keys)
+        late = late.filter { $0.value.instance == seen }
+        stuckProven = false
+        proven = []
     }
 
     // MARK: Reading it

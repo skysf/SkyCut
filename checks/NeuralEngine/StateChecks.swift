@@ -96,6 +96,13 @@ func runStateChecks() {
     checkEqual(stretch.evaluation(at: 14_460).service, .notRead, "after a pause in the readings the first one says nothing yet")
     stretch.record(.init(at: 14_520, instance: b, cpuSeconds: 60 + 7_200 + 55))
     checkEqual(stretch.evaluation(at: 14_520).service, .busy(minutes: 1), "and the next one counts from it, never across the pause")
+    // The service can't be read for half an hour: readings come, without its CPU time.
+    var unread = State()
+    var unreadCPU = 0.0
+    feed(&unread, a, from: 0, to: 300, cpu: &unreadCPU) { _ in true }
+    for time in stride(from: 360.0, through: 2_100, by: 60) { unread.record(.init(at: time, instance: a, cpuSeconds: nil)) }
+    feed(&unread, a, from: 2_160, to: 2_220, cpu: &unreadCPU) { _ in true }
+    checkEqual(unread.evaluation(at: 2_220).service, .busy(minutes: 1), "half an hour nobody could measure is never counted as busy")
 
     group("state: recovery needs a current-instance success; errors and time never recover")
     var errored = State()
@@ -113,7 +120,7 @@ func runStateChecks() {
     checkEqual(lateSuccess.evaluation(at: 200).state, .slow, "the classifier late past 180 s")
     lateSuccess.end(1, at: 250, succeeded: true)
     checkEqual(lateSuccess.evaluation(at: 251).state, .normal, "the late attempt itself succeeding recovers (its networks are compiled now)")
-    checkEqual(lateSuccess.lastSuccess, 250, "the success is noted")
+    checkEqual(lateSuccess.succeeded[.classifier], 250, "the success is noted")
 
     group("state: after the person's stop, only what had waited or was on its way has something to prove")
     var idle = State()
@@ -132,7 +139,10 @@ func runStateChecks() {
     checkEqual(restarted.unproven, [.vision, .classifier], "a voice line says nothing about picture recognition")
     restarted.begin(4, kind: .vision, at: 35, instance: nil)
     restarted.end(4, at: 36, succeeded: true)
-    checkEqual(restarted.unproven, [], "a picture recognised does")
+    checkEqual(restarted.unproven, [.classifier], "a picture recognised shows picture recognition, not sound labels")
+    restarted.begin(5, kind: .classifier, at: 37, instance: nil)
+    restarted.end(5, at: 38, succeeded: true)
+    checkEqual(restarted.unproven, [], "sound labels once they come too")
     var again = State()
     again.begin(1, kind: .vision, at: 0, instance: a)
     again.begin(2, kind: .voice, at: 1, instance: a)
@@ -146,6 +156,27 @@ func runStateChecks() {
     again.record(.init(at: 40, instance: State.Instance(pid: 302, started: 1_734_006_000), cpuSeconds: 1))
     again.see(a, at: 35)
     checkEqual(again.instance?.pid, 302, "the click's scan from before a newer reading changes nothing")
+
+    // Replaced by itself (or someone else) while the password dialog is up: what was late on it isn't shown to work either.
+    var away = State()
+    away.begin(1, kind: .vision, at: 0, instance: a)
+    away.begin(2, kind: .classifier, at: 0, instance: a)
+    away.begin(3, kind: .voice, at: 195, instance: a)
+    away.record(.init(at: 200, instance: b, cpuSeconds: 1))
+    checkEqual(away.unproven, [.vision, .classifier], "the kinds late when their instance was replaced, though nothing had asked for the state since")
+    checkEqual(away.evaluation(at: 200).state, .normal, "nothing waits any more")
+    away.begin(4, kind: .voice, at: 201, instance: b)
+    away.end(4, at: 202, succeeded: true)
+    away.stop(a, gone: true, at: 203)   // the restart's script finds the old one gone
+    checkEqual(away.unproven, [.vision, .classifier], "a voice line read in between proves neither, and the restart's end proves nothing more")
+    away.begin(5, kind: .vision, at: 204, instance: b)
+    away.end(5, at: 205, succeeded: true)
+    checkEqual(away.unproven, [.classifier], "a picture recognised on the new one proves picture recognition only")
+    away.stop(a, gone: true, at: 206)
+    checkEqual(away.unproven, [.classifier], "which the old one's end doesn't take back")
+    away.begin(6, kind: .classifier, at: 207, instance: b)
+    away.end(6, at: 208, succeeded: true)
+    checkEqual(away.unproven, [], "each kind by its own success")
 
     var two = State()
     two.begin(1, kind: .vision, at: 0, instance: a)
@@ -161,8 +192,13 @@ func runStateChecks() {
     replaced.record(.init(at: 40, instance: b, cpuSeconds: 1))
     checkEqual(replaced.evaluation(at: 41).state, .normal, "B replaced A: A's waits are stale and don't count")
     checkEqual(replaced.waitingKinds(at: 41), [], "a stale attempt holds back nothing (it only holds its slot)")
+    checkEqual(replaced.unproven, [.vision], "and picture recognition isn't shown to work on B yet")
     replaced.end(1, at: 50, succeeded: true)
-    checkEqual(replaced.lastSuccess, nil, "a stale attempt's success is no proof for B")
+    checkEqual(replaced.unproven, [.vision], "a stale attempt's success is no proof for B")
+    var quick = State()
+    quick.begin(1, kind: .vision, at: 0, instance: a)
+    quick.record(.init(at: 5, instance: b, cpuSeconds: 1))
+    checkEqual(quick.unproven, [], "an attempt that wasn't late when its instance was replaced by itself leaves nothing to prove")
     replaced.begin(2, kind: .vision, at: 60, instance: b)
     checkEqual(replaced.evaluation(at: 80).state, .slow, "after a replacement the next call starts a fresh attempt, which can be late")
 

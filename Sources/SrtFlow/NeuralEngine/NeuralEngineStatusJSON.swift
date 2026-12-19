@@ -4,8 +4,8 @@ import SrtFlowMCPKit
 // MARK: - get_status's and get_settings' `neural_engine` (Neural Engine plan section 8.2)
 //
 // What it covers: the one NeuralEngineStatusReport as the AI reads it, beside `motion_rendering` and read the same way (the
-// monitor's last report: never a probe, a reading or a job). In normal times with no restart and no request only
-// {"state": "normal"}; else `state`, `since`, `available` (whether this Mac has a Neural Engine at all, not its health),
+// monitor's last report: never a probe, a reading or a job). In normal times with no restart, no request and nothing unproven
+// only {"state": "normal"}; else `state`, `since`, `available` (whether this Mac has a Neural Engine at all, not its health),
 // `skycut` {`unavailable` abilities, `longest_wait_seconds`} and apart from it `service` {`running`, `busy_minutes` (its current
 // busy stretch), `read_seconds_ago`}, `restart` {`state`, `at`, `detail`}, whether the AI asked, and a `hint` in the App's language that
 // can be passed on to the person as it is. SkyCut's delay and macOS's activity stay apart (plan 6.2).
@@ -21,7 +21,7 @@ enum NeuralEngineStatusJSON {
     }
 
     static func json(_ report: NeuralEngineStatusReport, readSecondsAgo: Double?, locale: Locale) -> JSONValue {
-        guard report.state != .normal || report.restart != .none || report.requestedByAI || report.noSlotLeft else {
+        guard report.state != .normal || report.restart != .none || report.requestedByAI || report.noSlotLeft || report.unproven else {
             return ["state": "normal"]
         }
         var object: [String: JSONValue] = [

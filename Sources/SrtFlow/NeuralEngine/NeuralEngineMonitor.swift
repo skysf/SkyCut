@@ -11,7 +11,7 @@ import Observation
 // off the main actor when first asked. Views subscribe only to this object.
 // Nothing here waits on a framework on the main actor: a reading is made and recorded on a utility queue, one after another.
 // It also keeps what the report says about the restart (its state, when, macOS's detail; "still ending" until a reading no
-// longer finds the stopped instance; "checking" after a stop until an attempt begun since succeeds, of a kind that had waited),
+// longer finds the stopped instance; "checking" after a stop until every kind that had waited has succeeded since),
 // one reading right after a restart ended, so macOS's line and Restart… follow at once, the AI's request (pending until the
 // person clicks Restart…, presses Later, or SkyCut is normal again), Later (hides the pill until stuck starts again or the AI
 // asks), a restart started from the pill (the pill stays through it and its outcome, so «Waiting for the password…», Cancel and

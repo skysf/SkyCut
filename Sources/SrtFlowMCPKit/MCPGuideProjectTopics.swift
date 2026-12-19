@@ -50,7 +50,8 @@ enum MCPGuideProjectTopics {
             // neural_engine (2026-12-19, NeuralEngineStatusJSON; the Neural Engine plan 8.2, ai-control-mcp.md section 4 item 73).
             MCPGuideSection(name: "neural_engine", about: "neural_engine: SkyCut waiting on macOS's Neural Engine, and the restart request", text: """
             Neural Engine. neural_engine says whether SkyCut's own Neural Engine work (picture recognition for look, sound labels \
-            for listen describe, SkyCut's own voices) waits on macOS: state normal, slow (waiting under 10 minutes), stuck (10 \
+            for listen describe, SkyCut's own voices) waits on macOS: state normal (nothing waits; with more fields beside it, what \
+            had waited may not have worked since: repeat it), slow (waiting under 10 minutes), stuck (10 \
             minutes or more while macOS's compile service is busy) or unknown (as long, without that proof); skycut.unavailable \
             and longest_wait_seconds; apart from it service (macOS's side: running, busy_minutes without a pause, \
             read_seconds_ago), restart (the user's restart: state, at; cannot_tell when SkyCut can't say whether it was \

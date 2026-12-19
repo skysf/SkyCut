@@ -65,7 +65,7 @@ func runDeadlineChecks() async {
         let (late, _) = rig.start(kind, within: 5) { clock.advance(6); return 1 }
         check(await eventually { late.result != nil }, "answered")
         check(isLate(late), "\(kind): returned 1 s past its deadline: late, so its caller keeps nothing (\(String(describing: late.result)))")
-        check(await eventually { rig.ledger.snapshot().lastSuccess != nil }, "SkyCut's state still counts that its work came back")
+        check(await eventually { !rig.ledger.snapshot().proven.isEmpty }, "SkyCut's state still counts that its work came back")
     }
     do {
         let rig = Rig()
