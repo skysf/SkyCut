@@ -189,6 +189,13 @@ jobs:
 
       - name: Run checks (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
         if: ${{ !cancelled() && steps.changes.outputs.docs_only != 'true' && steps.verified.outputs.verified != 'true' }}
+        # GitHub's macOS runners are Apple virtual machines: WebGL2 draws there, but WebGPU finds no graphics adapter (measured
+        # 2026-12-19). This tells the web-motion checks so: the ones that draw with WebGPU print how many didn't run instead of failing.
+        # Everything else runs, the secure origin's network lock included (checks/web-motion-wiring.sh pins which checks may read it).
+        # What doesn't run here runs on a Mac with WebGPU before each merge that touches web motion: scripts/check-web-motion.sh and
+        # scripts/check-motion-placement.sh.
+        env:
+          SRTFLOW_WEB_MOTION_EXPECT_NO_GPU: "1"
         run: scripts/check-all.sh --shard ${{ matrix.shard }} --of ${{ strategy.job-total }}
 
       # 预览性能 ratchet：起真 App 按固定场景数「做了多少件活」，只许降不许涨

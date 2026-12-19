@@ -187,7 +187,7 @@
   they draw with their bars switched off in CSS, opaque, as this Mac is set and under a helper told to always show them (red without
   the pin). On a runner without WebGPU the `gpu` group and WebGPU's part of `methods`
   fail unless `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` says so (then `gpu` prints how many checks didn't run; in `secure` it excuses
-  only WebGL2's own measurement); CI doesn't set it (2026-12-19). `checks/web-motion-wiring.sh` sections 4, 10 and 11 pin the
+  only WebGL2's own measurement, and the reach and hostile pages still load at the secure origin); CI sets it (2026-12-19). `checks/web-motion-wiring.sh` sections 4, 10 and 11 pin the
   one secure origin, the GPU rules and the queue await, pairs published and carried in order, and joins only in the helper, by
   proven passthrough.
   Reverse verification: [web-motion renderer](../architecture/web-motion-renderer.md) section 13.

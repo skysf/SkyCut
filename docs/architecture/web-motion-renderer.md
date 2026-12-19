@@ -413,7 +413,9 @@ makes the secure page's surface or its storage verdict come back missing (the pr
 refused with `format_differs`). The checks themselves read `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1`: without it, a runner without
 WebGPU fails the `gpu` group and WebGPU's part of `methods` (and motion placement's `shots`, without WebGL2); with it, `gpu` and
 `shots` print how many checks didn't run. In `secure` it excuses only WebGL2's own measurement (Codex CXSHOTS3 B5: it used to
-excuse the whole check). CI doesn't set it (2026-12-19: [code shots](code-shots.md) section 11).
+excuse the whole check): the reach and hostile pages load at the secure origin there too, sent with the runner's own proven
+calibration marked as having an adapter, through the production gate. CI sets it (`checks.yml`, 2026-12-19: GitHub's macOS runners
+have WebGL2 and no WebGPU adapter; `checks/web-motion-wiring.sh` pins which checks may read it: [code shots](code-shots.md) section 11).
 
 **Reverse verification (2026-11-17)**: each lock and rule sabotaged on its own, the relevant group run, restored.
 

@@ -11,8 +11,15 @@ enum SecureChecks {
     /// it on this system (Codex CXSHOTS3 B4). Set by the first normal calibration of a group.
     nonisolated(unsafe) static var admitted: WebMotionCapability?
 
+    /// The helper's gate also wants WebGPU there. On a Mac whose origin is proven but that has no graphics adapter (GitHub's runners)
+    /// the calibration is sent saying it has one: the reach and hostile pages never ask for an adapter, so the network lock is checked at
+    /// the origin itself on CI too, through the production gate as it is (it still refuses an unproven calibration or another system's).
+    /// SkyCut never sends such a render: it chooses WebGPU only where the calibration says it draws (`MotionMethods.choose`).
     static func admit(_ capability: WebMotionCapability) {
-        if capability.secureOrigin.proven && capability.webgpu.available { admitted = capability }
+        guard capability.secureOrigin.proven else { return }
+        var sent = capability
+        if !sent.webgpu.available { sent.webgpu = .init(available: true, why: nil, adapter: "none: the checks' word") }
+        admitted = sent
     }
 
     static func run() async {
@@ -118,12 +125,9 @@ enum SecureChecks {
             let seen = listener.counts
             check(seen.connections.isEmpty && seen.datagrams == 0, "\(name) page at the secure origin: nothing left it "
                 + "(\(seen.connections.count) connections, \(seen.datagrams) datagrams)")
-            check(run.processesEnded && !run.timedOut && !run.report.processes.isEmpty,
-                  "…and the page really loaded there, and the helper and its WebKit processes ended (\(run.processSummary))")
-            if name == "network" {
-                let errors = run.rejected?.pageErrors ?? []
-                check(errors.contains { $0.hasPrefix("Blocked:") }, "…its attempts come back as page errors: " + (errors.first ?? run.outcome))
-            }
+            check(run.processesEnded && !run.timedOut, "…and the helper and its WebKit processes ended (\(run.processSummary))")
+            check(run.triedAndBlocked(port: listener.port),
+                  "…the page loaded there and made its attempts, which come back as page errors: " + (run.rejected?.pageErrors.first ?? run.outcome))
         }
         let token = "secret-\(UUID().uuidString)"
         let secret = Fixture.folder.appendingPathComponent("secure-secret.txt")

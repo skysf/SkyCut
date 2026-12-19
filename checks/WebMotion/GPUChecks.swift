@@ -17,7 +17,7 @@ enum GPUChecks {
         guard capability.webgpu.available else {
             let why = capability.webgpu.why ?? "no reason given"
             if ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1" {
-                print("  ! gpu: 11 checks not run: this runner has no WebGPU (\(why)); SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 says so")
+                print("  ! gpu: 12 checks not run: this runner has no WebGPU (\(why)); SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 says so")
                 return
             }
             return check(false, "WebGPU draws on this Mac (set SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 only on a runner without it): \(why)")
