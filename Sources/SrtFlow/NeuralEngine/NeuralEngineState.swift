@@ -104,9 +104,10 @@ struct NeuralEngineState: Sendable {
     private(set) var succeeded: [Kind: Double] = [:]
     /// When a current-instance attempt of any kind last succeeded; nil again once the instance is replaced or stopped.
     private(set) var lastSuccess: Double?
-    /// The kinds of work that were waiting for the service, or on their way, when the person's restart ended it: none of them has
-    /// succeeded since, so they aren't known to work yet (a restart's "checking" ends with the first that does). Empty when
-    /// nothing was: a restart nobody waited for has nothing to prove.
+    /// The kinds of work that were waiting for the service, or on their way, when a restart by the person ended it, and haven't
+    /// succeeded since: not known to work yet (a restart's "checking" ends once this is empty). One of Vision and the classifier
+    /// succeeding shows that the service serves SkyCut again; a voice line runs on the GPU and shows only itself. Empty when
+    /// nothing waited: such a restart has nothing to prove.
     private(set) var unproven: Set<Kind> = []
     /// When the latest look at the service found none running (nil: the latest one found it, or there was none).
     private(set) var dormantSince: Double?
@@ -141,7 +142,7 @@ struct NeuralEngineState: Sendable {
         if didSucceed, current {
             succeeded[attempt.kind] = time
             lastSuccess = time
-            if unproven.contains(attempt.kind) { unproven = [] }
+            if attempt.kind == .voice { unproven.remove(.voice) } else if unproven.contains(attempt.kind) { unproven = [] }
             late[attempt.kind] = nil
         } else if late[attempt.kind]?.attempt == id {
             late[attempt.kind]?.until = time
@@ -196,10 +197,10 @@ struct NeuralEngineState: Sendable {
         ending = nil
         let waited = open.values.filter { $0.instance == target }.map(\.kind) + late.filter { $0.value.instance == target }.keys
         guard instance == target else {   // another one was seen already: observe made the old attempts stale
-            if lastSuccess == nil { unproven = Set(waited) }
+            if lastSuccess == nil { unproven.formUnion(waited) }
             return
         }
-        unproven = Set(waited)
+        unproven.formUnion(waited)
         lookedAt = max(lookedAt, time)
         dormantSince = lookedAt
         instance = nil

@@ -58,8 +58,8 @@ final class NeuralEngineLedger: @unchecked Sendable {
     }
 
     /// The person's restart (NeuralEngineRestart, on its queue) found this instance, then stopped it: `gone`, or still ending.
-    func see(_ instance: NeuralEngineState.Instance) {
-        lock.withLock { state.see(instance, at: clock()) }
+    func see(_ instance: NeuralEngineState.Instance, at time: Double) {
+        lock.withLock { state.see(instance, at: time) }
         changed()
     }
 

@@ -143,12 +143,13 @@ final class NeuralEngineRestart {
         let scriptRuns: @Sendable (_ startLine: String) -> Bool?
 
         func run(_ handle: ChildHandle, prompt: String) -> (NeuralEngineStatusReport.Restart, String) {
+            let asked = ledger.clock()   // before its scan: what a reading finds meanwhile is newer
             guard let (instance, line) = find() else {
                 handle.finish()
                 if let known = ledger.instance, !stillThere(known) { retire(known) }
                 return (.targetGone, "not running")
             }
-            ledger.see(instance)
+            ledger.see(instance, at: asked)
             guard !handle.ended else {
                 handle.finish()
                 return (.cancelled, "cancelled before the dialog")
