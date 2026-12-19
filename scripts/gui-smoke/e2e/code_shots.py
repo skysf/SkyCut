@@ -140,8 +140,8 @@ def check_code_shots(session, work, ffmpeg):
     explained(receipt(session), 1.375, 1.25)
     back = movie(session, document)
     assert back == in_parts, f"Undo should bring back the movie drawn in parts: {back}, not {in_parts}"
-    session.edit("close_project")
     print("MCP code shots: one undo took the render and the follow back", flush=True)
+    # Its project stays open: the focus step that follows, only on CI, puts the session's project in front.
 
 
 def explained(read, before, after):
