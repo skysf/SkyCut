@@ -216,7 +216,7 @@
     `skycut` and `service` apart, the restart, the hint; calls never hang and say "not checked"; when stuck, tell the user
     once and offer the request, never suggest Terminal commands), and set_settings' topic a `neural_engine` section for
     `restart_neural_engine=true` (alone, only while slow, stuck or unknown, answers `waiting_for_user`, never called again;
-    only the user's click restarts). Room for the field came from the set_settings card, whose daily-limit clause moved into
+    only the user's click does anything, and no text promises a restart). Room for the field came from the set_settings card, whose daily-limit clause moved into
     the topic's approval section (`needs_confirmation` and `confirm_token` stay, pinned by `GuidePilotChecks`). No limit was
     raised: the catalog 99,908 → 99,964 of 100,000, the card 253 of 450, set_settings' parameters 1,109 of 4,500 bytes.
 

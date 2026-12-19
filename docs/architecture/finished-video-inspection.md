@@ -28,7 +28,8 @@
   无法仅凭几何可靠判断，这一版不报；它不做语义上的语音分离。
 - 时间线画面走 `AIFrameComposer`，文件走 `AIFrameSampler`；黑帧按 `AIBlackBars` 的亮度图判断。A picture that couldn't be read is a
   limitation, never a black one, and one that never comes over a damaged source is waited for at most 15 s
-  ([case](../bugfixes/2026-12-19-looks-drop-unread-frames.md)).
+  ([case](../bugfixes/2026-12-19-looks-drop-unread-frames.md)). A clip the composition couldn't put in is a limitation that names
+  it, at every sampled moment, black or not.
   按 0.5 秒采样，先放结尾和范围边界，一次最多 120 帧；`sampled_picture_times`（only the ones that could be read; a
   limitation says how many of how many, unless the frame scan looked at every one）和
   `omitted_picture_samples` 如实给范围。连着几帧都黑的合成一条、写从哪到哪。纯音频工程不查黑场。

@@ -55,9 +55,10 @@
    errors are returned, never swallowed by `try?`. `AIFrameSampler.Read` and `AIFrameComposer` return what they couldn't read
    beside what they could; a composed picture is waited for at most 15 s, because over media it can't read macOS's image
    generator may never answer ([the case](../bugfixes/2026-12-19-looks-drop-unread-frames.md)). A clip the composition couldn't put in
-   (its file can't be opened, or has nothing left in the part it uses: `VideoEditCompositionBuilder.Built.leftOut`) plays as nothing
-   in the preview: a timeline look names it (`clips_without_picture`) and inspect_video reports no black picture over it. A file
-   macOS can't open is "not read", never one with no picture, no shots or sound only.
+   (`VideoEditCompositionBuilder.Built.leftOut`) is missing from the preview, whatever shows there instead: bright footage under it
+   hides that as well as black does. So a timeline look (`clips_without_picture`) and inspect_video (a limitation, so
+   `coverage_complete` is false) name it whenever it should be in a sampled moment, without guessing why it failed, and inspect_video
+   reports no black picture over it. A file macOS can't open is "not read", never one with no picture, no shots or sound only.
 5. **Nothing held while waiting**: every look, shots included, lets its project's line go once it has read the project; listen
    describe's job ends and frees the mix lane; its words read their sound on two lines of their own (`MediaReadQueue.words`,
    never `analysis`), and a step given up on is cancelled and keeps only its line until it returns (`BoundedReply`); the
@@ -72,9 +73,8 @@
    too), and the ones late or still out when the person's restart is seen to have ended it, are unproven until an attempt **of that
    kind** succeeds on what runs since. A voice line never shows that pictures are recognised again, nor Vision that sounds are; whatever
    the restart does next takes nothing back. Until then nothing waits (the state is normal) but SkyCut doesn't say that it works: its
-   line says "Checking…" (a restart's "checking" ends with the last of them), get_status answers with the whole object, and it says
-   to reopen SkyCut when a kind has no slot left. A restart nobody waited for has nothing to
-   prove. Looks at the service (a reading, an attempt's start, the click on Restart…) count in the order they were taken, not the one
+   line and get_status (`skycut.unproven`) name them, for as long as it takes (a restart's "checking" ends with the last of them),
+   and it says to reopen SkyCut when a kind has no slot left. A restart nobody waited for has nothing to prove. Looks at the service (a reading, an attempt's start, the click on Restart…) count in the order they were taken, not the one
    they arrive in: an older one that names another instance changes nothing. How long the service has been busy is its current
    stretch of busy readings, never the CPU time of its whole life; over three minutes without a reading that gave its CPU time end
    the stretch (nobody measured them), and the first one after says neither busy nor idle; its busy minutes never change the state
@@ -84,10 +84,14 @@
    and only while SkyCut has something late, a stopped instance is still ending or Settings shows the row, and once right after
    a restart (`NeuralEngineMonitor`). The lookup an attempt starts with is remembered for 5 s; every fresh scan replaces it and
    a confirmed stop drops it. A look-up that failed (no answer from the kernel, a list of pids with no room to spare, an output that
-   came in part) says nothing: never "not running", never "gone"; what was known stays. Nothing is read at launch.
+   came in part) says nothing: never "not running", never "gone"; what was known stays. **A scan can miss a process, so the instance
+   SkyCut knows is gone only once the kernel says so of that very instance** (its pid and start): before a scan's "none", or another
+   one, counts, and before a restart says that it had ended. If it still runs or can't be looked up, the scan was no answer, and the
+   restart's outcome is "couldn't confirm it". Nothing is read at launch.
 8. **One report** (`NeuralEngineStatusReport`) for the Settings row, the pill, get_status's and get_settings' `neural_engine`
    (`NeuralEngineStatusJSON.current()`, read like `motion_rendering`: never a probe or a job).
-9. **The restart** (`NeuralEngineRestart`, the only file with administrator rights in SkyCut): its one way in takes a click value
+9. **The restart** (`NeuralEngineRestart`, the only file with administrator rights in SkyCut): the click asks macOS for an
+   administrator's permission to **stop** the service; macOS starts it again when it needs it. Its one way in takes a click value
    only `NeuralEngineRestartButton`'s two buttons make, never a tool; the real runner is private to the App's one restart. A
    child `/usr/bin/osascript` runs a constant script with administrator privileges and SkyCut's own prompt; the script, as root,
    checks the pid still runs as root with the same start line (65), that its executable is the service's (66) and, as its last
@@ -96,12 +100,17 @@
    100,000 process starts. No `pkill`, `killall` or launchd target; no privileged helper, no new entitlement.
    - **The child always ends while SkyCut runs, and when it quits** (`NeuralEngineChild`, the only file here that starts or kills a
      process): its own deadline, ten minutes from its start, kept where it runs (never by a timer on the main actor), or Cancel,
-     sends it SIGTERM and, a second later, SIGKILL, to that child only. Quitting sends them itself, so nothing depends on the
-     restart's queue coming round: within 2 s the child is gone, before SkyCut goes on (a start under way is waited for first).
-     Nothing starts once its end was asked for. Its output is read as it comes and waited for at most a second more, since the root
-     script it started can keep the pipes open.
-   - **The outcome says only what is proven**, and every sentence about a restart (the two places, get_status, the answer to the AI)
-     only the recorded outcome: never that the Neural Engine was restarted, nor that Cancel restarted nothing. osascript's own
+     sends it SIGTERM and, a second later, SIGKILL, to that child only. Nothing starts once its end was asked for. Its output is
+     read as it comes and waited for at most a second more, since the root script it started can keep the pipes open.
+   - **A normal quit** sends both signals itself, on the main thread, and goes on as soon as macOS says that the child has ended,
+     after 4 s at the latest (`NeuralEngineChild.quitWait`, a start under way included). That is all that is guaranteed: SkyCut never
+     refuses to quit and never waits longer, so a child that macOS can't start or end within those 4 s may outlive it (it was sent
+     SIGKILL if it had started; the log says so). Force Quit and a crash end SkyCut without any of this (section 4).
+   - **No sentence promises a restart**, in the two places, the password dialog, get_status, the answers to the AI or its guide:
+     they say what the click does (above), and of an earlier click only the recorded outcome. A word of restarting stands only in
+     the button's name (Restart…, kept for what people look for), in the names the AI uses, and in "Restart cancelled" and "it had
+     already ended or restarted"; the guard reads every sentence, in the three languages.
+   - **The outcome says only what is proven.** osascript's own
      answer, when it gave one and the instance bears it out: 65 from one that still runs is "couldn't confirm it", a failure after
      which it is gone is "can't tell". After a child that gave none, "cancelled" only when a whole list of the processes has none of
      this restart's root script any more (by their arguments; asked again for up to 5 s) and the same instance still runs; else
@@ -111,12 +120,14 @@
 10. **The AI only asks** (decision 4): `set_settings restart_neural_engine=true`, alone or refused, on no line, only while
     slow, stuck or unknown, shows the pill and answers `waiting_for_user`; the same in both permission modes; never a
     confirm_token, never a restart. Its answer follows the report the buttons are drawn from: it sends the person to Restart…
-    only while the service runs (else: nothing to restart now), and asks for nothing while a restart is already underway.
+    only while the service runs (else: nothing to stop now), and asks for nothing once they have clicked.
 11. **What the person sees**: Apple's name (神经网络引擎, Neural Engine), never `ANECompilerService`, osascript's text or an API
-    name; the pill only while stuck or after the AI asked, passive, staying through a restart started from it and its outcome
-    until every kind that had waited has succeeded since; Later hides it until stuck starts again or the AI asks; Restart… as soon
-    as a reading found the service running; nothing opens by itself; presented views with `.appLanguage()`, instant help, body
-    counters.
+    name; the pill only while stuck or after the AI asked, passive, staying through a restart started from it and its outcome until
+    every kind that had waited has succeeded since, or until **ten minutes after the last thing waited** (SkyCut's work, or the
+    restart itself), by a timer of its own that looks once; not while a restart runs or an attempt still holds a slot. What is
+    unproven stays in Settings and get_status. Later hides the pill until stuck starts again or the AI asks, and either brings it
+    back after it went by itself too; Restart… as soon as a reading found the service running; nothing opens by itself; presented
+    views with `.appLanguage()`, instant help, body counters.
 
 Pinned by `scripts/check-neural-engine.sh` (the rules, NeuralWork, the bug's two reverse tests, recovery after a stop or a
 replacement, frames that can't be read, the children's ends, the restart against a recorder, the request through the router) and
@@ -143,5 +154,6 @@ nothing at launch, the words).
 - A clip whose file now ends inside the part it uses is put in as far as the file goes: past that the preview is black, and so are
   the look's picture and an inspect_video finding there.
 - Force Quit or a crash with the password dialog up leaves osascript and its dialog behind, without its ten minutes (SkyCut is told
-  only of a normal quit): a password typed then still restarts the service, after the root script's checks as ever.
-- A child the kernel itself can't end (SIGKILL, then a second), or can't start within 5 s while SkyCut quits, is given up on.
+  only of a normal quit): a password typed then still stops the service, after the root script's checks as ever.
+- A child that macOS can't start or end within 4 s while SkyCut quits may outlive it (item 9).
+- A scan that misses a service SkyCut has never seen says "not running": there is no known instance to ask for.

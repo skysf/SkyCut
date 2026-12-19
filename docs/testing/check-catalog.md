@@ -1679,8 +1679,9 @@
   `neural_engine` minimal in normal times, every field otherwise, the hint in the App's language and never naming the service,
   get_status and get_settings through the real tools with the same object. `MonitorChecks` — nothing read at launch or in
   normal times, readings only while late or while Settings shows the row, stuck and the pill, the pill through a restart the AI
-  asked for, how long the service has been busy from its readings. `ServiceChecks` also — the remembered lookup, replaced by every
-  fresh scan and dropped by a stop. `WorkChecks` — NeuralWork on a
+  asked for and gone by its own timer ten minutes after the last thing waited (not while a restart runs or a slot is held), how long
+  the service has been busy from its readings. `ServiceChecks` also — the remembered lookup, replaced by every
+  fresh scan and dropped by a stop, and no answer while the instance known before still runs or can't be looked up. `WorkChecks` — NeuralWork on a
   hand-fired timer: one reply exactly once (completion, deadline = min(soft deadline, budget left), cancellation, the job's stop
   flag), the slot held until the work returns, two in time and four in all across instances, per-kind caps, two Vision attempts
   that both hang, queued work dropped unstarted at its deadline, a waiting kind starting nothing (also right after its caller
@@ -1692,7 +1693,8 @@
   attempt's success ends "checking" (until then SkyCut never says it works); the same for an attempt whose service ended by
   itself with none started since, and for one older than a success of its kind; a reading from before a replacement that
   arrives after it changes nothing; an instance replaced while the password dialog is up, or by itself, leaves picture recognition
-  unproven until a picture is recognised, whatever a voice line or the restart's end says. The bug's regression guard:
+  unproven until a picture is recognised, whatever a voice line or the restart's end says (named in Settings and get_status). The
+  bug's regression guard:
   `IsolationChecks` (two Vision calls that never return through `AIVision.analyze` hold only their own slots; a job on
   `MediaReadQueue.analysis` still finishes; reverse test: Vision back on `analysis`, the job never ran) and `PromptReplyChecks`
   (with Vision and the classifier never answering, a 12-frame look, a shots look, subject focus and listen describe answer
@@ -1704,25 +1706,28 @@
   entries: the moments asked for are counted, the unread ones named, nothing concluded from them ("no text stays on screen", "none"
   and "stay clear" only with every frame, else with how many; nothing about subtitles where there are none); a clip whose file is
   gone, or ends before its part, and a motion whose movie can't be opened, are named and their black is no finding; an export whose
-  every frame was scanned leaves nothing unchecked for black; a file without its index isn't one without a picture. Apart from that
+  every frame was scanned leaves nothing unchecked for black; a clip left out above bright footage is named all the same; a file
+  without its index isn't one without a picture. Apart from that
   file, a generator of the check's own that never answers, each time over a file not read before, so nothing depends on this Mac's
   decoder: it was asked, given up after the moment's time, and after three waits the other moments aren't asked for (reverse test:
   the bound taken out). `ChildChecks` — shells of its own: a child past its
-  deadline, asked to end or left at quit is gone within its bound even when it ignores SIGTERM, one whose end was asked for before
-  never starts, more output than a pipe holds comes through, and one that left a process holding its output doesn't hold its caller
+  deadline, asked to end or left at quit is gone within its bound even when it ignores SIGTERM; quitting goes on only once a child
+  that macOS is slow to end has ended, or after its 4 s, and says which; one whose end was asked for before never starts, more output than a pipe holds comes through, and one that left a process holding its output doesn't hold its caller
   and isn't taken for the whole of it. `RestartChecks` — the restart
   against a recorder in place of osascript: the exact AppleScript and root script (the start line its last check), the pid, start
   line and prompt as arguments, every outcome (0, -128, 65, 66, 67, other, no answer), stopped vs still ending and then ended, no
   service, a second click, SkyCut's Cancel, quitting (the real notification) and the 10-minute end, cancelled only when proven
   (the same instance, no root script left in a whole list; finding one by every process's arguments) and else can't tell, also when
   the instance goes right after that look; a look-up
-  that failed is neither gone nor there, and 65 or 67 hold only as far as the instance bears them out; with a shell of the check's in
+  that failed is neither gone nor there, a scan that misses the known instance is no answer, and 65 or 67 hold only as far as the
+  instance bears them out; with a shell of the check's in
   osascript's place, its own deadline while the main thread is stuck, quitting ending it, and a start that comes after quitting
   starting nothing; the root script run as
   the user against this check's process, a missing pid and launchd fails closed with 65 or 66 before its kill. `RequestChecks` —
   set_settings restart_neural_engine=true through the real router: refused in normal times and with another field (nothing
   written), answered while a look holds the session's line, coalesced, both permission modes alike, Later, no word of a button
-  that isn't there; with nothing waiting, the refusal for every recorded outcome, never "just restarted". Each group was
+  that isn't there; no answer with a word of restarting beside the button's name; with nothing waiting, the refusal for every
+  recorded outcome. Each group was
   reverse-verified when added (2026-12-19).
 - `checks/neural-engine-wiring.sh` (scan guard): Vision's requests, the classifier and Kokoro's load only in their adapters,
   each inside `NeuralWork.shared.run` of its kind, never on `MediaReadQueue`, no task group; every look's budget and
@@ -1732,7 +1737,8 @@
   composer's picture inside its bound, listen's words on their own lines; administrator rights only in `NeuralEngineRestart`,
   its one way in a click only the two buttons make (a `fileprivate` initializer; the checks' own click only in debug builds and
   never on the App's restart), its real runner private, its children started and killed only in `NeuralEngineChild`, never started
-  once their end was asked for, the restart's with its own deadline, quitting ending it itself, an output an answer only as a whole,
-  the start line the root script's last check, no `pkill` / `killall` / launchd target; no sentence that says the Neural Engine was
-  restarted or that Cancel restarts nothing; text_scan's "nothing there" only with every frame described; no check runs the
+  once their end was asked for, the restart's with its own deadline, quitting ending it itself and waiting until it is known, an
+  output an answer only as a whole, the known instance asked for itself before it counts as gone,
+  the start line the root script's last check, no `pkill` / `killall` / launchd target; no sentence about it that speaks of
+  restarting, in the three languages, the AI's answers and the guide (the button's name and two outcomes aside); text_scan's "nothing there" only with every frame described; no check runs the
   real restart (checks inject a recorder). Reverse-verified on each rule it adds (2026-12-19).

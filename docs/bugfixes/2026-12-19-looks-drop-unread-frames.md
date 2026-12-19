@@ -39,9 +39,9 @@ quarters were missing (a download that stopped: macOS opens it and says 24 s, on
   not one per moment: each leaves AVFoundation threads behind for good. After three of them in one call its other moments aren't
   asked for. A picture that didn't come is an unread moment, never black.
 - A timeline look names the clips on screen that the composition couldn't put in (`clips_without_picture`, as `motions_without_picture`
-  does for cleaned-up motions): their file can't be opened, or has nothing left in the part they use, as the builder itself says
-  (`Built.leftOut`). It still shows the rest: a missing logo must not hide the film. inspect_video reports no black picture over such
-  a clip and says so. A file macOS can't open is refused, or counted as not read, with the reason.
+  does for cleaned-up motions), as the builder itself says (`Built.leftOut`), without guessing why. It still shows the rest: a missing
+  logo must not hide the film. inspect_video names them too, at every sampled moment, and reports no black picture over one. A file
+  macOS can't open is refused, or counted as not read, with the reason.
 
 ## Verification
 
@@ -59,12 +59,16 @@ The review of that fix (CXNE3) found two things in it, both red before they were
   fails at once (a CI runner is a virtual one) it would have passed without the bound. A generator of the check's own now never
   answers, over a file with nothing wrong with it; taking the bound out turns it red wherever it runs.
 
+The last review (CXNE4) found one more: inspect_video asked for the missing clips only where the picture was black, so a missing
+overlay above good footage left its coverage "complete". Red before the fix; it now asks at every sampled moment.
+
 ## Lessons
 
 - A helper that returns "what it could get" hides what it couldn't: return both, so no caller can mistake one for the other. A
   `try?` before `?? []` does the same: keep "couldn't open it" apart from "there is none".
 - A framework's plain and composed requests fail differently over the same file. Give a composed one a bound, and expect what
   gave up to stay behind: limit how often that can happen.
+- Look for what is missing where it should be, not where its absence happens to show: something else can fill the place.
 - A share of the frames never proves that nothing is there. What was seen can stand on a part; "none" needs the whole, or its
   denominator in the same sentence.
 - A check of a hang must bring the hang with it. One that relies on the platform to misbehave passes on a platform that doesn't.
