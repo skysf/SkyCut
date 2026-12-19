@@ -127,7 +127,10 @@ enum AIShotScan {
 
     private static func read(_ url: URL, control: AIShotScanControl) async -> Swift.Result<Result, AIToolError> {
         let asset = AVURLAsset(url: url)
-        guard let found = try? await asset.loadTracks(withMediaType: .video).first else {
+        guard let tracks = try? await asset.loadTracks(withMediaType: .video) else {
+            return .failure(AIToolError(await AIUnreadableVideo.reason(for: url)))
+        }
+        guard let found = tracks.first else {
             return .failure(AIToolError("\(url.lastPathComponent) has no picture to find shots in."))
         }
         let natural = (try? await found.load(.naturalSize)) ?? CGSize(width: 16, height: 9)

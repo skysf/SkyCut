@@ -32,7 +32,9 @@ enum AILookText {
         let state = project.state
         let label = target.label(project)
         AICallLines.letGo()
-        let duration = (try? await MediaAssetCache.asset(for: target.url).asset.load(.duration).seconds) ?? 0
+        guard let duration = try? await MediaAssetCache.asset(for: target.url).asset.load(.duration).seconds else {
+            throw AIToolError(await AIUnreadableVideo.reason(for: target.url))
+        }
         let upper = min(target.range.upperBound, duration)
         let lower = min(target.range.lowerBound, upper)
         guard upper - lower > 0.2 else { throw AIToolError("There is nothing to scan between \(lower) and \(upper) s.") }

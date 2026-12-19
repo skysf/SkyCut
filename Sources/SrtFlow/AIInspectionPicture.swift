@@ -42,7 +42,16 @@ enum AIInspectionPicture {
             let times = Array(sampling.times[start..<min(start + 12, sampling.times.count)])
             let batch = try await pictures(state, style: style, file: file, at: times)
             if !batch.missed.isEmpty { limitations.append("Some requested pictures were unreadable; missing frames were not treated as black.") }
-            black += batch.frames.filter { AIBlackBars.luma(of: $0.image).map(AIInspection.isBlack) ?? false }.map(\.time)
+            let dark = batch.frames.filter { AIBlackBars.luma(of: $0.image).map(AIInspection.isBlack) ?? false }.map(\.time)
+            // Black because the file of a clip on screen can't be opened isn't a black picture of the film.
+            if file == nil, !(await AIClipsWithoutPicture.onScreen(state, at: dark)).isEmpty {
+                for time in dark {
+                    if await AIClipsWithoutPicture.onScreen(state, at: [time]).isEmpty { black.append(time) }
+                }
+                limitations.append("Some clips on screen have a file that can't be opened; black pictures there were not reported.")
+            } else {
+                black += dark
+            }
         }
         let range = named ?? 0...scope.duration
         var scanned = false

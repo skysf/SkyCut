@@ -44,8 +44,10 @@ enum AILookFiles {
             } else {
                 let asset = MediaAssetCache.asset(for: url).asset
                 let duration = (try? await asset.load(.duration).seconds) ?? 0
-                let pictures = (try? await asset.loadTracks(withMediaType: .video)) ?? []
-                if pictures.isEmpty {
+                let pictures = try? await asset.loadTracks(withMediaType: .video)
+                if pictures == nil {
+                    read.missed = [0]   // macOS can't open it: not read, never "sound only"
+                } else if pictures?.isEmpty == true {
                     entry["note"] = "sound only: measure it with listen"
                 } else {
                     entry["duration"] = AIFormat.seconds(duration)

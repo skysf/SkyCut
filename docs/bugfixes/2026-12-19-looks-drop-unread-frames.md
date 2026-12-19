@@ -10,6 +10,9 @@ quarters were missing (a download that stopped: macOS opens it and says 24 s, on
 - edit_clip's subject focus on the missing part said "none found: filled around the centre", `remove_black_bars` measured one
   frame of five and said "none" (one dark frame would have been cropped as letterboxed).
 - `look` at the timeline, and `inspect_video` without `file`, never answered: no error, no frame, a thread waiting for good.
+- A fresh review of the fix found two neighbours. A clip whose file can't be opened at all (gone, on an ejected drive) plays as
+  black in the preview: the look described that black, and inspect_video reported it as a black picture. And a file still being
+  written, without its index yet, "has no picture. Use listen", was "sound only" among several, had "nothing to scan".
 
 ## Root cause
 
@@ -21,6 +24,7 @@ quarters were missing (a download that stopped: macOS opens it and says 24 s, on
    comes either; a new generator on the same composition answers it at once (measured 2026-12-19, macOS 26.7.3).
 3. When a composed picture did fail with an error, `AIFrameComposer` drew the titles on black and passed that on as the moment's
    picture.
+4. `(try? await asset.loadTracks(…)) ?? []` makes "macOS can't open it" and "it has no such track" the same empty list.
 
 ## Fix
 
@@ -33,17 +37,22 @@ quarters were missing (a download that stopped: macOS opens it and says 24 s, on
   generator. The files on screen at that moment are read on their own first from then on, so a damaged file costs one such wait,
   not one per moment: each leaves AVFoundation threads behind for good. After three of them in one call its other moments aren't
   asked for. A picture that didn't come is an unread moment, never black.
+- A timeline look names the clips on screen whose file can't be opened (`clips_without_picture`, as `motions_without_picture` does
+  for cleaned-up motions) and still shows the rest: a missing logo must not hide the film. inspect_video reports no black picture
+  over such a clip and says so. A file macOS can't open is refused, or counted as not read, with the reason.
 
 ## Verification
 
 - `scripts/check-neural-engine.sh`, `UnreadFrameChecks`: the damaged file through the real tools (text_scan, a timeline look, a
-  file look, several files, subject focus, black bars, inspect_video), and a shot without its frame. Before the fix: 19 of its
-  checks red, the timeline look and inspect_video without an answer after 60 and 90 s.
+  file look, several files, subject focus, black bars, inspect_video), a shot without its frame, a clip whose file is gone and a
+  file without its index. Before the fix: 19 of its checks red, the timeline look and inspect_video without an answer after 60
+  and 90 s.
 - `checks/neural-engine-wiring.sh`: every look counts unread frames; the composer's only composed request is inside its bound.
 
 ## Lessons
 
-- A helper that returns "what it could get" hides what it couldn't: return both, so no caller can mistake one for the other.
+- A helper that returns "what it could get" hides what it couldn't: return both, so no caller can mistake one for the other. A
+  `try?` before `?? []` does the same: keep "couldn't open it" apart from "there is none".
 - A framework's plain and composed requests fail differently over the same file. Give a composed one a bound, and expect what
   gave up to stay behind: limit how often that can happen.
 - The long-term rule: [the Neural Engine](../architecture/neural-engine.md) section 2, item 4.

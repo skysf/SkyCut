@@ -107,6 +107,14 @@ enum AILookTool {
             "vision_coverage": coverage.json
         ]
         await AIMotionFiles.reporting(state, projectURL: projectURL, at: times, in: &payload)
+        let without = await AIClipsWithoutPicture.onScreen(state, at: times)
+        if !without.isEmpty {
+            payload["clips_without_picture"] = [
+                "clips": .array(without.map { .string(ids.short($0.id)) }),
+                "note": .string("Their files can't be opened (moved, on an ejected drive, or still being written), so the preview and "
+                    + "these pictures leave them out: what is black or bare there isn't the film's. Look at each with file to see why.")
+            ]
+        }
         return finish(&payload, frames: read.frames, size: size, wantsImage: wantsImage, sound: try await strip)
     }
 
@@ -144,9 +152,11 @@ enum AILookTool {
             realSize = imageSize(url)
         } else {
             let asset = MediaAssetCache.asset(for: url).asset
-            guard let tracks = try? await asset.loadTracks(withMediaType: .video), !tracks.isEmpty else {
-                throw AIToolError("\(url.lastPathComponent) has no picture. Use listen to measure its sound.")
+            // A file macOS can't open (damaged, still being written) isn't one without a picture.
+            guard let tracks = try? await asset.loadTracks(withMediaType: .video) else {
+                throw AIToolError(await AIUnreadableVideo.reason(for: url))
             }
+            guard !tracks.isEmpty else { throw AIToolError("\(url.lastPathComponent) has no picture. Use listen to measure its sound.") }
             let duration = (try? await asset.load(.duration).seconds) ?? 0
             times = try requestedTimes(args)
             if times.isEmpty {

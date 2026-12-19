@@ -64,6 +64,8 @@ data = open(sys.argv[1], "rb").read()
 start = data.index(b"mdat") + 4
 open(sys.argv[2], "wb").write(data[:start + (len(data) - start) // 4])
 PYTHON
+# And one macOS can't open at all: its index comes last and isn't written yet.
+head -c 200000 "${ROOT}/work/shots.mp4" > "${ROOT}/work/unfinished.mp4"
 SRTFLOW_NEURAL_ENGINE_CHECK_DIR="${ROOT}/work" SRTFLOW_SMOKE_SCRIPT="${ROOT}/isolated" SRTFLOW_SMOKE_MUTE=1 \
 python3 - "${APP}/Contents/MacOS/NeuralEngineCheck" <<'PYTHON'
 import subprocess

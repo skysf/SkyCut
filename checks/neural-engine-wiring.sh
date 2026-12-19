@@ -95,6 +95,8 @@ require("BoundedReply.within(AIFrameComposer.momentWait)" in composer and compos
         "AIFrameComposer waits for a composed picture only within momentWait (over unreadable media it never comes)")
 inspection = sources["Sources/SrtFlow/AIInspectionPicture.swift"]
 require("batch.missed" in inspection, "inspect_video names unread pictures as a limitation")
+require("AIClipsWithoutPicture.onScreen(" in inspection and "AIClipsWithoutPicture.onScreen(" in sources["Sources/SrtFlow/AILookTool.swift"],
+        "a timeline look and inspect_video know the clips whose file can't be opened (their black isn't the film's)")
 
 # One report for get_status and get_settings; nothing at launch.
 for path in ["Sources/SrtFlow/AIProjectTools.swift", "Sources/SrtFlow/AISettingsTools.swift"]:

@@ -127,5 +127,50 @@ import SrtFlowMCPKit
     let took = ProcessInfo.processInfo.systemUptime - start
     print(String(format: "    (inspect_video's pictures over the damaged file: %.1f s)", took))
     check(took < 35, "its 36 unreadable moments don't wait one by one: the file that stalled once is asked on its own first (\(took) s)")
+    await unopenedChecks(folder, project, info, context)
     check(await eventually(10) { NeuralWork.shared.counts().total == 0 }, "every slot is free again")
+}
+
+/// Files macOS can't open at all: one that is gone (its clip plays as black in the preview) and one without its index yet.
+@MainActor private func unopenedChecks(_ folder: URL, _ project: VideoEditProject, _ info: MediaInfo, _ context: AICallContext) async {
+    let gone = folder.appendingPathComponent("gone.mp4"), whole = folder.appendingPathComponent("shots.mp4")
+    let unfinished = folder.appendingPathComponent("unfinished.mp4")
+    var state = TimelineState()
+    state.mainMagnet = false
+    let missing = EditClip(sourceURL: gone, sourceStart: 0, sourceDuration: 6, timelineStart: 0, info: info)
+    let there = EditClip(sourceURL: whole, sourceStart: 0, sourceDuration: 6, timelineStart: 6, info: info)
+    state.mainClips = [missing, there]
+    project.restoreTimeline(state)
+    let ids = AIShortIDs(state: project.state)
+    func look(_ arguments: JSONValue) async -> Result<JSONValue, Error> {
+        do {
+            return .success(try await AICallContext.$current.withValue(context) { try await AILookTool.look(AIToolArguments(arguments), project) }.payload)
+        } catch { return .failure(error) }
+    }
+    func refusal(_ result: Result<JSONValue, Error>) -> String {
+        if case .failure(let error) = result { return (error as? AIToolError)?.message ?? "\(error)" }
+        return "answered"
+    }
+    let timeline = try? await look(["times": [2, 8], "image": false]).get()
+    checkEqual(timeline?["clips_without_picture"]?["clips"]?.arrayValue?.compactMap(\.stringValue), [ids.short(missing.id)],
+               "a timeline look names the clip whose file is gone, so its black isn't taken for the film's")
+    let fine = try? await look(["times": [8], "image": false]).get()
+    check(fine != nil && fine?["clips_without_picture"] == nil, "and says nothing of it at a moment without that clip")
+    var limitations: [String] = []
+    let outcome = try? await AIInspectionPicture.inspect(
+        project.state, style: project.state.subtitleStyle(appWide: EncodeQueue.burnIn.burnInStyle),
+        scope: .init(ranges: [0...12], duration: 12), named: nil, file: nil, limitations: &limitations, token: ExportCancellationToken()
+    )
+    checkEqual(outcome?.findings.filter { $0.kind == "black_frame" }.count, 0, "inspect_video doesn't call the missing file's black a black picture")
+    check(limitations.contains { $0.contains("can't be opened") }, "and says why (\(limitations))")
+
+    let file = refusal(await look(["file": .string(unfinished.path), "image": false]))
+    check(file.contains("could not read pictures") && !file.contains("has no picture"), "a file without its index yet wasn't read, it isn't one without a picture (\(file))")
+    let scan = refusal(await look(["text_scan": true, "file": .string(unfinished.path)]))
+    check(scan.contains("could not read pictures"), "nor one with nothing to scan (\(scan))")
+    let shots = refusal(await look(["shots": true, "file": .string(unfinished.path), "image": false]))
+    check(shots.contains("could not read pictures"), "nor one with no shots (\(shots))")
+    let files = try? await look(["files": [.string(whole.path), .string(unfinished.path)], "image": false]).get()
+    checkEqual(files?["vision_coverage"]?["not_read"]?.doubleValue, 1, "among several files it counts as not read")
+    check(files?["files"]?.arrayValue?.last?["note"]?.stringValue?.contains("could not read pictures") == true, "and isn't called sound only")
 }
