@@ -11,16 +11,16 @@ func runServiceChecks() {
     scans.open()
     let first = box.value, second = NeuralEngineState.Instance(pid: 901, started: 5)
     let lookup = NeuralEngineLookup(scan: { scans.pass(); return box.value }, clock: clock.reading)
-    checkEqual(lookup.current(), first, "the first lookup scans")
+    checkEqual(lookup.current(), .init(instance: first, at: 1_000), "the first lookup scans, and says when")
     box.value = second
     clock.advance(NeuralEngineService.rememberedFor - 0.1)
-    checkEqual(lookup.current(), first, "within 5 s its answer is reused")
+    checkEqual(lookup.current(), .init(instance: first, at: 1_000), "within 5 s its answer is reused, with the time it is from")
     checkEqual(scans.started, 1, "without another scan")
-    checkEqual(lookup.fresh(), second, "a reading or the click on Restart… scans now")
-    checkEqual(lookup.current(), second, "and later lookups get what it found")
+    checkEqual(lookup.fresh().instance, second, "a reading or the click on Restart… scans now")
+    checkEqual(lookup.current(), .init(instance: second, at: clock.now), "and later lookups get what it found")
     box.value = nil
     lookup.forget()
-    checkEqual(lookup.current(), nil, "a confirmed stop drops what was remembered: the next lookup scans")
+    checkEqual(lookup.current().instance, nil, "a confirmed stop drops what was remembered: the next lookup scans")
 
     group("service: found by path and owner, read with ps, never signalled")
     checkEqual(NeuralEngineService.path.hasSuffix("/ANECompilerService.xpc/Contents/MacOS/ANECompilerService"), true,

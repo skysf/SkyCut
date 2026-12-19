@@ -1648,7 +1648,8 @@
   person's restart (through the real NeuralEngineRestart with a recorder), an old attempt, also one begun with none running and
   bound to a since-replaced instance, blocks nothing while a slot is free, before a new instance runs too, and only a fresh
   attempt's success ends "checking" (until then SkyCut never says it works); the same for an attempt whose service ended by
-  itself with none started since, and for one older than a success of its kind. The bug's regression guard:
+  itself with none started since, and for one older than a success of its kind; a reading from before a replacement that
+  arrives after it changes nothing. The bug's regression guard:
   `IsolationChecks` (two Vision calls that never return through `AIVision.analyze` hold only their own slots; a job on
   `MediaReadQueue.analysis` still finishes; reverse test: Vision back on `analysis`, the job never ran) and `PromptReplyChecks`
   (with Vision and the classifier never answering, a 12-frame look, a shots look, subject focus and listen describe answer

@@ -82,8 +82,8 @@ struct NeuralEngineStatusReport: Equatable, Sendable {
     /// shown to the person: plan 8.1).
     var restartAt: Date?
     var restartDetail: String?
-    /// Nothing of SkyCut's waits any more, but since the service it used was stopped nothing of it has succeeded yet either: not
-    /// said to work before it does.
+    /// Nothing of SkyCut's waits any more, but none of the work that waited for the service before it was stopped has succeeded
+    /// since: not said to work before it does.
     var unproven = false
     /// Whether this Mac has a Neural Engine at all (nil until read once, off the main actor); not a health measure.
     var available: Bool?

@@ -31,6 +31,13 @@ private func failed(_ result: JSONValue) -> Bool { result["isError"]?.boolValue 
     let normal = await route(router, ["restart_neural_engine": true])
     check(failed(normal) && (payload(normal)?["status"]?.stringValue == "not_needed"), "normal: refused as not needed (\(normal))")
     check(!monitor.showsPill, "and no pill")
+    let slots = monitor.slotsGone
+    monitor.slotsGone = { true }
+    let held = await route(router, ["restart_neural_engine": true])
+    check(failed(held) && "\(held)".contains("quit and reopen SkyCut") && !"\(held)".contains("Repeat the look"),
+          "nothing waiting but no slot left: told that only reopening SkyCut helps, not to try again (\(held))")
+    monitor.slotsGone = slots
+    monitor.refresh()
 
     // The service as this check says it is (never the real one): running at first.
     let service = InstanceBox()

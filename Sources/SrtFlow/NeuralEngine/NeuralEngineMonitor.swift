@@ -57,18 +57,17 @@ final class NeuralEngineMonitor {
 
     init(ledger: NeuralEngineLedger, reader: (@Sendable () -> NeuralEngineState.Reading)? = nil) {
         self.ledger = ledger
-        let clock = ledger.clock
-        self.reader = reader ?? { NeuralEngineMonitor.readService(at: clock) }
+        self.reader = reader ?? { NeuralEngineMonitor.readService() }
         bootDate = Date().addingTimeInterval(-ledger.clock())
         ledger.onChange { [weak self] in
             Task { @MainActor in self?.changed() }
         }
     }
 
-    /// The real service, read once: its instance (a fresh scan) and its CPU time.
-    nonisolated static func readService(at clock: @Sendable () -> Double) -> NeuralEngineState.Reading {
-        guard let instance = NeuralEngineService.fresh() else { return .init(at: clock(), instance: nil, cpuSeconds: nil) }
-        return .init(at: clock(), instance: instance, cpuSeconds: NeuralEngineService.cpuSeconds(of: instance))
+    /// The real service, read once: its instance (a fresh scan, whose time is the reading's) and its CPU time.
+    nonisolated static func readService() -> NeuralEngineState.Reading {
+        let look = NeuralEngineService.fresh()
+        return .init(at: look.at, instance: look.instance, cpuSeconds: look.instance.flatMap(NeuralEngineService.cpuSeconds))
     }
 
     // MARK: Inputs
@@ -139,13 +138,13 @@ final class NeuralEngineMonitor {
             restart = .stopped(checking: true)
             restartAt = Date()
         }
-        if restart == .stopped(checking: true), !rules.unproven { restart = .stopped(checking: false) }
+        if restart == .stopped(checking: true), rules.unproven.isEmpty { restart = .stopped(checking: false) }
         if evaluation.state == .normal {
             requested = false
-            // Nothing waits: the pill goes once the restart is over and SkyCut's work has succeeded since the service it used ended.
-            if !rules.unproven, restart != .waitingForPassword, restart != .stillEnding { restartFromPill = false }
+            // Nothing waits: the pill goes once the restart is over and what had waited has succeeded since.
+            if rules.unproven.isEmpty, restart != .waitingForPassword, restart != .stillEnding { restartFromPill = false }
         }
-        next.unproven = evaluation.state == .normal && rules.unproven
+        next.unproven = evaluation.state == .normal && !rules.unproven.isEmpty
         if restart == .stopped(checking: false) { restartFromPill = false }
         let stuck = evaluation.state == .stuck
         if stuck, !wasStuck { laterHidden = false }
@@ -188,12 +187,15 @@ final class NeuralEngineMonitor {
 
     private func sample() async {
         while !Task.isCancelled {
-            let reader = self.reader
-            let reading = await withCheckedContinuation { continuation in
-                Self.readQueue.async { continuation.resume(returning: reader()) }
+            let reader = self.reader, ledger = self.ledger
+            // Recorded where it was read, one after another: no reading waits for the main actor while a newer one goes ahead.
+            await withCheckedContinuation { continuation in
+                Self.readQueue.async {
+                    ledger.record(reader())
+                    continuation.resume()
+                }
             }
             guard !Task.isCancelled else { return }
-            ledger.record(reading)
             try? await Task.sleep(for: readingInterval)
         }
     }

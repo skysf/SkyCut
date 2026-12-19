@@ -88,8 +88,8 @@ final class NeuralWork: @unchecked Sendable {
 
     let ledger: NeuralEngineLedger
     let limits: Limits
-    /// The compile service's instance at an attempt's start (checks inject a fake).
-    let instance: @Sendable () -> NeuralEngineState.Instance?
+    /// The compile service as looked up for an attempt's start (checks inject a fake).
+    let look: @Sendable () -> NeuralEngineLookup.Look
     private let schedule: Schedule
 
     private let lock = NSLock()
@@ -104,11 +104,11 @@ final class NeuralWork: @unchecked Sendable {
     private static let timers = DispatchQueue(label: "SrtFlow.NeuralWork.timers", qos: .userInitiated)
 
     init(ledger: NeuralEngineLedger, limits: Limits = Limits(),
-         instance: @escaping @Sendable () -> NeuralEngineState.Instance? = { NeuralEngineService.current() },
+         look: @escaping @Sendable () -> NeuralEngineLookup.Look = { NeuralEngineService.current() },
          schedule: @escaping Schedule = { seconds, action in timers.asyncAfter(deadline: .now() + max(0, seconds), execute: action) }) {
         self.ledger = ledger
         self.limits = limits
-        self.instance = instance
+        self.look = look
         self.schedule = schedule
     }
 
@@ -233,12 +233,12 @@ final class NeuralWork: @unchecked Sendable {
 
     private func launch(_ item: Item) {
         let body: @Sendable () -> Void = { [self] in
-            let found = instance()
+            let service = look()
             // Right before it runs: a thread may come late, and finding the service takes a moment. Nothing started, so there is no
             // attempt either.
             if item.reply.isDone { return finish(item, .failure(.cancelled)) }
             if let miss = over(item) { return finish(item, .failure(miss)) }
-            let id = ledger.begin(item.kind, instance: found)
+            let id = ledger.begin(item.kind, instance: service.instance, seenAt: service.at)
             lock.withLock { item.attempt = id }
             let result = item.work()
             if case .success = result { ledger.end(id, succeeded: true) } else { ledger.end(id, succeeded: false) }

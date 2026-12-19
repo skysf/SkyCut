@@ -26,7 +26,7 @@ private let second = Instance(pid: 4300, started: 1_766_000_900)
         ledger = NeuralEngineLedger(clock: clock.reading)
         service.value = first
         let service = service, clock = clock, recorder = recorder
-        work = NeuralWork(ledger: ledger, instance: { service.value }, schedule: timers.schedule)
+        work = NeuralWork(ledger: ledger, look: { .init(instance: service.value, at: clock.now) }, schedule: timers.schedule)
         monitor = NeuralEngineMonitor(ledger: ledger, reader: { .init(at: clock.now, instance: service.value, cpuSeconds: service.value == nil ? nil : clock.now) })
         monitor.readingInterval = .seconds(3_600)   // only the readings fed below (and its first one) count
         let work = work
@@ -43,9 +43,12 @@ private let second = Instance(pid: 4300, started: 1_766_000_900)
         return outcome
     }
 
-    /// The monitor's reading of the service as it is now.
-    func read() {
-        ledger.record(.init(at: clock.now, instance: service.value, cpuSeconds: service.value == nil ? nil : clock.now))
+    /// A second later this is what runs, and a reading finds it. The monitor's own first reading, of what ran before, may arrive
+    /// after it: it is older, and changes nothing.
+    func finds(_ instance: Instance?) {
+        clock.advance(1)
+        service.value = instance
+        ledger.record(.init(at: clock.now, instance: instance, cpuSeconds: instance == nil ? nil : clock.now))
     }
 }
 
@@ -62,15 +65,14 @@ private func succeeded<T: Equatable>(_ outcome: Outcome<T>, _ value: T) -> Bool 
         let gate = Gate()
         let hung = rig.start(.vision) { gate.pass(); return 1 }
         check(await eventually { gate.started == 1 }, "a Vision attempt started with no service running")
-        rig.service.value = first
-        rig.read()                // the first instance seen: the attempt is its
+        rig.finds(first)          // the first instance seen: the attempt is its
         rig.timers.advance(15.1)
         check(await eventually { hung.result != nil }, "answered at its 15 s deadline; it never returns")
         let held = rig.start(.vision) { 2 }
         check(await eventually { held.result != nil }, "while that instance runs, the next Vision call answers at once")
         checkEqual(held.result.map { if case .failure(.waiting) = $0 { true } else { false } }, true, "as waiting")
-        rig.service.value = second
-        rig.read()                // replaced
+        rig.finds(second)         // replaced
+        rig.ledger.record(.init(at: rig.clock.now - 0.5, instance: first, cpuSeconds: 900))   // read just before, recorded just after
         let fresh = rig.start(.vision) { 3 }
         check(await eventually { fresh.result != nil }, "after the replacement the next Vision call answers")
         check(succeeded(fresh, 3), "by running: the old attempt only holds its slot (\(String(describing: fresh.result)))")
@@ -81,12 +83,10 @@ private func succeeded<T: Equatable>(_ outcome: Outcome<T>, _ value: T) -> Bool 
         let other = Gate()
         let hungToo = rig.start(.vision) { other.pass(); return 4 }
         check(await eventually { other.started == 1 }, "a second attempt started with none running")
-        rig.service.value = Instance(pid: 4400, started: 1_766_001_800)
-        rig.read()
+        rig.finds(Instance(pid: 4400, started: 1_766_001_800))
         rig.timers.advance(15.1)
         check(await eventually { hungToo.result != nil }, "answered at its deadline")
-        rig.service.value = Instance(pid: 4500, started: 1_766_002_700)
-        rig.read()
+        rig.finds(Instance(pid: 4500, started: 1_766_002_700))
         check(rig.work.noSlotLeft, "both Vision slots held by attempts of replaced instances: reopening SkyCut is the way back")
         gate.open()
         other.open()
@@ -101,8 +101,7 @@ private func succeeded<T: Equatable>(_ outcome: Outcome<T>, _ value: T) -> Bool 
         check(await eventually { gate.started == 1 }, "a Vision attempt on the running service")
         rig.timers.advance(15.1)
         check(await eventually { hung.result != nil }, "late; it never returns")
-        rig.service.value = nil
-        rig.read()                // nothing runs any more, and nothing wakes the service but SkyCut's own work
+        rig.finds(nil)            // nothing runs any more, and nothing wakes the service but SkyCut's own work
         let next = rig.start(.vision) { 2 }
         check(await eventually { next.result != nil }, "the next Vision call answers")
         check(succeeded(next, 2), "by running beside it (\(String(describing: next.result)))")
@@ -112,8 +111,7 @@ private func succeeded<T: Equatable>(_ outcome: Outcome<T>, _ value: T) -> Bool 
         _ = rig.start(.vision) { other.pass(); return 3 }
         check(await eventually { other.started == 1 }, "another one hangs")
         rig.timers.advance(15.1)
-        rig.service.value = nil
-        rig.read()
+        rig.finds(nil)
         check(!rig.work.noSlotLeft, "both slots held with no service to restart: for now they may just be slow")
         rig.timers.advance(600)
         check(rig.work.noSlotLeft, "ten minutes on, reopening SkyCut is the way back")
@@ -182,8 +180,7 @@ private func succeeded<T: Equatable>(_ outcome: Outcome<T>, _ value: T) -> Bool 
         check(await eventually { rig.work.counts().total == 0 }, "the old attempt returns after the stop, with its answer")
         rig.monitor.refresh()
         checkEqual(rig.monitor.report.restart, .stopped(checking: true), "an old attempt's success proves nothing about the new instance")
-        rig.service.value = second
-        rig.read()
+        rig.finds(second)
         rig.monitor.refresh()
         checkEqual(rig.monitor.report.restart, .stopped(checking: true), "nor does seeing the new instance run")
         let fresh = rig.start(.vision) { 5 }

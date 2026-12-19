@@ -91,7 +91,11 @@ struct Rig {
         timers = ManualTimers(clock: clock)
         ledger = NeuralEngineLedger(clock: clock.reading)
         let box = instance, clock = clock
-        work = NeuralWork(ledger: ledger, instance: { clock.advance(scan); return box.value }, schedule: timers.schedule)
+        work = NeuralWork(ledger: ledger, look: {
+            let at = clock.now
+            clock.advance(scan)
+            return .init(instance: box.value, at: at)
+        }, schedule: timers.schedule)
     }
 
     @discardableResult

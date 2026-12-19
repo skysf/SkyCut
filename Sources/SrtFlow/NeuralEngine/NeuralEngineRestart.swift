@@ -190,7 +190,7 @@ final class NeuralEngineRestart {
 
     /// The running instance and its start line, read as the root script will compare it (NeuralEngineService).
     nonisolated static func findService() -> (NeuralEngineState.Instance, String)? {
-        guard let instance = NeuralEngineService.fresh(), let line = NeuralEngineService.startLine(of: instance) else { return nil }
+        guard let instance = NeuralEngineService.fresh().instance, let line = NeuralEngineService.startLine(of: instance) else { return nil }
         return (instance, line)
     }
 

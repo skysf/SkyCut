@@ -40,11 +40,7 @@ enum NeuralEngineRequest {
         }
         monitor.refresh()
         guard monitor.report.state != .normal else {
-            throw AIToolError(monitor.report.unproven
-                ? "The Neural Engine was just restarted and nothing of SkyCut's waits for it now, so there is nothing to ask for. Repeat "
-                    + "the look, listen or voice line that said 'not checked': it shows whether SkyCut works again."
-                : "SkyCut's Neural Engine work is working normally, so there is nothing to restart. If a look or listen "
-                    + "said 'not checked', read get_status neural_engine first.",
+            throw AIToolError(refused(monitor.report),
                               details: ["status": "not_needed", "neural_engine": NeuralEngineStatusJSON.current(), "retryable": false])
         }
         let pending = monitor.report.requestedByAI, underway = monitor.report.restartUnderway
@@ -59,6 +55,20 @@ enum NeuralEngineRequest {
         ])
     }
 
+    /// Why there is nothing to ask for while nothing of SkyCut's waits.
+    private static func refused(_ report: NeuralEngineStatusReport) -> String {
+        if report.noSlotLeft {
+            return "Some of SkyCut's earlier Neural Engine work never came back and still holds its place, so restarting can't help it. "
+                + "Tell the user once: save, then quit and reopen SkyCut."
+        }
+        if report.unproven {
+            return "The Neural Engine was just restarted and nothing of SkyCut's waits for it now, so there is nothing to ask for. Repeat "
+                + "the look, listen or voice line that said 'not checked': it shows whether SkyCut works again."
+        }
+        return "SkyCut's Neural Engine work is working normally, so there is nothing to restart. If a look or listen said "
+            + "'not checked', read get_status neural_engine first."
+    }
+
     /// What to tell the person, never to click what isn't there.
     private static func waiting(_ report: NeuralEngineStatusReport) -> String {
         if report.restart == .waitingForPassword {
@@ -71,7 +81,7 @@ enum NeuralEngineRequest {
         }
         guard report.canRestart else {
             return "There is nothing to restart right now: the part of macOS that SkyCut can restart isn't running (or hasn't been "
-                + "read yet). Tell the user once: SkyCut's toolbar now shows a Neural Engine button that says what SkyCut can't do, "
+                + "read yet). Repeat the look, listen or voice line first: with nothing to wait for it may work now. Tell the user once: SkyCut's toolbar now shows a Neural Engine button that says what SkyCut can't do, "
                 + "and it offers Restart… if macOS runs that part again. Never suggest Terminal commands."
         }
         return "SkyCut now shows a Neural Engine button in its toolbar. Tell the user once: clicking it and then Restart… asks "

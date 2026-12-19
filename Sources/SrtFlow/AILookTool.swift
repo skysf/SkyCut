@@ -111,8 +111,8 @@ enum AILookTool {
         if !without.isEmpty {
             payload["clips_without_picture"] = [
                 "clips": .array(without.map { .string(ids.short($0.id)) }),
-                "note": .string("Their files can't be opened (moved, on an ejected drive, or still being written), so the preview and "
-                    + "these pictures leave them out: what is black or bare there isn't the film's. Look at each with file to see why.")
+                "note": .string("Their files can't be opened (moved, on an ejected drive, still being written or converted), so the "
+                    + "preview and these pictures leave them out: what is black or bare there isn't the film's. Look at each with file to see why.")
             ]
         }
         return finish(&payload, frames: read.frames, size: size, wantsImage: wantsImage, sound: try await strip)

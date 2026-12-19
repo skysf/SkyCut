@@ -23,11 +23,11 @@ enum NeuralEngineService {
 
     private static let lookup = NeuralEngineLookup(scan: { scan() })
 
-    /// The running instance, or nil when none runs, as of the last few seconds. Blocking (about 2 ms for a full scan).
-    static func current() -> NeuralEngineState.Instance? { lookup.current() }
+    /// The running instance, or none, as of the last few seconds, and when it was looked up. Blocking (about 2 ms for a full scan).
+    static func current() -> NeuralEngineLookup.Look { lookup.current() }
 
     /// The running instance now, remembered for `current()`.
-    static func fresh() -> NeuralEngineState.Instance? { lookup.fresh() }
+    static func fresh() -> NeuralEngineLookup.Look { lookup.fresh() }
 
     /// The instance a remembered lookup may name was stopped.
     static func forget() { lookup.forget() }
@@ -91,10 +91,16 @@ enum NeuralEngineService {
 
 /// A scan's answer, remembered for `NeuralEngineService.rememberedFor` seconds (checks give it a fake scan and clock).
 final class NeuralEngineLookup: @unchecked Sendable {
+    /// What ran (nil: none), and when that was looked up (uptime): a later look may find another.
+    struct Look: Equatable, Sendable {
+        var instance: NeuralEngineState.Instance?
+        var at: Double
+    }
+
     private let lock = NSLock()
     private let scan: @Sendable () -> NeuralEngineState.Instance?
     private let clock: @Sendable () -> Double
-    private var stored: (instance: NeuralEngineState.Instance?, at: Double)?
+    private var stored: Look?
 
     init(scan: @escaping @Sendable () -> NeuralEngineState.Instance?,
          clock: @escaping @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime }) {
@@ -102,18 +108,17 @@ final class NeuralEngineLookup: @unchecked Sendable {
         self.clock = clock
     }
 
-    func current() -> NeuralEngineState.Instance? {
+    func current() -> Look {
         let now = clock()
         let remembered = lock.withLock { stored.flatMap { now - $0.at < NeuralEngineService.rememberedFor && now >= $0.at ? $0 : nil } }
-        if let remembered { return remembered.instance }
-        return fresh()
+        return remembered ?? fresh()
     }
 
-    func fresh() -> NeuralEngineState.Instance? {
+    func fresh() -> Look {
         let now = clock()
-        let found = scan()
+        let found = Look(instance: scan(), at: now)
         // A slower scan that began earlier never replaces a newer one's answer.
-        lock.withLock { if now >= (stored?.at ?? now) { stored = (found, now) } }
+        lock.withLock { if now >= (stored?.at ?? now) { stored = found } }
         return found
     }
 

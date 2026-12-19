@@ -36,8 +36,9 @@
    deadline answers at once; queued work is dropped unstarted at its deadline. Nothing resets a count. An attempt's instance
    lives in one place, the ledger: NeuralWork keeps its id and asks which attempts hold their slots and nothing else
    (`slotHolders`): those of an instance since replaced or stopped (also one begun with none running and bound to it later),
-   those older than a success of their kind, and any while the latest look at the service found none running (there is nothing
-   they could wait for; the state still counts them). New work starts beside such an attempt while a slot is free. "Quit and
+   those older than a success of their kind, and those begun before a look at the service that found none running, with none seen
+   since (there is nothing they could wait for; the state still counts them; one begun after that look may be what wakes the
+   service, and blocks as usual). New work starts beside such an attempt while a slot is free. "Quit and
    reopen SkyCut" only when attempts like these that never returned hold every slot of a kind (with no service running, only
    once they are ten minutes late: before, they may just be slow).
 4. **Answers with coverage, never silence**: every look says per frame what Vision found or `not checked` and why, and
@@ -64,10 +65,13 @@
    belongs to the first seen after); recovery only by a current-instance success; errors and time never recover, and stuck,
    once proven, stays through the service's idle gaps until that success or a replacement. A stop by the person's restart
    retires the instance at once, before another one runs: its attempts are stale, a reading or lookup that still names it is an
-   old one, and "checking" ends only at the success of an attempt begun after it. Until then nothing waits (the state is
-   normal) but SkyCut doesn't say that it works: its line says "Checking…", as it says to reopen SkyCut when a kind has no slot
-   left. How long the service has been busy is its current stretch of busy readings, never the CPU time of its whole life; a
-   pause of over three minutes in the readings ends the stretch; its busy minutes never change the state alone.
+   old one, and "checking" ends only at the success of an attempt begun after it, of a kind that had waited for the service or
+   was on its way to it. Until then nothing waits (the state is normal) but SkyCut doesn't say that it works: its line says
+   "Checking…", as it says to reopen SkyCut when a kind has no slot left. A restart nobody waited for has nothing to prove.
+   Looks at the service (a reading, an attempt's start, the click on Restart…) count in the order they were taken, not the one
+   they arrive in: an older one that names another instance changes nothing. How long the service has been busy is its current
+   stretch of busy readings, never the CPU time of its whole life; a pause of over three minutes in the readings ends the
+   stretch, and the first reading after it says neither busy nor idle; its busy minutes never change the state alone.
 7. **Reading the service** (`NeuralEngineService`, the only place its path is written): every pid's path, the kernel's record
    (root, start time), `/bin/ps` for its CPU time and start line, as the user, with a deadline; every 60 s on a utility queue
    and only while SkyCut has something late, a stopped instance is still ending or Settings shows the row, and once right after

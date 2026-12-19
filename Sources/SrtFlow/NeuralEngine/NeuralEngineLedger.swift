@@ -35,11 +35,11 @@ final class NeuralEngineLedger: @unchecked Sendable {
         lock.withLock { poked = false }
     }
 
-    /// An attempt starts now with the instance looked up at its start (nil: none running). Returns its id.
-    func begin(_ kind: NeuralEngineState.Kind, instance: NeuralEngineState.Instance?) -> UInt64 {
+    /// An attempt starts now with the instance looked up for it (nil: none running), at `seenAt` (nil: now). Returns its id.
+    func begin(_ kind: NeuralEngineState.Kind, instance: NeuralEngineState.Instance?, seenAt: Double? = nil) -> UInt64 {
         let id = lock.withLock { () -> UInt64 in
             nextID += 1
-            state.begin(nextID, kind: kind, at: clock(), instance: instance)
+            state.begin(nextID, kind: kind, at: clock(), instance: instance, seenAt: seenAt)
             return nextID
         }
         changed()
@@ -59,12 +59,12 @@ final class NeuralEngineLedger: @unchecked Sendable {
 
     /// The person's restart (NeuralEngineRestart, on its queue) found this instance, then stopped it: `gone`, or still ending.
     func see(_ instance: NeuralEngineState.Instance) {
-        lock.withLock { state.see(instance) }
+        lock.withLock { state.see(instance, at: clock()) }
         changed()
     }
 
     func stop(_ instance: NeuralEngineState.Instance, gone: Bool) {
-        lock.withLock { state.stop(instance, gone: gone) }
+        lock.withLock { state.stop(instance, gone: gone, at: clock()) }
         changed()
     }
 

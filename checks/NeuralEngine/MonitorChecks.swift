@@ -135,9 +135,10 @@ final class FakeService: @unchecked Sendable {
     pillMonitor.restartChanged(.cancelled, detail: nil)
 
     // Outcomes that stopped nothing for certain, with the service gone: the pill stays until they are read or SkyCut works.
-    let later = NeuralEngineState.Instance(pid: 779, started: 3_000)
-    for (pid, outcome) in [(780, NeuralEngineStatusReport.Restart.targetGone), (781, .cannotTell)] {
-        let running = NeuralEngineState.Instance(pid: Int32(pid), started: later.started + Double(pid))
+    // (The reading after each outcome finds nothing: the service is gone.)
+    pillMonitor.reader = { .init(at: pillClock.now, instance: nil, cpuSeconds: nil) }
+    for (pid, outcome) in [(Int32(780), NeuralEngineStatusReport.Restart.targetGone), (781, .cannotTell)] {
+        let running = NeuralEngineState.Instance(pid: pid, started: 3_000 + Double(pid))
         _ = pillLedger.begin(.vision, instance: running)
         pillClock.advance(20)
         pillMonitor.refresh()

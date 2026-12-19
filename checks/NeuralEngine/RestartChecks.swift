@@ -59,6 +59,7 @@ private func running() -> InstanceBox {
     let recorder = RecorderRunner(), service = running()
     recorder.onRun = { service.value = nil }
     let (restart, monitor, ledger) = rig(recorder, service: service)
+    let waited = ledger.begin(.vision, instance: service.value)
     press(restart)
     checkEqual(monitor.report.restart, .waitingForPassword, "while it runs: waiting for the password")
     press(restart)
@@ -89,6 +90,13 @@ private func running() -> InstanceBox {
     ledger.end(ledger.begin(.vision, instance: nil), succeeded: true)
     monitor.refresh()
     checkEqual(monitor.report.restart, .stopped(checking: false), "SkyCut's next success after it ends the checking")
+    ledger.end(waited, succeeded: false)
+    let idle = running(), quiet = RecorderRunner()
+    quiet.onRun = { idle.value = nil }
+    let (unneeded, unneededMonitor, _) = rig(quiet, service: idle)
+    press(unneeded)
+    check(await eventually(5) { unneededMonitor.report.restart == .stopped(checking: false) }, "a restart nobody waited for is just stopped: nothing to check")
+    checkEqual(NeuralEngineWords.skyCut(unneededMonitor.report, locale: Locale(identifier: "en")), "Working normally", "and SkyCut's line stays what it was")
 
     func failed(_ number: String) -> NeuralEngineRestart.Ran {
         .init(status: 1, error: "execution error: The command exited with a non-zero status. (\(number))\n")
