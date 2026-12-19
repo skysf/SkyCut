@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from mix_export import near
+from motion_evidence import passed_every_check
 from reference_media import FPS, PAGE
 
 
@@ -158,7 +159,7 @@ def add_titles(session):
     if "job_id" in result:
         result = session.job(result)["result"]
     assert result["start"] == 3.25 and result["end"] == 4 and result["track"] == "V3", result
-    assert len(result["checks"]) == 6 and all(item["passed"] for item in result["checks"]), result
+    passed_every_check(result)
 
 
 def check_save_and_versions(session, document):
