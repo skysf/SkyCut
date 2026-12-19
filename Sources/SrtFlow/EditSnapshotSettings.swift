@@ -23,6 +23,9 @@ enum EditSnapshotSettings {
     static func clip(_ clip: EditClip, picture: Bool) -> String {
         var extra: [String: Any] = [:]
         if picture, let upscale = clip.upscale { extra["upscaleTier"] = upscale.tier }
+        // A code shot's record is the clip's media, compared there (EditSnapshotFields): its page isn't written here only to be dropped.
+        var clip = clip
+        clip.webMotion = nil
         return canonical(clip, dropping: picture ? clipForPicture : clipForSound, adding: extra)
     }
 

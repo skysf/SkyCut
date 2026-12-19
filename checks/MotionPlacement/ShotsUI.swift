@@ -36,6 +36,15 @@ import SrtFlowWebMotionKit
     motionRequire(MomentTieMark(tie: MomentTie(shot: UUID(), moment: "land", anchor: 0.4, offset: 0))?.offset == 0.4,
                   "a tied text's, shape's, filter's or line's head at its anchor from its start")
 
+    // The ticks' names, on the block's own bubble: around each line, inside the block, never under a trim handle.
+    func names(_ ticks: [(x: Double, name: String)], edge: Double = 0) -> [CGRect] {
+        CodeShotMarks.Layout(ticks: ticks.map { .init(x: $0.x, name: $0.name) }, seams: []).names(on: CGSize(width: 150, height: 40), edge: edge).map(\.frame)
+    }
+    motionRequire(names([(75, "land")]) == [CGRect(x: 70, y: 15, width: 10, height: 25)], "a tick is named around its line: \(names([(75, "land")]))")
+    let ends = [(x: 0.0, name: "first"), (x: 145.0, name: "last")]
+    motionRequire(names(ends) == [CGRect(x: 0, y: 15, width: 5, height: 25), CGRect(x: 140, y: 15, width: 10, height: 25)]
+                  && names(ends, edge: 8) == [CGRect(x: 140, y: 15, width: 2, height: 25)], "inside the block and clear of its handles: \(names(ends, edge: 8))")
+
     let notes = CodeShotNotes(clip: clip)
     motionRequire(notes.moments.map(\.shown) == [false, true, false], "the inspector says which moments the piece shows")
     motionRequire(notes.earlier == [CodeShotNotes.Span(from: 0, to: 3)], "and the spans earlier pages still draw, joined: \(notes.earlier)")

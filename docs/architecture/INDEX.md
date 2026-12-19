@@ -5,7 +5,7 @@
 - [MCP 说明书（skycut_guide）](mcp-guide.md) — 按需读的工具说明：只有它预先加载、每个工具一个同名主题、目录 ≤ 5,000、一次 ≤ 6,000 且长的分节。
 - [SkyCut 官网](skycut-website.md) — `website/`：只在本地预览、合并 main 后才部署；首屏静图与渐进增强、样式表的先后、小字读得清、SEO / GEO、Guides 文章、对外不提 GitHub。
 - [MCP 功能发现与升级后的重连](mcp-discovery.md) — 分别核对 App、helper 与客户端实际的 schema；最小示例、重连步骤。
-- [写代码的规范](coding-standards.md) — 模块化六条、单文件目标 400 / 上限 600 行、老文件只许降的基线、审查清单。
+- [写代码的规范](coding-standards.md) — 模块化六条、单文件目标 400 / 上限 600 行、老文件只许降的基线、审查清单；时间线的值要轻（`Boxed`、`ClipScan`）。
 - [文档索引怎么写](doc-indexes.md) — 索引文件里许写什么、不许写什么（白名单）、哪些文件是索引、几份整份读的文件的上限和超了怎么收；收成一句话时例外、条件、适用范围不能丢；Bug 案例索引按文件名里日期后面那一段排，并行的 PR 别撞在同一行（为什么不用 `merge=union`）。
 - [Session handoff](session-handoff.md) — After two compactions a session hands its task to a new cmux window: the handoff note, a safe point, starting the same model and effort, checking it took over, closing only its own window.
 - [开着的工程（OpenProjects）](open-projects.md) — 工程不再是单例：注册表、短 id、全 App 一个代号计数、每个工程自己的撤销、工程窗口、后台工程；谁该找哪一个工程。

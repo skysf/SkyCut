@@ -303,6 +303,60 @@ func run() {
         check(controller.panelIsVisibleForChecks && controller.panelFrameForChecks == actual,
               "A marker can immediately take over again")
     }
+    // 8. Named places on one control (a code shot's ticks on its block), told by the pointer alone: no hover target of their own.
+    do {
+        let (box, window) = makeAnchor(in: midFrame, at: strip)
+        let (other, otherWindow) = makeAnchor(in: midFrame, at: strip)
+        defer { window.close(); otherWindow.close() }
+        let names = TooltipParts.shared, places = [CGRect(x: 100, y: 15, width: 10, height: 27), CGRect(x: 200, y: 15, width: 10, height: 27)]
+        box.parts = { places.map { TooltipPart(frame: $0) { Text(verbatim: "Moment") } } }
+        guard let control = box.screenFrame else { return check(false, "The control is on no screen") }
+        func at(_ x: Double, _ y: Double = 20) -> CGPoint { CGPoint(x: control.minX + x, y: control.maxY - y) }
+        /// Where the bubble hangs from, from the control's left edge; nil when none shows.
+        func shown() -> Double? { controller.panelIsVisibleForChecks ? controller.panelFrameForChecks.map { $0.midX - control.minX } : nil }
+        controller.show(label: Text(verbatim: "Clip"), shortcut: nil, from: box)
+        names.entered(box, at: at(30))
+        check(abs((shown() ?? -1) - control.width / 2) < 1, "Beside the places the control keeps its own bubble, got \(String(describing: shown()))")
+        names.pointerMoved(to: at(104))
+        check(abs((shown() ?? -1) - 105) < 1, "A place under the pointer takes it, got \(String(describing: shown()))")
+        names.pointerMoved(to: at(206))
+        check(abs((shown() ?? -1) - 205) < 1, "So does the next one, got \(String(describing: shown()))")
+        names.pointerMoved(to: at(150))
+        check(shown() == nil, "Leaving a place takes its name away")
+        names.entered(box, at: at(104))
+        check(abs((shown() ?? -1) - 105) < 1, "The pointer can come onto a place from outside")
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        names.pointerMoved(to: at(106))
+        check(shown() == nil, "A name sent away (a click, a key, a scroll, a dialog) stays away on its place")
+        names.pointerMoved(to: at(150))
+        names.pointerMoved(to: at(104))
+        controller.showMarker(time: "0:01.0", note: "", from: other, cap: CGRect(x: 98, y: 15, width: 14, height: 14))
+        let marker = controller.panelFrameForChecks
+        names.pointerMoved(to: at(104))
+        check(controller.panelFrameForChecks == marker, "A marker's cap over a place keeps the bubble")
+        controller.hide(owner: other)
+        names.pointerMoved(to: at(104))
+        check(abs((shown() ?? -1) - 105) < 1, "A name comes back once the marker over it has gone, got \(String(describing: shown()))")
+        // The pointer was on the cap for one event only, and is back on the place before the marker hides.
+        controller.showMarker(time: "0:01.0", note: "", from: other, cap: CGRect(x: 98, y: 15, width: 14, height: 14))
+        names.pointerMoved(to: at(104, 35))
+        controller.hide(owner: other)
+        names.pointerMoved(to: at(104))
+        check(abs((shown() ?? -1) - 105) < 1, "Nor does a marker passed over leave the place without its name")
+        let was = box.parts
+        box.parts = { [] }
+        names.pointerMoved(to: at(104))
+        check(shown() == nil, "A place that went away under the pointer takes its name with it")
+        box.parts = was
+        names.pointerMoved(to: at(104))
+        check(abs((shown() ?? -1) - 105) < 1, "One that came is named at once, got \(String(describing: shown()))")
+        names.left(box)
+        controller.hide(owner: box)
+        names.pointerMoved(to: at(206))
+        check(shown() == nil, "Off the control nothing is named")
+    }
+
     if let (_, again) = showAndSettle(box, label: "Mouse tool: Select or Split") {
         check(again == settled, "Switching back from a marker restores the original standard tooltip")
         controller.hide(owner: box)

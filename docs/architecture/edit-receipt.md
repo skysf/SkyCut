@@ -367,7 +367,8 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     - One of part 2's leftovers shows here: merged tied lines read `near_moment` / `gone`. (An add_clips `follow` whose moment moved so near
       0:00 meanwhile lands at 0:00 with its head trimmed, its hit on the moment, so nothing is off it.)
     - Kinds: `.moment`, `.drawnAgain`, `.tie` plain; `.offMoment` (its why optional), `.nearMoment`, `.steppedDown` need a look.
-    - Cost: nothing without code shots or ties; else linear in shots, ties and items, with sorting by page, a binary search per moment, and
+    - Cost: nothing without code shots or ties; a page is named (its record in canonical form, hashed) once for each timeline a receipt
+      looks at, and a fix tried compares no moments when nothing is tied; else linear in shots, ties and items, with sorting by page, a binary search per moment, and
       for a moment missing in its placement those of its page and name elsewhere, for a tied second its item lost the clips of that file
       (200 shots × 24 moments, 500 ties, 2,000 items in well under the 0.5 s `SrtFlowSharedChecks` allows, also with every shot pasted
       elsewhere, or with the 500 copies of one effect all put in again).

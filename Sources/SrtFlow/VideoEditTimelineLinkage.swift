@@ -128,7 +128,7 @@ enum TimelineLinkage {
                 after.allClips.map { clip in (clip.id, was[clip.id].map { Piece(clip).rebased(onto: $0) } ?? Piece(clip)) },
                 uniquingKeysWith: { first, _ in first }
             )
-            fresh = TimelineLineage(before: before, after: after, clips: \.mainClips)
+            fresh = TimelineLineage(before: before, after: after, mainOnly: true)
         }
 
         /// This edit's new V1 pieces that may hold `host`'s picture: the ones cut from it, then the ones of no known origin of
@@ -199,16 +199,19 @@ enum TimelineLinkage {
     /// 把 `after` 里这次操作**没碰过**的非主轨东西按 `before` → `after` 主轨画面的变化挪 / 删；再让生成的字幕句跟着它的那段声音走
     /// （声音不在主轨上时，`CaptionSourceFollow`：配音段挪了字幕跟着挪）。
     /// `deletesContent`：这次是真删（⌫、delete_items、cut_speech）才连带删画面没了的东西。返回挪了几样、删了几样。
+    /// `tied`: whether anything is tied to a moment, when the caller knows (the settlement does: `TimelineMomentFollow.keepUp`).
     @discardableResult
-    static func follow(from before: TimelineState, to after: inout TimelineState, deletesContent: Bool) -> Report {
+    static func follow(from before: TimelineState, to after: inout TimelineState, deletesContent: Bool, tied: Bool? = nil) -> Report {
         let mainMoved = signature(of: before) != signature(of: after)
         // The items tied to a code shot's moment are their moment's: V1's rules leave them alone (rule 14, code-shots plan 6.4).
-        let owned = TimelineMomentFollow.owned(in: after), shielded = mainMoved ? TimelineMomentFollow.translations(in: after).partly : []
+        let tied = tied ?? TimelineMomentFollow.hasTies(after)
+        let owned = tied ? TimelineMomentFollow.owned(in: after) : []
+        let shielded = tied && mainMoved ? TimelineMomentFollow.translations(in: after).partly : []
         var landing = (lanes: Set<UUID>(), texts: Set<UUID>(), filters: Set<UUID>())
         var report = mainMoved ? followMain(from: before, to: &after, deletesContent: deletesContent, owned: owned, shielded: shielded,
                                              landing: &landing) : Report()
         // Rule 14: each tied item moves by its moment's shift; then one landing pass for every move (V1's and the moments').
-        let moments = TimelineMomentFollow.move(from: before, to: &after)
+        let moments = tied ? TimelineMomentFollow.move(from: before, to: &after) : TimelineMomentFollow.Outcome()
         (report.followed, report.notFollowed) = (moments.followed, moments.notFollowed)
         report.moved += moments.followed.count
         if mainMoved || !moments.followed.isEmpty {
@@ -506,7 +509,10 @@ enum LinkageHeadTrims {
 
 extension TimelineState {
     /// 不在主轨上的段：上层轨 + 音频轨。
-    var laneClips: [EditClip] { overlayTracks.flatMap(\.clips) + audioTracks.flatMap(\.clips) }
+    var laneClips: [EditClip] {
+        ClipScan.noteList()
+        return overlayTracks.flatMap(\.clips) + audioTracks.flatMap(\.clips)
+    }
 }
 
 extension EditClip {

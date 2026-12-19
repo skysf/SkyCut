@@ -86,7 +86,7 @@ struct TextOverlay: Identifiable, Hashable, Sendable {
     /// 动效预设放上去的那一组里的哪一块（下面 `MotionPresetTag`）。nil = 普通文字。按需写键，不抬格式版本。
     var motionPreset: MotionPresetTag?
     /// Tied to a code shot's moment (v43; TimelineMomentFollow). Copies never carry it.
-    var momentTie: MomentTie?
+    @Boxed var momentTie: MomentTie?
 
     /// 新建时的时长，与形状一致（3 秒）。
     static let defaultDuration = 3.0

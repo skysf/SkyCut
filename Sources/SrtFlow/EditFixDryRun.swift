@@ -112,8 +112,11 @@ enum EditFixDryRun {
         var result: [HandsOffRange] = []
         for old in before.allClips {
             guard let new = after.clip(with: old.id), new != old else { continue }
-            let key = keys.key(for: new)
+            // Named only for a clip that gets something: what a ripple only moved may be twenty code shots.
+            var named: EditAssetKeys.Key?
             func add(_ a: Double, _ b: Double) {
+                let key = named ?? keys.key(for: new)
+                named = key
                 result.append(HandsOffRange(asset: key.asset, file: key.file,
                                             source: SourceSpan(start: min(a, b) + key.offset, end: max(a, b) + key.offset)))
             }

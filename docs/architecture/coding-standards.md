@@ -148,3 +148,19 @@ AGENTS.md keeps this principle in one line; the full rule and the product decisi
 自建文件管理等重量级方案时，先征得用户同意。既有产品决策：界面上的文件管理交给 Finder（AI 只在用户开口时帮忙整理点名
 文件夹里的文件；请求批准模式下删除先问，全部权限直接执行并通知，均进废纸篓，见 [MCP 方案](../plans/2026-09-27-mcp.md)
 第 23、24 条）；混合模式不为此自建 Metal 合成器。
+
+## 八、The timeline's values are copied all the time (2026-12-19)
+
+`TimelineState` is a value: every edit, scroll, snapshot and receipt copies and compares its clips, many times each. What one clip
+costs to copy is therefore paid by everything, in every project. Case:
+[code shots made every round slower](../bugfixes/2026-12-19-code-shots-slowed-every-round.md).
+
+1. **A field few clips have goes behind one reference**: `@Boxed var webMotion: WebMotionClipRecord?` (`Boxed`, SrtFlowCore). It reads,
+   writes, compares and hashes as the plain optional; the project file doesn't see it. The same on texts, shapes, filters and a
+   line's `CueMeta`. `scripts/check-edit-receipt.sh` (`ShotCostChecks`) keeps a clip at 800 bytes or less: box the new field rather than
+   raise the number.
+2. **A question about a field or two of every clip doesn't copy the clips**: `ClipScan` (EditLane.swift) looks at them where they lie.
+   `for clip in state.allClips`, `allClips.first { … }` and a dictionary of all clips by id copy every one; fine for something a person
+   does once, not for what runs on every change or once per item. `TimelineState.clip(with:)` and `location(of:)` use it.
+3. **What every change runs asks its cheapest question first, and once.** A feature few projects use (ties, code shots) costs the others
+   one look, whose answer is handed on (`TimelineMomentFollow.keepUp` to the linkage), never asked again in each function.

@@ -60,12 +60,13 @@ enum EditReceiptAnalysis {
             after: after, afterIdentities: await identities(afterIdentities, after)
         )
         // Code shots drawn in parts this round: what both movies' receipts prove they kept (small reads; nothing hashed or written).
-        let proofs = await Task.detached(priority: .userInitiated) {
-            EditAssetKeys.motionProofs(before: before, beforeIdentities: resolved.before.identities, after: after,
-                                       afterIdentities: resolved.after.identities)
-        }.value
         var (beforeKeys, resolvedAfter) = resolved
-        (beforeKeys.movies, resolvedAfter.partRenders) = proofs
+        if EditAssetKeys.hasComposites(after) {
+            (beforeKeys.movies, resolvedAfter.partRenders) = await Task.detached(priority: .userInitiated) {
+                EditAssetKeys.motionProofs(before: before, beforeIdentities: resolved.before.identities, after: after,
+                                           afterIdentities: resolved.after.identities)
+            }.value
+        }
         let keys = resolvedAfter
         waiting += Date().timeIntervalSince(mark)
         try Task.checkCancellation()

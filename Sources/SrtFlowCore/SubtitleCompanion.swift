@@ -51,7 +51,7 @@ public struct CueMeta: Hashable, Sendable {
     public var readingSpeedWarning: Bool
     public var provenance: CueProvenance?
     /// A standalone original line (typed or imported: no provenance) tied to a code shot's moment (v43); its translations move with it.
-    public var tie: MomentTie?
+    @Boxed public var tie: MomentTie?
 
     public init(
         recognitionConfidence: Double? = nil,

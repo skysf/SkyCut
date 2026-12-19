@@ -9,6 +9,7 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -wmo \
   Sources/SrtFlow/PerfCounters.swift \
   Sources/SrtFlow/AppLanguage.swift \
   Sources/SrtFlow/InstantTooltip.swift \
+  Sources/SrtFlow/InstantTooltipParts.swift \
   Sources/SrtFlow/MarkerTooltipLayout.swift \
   Sources/SrtFlow/AppTheme.swift \
   Sources/SrtFlow/AppThemePalette.swift \
