@@ -251,7 +251,7 @@
 
 - Code shots in the edit receipt and in what the person sees (2026-12-19; contracts: [the edit receipt](../architecture/edit-receipt.md)
   22, [code shots](../architecture/code-shots.md) sections 6–7). `SrtFlowSharedChecks` `ReceiptMomentChecks` (with the code shots'
-  receipts in `RowChecks`' rule that a row's group is where the counts count it; 796 checks in all on 2026-12-19): moments moved,
+  receipts in `RowChecks`' rule that a row's group is where the counts count it; 797 checks in all on 2026-12-19): moments moved,
   new, gone and trimmed out, a split that changes nothing, a shot drawn again never unchanged, a simpler drawing, a part render
   narrowed only on the clip's own movie, tied items followed and explained, off their moment with each why and never twice, near
   moments with a V1 cut, a merged line and a tie's followers, no section without code shots, the summary and counts, 200 shots ×

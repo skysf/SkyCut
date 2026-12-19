@@ -69,10 +69,12 @@ private func checkCrossedAndTheRest() {
     checkEqual(followed(between) + story(between), ["x 3.0", "y -1.0"], "the one that stayed between them stayed")
     checkEqual(between.unchanged.runs, 3, "all three the same")
     check(!between.unchanged.tracks.contains("A1 sound"), "two of them sound at other times: not a track with no change: \(between.unchanged.tracks)")
-    // Really moved by as much as the one that crossed it takes: that is still told, the crossing explains nothing of it.
-    let nudged = M.receipt(film([("x", 3, "a", "tick"), ("y", 5, "b", "tick"), ("u", 9, nil, "boom")], moments: before, page: "one"),
-                           film([("y", 4, "b", "tick"), ("x", 6, "a", "tick"), ("u", 8.7, nil, "boom")], moments: after, page: "two"))
-    checkEqual(nudged.moves.map(\.clip), ["u"], "what moved on its own after them is told: \(story(nudged))")
+    // Really moved by as much as one that crossed takes, earlier or later: that is still told, the crossing explains nothing of it.
+    for start in [8.7, 9.3] {
+        let nudged = M.receipt(film([("x", 3, "a", "tick"), ("y", 5, "b", "tick"), ("u", 9, nil, "boom")], moments: before, page: "one"),
+                               film([("y", 4, "b", "tick"), ("x", 6, "a", "tick"), ("u", start, nil, "boom")], moments: after, page: "two"))
+        checkEqual(nudged.moves.map(\.clip), ["u"], "what moved on its own after them, to \(start) s, is told: \(story(nudged))")
+    }
     // Deleted beside them: told, and only that.
     let deleted = M.receipt(film([("x", 3, "a", "tick"), ("y", 5, "b", "tick"), ("u", 9, nil, "tick")], moments: before, page: "one"),
                             film([("y", 4, "b", "tick"), ("x", 6, "a", "tick")], moments: after, page: "two"))
