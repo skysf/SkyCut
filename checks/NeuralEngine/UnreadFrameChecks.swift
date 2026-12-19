@@ -264,7 +264,9 @@ private final class StillGenerator: @unchecked Sendable {
     state.mainMagnet = false
     let missing = EditClip(sourceURL: gone, sourceStart: 0, sourceDuration: 6, timelineStart: 0, info: info)
     let there = EditClip(sourceURL: whole, sourceStart: 0, sourceDuration: 6, timelineStart: 6, info: info)
-    state.mainClips = [missing, there]
+    // Its file opens, and has only 24 s now: nothing is left of the part this clip uses.
+    let shorter = EditClip(sourceURL: whole, sourceStart: 30, sourceDuration: 6, timelineStart: 12, info: info)
+    state.mainClips = [missing, there, shorter]
     project.restoreTimeline(state)
     let ids = AIShortIDs(state: project.state)
     func look(_ arguments: JSONValue) async -> Result<JSONValue, Error> {
@@ -276,17 +278,17 @@ private final class StillGenerator: @unchecked Sendable {
         if case .failure(let error) = result { return (error as? AIToolError)?.message ?? "\(error)" }
         return "answered"
     }
-    let timeline = try? await look(["times": [2, 8], "image": false]).get()
-    checkEqual(timeline?["clips_without_picture"]?["clips"]?.arrayValue?.compactMap(\.stringValue), [ids.short(missing.id)],
-               "a timeline look names the clip whose file is gone, so its black isn't taken for the film's")
+    let timeline = try? await look(["times": [2, 8, 14], "image": false]).get()
+    checkEqual(timeline?["clips_without_picture"]?["clips"]?.arrayValue?.compactMap(\.stringValue), [ids.short(missing.id), ids.short(shorter.id)],
+               "a timeline look names the clip whose file is gone and the one whose file ends before its part, so their black isn't taken for the film's")
     let fine = try? await look(["times": [8], "image": false]).get()
     check(fine != nil && fine?["clips_without_picture"] == nil, "and says nothing of it at a moment without that clip")
     var limitations: [String] = []
     let outcome = try? await AIInspectionPicture.inspect(
         project.state, style: project.state.subtitleStyle(appWide: EncodeQueue.burnIn.burnInStyle),
-        scope: .init(ranges: [0...12], duration: 12), named: nil, file: nil, limitations: &limitations, token: ExportCancellationToken()
+        scope: .init(ranges: [0...18], duration: 18), named: nil, file: nil, limitations: &limitations, token: ExportCancellationToken()
     )
-    checkEqual(outcome?.findings.filter { $0.kind == "black_frame" }.count, 0, "inspect_video doesn't call the missing file's black a black picture")
+    checkEqual(outcome?.findings.filter { $0.kind == "black_frame" }.count, 0, "inspect_video doesn't call their black a black picture")
     check(limitations.contains { $0.contains("can't be opened") }, "and says why (\(limitations))")
 
     let file = refusal(await look(["file": .string(unfinished.path), "image": false]))

@@ -47,6 +47,7 @@ enum AIFrameComposer {
         // No video composition: nothing on this timeline has a picture, so black under the titles is right.
         var composed = built?.videoComposition == nil ? nil : built.map { ComposedVideo(state: state, built: $0) }
         var read = AIFrameSampler.Read()
+        read.leftOut = built?.leftOut ?? []
         for time in times {
             // A cancelled look (cancel_job, AILookCall) stops here instead of decoding the rest.
             try Task.checkCancellation()

@@ -27,6 +27,8 @@ enum AIFrameSampler {
     struct Read: Sendable {
         var frames: [Frame] = []
         var missed: [Double] = []
+        /// On a timeline: the clips its pictures leave out, whenever they would show (VideoEditCompositionBuilder.Built.leftOut).
+        var leftOut: Set<UUID> = []
         var asked: Int { frames.count + missed.count }
 
         mutating func add(_ image: CGImage?, at time: Double) {

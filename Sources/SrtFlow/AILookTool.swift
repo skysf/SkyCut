@@ -107,12 +107,13 @@ enum AILookTool {
             "vision_coverage": coverage.json
         ]
         await AIMotionFiles.reporting(state, projectURL: projectURL, at: times, in: &payload)
-        let without = await AIClipsWithoutPicture.onScreen(state, at: times)
+        let without = AIClipsWithoutPicture.onScreen(state, at: times, leftOut: read.leftOut)
         if !without.isEmpty {
             payload["clips_without_picture"] = [
                 "clips": .array(without.map { .string(ids.short($0.id)) }),
-                "note": .string("Their files can't be opened (moved, on an ejected drive, still being written or converted), so the "
-                    + "preview and these pictures leave them out: what is black or bare there isn't the film's. Look at each with file to see why.")
+                "note": .string("Their files can't be opened or have nothing in the part used (moved, on an ejected drive, replaced by a "
+                    + "shorter one, still being written or converted), so the preview and these pictures leave them out: what is black or "
+                    + "bare there isn't the film's. Look at each with file to see why.")
             ]
         }
         return finish(&payload, frames: read.frames, size: size, wantsImage: wantsImage, sound: try await strip)

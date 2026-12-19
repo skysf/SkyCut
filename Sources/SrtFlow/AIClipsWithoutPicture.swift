@@ -1,26 +1,20 @@
-import AVFoundation
 import Foundation
 
-// MARK: - The clips on screen whose file can't be opened at all
+// MARK: - The clips on screen that a timeline's picture leaves out
 //
-// What it covers: which picture clips on screen at some moments have a file macOS can't open (gone, on an ejected drive, still
-// being written or converted). The preview draws nothing for them, so a black or bare picture there isn't the film's: a timeline
-// look names them (`clips_without_picture`), inspect_video reports no black picture over one. Motions without a movie say so
-// their own way (AIMotionFiles); a file that opens but can't be read at a moment is AIFrameComposer's.
-// What it doesn't: why a file can't be read (AIUnreadableVideo), reading pictures.
+// What it covers: which picture clips on screen at some moments the composition couldn't put in: their file can't be opened (gone,
+// on an ejected drive, still being written or converted) or has nothing left in the range they use (replaced by a shorter one).
+// The preview draws nothing for them, so a black or bare picture there isn't the film's: a timeline look names them
+// (`clips_without_picture`), inspect_video reports no black picture over one. Motions without a movie say so their own way
+// (AIMotionFiles); a moment that can't be read in a clip that was put in is AIFrameComposer's.
+// What it doesn't: putting clips in (VideoEditCompositionBuilder, whose `leftOut` this reads), why a file can't be read
+// (AIUnreadableVideo).
 
 enum AIClipsWithoutPicture {
-    static func onScreen(_ state: TimelineState, at times: [Double]) async -> [EditClip] {
-        var opens: [URL: Bool] = [:]
-        var result: [EditClip] = []
-        for clip in times.flatMap({ ClipCoverage.onScreen(in: state, at: $0).map(\.clip) })
-        where !clip.isAudioOnly && clip.webMotion == nil && !result.contains(where: { $0.id == clip.id }) {
-            if opens[clip.sourceURL] == nil {
-                let tracks = try? await MediaAssetCache.asset(for: clip.sourceURL).asset.loadTracks(withMediaType: .video)
-                opens[clip.sourceURL] = tracks?.isEmpty == false
-            }
-            if opens[clip.sourceURL] == false { result.append(clip) }
+    static func onScreen(_ state: TimelineState, at times: [Double], leftOut: Set<UUID>) -> [EditClip] {
+        var seen: Set<UUID> = []
+        return times.flatMap { ClipCoverage.onScreen(in: state, at: $0).map(\.clip) }.filter {
+            !$0.isAudioOnly && $0.webMotion == nil && (leftOut.contains($0.id) || $0.needsStillConversion) && seen.insert($0.id).inserted
         }
-        return result
     }
 }

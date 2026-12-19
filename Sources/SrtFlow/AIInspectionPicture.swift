@@ -43,15 +43,13 @@ enum AIInspectionPicture {
             let batch = try await pictures(state, style: style, file: file, at: times)
             outcome.sampled += batch.frames.map(\.time)
             let dark = batch.frames.filter { AIBlackBars.luma(of: $0.image).map(AIInspection.isBlack) ?? false }.map(\.time)
-            // Black because the file of a clip on screen can't be opened isn't a black picture of the film.
-            if file == nil, !(await AIClipsWithoutPicture.onScreen(state, at: dark)).isEmpty {
-                for time in dark {
-                    if await AIClipsWithoutPicture.onScreen(state, at: [time]).isEmpty { black.append(time) }
-                }
-                limitations.append("Some clips on screen have a file that can't be opened; black pictures there were not reported.")
-            } else {
-                black += dark
+            // Black because a clip on screen couldn't be put in isn't a black picture of the film.
+            let shown = file != nil ? dark : dark.filter { AIClipsWithoutPicture.onScreen(state, at: [$0], leftOut: batch.leftOut).isEmpty }
+            if shown.count < dark.count {
+                limitations.append("Some clips on screen have a file that can't be opened or has nothing in the part used; black pictures "
+                    + "there were not reported.")
             }
+            black += shown
         }
         if outcome.sampled.count < sampling.times.count {
             limitations.append("SkyCut could read only \(outcome.sampled.count) of the \(sampling.times.count) sampled pictures; the others "
