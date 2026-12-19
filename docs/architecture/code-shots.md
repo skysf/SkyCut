@@ -154,7 +154,8 @@
     `moved` counts rule 14's moves too; the note that V1's clips moved things appears only when V1's rules moved something.
 15. Cost: an early return when nothing is tied and nothing was cut; otherwise the timeline's items times the ones that move: as shipped
     0.002 s for 600 items with 100 ties, 0.02 s for 2,000 with 500 (M1, 2026-12-19). The checks' unoptimised build plans the latter, with
-    200 shots, within 2 s (0.34 s on an M1, 0.6 s on GitHub's runner), and 120 drag steps over 400 generated lines within 0.75 s.
+    200 shots, within 1 s, the median of three (0.32 s on an M1, 0.39 to 0.6 s on GitHub's runners), and 120 drag steps over 400 generated lines
+    within 0.75 s.
 
 ### Subtitles
 
@@ -517,6 +518,6 @@ Counts, runner conditions and reverse verification: [check catalog](../testing/c
 - **macOS 15**: untested on a real Mac (none here; CI runs macOS 26). Only the simulation (`SRTFLOW_WEB_MOTION_TEST_NO_WEBGPU=1`
   in the helper, a capability without WebGPU in motion placement) and the calibration stand for it.
 - **CI draws nothing with WebGPU**: GitHub's macOS runners are virtual Macs with WebGL2 and no WebGPU adapter (2026-12-19), so the
-  workflow sets `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` for check-all. `gpu` (12 checks) and WebGPU's part of `methods` (9) don't run
-  there, and say so; everything else does, the secure origin's network lock and the WebGL2 step-down included. Run
+  workflow sets `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` for check-all. Ten checks of `gpu` and nine of `methods` draw with WebGPU: they don't
+  run there, and say so. Everything else does, the secure origin's network lock and the WebGL2 step-down included. Run
   `scripts/check-web-motion.sh` and `scripts/check-motion-placement.sh` on a Mac with WebGPU before each merge that touches web motion.

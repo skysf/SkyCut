@@ -381,8 +381,9 @@ private func checkSharedTranslations() {
           "…while V1 moved whole still takes it along, whole")
 }
 
-/// 2,000 items, 500 tied, 200 shots: one settle of a change that moves every moment. This unoptimised build takes 0.34 s on an M1 and 0.6 s
-/// on GitHub's runner (2026-12-19), SkyCut as shipped 0.02 s. The bound is for a mistake that costs many times that, not for a slow Mac.
+/// 2,000 items, 500 tied, 200 shots: one settle of a change that moves every moment, the median of three. This unoptimised build takes
+/// 0.32 s on an M1 and 0.39, 0.56 and 0.6 s on three of GitHub's runners (2026-12-19), SkyCut as shipped 0.02 s. The bound leaves room for a
+/// slow runner: twice the work is red on the two slower ones, three times on all three.
 private func checkLinkageMomentScale() {
     var state = TimelineState()
     state.mainClips = [EditClip(sourceURL: v1File, sourceDuration: 3_000)]
@@ -395,11 +396,15 @@ private func checkLinkageMomentScale() {
         texts.append(text)
     }
     state.textOverlays = texts
-    let started = Date()
-    let (_, report) = settled(state) { state in
-        for shot in shots { state.update(shot.id) { $0.webMotion?.provenance?.moments = [WebMotionClipMoment(name: "land", frame: 48, time: 2)] } }
+    let runs = (0..<3).map { _ in
+        let started = Date()
+        let (_, report) = settled(state) { state in
+            for shot in shots { state.update(shot.id) { $0.webMotion?.provenance?.moments = [WebMotionClipMoment(name: "land", frame: 48, time: 2)] } }
+        }
+        return (seconds: Date().timeIntervalSince(started), told: report.followed.count + report.notFollowed.count)
     }
-    let seconds = Date().timeIntervalSince(started)
-    check(report.followed.count + report.notFollowed.count == 500 && seconds < 2,
-          "2,000 items, 500 ties, 200 shots: rule 14 plans and lands in " + String(format: "%.3f", seconds) + " s (bound 2 s)")
+    let seconds = runs.map(\.seconds).sorted()[1]
+    print("  1n: rule 14 over 2,000 items, 500 ties, 200 shots: " + runs.map { String(format: "%.3f", $0.seconds) }.joined(separator: ", ") + " s")
+    check(runs.allSatisfy { $0.told == 500 } && seconds < 1,
+          "2,000 items, 500 ties, 200 shots: rule 14 plans and lands in " + String(format: "%.3f", seconds) + " s (the median of three, bound 1 s)")
 }

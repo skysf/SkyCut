@@ -11,7 +11,7 @@
 #   - scroll bars: a page larger than its frame draws the same on a Mac that always shows them, and no frame has them;
 #   - the secure origin a webgpu attempt loads at, proven by the calibration run under the lock (and refused where it isn't), with the
 #     reach and hostile pages loaded there, also on a runner without WebGPU;
-#     WebGPU drawn through the OffscreenCanvas pattern on every frame (without an adapter the gpu group fails unless
+#     WebGPU drawn through the OffscreenCanvas pattern on every frame (what needs an adapter fails without one, unless
 #     SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 says the runner has none); the ladder's methods, injected capability failures,
 #     WebGPU switched off (docs/plans/2026-12-18-code-shots.md, section 8);
 #   - a code shot's moments, read at load; part of a shot drawn with a new page and joined by passthrough to the kept frames

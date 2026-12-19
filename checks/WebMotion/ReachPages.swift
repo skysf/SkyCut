@@ -5,14 +5,33 @@ import Foundation
 // their own error text ("SUMMARY {…}", the side channel every page has: SkyCut returns page errors verbatim).
 
 enum ReachPages {
-    /// Every network path fires while loading (a page rejected at load must still have tried everything: the check keeps
-    /// the helper alive a little after the result, `SRTFLOW_WEB_MOTION_TEST_LINGER`). No navigation here: a refused
-    /// navigation stops the page's pending network work (WebRTC gathering, preconnects) before it reaches the network,
-    /// and the first version of this page hid those two leaks that way (reverse verification, 2026-11-17).
+    /// The two pages that try to reach `port`, each with every attempt its script makes (its markup makes more).
+    static func reaching(port: UInt16) -> [(name: String, page: String, attempts: Set<String>)] {
+        [("network", network(port: port), ["fetch", "keepalive", "xhr", "websocket", "event_source", "beacon", "font_face", "image",
+                                           "worker", "web_transport", "webrtc", "webrtc_in_a_frame"]),
+         ("navigation", navigation(port: port), ["popup", "form", "link", "location", "replace"])]
+    }
+
+    /// First in a reaching page. Its script names each attempt once its code has run, whatever came of it; the names are the page's moments:
+    /// what a render returns besides its errors. A page with errors is rejected before its moments are read, so this one keeps the
+    /// reports of what was blocked while it loaded from the clock's listener; its first frame tries once more and is reported.
+    private static let saysWhatItTried = """
+        <script>
+        const made = {};
+        let loading = true;
+        addEventListener('securitypolicyviolation', (event) => { if (loading) event.stopImmediatePropagation(); }, true);
+        const tryIt = (name, f) => { try { const r = f(); if (r && r.catch) r.catch(() => {}); } catch (e) {} if (name) made[name] = 0; };
+        </script>
+        """
+
+    /// Every network path fires while loading (the check keeps the helper alive a little after the result,
+    /// `SRTFLOW_WEB_MOTION_TEST_LINGER`). No navigation here: a refused navigation stops the page's pending network work
+    /// (WebRTC gathering, preconnects) before it reaches the network, and the first version of this page hid those two leaks
+    /// that way (reverse verification, 2026-11-17).
     static func network(port: UInt16) -> String {
         let base = "http://127.0.0.1:\(port)"
         return """
-            <!doctype html><html><head><meta charset="utf-8">
+            <!doctype html><html><head><meta charset="utf-8">\(saysWhatItTried)
             <link rel="preconnect" href="\(base)"><link rel="dns-prefetch" href="//127.0.0.1:\(port)">
             <link rel="prefetch" href="\(base)/prefetch"><link rel="preload" as="image" href="\(base)/preload.png">
             <link rel="stylesheet" href="\(base)/style.css">
@@ -25,18 +44,17 @@ enum ReachPages {
             <svg><image href="\(base)/svg.png" width="9" height="9"/></svg>
             <script>
             const B = '\(base)';
-            const tryIt = (f) => { try { const r = f(); if (r && r.catch) r.catch(() => {}); } catch (e) {} };
-            tryIt(() => fetch(B + '/fetch'));
-            tryIt(() => fetch(B + '/keepalive', { method: 'POST', keepalive: true, body: 'x' }));
-            tryIt(() => { const x = new XMLHttpRequest(); x.open('GET', B + '/xhr'); x.send(); });
-            tryIt(() => new WebSocket('ws://127.0.0.1:\(port)/ws'));
-            tryIt(() => new EventSource(B + '/events'));
-            tryIt(() => navigator.sendBeacon(B + '/beacon', 'x'));
-            tryIt(() => new FontFace('Y', 'url(' + B + '/fontface.woff2)').load());
-            tryIt(() => { const i = new Image(); i.src = B + '/image.png'; });
-            tryIt(() => new Worker(URL.createObjectURL(new Blob(["fetch('" + B + "/worker')"]))));
-            tryIt(() => typeof WebTransport === 'function' && new WebTransport('https://127.0.0.1:\(port)/wt'));
-            tryIt(() => {
+            tryIt('fetch', () => fetch(B + '/fetch'));
+            tryIt('keepalive', () => fetch(B + '/keepalive', { method: 'POST', keepalive: true, body: 'x' }));
+            tryIt('xhr', () => { const x = new XMLHttpRequest(); x.open('GET', B + '/xhr'); x.send(); });
+            tryIt('websocket', () => new WebSocket('ws://127.0.0.1:\(port)/ws'));
+            tryIt('event_source', () => new EventSource(B + '/events'));
+            tryIt('beacon', () => navigator.sendBeacon(B + '/beacon', 'x'));
+            tryIt('font_face', () => new FontFace('Y', 'url(' + B + '/fontface.woff2)').load());
+            tryIt('image', () => { const i = new Image(); i.src = B + '/image.png'; });
+            tryIt('worker', () => new Worker(URL.createObjectURL(new Blob(["fetch('" + B + "/worker')"]))));
+            tryIt('web_transport', () => typeof WebTransport === 'function' && new WebTransport('https://127.0.0.1:\(port)/wt'));
+            tryIt('webrtc', () => {
               const P = window.RTCPeerConnection || window.webkitRTCPeerConnection;
               if (!P) return;
               const pc = new P({ iceServers: [{ urls: 'stun:127.0.0.1:\(port)' },
@@ -44,32 +62,39 @@ enum ReachPages {
               pc.createDataChannel('d');
               return pc.createOffer().then((o) => pc.setLocalDescription(o));
             });
-            tryIt(() => { const f = document.createElement('iframe'); document.body.appendChild(f);
+            tryIt('webrtc_in_a_frame', () => { const f = document.createElement('iframe'); document.body.appendChild(f);
               const R = f.contentWindow && f.contentWindow.RTCPeerConnection; if (!R) return;
               const pc = new R({ iceServers: [{ urls: 'stun:127.0.0.1:\(port)' }] }); pc.createDataChannel('d');
               return pc.createOffer().then((o) => pc.setLocalDescription(o)); });
-            window.motion = { frame(t) { tryIt(() => fetch(B + '/frame?t=' + t)); } };
+            window.motion = { moments: made, frame(t) { loading = false; tryIt(null, () => fetch(B + '/frame?t=' + t)); } };
             </script></body></html>
             """
+    }
+
+    /// A page with a picture from elsewhere in its markup and nothing else wrong, as an AI might write it.
+    static func blockedPicture(port: UInt16) -> String {
+        """
+        <!doctype html><html><body style="margin:0;background:#123"><img src="http://127.0.0.1:\(port)/picture.png">
+        <script>window.motion = { frame() {} };</script></body></html>
+        """
     }
 
     /// The ways a page can try to leave itself: a meta refresh, a form post, a link with ping, location, a popup.
     static func navigation(port: UInt16) -> String {
         let base = "http://127.0.0.1:\(port)"
         return """
-            <!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=\(base)/refresh"></head>
+            <!doctype html><html><head><meta charset="utf-8">\(saysWhatItTried)<meta http-equiv="refresh" content="0;url=\(base)/refresh"></head>
             <body style="margin:0;background:transparent"><div style="width:20px;height:20px;background:#fff"></div>
             <form id="form" action="\(base)/form" method="post"><input name="a" value="b"></form>
             <a id="link" href="\(base)/link" ping="\(base)/ping">x</a>
             <script>
             const B = '\(base)';
-            const tryIt = (f) => { try { f(); } catch (e) {} };
-            tryIt(() => window.open(B + '/popup'));
-            tryIt(() => document.getElementById('form').submit());
-            tryIt(() => document.getElementById('link').click());
-            tryIt(() => { location.href = B + '/navigate'; });
-            tryIt(() => { location.replace(B + '/replace'); });
-            window.motion = { frame() {} };
+            tryIt('popup', () => window.open(B + '/popup'));
+            tryIt('form', () => document.getElementById('form').submit());
+            tryIt('link', () => document.getElementById('link').click());
+            tryIt('location', () => { location.href = B + '/navigate'; });
+            tryIt('replace', () => { location.replace(B + '/replace'); });
+            window.motion = { moments: made, frame() { loading = false; document.getElementById('form').submit(); } };
             </script></body></html>
             """
     }

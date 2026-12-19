@@ -22,11 +22,32 @@ enum SecureChecks {
         admitted = sent
     }
 
+    /// The `count` checks of a group that draw with WebGPU. They run where there is an adapter, and are counted there, so the number said
+    /// elsewhere is the true one. They are left out, saying so, only on a runner that says it has no graphics adapter
+    /// (`SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1`: GitHub's macOS runners, 2026-12-19), and only for that: the origin proven, WebGPU there, no
+    /// adapter found. Any other reason is red there too, and a WebGL2 that doesn't draw is red everywhere: GitHub's runners have it (Codex
+    /// CXSHOTS9). The one place that reads the variable: checks/web-motion-wiring.sh.
+    static func needsAdapter(_ group: String, _ count: Int, _ what: String, _ capability: WebMotionCapability, _ checks: () async -> Void) async {
+        let why = capability.webgpu.why ?? "no reason given"
+        if capability.webgpu.available {
+            let before = Tally.shared.count
+            await checks()
+            let run = Tally.shared.count - before
+            return check(run == count, "\(group): the checks that draw with WebGPU are the \(count) a runner without an adapter leaves out (\(run) ran)")
+        }
+        guard ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1", capability.secureOrigin.proven,
+              why == "WebGPU found no graphics adapter." else {
+            return check(false, "\(group) needs WebGPU (\(what)), and only a runner that says it has no graphics adapter may leave it out: \(why)")
+        }
+        print("  ! \(group): \(count) checks not run (\(what)): this runner has no graphics adapter for WebGPU, as it says")
+    }
+
     static func run() async {
         section("The secure origin, proven under the lock")
         await proof()
         await missingSwitch()
         await brokenProof()
+        await gate()
         await unmeasured()
         await reachAtTheOrigin()
         await hostileAtTheOrigin()
@@ -49,10 +70,8 @@ enum SecureChecks {
               "the page is a secure context, cookies and storage are refused")
         check(!capability.macOSBuild.isEmpty && !capability.webKit.isEmpty && !capability.machine.isEmpty,
               "the capability names the macOS build, WebKit and Mac it was measured on (\(capability.machine))")
-        let noGPU = ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1"
-        check((capability.webgl2.available && capability.webgl2.adapter?.isEmpty == false) || (noGPU && capability.webgl2.why != nil),
-              "WebGL2 draws here and names its adapter (or, on a runner without a GPU, says why not): "
-              + (capability.webgl2.why ?? capability.webgl2.adapter ?? ""))
+        check(capability.webgl2.available && capability.webgl2.adapter?.isEmpty == false,
+              "WebGL2 draws here and names its adapter: " + (capability.webgl2.why ?? capability.webgl2.adapter ?? ""))
     }
 
     /// A WebKit without one of the secure origin's switches: the secure load is refused, the calibration still reports.
@@ -62,12 +81,10 @@ enum SecureChecks {
         guard let capability = try? await WebMotionRenderer.calibrate() else {
             return check(false, "a calibration on a WebKit missing a secure switch still reports what it measured")
         }
-        // The runner without a GPU excuses only WebGL2's own measurement (Codex CXSHOTS3 B5: it used to excuse the whole check).
-        let noGPU = ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1"
-        let webgl2Kept = capability.webgl2.available || (noGPU && capability.webgl2.why != nil)
         check(!capability.secureOrigin.proven && capability.secureOrigin.why?.contains("NoSuchFeatureForChecks") == true
-                && !capability.webgpu.available && webgl2Kept,
-              "a missing secure switch: WebGPU unavailable with why, WebGL2's measurement kept: \(capability.secureOrigin.why ?? "proven")")
+                && !capability.webgpu.available,
+              "a missing secure switch: WebGPU unavailable with why: \(capability.secureOrigin.why ?? "proven")")
+        check(capability.webgl2.available, "…and WebGL2 measured as before: \(capability.webgl2.why ?? "it draws")")
     }
 
     private static func brokenProof() async {
@@ -83,21 +100,40 @@ enum SecureChecks {
         check(capability.webgl2.available, "…while the legacy load (WebGL2, 2D) is unaffected")
         let legacy = await render(job(GPUPages.ladder(), name: "after-broken-proof", method: "2d"))
         check(legacy.render?.result.method == "2d", "a 2D attempt renders with the legacy load: \(legacy.summary)")
-        // The helper admits the secure origin only with a calibration that proved it here (Codex CXSHOTS3 B4).
-        var other = admitted
-        other?.macOSBuild = "0A000"
-        for (label, sent) in [("the calibration whose proof failed", Optional(capability)), ("no calibration", nil),
-                              ("a calibration from another system", other)] {
-            var attempt = job(GPUPages.ladder(), name: "webgpu-refused", method: "webgpu")
-            attempt.capability = sent
-            let outcome = await render(attempt)
-            guard case .failed(.capability(let failure)) = outcome else {
-                check(false, "a webgpu render sent with \(label) is refused before any page loads: \(outcome.summary)")
-                continue
-            }
-            check(failure.kind == .unavailable && failure.why.contains("not proven"),
-                  "a webgpu render sent with \(label) is refused before any page loads, as unavailable: \(failure.why)")
+        await refused("the calibration whose proof failed", capability, why: capability.secureOrigin.why ?? "?")
+    }
+
+    /// The helper admits the secure origin only with a calibration that proved it on this very system (Codex CXSHOTS3 B4). Each thing the
+    /// gate asks for is taken from the admitted calibration alone, the rest left as it was, so no other condition can refuse in its place
+    /// (Codex CXSHOTS9: the one whose proof failed had no WebGPU either): without any one of the gate's conditions a line here is red.
+    private static func gate() async {
+        guard let admitted else { return check(false, "the calibration proved the origin here, so its gate can be tried") }
+        let elsewhere = "it was measured on another system"
+        await refused("no calibration", nil, why: "no calibration came with it")
+        let taken: [(String, String, (inout WebMotionCapability) -> Void)] = [
+            ("without the origin's proof", "the proof was taken", { $0.secureOrigin = .init(proven: false, why: "the proof was taken", details: $0.secureOrigin.details) }),
+            ("without WebGPU", "WebGPU was taken", { $0.webgpu = .init(available: false, why: "WebGPU was taken", adapter: $0.webgpu.adapter) }),
+            ("from another macOS build", elsewhere, { $0.macOSBuild = "0A000" }),
+            ("from another WebKit", elsewhere, { $0.webKit = "0.0" }),
+            ("from another Mac", elsewhere, { $0.machine = "Mac0,0" }),
+        ]
+        for (label, why, take) in taken {
+            var sent = admitted
+            take(&sent)
+            await refused("a calibration \(label)", sent, why: why)
         }
+    }
+
+    /// Refused by the gate itself, in its own words: a page that loaded and then found no adapter would be another failure.
+    private static func refused(_ label: String, _ sent: WebMotionCapability?, why: String) async {
+        var attempt = job(GPUPages.ladder(), name: "webgpu-refused", method: "webgpu")
+        attempt.capability = sent
+        let outcome = await render(attempt)
+        guard case .failed(.capability(let failure)) = outcome else {
+            return check(false, "a webgpu render sent with \(label) is refused before any page loads: \(outcome.summary)")
+        }
+        check(failure.kind == .unavailable && failure.why == "SkyCut's secure page origin is not proven for this render: \(why).",
+              "a webgpu render sent with \(label) is refused before any page loads, as unavailable: \(failure.why)")
     }
 
     /// A measurement that comes back missing never proves the origin (Codex CXSHOTS3 B4: an empty surface and a missing storage
@@ -116,7 +152,7 @@ enum SecureChecks {
     private static func reachAtTheOrigin() async {
         guard let listener = try? NetworkListener() else { return check(false, "the local TCP + UDP listener started") }
         defer { listener.stop() }
-        for (name, page) in [("network", ReachPages.network(port: listener.port)), ("navigation", ReachPages.navigation(port: listener.port))] {
+        for (name, page, attempts) in ReachPages.reaching(port: listener.port) {
             listener.reset()
             Fixture.setEnvironment(ReachChecks.linger, "2.5")
             let run = await runHelper(job(GPUPages.tagged(page), name: "secure-\(name)", method: "webgpu", limits: Fixture.tight))
@@ -126,8 +162,9 @@ enum SecureChecks {
             check(seen.connections.isEmpty && seen.datagrams == 0, "\(name) page at the secure origin: nothing left it "
                 + "(\(seen.connections.count) connections, \(seen.datagrams) datagrams)")
             check(run.processesEnded && !run.timedOut, "…and the helper and its WebKit processes ended (\(run.processSummary))")
+            check(run.attempts == attempts, "…its script ran through every attempt there: \(run.attemptSummary(of: attempts))")
             check(run.triedAndBlocked(port: listener.port),
-                  "…the page loaded there and made its attempts, which come back as page errors: " + (run.rejected?.pageErrors.first ?? run.outcome))
+                  "…and the one of its first frame comes back as a page error: " + (run.rejected?.pageErrors.first ?? run.outcome))
         }
         let token = "secret-\(UUID().uuidString)"
         let secret = Fixture.folder.appendingPathComponent("secure-secret.txt")

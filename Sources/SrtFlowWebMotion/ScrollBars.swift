@@ -11,7 +11,8 @@ import AppKit
 // is laid out narrower, and the bar is part of the picture. The same page then drew another movie there: scroll bars in it, its ground no
 // longer reaching the edges, so an opaque page read as see-through and became ProRes 4444
 // (2026-12-19, docs/bugfixes/2026-12-19-web-motion-scroll-bars-in-movies.md).
-// Every Mac now draws a page as one with a trackpad always did. docs/architecture/web-motion-renderer.md, section 10.
+// Now every Mac draws a page as one with a trackpad does, whose frames stay what they were. A page drawn on a Mac with legacy bars may
+// differ when it is drawn again, without the bar, also one that showed them on purpose. docs/architecture/web-motion-renderer.md, section 10.
 
 enum ScrollBars {
     /// Call before the first web view: WebKit asks NSScroller for the kind when it starts a page's process. Only this process is told,

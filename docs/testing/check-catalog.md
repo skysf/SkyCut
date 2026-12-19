@@ -185,9 +185,12 @@
   name twice, four earlier pages), recovery giving the same frames, encodes and moments, and with alpha two overlapping ranges
   whose recovery reproduces every boundary and mark. `bars`: a page taller than its frame and one that scrolls its window draw what
   they draw with their bars switched off in CSS, opaque, as this Mac is set and under a helper told to always show them (red without
-  the pin). On a runner without WebGPU the `gpu` group and WebGPU's part of `methods`
-  fail unless `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` says so (then `gpu` prints how many checks didn't run; in `secure` it excuses
-  only WebGL2's own measurement, and the reach and hostile pages still load at the secure origin); CI sets it (2026-12-19). `checks/web-motion-wiring.sh` sections 4, 10 and 11 pin the
+  the pin). `secure` takes each thing the helper's gate asks for from a proven calibration alone (the proof, WebGPU, the macOS build,
+  WebKit, the Mac): each refused in the gate's words, and red with that condition gone. The two pages that try to
+  reach the network say that their script ran through every attempt (their moments), red for one that stopped early; a third, whose picture
+  is blocked while it loads, is rejected with that for the AI. Ten checks of `gpu` and nine of `methods` draw with WebGPU:
+  without an adapter they fail, unless `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` says the runner has none (then the count is printed; any other
+  reason, or WebGL2 not drawing, is red); CI sets it (2026-12-19). `checks/web-motion-wiring.sh` sections 4, 7, 10 and 11 pin who reads it, the
   one secure origin, the GPU rules and the queue await, pairs published and carried in order, and joins only in the helper, by
   proven passthrough.
   Reverse verification: [web-motion renderer](../architecture/web-motion-renderer.md) section 13.
@@ -227,8 +230,8 @@
   step it was recorded for: red with the cause reused for another page's methods). `ShotsWhole` (Codex CXSHOTS4, each red without its
   fix): set_motion with only its `clip_id` draws a movie from before code shots once and binds it, after which its range works;
   `unchanged` only for a movie taken as it was; a range in its V1 slot; a Save As during a range commits nothing; a cached result that
-  read malformed moments as none never taken for a call that asked; refusals with a reason and a next step. On a Mac without WebGL2
-  the step-down checks fail unless `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` says so (then three checks are said not to run).
+  read malformed moments as none never taken for a call that asked; refusals with a reason and a next step. Where
+  WebGL2 doesn't draw, the step-down checks are red.
   Nine groups (core placement, the cache and saved versions, the official templates, the movie formats, the clean-up, Render Again and code
   shots' three) run in mandatory separate processes, each capped at 360 seconds; any failure fails the script. Why so many, and 360:
   GitHub's runners take three to six times an M1's time, and one can be half as slow again as the next. The core group, then with the

@@ -21,23 +21,21 @@ enum MethodChecks {
         check(MotionMethods.declared(in: GPUPages.ladder()) == .methods(ladder), "the page's tag names webgpu, webgl2 and 2d, best first")
         check(MotionMethods.choose(ladder, available: available) == (capability.webgpu.available ? .webgpu : .webgl2),
               "SkyCut chooses the best method this Mac can draw with")
-        for method in ladder where available.contains(method) { await draws(method) }
+        for method in ladder where method != .webgpu && available.contains(method) { await draws(method) }
         await untaggedAndRefused()
-        if capability.webgpu.available {
+        await SecureChecks.needsAdapter("methods", 9, "a page drawn with WebGPU, its injected failures, a moment that moves with the method", capability) {
+            await draws(.webgpu)
             await injected("lost", method: "webgpu", kind: .deviceLost, available: available)
             await injected("oom", method: "webgpu", kind: .outOfMemory, available: available)
             await failedAttemptKeepsItsMoments(available: available)
-        } else if ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1" {
-            print("  ! methods: 9 checks not run (a page drawn with WebGPU, its injected failures, a moment that moves with the method): "
-                + "this runner has no WebGPU (\(capability.webgpu.why ?? "no reason given")); SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 says so")
-        } else {
-            check(false, "WebGPU's injected failures need WebGPU (\(capability.webgpu.why ?? "")); set SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 only on a runner without it")
         }
         if capability.webgl2.available {
             await injected("webgl", method: "webgl2", kind: .contextLost, available: available)
             let own = await render(SecureChecks.job(GPUPages.losesItsContext, name: "method-own-loss", method: "webgl2"))
             check(own.rejected?.failure?.check == .noPageErrors && own.rejected?.failure?.message.contains("lost its own WebGL context") == true,
                   "a page that loses its own WebGL context makes a page error, not a step-down: \(own.rejected?.failure?.message ?? own.summary)")
+        } else {
+            check(false, "WebGL2 draws here, so the step-down from it can be checked: \(capability.webgl2.why ?? "no reason given")")
         }
         await withoutWebGPU(webgl2: capability.webgl2.available)
     }
