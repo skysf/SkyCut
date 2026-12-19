@@ -43,18 +43,21 @@
    once they are ten minutes late: before, they may just be slow).
 4. **Answers with coverage, never silence**: every look says per frame what Vision found or `not checked` and why, and
    `vision_coverage`, whose `of` counts the frames **asked for**: one whose picture SkyCut couldn't read is in `not_read` and its
-   entry says `picture: not read`, apart from the ones Vision didn't check, never dropped and never described as black. Nothing
-   is concluded from frames that weren't read or described: with under half of them described, text_scan says neither that no
-   text stays on screen nor that subtitles are clear of it; under half of the sampled frames read, black bars can't be told
-   (no "none", no crop); inspect_video names unread pictures as a limitation; a compact batch answer keeps a subject that
-   carries `vision_coverage`. Subject focus uses the frames it got, else the centre, and says why (the Neural Engine busy,
+   entry says `picture: not read`, apart from the ones Vision didn't check, never dropped and never described as black. **"Nothing
+   there" needs every frame asked for, read and checked**; no share of them is enough, and with one missing the answer says how many
+   frames it is from. So text_scan says that no text stays on screen, or that the subtitles are clear of it, only with all of them
+   described, else how many were and why not the rest, beside the text and the collisions it did find (collisions only from half of
+   them on); black bars' "none" names the frames it is from unless all were read, and with under half read they can't be told (no
+   crop either); inspect_video lists the sampled pictures it read and says how many of how many; a compact batch answer keeps a
+   subject that carries `vision_coverage`. Subject focus uses the frames it got, else the centre, and says why (the Neural Engine busy,
    Vision's own error, frames that couldn't be read); listen describe keeps SkyCut's traits and says `labels` / `words` checked,
    checked for some windows, or `not_checked: why`; a Kokoro line fails with a retryable error and lands nothing. Vision's
    errors are returned, never swallowed by `try?`. `AIFrameSampler.Read` and `AIFrameComposer` return what they couldn't read
    beside what they could; a composed picture is waited for at most 15 s, because over media it can't read macOS's image
-   generator never answers ([the case](../bugfixes/2026-12-19-looks-drop-unread-frames.md)). A clip whose file can't be opened at
-   all plays as nothing in the preview: a timeline look names it (`clips_without_picture`) and inspect_video reports no black
-   picture over it. A file macOS can't open is "not read", never one with no picture, no shots or sound only.
+   generator may never answer ([the case](../bugfixes/2026-12-19-looks-drop-unread-frames.md)). A clip the composition couldn't put in
+   (its file can't be opened, or has nothing left in the part it uses: `VideoEditCompositionBuilder.Built.leftOut`) plays as nothing
+   in the preview: a timeline look names it (`clips_without_picture`) and inspect_video reports no black picture over it. A file
+   macOS can't open is "not read", never one with no picture, no shots or sound only.
 5. **Nothing held while waiting**: every look, shots included, lets its project's line go once it has read the project; listen
    describe's job ends and frees the mix lane; its words read their sound on two lines of their own (`MediaReadQueue.words`,
    never `analysis`), and a step given up on is cancelled and keeps only its line until it returns (`BoundedReply`); the
@@ -64,20 +67,24 @@
    apart) or unknown (as long, without that proof). Only attempts of the current instance count (one begun with none running
    belongs to the first seen after); recovery only by a current-instance success; errors and time never recover, and stuck,
    once proven, stays through the service's idle gaps until that success or a replacement. A stop by the person's restart
-   retires the instance at once, before another one runs: its attempts are stale, a reading or lookup that still names it is an
-   old one, and "checking" ends only at the success of an attempt begun after it, of a kind that had waited for the service or
-   was on its way to it (Vision or the classifier shows that the service serves SkyCut again, a voice line only itself; a second
-   restart adds to what is unproven). Until then nothing waits (the state is normal) but SkyCut doesn't say that it works: its
-   line says "Checking…", as it says to reopen SkyCut when a kind has no slot left. A restart nobody waited for has nothing to
+   retires the instance at once, before another one runs: its attempts are stale, and a reading or lookup that still names it is an
+   old one. **A replacement or a stop ends the wait, not the doubt**: the kinds late on an instance when it was replaced (by itself
+   too), and the ones waiting or on their way when the person's restart ended it, are unproven until an attempt **of that kind**
+   succeeds on what runs since. A voice line never shows that pictures are recognised again, nor Vision that sounds are; whatever
+   the restart does next takes nothing back. Until then nothing waits (the state is normal) but SkyCut doesn't say that it works: its
+   line says "Checking…" (a restart's "checking" ends with the last of them), get_status answers with the whole object, and it says
+   to reopen SkyCut when a kind has no slot left. A restart nobody waited for has nothing to
    prove. Looks at the service (a reading, an attempt's start, the click on Restart…) count in the order they were taken, not the one
    they arrive in: an older one that names another instance changes nothing. How long the service has been busy is its current
-   stretch of busy readings, never the CPU time of its whole life; a pause of over three minutes in the readings ends the
-   stretch, and the first reading after it says neither busy nor idle; its busy minutes never change the state alone.
+   stretch of busy readings, never the CPU time of its whole life; over three minutes without a reading that gave its CPU time end
+   the stretch (nobody measured them), and the first one after says neither busy nor idle; its busy minutes never change the state
+   alone.
 7. **Reading the service** (`NeuralEngineService`, the only place its path is written): every pid's path, the kernel's record
    (root, start time), `/bin/ps` for its CPU time and start line, as the user, with a deadline; every 60 s on a utility queue
    and only while SkyCut has something late, a stopped instance is still ending or Settings shows the row, and once right after
    a restart (`NeuralEngineMonitor`). The lookup an attempt starts with is remembered for 5 s; every fresh scan replaces it and
-   a confirmed stop drops it. Nothing is read at launch.
+   a confirmed stop drops it. A look-up that failed (no answer from the kernel, a list of pids with no room to spare, an output that
+   came in part) says nothing: never "not running", never "gone"; what was known stays. Nothing is read at launch.
 8. **One report** (`NeuralEngineStatusReport`) for the Settings row, the pill, get_status's and get_settings' `neural_engine`
    (`NeuralEngineStatusJSON.current()`, read like `motion_rendering`: never a probe or a job).
 9. **The restart** (`NeuralEngineRestart`, the only file with administrator rights in SkyCut): its one way in takes a click value
@@ -87,13 +94,20 @@
    step in the same shell, the start line again, then `kill -9` (67). Another process can't have taken the pid between that
    last check and the kill: the kernel hands pids out in order, so reusing one within those milliseconds would need about
    100,000 process starts. No `pkill`, `killall` or launchd target; no privileged helper, no new entitlement.
-   - **The child always ends** (`NeuralEngineChild`, the only file here that starts or kills a process): Cancel, quitting and ten
-     minutes send it SIGTERM and, a second later, SIGKILL, to that child only; quitting waits for its end, at most 2 s; its
-     output is read as it comes and waited for at most a second more, since the root script it started can keep the pipe open.
-   - **The outcome says only what is proven.** osascript's own answer, when it gave one. After a child that gave none, "cancelled"
-     only when none of this restart's root script runs any more (looked for in every process's arguments, waited for up to 5 s)
-     and the same instance still does; else SkyCut says it can't tell whether it was stopped (`restart.state: cannot_tell`). A
-     process that is ending, though still listed, doesn't count as running.
+   - **The child always ends** (`NeuralEngineChild`, the only file here that starts or kills a process): its own deadline, ten
+     minutes from its start, kept where it runs (never by a timer on the main actor), or Cancel, sends it SIGTERM and, a second
+     later, SIGKILL, to that child only. Quitting sends them itself, so nothing depends on the restart's queue coming round: within
+     2 s the child is gone, before SkyCut goes on (a start under way is waited for first). Nothing starts once its end was asked
+     for. Its output is read as it comes and waited for at most a second more, since the root script it started can keep the pipe
+     open.
+   - **The outcome says only what is proven**, and every sentence about a restart (the two places, get_status, the answer to the AI)
+     only the recorded outcome: never that the Neural Engine was restarted, nor that Cancel restarted nothing. osascript's own
+     answer, when it gave one and the instance bears it out: 65 from one that still runs is "couldn't confirm it", a failure after
+     which it is gone is "can't tell". After a child that gave none, "cancelled" only when a whole list of the processes has none of
+     this restart's root script any more (by their arguments; asked again for up to 5 s) and the same instance still runs; else
+     SkyCut says it can't tell whether it was stopped (`restart.state: cannot_tell`). A list that came in part, or that shows a
+     process without its arguments (`ps` does while one starts or ends), is no whole list; an instance that can't be looked up is
+     neither gone nor still there. A process that is ending, though still listed, doesn't count as running.
 10. **The AI only asks** (decision 4): `set_settings restart_neural_engine=true`, alone or refused, on no line, only while
     slow, stuck or unknown, shows the pill and answers `waiting_for_user`; the same in both permission modes; never a
     confirm_token, never a restart. Its answer follows the report the buttons are drawn from: it sends the person to Restart…
@@ -119,3 +133,11 @@ nothing at launch, the words).
    keeps a slot until SkyCut quits).
 3. **During a real episode**: a fresh build's first look answers within 15 s with its coverage; the pill only after ten
    minutes of waiting; the AI's request shows the pill and nothing else, in both modes; the three languages.
+
+## 4. Limits
+
+- A look can still wait on a drive that stopped answering: opening a file, its plain frames, putting the timeline's composition
+  together and the shot scan have no bound of their own; only Vision, composed pictures and listen's words have one.
+- A clip whose file now ends inside the part it uses is put in as far as the file goes: past that the preview is black, and so are
+  the look's picture and an inspect_video finding there.
+- A child the kernel itself can't end (SIGKILL, then a second), or can't start within 5 s while SkyCut quits, is given up on.

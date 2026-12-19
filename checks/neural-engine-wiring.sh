@@ -10,10 +10,13 @@
 #   launch code never touches the monitor.
 # - No string table names the service, osascript or an API (the person sees Apple's name, plan 8.3).
 # - An attempt's instance lives only in the ledger: NeuralWork keeps its id and asks which are stale.
-# - Every look counts the frames it couldn't read, and a composed picture is waited for within a bound.
+# - Every look counts the frames it couldn't read, and a composed picture is waited for within a bound; "no text stays on screen"
+#   only with every frame described.
 # - The first app-wide pin on administrator rights: only NeuralEngineRestart asks for them; a restart starts only with a click
-#   value only NeuralEngineRestartButton can make; its children start, and are ended, only in NeuralEngineChild; quitting waits
-#   for the child's end; the real runner is private to the App's one restart, so no check can run it (checks inject a recorder).
+#   value only NeuralEngineRestartButton can make; its children start, and are ended, only in NeuralEngineChild, never after their
+#   end was asked for; the restart's child has its own deadline; quitting ends it itself; the real runner is private to the App's
+#   one restart, so no check can run it (checks inject a recorder).
+# - No sentence says that the Neural Engine was restarted, or that Cancel restarts nothing: only the recorded outcome does.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -91,10 +94,16 @@ for path in ["Sources/SrtFlow/AILookTool.swift", "Sources/SrtFlow/AILookFiles.sw
              "Sources/SrtFlow/AILookText.swift", "Sources/SrtFlow/AIPictureProbe.swift"]:
     require("coverage.count(missed: " in sources[path], f"{path}: frames it couldn't read count in its coverage")
 composer = sources["Sources/SrtFlow/AIFrameComposer.swift"]
-require("BoundedReply.within(AIFrameComposer.momentWait)" in composer and composer.count("generator.image(") == 1,
-        "AIFrameComposer waits for a composed picture only within momentWait (over unreadable media it never comes)")
+require("AIFrameComposer.request(generator, " in composer.split("BoundedReply.within(AIFrameComposer.momentWait)", 1)[-1].split("\n        }\n", 1)[0]
+        and composer.count("AIFrameComposer.request(") == 1 and composer.count("generator.image(") == 1,
+        "AIFrameComposer asks for a composed picture once, only within momentWait (over unreadable media it may never come)")
+scan = sources["Sources/SrtFlow/AILookText.swift"]
+require("let partly = coverage.complete ? nil" in scan and 'payload["found"] = .string(partly' in scan
+        and 'payload["subtitle_overlaps"] = .string(partly' in scan,
+        "text_scan says that nothing is there only with every frame described (coverage.complete)")
 inspection = sources["Sources/SrtFlow/AIInspectionPicture.swift"]
-require("batch.missed" in inspection, "inspect_video names unread pictures as a limitation")
+require("outcome.sampled += batch.frames.map" in inspection and "outcome.sampled.count < sampling.times.count" in inspection,
+        "inspect_video lists the sampled pictures it read and names the unread ones as a limitation")
 require("AIClipsWithoutPicture.onScreen(" in inspection and "AIClipsWithoutPicture.onScreen(" in sources["Sources/SrtFlow/AILookTool.swift"],
         "a timeline look and inspect_video know the clips whose file can't be opened (their black isn't the film's)")
 
@@ -127,10 +136,12 @@ require("clickForChecks" not in button.split("#if DEBUG", 1)[0] and "preconditio
 require(len(re.findall(r"^    func \w+\(", restart, re.M)) == 2 and "func start(_ click: NeuralEngineClick)" in restart and "func cancel()" in restart,
         "the restart has two entries: start, only with a click, and cancel")
 require("nonisolated private static func realRunner(" in restart and restart.count("realRunner(") == 2
-        and "runner: { realRunner($0, $1, $2) }" in restart and "runner: @escaping Runner," in restart,
+        and "runner: { realRunner($0, $1, $2, $3) }" in restart and "runner: @escaping Runner," in restart,
         "the real runner is private and only the shared restart has it (no default runner)")
-require("NSApplication.willTerminateNotification" in restart and "handle.end(waiting: Self.quitWait)" in restart,
-        "quitting ends the restart's child and waits, bounded, until it is gone")
+require("NeuralEngineChild.run(executable, arguments, deadline: seconds, handle: handle)" in restart and "Task.sleep" not in restart,
+        "the restart's child has its own deadline, where it runs (no timer on the main actor)")
+require("NSApplication.willTerminateNotification" in restart and "handle.endForQuitting()" in restart,
+        "quitting ends the restart's child itself, bounded, before SkyCut goes on")
 require("|| exit 65" in restart and "|| exit 66" in restart and "with administrator privileges" in restart
         and "same || exit 65; \\\n        /bin/kill -9 " in restart and restart.count("/bin/kill -9") == 1,
         "the root script checks the target before its kill (65, 66), the start line last, and kills only by pid")
@@ -139,6 +150,11 @@ require(killers == ["Sources/SrtFlow/NeuralEngine/NeuralEngineChild.swift"], f"o
 child = sources["Sources/SrtFlow/NeuralEngine/NeuralEngineChild.swift"]
 require("kill(process.processIdentifier, SIGKILL)" in child and child.count("kill(") == 1 and "readDataToEndOfFile" not in child,
         "a child is killed by its own process only, and its output is read with a bound")
+start = child.split("func start(_ process: Process)", 1)[-1].split("\n    }\n", 1)[0]
+require(child.count("process.run()") == 1 and -1 < start.find("starting.lock()") < start.find("guard !ended else { return false }") < start.find("process.run()"),
+        "a child starts in one place, never once its end was asked for")
+require("ran.finished && ran.status == 0 && ran.whole" in sources["Sources/SrtFlow/NeuralEngine/NeuralEngineService.swift"],
+        "a child's output is an answer only as a whole")
 # Stopping by name is refused here too (the words are split because checks/test-app-cleanup.sh reads any script naming them
 # as using them).
 for by_name in ["pk" + "ill", "kill" + "all", "launch" + "ctl"]:
@@ -156,6 +172,11 @@ for table in pathlib.Path("Sources/SrtFlow/Resources").glob("*.lproj/Localizable
     text = table.read_text()
     for word in ["ANECompilerService", "osascript", "aned"]:
         require(re.search(r'=\s*"[^"]*\b' + word + r'\b', text) is None, f"{table}: no string names {word}")
+    require("nothing is restarted" not in text, f"{table}: no sentence promises that nothing is restarted (Cancel can't know)")
+for path, text in sources.items():
+    if "/NeuralEngine/" in path or "/MCPGuide" in path:
+        for phrase in ["just restarted", "nothing is restarted", "leaves it as it is"]:
+            require(phrase not in text, f"{path}: only the recorded outcome says what a restart did (\"{phrase}\")")
 
 if failures:
     for failure in failures:

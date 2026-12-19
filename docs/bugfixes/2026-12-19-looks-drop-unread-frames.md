@@ -30,16 +30,18 @@ quarters were missing (a download that stopped: macOS opens it and says 24 s, on
 
 - `AIFrameSampler.Read` carries the moments that weren't read beside the frames that were; every caller handles both. A look's
   entry for such a moment says `picture: not read` and nothing about what it shows; `vision_coverage.of` counts the frames asked
-  for, `not_read` the unread ones, apart from what Vision didn't check. text_scan concludes nothing with under half of them
-  described; black bars can't be told (and nothing is cut) with under half of the sampled frames read; subject focus says why;
-  inspect_video lists unread pictures as a limitation.
+  for, `not_read` the unread ones, apart from what Vision didn't check. text_scan says that nothing stays on screen only with every
+  one of them described, else how many it is from; black bars can't be told (and nothing is cut) with under half of the sampled
+  frames read, and "none" names the frames it is from unless all were; subject focus says why; inspect_video lists the sampled
+  pictures it read and says how many of how many.
 - `AIFrameComposer` waits at most 15 s for a composed picture (`ComposedVideo`, through `BoundedReply`), then goes on with a new
   generator. The files on screen at that moment are read on their own first from then on, so a damaged file costs one such wait,
   not one per moment: each leaves AVFoundation threads behind for good. After three of them in one call its other moments aren't
   asked for. A picture that didn't come is an unread moment, never black.
-- A timeline look names the clips on screen whose file can't be opened (`clips_without_picture`, as `motions_without_picture` does
-  for cleaned-up motions) and still shows the rest: a missing logo must not hide the film. inspect_video reports no black picture
-  over such a clip and says so. A file macOS can't open is refused, or counted as not read, with the reason.
+- A timeline look names the clips on screen that the composition couldn't put in (`clips_without_picture`, as `motions_without_picture`
+  does for cleaned-up motions): their file can't be opened, or has nothing left in the part they use, as the builder itself says
+  (`Built.leftOut`). It still shows the rest: a missing logo must not hide the film. inspect_video reports no black picture over such
+  a clip and says so. A file macOS can't open is refused, or counted as not read, with the reason.
 
 ## Verification
 
@@ -49,10 +51,21 @@ quarters were missing (a download that stopped: macOS opens it and says 24 s, on
   and 90 s.
 - `checks/neural-engine-wiring.sh`: every look counts unread frames; the composer's only composed request is inside its bound.
 
+The review of that fix (CXNE3) found two things in it, both red before they were fixed:
+- "Under half described" was no better a ground for "nothing there" than no threshold at all: two of three frames showed the same
+  mark, which needs three sightings to count, and the answer was "No text stays on screen." Every negative answer now needs all the
+  frames asked for, or says how many it is from.
+- The check of the picture that never comes used this Mac's own image generator over the damaged file. On a Mac whose generator
+  fails at once (a CI runner is a virtual one) it would have passed without the bound. A generator of the check's own now never
+  answers, over a file with nothing wrong with it; taking the bound out turns it red wherever it runs.
+
 ## Lessons
 
 - A helper that returns "what it could get" hides what it couldn't: return both, so no caller can mistake one for the other. A
   `try?` before `?? []` does the same: keep "couldn't open it" apart from "there is none".
 - A framework's plain and composed requests fail differently over the same file. Give a composed one a bound, and expect what
   gave up to stay behind: limit how often that can happen.
+- A share of the frames never proves that nothing is there. What was seen can stand on a part; "none" needs the whole, or its
+  denominator in the same sentence.
+- A check of a hang must bring the hang with it. One that relies on the platform to misbehave passes on a platform that doesn't.
 - The long-term rule: [the Neural Engine](../architecture/neural-engine.md) section 2, item 4.
