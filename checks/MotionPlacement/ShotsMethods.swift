@@ -9,6 +9,7 @@ import SrtFlowWebMotionKit
 // with the recorded method and never upgrades. On a Mac without WebGL2 the step-down from it can't be injected: said, not skipped.
 
 @MainActor func runMotionShotMethodChecks(_ fixture: MotionFixture) async throws {
+    try await checkRecordedCause()
     guard let real = try? await WebMotionRenderer.calibrate() else {
         return motionRequire(false, "the calibration run reports what this Mac can draw with")
     }
@@ -60,6 +61,39 @@ import SrtFlowWebMotionKit
     let part = try await WebMotionActions.place(record: other, replacing: back.id, range: 0.5...1.0, project: fixture.project)
     motionRequire(part.clip.webMotion?.parts != nil && part.clip.webMotion?.provenance?.method?.used == "2d",
                   "a range keeps the method its shot's kept frames were drawn with, whatever record it came with: \(String(describing: part.clip.webMotion?.provenance?.method))")
+}
+
+/// Why a render isn't the page's best when its best is there: a recorded cause is only said again for the very step it was recorded for,
+/// the same method wanted and the same one used (Codex CXSHOTS5 B8: a range whose page names other methods showed the old page's cause).
+@MainActor private func checkRecordedCause() async throws {
+    func simulate(webgpu: Bool, webgl2: Bool) {
+        WebMotionCapabilities.forChecks = WebMotionCapability(
+            secureOrigin: .init(proven: webgpu, why: nil, details: []), webgpu: .init(available: webgpu, why: "No WebGPU (simulated).", adapter: nil),
+            webgl2: .init(available: webgl2, why: "No WebGL2 (simulated).", adapter: nil), macOSBuild: "", webKit: "", machine: "")
+    }
+    defer { WebMotionCapabilities.forChecks = nil }
+    simulate(webgpu: false, webgl2: true)
+    /// The method a redraw (a range, or with `policy` a recovery) of a shot drawn as `recorded` gets, and why, when its page names `methods`.
+    func next(_ methods: String, after recorded: WebMotionClipMethod,
+              policy: WebMotionAttempts.Policy = .recordedOnly) async throws -> WebMotionClipMethod? {
+        var record = WebMotionClipRecord(page: #"<!doctype html><html><head><meta name="skycut-methods" content="\#(methods)"></head><body></body></html>"#, fps: 30)
+        record.provenance = WebMotionClipProvenance(fingerprint: "f", renderer: 4, macOS: "26.0", webKit: "621", method: recorded)
+        return try await WebMotionAttempts(record, policy: policy).next()?.recorded
+    }
+    let noGPU = WebMotionClipMethod(used: "2d", wanted: "webgpu", why: "No WebGPU then.", kind: "unavailable")
+    let other = try await next("webgl2 2d", after: noGPU)
+    motionRequire(other?.used == "2d" && other?.wanted == "webgl2" && other?.kind == nil && other?.why == "The shot keeps the method its movie was drawn with.",
+                  "a page that wants WebGL2 (there) and keeps the shot's 2D isn't said to lack WebGPU: \(String(describing: other))")
+    let lost = WebMotionClipMethod(used: "2d", wanted: "webgl2", why: "The WebGL context was lost.", kind: "context_lost")
+    let same = try await next("webgl2 2d", after: lost)
+    motionRequire(same?.used == "2d" && same?.why == lost.why && same?.kind == lost.kind,
+                  "the very step recorded keeps its cause: \(String(describing: same))")
+    // Recovered where WebGPU is there and the movie's WebGL2 isn't: never an upgrade, and not for the cause of the step before.
+    simulate(webgpu: true, webgl2: false)
+    let further = try await next("webgpu webgl2 2d", after: .init(used: "webgl2", wanted: "webgpu", why: "No WebGPU then.", kind: "unavailable"),
+                                 policy: .recorded)
+    motionRequire(further?.used == "2d" && further?.wanted == "webgpu" && further?.why == "No WebGL2 (simulated)." && further?.kind == nil,
+                  "a further step down says which method is missing now: \(String(describing: further))")
 }
 
 /// Names its methods; draws with WebGL2 when told so (a context the checks can lose), else on a 2D canvas.
