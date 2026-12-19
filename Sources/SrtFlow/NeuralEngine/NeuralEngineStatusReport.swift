@@ -34,7 +34,7 @@ struct NeuralEngineStatusReport: Equatable, Sendable {
         /// Running, but its activity can't be read.
         case unreadable
         case idle
-        /// Busy in most of the last readings, for this long.
+        /// Busy in its latest reading, and for this long without an idle one.
         case busy(minutes: Int)
 
         var isRunning: Bool {
@@ -54,6 +54,9 @@ struct NeuralEngineStatusReport: Equatable, Sendable {
         /// The stop was sent, but the service hasn't ended yet.
         case stillEnding
         case cancelled
+        /// The wait ended without an answer, and the service has ended or its stop may still be running: SkyCut can't say
+        /// whether it stopped it.
+        case cannotTell
         /// Nothing was stopped: the service had already ended or been replaced.
         case targetGone
         /// Nothing was stopped: what would have been stopped couldn't be confirmed as the service.
@@ -91,4 +94,7 @@ struct NeuralEngineStatusReport: Equatable, Sendable {
     /// Restart… is offered while the latest reading found the service running, even before its busy verdict (which needs two
     /// readings a minute apart); the sample reports of the pictures say it through `service` alone.
     var canRestart: Bool { serviceRunning ?? service.isRunning }
+
+    /// A restart is on its way: the password is asked for, or the stop was sent and the service hasn't ended yet.
+    var restartUnderway: Bool { restart == .waitingForPassword || restart == .stillEnding }
 }

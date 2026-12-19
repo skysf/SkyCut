@@ -12,6 +12,9 @@ final class ManualTimers: @unchecked Sendable {
 
     init(clock: ManualClock) { self.clock = clock }
 
+    /// How many timers were set so far and haven't fired.
+    var count: Int { lock.withLock { pending.count } }
+
     var schedule: NeuralWork.Schedule {
         { [self] seconds, action in lock.withLock { pending.append((clock.now + seconds, action)) } }
     }
@@ -76,7 +79,7 @@ func eventually(_ seconds: Double = 2, _ condition: () -> Bool) async -> Bool {
     return condition()
 }
 
-private struct Rig {
+struct Rig {
     let clock = ManualClock()
     let timers: ManualTimers
     let ledger: NeuralEngineLedger
@@ -104,8 +107,10 @@ private struct Rig {
 final class InstanceBox: @unchecked Sendable {
     private let lock = NSLock()
     private var current: NeuralEngineState.Instance? = NeuralEngineState.Instance(pid: 900, started: 1)
+    /// What happens while an attempt's start looks the service up.
+    var onRead: @Sendable () -> Void = {}
     var value: NeuralEngineState.Instance? {
-        get { lock.withLock { current } }
+        get { onRead(); return lock.withLock { current } }
         set { lock.withLock { current = newValue } }
     }
 }
@@ -256,10 +261,11 @@ func runWorkChecks() async {
         let (late, _) = rig.start(.vision, within: 50) { gate.pass(); return 1 }
         let (sound, _) = rig.start(.classifier, within: 50) { other.pass(); return 2 }
         check(await eventually { gate.started == 1 && other.started == 1 }, "two in time: Vision and the classifier")
+        rig.timers.advance(5)   // the next call still has 5 s left when the first one's 15 s are over
         let (queued, _) = rig.start(.vision, within: 50) { gate.pass(); return 3 }
         try? await Task.sleep(for: .milliseconds(50))
         check(queued.result == nil && gate.started == 1, "a second Vision call queues")
-        rig.timers.advance(15.1)
+        rig.timers.advance(10.1)
         check(await eventually { late.result != nil && queued.result != nil }, "at the first one's deadline both are answered")
         checkEqual(queued.result.map { if case .failure(.waiting) = $0 { true } else { false } }, true, "the queued one as waiting")
         try? await Task.sleep(for: .milliseconds(50))

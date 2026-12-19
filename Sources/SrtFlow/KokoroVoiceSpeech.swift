@@ -56,6 +56,8 @@ final class KokoroVoiceSpeech {
             throw AIToolError("SkyCut's own voice didn't answer this time (\(miss.why)); nothing was added. Try again in a minute.",
                               details: ["status": "voice_busy", "retryable": true])
         }
+        // Only a line read within its deadline gets here (NeuralWork), and only one still wanted is written.
+        try Task.checkCancellation()
         let rate = Double(KokoroEngine.sampleRate)
         let samples = try AIAudioFileWriter.writeVoiceover(raw, sampleRate: rate, to: url)
         let words = AIVoiceWords.words(text: text, markers: markers, samples: samples, sampleRate: rate)

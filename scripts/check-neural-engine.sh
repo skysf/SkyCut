@@ -35,7 +35,8 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/M
   checks/NeuralEngine/Main.swift checks/NeuralEngine/StateChecks.swift checks/NeuralEngine/ServiceChecks.swift \
   checks/NeuralEngine/ReportChecks.swift checks/NeuralEngine/MonitorChecks.swift checks/NeuralEngine/WorkChecks.swift \
   checks/NeuralEngine/IsolationChecks.swift checks/NeuralEngine/PromptReplyChecks.swift checks/NeuralEngine/RestartChecks.swift \
-  checks/NeuralEngine/RequestChecks.swift \
+  checks/NeuralEngine/RequestChecks.swift checks/NeuralEngine/RecoveryChecks.swift \
+  checks/NeuralEngine/DeadlineChecks.swift checks/NeuralEngine/ChildChecks.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/NeuralEngineCheck"
 # 24 one-second test patterns, each unlike the one before (a hard cut at every second), with a tone: a shots look, a timeline
 # look, subject focus and listen describe all have something to read.

@@ -2045,6 +2045,7 @@
 "Stopped. Checking whether SkyCut’s next try works…" = "Detenido. Comprobando si el próximo intento de SkyCut funciona…";
 "Stop sent; it’s still ending" = "Se envió la orden de parar; aún está terminando";
 "Restart cancelled" = "Reinicio cancelado";
+"SkyCut can’t tell whether it was stopped" = "SkyCut no puede saber si se detuvo";
 "Nothing was stopped: it had already ended or restarted" = "No se detuvo nada: ya había terminado o se había reiniciado";
 "Nothing was stopped: SkyCut couldn’t confirm it was the right process" = "No se detuvo nada: SkyCut no pudo confirmar que fuera el proceso correcto";
 "Couldn’t stop it" = "No se pudo detener";

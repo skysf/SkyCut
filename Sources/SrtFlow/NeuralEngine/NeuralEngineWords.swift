@@ -35,10 +35,11 @@ enum NeuralEngineWords {
         }
     }
 
-    /// When SkyCut waits but the service isn't proven busy (plan 6.2, unknown), said as far as the readings go: macOS's side
-    /// idle, not running, or SkyCut can't tell (not read yet, unreadable, or busy too rarely to be the cause).
+    /// When SkyCut waits but the service isn't proven busy (plan 6.2, unknown), or the AI asked for a restart with nothing to
+    /// restart, said as far as the readings go: macOS's side idle, not running, or SkyCut can't tell (not read yet, unreadable, or
+    /// busy too rarely to be the cause).
     static func hint(_ report: NeuralEngineStatusReport) -> String? {
-        guard report.state == .unknown else { return nil }
+        guard report.state == .unknown || (report.requestedByAI && !report.canRestart) else { return nil }
         switch report.service {
         case .idle: return L10n("macOS’s side looks idle, so restarting may not help.")
         case .notRunning: return L10n("There’s nothing to restart now: the part of macOS that SkyCut can restart isn’t running.")
@@ -55,6 +56,7 @@ enum NeuralEngineWords {
         case .stopped(let checking): return checking ? L10n("Stopped. Checking whether SkyCut’s next try works…") : L10n("Stopped")
         case .stillEnding: return L10n("Stop sent; it’s still ending")
         case .cancelled: return L10n("Restart cancelled")
+        case .cannotTell: return L10n("SkyCut can’t tell whether it was stopped")
         case .targetGone: return L10n("Nothing was stopped: it had already ended or restarted")
         case .notVerified: return L10n("Nothing was stopped: SkyCut couldn’t confirm it was the right process")
         case .failed: return L10n("Couldn’t stop it")

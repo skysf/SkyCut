@@ -5,7 +5,8 @@ import SwiftUI
 // Off-screen pictures of the Neural Engine's UI (scripts/render-neural-engine.sh; Neural Engine plan section 8.3), from
 // sample values only: no monitor, no restart. Settings › General › Neural Engine in every state (normal, checking, slow, stuck,
 // unknown with the service idle or not running, the AI's request, waiting for the password, and each outcome of a restart);
-// the toolbar pill after the update pill; its popover (stuck, the AI's request, unknown, waiting, restarted, failed). In en /
+// the toolbar pill after the update pill; its popover (stuck, the AI's request, also with nothing to restart, unknown, waiting,
+// restarted, failed, SkyCut can't tell). In en /
 // zh-Hans / es, forest and classic on dark, with one contact sheet per language and look. Only images, no verdicts.
 
 @main enum NeuralEngineRender {
@@ -50,6 +51,7 @@ import SwiftUI
         ("settings-12-target-gone", report(.stuck, service: .idle, restart: .targetGone)),
         ("settings-13-not-verified", report(.stuck, restart: .notVerified)),
         ("settings-14-failed", report(.stuck, service: .unreadable, restart: .failed)),
+        ("settings-15-cannot-tell", report(.normal, service: .notRunning, restart: .cannotTell)),
     ]
 
     static let popovers: [(String, NeuralEngineStatusReport)] = [
@@ -59,6 +61,8 @@ import SwiftUI
         ("popover-4-waiting-for-password", report(.stuck, restart: .waitingForPassword)),
         ("popover-5-restarted-checking", report(.stuck, service: .idle, restart: .stopped(checking: true))),
         ("popover-6-failed", report(.stuck, restart: .failed)),
+        ("popover-7-asked-nothing-to-restart", report(.slow, wait: 4 * 60, service: .notRunning, asked: true)),
+        ("popover-8-cannot-tell", report(.stuck, restart: .cannotTell)),
     ]
 
     @MainActor private static func render(to out: URL) async throws {

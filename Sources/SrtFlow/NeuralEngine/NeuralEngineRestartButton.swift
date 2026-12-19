@@ -3,8 +3,9 @@ import SwiftUI
 // MARK: - The two places a restart can start: Restart… in Settings › General and in the pill's popover (plan 8.1)
 //
 // What it covers: the Restart… and Cancel buttons both places show, and the click value a restart needs: only this file can
-// make one, so no tool, AI call or other code can start a restart (checks/neural-engine-wiring.sh). Restart… asks
-// NeuralEngineRestart to start (it does nothing while one runs); Cancel ends the wait for the password.
+// make one, and there is no other way to start one, so no tool, AI call or other code can (checks/neural-engine-wiring.sh).
+// Restart… asks NeuralEngineRestart to start (it does nothing while one runs); Cancel ends the wait for the password. In debug
+// builds the checks can click on a restart of their own, whose runner is a recorder; never on the App's.
 // What it doesn't: the restart itself (NeuralEngineRestart), the rest of the row and the popover.
 
 /// A click on Restart…: made only by NeuralEngineRestartButton.
@@ -38,3 +39,13 @@ struct NeuralEngineCancelButton: View {
             .instantHelp("Stop waiting for the password; nothing is restarted")
     }
 }
+
+#if DEBUG
+extension NeuralEngineRestartButton {
+    /// The checks' click, on a restart of their own (only `shared` has the real runner).
+    @MainActor static func clickForChecks(_ restart: NeuralEngineRestart) {
+        precondition(restart !== NeuralEngineRestart.shared, "the checks never start the real restart")
+        restart.start(NeuralEngineClick())
+    }
+}
+#endif

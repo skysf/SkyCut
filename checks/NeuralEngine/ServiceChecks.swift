@@ -6,6 +6,22 @@ import Foundation
 // only, never a signal. Whether the service runs at all differs between machines, so each answer is checked for its shape.
 
 func runServiceChecks() {
+    group("service: a remembered lookup, replaced by every fresh scan and dropped by a stop")
+    let clock = ManualClock(), box = InstanceBox(), scans = Gate()
+    scans.open()
+    let first = box.value, second = NeuralEngineState.Instance(pid: 901, started: 5)
+    let lookup = NeuralEngineLookup(scan: { scans.pass(); return box.value }, clock: clock.reading)
+    checkEqual(lookup.current(), first, "the first lookup scans")
+    box.value = second
+    clock.advance(NeuralEngineService.rememberedFor - 0.1)
+    checkEqual(lookup.current(), first, "within 5 s its answer is reused")
+    checkEqual(scans.started, 1, "without another scan")
+    checkEqual(lookup.fresh(), second, "a reading or the click on Restart… scans now")
+    checkEqual(lookup.current(), second, "and later lookups get what it found")
+    box.value = nil
+    lookup.forget()
+    checkEqual(lookup.current(), nil, "a confirmed stop drops what was remembered: the next lookup scans")
+
     group("service: found by path and owner, read with ps, never signalled")
     checkEqual(NeuralEngineService.path.hasSuffix("/ANECompilerService.xpc/Contents/MacOS/ANECompilerService"), true,
                "the service's executable path")

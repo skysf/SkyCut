@@ -34,7 +34,7 @@ func runStateChecks() {
     feed(&state, a, from: 100, to: 700, cpu: &cpu) { _ in true }
     checkEqual(state.evaluation(at: 699).state, .slow, "under 10 minutes it stays slow, busy or not")
     checkEqual(state.evaluation(at: 700).state, .stuck, "late 10 minutes with the same instance busy in 7 of the last 10 readings: stuck")
-    checkEqual(state.evaluation(at: 700).service, .busy(minutes: Int(state.readings.last!.cpuSeconds! / 60)), "the service's own line: busy")
+    checkEqual(state.evaluation(at: 700).service, .busy(minutes: 10), "the service's own line: busy since the first of these readings, 10 minutes")
 
     // Busy in only 6 of the last 10 readings: the wait can't be pinned on the service.
     var six = State()
@@ -67,7 +67,27 @@ func runStateChecks() {
     one.record(.init(at: 80, instance: a, cpuSeconds: 1_050))
     checkEqual(one.evaluation(at: 700).service, .notRead, "two readings 50 s apart give no verdict either")
     one.record(.init(at: 140, instance: a, cpuSeconds: 1_100))
-    checkEqual(one.evaluation(at: 700).service, .busy(minutes: 18), "60 s or more apart: 1,100 − 1,000 over 110 s is busy (18 min of CPU)")
+    checkEqual(one.evaluation(at: 700).service, .busy(minutes: 1), "60 s apart: 50 s of CPU in that minute is busy, for that minute (never its 18 min of CPU)")
+
+    group("state: how long the service has been busy: its current stretch of busy readings, never its lifetime's CPU time")
+    var stretch = State()
+    var lifetime = 170_000.0   // two days of CPU before SkyCut first read it
+    feed(&stretch, a, from: 0, to: 300, cpu: &lifetime) { _ in true }
+    checkEqual(stretch.evaluation(at: 300).service, .busy(minutes: 5), "busy in every reading over 5 minutes: busy for 5 min")
+    feed(&stretch, a, from: 360, to: 2_700, cpu: &lifetime) { _ in true }
+    checkEqual(stretch.evaluation(at: 2_700).service, .busy(minutes: 45), "and on for 45 min, longer than the readings it keeps")
+    stretch.record(.init(at: 2_760, instance: a, cpuSeconds: nil))
+    lifetime += 58
+    feed(&stretch, a, from: 2_820, to: 2_880, cpu: &lifetime) { _ in true }
+    checkEqual(stretch.evaluation(at: 2_880).service, .busy(minutes: 48), "one reading that couldn't be read ends nothing: the next covers its minute")
+    feed(&stretch, a, from: 2_940, to: 3_240, cpu: &lifetime) { _ in false }
+    checkEqual(stretch.evaluation(at: 3_240).service, .idle, "then idle")
+    feed(&stretch, a, from: 3_300, to: 3_480, cpu: &lifetime) { _ in true }
+    checkEqual(stretch.evaluation(at: 3_480).service, .busy(minutes: 3), "busy again after an idle gap: only this stretch")
+    stretch.record(.init(at: 3_540, instance: nil, cpuSeconds: nil))
+    stretch.record(.init(at: 3_600, instance: b, cpuSeconds: 5))
+    stretch.record(.init(at: 3_660, instance: b, cpuSeconds: 60))
+    checkEqual(stretch.evaluation(at: 3_660).service, .busy(minutes: 1), "another instance starts its own stretch")
 
     group("state: recovery needs a current-instance success; errors and time never recover")
     var errored = State()

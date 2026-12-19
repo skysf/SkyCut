@@ -2047,6 +2047,7 @@
 "Stopped. Checking whether SkyCut’s next try works…" = "已停止。正在看 SkyCut 下一次能不能成功…";
 "Stop sent; it’s still ending" = "已发出停止，它还在结束中";
 "Restart cancelled" = "已取消重新启动";
+"SkyCut can’t tell whether it was stopped" = "SkyCut 没法确定它有没有停下";
 "Nothing was stopped: it had already ended or restarted" = "什么都没停：它已经结束或重新启动过了";
 "Nothing was stopped: SkyCut couldn’t confirm it was the right process" = "什么都没停：SkyCut 没法确认那就是该停的进程";
 "Couldn’t stop it" = "没能停下它";

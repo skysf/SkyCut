@@ -8,14 +8,18 @@ import SrtFlowMCPKit
 // injected clocks, fake services and work that never answers. A CI runner has no stuck service, so nothing here may depend on one.
 // - StateChecks: NeuralEngineState's rules (slow, stuck, unknown; recovery only by a current-instance success; stale attempts;
 //   12-18 replayed with its gaps; one reading; attempts begun with no instance; `ps` time forms).
-// - ServiceChecks: finding the service and reading `ps` on this Mac, read only (no signal, ever).
+// - ServiceChecks: finding the service and reading `ps` on this Mac, read only (no signal, ever); the remembered lookup.
 // - ReportChecks: get_status / get_settings' `neural_engine` from one report, and the words in the App's language.
 // - MonitorChecks: readings only while something is late or Settings shows the row; nothing at launch; the report follows.
 // - WorkChecks: NeuralWork's one reply (completion, deadline, cancellation, the stop flag), slots, dropped queued work.
+// - DeadlineChecks: the deadline and the stop flag read again before work starts and when it returns, whatever the timers do.
 // - IsolationChecks and PromptReplyChecks: the bug's regression guard and its two reverse tests (Vision back on analysis;
 //   no deadline): hung Vision holds only its own slots, and every look, subject focus and listen describe still answers.
+// - ChildChecks: the children it starts end for certain (SIGTERM, then SIGKILL), with their output within a bound.
 // - RestartChecks: the restart against a recorder in place of osascript (the exact script and its arguments, every outcome,
-//   Cancel, quitting, the 10-minute end); the root script failing closed as the user. Never the real runner, never a signal.
+//   Cancel, quitting, the 10-minute end, what SkyCut can't tell); the root script failing closed as the user. Never the real
+//   runner, never a signal to anything but the checks' own children.
+// - RecoveryChecks: after a replacement or a stop, old attempts block nothing and prove nothing.
 // - RequestChecks: set_settings restart_neural_engine=true through the real router: alone or refused, on no line, coalesced,
 //   only in slow / stuck / unknown, both permission modes alike.
 @main enum NeuralEngineChecks {
@@ -34,13 +38,16 @@ import SrtFlowMCPKit
         await runReportToolChecks(work)
         await runMonitorChecks()
         await runWorkChecks()
+        await runDeadlineChecks()
         await runIsolationChecks()
         do {
             try await runPromptReplyChecks(work)
         } catch {
             check(false, "the prompt-reply checks stopped: \(error)")
         }
+        await runChildChecks()
         await runRestartChecks()
+        await runRecoveryChecks()
         await runRequestChecks()
         if NeuralCheckLog.failures > 0 {
             print("FAIL: \(NeuralCheckLog.failures) Neural Engine checks")

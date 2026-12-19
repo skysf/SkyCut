@@ -9,9 +9,10 @@
 # - get_status and get_settings read the one report (NeuralEngineStatusJSON.current()); nothing samples at launch: the App's
 #   launch code never touches the monitor.
 # - No string table names the service, osascript or an API (the person sees Apple's name, plan 8.3).
-# - The first app-wide pin on administrator rights: only NeuralEngineRestart asks for them; a restart starts only from the two
-#   buttons through a click value only NeuralEngineRestartButton can make; quitting ends its child; no check runs the real
-#   runner (checks inject a recorder).
+# - An attempt's instance lives only in the ledger: NeuralWork keeps its id and asks which are stale.
+# - The first app-wide pin on administrator rights: only NeuralEngineRestart asks for them; a restart starts only with a click
+#   value only NeuralEngineRestartButton can make; its children start, and are ended, only in NeuralEngineChild; quitting waits
+#   for the child's end; the real runner is private to the App's one restart, so no check can run it (checks inject a recorder).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -51,10 +52,15 @@ require("NeuralWork.shared.run(.classifier" in describe and "try classify(sample
 require("stop.task = Task" in sound, "a describe job's cancel cancels its task (stop.task)")
 words = sources["Sources/SrtFlow/AIListenSourceWords.swift"]
 require("BoundedReply.within(NeuralBudget.words)" in words, "listen's words step is one bounded reply (BoundedReply.within(NeuralBudget.words))")
+work = sources["Sources/SrtFlow/NeuralEngine/NeuralWork.swift"]
+require("ledger.staleAttempts" in work and not re.search(r"var instance\b", work),
+        "NeuralWork asks the ledger which attempts are stale and keeps no instance of its own")
 voice = sources["Sources/SrtFlow/KokoroVoiceSpeech.swift"]
 speak = voice.split("func speak(", 1)[1].split("\n    }\n", 1)[0]
 require("NeuralWork.shared.run(.voice" in speak and "MediaReadQueue" not in voice,
         "Kokoro reads a line only through NeuralWork.shared.run(.voice, …), never on MediaReadQueue")
+require(speak.find("case .success(let line)") < speak.find("try Task.checkCancellation()") < speak.find("AIAudioFileWriter.writeVoiceover("),
+        "Kokoro writes a line only after NeuralWork's success and a last look at the caller's cancel")
 require("computeUnits: .cpuAndGPU" in voice, "Kokoro loads with .cpuAndGPU (N1's pick)")
 require("NeuralWork.shared.voice.async { box.unload() }" in voice, "Kokoro unloads on NeuralWork's serial voice queue")
 
@@ -90,25 +96,38 @@ for api in ["AuthorizationExecuteWithPrivileges", "AuthorizationCreate", "SMJobB
     only_in(api, [], api)
 only_in("NeuralEngineClick()", ["Sources/SrtFlow/NeuralEngine/NeuralEngineRestartButton.swift"], "a restart click")
 only_in(".start(NeuralEngineClick", ["Sources/SrtFlow/NeuralEngine/NeuralEngineRestartButton.swift"], "starting a restart")
+only_in("clickForChecks", ["Sources/SrtFlow/NeuralEngine/NeuralEngineRestartButton.swift"], "the checks' click")
 only_in("NeuralEngineRestart.shared.cancel()", ["Sources/SrtFlow/NeuralEngine/NeuralEngineRestartButton.swift"], "cancelling a restart")
 restart = sources["Sources/SrtFlow/NeuralEngine/NeuralEngineRestart.swift"]
-require("fileprivate init()" in sources["Sources/SrtFlow/NeuralEngine/NeuralEngineRestartButton.swift"]
-        and "struct NeuralEngineClick" in sources["Sources/SrtFlow/NeuralEngine/NeuralEngineRestartButton.swift"],
+button = sources["Sources/SrtFlow/NeuralEngine/NeuralEngineRestartButton.swift"]
+require("fileprivate init()" in button and "struct NeuralEngineClick" in button,
         "only NeuralEngineRestartButton can make a click (its initializer is fileprivate)")
-require(re.search(r"func start\(_ click: NeuralEngineClick\) \{\s*begin\(\)\s*\}", restart) is not None,
-        "start(_ click:) only begins the restart")
-require(sum(text.count("begin()") for path, text in sources.items() if "NeuralEngineRestart" in text and path != "Sources/SrtFlow/NeuralEngine/NeuralEngineRestart.swift"
-            and ".begin()" in text) == 0, "nothing in the App calls the restart's begin() but start")
-require("NSApplication.willTerminateNotification" in restart and "handle.end()" in restart, "quitting ends the restart's child")
-require("|| exit 65" in restart and "|| exit 66" in restart and "/bin/kill -9" in restart and "with administrator privileges" in restart,
-        "the root script checks the target before its kill (65, 66) and kills only by pid")
+debug = button.split("#if DEBUG", 1)[-1]
+require("clickForChecks" not in button.split("#if DEBUG", 1)[0] and "precondition(restart !== NeuralEngineRestart.shared" in debug,
+        "the checks' click exists only in debug builds and never works on the App's restart")
+require(len(re.findall(r"^    func \w+\(", restart, re.M)) == 2 and "func start(_ click: NeuralEngineClick)" in restart and "func cancel()" in restart,
+        "the restart has two entries: start, only with a click, and cancel")
+require("nonisolated private static func realRunner(" in restart and restart.count("realRunner(") == 2
+        and "runner: { realRunner($0, $1, $2) }" in restart and "runner: @escaping Runner," in restart,
+        "the real runner is private and only the shared restart has it (no default runner)")
+require("NSApplication.willTerminateNotification" in restart and "handle.end(waiting: Self.quitWait)" in restart,
+        "quitting ends the restart's child and waits, bounded, until it is gone")
+require("|| exit 65" in restart and "|| exit 66" in restart and "with administrator privileges" in restart
+        and "same || exit 65; \\\n        /bin/kill -9 " in restart and restart.count("/bin/kill -9") == 1,
+        "the root script checks the target before its kill (65, 66), the start line last, and kills only by pid")
+killers = sorted(path for path, text in sources.items() if "/NeuralEngine/" in path and "SIGKILL" in text)
+require(killers == ["Sources/SrtFlow/NeuralEngine/NeuralEngineChild.swift"], f"only NeuralEngineChild kills a process of its own ({killers})")
+child = sources["Sources/SrtFlow/NeuralEngine/NeuralEngineChild.swift"]
+require("kill(process.processIdentifier, SIGKILL)" in child and child.count("kill(") == 1 and "readDataToEndOfFile" not in child,
+        "a child is killed by its own process only, and its output is read with a bound")
 # Stopping by name is refused here too (the words are split because checks/test-app-cleanup.sh reads any script naming them
 # as using them).
 for by_name in ["pk" + "ill", "kill" + "all", "launch" + "ctl"]:
     require(by_name not in restart, f"the restart stops by pid, never with {by_name}")
 check_sources = {str(p): p.read_text() for p in pathlib.Path("checks").rglob("*.swift")}
 for path, text in check_sources.items():
-    for needle in ["NeuralEngineRestart.shared.start", "NeuralEngineRestart.shared.begin", "runChild"]:
+    for needle in ["NeuralEngineRestart.shared.start", "clickForChecks(.shared", "clickForChecks(NeuralEngineRestart.shared", "realRunner",
+                   "NeuralEngineChild.run(NeuralEngineRestart", 'NeuralEngineChild.run("/usr/bin/osascript']:
         require(needle not in text, f"{path}: no check runs the real restart ({needle})")
     for match in re.finditer(r"NeuralEngineRestart\(monitor:[^)]*\)", text):
         require("runner:" in match.group(0), f"{path}: a check's restart always has a recorder (runner:)")

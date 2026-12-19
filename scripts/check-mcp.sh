@@ -514,6 +514,7 @@ xcrun swiftc \
   Sources/SrtFlow/NeuralEngine/NeuralEngineLedger.swift \
   Sources/SrtFlow/NeuralEngine/NeuralEngineState.swift \
   Sources/SrtFlow/NeuralEngine/NeuralEngineService.swift \
+  Sources/SrtFlow/NeuralEngine/NeuralEngineChild.swift \
   Sources/SrtFlow/NeuralEngine/NeuralEngineStatusReport.swift \
   Sources/SrtFlow/MediaReadQueue.swift \
   Sources/SrtFlow/MediaReadAudit.swift \

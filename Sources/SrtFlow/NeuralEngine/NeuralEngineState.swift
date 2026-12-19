@@ -8,12 +8,14 @@ import Foundation
 // more with the same instance busy in at least 7 of the last 10 readings) or unknown (late as long, without that proof), what is
 // unavailable, since when and the longest wait; apart from it, the service's own line (not read, not running, unreadable, idle,
 // busy for how long).
-// The rules (plan 6.2): only attempts of the current instance count (a replacement makes older ones stale: they only hold slots,
-// in NeuralWork); an attempt begun with no instance running belongs to the first one seen; a kind is back only when a
+// The rules (plan 6.2): only attempts of the current instance count (a replacement, or a stop by the person's restart, makes
+// older ones stale: they only hold slots, in NeuralWork, which asks here which those are); an attempt begun with no instance
+// running belongs to the first one seen; a kind is back only when a
 // current-instance attempt succeeds (a late one included), never on errors or on time alone (hysteresis: nothing leaves slow by
 // waiting, and stuck stays stuck through the service's idle gaps until that success or a replacement, so the pill doesn't flap);
-// busy only from the CPU delta of two readings of one instance at least 60 s apart; cold start is normal with no busy check
-// before a first attempt.
+// busy only from the CPU delta of two readings of one instance at least 60 s apart, and for how long from the stretch of such
+// readings without an idle one, never from the CPU time of its whole life; cold start is normal with no busy check before a
+// first attempt.
 // What it doesn't: running attempts or their slots (NeuralWork), reading the service (NeuralEngineService), when to read it and
 // the report's other parts (NeuralEngineMonitor), words and views.
 
@@ -95,15 +97,23 @@ struct NeuralEngineState: Sendable {
     private(set) var instance: Instance?
     /// When a current-instance attempt of each kind last succeeded: attempts started before it no longer make it late.
     private(set) var succeeded: [Kind: Double] = [:]
-    /// When a current-instance attempt of any kind last succeeded (a restart's "checking" ends there).
+    /// When a current-instance attempt of any kind last succeeded; nil again once the instance is replaced or stopped (a
+    /// restart's "checking" ends at the next one).
     private(set) var lastSuccess: Double?
     /// Stuck since it was proven, until nothing of the current instance is late any more (a success or a replacement).
     private(set) var stuckProven = false
+    /// The instance the person's restart ended: gone for good, so a reading or a lookup that still names it is an old one.
+    private(set) var stopped: Instance?
+    /// One sent a stop that it hadn't ended from yet: the first reading without it ends it here too.
+    private(set) var ending: Instance?
+    /// The start of the service's current stretch of busy readings (nil: none).
+    private(set) var busySince: Double?
 
     // MARK: Feeding it
 
     /// `seen`: the service found running at its start; nil when none ran (it then belongs to the first one seen after).
     mutating func begin(_ id: UInt64, kind: Kind, at time: Double, instance seen: Instance?) {
+        let seen = seen == stopped ? nil : seen
         if let seen { observe(seen) }
         open[id] = Attempt(kind: kind, start: time, instance: seen)
     }
@@ -124,9 +134,41 @@ struct NeuralEngineState: Sendable {
     }
 
     mutating func record(_ reading: Reading) {
+        if let seen = reading.instance, seen == stopped { return }
+        if let ending, reading.instance != ending { retire(ending) }
         if let seen = reading.instance { observe(seen) }
+        if reading.instance != readings.last?.instance { busySince = nil }
         readings.append(reading)
+        switch verdict(at: readings.count - 1) {
+        case .busy: busySince = busySince ?? basis(of: readings.count - 1)?.at
+        case .idle: busySince = nil
+        case nil: break   // no verdict ends nothing: the next one covers this reading's time too
+        }
         if readings.count > Self.window + 1 { readings.removeFirst(readings.count - Self.window - 1) }
+    }
+
+    /// The person's restart found this instance running (as a reading would).
+    mutating func see(_ seen: Instance) {
+        if seen != stopped { observe(seen) }
+    }
+
+    /// The person's restart stopped `target`: it ended (`gone`), or it will (the first reading without it says so).
+    mutating func stop(_ target: Instance, gone: Bool) {
+        if gone { retire(target) } else { ending = target }
+    }
+
+    /// `target` is gone for good: its attempts are stale at once, before another instance runs, and what was read of it or
+    /// proven on it says nothing about the next one. An attempt begun since with none running belongs to that next one.
+    private mutating func retire(_ target: Instance) {
+        stopped = target
+        ending = nil
+        guard instance == target else { return }   // another one was seen already: observe made its attempts stale
+        instance = nil
+        late = late.filter { isCurrent($0.value.instance) }
+        stuckProven = false
+        lastSuccess = nil
+        readings = []
+        busySince = nil
     }
 
     /// The current instance, or none when it began (nil: it belongs to the first one seen after).
@@ -157,7 +199,11 @@ struct NeuralEngineState: Sendable {
         for (id, attempt) in open where attempt.instance == nil { open[id]?.instance = seen }
         for (kind, lateness) in late where lateness.instance == nil { late[kind]?.instance = seen }
         instance = seen
-        if replaced { late = late.filter { $0.value.instance == seen } }
+        if replaced {
+            late = late.filter { $0.value.instance == seen }
+            stuckProven = false
+            lastSuccess = nil
+        }
     }
 
     // MARK: Reading it
@@ -173,6 +219,9 @@ struct NeuralEngineState: Sendable {
                 && !(succeeded[attempt.kind].map { attempt.start < $0 } ?? false)
         }.map(\.kind))
     }
+
+    /// The open attempts of an instance since replaced or stopped: they only hold their slots.
+    var staleAttempts: Set<UInt64> { Set(open.filter { !isCurrent($0.value.instance) }.keys) }
 
     /// What the rules say at `now` (marking lateness and a proven stuck on the way).
     mutating func evaluation(at now: Double) -> Evaluation {
@@ -204,24 +253,27 @@ struct NeuralEngineState: Sendable {
         readings.indices.suffix(Self.window).filter { verdict(at: $0) == .busy && readings[$0].instance == instance }.count
     }
 
-    /// The reading's verdict against the latest earlier reading of the same instance at least `readingGap` before it: busy at half
-    /// a core or more; nil with no such reading (one reading says nothing), when not running, or when unreadable.
+    /// The reading's verdict over the time since its basis: busy at half a core or more; nil with no basis (one reading says
+    /// nothing), when not running, or when unreadable.
     func verdict(at index: Int) -> Busy? {
-        let reading = readings[index]
-        guard let instance = reading.instance, let cpu = reading.cpuSeconds else { return nil }
-        guard let earlier = readings[..<index].last(where: {
-            $0.instance == instance && $0.cpuSeconds != nil && reading.at - $0.at >= Self.readingGap
-        }), let before = earlier.cpuSeconds else { return nil }
-        return (cpu - before) / (reading.at - earlier.at) >= Self.busyShare ? .busy : .idle
+        guard let cpu = readings[index].cpuSeconds, let earlier = basis(of: index), let before = earlier.cpuSeconds else { return nil }
+        return (cpu - before) / (readings[index].at - earlier.at) >= Self.busyShare ? .busy : .idle
+    }
+
+    /// What a reading is measured from: the latest earlier one of the same instance that could be read, at least `readingGap`
+    /// before it.
+    private func basis(of index: Int) -> Reading? {
+        guard let instance = readings[index].instance else { return nil }
+        return readings[..<index].last { $0.instance == instance && $0.cpuSeconds != nil && readings[index].at - $0.at >= Self.readingGap }
     }
 
     /// The service's own line: never derived from SkyCut's waits.
     private func service() -> NeuralEngineStatusReport.Service {
         guard let last = readings.last else { return .notRead }
         guard last.instance != nil else { return .notRunning }
-        guard let cpu = last.cpuSeconds else { return .unreadable }
+        guard last.cpuSeconds != nil else { return .unreadable }
         switch verdict(at: readings.count - 1) {
-        case .busy: return .busy(minutes: Int(cpu / 60))
+        case .busy: return .busy(minutes: Int((last.at - (busySince ?? last.at)) / 60))
         case .idle: return .idle
         case nil: return .notRead
         }

@@ -7,8 +7,10 @@ import SrtFlowMCPKit
 // router checks that before choosing a line and then runs it on no line, so a look waiting in the session's line can't hold it).
 // While SkyCut is slow, stuck or unknown it shows the pill (NeuralEngineMonitor.aiRequested) and answers `waiting_for_user`
 // with what to tell the person and a `next_step` (don't call again; get_status's neural_engine has the outcome); asking again
-// while that is pending gets the same answer. In normal times it is refused with why. The same in both permission modes, with
-// no confirm_token: only the person's click on Restart… restarts anything (NeuralEngineRestartButton).
+// while that is pending gets the same answer. What to tell the person follows the report the pill is drawn from: Restart… only
+// while the service runs (else that there is nothing to restart now, and that the button offers it once there is), and nothing
+// new while a restart is already underway. In normal times it is refused with why. The same in both permission modes, with no
+// confirm_token: only the person's click on Restart… restarts anything (NeuralEngineRestartButton).
 // What it doesn't: restarting (NeuralEngineRestart), the status (NeuralEngineStatusJSON), the other settings (AISettingsTools).
 
 @MainActor
@@ -42,19 +44,35 @@ enum NeuralEngineRequest {
                 + "said 'not checked', read get_status neural_engine first.",
                               details: ["status": "not_needed", "neural_engine": NeuralEngineStatusJSON.current(), "retryable": false])
         }
-        let pending = monitor.report.requestedByAI
-        monitor.aiRequested()
+        let pending = monitor.report.requestedByAI, underway = monitor.report.restartUnderway
+        if !underway { monitor.aiRequested() }
         return .ok([
-            "requested": true,
+            "requested": .bool(!underway),
             "already_requested": .bool(pending),
-            "waiting_for_user": .string(
-                "SkyCut now shows a Neural Engine button in its toolbar. Tell the user once: clicking it and then Restart… asks "
-                    + "macOS for an administrator's password and restarts the Neural Engine, which may let SkyCut's picture "
-                    + "recognition, sound labels or voices work again; macOS may start its own work again. Never suggest Terminal "
-                    + "commands."
-            ),
-            "next_step": "Don't call this again: get_status neural_engine has the outcome (restart.state) once the user acts.",
+            "waiting_for_user": .string(waiting(monitor.report)),
+            "next_step": .string("Don't call this again: get_status neural_engine says what a restart did (restart.state) and whether "
+                + "there is one to offer (service.running)."),
             "neural_engine": NeuralEngineStatusJSON.current()
         ])
+    }
+
+    /// What to tell the person, never to click what isn't there.
+    private static func waiting(_ report: NeuralEngineStatusReport) -> String {
+        if report.restart == .waitingForPassword {
+            return "A restart is already underway: macOS is asking the user for an administrator's password. Tell the user once: "
+                + "entering it restarts the Neural Engine, Cancel leaves it as it is."
+        }
+        if report.restart == .stillEnding {
+            return "A restart is already underway: the user approved it and macOS is still ending the old one. Nothing to click: "
+                + "try SkyCut's work again in a minute."
+        }
+        guard report.canRestart else {
+            return "There is nothing to restart right now: the part of macOS that SkyCut can restart isn't running (or hasn't been "
+                + "read yet). Tell the user once: SkyCut's toolbar now shows a Neural Engine button that says what SkyCut can't do, "
+                + "and it offers Restart… if macOS runs that part again. Never suggest Terminal commands."
+        }
+        return "SkyCut now shows a Neural Engine button in its toolbar. Tell the user once: clicking it and then Restart… asks "
+            + "macOS for an administrator's password and restarts the Neural Engine, which may let SkyCut's picture "
+            + "recognition, sound labels or voices work again; macOS may start its own work again. Never suggest Terminal commands."
     }
 }

@@ -52,11 +52,13 @@ enum MCPGuideProjectTopics {
             Neural Engine. neural_engine says whether SkyCut's own Neural Engine work (picture recognition for look, sound labels \
             for listen describe, SkyCut's own voices) waits on macOS: state normal, slow (waiting under 10 minutes), stuck (10 \
             minutes or more while macOS's compile service is busy) or unknown (as long, without that proof); skycut.unavailable \
-            and longest_wait_seconds; apart from it service (macOS's side: running, busy_minutes, read_seconds_ago), restart (the \
-            user's restart: state, at) and a hint in the user's language to pass on. Calls never hang on it: a look or listen \
+            and longest_wait_seconds; apart from it service (macOS's side: running, busy_minutes without a pause, \
+            read_seconds_ago), restart (the user's restart: state, at; cannot_tell when SkyCut can't say whether it was \
+            stopped) and a hint in the user's language to pass on. Calls never hang on it: a look or listen \
             that couldn't wait says not checked (vision_coverage, coverage) and its other measures stand; a voice line fails \
             with retryable true. When stuck, tell the user once and offer to ask for a restart: set_settings \
-            restart_neural_engine=true shows them a Restart button, and only their click restarts it. Never suggest Terminal \
+            restart_neural_engine=true shows them a Restart button (its answer says when there is nothing to restart, or one is \
+            already underway), and only their click restarts it. Never suggest Terminal \
             commands or name macOS processes.
             """),
             MCPGuideSection(name: "extras", about: "models=true, screen=true and film_contract=true", text: """

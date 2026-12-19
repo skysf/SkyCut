@@ -5,9 +5,12 @@ import Foundation
 //
 // What it covers: the service's path (defined only here), finding its running instance (every pid's path, then the kernel's
 // record of it: run by root, and when it started, so a reused pid is another instance), and reading its CPU time through
-// `/bin/ps` (setuid; the same-user rule refuses `proc_pid_rusage` on a root process), a child with a deadline. Each call blocks
-// for a few milliseconds: never on the main actor (NeuralEngineMonitor reads on a utility queue, NeuralWork on its own threads).
-// The instance lookup is remembered for a few seconds, so a 24-frame look doesn't scan every pid 24 times.
+// `/bin/ps` (setuid; the same-user rule refuses `proc_pid_rusage` on a root process), a child with a deadline
+// (NeuralEngineChild). Each call blocks for a few milliseconds: never on the main actor (NeuralEngineMonitor reads on a utility
+// queue, NeuralWork on its own threads).
+// The instance lookup is remembered for a few seconds, so a 24-frame look doesn't scan every pid 24 times; every fresh scan (a
+// reading, the click on Restart…) replaces it, and a confirmed stop drops it. It is the only copy of an instance outside the
+// ledger (NeuralEngineState), which tells an old one apart.
 // What it doesn't: deciding busy or stuck (NeuralEngineState), when to read (NeuralEngineMonitor), stopping anything (only
 // NeuralEngineRestart, and only on the person's click).
 
@@ -18,16 +21,16 @@ enum NeuralEngineService {
     /// How long a found instance (or its absence) is reused before the pids are scanned again.
     static let rememberedFor: Double = 5
 
-    private static let memory = Memory()
+    private static let lookup = NeuralEngineLookup(scan: { scan() })
 
-    /// The running instance, or nil when none runs. Blocking (about 2 ms for a full scan).
-    static func current() -> NeuralEngineState.Instance? {
-        let now = ProcessInfo.processInfo.systemUptime
-        if let remembered = memory.value(at: now) { return remembered.instance }
-        let found = scan()
-        memory.store(found, at: now)
-        return found
-    }
+    /// The running instance, or nil when none runs, as of the last few seconds. Blocking (about 2 ms for a full scan).
+    static func current() -> NeuralEngineState.Instance? { lookup.current() }
+
+    /// The running instance now, remembered for `current()`.
+    static func fresh() -> NeuralEngineState.Instance? { lookup.fresh() }
+
+    /// The instance a remembered lookup may name was stopped.
+    static func forget() { lookup.forget() }
 
     /// Every pid's executable path; the first that is the service and run by root.
     static func scan() -> NeuralEngineState.Instance? {
@@ -73,37 +76,41 @@ enum NeuralEngineService {
 
     /// A short child with a deadline: its standard output, or nil (failed, timed out: ended).
     static func run(_ executable: String, _ arguments: [String], deadline: Double = 5) -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-        process.environment = ["LC_ALL": "C", "TZ": "UTC", "PATH": "/usr/bin:/bin"]
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        process.standardInput = FileHandle.nullDevice
-        let ended = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in ended.signal() }
-        do { try process.run() } catch { return nil }
-        if ended.wait(timeout: .now() + deadline) == .timedOut {
-            process.terminate()
-            _ = ended.wait(timeout: .now() + 1)
-            return nil
-        }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        guard process.terminationStatus == 0 else { return nil }
-        return String(decoding: data, as: UTF8.self)
+        let ran = NeuralEngineChild.run(executable, arguments, environment: ["LC_ALL": "C", "TZ": "UTC", "PATH": "/usr/bin:/bin"],
+                                        deadline: deadline)
+        return ran.finished && ran.status == 0 ? ran.output : nil
+    }
+}
+
+/// A scan's answer, remembered for `NeuralEngineService.rememberedFor` seconds (checks give it a fake scan and clock).
+final class NeuralEngineLookup: @unchecked Sendable {
+    private let lock = NSLock()
+    private let scan: @Sendable () -> NeuralEngineState.Instance?
+    private let clock: @Sendable () -> Double
+    private var stored: (instance: NeuralEngineState.Instance?, at: Double)?
+
+    init(scan: @escaping @Sendable () -> NeuralEngineState.Instance?,
+         clock: @escaping @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime }) {
+        self.scan = scan
+        self.clock = clock
     }
 
-    private final class Memory: @unchecked Sendable {
-        private let lock = NSLock()
-        private var stored: (instance: NeuralEngineState.Instance?, at: Double)?
-
-        func value(at now: Double) -> (instance: NeuralEngineState.Instance?, at: Double)? {
-            lock.withLock { stored.flatMap { now - $0.at < NeuralEngineService.rememberedFor && now >= $0.at ? $0 : nil } }
-        }
-
-        func store(_ instance: NeuralEngineState.Instance?, at now: Double) { lock.withLock { stored = (instance, now) } }
+    func current() -> NeuralEngineState.Instance? {
+        let now = clock()
+        let remembered = lock.withLock { stored.flatMap { now - $0.at < NeuralEngineService.rememberedFor && now >= $0.at ? $0 : nil } }
+        if let remembered { return remembered.instance }
+        return fresh()
     }
+
+    func fresh() -> NeuralEngineState.Instance? {
+        let now = clock()
+        let found = scan()
+        // A slower scan that began earlier never replaces a newer one's answer.
+        lock.withLock { if now >= (stored?.at ?? now) { stored = (found, now) } }
+        return found
+    }
+
+    func forget() { lock.withLock { stored = nil } }
 }
 
 /// `ps`'s times as seconds: CPU time (`0:01.58`, `2882:32.40`) and elapsed time (`37:56`, `05:50:02`, `09-05:50:02`), that is

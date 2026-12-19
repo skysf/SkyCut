@@ -66,8 +66,19 @@ import SrtFlowMCPKit
     firstMinute.serviceRunning = false
     check(!firstMinute.canRestart, "not running: no Restart…")
     let states: [NeuralEngineStatusReport.Restart] = [.none, .waitingForPassword, .stopped(checking: false), .stopped(checking: true),
-                                                      .stillEnding, .cancelled, .targetGone, .notVerified, .failed]
+                                                      .stillEnding, .cancelled, .cannotTell, .targetGone, .notVerified, .failed]
     checkEqual(Set(states.map(NeuralEngineStatusJSON.restartState)).count, states.count, "every restart state has its own name")
+
+    var asking = stuck
+    asking.state = .slow
+    asking.requestedByAI = true
+    asking.service = .notRunning
+    asking.serviceRunning = false
+    check(NeuralEngineWords.hint(asking)?.contains("nothing to restart now") == true,
+          "asked by the AI with nothing running: the panel says there is nothing to restart now, beside no button")
+    asking.serviceRunning = true
+    asking.service = .busy(minutes: 3)
+    check(NeuralEngineWords.hint(asking) == nil, "with the service running, Restart… is there and needs no such line")
 
     group("report: the same object for get_settings, in the App's language")
     let store = AppLanguageStore.shared

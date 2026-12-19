@@ -2045,6 +2045,7 @@
 "Stopped. Checking whether SkyCut’s next try works…" = "Stopped. Checking whether SkyCut’s next try works…";
 "Stop sent; it’s still ending" = "Stop sent; it’s still ending";
 "Restart cancelled" = "Restart cancelled";
+"SkyCut can’t tell whether it was stopped" = "SkyCut can’t tell whether it was stopped";
 "Nothing was stopped: it had already ended or restarted" = "Nothing was stopped: it had already ended or restarted";
 "Nothing was stopped: SkyCut couldn’t confirm it was the right process" = "Nothing was stopped: SkyCut couldn’t confirm it was the right process";
 "Couldn’t stop it" = "Couldn’t stop it";

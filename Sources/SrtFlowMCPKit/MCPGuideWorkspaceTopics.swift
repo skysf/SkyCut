@@ -165,7 +165,8 @@ enum MCPGuideWorkspaceTopics {
             MCPGuideSection(name: "neural_engine", about: "restart_neural_engine: asking the user to restart the Neural Engine", text: """
             Restart request. restart_neural_engine=true, alone in its call, only while get_status neural_engine is slow, stuck or \
             unknown: SkyCut shows the user a Neural Engine button whose Restart… restarts it after macOS asks them for an \
-            administrator's password. The result says waiting_for_user (tell the user once) and next_step: don't call it again, \
+            administrator's password. The result says waiting_for_user (tell the user once what it says: where to click, that \
+            there is nothing to restart now, or that a restart is already underway) and next_step: don't call it again, \
             get_status neural_engine has the outcome. In both permission modes only the user's click restarts anything; in \
             normal times the request is refused.
             """),

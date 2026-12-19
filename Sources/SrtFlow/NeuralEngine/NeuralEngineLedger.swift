@@ -6,6 +6,7 @@ import Foundation
 // its return) and the monitor's utility queue (readings) feed it in the order things happened, and the monitor reads what the
 // rules say on the main actor without waiting on anything but this lock (never held across a call into a framework). Every
 // change pokes the monitor once (coalesced) so the report follows within a main-actor turn.
+// It is the one source of an attempt's instance: NeuralWork keeps an attempt's id and asks which are stale.
 // What it doesn't: the rules (NeuralEngineState), slots (NeuralWork), the report (NeuralEngineMonitor).
 
 final class NeuralEngineLedger: @unchecked Sendable {
@@ -56,12 +57,26 @@ final class NeuralEngineLedger: @unchecked Sendable {
         changed()
     }
 
+    /// The person's restart (NeuralEngineRestart, on its queue) found this instance, then stopped it: `gone`, or still ending.
+    func see(_ instance: NeuralEngineState.Instance) {
+        lock.withLock { state.see(instance) }
+        changed()
+    }
+
+    func stop(_ instance: NeuralEngineState.Instance, gone: Bool) {
+        lock.withLock { state.stop(instance, gone: gone) }
+        changed()
+    }
+
     func evaluation() -> NeuralEngineState.Evaluation {
         lock.withLock { state.evaluation(at: clock()) }
     }
 
-    /// The latest running instance seen (NeuralWork tells its stale attempts from the current ones by it).
+    /// The latest running instance seen.
     var instance: NeuralEngineState.Instance? { lock.withLock { state.instance } }
+
+    /// The open attempts of an instance since replaced or stopped: NeuralWork lets new work start beside them.
+    var staleAttempts: Set<UInt64> { lock.withLock { state.staleAttempts } }
 
     /// The kinds with a late current-instance attempt still running.
     var waitingKinds: Set<NeuralEngineState.Kind> { lock.withLock { state.waitingKinds(at: clock()) } }

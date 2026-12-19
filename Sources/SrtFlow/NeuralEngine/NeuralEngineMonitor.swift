@@ -10,8 +10,10 @@ import Observation
 // while an attempt is open or a kind is late, so waits grow on screen; whether this Mac has a Neural Engine at all, read once
 // off the main actor when first asked. Views subscribe only to this object.
 // Nothing here waits on a framework on the main actor: the readings hop to a utility queue and come back with one resume.
-// It also keeps what the report says about the restart (its state, when, macOS's detail; "checking" after a stop until SkyCut's
-// next Neural Engine work on the current instance succeeds), the AI's request (pending until the person clicks Restart…,
+// It also keeps what the report says about the restart (its state, when, macOS's detail; "still ending" until a reading no
+// longer finds the stopped instance; "checking" after a stop until SkyCut's next Neural Engine work succeeds, which the ledger
+// counts only for an attempt begun after it), one reading right after a restart ended, so macOS's line and Restart… follow at
+// once, the AI's request (pending until the person clicks Restart…,
 // presses Later, or SkyCut is normal again), Later (hides the pill until stuck starts again or the AI asks), a restart started
 // from the pill (the pill stays through it and its outcome, so «Waiting for the password…», Cancel and the outcome are seen,
 // until Later, until SkyCut works again after a stop, or until SkyCut is normal with the restart over), and whether every slot
@@ -43,8 +45,6 @@ final class NeuralEngineMonitor {
     @ObservationIgnored private var restart: NeuralEngineStatusReport.Restart = .none
     @ObservationIgnored private var restartAt: Date?
     @ObservationIgnored private var restartDetail: String?
-    /// When a stop was confirmed (uptime): "checking" lasts until a current-instance success after it.
-    @ObservationIgnored private var stoppedAt: Double?
     @ObservationIgnored private var requested = false
     @ObservationIgnored private var laterHidden = false
     /// A restart started while the pill showed: the pill stays through it and its outcome.
@@ -67,7 +67,7 @@ final class NeuralEngineMonitor {
 
     /// The real service, read once: its instance (a fresh scan) and its CPU time.
     nonisolated static func readService(at clock: @Sendable () -> Double) -> NeuralEngineState.Reading {
-        guard let instance = NeuralEngineService.scan() else { return .init(at: clock(), instance: nil, cpuSeconds: nil) }
+        guard let instance = NeuralEngineService.fresh() else { return .init(at: clock(), instance: nil, cpuSeconds: nil) }
         return .init(at: clock(), instance: instance, cpuSeconds: NeuralEngineService.cpuSeconds(of: instance))
     }
 
@@ -95,10 +95,15 @@ final class NeuralEngineMonitor {
         restart = state
         restartAt = Date()
         restartDetail = detail
-        stoppedAt = state == .stopped(checking: true) ? ledger.clock() : nil
-        if state == .waitingForPassword {
+        switch state {
+        case .waitingForPassword:
             restartFromPill = showsPill
             requested = false
+        case .none: break
+        default:
+            // It ended: what runs now may be another instance, or none.
+            let reader = self.reader, ledger = self.ledger
+            Self.readQueue.async { ledger.record(reader()) }
         }
         refresh()
     }
@@ -129,9 +134,12 @@ final class NeuralEngineMonitor {
         next.service = evaluation.service
         next.serviceRunning = evaluation.running
         next.readAt = evaluation.readAt.map(date)
-        if case .stopped(checking: true) = restart, let stoppedAt, let success = ledger.snapshot().lastSuccess, success > stoppedAt {
-            restart = .stopped(checking: false)
+        let rules = ledger.snapshot()
+        if restart == .stillEnding, rules.ending == nil {   // it ended since
+            restart = .stopped(checking: true)
+            restartAt = Date()
         }
+        if restart == .stopped(checking: true), rules.lastSuccess != nil { restart = .stopped(checking: false) }
         if evaluation.state == .normal {
             requested = false
             // Working again: the pill goes once the restart is over (a stop still checking stays until SkyCut's next success).
@@ -164,7 +172,7 @@ final class NeuralEngineMonitor {
     // MARK: Loops
 
     private func updateLoops() {
-        let reads = showing > 0 || report.state != .normal
+        let reads = showing > 0 || report.state != .normal || restart == .stillEnding
         if reads, sampler == nil {
             sampler = Task { @MainActor [weak self] in await self?.sample() }
         } else if !reads, let sampler {

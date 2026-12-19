@@ -32,12 +32,20 @@ private func failed(_ result: JSONValue) -> Bool { result["isError"]?.boolValue 
     check(failed(normal) && (payload(normal)?["status"]?.stringValue == "not_needed"), "normal: refused as not needed (\(normal))")
     check(!monitor.showsPill, "and no pill")
 
+    // The service as this check says it is (never the real one): running at first.
+    let service = InstanceBox()
+    service.value = NeuralEngineState.Instance(pid: 4242, started: 1_766_000_000)
+    let reader = monitor.reader, clock = NeuralEngineLedger.shared.clock
+    monitor.reader = { .init(at: clock(), instance: service.value, cpuSeconds: service.value == nil ? nil : clock()) }
+    defer { monitor.reader = reader }
+
     // Make SkyCut wait: a Vision attempt past a shortened soft deadline on the real ledger.
     let saved = NeuralEngineState.Kind.softDeadlines
     NeuralEngineState.Kind.softDeadlines[.vision] = 0.1
     defer { NeuralEngineState.Kind.softDeadlines = saved }
     let attempt = NeuralEngineLedger.shared.begin(.vision, instance: nil)
     check(await eventually(3) { monitor.refresh(); return monitor.report.state == .slow }, "SkyCut is slow")
+    check(await eventually(3) { monitor.report.canRestart }, "and the service runs: both places offer Restart…")
 
     let mixed = await route(router, ["restart_neural_engine": true, "theme": theme == .forest ? "classic" : "forest"])
     check(failed(mixed) && "\(mixed)".contains("goes alone"), "with another field: refused (\(mixed))")
@@ -75,6 +83,29 @@ private func failed(_ result: JSONValue) -> Bool { result["isError"]?.boolValue 
         check(answer?["waiting_for_user"] != nil && answer?["needs_confirmation"] == nil, "\(access.rawValue): the same request, no confirmation")
     }
     AIAccessStore.shared.setMode(mode)
+
+    // The answer promises only a button that is there: with the service not running, and while a restart is already underway.
+    monitor.later()
+    service.value = nil
+    NeuralEngineLedger.shared.record(monitor.reader())
+    monitor.refresh()
+    check(!monitor.report.canRestart, "the service stopped running: no Restart… anywhere")
+    let nothing = payload(await route(router, ["restart_neural_engine": true]))
+    let nothingToDo = nothing?["waiting_for_user"]?.stringValue ?? ""
+    check(nothingToDo.contains("nothing to restart") && !nothingToDo.contains("clicking it"),
+          "the AI is told there is nothing to restart now, not to send the user to a button that isn't there (\(nothingToDo))")
+    check(monitor.showsPill, "the request still shows the button (plan 8.2): its panel says the same and offers Restart… once it can")
+    monitor.later()
+    service.value = NeuralEngineState.Instance(pid: 4242, started: 1_766_000_000)
+    NeuralEngineLedger.shared.record(monitor.reader())
+    monitor.restartChanged(.waitingForPassword, detail: nil)   // the person clicked Restart… in Settings
+    let underway = payload(await route(router, ["restart_neural_engine": true]))
+    let already = underway?["waiting_for_user"]?.stringValue ?? ""
+    check(already.contains("already") && already.contains("password") && !already.contains("clicking it"),
+          "while the password dialog is up, the AI is told a restart is already underway (\(already))")
+    checkEqual(underway?["requested"]?.boolValue, false, "and nothing new is asked for")
+    check(!monitor.showsPill && !monitor.report.requestedByAI, "nor shown")
+    monitor.restartChanged(.none, detail: nil)
 
     let off = await route(router, ["restart_neural_engine": false])
     check(failed(off), "restart_neural_engine=false does nothing and says so")

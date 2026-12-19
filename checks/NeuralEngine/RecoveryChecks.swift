@@ -1,0 +1,139 @@
+import Foundation
+@testable import SrtFlow
+
+// After a replacement or the person's restart (docs/architecture/neural-engine.md section 2, items 3 and 6): an attempt of the
+// old instance never keeps its kind off while a slot is free, also one begun with none running and first bound to that
+// instance, and also while no new instance runs yet; only a fresh attempt proves that SkyCut works again. The ledger is the one
+// source of an attempt's instance: NeuralWork, the monitor and the restart all ask it.
+
+private typealias Instance = NeuralEngineState.Instance
+private let first = Instance(pid: 4242, started: 1_766_000_000)
+private let second = Instance(pid: 4300, started: 1_766_000_900)
+
+/// NeuralWork, the monitor and the restart on one ledger, a hand-moved clock and a service whose instance the check sets.
+@MainActor private final class RecoveryRig {
+    let clock = ManualClock()
+    let timers: ManualTimers
+    let ledger: NeuralEngineLedger
+    let service = InstanceBox()
+    let work: NeuralWork
+    let monitor: NeuralEngineMonitor
+    let recorder = RecorderRunner()
+    let restart: NeuralEngineRestart
+
+    init(stopTakesEffect: Bool = true) {
+        timers = ManualTimers(clock: clock)
+        ledger = NeuralEngineLedger(clock: clock.reading)
+        service.value = first
+        let service = service, clock = clock, recorder = recorder
+        work = NeuralWork(ledger: ledger, instance: { service.value }, schedule: timers.schedule)
+        monitor = NeuralEngineMonitor(ledger: ledger, reader: { .init(at: clock.now, instance: service.value, cpuSeconds: service.value == nil ? nil : clock.now) })
+        monitor.readingInterval = .seconds(3_600)   // only the readings fed below (and its first one) count
+        let work = work
+        monitor.slotsGone = { work.noSlotLeft }
+        recorder.onRun = { if stopTakesEffect { service.value = nil } }
+        restart = NeuralEngineRestart(monitor: monitor, runner: recorder.runner,
+                                      find: { service.value.map { ($0, "Sat Dec 20 01:02:03 2025") } }, stillThere: { service.value == $0 },
+                                      scriptRuns: { _ in false })
+    }
+
+    func start<T: Sendable>(_ kind: NeuralEngineState.Kind, within: Double = 50, _ body: @escaping @Sendable () throws -> T) -> Outcome<T> {
+        let outcome = Outcome<T>(), work = work
+        Task.detached { outcome.set(await work.run(kind, within: within, body)) }
+        return outcome
+    }
+
+    /// The monitor's reading of the service as it is now.
+    func read() {
+        ledger.record(.init(at: clock.now, instance: service.value, cpuSeconds: service.value == nil ? nil : clock.now))
+    }
+}
+
+private func succeeded<T: Equatable>(_ outcome: Outcome<T>, _ value: T) -> Bool {
+    if case .success(let found)? = outcome.result { return found == value }
+    return false
+}
+
+@MainActor func runRecoveryChecks() async {
+    group("recovery: an attempt begun with none running and first bound to a since-replaced instance blocks nothing")
+    do {
+        let rig = RecoveryRig()
+        rig.service.value = nil   // nothing running when it starts (the service comes on demand)
+        let gate = Gate()
+        let hung = rig.start(.vision) { gate.pass(); return 1 }
+        check(await eventually { gate.started == 1 }, "a Vision attempt started with no service running")
+        rig.service.value = first
+        rig.read()                // the first instance seen: the attempt is its
+        rig.timers.advance(15.1)
+        check(await eventually { hung.result != nil }, "answered at its 15 s deadline; it never returns")
+        let held = rig.start(.vision) { 2 }
+        check(await eventually { held.result != nil }, "while that instance runs, the next Vision call answers at once")
+        checkEqual(held.result.map { if case .failure(.waiting) = $0 { true } else { false } }, true, "as waiting")
+        rig.service.value = second
+        rig.read()                // replaced
+        let fresh = rig.start(.vision) { 3 }
+        check(await eventually { fresh.result != nil }, "after the replacement the next Vision call answers")
+        check(succeeded(fresh, 3), "by running: the old attempt only holds its slot (\(String(describing: fresh.result)))")
+        check(!rig.work.noSlotLeft, "one slot is still free, so no advice to reopen SkyCut")
+
+        // The second slot goes the same way: both held by attempts of replaced instances.
+        rig.service.value = nil
+        let other = Gate()
+        let hungToo = rig.start(.vision) { other.pass(); return 4 }
+        check(await eventually { other.started == 1 }, "a second attempt started with none running")
+        rig.service.value = Instance(pid: 4400, started: 1_766_001_800)
+        rig.read()
+        rig.timers.advance(15.1)
+        check(await eventually { hungToo.result != nil }, "answered at its deadline")
+        rig.service.value = Instance(pid: 4500, started: 1_766_002_700)
+        rig.read()
+        check(rig.work.noSlotLeft, "both Vision slots held by attempts of replaced instances: reopening SkyCut is the way back")
+        gate.open()
+        other.open()
+        check(await eventually { rig.work.counts().total == 0 }, "returned")
+    }
+
+    group("recovery: a confirmed stop makes the old attempts stale at once; only a fresh attempt ends the checking")
+    do {
+        let rig = RecoveryRig()
+        let gate = Gate()
+        let hung = rig.start(.vision) { gate.pass(); return 1 }
+        check(await eventually { gate.started == 1 }, "a Vision attempt started on the running instance")
+        rig.timers.advance(15.1)
+        check(await eventually { hung.result != nil }, "answered at its 15 s deadline; it never returns")
+        check(await eventually { rig.monitor.refresh(); return rig.monitor.report.state == .slow }, "SkyCut is slow")
+        press(rig.restart)
+        check(await eventually(5) { rig.monitor.report.restart == .stopped(checking: true) }, "the person's restart stopped it: checking")
+        check(await eventually { rig.monitor.report.state == .normal }, "nothing of SkyCut's waits on a service that is gone")
+
+        // The replacement doesn't run yet (it comes on demand): SkyCut's next call is what wakes it.
+        let next = rig.start(.vision) { 2 }
+        check(await eventually { next.result != nil }, "with no service running yet, the next Vision call answers")
+        check(succeeded(next, 2), "by running (\(String(describing: next.result)))")
+        check(await eventually { rig.monitor.report.restart == .stopped(checking: false) }, "and that fresh attempt's success ends the checking")
+        gate.open()
+        check(await eventually { rig.work.counts().total == 0 }, "returned")
+    }
+    do {
+        let rig = RecoveryRig()
+        let gate = Gate()
+        let hung = rig.start(.vision) { gate.pass(); return 1 }
+        check(await eventually { gate.started == 1 }, "an attempt on the instance to be stopped")
+        rig.timers.advance(15.1)
+        check(await eventually { hung.result != nil }, "late")
+        press(rig.restart)
+        check(await eventually(5) { rig.monitor.report.restart == .stopped(checking: true) }, "stopped: checking")
+        rig.clock.advance(1)
+        gate.open()
+        check(await eventually { rig.work.counts().total == 0 }, "the old attempt returns after the stop, with its answer")
+        rig.monitor.refresh()
+        checkEqual(rig.monitor.report.restart, .stopped(checking: true), "an old attempt's success proves nothing about the new instance")
+        rig.service.value = second
+        rig.read()
+        rig.monitor.refresh()
+        checkEqual(rig.monitor.report.restart, .stopped(checking: true), "nor does seeing the new instance run")
+        let fresh = rig.start(.vision) { 5 }
+        check(await eventually { succeeded(fresh, 5) }, "a fresh attempt on the new instance succeeds")
+        check(await eventually { rig.monitor.report.restart == .stopped(checking: false) }, "which ends the checking")
+    }
+}

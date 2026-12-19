@@ -6,8 +6,8 @@ import SrtFlowMCPKit
 // What it covers: the one NeuralEngineStatusReport as the AI reads it, beside `motion_rendering` and read the same way (the
 // monitor's last report: never a probe, a reading or a job). In normal times with no restart and no request only
 // {"state": "normal"}; else `state`, `since`, `available` (whether this Mac has a Neural Engine at all, not its health),
-// `skycut` {`unavailable` abilities, `longest_wait_seconds`} and apart from it `service` {`running`, `busy_minutes`,
-// `read_seconds_ago`}, `restart` {`state`, `at`, `detail`}, whether the AI asked, and a `hint` in the App's language that
+// `skycut` {`unavailable` abilities, `longest_wait_seconds`} and apart from it `service` {`running`, `busy_minutes` (its current
+// busy stretch), `read_seconds_ago`}, `restart` {`state`, `at`, `detail`}, whether the AI asked, and a `hint` in the App's language that
 // can be passed on to the person as it is. SkyCut's delay and macOS's activity stay apart (plan 6.2).
 // What it doesn't: making the report (NeuralEngineMonitor), the request (NeuralEngineRequest), the words (NeuralEngineWords).
 
@@ -69,6 +69,7 @@ enum NeuralEngineStatusJSON {
         case .stopped(let checking): return checking ? "stopped_checking" : "stopped"
         case .stillEnding: return "still_ending"
         case .cancelled: return "cancelled"
+        case .cannotTell: return "cannot_tell"
         case .targetGone: return "target_gone"
         case .notVerified: return "not_verified"
         case .failed: return "failed"
