@@ -410,12 +410,14 @@ secure-origin switch WebKit doesn't have (the secure load must be refused); `SRT
 secure-context interfaces the GPU rules remove (the proof must fail by name); `SRTFLOW_WEB_MOTION_TEST_MEASURE=surface|storage`
 makes the secure page's surface or its storage verdict come back missing (the proof must fail, never pass on nothing);
 `SRTFLOW_WEB_MOTION_TEST_COLOUR=601` tags the movies BT.601, as an encoder of another setting would (a part render must be
-refused with `format_differs`). The checks themselves read `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1`: without it, a runner without
-WebGPU fails the `gpu` group and WebGPU's part of `methods` (and motion placement's `shots`, without WebGL2); with it, `gpu` and
-`shots` print how many checks didn't run. In `secure` it excuses only WebGL2's own measurement (Codex CXSHOTS3 B5: it used to
-excuse the whole check): the reach and hostile pages load at the secure origin there too, sent with the runner's own proven
-calibration marked as having an adapter, through the production gate. CI sets it (`checks.yml`, 2026-12-19: GitHub's macOS runners
-have WebGL2 and no WebGPU adapter; `checks/web-motion-wiring.sh` pins which checks may read it: [code shots](code-shots.md) section 11).
+refused with `format_differs`). One variable is the checks' own: `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1`, a runner saying that it has no
+graphics adapter for WebGPU. Only then, and only when the calibration proved the origin and found no adapter, may `gpu` leave out ten
+checks and `methods` nine, saying so (`SecureChecks.needsAdapter`, the one reader; it counts them where they run. Codex CXSHOTS9: any
+reason for a missing GPU used to do).
+WebGL2 has to draw on every runner, and everything else runs: the two canvases WebGPU can't have, and the secure origin's pages, sent with
+the runner's own proven calibration marked as having an adapter, through the production gate. CI sets it (`checks.yml`, 2026-12-19: GitHub's
+macOS runners have WebGL2 and no WebGPU adapter; `checks/web-motion-wiring.sh` pins the reader, its two uses and their counts: [code
+shots](code-shots.md) section 11).
 
 **Reverse verification (2026-11-17)**: each lock and rule sabotaged on its own, the relevant group run, restored.
 

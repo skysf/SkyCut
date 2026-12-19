@@ -4,8 +4,9 @@ import SrtFlowWebMotionKit
 // WebGPU in the page clock (docs/plans/2026-12-18-code-shots.md, sections 8.2 and 8.5): the OffscreenCanvas pattern draws
 // the right picture on every frame, frame 0 included, also when the page doesn't await its own GPU work (the clock awaits
 // every queue); a visible WebGPU canvas is a page error naming the pattern; every frame is drawn twice (in order, then
-// last first on another page instance) and two renders are identical; alpha comes through. Without an adapter this group
-// fails, unless the runner says it has none (`SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1`): then it says how many checks didn't run.
+// last first on another page instance) and two renders are identical; alpha comes through. A canvas WebGPU can't have is refused
+// before any adapter is asked for, so those two checks run everywhere. The rest needs an adapter: without one it fails, unless the
+// runner says it has none (`SecureChecks.needsAdapter`).
 
 enum GPUChecks {
     static func run() async {
@@ -14,20 +15,15 @@ enum GPUChecks {
             return check(false, "the calibration run reports what this Mac can draw with")
         }
         SecureChecks.admit(capability)
-        guard capability.webgpu.available else {
-            let why = capability.webgpu.why ?? "no reason given"
-            if ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1" {
-                print("  ! gpu: 12 checks not run: this runner has no WebGPU (\(why)); SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 says so")
-                return
-            }
-            return check(false, "WebGPU draws on this Mac (set SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 only on a runner without it): \(why)")
-        }
-        check(capability.webgpu.adapter?.isEmpty == false, "the adapter has an identity for the key: \(capability.webgpu.adapter ?? "none")")
-        await pattern(awaitsWork: true)
-        await pattern(awaitsWork: false)
-        await lateCompletion()
         await visibleCanvas()
-        await alpha()
+        await SecureChecks.needsAdapter("gpu", 10, "what a page draws with WebGPU, and one that destroys its device", capability) {
+            check(capability.webgpu.adapter?.isEmpty == false, "the adapter has an identity for the key: \(capability.webgpu.adapter ?? "none")")
+            await pattern(awaitsWork: true)
+            await pattern(awaitsWork: false)
+            await lateCompletion()
+            await destroyedDevice()
+            await alpha()
+        }
     }
 
     /// 24 frames at 24 fps; frame k is (r: k/24, b: 1). Every frame is drawn a second time (samples = frames).
@@ -81,6 +77,9 @@ enum GPUChecks {
         let transferred = await render(SecureChecks.job(GPUPages.transferredCanvas, name: "gpu-transferred", method: "webgpu"))
         check(transferred.rejected?.failure?.message.contains("handed to an OffscreenCanvas") == true,
               "…also when it was handed to an OffscreenCanvas: \(transferred.rejected?.failure?.message ?? transferred.summary)")
+    }
+
+    private static func destroyedDevice() async {
         let destroyed = await render(SecureChecks.job(GPUPages.destroysItsDevice, name: "gpu-destroyed", method: "webgpu"))
         check(destroyed.rejected?.failure?.check == .noPageErrors && destroyed.rejected?.failure?.message.contains("destroyed its own") == true,
               "a page that destroys its own device makes a page error, not a step-down: \(destroyed.rejected?.failure?.message ?? destroyed.summary)")

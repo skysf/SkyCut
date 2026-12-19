@@ -22,6 +22,26 @@ enum SecureChecks {
         admitted = sent
     }
 
+    /// The `count` checks of a group that draw with WebGPU. They run where there is an adapter, and are counted there, so the number said
+    /// elsewhere is the true one. They are left out, saying so, only on a runner that says it has no graphics adapter
+    /// (`SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1`: GitHub's macOS runners, 2026-12-19), and only for that: the origin proven, WebGPU there, no
+    /// adapter found. Any other reason is red there too, and a WebGL2 that doesn't draw is red everywhere: GitHub's runners have it (Codex
+    /// CXSHOTS9). The one place that reads the variable: checks/web-motion-wiring.sh.
+    static func needsAdapter(_ group: String, _ count: Int, _ what: String, _ capability: WebMotionCapability, _ checks: () async -> Void) async {
+        let why = capability.webgpu.why ?? "no reason given"
+        if capability.webgpu.available {
+            let before = Tally.shared.count
+            await checks()
+            let run = Tally.shared.count - before
+            return check(run == count, "\(group): the checks that draw with WebGPU are the \(count) a runner without an adapter leaves out (\(run) ran)")
+        }
+        guard ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1", capability.secureOrigin.proven,
+              why == "WebGPU found no graphics adapter." else {
+            return check(false, "\(group) needs WebGPU (\(what)), and only a runner that says it has no graphics adapter may leave it out: \(why)")
+        }
+        print("  ! \(group): \(count) checks not run (\(what)): this runner has no graphics adapter for WebGPU, as it says")
+    }
+
     static func run() async {
         section("The secure origin, proven under the lock")
         await proof()
@@ -49,10 +69,8 @@ enum SecureChecks {
               "the page is a secure context, cookies and storage are refused")
         check(!capability.macOSBuild.isEmpty && !capability.webKit.isEmpty && !capability.machine.isEmpty,
               "the capability names the macOS build, WebKit and Mac it was measured on (\(capability.machine))")
-        let noGPU = ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1"
-        check((capability.webgl2.available && capability.webgl2.adapter?.isEmpty == false) || (noGPU && capability.webgl2.why != nil),
-              "WebGL2 draws here and names its adapter (or, on a runner without a GPU, says why not): "
-              + (capability.webgl2.why ?? capability.webgl2.adapter ?? ""))
+        check(capability.webgl2.available && capability.webgl2.adapter?.isEmpty == false,
+              "WebGL2 draws here and names its adapter: " + (capability.webgl2.why ?? capability.webgl2.adapter ?? ""))
     }
 
     /// A WebKit without one of the secure origin's switches: the secure load is refused, the calibration still reports.
@@ -62,12 +80,10 @@ enum SecureChecks {
         guard let capability = try? await WebMotionRenderer.calibrate() else {
             return check(false, "a calibration on a WebKit missing a secure switch still reports what it measured")
         }
-        // The runner without a GPU excuses only WebGL2's own measurement (Codex CXSHOTS3 B5: it used to excuse the whole check).
-        let noGPU = ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1"
-        let webgl2Kept = capability.webgl2.available || (noGPU && capability.webgl2.why != nil)
         check(!capability.secureOrigin.proven && capability.secureOrigin.why?.contains("NoSuchFeatureForChecks") == true
-                && !capability.webgpu.available && webgl2Kept,
-              "a missing secure switch: WebGPU unavailable with why, WebGL2's measurement kept: \(capability.secureOrigin.why ?? "proven")")
+                && !capability.webgpu.available,
+              "a missing secure switch: WebGPU unavailable with why: \(capability.secureOrigin.why ?? "proven")")
+        check(capability.webgl2.available, "…and WebGL2 measured as before: \(capability.webgl2.why ?? "it draws")")
     }
 
     private static func brokenProof() async {

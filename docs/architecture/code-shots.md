@@ -517,6 +517,6 @@ Counts, runner conditions and reverse verification: [check catalog](../testing/c
 - **macOS 15**: untested on a real Mac (none here; CI runs macOS 26). Only the simulation (`SRTFLOW_WEB_MOTION_TEST_NO_WEBGPU=1`
   in the helper, a capability without WebGPU in motion placement) and the calibration stand for it.
 - **CI draws nothing with WebGPU**: GitHub's macOS runners are virtual Macs with WebGL2 and no WebGPU adapter (2026-12-19), so the
-  workflow sets `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` for check-all. `gpu` (12 checks) and WebGPU's part of `methods` (9) don't run
-  there, and say so; everything else does, the secure origin's network lock and the WebGL2 step-down included. Run
+  workflow sets `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` for check-all. Ten checks of `gpu` and nine of `methods` draw with WebGPU: they don't
+  run there, and say so. Everything else does, the secure origin's network lock and the WebGL2 step-down included. Run
   `scripts/check-web-motion.sh` and `scripts/check-motion-placement.sh` on a Mac with WebGPU before each merge that touches web motion.

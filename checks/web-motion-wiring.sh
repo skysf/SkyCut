@@ -134,22 +134,36 @@ if [ "$(count 'scripts/check-web-motion.sh' scripts/check-all.sh)" -ne 1 ]; then
   fail "scripts/check-all.sh must run scripts/check-web-motion.sh (CI only runs what check-all lists)"
 fi
 
-# GitHub's macOS runners have no WebGPU adapter (2026-12-19): the workflow says so, and only the checks that need one may be excused by
-# it: WebGPU's own groups, WebGL2's own measurement and the step-down from WebGL2. Never the secure origin's lock, never production code.
+# GitHub's macOS runners have no WebGPU adapter (2026-12-19): the workflow says so in a variable. One function reads it
+# (SecureChecks.needsAdapter: only with the origin proven and no adapter found), and only what draws with WebGPU may be left out by it, the
+# count said: never the secure origin's lock, a missing WebGL2, production code or a script (Codex CXSHOTS9).
 if ! python3 - <<'PYTHON'
 from pathlib import Path
-name = "SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"
-readers = sorted(str(path) for root in ("Sources", "checks") for path in Path(root).rglob("*.swift") if name in path.read_text())
-assert readers == ["checks/MotionPlacement/ShotsMethods.swift", "checks/WebMotion/GPUChecks.swift", "checks/WebMotion/MethodChecks.swift",
-                   "checks/WebMotion/SecureChecks.swift"], f"{name} is read outside the checks that need a graphics adapter: {readers}"
-secure = Path("checks/WebMotion/SecureChecks.swift").read_text()
-assert secure.count("noGPU") == 4 and secure.count("(noGPU && capability.webgl2.why != nil)") == 2, "in SecureChecks it excuses only WebGL2's own measurement"
+import re
+name, reader = "SRTFLOW_WEB_MOTION_EXPECT_NO_GPU", "checks/WebMotion/SecureChecks.swift"
+def files(*roots): return [path for root in roots for path in sorted(Path(root).rglob("*")) if path.is_file() and "__pycache__" not in path.parts]
+def text(path): return path.read_bytes().decode("utf-8", "replace")
+# The name anywhere but a comment: in the one reader, this guard and the workflow's step (below).
+spoken = {str(path): [line for line in text(path).splitlines() if name in line and not re.match(r"\s*(//|#)", line)]
+          for path in files("Sources", "checks", "scripts", ".github", "packaging") + [Path("Package.swift")]}
+spoken = {path: lines for path, lines in spoken.items() if lines}
+allowed = [".github/workflows/checks.yml", reader, "checks/web-motion-wiring.sh"]
+assert sorted(spoken) == allowed, f"{name} is read or set outside {allowed}: {sorted(set(spoken) - set(allowed)) or 'one of them lost it'}"
+assert [line.strip() for line in spoken[reader]] == [f'guard ProcessInfo.processInfo.environment["{name}"] == "1", capability.secureOrigin.proven,'], \
+    f"{reader} may read {name} once, in needsAdapter, with the origin proven: {spoken[reader]}"
+body = text(Path(reader)).split("static func needsAdapter(", 1)[1].split("static func run()", 1)[0]
+assert name in body and 'why == "WebGPU found no graphics adapter." else {' in body, "needsAdapter excuses a missing adapter only"
+assert "return check(run == count," in body, "needsAdapter counts what it would leave out where it runs"
+# Who leaves checks out, and how many: the whole list.
+uses = [(str(path), call) for path in files("checks") if path.suffix == ".swift" for call in re.findall(r"(?<!func )needsAdapter\([^)]*\)", text(path))]
+expected = [("checks/WebMotion/GPUChecks.swift", 'needsAdapter("gpu", 10, '), ("checks/WebMotion/MethodChecks.swift", 'needsAdapter("methods", 9, ')]
+assert len(uses) == 2 and all(path == want and call.startswith(start) for (path, call), (want, start) in zip(uses, expected)), f"checks left out: {uses}"
 workflow = Path(".github/workflows/checks.yml").read_text()
 step = workflow[workflow.index("- name: Run checks (shard"):workflow.index("scripts/check-all.sh --shard")]
-assert workflow.count(name + ':') == 1 and name + ': "1"' in step, "the check-all step, and only it, says the runner has no WebGPU"
+assert spoken[allowed[0]] == ['          ' + name + ': "1"'] and name + ': "1"' in step, "the check-all step, and only it, says the runner has no WebGPU"
 PYTHON
 then
-  fail "a runner without WebGPU is said so once, and excuses only the checks that need a graphics adapter (above)"
+  fail "a runner without a WebGPU adapter is said so once, and excuses only the checks that draw with WebGPU (above)"
 fi
 
 echo "==> 8. Process discovery finishes before terminal output and live watch retries precede sampling"
