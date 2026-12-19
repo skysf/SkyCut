@@ -16,34 +16,45 @@ func runServiceChecks() {
     clock.advance(NeuralEngineService.rememberedFor - 0.1)
     checkEqual(lookup.current(), .init(instance: first, at: 1_000), "within 5 s its answer is reused, with the time it is from")
     checkEqual(scans.started, 1, "without another scan")
-    checkEqual(lookup.fresh().instance, second, "a reading or the click on Restart… scans now")
+    checkEqual((try? lookup.fresh())?.instance, second, "a reading or the click on Restart… scans now")
     checkEqual(lookup.current(), .init(instance: second, at: clock.now), "and later lookups get what it found")
     box.value = nil
     lookup.forget()
     checkEqual(lookup.current().instance, nil, "a confirmed stop drops what was remembered: the next lookup scans")
+    let blind = NeuralEngineLookup(scan: { throw NeuralEngineService.Unreadable() }, clock: clock.reading)
+    checkEqual(blind.current(), .init(instance: nil, at: -.infinity), "a scan that failed has no time: older than anything known, it changes nothing")
 
     group("service: found by path and owner, read with ps, never signalled")
     checkEqual(NeuralEngineService.path.hasSuffix("/ANECompilerService.xpc/Contents/MacOS/ANECompilerService"), true,
                "the service's executable path")
     // This process is not root: never an instance, whatever its path.
-    check(NeuralEngineService.instance(of: getpid()) == nil, "a process not run by root is never the service's instance")
-    check(NeuralEngineService.instance(of: 999_999) == nil, "a pid that doesn't exist is no instance")
+    checkEqual(look { try NeuralEngineService.instance(of: getpid()) }, "none", "a process not run by root is never the service's instance")
+    checkEqual(look { try NeuralEngineService.instance(of: 999_999) }, "none", "a pid that doesn't exist is no instance")
+    var record = kinfo_proc()
+    record.kp_proc.p_pid = 4242
+    let room = MemoryLayout<kinfo_proc>.stride
+    checkEqual(look { try NeuralEngineService.record(0, room, record, of: 4242) }, "found", "the kernel's record of a pid: it runs")
+    checkEqual(look { try NeuralEngineService.record(0, 0, kinfo_proc(), of: 4242) }, "none", "a good answer with no record: it is gone")
+    checkEqual(look { try NeuralEngineService.record(-1, 0, kinfo_proc(), of: 4242) }, "no answer", "a call that failed says nothing, above all not that it is gone")
+    checkEqual(look { try NeuralEngineService.record(0, 100, record, of: 4242) }, "no answer", "nor does half a record")
     // A killed process stays listed until its parent has taken note of it: it doesn't run any more. A child of this check.
     var child: pid_t = 0
     var arguments: [UnsafeMutablePointer<CChar>?] = [strdup("/bin/sleep"), strdup("30"), nil]
     defer { arguments.forEach { free($0) } }
     checkEqual(posix_spawn(&child, "/bin/sleep", nil, nil, &arguments, nil), 0, "a child of this check starts")
     if child > 1 {
-        check(NeuralEngineService.runningProcess(child) != nil, "a running process is found")
+        checkEqual(look { try NeuralEngineService.runningProcess(child) }, "found", "a running process is found")
         kill(child, SIGKILL)
         let limit = ProcessInfo.processInfo.systemUptime + 5
-        while NeuralEngineService.runningProcess(child) != nil, ProcessInfo.processInfo.systemUptime < limit { usleep(1_000) }
-        check(kill(child, 0) == 0 && NeuralEngineService.runningProcess(child) == nil, "killed and still listed: it doesn't count as running")
+        while look({ try NeuralEngineService.runningProcess(child) }) == "found", ProcessInfo.processInfo.systemUptime < limit { usleep(1_000) }
+        check(kill(child, 0) == 0 && look { try NeuralEngineService.runningProcess(child) } == "none", "killed and still listed: it doesn't count as running")
         waitpid(child, nil, 0)
     }
     let started = ProcessInfo.processInfo.systemUptime
-    let found = NeuralEngineService.scan()
+    let scanned = Result { try NeuralEngineService.scan() }
     let took = ProcessInfo.processInfo.systemUptime - started
+    check((try? scanned.get()) != nil || look { try scanned.get() } == "none", "every pid could be read")
+    let found = try? scanned.get()
     check(took < 2, "a scan of every pid takes milliseconds, not seconds (\(took) s)")
     if let found {
         // Running here (this Mac): its record is root's, its path is the service's, and ps reads its CPU time.
@@ -66,9 +77,16 @@ func runServiceChecks() {
     let time = NeuralEngineService.run("/bin/ps", ["-o", "time=", "-p", String(getpid())]).flatMap(NeuralEnginePSTime.seconds)
     check(time.map { $0 >= 0 && $0 < 3_600 } == true, "ps -o time= of this check parses (got \(String(describing: time)))")
     check(NeuralEngineService.run("/bin/ps", ["-o", "time=", "-p", "999999"]) == nil, "ps of a pid that doesn't exist reads nothing")
+    check(NeuralEngineService.run("/bin/sh", ["-c", "echo part; sleep 4 & exit 0"]) == nil,
+          "an output whose end never came isn't an answer, though its child ended well: what is missing from it proves nothing")
     let slow = ProcessInfo.processInfo.systemUptime
     check(NeuralEngineService.run("/bin/sleep", ["30"], deadline: 0.5) == nil, "a child past its deadline is ended and reads nothing")
     check(ProcessInfo.processInfo.systemUptime - slow < 3, "within its deadline, not the child's 30 s")
+}
+
+/// What a look-up says: found, none, or no answer at all.
+private func look<T>(_ body: () throws -> T?) -> String {
+    do { return try body() == nil ? "none" : "found" } catch { return "no answer" }
 }
 
 /// "Sat Dec 19 05:00:00 2026" (ps pads a one-digit day with a space).

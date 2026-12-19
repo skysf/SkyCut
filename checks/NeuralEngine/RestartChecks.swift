@@ -7,7 +7,8 @@ import Foundation
 // this check's own process, a pid that doesn't exist, text that is no pid, and launchd, where it must fail closed before its
 // kill (uid, start line, executable); even past its checks its kill would be the user's, refused by macOS for launchd.
 
-/// Stands in for osascript: records what it was asked to run and answers as told; it can wait until the restart ends it.
+/// Stands in for osascript: records what it was asked to run and answers as told; it can wait until the restart ends it, or its
+/// time is up.
 final class RecorderRunner: @unchecked Sendable {
     private let lock = NSLock()
     private var calls: [(String, [String])] = []
@@ -19,13 +20,11 @@ final class RecorderRunner: @unchecked Sendable {
     var recorded: [(String, [String])] { lock.withLock { calls } }
 
     var runner: NeuralEngineRestart.Runner {
-        { [self] executable, arguments, handle in
+        { [self] executable, arguments, seconds, handle in
             lock.withLock { calls.append((executable, arguments)) }
             onRun()
             if waitsForEnd {
-                let ended = DispatchSemaphore(value: 0)
-                handle.attach { ended.signal() }
-                ended.wait()
+                handle.wait(seconds)
                 return .init(status: 15, finished: false)
             }
             return answer
@@ -45,6 +44,16 @@ final class RecorderRunner: @unchecked Sendable {
     let restart = NeuralEngineRestart(monitor: monitor, runner: recorder.runner,
                                       find: { service.value.map { ($0, "Sat Dec 20 01:02:03 2025") } }, stillThere: { service.value == $0 },
                                       scriptRuns: { _ in scriptRuns() })
+    return (restart, monitor, ledger)
+}
+
+/// A restart whose child is one of this check's own.
+@MainActor private func rig(service: InstanceBox, _ runner: @escaping NeuralEngineRestart.Runner) -> (NeuralEngineRestart, NeuralEngineMonitor, NeuralEngineLedger) {
+    let ledger = NeuralEngineLedger()
+    let monitor = NeuralEngineMonitor(ledger: ledger, reader: { .init(at: ledger.clock(), instance: service.value, cpuSeconds: nil) })
+    monitor.slotsGone = { false }
+    let restart = NeuralEngineRestart(monitor: monitor, runner: runner, find: { service.value.map { ($0, "Sat Dec 20 01:02:03 2025") } },
+                                      stillThere: { service.value == $0 }, scriptRuns: { _ in false })
     return (restart, monitor, ledger)
 }
 
@@ -171,9 +180,12 @@ private func running() -> InstanceBox {
     let slow = RecorderRunner()
     slow.waitsForEnd = true
     let (timed, timedMonitor, _) = rig(slow, service: running())
-    timed.maximum = .milliseconds(300)
+    timed.maximum = 0.3
     press(timed)
     check(await eventually(5) { timedMonitor.report.restart == .cancelled }, "after its maximum the wait ends by itself")
+
+    await childChecks()
+    await unprovenChecks()
 
     // The person had already typed the password: the root script went on after its osascript was ended, and the service is gone.
     let approved = RecorderRunner(), service = running()
@@ -207,17 +219,135 @@ private func running() -> InstanceBox {
     blind.cancel()
     check(await eventually(8) { blindMonitor.report.restart == .cannotTell }, "the processes can't be listed: SkyCut can't tell, within 5 s")
 
-    // Finding a root script by every process's arguments: a harmless shell of this user with the same arguments.
+    // Finding a root script by every process's arguments: a harmless shell of this user with the same arguments. A list that has
+    // a process without its arguments (one was just starting or ending) is no answer, so it is asked again, as the restart does.
+    func runs(_ line: String) async -> Bool? {
+        var found: Bool?
+        _ = await eventually(10) { found = NeuralEngineRestart.rootScriptRuns(line); return found != nil }
+        return found
+    }
     let line = "Sat Dec 20 01:02:0\(Int.random(in: 0 ... 9)) 2025 \(UUID().uuidString)"
-    checkEqual(NeuralEngineRestart.rootScriptRuns(line), false, "no process has this restart's script and start line")
+    checkEqual(await runs(line), false, "no process has this restart's script and start line")
     let shell = Process()
     shell.executableURL = URL(fileURLWithPath: "/bin/sh")
     shell.arguments = ["-c", "read line", "sh", NeuralEngineRestart.rootScript, line]
     shell.standardInput = Pipe()   // nothing ever comes: it waits without a child of its own
     do { try shell.run() } catch { check(false, "could not start a harmless shell: \(error)") }
-    checkEqual(NeuralEngineRestart.rootScriptRuns(line), true, "one with them is found (ps shows every process's arguments)")
+    checkEqual(await runs(line), true, "one with them is found (ps shows every process's arguments)")
     shell.terminate()
     shell.waitUntilExit()
+    let one = "S    /bin/sh -c … \(NeuralEngineRestart.scriptMark) … sh 4242 \(line)\n", others = "Ss   /sbin/launchd\nR    /bin/ps -axww\n"
+    checkEqual(NeuralEngineRestart.scriptRuns(in: others, line), false, "a whole list without it")
+    checkEqual(NeuralEngineRestart.scriptRuns(in: others + one, line), true, "one with it")
+    checkEqual(NeuralEngineRestart.scriptRuns(in: others + "R    (sh)\n", line), nil, "a shell listed without its arguments may be it: no answer")
+    checkEqual(NeuralEngineRestart.scriptRuns(in: others + "Z    (sh)\n", line), false, "a dead one runs nothing")
+    checkEqual(NeuralEngineRestart.scriptRuns(in: "", line), nil, "a list of nothing is none")
+}
+
+/// What couldn't be looked up, or contradicts the script's answer, proves nothing: never stopped, cancelled or gone.
+@MainActor private func unprovenChecks() async {
+    group("restart: an outcome says only what a look at the instance and the processes bears out")
+    let instance = NeuralEngineState.Instance(pid: 4242, started: 1_766_000_000)
+    struct Lost: Error {}
+    func failed(_ number: Int) -> NeuralEngineRestart.Ran { .init(status: 1, error: "execution error: The command failed. (\(number))\n") }
+    let silent = NeuralEngineRestart.Ran(status: 9, finished: false)
+    let cases: [(String, NeuralEngineRestart.Ran, Bool?, Bool?, NeuralEngineStatusReport.Restart)] = [
+        ("exit 0, and whether the instance still runs can't be looked up", .init(status: 0), nil, false, .cannotTell),
+        ("exit 0, the instance gone", .init(status: 0), false, nil, .stopped(checking: true)),
+        ("no answer, no script left, the instance can't be looked up", silent, nil, false, .cannotTell),
+        ("no answer, the processes can't all be listed", silent, true, nil, .cannotTell),
+        ("no answer, no script left, the same instance runs", silent, true, false, .failed),
+        ("65, the instance gone", failed(65), false, false, .targetGone),
+        ("65, though the same instance still runs", failed(65), true, false, .notVerified),
+        ("65, the instance can't be looked up", failed(65), nil, false, .notVerified),
+        ("67, the same instance runs", failed(67), true, false, .failed),
+        ("67, the instance gone", failed(67), false, false, .cannotTell),
+    ]
+    var waits: [(String, NeuralEngineMonitor, NeuralEngineLedger, Bool?, NeuralEngineStatusReport.Restart, NeuralEngineRestart)] = []
+    for (name, ran, there, script, expected) in cases {
+        let recorder = RecorderRunner(), ledger = NeuralEngineLedger()
+        recorder.answer = ran
+        let monitor = NeuralEngineMonitor(ledger: ledger, reader: { nil })
+        monitor.slotsGone = { false }
+        let restart = NeuralEngineRestart(monitor: monitor, runner: recorder.runner, find: { (instance, "Sat Dec 20 01:02:03 2025") },
+                                          stillThere: { _ in there }, scriptRuns: { _ in script })
+        _ = ledger.begin(.vision, instance: instance)
+        press(restart)
+        waits.append((name, monitor, ledger, there, expected, restart))
+    }
+    for (name, monitor, ledger, there, expected, restart) in waits {
+        check(await eventually(12) { !restart.isRunning }, "\(name): over")
+        checkEqual(monitor.report.restart, expected, name)
+        checkEqual(ledger.slotHolders.isEmpty, there != false, "\(name): what waited on it is stale only once it is known to be gone")
+    }
+    let recorder = RecorderRunner(), ledger = NeuralEngineLedger()
+    let monitor = NeuralEngineMonitor(ledger: ledger, reader: { nil })
+    let restart = NeuralEngineRestart(monitor: monitor, runner: recorder.runner, find: { throw Lost() }, stillThere: { _ in nil }, scriptRuns: { _ in nil })
+    _ = ledger.begin(.vision, instance: instance)
+    press(restart)
+    check(await eventually(5) { monitor.report.restart == .notVerified }, "the click couldn't look the service up: not confirmed, never \"it had already ended\"")
+    check(recorder.recorded.isEmpty && ledger.slotHolders.isEmpty, "nothing is run, and nothing taken for gone")
+}
+
+/// A shell that ignores SIGTERM, writes its pid to `ready` and waits 30 s.
+private func harmless(_ ready: URL) -> [String] { ["-c", "trap '' TERM; echo $$ > \"$1\"; exec sleep 30", "sh", ready.path] }
+
+/// This thread does nothing else for `seconds` (the main one, when the main actor calls it).
+private func stall(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
+/// The restart's child with a real child of this check in its place (a shell that ignores SIGTERM): it ends by its own clock, and
+/// quitting leaves nothing of it behind, whatever the main thread or the restart's own queue is doing.
+@MainActor private func childChecks() async {
+    func pid(_ ready: URL) async -> pid_t? {
+        guard await eventually(10, { (try? String(contentsOf: ready, encoding: .utf8))?.hasSuffix("\n") == true }) else { return nil }
+        return (try? String(contentsOf: ready, encoding: .utf8)).flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
+    func gone(_ pid: pid_t) -> Bool { kill(pid, 0) == -1 && errno == ESRCH }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SkyCut-restart-child-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let late = folder.appendingPathComponent("late"), service = running()
+    let (timed, timedMonitor, _) = rig(service: service) { _, _, seconds, handle in
+        NeuralEngineChild.run("/bin/sh", harmless(late), deadline: seconds, handle: handle)
+    }
+    timed.maximum = 1
+    press(timed)
+    if let child = await pid(late) {
+        stall(1 + 2 * NeuralEngineChild.grace + 1)   // the main thread is stuck meanwhile
+        check(gone(child), "past its maximum the child ends by its own clock, with the main thread stuck all the while")
+    } else { check(false, "the restart's child (a shell of this check) started") }
+    check(await eventually(8) { timedMonitor.report.restart == .cancelled }, "and the restart then says it was cancelled")
+
+    let up = folder.appendingPathComponent("up")
+    let (quitting, quittingMonitor, _) = rig(service: service) { _, _, seconds, handle in
+        NeuralEngineChild.run("/bin/sh", harmless(up), deadline: seconds, handle: handle)
+    }
+    press(quitting)
+    if let child = await pid(up) {
+        let start = ProcessInfo.processInfo.systemUptime
+        NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
+        let took = ProcessInfo.processInfo.systemUptime - start
+        check(gone(child), "quitting: by the time SkyCut goes on, the child is gone, though it ignores SIGTERM")
+        check(took < 2 * NeuralEngineChild.grace + 1, "within 2 s (\(took) s)")
+    } else { check(false, "another one started") }
+    check(await eventually(8) { quittingMonitor.report.restart == .cancelled }, "cancelled")
+
+    // The restart's queue comes late (a busy Mac): quitting was already under way when it would have started the child.
+    final class Seen: @unchecked Sendable { var ran: NeuralEngineRestart.Ran?; var asked = false }
+    let seen = Seen(), never = folder.appendingPathComponent("never")
+    let (slow, slowMonitor, _) = rig(service: service) { _, _, seconds, handle in
+        seen.asked = true
+        stall(3)
+        seen.ran = NeuralEngineChild.run("/bin/sh", harmless(never), deadline: seconds, handle: handle)
+        return seen.ran ?? .init(status: -1)
+    }
+    press(slow)
+    check(await eventually(5) { seen.asked }, "a restart whose child hasn't started yet")
+    NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
+    check(await eventually(10) { seen.ran != nil }, "its queue gets to the child after quitting went on")
+    check(seen.ran?.status == -1 && !FileManager.default.fileExists(atPath: never.path), "and starts nothing (\(String(describing: seen.ran)))")
+    check(await eventually(8) { slowMonitor.report.restart == .cancelled }, "cancelled")
 }
 
 /// The root script's text: every check before the kill, the start line right before it, absolute paths only.

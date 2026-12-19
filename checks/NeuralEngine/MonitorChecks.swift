@@ -65,6 +65,14 @@ final class FakeService: @unchecked Sendable {
     checkEqual(service.readings, hidden, "the row gone: readings stop")
     check(monitor.report.available != nil, "whether this Mac has a Neural Engine was read once, off the main actor")
 
+    let blind = NeuralEngineMonitor(ledger: NeuralEngineLedger(clock: ManualClock().reading), reader: { nil })
+    blind.readingInterval = .milliseconds(40)
+    blind.settingsAppeared()
+    try? await Task.sleep(for: .milliseconds(200))
+    blind.refresh()
+    check(blind.report.service == .notRead && blind.report.serviceRunning == nil, "a service that couldn't be looked up isn't said to have stopped running")
+    blind.settingsDisappeared()
+
     group("monitor: stuck from the ledger's readings, and the pill")
     let stuckClock = ManualClock()
     let stuckLedger = NeuralEngineLedger(clock: stuckClock.reading)

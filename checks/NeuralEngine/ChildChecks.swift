@@ -53,25 +53,28 @@ func runChildChecks() async {
     check(!ended.finished && handle.ended, "the runner comes back without an answer of the child's")
     check(await isGone(ended.output), "and the child is gone, though it ignored SIGTERM")
 
+    let before = ChildHandle()
+    before.end()
+    let never = NeuralEngineChild.run("/bin/sh", ["-c", "exit 0"], deadline: 20, handle: before)
+    check(never.status == -1 && !never.finished, "a child whose end was asked for before its start never starts (\(never))")
+
     // Quitting waits (bounded) until the child is really gone: nothing of SkyCut is there to send the SIGKILL afterwards.
     let quitting = ChildHandle()
     let last = Task.detached { () -> NeuralEngineChild.Ran in
-        let ran = NeuralEngineChild.run("/bin/sh", stubborn(third), handle: quitting)
-        quitting.finish()
-        return ran
+        return NeuralEngineChild.run("/bin/sh", stubborn(third), handle: quitting)
     }
     check(await exists(third), "another one runs")
     start = ProcessInfo.processInfo.systemUptime
-    await Task.detached { quitting.end(waiting: NeuralEngineRestart.quitWait) }.value
+    await Task.detached { quitting.endForQuitting() }.value
     took = ProcessInfo.processInfo.systemUptime - start
-    check(took >= NeuralEngineChild.grace * 0.8 && took <= NeuralEngineRestart.quitWait + 0.3, "quitting waits for a stubborn child's end, at most 2 s (\(took) s)")
+    check(took >= NeuralEngineChild.grace * 0.8 && took <= 2 * NeuralEngineChild.grace + 0.3, "quitting waits for a stubborn child's end, at most 2 s (\(took) s)")
     check(await isGone(await last.value.output), "and by then it is gone")
 
     // A grandchild keeps the pipes open (as a root script does once its osascript is gone): the output that came, within the bound.
     start = ProcessInfo.processInfo.systemUptime
     let left = NeuralEngineChild.run("/bin/sh", ["-c", "sleep 30 & echo $!; exit 0"])
     took = ProcessInfo.processInfo.systemUptime - start
-    check(left.finished && left.status == 0, "a child that ended while a process of its own still holds its output")
+    check(left.finished && left.status == 0 && !left.whole, "a child that ended while a process of its own still holds its output: not the whole of it")
     check(took < 2 * NeuralEngineChild.drain + 8, "doesn't hold whoever waits for it (\(took) s, not its 30)")
     if let pid = pid_t(left.output.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 1 { kill(pid, SIGTERM) } else {
         check(false, "what it had printed is there (\(left.output))")

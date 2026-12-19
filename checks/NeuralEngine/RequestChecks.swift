@@ -94,7 +94,7 @@ private func failed(_ result: JSONValue) -> Bool { result["isError"]?.boolValue 
     // The answer promises only a button that is there: with the service not running, and while a restart is already underway.
     monitor.later()
     service.value = nil
-    NeuralEngineLedger.shared.record(monitor.reader())
+    monitor.reader().map(NeuralEngineLedger.shared.record)
     monitor.refresh()
     check(!monitor.report.canRestart, "the service stopped running: no Restart… anywhere")
     let nothing = payload(await route(router, ["restart_neural_engine": true]))
@@ -109,7 +109,7 @@ private func failed(_ result: JSONValue) -> Bool { result["isError"]?.boolValue 
     monitor.slotsGone = slots
     monitor.later()
     service.value = NeuralEngineState.Instance(pid: 4242, started: 1_766_000_000)
-    NeuralEngineLedger.shared.record(monitor.reader())
+    monitor.reader().map(NeuralEngineLedger.shared.record)
     monitor.restartChanged(.waitingForPassword, detail: nil)   // the person clicked Restart… in Settings
     let underway = payload(await route(router, ["restart_neural_engine": true]))
     let already = underway?["waiting_for_user"]?.stringValue ?? ""

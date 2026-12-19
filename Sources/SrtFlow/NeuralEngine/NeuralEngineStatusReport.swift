@@ -54,10 +54,10 @@ struct NeuralEngineStatusReport: Equatable, Sendable {
         /// The stop was sent, but the service hasn't ended yet.
         case stillEnding
         case cancelled
-        /// The wait ended without an answer, and the service has ended or its stop may still be running: SkyCut can't say
-        /// whether it stopped it.
+        /// No answer, or one that a look at the service and the processes doesn't bear out: SkyCut can't say whether it was
+        /// stopped.
         case cannotTell
-        /// Nothing was stopped: the service had already ended or been replaced.
+        /// Nothing was stopped: the service had already ended or been replaced (and is seen to be gone).
         case targetGone
         /// Nothing was stopped: what would have been stopped couldn't be confirmed as the service.
         case notVerified

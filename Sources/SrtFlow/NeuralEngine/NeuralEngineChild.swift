@@ -3,27 +3,32 @@ import Foundation
 
 // MARK: - One child process that always ends, and whoever waits for it always goes on (Neural Engine plan sections 3.6, 8.1)
 //
-// What it covers: running an executable with its output read as it comes; its end, by itself or asked for (a deadline, or
-// SkyCut's Cancel, quitting or the ten-minute end through ChildHandle): SIGTERM at once, SIGKILL after `grace` if it is still
-// there (to that child only, never by name or group), then at most another `grace` for macOS to deliver its end; and its output,
-// waited for at most `drain` after that (a process it started can keep the pipe open long after it, as the restart's root script
-// does when osascript is ended). Blocking: never on the main thread or in Swift's pool (NeuralEngineMonitor's reading queue,
-// NeuralWork's threads, the restart's own queue).
+// What it covers: running an executable with its output read as it comes; its end, by itself or asked for (its own deadline, from
+// its start, on the thread that runs it; or SkyCut's Cancel and quitting, through its ChildHandle): SIGTERM at once, SIGKILL after
+// `grace` if it is still there (to that child only, never by name or group), then at most another `grace` for macOS to deliver its
+// end; and its output, waited for at most `drain` after that (a process it started can keep the pipe open long after it, as the
+// restart's root script does when osascript is ended), with whether it came whole. Nothing starts once its end was asked for, and
+// quitting sends the signals itself: what had started is gone before SkyCut goes on. Blocking: never on the main thread (quitting
+// aside) or in Swift's pool (NeuralEngineMonitor's reading queue, NeuralWork's threads, the restart's own queue).
 // What it doesn't: what to run and what its ending means (NeuralEngineService: `/bin/ps`; NeuralEngineRestart: osascript).
 
 enum NeuralEngineChild {
     struct Ran: Sendable, Equatable {
         var status: Int32
-        /// It ended by itself, with its own exit status; not by a signal, and not left behind still running.
+        /// It ended by itself, with its own exit status; not by a signal, not left behind still running, and not never started.
         var finished = true
         var output = ""
         var error = ""
+        /// `output` is all of it: its pipe came to its end. What is missing from a part proves nothing.
+        var whole = true
     }
 
     /// How long a child asked to end has before SIGKILL, and then macOS to deliver its end.
     static let grace: Double = 1
     /// How long its output may still come once it has ended.
     static let drain: Double = 1
+    /// How long quitting waits for a start that is under way (milliseconds, but for a Mac short of memory).
+    static let startWait: Double = 5
 
     static func run(_ executable: String, _ arguments: [String], environment: [String: String]? = nil,
                     deadline: Double? = nil, handle: ChildHandle = ChildHandle()) -> Ran {
@@ -35,28 +40,16 @@ enum NeuralEngineChild {
         process.standardOutput = output.pipe
         process.standardError = error.pipe
         process.standardInput = FileHandle.nullDevice
-        // Signalled when it ends, and when its end is asked for.
-        let wake = DispatchSemaphore(value: 0), ended = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in
-            ended.signal()
-            wake.signal()
-        }
         do {
-            try process.run()
-        } catch let failure {
-            return Ran(status: -1, output: output.text(within: 0), error: error.text(within: 0) + failure.localizedDescription)
+            guard try handle.start(process) else { return Ran(status: -1, finished: false, whole: false) }
+        } catch {
+            return Ran(status: -1, error: error.localizedDescription)
         }
-        handle.attach { wake.signal() }
-        _ = wake.wait(timeout: deadline.map { .now() + $0 } ?? .distantFuture)
-        // Its own child, not reaped while it runs: the pid can't be another process's.
-        if process.isRunning { process.terminate() }
-        var gone = ended.wait(timeout: .now() + grace) == .success
-        if !gone {
-            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-            gone = ended.wait(timeout: .now() + grace) == .success
-        }
+        handle.wait(deadline)
+        let gone = handle.stop()
+        let said = output.text(within: drain)
         return Ran(status: gone ? process.terminationStatus : -1, finished: gone && process.terminationReason == .exit,
-                   output: output.text(within: drain), error: error.text(within: drain))
+                   output: said.text, error: error.text(within: drain).text, whole: said.whole)
     }
 
     /// Collects a pipe as it fills, so a child never blocks on a full one and nobody blocks on one that stays open.
@@ -78,48 +71,82 @@ enum NeuralEngineChild {
             }
         }
 
-        /// What came until the pipe closed, or until `seconds` passed.
-        func text(within seconds: Double) -> String {
-            _ = closed.wait(timeout: .now() + seconds)
+        /// What came until the pipe closed, or until `seconds` passed (then not the whole of it).
+        func text(within seconds: Double) -> (text: String, whole: Bool) {
+            let whole = closed.wait(timeout: .now() + seconds) == .success
             pipe.fileHandleForReading.readabilityHandler = nil
-            return String(decoding: lock.withLock { data }, as: UTF8.self)
+            return (String(decoding: lock.withLock { data }, as: UTF8.self), whole)
         }
     }
 }
 
-/// Asks a running child to end from elsewhere (or as soon as it starts, when asked before).
+/// One child's start and end, whichever comes first: it never starts once its end was asked for, and whoever quits ends it.
 final class ChildHandle: @unchecked Sendable {
     private let lock = NSLock()
-    private var stop: (() -> Void)?
     private var isEnded = false
-    private let over = DispatchSemaphore(value: 0)
+    private var process: Process?
+    /// Held while the child is being started, so that quitting finds it or keeps it from starting, never misses it.
+    private let starting = NSLock()
+    /// Signalled when it ends and when its end is asked for.
+    private let wake = DispatchSemaphore(value: 0)
+    /// Signalled when it ends; whoever waited for that signals it again for the next.
+    private let gone = DispatchSemaphore(value: 0)
 
-    /// Its end was asked for.
+    /// Its end was asked for: by SkyCut, or by its own deadline.
     var ended: Bool { lock.withLock { isEnded } }
 
-    /// The runner's side: what to call once its end is asked for.
-    func attach(_ stop: @escaping () -> Void) {
-        let now = lock.withLock { () -> Bool in
-            self.stop = stop
-            return isEnded
+    // MARK: The runner's side
+
+    /// Starts it; false, with nothing started, once its end was asked for.
+    func start(_ process: Process) throws -> Bool {
+        starting.lock()
+        defer { starting.unlock() }
+        guard !ended else { return false }
+        process.terminationHandler = { [gone, wake] _ in
+            gone.signal()
+            wake.signal()
         }
-        if now { stop() }
+        try process.run()
+        lock.withLock { self.process = process }
+        return true
     }
 
+    /// Returns once it has ended or its end was asked for; `seconds` from now its end is asked for here.
+    func wait(_ seconds: Double?) {
+        if wake.wait(timeout: seconds.map { .now() + $0 } ?? .distantFuture) == .timedOut { end() }
+    }
+
+    /// Whether it is gone: SIGTERM if it still runs, SIGKILL after `grace`, at most another `grace` for its end.
+    @discardableResult
+    func stop() -> Bool {
+        guard let process = lock.withLock({ process }) else { return true }
+        if process.isRunning { process.terminate() }
+        if isGone(within: NeuralEngineChild.grace) { return true }
+        // Its own child, not reaped while it runs: the pid can't be another process's.
+        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        return isGone(within: NeuralEngineChild.grace)
+    }
+
+    private func isGone(within seconds: Double) -> Bool {
+        guard gone.wait(timeout: .now() + seconds) == .success else { return false }
+        gone.signal()
+        return true
+    }
+
+    // MARK: Anyone's side
+
+    /// Asks for its end and returns at once: its runner ends it.
     func end() {
-        let stop = lock.withLock { () -> (() -> Void)? in
-            isEnded = true
-            return self.stop
-        }
-        stop?()
+        lock.withLock { isEnded = true }
+        wake.signal()
     }
 
-    /// The runner returned: the child is gone (or SkyCut gave up on it).
-    func finish() { over.signal() }
-
-    /// Asks for its end and waits for it, at most `seconds`: SkyCut is quitting, and nothing of the child may outlive it.
-    func end(waiting seconds: Double) {
+    /// SkyCut is quitting and its runner may never get to it again: nothing starts from here on, and what had started is ended
+    /// here. At most `startWait` for a start under way, then as long as `stop` takes.
+    func endForQuitting() {
         end()
-        if over.wait(timeout: .now() + seconds) == .success { over.signal() }
+        guard starting.lock(before: Date().addingTimeInterval(NeuralEngineChild.startWait)) else { return }
+        starting.unlock()
+        stop()
     }
 }

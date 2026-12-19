@@ -31,8 +31,9 @@ final class NeuralEngineMonitor {
     private(set) var showsPill = false
 
     @ObservationIgnored let ledger: NeuralEngineLedger
-    /// One reading of the service (blocking: run off the main actor). Checks inject a fake service.
-    @ObservationIgnored var reader: @Sendable () -> NeuralEngineState.Reading
+    /// One reading of the service (blocking: run off the main actor), or nil when it couldn't be looked up: then nothing is known
+    /// that wasn't before. Checks inject a fake service.
+    @ObservationIgnored var reader: @Sendable () -> NeuralEngineState.Reading?
     @ObservationIgnored var readingInterval: Duration = .seconds(60)
     @ObservationIgnored var refreshInterval: Duration = .seconds(5)
     /// The wall-clock moment the uptime clock started from, taken once so dates stay steady between refreshes.
@@ -54,7 +55,7 @@ final class NeuralEngineMonitor {
 
     private static let readQueue = DispatchQueue(label: "SrtFlow.NeuralEngine.readings", qos: .utility)
 
-    init(ledger: NeuralEngineLedger, reader: (@Sendable () -> NeuralEngineState.Reading)? = nil) {
+    init(ledger: NeuralEngineLedger, reader: (@Sendable () -> NeuralEngineState.Reading?)? = nil) {
         self.ledger = ledger
         self.reader = reader ?? { NeuralEngineMonitor.readService() }
         bootDate = Date().addingTimeInterval(-ledger.clock())
@@ -64,8 +65,8 @@ final class NeuralEngineMonitor {
     }
 
     /// The real service, read once: its instance (a fresh scan, whose time is the reading's) and its CPU time.
-    nonisolated static func readService() -> NeuralEngineState.Reading {
-        let look = NeuralEngineService.fresh()
+    nonisolated static func readService() -> NeuralEngineState.Reading? {
+        guard let look = try? NeuralEngineService.fresh() else { return nil }
         return .init(at: look.at, instance: look.instance, cpuSeconds: look.instance.flatMap(NeuralEngineService.cpuSeconds))
     }
 
@@ -101,7 +102,7 @@ final class NeuralEngineMonitor {
         default:
             // It ended: what runs now may be another instance, or none.
             let reader = self.reader, ledger = self.ledger
-            Self.readQueue.async { ledger.record(reader()) }
+            Self.readQueue.async { reader().map(ledger.record) }
         }
         refresh()
     }
@@ -190,7 +191,7 @@ final class NeuralEngineMonitor {
             // Recorded where it was read, one after another: no reading waits for the main actor while a newer one goes ahead.
             await withCheckedContinuation { continuation in
                 Self.readQueue.async {
-                    ledger.record(reader())
+                    reader().map(ledger.record)
                     continuation.resume()
                 }
             }

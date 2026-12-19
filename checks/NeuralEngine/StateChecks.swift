@@ -182,6 +182,12 @@ func runStateChecks() {
     order.begin(3, kind: .vision, at: 61, instance: nil)
     checkEqual(order.waitingKinds(at: 80), [.vision], "an attempt begun with none running may be what wakes it: new work waits behind that one")
 
+    var unsure = State()
+    unsure.record(.init(at: 10, instance: a, cpuSeconds: 1))
+    unsure.begin(1, kind: .vision, at: 20, instance: nil, seenAt: -.infinity)
+    checkEqual(unsure.open[1]?.instance, a, "a look that failed finds nothing out: the attempt belongs to the instance known to run")
+    checkEqual(unsure.dormantSince, nil, "which isn't taken for gone")
+
     var unbound = State()
     unbound.begin(1, kind: .voice, at: 0, instance: nil)
     checkEqual(unbound.evaluation(at: 61).state, .slow, "an attempt begun with no service running counts")
