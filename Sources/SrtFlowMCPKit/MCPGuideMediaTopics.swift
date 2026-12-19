@@ -211,8 +211,9 @@ enum MCPGuideMediaTopics {
             Text on screen. text_scan=true with a video file or clip_id samples every 2 seconds and finds burned-in subtitle bands, fixed \
             text such as watermarks and logos, and slides or screens full of text, each with boxes. The result gives cover boxes that \
             set_shape kind=blur or kind=mosaic can use directly, and a crop hint for a subtitle band (it crops the whole band: look again \
-            afterwards). With clip_id it also reports subtitle_overlaps, where the project's subtitles collide with on-screen text. With \
-            under half of the frames described, found and subtitle_overlaps say not checked and why.
+            afterwards). With clip_id it also reports subtitle_overlaps, where the project's subtitles collide with on-screen text. \
+            Unless every frame was described, found says how many were and why not the rest: text may stay on screen all the same; \
+            subtitle_overlaps then lists only the collisions it found, or says not checked.
             """),
             MCPGuideSection(name: "pitfalls", about: "files, outside files, videos SkyCut cannot open, Vision guesses", text: """
             Pitfalls. files samples up to 24 files at their middle in one sheet, which is cheaper than looking at them one by one. Files \

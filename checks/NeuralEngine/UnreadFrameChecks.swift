@@ -1,4 +1,6 @@
+import AVFoundation
 import Foundation
+import SrtFlowCore
 import SrtFlowMCPKit
 @testable import SrtFlow
 
@@ -6,6 +8,8 @@ import SrtFlowMCPKit
 // which ones it couldn't read (apart from the ones Vision didn't check) and concludes nothing from them. A real file that is
 // damaged after its first seconds (its last three quarters cut off, so macOS opens it and can't decode what is missing) goes
 // through the real tools; Vision is a stand-in that answers at once and sees nothing, so any "nothing there" comes from SkyCut.
+// Whether macOS's image generator then fails at once or never answers depends on the Mac (a CI runner is a virtual one), so that a
+// picture that never comes is waited for only so long is checked apart, with a generator of the check's own that never answers.
 
 @MainActor func runUnreadFrameChecks(_ folder: URL) async throws {
     group("unread frames: looks, text_scan, subject focus, black bars and inspect_video on a file damaged after about 6 s")
@@ -58,6 +62,13 @@ import SrtFlowMCPKit
     let marked = await look(["text_scan": true, "clip_id": .string(ids.short(clip.id))])
     check(marked?["fixed_text"]?.arrayValue?.count == 1 && marked?["found"]?.stringValue?.hasPrefix("not checked") == true,
           "text seen in the three stays, beside the word that other text may be there too (\(marked?["found"]?.stringValue ?? "-"))")
+    // Three frames asked for (3, 5 and 7 s), two read, the same mark in both: too few sightings to call it text that stays, and no
+    // ground for saying that none does.
+    let short = await look(["text_scan": true, "file": .string(damaged.path), "source_in": 2, "source_out": 8])
+    counts(short, described: 2, of: 3, notRead: 1, "a short text_scan")
+    let none = short?["found"]?.stringValue ?? "-"
+    check(none.hasPrefix("not checked in full") && none.contains("2 of 3") && !none.contains("No text"),
+          "nothing found in two of three frames says how many it looked at, never \"no text stays on screen\" (\(none))")
     AIVision.performer = { _, _ in AIVision.Findings() }
 
     // A look at the timeline: moments the preview's composition couldn't read are never shown or described as black.
@@ -69,13 +80,12 @@ import SrtFlowMCPKit
           "the unread ones say so and nothing about a picture (\(moments.dropFirst(2)))")
     check(moments.allSatisfy { $0["on_screen"] != nil }, "what is on screen then comes from the timeline, read or not")
 
-    // A look at the file: 6 moments, the first 1 or 2 readable.
-    let file = await look(["file": .string(damaged.path), "count": 6, "image": false])
+    // A look at the file: two moments whose data is there, three past where it was cut off.
+    let file = await look(["file": .string(damaged.path), "times": [1, 3, 9, 12, 20], "image": false])
     let entries = file?["frames"]?.arrayValue ?? []
-    checkEqual(entries.count, 6, "a file look answers for all 6 moments asked for")
-    check(entries.last?["picture"]?.stringValue?.hasPrefix("not read") == true, "the ones it couldn't read say so")
-    counts(file, described: file?["vision_coverage"]?["described"]?.doubleValue ?? -1, of: 6,
-           notRead: 6 - (file?["vision_coverage"]?["described"]?.doubleValue ?? 0), "a file look")
+    checkEqual(entries.map { $0["picture"]?.stringValue?.hasPrefix("not read") == true }, [false, false, true, true, true],
+               "a file look answers for every moment asked for, and the ones it couldn't read say so")
+    counts(file, described: 2, of: 5, notRead: 3, "a file look")
 
     // Several files: the damaged one's middle (12 s) can't be read; the sound-only file asks for no picture.
     let files = await look(["files": [.string(whole.path), .string(damaged.path), .string(folder.appendingPathComponent("tone.m4a").path)], "image": false])
@@ -104,6 +114,11 @@ import SrtFlowMCPKit
     let bars = await AIPictureProbe.blackBars(of: edge)
     check("\(bars)".contains("could read only 1 of the 5"), "one readable frame of five: can't tell, neither \"none\" nor a crop (\(bars))")
 
+    // Four of the five read (the last, 6.75 s, isn't): "none" says how many frames it is from.
+    let most = EditClip(sourceURL: damaged, sourceStart: 0, sourceDuration: 7.5, timelineStart: 0, info: info)
+    let without = await AIPictureProbe.blackBars(of: most).json.stringValue ?? "-"
+    check(without.hasPrefix("none") && without.contains("4 of the 5"), "no bars in the four read: said of those four (\(without))")
+
     // inspect_video on the timeline: unread pictures are a limitation, never a black picture.
     final class Inspected: @unchecked Sendable {
         var outcome: AIInspectionPicture.Outcome?
@@ -122,13 +137,123 @@ import SrtFlowMCPKit
     _ = inspection
     check(await eventually(90) { inspected.outcome != nil || inspected.failure != nil }, "inspect_video's pictures end (\(inspected.failure ?? "no answer"))")
     checkEqual(inspected.outcome?.findings.filter { $0.kind == "black_frame" }.count, 0, "no black picture reported where none was read")
-    check(inspected.limitations.contains { $0.contains("unreadable") }, "some pictures were unreadable, and it says so (\(inspected.limitations))")
+    let sampled = inspected.outcome?.sampled ?? [], all = AIInspection.sampleTimes(.init(ranges: [0...24], duration: 24), frame: project.state.frameRate.secondsPerFrame).times.count
+    check(!sampled.isEmpty && sampled.allSatisfy { $0 < 7 }, "the sampled times it reports are the ones it read (\(sampled.count): \(sampled.suffix(2)))")
+    check(inspected.limitations.contains { $0.contains("\(sampled.count) of the \(all) sampled pictures") },
+          "it says how many of the pictures it looked for black in (\(inspected.limitations))")
     // Asked one by one, three moments in each batch of twelve would wait their 5 s before it gives up: 45 s and more.
     let took = ProcessInfo.processInfo.systemUptime - start
     print(String(format: "    (inspect_video's pictures over the damaged file: %.1f s)", took))
     check(took < 35, "its 36 unreadable moments don't wait one by one: the file that stalled once is asked on its own first (\(took) s)")
+    await neverAnswered(project, folder, info, look: look)
+    await partlyScannedSubtitles(project, EditClip(sourceURL: damaged, sourceStart: 0, sourceDuration: 8, timelineStart: 0, info: info), look: look)
     await unopenedChecks(folder, project, info, context)
     check(await eventually(10) { NeuralWork.shared.counts().total == 0 }, "every slot is free again")
+}
+
+/// In place of macOS's image generator: a plain picture at once, except from `from` seconds on: never, and a cancel doesn't end it
+/// either (as macOS's own did over media it couldn't read, 2026-12-19).
+private final class StillGenerator: @unchecked Sendable {
+    private let lock = NSLock()
+    private let from: Double
+    private var asked: [Double] = []
+    private var cancels = 0
+    private var waiting: [UnsafeContinuation<Void, Never>] = []
+
+    init(from: Double) { self.from = from }
+
+    var times: [Double] { lock.withLock { asked } }
+    var cancelled: Int { lock.withLock { cancels } }
+
+    func picture(at time: Double) async throws -> CGImage {
+        lock.withLock { asked.append(time) }
+        guard time >= from else {
+            let context = CGContext(data: nil, width: 64, height: 36, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            context?.setFillColor(CGColor(red: 0.2, green: 0.5, blue: 0.8, alpha: 1))
+            context?.fill(CGRect(x: 0, y: 0, width: 64, height: 36))
+            guard let image = context?.makeImage() else { throw CancellationError() }
+            return image
+        }
+        await withTaskCancellationHandler {
+            await withUnsafeContinuation { continuation in lock.withLock { waiting.append(continuation) } }
+        } onCancel: {
+            lock.withLock { cancels += 1 }
+        }
+        throw CancellationError()
+    }
+
+    /// The check is over: whatever still waits returns.
+    func letGo() { lock.withLock { waiting }.forEach { $0.resume() } }
+}
+
+/// A composed picture that never comes, over a file with nothing wrong with it: every count below follows from which moments the
+/// stand-in answers, none from what this Mac's decoder does.
+@MainActor private func neverAnswered(_ project: VideoEditProject, _ folder: URL, _ info: MediaInfo, look: (JSONValue) async -> JSONValue?) async {
+    let saved = (AIFrameComposer.request, AIFrameComposer.momentWait)
+    defer { (AIFrameComposer.request, AIFrameComposer.momentWait) = saved }
+    let wait = 2.0
+    AIFrameComposer.momentWait = wait
+    // A file of its own: one a picture never came from is read on its own first from then on, for the whole process.
+    let file = folder.appendingPathComponent("still.mp4")
+    do { try FileManager.default.copyItem(at: folder.appendingPathComponent("shots.mp4"), to: file) } catch { check(false, "no copy of the file: \(error)") }
+    var state = TimelineState()
+    state.mainMagnet = false
+    state.mainClips = [EditClip(sourceURL: file, sourceStart: 0, sourceDuration: 24, timelineStart: 0, info: info)]
+    project.restoreTimeline(state)
+
+    func ask(_ generator: StillGenerator, _ times: [Double]) async -> (JSONValue?, took: Double) {
+        AIFrameComposer.request = { _, time in try await generator.picture(at: time.seconds) }
+        let start = ProcessInfo.processInfo.systemUptime
+        let answer = await look(["times": .array(times.map { .number($0) }), "image": false])
+        return (answer, ProcessInfo.processInfo.systemUptime - start)
+    }
+    let last = StillGenerator(from: 10)
+    let (one, took) = await ask(last, [1, 3, 12])
+    checkEqual(last.times.map { Int($0.rounded()) }, [1, 3, 12], "the picture that never comes was asked for")
+    checkEqual(last.cancelled, 1, "and given up")
+    check(took >= wait && took < wait + 10, "after the time one moment has, by nothing else: it never answered (\(took) s)")
+    checkEqual(one?["vision_coverage"]?["described"]?.doubleValue, 2, "the two that came are described")
+    checkEqual(one?["vision_coverage"]?["of"]?.doubleValue, 3, "of the three asked for")
+    checkEqual(one?["vision_coverage"]?["not_read"]?.doubleValue, 1, "and one couldn't be read")
+    checkEqual(one?["frames"]?.arrayValue?.map { $0["picture"]?.stringValue?.hasPrefix("not read") == true }, [false, false, true], "that one")
+
+    let rest = StillGenerator(from: 2)
+    let (many, all) = await ask(rest, [1, 3, 5, 7, 9, 11])
+    checkEqual(rest.times.map { Int($0.rounded()) }, [1, 3, 5, 7], "with none coming any more, three are waited for and the others aren't asked for")
+    check(all >= 3 * wait && all < 3 * wait + 15, "so a look waits three times, not once for every moment (\(all) s)")
+    checkEqual(many?["vision_coverage"]?["described"]?.doubleValue, 1, "one described")
+    checkEqual(many?["vision_coverage"]?["not_read"]?.doubleValue, 5, "five not read")
+    last.letGo()
+    rest.letGo()
+}
+
+/// text_scan of a clip whose fourth frame (7 s) couldn't be read, a mark in the bottom left corner of the other three: a subtitle
+/// line over it is reported; that the lines stay clear of text isn't said.
+@MainActor private func partlyScannedSubtitles(_ project: VideoEditProject, _ clip: EditClip, look: (JSONValue) async -> JSONValue?) async {
+    AIVision.performer = { _, _ in
+        var found = AIVision.Findings()
+        found.texts = [AIVision.Text(string: "SKY STUDIO", box: CGRect(x: 0.02, y: 0.9, width: 0.2, height: 0.08))]
+        return found
+    }
+    defer { AIVision.performer = { _, _ in AIVision.Findings() } }
+    func scan(_ line: String) async -> JSONValue? {
+        var state = TimelineState()
+        state.mainMagnet = false
+        state.mainClips = [clip]
+        var lines = SubtitleDocumentModel(format: .srt)
+        lines.cues = [SubtitleCue(id: UUID(), start: 1, end: 3, text: line)]
+        state.subtitle = lines
+        project.restoreTimeline(state)
+        return await look(["text_scan": true, "clip_id": .string(AIShortIDs(state: project.state).short(clip.id))])
+    }
+    let over = await scan("A subtitle that runs all the way across the picture bottom")
+    checkEqual(over?["vision_coverage"]?["described"]?.doubleValue, 3, "three of the four frames were described")
+    checkEqual(over?["subtitle_overlaps"]?.arrayValue?.count, 1, "a line over the mark is reported, though one frame is missing")
+    let clear = await scan("Short")
+    let said = clear?["subtitle_overlaps"]?.stringValue ?? "-"
+    check(said.hasPrefix("not checked in full") && said.contains("3 of 4") && clear?["subtitle_overlaps_hint"] == nil,
+          "a line clear of it: no \"stay clear of the text\", text in the missing frame may be under it (\(said))")
 }
 
 /// Files macOS can't open at all: one that is gone (its clip plays as black in the preview) and one without its index yet.

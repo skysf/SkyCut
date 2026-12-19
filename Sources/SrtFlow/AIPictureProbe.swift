@@ -18,10 +18,16 @@ enum AIPictureProbe {
         var crop: AIBlackBars.Insets?
         /// Too few of the sampled frames could be read to say anything, or to cut anything off: how many.
         var tooFewRead: String?
+        /// Some of them couldn't be read: how many could ("4 of the 5").
+        var partlyRead: String?
 
         var active: CGRect? { crop.flatMap { $0.isEmpty ? nil : $0.active } }
-        /// For the AI: the bars, "none", or why SkyCut can't tell.
-        var json: JSONValue { tooFewRead.map { .string("could not tell: \($0)") } ?? AIBlackBars.json(measured) }
+        /// For the AI: the bars, "none" (with how many frames that is from, unless all), or why SkyCut can't tell.
+        var json: JSONValue {
+            if let tooFewRead { return .string("could not tell: \(tooFewRead)") }
+            if let partlyRead, measured?.isEmpty == true { return .string("none in \(partlyRead) sampled frames SkyCut could read") }
+            return AIBlackBars.json(measured)
+        }
     }
 
     // Probe the clip's exact source window. Zero tolerance cannot borrow an unbarred frame from the next shot.
@@ -37,7 +43,8 @@ enum AIPictureProbe {
                   let reading = AIBlackBars.reading(in: luma) else { return nil }
             return (reading, AIBlackBars.includingBoundary(reading, in: luma))
         }
-        return BlackBars(measured: AIBlackBars.combine(readings.map { $0.0 }), crop: AIBlackBars.combine(readings.map { $0.1 }))
+        return BlackBars(measured: AIBlackBars.combine(readings.map { $0.0 }), crop: AIBlackBars.combine(readings.map { $0.1 }),
+                         partlyRead: read.missed.isEmpty ? nil : "\(read.frames.count) of the \(read.asked)")
     }
 
     /// 每秒两帧、至少 5 帧、最多 30 帧：固定的窗取中位数 5 帧就够，跟拍要看得出主体怎么走（第四块）。

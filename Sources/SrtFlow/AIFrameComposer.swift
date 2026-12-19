@@ -22,6 +22,12 @@ enum AIFrameComposer {
     /// How long one moment's video may take (ComposedVideo); normally well under a second. A variable only so checks can shorten it.
     nonisolated(unsafe) static var momentWait: Double = 15
 
+    /// One composed picture from macOS's image generator. A variable only so checks can put one that never answers here: whether a
+    /// real one answers over media it can't read depends on the Mac (a virtual one may fail at once).
+    nonisolated(unsafe) static var request: @Sendable (AVAssetImageGenerator, CMTime) async throws -> CGImage = { generator, time in
+        try await generator.image(at: time).image
+    }
+
     /// 时间线在这几个时刻的画面，每一帧都是画布那么大。
     static func frames(of state: TimelineState, at times: [Double], subtitleStyle: BurnInStyle) async throws -> AIFrameSampler.Read {
         let canvas = VideoEditCompositionBuilder.renderSize(for: state)
@@ -169,7 +175,7 @@ private struct ComposedVideo {
         nonisolated(unsafe) let generator = self.generator
         let answer: CGImage?? = await BoundedReply.within(AIFrameComposer.momentWait) {
             guard await Self.suspects.canRead(clips, at: lookTime) else { return nil }
-            return try? await generator.image(at: NativeSourceFrameSampler.requestedTime(for: lookTime)).image
+            return try? await AIFrameComposer.request(generator, NativeSourceFrameSampler.requestedTime(for: lookTime))
         }
         guard let answer else {
             try Task.checkCancellation()

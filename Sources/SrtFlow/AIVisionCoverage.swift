@@ -30,9 +30,10 @@ struct AIVisionCoverage: Sendable, Equatable {
         notRead += frames
     }
 
+    /// Every frame asked for was read and described: only then is "nothing there" an answer.
     var complete: Bool { described == of }
 
-    /// At least half the frames asked for described (text_scan draws its conclusions only then).
+    /// At least half of them: enough to compare the text that was seen with the subtitles, never to say that there is none.
     var mostlyDescribed: Bool { described * 2 >= of && described > 0 }
 
     /// Why some frames have no description, for a sentence: Vision's first reason, how many couldn't be read.

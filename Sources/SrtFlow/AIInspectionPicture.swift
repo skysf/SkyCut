@@ -35,13 +35,13 @@ enum AIInspectionPicture {
         var outcome = Outcome()
         guard !VideoEditExportGraph.isAudioOnly(state) else { return outcome }
         let sampling = AIInspection.sampleTimes(scope, frame: state.frameRate.secondsPerFrame)
-        (outcome.sampled, outcome.omitted) = (sampling.times, sampling.omitted)
+        outcome.omitted = sampling.omitted
         var black: [Double] = []
         for start in stride(from: 0, to: sampling.times.count, by: 12) {
             if token.isCancelled { throw CancellationError() }
             let times = Array(sampling.times[start..<min(start + 12, sampling.times.count)])
             let batch = try await pictures(state, style: style, file: file, at: times)
-            if !batch.missed.isEmpty { limitations.append("Some requested pictures were unreadable; missing frames were not treated as black.") }
+            outcome.sampled += batch.frames.map(\.time)
             let dark = batch.frames.filter { AIBlackBars.luma(of: $0.image).map(AIInspection.isBlack) ?? false }.map(\.time)
             // Black because the file of a clip on screen can't be opened isn't a black picture of the film.
             if file == nil, !(await AIClipsWithoutPicture.onScreen(state, at: dark)).isEmpty {
@@ -52,6 +52,10 @@ enum AIInspectionPicture {
             } else {
                 black += dark
             }
+        }
+        if outcome.sampled.count < sampling.times.count {
+            limitations.append("SkyCut could read only \(outcome.sampled.count) of the \(sampling.times.count) sampled pictures; the others "
+                + "were not checked for black (nor taken for it).")
         }
         let range = named ?? 0...scope.duration
         var scanned = false

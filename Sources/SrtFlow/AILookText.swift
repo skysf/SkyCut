@@ -12,8 +12,9 @@ import SrtFlowMCPKit
 //
 // 只读。点名文件夹以外的文件照规矩问一次。
 // Vision's work shares the look's 60 s budget (NeuralBudget); scanned_frames and every in_frames count only frames it
-// described. With under half of the frames asked for described (some couldn't be read, or Vision didn't check them) it concludes
-// nothing from what it didn't see, about text or about the subtitles, and says why (Neural Engine plan 7.2).
+// described. That no text stays on screen, and that the subtitles are clear of it, it says only with every frame asked for read and
+// described; with one missing (it couldn't be read, or Vision didn't check it) it says how many it looked at and why not the rest,
+// beside the text and the collisions it did find (collisions only from half the frames on; Neural Engine plan 7.2).
 
 @MainActor
 enum AILookText {
@@ -57,13 +58,13 @@ enum AILookText {
         let report = AITextRegions.report(scanned)
         let timeline: (Double) -> Double = { target.clip?.timelineTime(atSource: $0) ?? $0 }
         var payload = AITextRegions.json(report, timeline: timeline)
-        // With under half the frames described there is too little to conclude anything from what wasn't seen: "no text stays on
-        // screen", what is missing beside the text that was seen, and the subtitle-overlap check become "not checked" with why;
-        // text that was seen stays, its shares over the described frames.
-        let unchecked = coverage.mostlyDescribed ? nil
-            : "not checked: Vision described \(coverage.described) of \(coverage.of) frames, under half (\(coverage.reasons))"
-        if let unchecked {
-            payload["found"] = .string(unchecked + (payload["found"] == nil ? "; other text may stay on screen too"
+        // A frame that wasn't looked at may show text, and text that stays needs three sightings: only with every frame described
+        // is "no text stays on screen" an answer, or the list of what does complete. Text that was seen stays in it, its shares over
+        // the described frames.
+        let partly = coverage.complete ? nil
+            : "not checked\(coverage.mostlyDescribed ? " in full" : ""): Vision described \(coverage.described) of \(coverage.of) frames (\(coverage.reasons))"
+        if let partly {
+            payload["found"] = .string(partly + (payload["found"] == nil ? "; other text may stay on screen too"
                 : "; whether text stays on screen isn't known"))
         }
         // 看的是时间线上的一段：再给出盖住它的 set_shape 参数（源画面上的框换成画布上的；方案第 56 条）。
@@ -71,14 +72,16 @@ enum AILookText {
             let canvas = VideoEditCompositionBuilder.renderSize(for: state)
             AICoverBox.annotate(&payload, report: report, clip: clip, canvas: canvas, timeline: timeline)
             // 这一段期间显示的工程字幕，哪几句画在认出来的字上面（2026-10-15 用户转来的反馈：三行字幕碰到左下角的台标）。
-            if unchecked == nil {
+            if coverage.mostlyDescribed {
                 AISubtitleOverlaps.annotate(
                     &payload, report: report, clip: clip, state: state,
                     style: state.subtitleStyle(appWide: EncodeQueue.burnIn.burnInStyle), canvas: canvas,
                     ids: AIShortIDs(state: state)
                 )
-            } else if let unchecked {
-                payload["subtitle_overlaps"] = .string(unchecked + ", so SkyCut draws no conclusion")
+            }
+            if let partly, (payload["subtitle_overlaps"]?.arrayValue ?? []).isEmpty {
+                payload["subtitle_overlaps"] = .string(partly + ", so SkyCut can't say that the subtitles are clear of text")
+                payload["subtitle_overlaps_hint"] = nil
             }
         }
         payload["looked_at"] = .string(label)
