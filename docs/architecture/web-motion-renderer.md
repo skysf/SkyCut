@@ -319,6 +319,15 @@ after it loads. Never size a view from a display's scale, and never assume one s
 Renderer version 2 is the first with the pin. On a Retina display, version 1 drew small text larger. Version 3 (2026-12-13) writes opaque
 pages as HEVC; the frames themselves are version 2's.
 
+**One kind of scroll bars (2026-12-19).** The helper pins its pages to the overlay kind before the first web view
+(`ScrollBars.pinToOverlay`: `AppleShowScrollBars` = `WhenScrolling` in this process's argument domain, which outranks the person's
+setting here and is never written anywhere). No frame shows that kind, also while a page scrolls itself. With a mouse, with "Show
+scroll bars: Always" and on GitHub's virtual Macs (measured there: overlay when a process starts, legacy within 3 s), macOS gives pages
+the legacy kind: a page a few pixels taller than its frame was laid out 17 px narrower with a bar in its movie, and an opaque one read
+as see-through ([case](../bugfixes/2026-12-19-web-motion-scroll-bars-in-movies.md)). The version stays 3: a Mac with a trackpad draws exactly what it
+drew, and elsewhere the next explicit whole render draws a movie from SkyCut 0.18.85 or before again anyway (no receipt of that time binds it:
+[code shots](code-shots.md) item 16). Never let a page's pixels depend on a setting or a device of the Mac it is drawn on.
+
 **Code shots bump nothing** (2026-12-19): a page that names no methods gets byte-identical scripts and the `about:blank` load,
 so its pixels and its key stay as they were and no existing movie renders again; the renderer is still version 3. The key
 (section 15) gains parts only where they apply: the method and, for `webgpu` and `webgl2`, the adapter's identity (vendor,
@@ -404,7 +413,9 @@ makes the secure page's surface or its storage verdict come back missing (the pr
 refused with `format_differs`). The checks themselves read `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1`: without it, a runner without
 WebGPU fails the `gpu` group and WebGPU's part of `methods` (and motion placement's `shots`, without WebGL2); with it, `gpu` and
 `shots` print how many checks didn't run. In `secure` it excuses only WebGL2's own measurement (Codex CXSHOTS3 B5: it used to
-excuse the whole check). CI doesn't set it (2026-12-19: [code shots](code-shots.md) section 11).
+excuse the whole check): the reach and hostile pages load at the secure origin there too, sent with the runner's own proven
+calibration marked as having an adapter, through the production gate. CI sets it (`checks.yml`, 2026-12-19: GitHub's macOS runners
+have WebGL2 and no WebGPU adapter; `checks/web-motion-wiring.sh` pins which checks may read it: [code shots](code-shots.md) section 11).
 
 **Reverse verification (2026-11-17)**: each lock and rule sabotaged on its own, the relevant group run, restored.
 
@@ -570,9 +581,9 @@ pages. It covers placement, template reuse, parameter edits, undo/redo, new page
 modes (and an older client's ignored token), error atomicity, system/font warnings, missing
 cache recovery, over-long durations / frame rates (AI calls and a reopened project) refused before any job or render, and
 same-fingerprint renders that keep the cached movie (reuse, a failed install, another system identity, a Save As mid-install). `checks/MCP/motion-wiring.sh` pins router, that no web-motion file asks, jobs, generation guards, undo, discovery and recovery; it is sourced by
-`check-mcp`, including scans-only. Renderer lockdown checks remain `scripts/check-web-motion.sh`. Since 2026-12-19 the `core` group
-also pins a movie and its receipt as a pair (`ReceiptPairs`, `ReceiptPairRaces`), and a sixth group, `shots`, pins code shots
-through the real App and helper ([code shots](code-shots.md) section 9).
+`check-mcp`, including scans-only. Renderer lockdown checks remain `scripts/check-web-motion.sh`. Since 2026-12-19 a movie
+and its receipt are pinned as a pair (`ReceiptPairs`, `ReceiptPairRaces`, the `cache` group), and code shots through the real App and
+helper (`shots`, `shots-whole`, `shots-repair`: [code shots](code-shots.md) section 9).
 The timeline drop wiring guard counts `WebMotionActions` as a separate, exactly-once consumer of `mediaImportLandings`, like the
 AI importer; the file drop's preview and commit must still be its only two calls. No second landing calculation is permitted.
 

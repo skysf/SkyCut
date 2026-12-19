@@ -152,8 +152,9 @@
     item left off its moment stays there, reported by the receipt, until it is tied again.
 14. Results that report linkage add `followed` and `not_followed: [{id, why}]`, read from the final placement (`AILinkageReport`).
     `moved` counts rule 14's moves too; the note that V1's clips moved things appears only when V1's rules moved something.
-15. Cost: an early return when nothing is tied and nothing was cut; linear in the timeline's items otherwise. The checks plan
-    2,000 items with 500 ties and 200 shots within 0.5 s, and 120 drag steps over 400 generated lines within 0.75 s.
+15. Cost: an early return when nothing is tied and nothing was cut; otherwise the timeline's items times the ones that move: as shipped
+    0.002 s for 600 items with 100 ties, 0.02 s for 2,000 with 500 (M1, 2026-12-19). The checks' unoptimised build plans the latter, with
+    200 shots, within 2 s (0.34 s on an M1, 0.6 s on GitHub's runner), and 120 drag steps over 400 generated lines within 0.75 s.
 
 ### Subtitles
 
@@ -466,7 +467,7 @@ The pictures were approved on 2026-12-19 (plan section 11; `scripts/render-code-
 | `SrtFlowCoreChecks` | `MomentTies`: anchors, upkeep, the follow plan, before 0:00, voice over voice |
 | `scripts/check-web-motion.sh` `secure`, `gpu`, `methods`, `moments`, `parts` | the proof under the lock and its failures; the OffscreenCanvas pattern and the queue await; the ladder, injected failures and the macOS 15 simulation; moments at load; part renders, refusals and recovery of composites ([web-motion renderer](web-motion-renderer.md) section 13) |
 | `checks/web-motion-wiring.sh` sections 4, 10, 11 | one secure origin, only for `webgpu`; the GPU rules only with a method; the queue await; pairs published and carried in order; joins only in the helper, by passthrough, proven independently of the join's plan |
-| `scripts/check-motion-placement.sh` `shots`; `core` | real App objects and helper: moments recorded, part renders with undo and redo, keeping or dropping the recipe, refusals, recovery of composites, ties through a re-render, Linkage off, a hand move, copies; `follow`, `ties` and `range` through the real tools; the ladder with WebGPU simulated away, and a recorded cause said again only for its own step; `ShotsWhole`: an explicit whole render binding a movie from before code shots and dropping a recipe, `unchanged` only for a movie taken as it was, a range in its V1 slot, a Save As during one, refusals with a reason and a next step. `core`: the movie–receipt pair and its races |
+| `scripts/check-motion-placement.sh` `shots`, `shots-whole`, `shots-repair`; `cache` | real App objects and helper: moments recorded, part renders with undo and redo, keeping or dropping the recipe, refusals, recovery of composites, ties through a re-render, Linkage off, a hand move, copies; `follow`, `ties` and `range` through the real tools; the ladder with WebGPU simulated away, and a recorded cause said again only for its own step; `ShotsWhole`: an explicit whole render binding a movie from before code shots and dropping a recipe, `unchanged` only for a movie taken as it was, a range in its V1 slot, a Save As during one, refusals with a reason and a next step; `ShotsRepair`: movies lost or cleaned up. `cache`: the movie–receipt pair and its races |
 | `scripts/check-timeline-snap.sh` group 1n (`LinkageMoments.swift`) | rule 14 and the bookkeeping on plain states in settle's order: the scenarios in [linkage](timeline-linkage.md) |
 | `checks/timeline-drag-wiring/linkage.sh` | `settle` and `settleLive`: the magnet, the bookkeeping outside the switch, then linkage; rule 14 only in `TimelineLinkage`; ownership in V1's rules and the drag |
 | `scripts/check-project-file.sh` groups 56–57 (`MotionParts.swift`) | the v43 gate per field, keys only when present, round trips, older and newer files, a broken recipe or tie |
@@ -515,7 +516,7 @@ Counts, runner conditions and reverse verification: [check catalog](../testing/c
   `hit` can be made, but nothing follows it until then.
 - **macOS 15**: untested on a real Mac (none here; CI runs macOS 26). Only the simulation (`SRTFLOW_WEB_MOTION_TEST_NO_WEBGPU=1`
   in the helper, a capability without WebGPU in motion placement) and the calibration stand for it.
-- **CI and GPUs**: `gpu`, `methods` (WebGPU's injected failures) and motion placement's `shots` (the WebGL2 step-down) fail on a
-  runner without WebGPU or WebGL2 unless the run sets `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` (then `gpu` and `shots` print how
-  many checks didn't run). As of 2026-12-19 the workflow doesn't set it: whether CI's runners draw with WebGPU is settled on its
-  first run, and the `gpu` group runs locally, on a Mac that has WebGPU, before the merge.
+- **CI draws nothing with WebGPU**: GitHub's macOS runners are virtual Macs with WebGL2 and no WebGPU adapter (2026-12-19), so the
+  workflow sets `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` for check-all. `gpu` (12 checks) and WebGPU's part of `methods` (9) don't run
+  there, and say so; everything else does, the secure origin's network lock and the WebGL2 step-down included. Run
+  `scripts/check-web-motion.sh` and `scripts/check-motion-placement.sh` on a Mac with WebGPU before each merge that touches web motion.

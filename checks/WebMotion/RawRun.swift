@@ -4,7 +4,7 @@ import SrtFlowWebMotionKit
 // One helper run through SkyCut's low-level runner (`WebMotionHelperProcess`), so a check can see the pids, the peak
 // memory and how long it took — bounded: a run that outlives `within` (a sabotaged lock, a backstop that no longer fires)
 // is stopped by killing the processes started from that helper path (only this check's own helper or fake scripts) and
-// reported as timed out, instead of hanging the check until its 600 s watchdog.
+// reported as timed out, instead of hanging the check until its 900 s watchdog.
 
 struct RawRun {
     let report: WebMotionHelperProcess.Report
@@ -25,6 +25,12 @@ struct RawRun {
     var rejected: WebMotionResult? {
         if case .rejected(let result)? = error { return result }
         return nil
+    }
+
+    /// The page's own word that it tried to reach `port` here and was blocked. "Nothing left it" proves nothing without this: a page that
+    /// never loaded, or whose script stopped before its attempts, leaves nothing either (the helper's other pages have processes too).
+    func triedAndBlocked(port: UInt16) -> Bool {
+        (rejected?.pageErrors ?? []).contains { $0.hasPrefix("Blocked: the page tried to use http://127.0.0.1:\(port)/") }
     }
 
     var killed: WebMotionKill? {

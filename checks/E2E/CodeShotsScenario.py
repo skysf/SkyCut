@@ -1,6 +1,6 @@
 """The code-shots E2E scenario (scripts/gui-smoke/e2e/code_shots.py) against a scripted film: it passes when the film behaves, and fails
 when a render's evidence is missing, one undo restores too little (Codex CXSHOTS5 B9: both passed) or the receipt says nothing of a tie
-(B1). Nothing is launched; run from Harness.py."""
+(B1). It leaves its project open for the step after it. Nothing is launched; run from Harness.py."""
 
 import contextlib
 import copy
@@ -28,9 +28,11 @@ class Film:
         self.checks, self.undone, self.tells_ties = checks, undone, tells_ties
         self.now = {"land": None, "key": None, "parts": None, "effect": None, "follows": None}
         self.before, self.read = None, None
+        self.open = False
 
     def new_project(self, folder, name):
         self.document = folder / f"{name}.skycut"
+        self.open = True
         return self.document
 
     def edit(self, tool, **arguments):
@@ -40,6 +42,7 @@ class Film:
         return {}
 
     def close_project(self):
+        self.open = False
         return {}
 
     def set_motion(self, parameters=None, clip_id="s1", range=None, ties=None, **page):
@@ -99,6 +102,11 @@ class CodeShotsScenarioChecks(unittest.TestCase):
 
     def test_a_film_that_behaves_passes(self):
         self.play(Film())
+
+    def test_its_project_stays_open(self):
+        film = Film()
+        self.play(film)
+        self.assertTrue(film.open, "the focus step that follows (project_focus.py, only on CI) puts the session's project in front")
 
     def test_a_receipt_silent_about_ties_fails(self):
         with self.assertRaises(AssertionError):

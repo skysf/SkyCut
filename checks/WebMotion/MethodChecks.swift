@@ -27,9 +27,11 @@ enum MethodChecks {
             await injected("lost", method: "webgpu", kind: .deviceLost, available: available)
             await injected("oom", method: "webgpu", kind: .outOfMemory, available: available)
             await failedAttemptKeepsItsMoments(available: available)
+        } else if ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1" {
+            print("  ! methods: 9 checks not run (a page drawn with WebGPU, its injected failures, a moment that moves with the method): "
+                + "this runner has no WebGPU (\(capability.webgpu.why ?? "no reason given")); SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 says so")
         } else {
-            check(ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"] == "1",
-                  "WebGPU's injected failures need WebGPU (\(capability.webgpu.why ?? "")); set SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 on a runner without it")
+            check(false, "WebGPU's injected failures need WebGPU (\(capability.webgpu.why ?? "")); set SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 only on a runner without it")
         }
         if capability.webgl2.available {
             await injected("webgl", method: "webgl2", kind: .contextLost, available: available)

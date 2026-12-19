@@ -183,9 +183,11 @@
   (the kept samples compared by the check itself, retimed, one description, seams, moments), progress while it joins, refusals (a
   seam that differs, a see-through range into HEVC, encodes tagged BT.601 (`…_TEST_COLOUR=601`), a replaced base, one moment
   name twice, four earlier pages), recovery giving the same frames, encodes and moments, and with alpha two overlapping ranges
-  whose recovery reproduces every boundary and mark. On a runner without WebGPU the `gpu` group and WebGPU's part of `methods`
+  whose recovery reproduces every boundary and mark. `bars`: a page taller than its frame and one that scrolls its window draw what
+  they draw with their bars switched off in CSS, opaque, as this Mac is set and under a helper told to always show them (red without
+  the pin). On a runner without WebGPU the `gpu` group and WebGPU's part of `methods`
   fail unless `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` says so (then `gpu` prints how many checks didn't run; in `secure` it excuses
-  only WebGL2's own measurement); CI doesn't set it (2026-12-19). `checks/web-motion-wiring.sh` sections 4, 10 and 11 pin the
+  only WebGL2's own measurement, and the reach and hostile pages still load at the secure origin); CI sets it (2026-12-19). `checks/web-motion-wiring.sh` sections 4, 10 and 11 pin the
   one secure origin, the GPU rules and the queue await, pairs published and carried in order, and joins only in the helper, by
   proven passthrough.
   Reverse verification: [web-motion renderer](../architecture/web-motion-renderer.md) section 13.
@@ -208,11 +210,12 @@
   quit, and the AI's side. The `again` group is
   Render Again, with the same films: each movie once, stop and go on, a failing page, no room, today's movie after an undo, who goes first.
   Contract: section 17 of the same document.
-  Code shots (2026-12-19, [code shots](../architecture/code-shots.md)): the `core` group also pins a movie and its receipt as a
+  Code shots (2026-12-19, [code shots](../architecture/code-shots.md)): the `cache` group pins a movie and its receipt as a
   pair (`ReceiptPairs`: binding, six distinct names, Save As carrying and first-use hashing, changed bytes, nothing published over a
   valid pair, a crash between movie and receipt, a Save As while rendering; `ReceiptPairRaces`: Codex CXSHOTS3 B1–B3, each red
-  without its fix). A sixth group, `shots` (`ShotsParts`, `ShotsTies`, `ShotsAI`, `ShotsMethods`, `ShotsWhole`, `ShotsUI`; 86
-  checks on 2026-12-19): a render records its moments; part of a shot drawn over its movie keeps the rest byte for byte and records
+  without its fix). `shots` (`ShotsParts`, `ShotsTies`, `ShotsAI`, `ShotsMethods`, `ShotsUI`), `shots-whole` (`ShotsWhole`) and
+  `shots-repair` (`ShotsRepair`), 144 checks together on 2026-12-19:
+  a render records its moments; part of a shot drawn over its movie keeps the rest byte for byte and records
   its recipe, earlier page and base, under a key of its own, one undo step back and forth; a call that only moves the shot keeps the
   composite, an explicit whole render drops the recipe and says so; a deleted composite drawn again from its recipe, drawn the same, without an undo step; an unreadable
   recipe left missing with the reason; the part render's refusals with their reasons, changing nothing; a text tied to a moment
@@ -226,9 +229,11 @@
   `unchanged` only for a movie taken as it was; a range in its V1 slot; a Save As during a range commits nothing; a cached result that
   read malformed moments as none never taken for a call that asked; refusals with a reason and a next step. On a Mac without WebGL2
   the step-down checks fail unless `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` says so (then three checks are said not to run).
-  Core placement, the official-template suite, the movie formats, the clean-up, Render Again and code shots run in mandatory separate processes, each capped at 240
-  seconds; any failure fails the script. Why so many: on CI the formats alone take 80 s and pushed the core group past its cap, and the clean-up with
-  Render Again took 181 s on a fast runner, which would be 230 s on the slowest of the 14 runs before it (the core group: 151 to 206 s). The official group also checks every default twice, independent parameter pixels, portrait output, bundled
+  Nine groups (core placement, the cache and saved versions, the official templates, the movie formats, the clean-up, Render Again and code
+  shots' three) run in mandatory separate processes, each capped at 360 seconds; any failure fails the script. Why so many, and 360:
+  GitHub's runners take three to six times an M1's time, and one can be half as slow again as the next. The core group, then with the
+  cache's checks in it, took 148 to 222 s in three runs and was stopped at 240 s in a fourth (2026-12-18); code shots in one group took
+  324 s. Split, the longest (the cache) took 166 s on a quick runner and 29 s on an M1: keep a group under 40 s on an M1. The official group also checks every default twice, independent parameter pixels, portrait output, bundled
   preview receipts, persistence/reuse and mounted labels across language changes. All groups retain job/keep-awake cleanup checks.
 
 - Code shots' other checks (2026-12-19, [code shots](../architecture/code-shots.md) section 9; the edit receipt's and the UI's

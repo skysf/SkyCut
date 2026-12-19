@@ -147,7 +147,8 @@ private final class RetryWitness: @unchecked Sendable {
     func sample(_ pids: [Int32], footprint: UInt64) {
         guard let info = try? String(contentsOf: folder.appendingPathComponent("info"), encoding: .utf8) else { return }
         let ids = info.split(whereSeparator: { $0.isWhitespace }).compactMap { Int32($0) }
-        guard ids.count == 2, let child = WebMotionProcessIdentity.current(ids[1]) else { return }
+        // Only once it runs /bin/sleep: right after the fork it still has the shell's name, and the identity compares names.
+        guard ids.count == 2, let child = WebMotionProcessIdentity.current(ids[1]), child.name == "sleep" else { return }
         let rejected = WebMotionProcessIdentity.current(ids[1], bornNoLaterThan: earlierCutoff) == nil
         lock.lock()
         defer { lock.unlock() }
