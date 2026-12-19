@@ -2,11 +2,12 @@ import SwiftUI
 
 // MARK: - Settings › General › Neural Engine (Neural Engine plan section 8.3)
 //
-// What it covers: the section under Software Update: two lines apart, SkyCut's (working normally, or what is slow or
-// unavailable and for how long) and macOS's (its compile service: checking, not running, idle, busy for how long); the hint
-// when the wait can't be pinned on the service; the AI's request; Restart… while the service runs, then «Waiting for the
-// password…» and Cancel, then the outcome; and the small print. Drawn from one NeuralEngineStatusReport; Restart… and
-// Cancel are NeuralEngineRestartButton / NeuralEngineCancelButton (the only places a restart starts).
+// What it covers: the section under Software Update: two lines apart, each with its name (NeuralEngineWords): SkyCut's recognition
+// and voices (working normally, or what is slow or unavailable and for how long), and the macOS service every app shares (its
+// compile service: checking, not running, idle, busy for how long); the hint when the wait can't be pinned on the service; the
+// AI's request; Restart… while the service runs, then its progress (macOS's password dialog has the Cancel), then the
+// outcome; and the small print. Drawn from one NeuralEngineStatusReport; Restart… is NeuralEngineRestartButton (the only place a
+// restart starts).
 // What it doesn't: the values (NeuralEngineMonitor), the restart (NeuralEngineRestart), the words (NeuralEngineWords). In
 // Settings on real data through NeuralEngineSettingsSection; the pictures (scripts/render-neural-engine.sh) pass sample values.
 
@@ -22,14 +23,14 @@ struct NeuralEngineSettingsRows: View {
                     .foregroundStyle(report.state == .normal ? Color.secondary : Color.orange)
                     .fixedSize(horizontal: false, vertical: true)
             } label: {
-                Text(verbatim: "SkyCut")
+                Text(verbatim: NeuralEngineWords.skyCutName)
             }
             LabeledContent {
                 Text(verbatim: NeuralEngineWords.service(report.service, locale: locale))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } label: {
-                Text(verbatim: "macOS")
+                Text(verbatim: NeuralEngineWords.serviceName)
             }
             if let hint = NeuralEngineWords.hint(report) {
                 caption(hint)
@@ -42,14 +43,14 @@ struct NeuralEngineSettingsRows: View {
             }
             if report.canRestart || report.restart != .none {
                 restartRow
-                caption(L10n("Restart… asks for an administrator’s permission to stop macOS’s work for the Neural Engine; macOS starts it again when it needs it."))
+                caption(L10n("Restart… asks for an administrator’s permission to stop this service, which may be working for macOS or another app; macOS starts it again when it needs it."))
             }
         }
     }
 
     private var restartRow: some View {
         HStack(alignment: .center, spacing: 8) {
-            if report.restart == .waitingForPassword {
+            if report.restart == .inProgress {
                 ProgressView().controlSize(.small)
             }
             if let line = NeuralEngineWords.restart(report.restart) {
@@ -59,9 +60,7 @@ struct NeuralEngineSettingsRows: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            if report.restart == .waitingForPassword {
-                NeuralEngineCancelButton()
-            } else if report.canRestart {
+            if report.canRestart, report.restart != .inProgress {
                 NeuralEngineRestartButton()
             }
         }

@@ -57,7 +57,13 @@ final class NeuralEngineLedger: @unchecked Sendable {
         changed()
     }
 
-    /// The person's restart (NeuralEngineRestart, on its queue) found this instance, then stopped it: `gone`, or still ending.
+    /// A quick reading, for the service's own line alone.
+    func glance(_ reading: NeuralEngineState.Reading) {
+        lock.withLock { state.glance(reading) }
+        changed()
+    }
+
+    /// The person's restart (NeuralEngineRestart, on its thread) found this instance, then stopped it: `gone`, or still ending.
     func see(_ instance: NeuralEngineState.Instance, at time: Double) {
         lock.withLock { state.see(instance, at: time) }
         changed()

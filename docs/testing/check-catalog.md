@@ -1679,11 +1679,14 @@
   7 of 10 readings a minute apart, unknown otherwise (busy too rarely, not running, unreadable, one reading), recovery only by a
   current-instance success (errors and time never), stuck through idle gaps until a success or a replacement, stale attempts
   after a replacement, attempts begun with no instance (bound to the first one seen after), 12-18 replayed with its compiles
-  and its 50-minute gap, `ps` time forms. `ServiceChecks` — the real lookup and `ps` reads on this
+  and its 50-minute gap, two looks a few seconds apart deciding the service's own line while the rules for stuck say the same with
+  and without them (6 busy readings of 10 unknown, 7 stuck), `ps` time forms. `ServiceChecks` — the real lookup and `ps` reads on this
   Mac or the runner (read only; a reused pid is never the same instance; a child past its deadline ends). `ReportChecks` —
   `neural_engine` minimal in normal times, every field otherwise, the hint in the App's language and never naming the service,
-  get_status and get_settings through the real tools with the same object. `MonitorChecks` — nothing read at launch or in
-  normal times, readings only while late or while Settings shows the row, stuck and the pill, the pill through a restart the AI
+  get_status and get_settings through the real tools with the same object, the two lines' names and the hints that name the service
+  in the three languages. `MonitorChecks` — nothing read at launch or in
+  normal times, readings only while late or while the service's line shows, which says busy or idle after a second look 5 s later
+  (also on the real service with the App's own intervals), stuck and the pill, the pill through a restart the AI
   asked for and gone by its own timer ten minutes after the last thing waited (not while a restart runs or a slot is held), how long
   the service has been busy from its readings. `ServiceChecks` also — the remembered lookup, replaced by every
   fresh scan and dropped by a stop, the instance known before the answer while it runs, and none while it can't be looked up. `WorkChecks` — NeuralWork on a
@@ -1716,22 +1719,24 @@
   file, a generator of the check's own that never answers, each time over a file not read before, so nothing depends on this Mac's
   decoder: it was asked, given up after the moment's time, and after three waits the other moments aren't asked for (reverse test:
   the bound taken out). `ChildChecks` — shells of its own: a child past its
-  deadline, asked to end or left at quit is gone within its bound even when it ignores SIGTERM; quitting goes on only once a child
-  that macOS is slow to end has ended, or after its 4 s, and says which; one whose end was asked for before never starts, more output than a pipe holds comes through, and one that left a process holding its output doesn't hold its caller
-  and isn't taken for the whole of it. `RestartChecks` — the restart
-  against a recorder in place of osascript: the exact AppleScript and root script (the start line its last check), the pid, start
-  line and prompt as arguments, every outcome (0, -128, 65, 66, 67, other, no answer), stopped vs still ending and then ended, no
-  service, a second click, SkyCut's Cancel, quitting (the real notification) and the 10-minute end, cancelled only when proven
-  (the same instance, no root script left in a whole list; finding one by every process's arguments) and else can't tell, also when
-  the instance goes right after that look; a look-up
-  that failed is neither gone nor there, a scan that misses the known instance is no answer, and 65 or 67 hold only as far as the
-  instance bears them out; with a shell of the check's in
-  osascript's place, its own deadline while the main thread is stuck, quitting ending it, and a start that comes after quitting
-  starting nothing; the root script run as
-  the user against this check's process, a missing pid and launchd fails closed with 65 or 66 before its kill. `RequestChecks` —
+  deadline is gone within its bound even when it ignores SIGTERM; an end macOS tells of late is waited for, one it never tells of
+  holds nobody longer than that bound and isn't called an end; more output than a pipe holds comes through, and one that left a
+  process holding its output doesn't hold its caller and isn't taken for the whole of it. `RestartChecks` — the restart
+  against a recorder in place of its script: the pid, start line and prompt as its values, a fresh look at the service for each
+  click, every outcome (well, -128, 65, 66, 67, other) with the instance gone, still there and impossible to look up, a stop that an
+  error hides and that lands a moment later, in progress from the click to the outcome (before any dialog, and after it), stopped
+  vs still ending and then ended, no service, a second click while one runs, a wait for the password on a thread of its own that nothing of SkyCut's
+  ends (the real quit notification included), and a process of the check's that quits at once under a script that takes a minute; a
+  look-up that failed is neither gone nor there, and a scan that misses the known instance is no answer. `RestartScriptChecks` — the
+  exact AppleScript and root script (the start line its last check), compiled and never run; a harmless copy without rights, called by
+  the same code: 19 hostile texts as each value come out byte for byte and run nothing, an answer off the main thread while that one
+  is stuck, errors by their numbers, and a trace or functions planted in the environment (each shown to take over a plain shell)
+  change nothing; the root script run as
+  the user, with an empty environment, against this check's process, a missing pid and launchd fails closed with 65 or 66 before its
+  kill. No check shows a password dialog. `RequestChecks` —
   set_settings restart_neural_engine=true through the real router: refused in normal times and with another field (nothing
   written), answered while a look holds the session's line, coalesced, both permission modes alike, Later, no word of a button
-  that isn't there; no answer with a word of restarting beside the button's name; with nothing waiting, the refusal for every
+  that isn't there, nothing to stop only once a look has found it so, macOS's password only as a condition; no answer with a word of restarting beside the button's name; with nothing waiting, the refusal for every
   recorded outcome. Each group was
   reverse-verified when added (2026-12-19).
 - `checks/neural-engine-wiring.sh` (scan guard): Vision's requests, the classifier and Kokoro's load only in their adapters,
@@ -1741,9 +1746,13 @@
   the service or osascript; an attempt's instance only in the ledger; every look counting the frames it couldn't read, the
   composer's picture inside its bound, listen's words on their own lines; administrator rights only in `NeuralEngineRestart`,
   its one way in a click only the two buttons make (a `fileprivate` initializer; the checks' own click only in debug builds and
-  never on the App's restart), its real runner private, its children started and killed only in `NeuralEngineChild`, never started
-  once their end was asked for, the restart's with its own deadline, quitting ending it itself and waiting until it is known, an
-  output an answer only as a whole, the known instance asked for itself before it counts as gone,
-  the start line the root script's last check, no `pkill` / `killall` / launchd target; no sentence about it that speaks of
-  restarting, in the three languages, the AI's answers and the guide (the button's name and two outcomes aside); text_scan's "nothing there" only with every frame described; no check runs the
+  never on the App's restart), its real runner private; an AppleScript made in SkyCut's process only there, one for each call, and only
+  the constant outside debug builds (the checks' call refuses one that asks for rights), its shell with an empty environment; a
+  thread of its own, no Cancel, nothing at quitting, nothing else reaching the App's restart; the monitor's quick readings kept from
+  the rules; children started and killed only in
+  `NeuralEngineChild`, an output an answer only as a whole, the known instance asked for itself before it counts as gone,
+  the start line the root script's last check, no `pkill` / `killall` / launchd target; a quick reading read only by the service's
+  line, which both places report and name alike; no sentence about it that speaks of restarting (the button's name and two outcomes
+  aside) or calls the service's work macOS's own (the ways it was said before), in the three languages, the AI's answers and the
+  guide; text_scan's "nothing there" only with every frame described; no check runs the
   real restart (checks inject a recorder). Reverse-verified on each rule it adds (2026-12-19).
