@@ -10,6 +10,10 @@ import SrtFlowMCPKit
 // 和底下的段整个没了又不是真删所以留在原地的（`left_subtitles`，少见）—— 人在时间线上一眼看得见，AI 只能从这里知道。
 // Clips moved before 0:00 with their picture lost their head to stay in sync (`trimmed_heads`, 2026-11-17): a J cut's lead-in is
 // shorter afterwards, which the AI cannot see.
+// Translations kept whole because a line they translate is tied to a code shot's moment (`kept_translations`, 2026-12-19): not among the left
+// ones, which the AI is told to delete when they no longer belong.
+// Items tied to a code shot's moment that followed it (`followed`), and the ones whose moment moved but which stayed, with why
+// (`not_followed`: before_start, voice_over_voice, moment_unknown; code-shots plan 6.4), read from the final placement.
 // 什么都没动就不带（开关关着、或者这次没碰主轨的画面）。
 // 不管什么：联动本身（`TimelineLinkage`）、开关（`get_timeline` 的 `linkage` 字段报着）。
 
@@ -20,7 +24,9 @@ enum AILinkageReport {
         var entry: [String: JSONValue] = [:]
         if report.moved > 0 { entry["moved"] = .number(Double(report.moved)) }
         if report.deleted > 0 { entry["deleted"] = .number(Double(report.deleted)) }
-        var notes = ["Linkage is on: items on other tracks followed the V1 clips they sit on."]
+        // `moved` counts rule 14's moves too: V1's rules moved something only past those (sync_voiceover runs rule 14 alone).
+        var notes = report.moved > report.followed.count || report.deleted > 0
+            ? ["Linkage is on: items on other tracks followed the V1 clips they sit on."] : []
         if !report.shortenedCues.isEmpty {
             entry["shortened_subtitles"] = list(report.shortenedCues, ids)
             notes.append("Shortened subtitles lost part of the speech under them; their text may still have the cut words: check with get_subtitles.")
@@ -33,12 +39,26 @@ enum AILinkageReport {
             entry["left_subtitles"] = list(report.leftCues, ids)
             notes.append("Left subtitles sat on picture that is gone without a delete, so they stayed where they were: delete them with delete_items if they no longer belong.")
         }
+        if !report.keptCues.isEmpty {
+            entry["kept_translations"] = list(report.keptCues, ids)
+            notes.append("Translations in kept_translations stayed whole where they were, although V1 was trimmed, sped up or deleted under them: a line they translate is tied to a code shot's moment and stays.")
+        }
         if !report.trimmedHeads.isEmpty {
             // Pushed before 0:00 with their picture (a J cut's lead-in): trimmed to stay in sync, not clamped (LinkageHeadTrims).
             entry["trimmed_heads"] = .array(report.trimmedHeads.map { (id: ids.short($0.key), seconds: $0.value) }
                 .sorted { $0.id < $1.id }
                 .map { .object(["id": .string($0.id), "seconds": AIFormat.seconds($0.seconds)]) })
             notes.append("Clips in trimmed_heads were moved before 0:00 with the V1 clip they belong to: their first seconds were cut so they stay in sync with it (a J cut's lead-in is shorter now).")
+        }
+        if !report.followed.isEmpty {
+            entry["followed"] = list(report.followed, ids)
+            notes.append("Items in followed are tied to a code shot's moment and moved with it.")
+        }
+        if !report.notFollowed.isEmpty {
+            entry["not_followed"] = .array(report.notFollowed.map { (id: ids.short($0.key), why: $0.value) }.sorted { $0.id < $1.id }
+                .map { .object(["id": .string($0.id), "why": .string($0.why)]) })
+            notes.append("Items in not_followed are tied to a moment that moved, but stayed where they were (why: before_start, "
+                + "voice_over_voice or moment_unknown); nothing was trimmed. Move them yourself if they should follow.")
         }
         entry["note"] = .string(notes.joined(separator: " "))
         return .object(entry)

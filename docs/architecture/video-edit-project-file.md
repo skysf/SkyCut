@@ -111,6 +111,7 @@ Finder**。App 只负责「快速回到最近那几条」。
 | v40 | `TimelineState.editingStyle` — the editing style the film was cut with (2026-11-19, omitted when nil; `EditingStyleRecord` in SrtFlowCore) | Older writers would drop it and the film would silently move to a Sky Studio style's newest version (the user's decision D8: a film keeps its version). Missing key = no record; a record without id, source or checksum is dropped and the project still opens. See below. |
 | v41 | `WebMotionClipRecord.forcedFormat` (key `format`) — the movie format somebody asked for on a web-motion clip (2026-12-13, omitted when SkyCut decides) | Older writers would drop it and the clip's next render would silently become HEVC. Missing key or a value this build doesn't know = SkyCut decides. See [web-motion renderer](web-motion-renderer.md) section 8. |
 | v42 | `handsOff` beside the timeline (`ProjectHandsOff`) — the media the person changed by hand, which no automatic fix of the edit receipt may touch (2026-12-18, omitted when empty; the user's 「可以」) | Older writers would drop it and let a later fix touch the person's work. Missing key = none (an older file); a key or range that can't be read (a key without ranges too) holds back every fix and is written back as it is. See below and [the edit receipt](edit-receipt.md) contract 15. |
+| v43 | Code shots (2026-12-19, each omitted when absent): a tie to a code shot's moment (`momentTie` on clips, texts, shapes and filters; `tie` in an original line's `CueMeta`); a web-motion record's recipe of parts (`parts`) and the earlier pages that still draw them (`earlier`); two render facts, `provenance.moments` and `provenance.method` | Older writers would drop them: nothing would follow its moment any more, recovery would draw every frame with the newest page and no longer know which method drew the movie, and the moments would be unknown again. Missing keys = no tie, drawn whole, moments unknown, no method recorded. A tie that doesn't read is no tie; a recipe that doesn't read is kept as one that can't be joined again, never read as drawn whole; moments or a method that don't read are unknown. See below and [code shots](code-shots.md). |
 
 > 2026-10-16 `BurnInStyle.lineSpacing`（字幕行距，见 [字幕轨可见性与布局](subtitle-track-visibility-and-layout.md)「工程自己的样式」第 3 条）
 > 加进了 `projectSubtitleStyle` 的 JSON 里，**没有 +1 版本**：缺键读 1 就是以前的样子（成片不变），老版本读到不认识的键忽略、随手保存
@@ -182,6 +183,28 @@ writes and adopts nothing. Saved versions
 carry the ranges recorded so far. A key without `ranges` is damaged, like one that can't be read. Guard:
 `scripts/check-project-file.sh` "Hands-off ranges" (the v42 gate, the key only with ranges, round trip, older and newer files,
 damage).
+
+### Code shots (v43, 2026-12-19)
+
+`requiresFormatVersion43` (`VideoEditFormatVersion.swift`) is true when a clip, text, shape or filter has a `momentTie`, an original
+line's `CueMeta` has a `tie`, or a web-motion record has `parts`, `earlier`, `provenance.moments` or `provenance.method`. Each is
+written only when present (the same test as the gate; `earlier` only when not empty), so a project without code shots writes what
+it wrote before. Read leniently, field by field:
+
+- `MomentTie` (SrtFlowCore: `shot`, `moment`, `anchor`, `offset`): one whose anchor or offset isn't finite or lies beyond a day, or
+  whose moment is empty or longer than 64 bytes, reads as no tie, and the item opens where it is; a tie past those bounds is never made
+  either (`MomentTie.isStorable`).
+- `parts` (`WebMotionClipParts`: the frame count, the encodes, the parts with their drawn digests, the base's digest, the format and
+  alpha) that doesn't read is kept as `.unreadable`: recovery leaves the movie missing and says why, rather than draw every frame
+  with the newest page. `earlier` that doesn't read is empty.
+- `provenance.moments` and `method` that don't read are unknown (`nil`). `nil` moments means unknown (a movie rendered before
+  them), `[]` means none.
+
+Copies (clipboard, `duplicate_items`) carry no tie; a composite on the clipboard is payload version 2, so an older SkyCut pastes
+nothing rather than drop its recipe. Guard: `scripts/check-project-file.sh` groups 56–57 (`MotionParts.swift`: the gate for each
+field and none for a shot drawn whole or nothing tied, keys only when present, round trips, an older file with none of the keys and
+a newer one refused, a damaged recipe kept as one that can't be joined, a damaged tie read as none, both halves of a split keeping
+the recipe). The rules behind the fields: [code shots](code-shots.md).
 
 ### The editing style a film was cut with (v40, 2026-11-19)
 
@@ -271,7 +294,8 @@ that user-supplied file becomes ordinary imported media and can never be replace
 
 `WebMotionProjectFiles` owns project-relative paths and carrying movies. A completed render has a 64-character lowercase SHA-256
 fingerprint, used as `SkyCut/Motion/motion-<fingerprint>.mov` beside the project. No page-supplied path is trusted. Saving,
-including Save As, copies an existing movie to that location before atomically writing the project JSON; copy failure fails
+including Save As, copies an existing movie to that location before atomically writing the project JSON; copy failure, or a file
+already there that can't be this motion's movie (told by sizes only: [code shots](code-shots.md) section 4), fails
 the save and preserves the old project. A missing cache does not prevent saving its recoverable source. Generated movies
 are excluded from `TimelineState.mediaURLs` and the media table, so deleting one cannot become a request to relink media.
 
@@ -285,7 +309,8 @@ motion name, not its cache filename.
 A movie cleaned up on purpose leaves a mark in its place, `motion-<fingerprint>.cleaned` (2026-12-13): the load doesn't list such a clip in
 `motionsToRegenerate`, the clip points where the mark lies, and a save to another folder copies the mark when there is no movie to copy. The
 project file itself says nothing about it, so no format version changed. A project whose media table names a motion movie (shown as an ordinary
-file, without its page) leaves `motion-<fingerprint>.plain` beside that movie whenever it is saved or opened: nobody deletes it then. Rules:
+file, without its page) leaves `motion-<fingerprint>.plain` beside that movie whenever it is saved or opened: nobody deletes it or draws over it
+then. Rules:
 [web-motion renderer](web-motion-renderer.md) section 17.
 
 Internal saved versions use the same writer with `motionCaches: .reference`: they keep the source page and existing movie URL,

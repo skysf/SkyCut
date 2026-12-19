@@ -26,8 +26,12 @@
   渐变已把边界声音压低时不报截断。
 - 音频重叠只报同轨或重复源的并发段；原生主轨互补交叉淡变不报。不同源跨轨的同时说话
   无法仅凭几何可靠判断，这一版不报；它不做语义上的语音分离。
-- 时间线画面走 `AIFrameComposer`，文件走 `AIFrameSampler`；黑帧按 `AIBlackBars` 的亮度图判断。
-  按 0.5 秒采样，先放结尾和范围边界，一次最多 120 帧；`sampled_picture_times` 和
+- 时间线画面走 `AIFrameComposer`，文件走 `AIFrameSampler`；黑帧按 `AIBlackBars` 的亮度图判断。A picture that couldn't be read is a
+  limitation, never a black one, and one that never comes over a damaged source is waited for at most 15 s
+  ([case](../bugfixes/2026-12-19-looks-drop-unread-frames.md)). A clip the composition couldn't put in is a limitation that names
+  it, at every sampled moment, black or not.
+  按 0.5 秒采样，先放结尾和范围边界，一次最多 120 帧；`sampled_picture_times`（only the ones that could be read; a
+  limitation says how many of how many, unless the frame scan looked at every one）和
   `omitted_picture_samples` 如实给范围。连着几帧都黑的合成一条、写从哪到哪。纯音频工程不查黑场。
 - **给了 `file`，整个文件每一帧都扫一遍**（夹帧、闪白、6 秒以上不动、黑场，`frame_scan` 写扫了多少帧），扫到了黑场只用逐帧的那一份；
   **每段看得见的画面对着它自己的素材**，跨过素材里的刀、露出不到 8 帧另一个镜头的报 `source_cut`（时间线和成片都查）。

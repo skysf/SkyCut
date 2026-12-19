@@ -18,8 +18,8 @@ enum AIClipBatchReply {
                 }
             }
             if let bars = summary["black_bars"], bars != "none" { fields["black_bars"] = bars }
-            if let subject = summary["subject"], subject.stringValue != nil || subject["note"] != nil
-                || subject["text_cut"] != nil || subject["follows"] != nil { fields["subject"] = subject }
+            if let subject = summary["subject"], subject.stringValue != nil || subject["note"] != nil || subject["text_cut"] != nil
+                || subject["follows"] != nil || subject["vision_coverage"] != nil { fields["subject"] = subject }
             if request["region"] != nil { fields["framing"] = summary["framing"] }
             if request["fit"]?.stringValue?.lowercased() == "fill", let picture = summary["picture"], picture["fills_frame"] == false {
                 fields["picture"] = .object((picture.objectValue ?? [:]).filter {

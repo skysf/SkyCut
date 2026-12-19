@@ -5,7 +5,9 @@ import Foundation
 // What it covers: per track, the runs matched in order whose shift nothing before them on their track explains. A shift is
 // explained by material removed or added before it on the same track, by exactly the seconds it added or removed (a ripple)
 // or by none (the gap took them), or by V1's picture under it (linkage carries what sits on a shot: the items' rule too, and
-// such a shift is no measure for the runs after it); a gap that only grew or shrank, or a change of settings, explains nothing. Consecutive unexplained runs with one shift are one moved block, told with its times and the edges that moved
+// such a shift is no measure for the runs after it), or by the code shot's moment its clip is tied to (on it before and after:
+// rule 14 moved it; no measure for the runs after it either); a gap that only grew or shrank, or a change of settings,
+// explains nothing. Consecutive unexplained runs with one shift are one moved block, told with its times and the edges that moved
 // (its head, and its tail where the run after it stayed): the spots mark those edges, not the whole gap. And the holes: where
 // material was removed or added between two runs that stayed, on V1's picture (black) or on a sound track (nothing heard
 // there), the seconds with nothing on that track before and after when they differ.
@@ -50,9 +52,10 @@ public enum EditMoves {
         var tailMoved = false
     }
 
-    /// One track's moved blocks, as the receipt reports them. `picture`: V1's picture shifts (nil on V1's picture itself).
-    static func moved(_ track: EditTrackDiff, picture: PictureShifts?, epsilon: Double) -> [MovedRuns] {
-        blocks(track, picture: picture, epsilon: epsilon).map { block in
+    /// One track's moved blocks, as the receipt reports them. `picture`: V1's picture shifts (nil on V1's picture itself);
+    /// `moments`: tied items that moved with their code shot's moment, by clip id (EditDiff.followedShifts).
+    static func moved(_ track: EditTrackDiff, picture: PictureShifts?, moments: [String: Double] = [:], epsilon: Double) -> [MovedRuns] {
+        blocks(track, picture: picture, moments: moments, epsilon: epsilon).map { block in
             let first = track.unchanged[block.first], last = track.unchanged[block.last]
             let head = track.after[first.after], tail = track.after[last.after]
             return MovedRuns(
@@ -65,13 +68,13 @@ public enum EditMoves {
     }
 
     /// The runs (indices after the round) in moved blocks: never counted as unchanged.
-    static func movers(_ track: EditTrackDiff, picture: PictureShifts?, epsilon: Double) -> Set<Int> {
-        Set(blocks(track, picture: picture, epsilon: epsilon).flatMap { block in
+    static func movers(_ track: EditTrackDiff, picture: PictureShifts?, moments: [String: Double] = [:], epsilon: Double) -> Set<Int> {
+        Set(blocks(track, picture: picture, moments: moments, epsilon: epsilon).flatMap { block in
             (block.first...block.last).map { track.unchanged[$0].after }
         })
     }
 
-    static func blocks(_ track: EditTrackDiff, picture: PictureShifts?, epsilon: Double) -> [Block] {
+    static func blocks(_ track: EditTrackDiff, picture: PictureShifts?, moments: [String: Double] = [:], epsilon: Double) -> [Block] {
         let anchors = track.unchanged
         var result: [Block] = []
         var reference = 0.0
@@ -90,7 +93,10 @@ public enum EditMoves {
             let followsPicture = picture?.shift(at: track.before[pair.before].start, epsilon: epsilon)
                 .map { abs($0 - shift) <= epsilon } == true
             let alongside = carried.map { abs(shift - $0) <= epsilon } == true
-            let moves = !explained && !followsPicture && !alongside
+            // A tied item that moved with its moment (on it before and after): explained, and no measure for the runs after it.
+            let followsMoment = !moments.isEmpty
+                && track.after[pair.after].pieces.contains { moments[$0].map { abs($0 - shift) <= epsilon } == true }
+            let moves = !explained && !followsPicture && !alongside && !followsMoment
             // Only a shift explained on this track is what the runs after it are measured against: one the picture under it
             // explains (linkage carried it) says nothing about them, so an effect that stayed behind is no move (13.5 item 4).
             if explained { (reference, carried) = (shift, nil) } else if followsPicture { carried = shift }
@@ -110,20 +116,33 @@ public enum EditMoves {
         return result
     }
 
-    /// Runs left over (removed, added, changed, reordered) between two consecutive matched runs (`previous` nil: before the first).
+    /// Runs left over (removed, added, changed, reordered) between two consecutive matched runs (`previous` nil: before the first), each side;
+    /// not a crossed one, which is elsewhere because it followed its moment.
+    static func leftOver(_ track: EditTrackDiff, between previous: RunPair?, and next: RunPair) -> (before: [EditRun], after: [EditRun]) {
+        func runs(_ side: [EditRun], _ range: Range<Int>, besides crossed: [Int]) -> [EditRun] {
+            range.isEmpty ? [] : range.filter { !crossed.contains($0) }.map { side[$0] }
+        }
+        return (runs(track.before, ((previous?.before ?? -1) + 1)..<next.before, besides: track.crossed.map(\.before)),
+                runs(track.after, ((previous?.after ?? -1) + 1)..<next.after, besides: track.crossed.map(\.after)))
+    }
+
+    /// Whether any run is left over there.
     static func hasMaterial(_ track: EditTrackDiff, between previous: RunPair?, and next: RunPair) -> Bool {
-        next.before - (previous?.before ?? -1) > 1 || next.after - (previous?.after ?? -1) > 1
+        guard next.before - (previous?.before ?? -1) > 1 || next.after - (previous?.after ?? -1) > 1 else { return false }
+        let left = leftOver(track, between: previous, and: next)
+        return !left.before.isEmpty || !left.after.isEmpty
     }
 
     /// The timeline seconds the runs left over between two matched runs gained (+) or lost (−): what a ripple moves the rest by.
     /// Seconds covered, overlaps counted once: a centred dissolve overlaps its two shots without adding time, so it explains
     /// no move after it (Codex CXRCPT3 E), and a dissolve the magnet packed explains exactly the time its overlap took.
     static func materialChange(_ track: EditTrackDiff, between previous: RunPair?, and next: RunPair) -> Double {
-        covered(track.after[((previous?.after ?? -1) + 1)..<next.after]) - covered(track.before[((previous?.before ?? -1) + 1)..<next.before])
+        let left = leftOver(track, between: previous, and: next)
+        return covered(left.after) - covered(left.before)
     }
 
     /// Timeline seconds the runs cover, overlaps counted once.
-    static func covered(_ runs: ArraySlice<EditRun>) -> Double {
+    static func covered(_ runs: [EditRun]) -> Double {
         var total = 0.0, cursor = -Double.infinity
         for run in runs.sorted(by: { $0.start < $1.start }) {
             total += max(0, run.end - max(run.start, cursor))

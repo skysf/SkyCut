@@ -38,8 +38,20 @@ func catalogKnownNames() -> Set<String> {
     // Saved versions (2026-11-17, the undo topic's versions section): the round's first change returns before_round_version,
     // undo version= returns saved_before_going_back (AIRoundVersions).
     names.formUnion(["before_round_version", "saved_before_going_back"])
+    // Code shots (2026-12-19, set_motion's moments / ties / part_render / methods sections; AIMotionReport, AILinkageReport, get_timeline).
+    names.formUnion(["moments", "moment_warnings", "followed", "not_followed", "follows", "motion_rendering", "seams_differ", "timing_differs",
+                     "method_differs", "receipt_unbound", "movie_missing", "movie_cleaned", "key_changed", "method_unavailable", "clean_up_running", "range_outside",
+                     "range_empty", "range_whole", "past_caps", "see_through", "format_differs", "base_changed", "moment_twice",
+                     "webgpu", "webgl2", "skycut", "methods", "web_motion", "drawImage", "getContext", "transferToImageBitmap"])
+    // The Neural Engine (2026-12-19, NeuralEngineStatusJSON, AIVisionCoverage, AIListenSourceReport): get_status's and
+    // set_settings' neural_engine sections name these.
+    names.formUnion(["neural_engine", "longest_wait_seconds", "busy_minutes", "read_seconds_ago", "vision_coverage", "coverage",
+                     "not_read", "clips_without_picture", "cannot_tell", "retryable", "unavailable", "unproven", "service", "restart", "hint"])
     // The edit receipt (get_timeline changes=true, 2026-12-17; EditReceipt's JSON): the guide's changes section names these.
     names.formUnion(["could_not_check", "more_spots", "replaced_sound", "in_pause", "quiet_spot", "moves", "gaps", "unlinked"])
+    // Its code shots' section (2026-12-19, EditReceiptMoments' JSON).
+    names.formUnion(["not_shown", "drawn_again", "stepped_down", "part_renders", "off_moment", "off_by", "near_moment", "before_start",
+                     "voice_over_voice", "other_system", "linkage_off"])
     // The receipt's fixes (edit_clips apply_fixes, 2026-12-18; EditFixApply): the result's version and the stale-read status.
     names.formUnion(["before_fixes_version", "stale_revision"])
     // Time per round (2026-12-18, AIRoundTime): get_status's round, named in its guide topic.

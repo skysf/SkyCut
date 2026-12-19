@@ -40,7 +40,8 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/M
   checks/MotionPlacement/Main.swift checks/MotionPlacement/Fixture.swift checks/MotionPlacement/Fingerprints.swift \
   checks/MotionPlacement/Actions.swift checks/MotionPlacement/Approval.swift checks/MotionPlacement/FailureRecovery.swift \
   checks/MotionPlacement/Versions.swift checks/MotionPlacement/Editor.swift checks/MotionPlacement/DurationBounds.swift \
-  checks/MotionPlacement/CacheCommit.swift checks/MotionPlacement/RecoveryOffMain.swift checks/MotionPlacement/Formats.swift \
+  checks/MotionPlacement/CacheCommit.swift checks/MotionPlacement/ReceiptPairs.swift checks/MotionPlacement/ReceiptPairRaces.swift checks/MotionPlacement/ShotsParts.swift checks/MotionPlacement/ShotsMethods.swift checks/MotionPlacement/ShotsTies.swift checks/MotionPlacement/ShotsAI.swift checks/MotionPlacement/ShotsUI.swift checks/MotionPlacement/ShotsWhole.swift checks/MotionPlacement/ShotsRepair.swift checks/MotionPlacement/RecoveryOffMain.swift \
+  checks/MotionPlacement/Formats.swift \
   checks/MotionPlacement/Official.swift checks/MotionPlacement/OfficialPreviews.swift checks/MotionPlacement/ClipNames.swift \
   checks/Shared/ScratchDefaults.swift checks/MotionPlacement/Cleanup.swift checks/MotionPlacement/CleanupFixture.swift checks/MotionPlacement/CleanupAgain.swift \
   checks/MotionPlacement/CleanupFolders.swift checks/MotionPlacement/CleanupAI.swift checks/MotionPlacement/CleanupNeighbours.swift \
@@ -53,19 +54,19 @@ import subprocess
 import sys
 # Always attempt every complete group, each in a fresh process with its own finite watchdog and project root.
 failures = []
-for group in ("core", "official", "formats", "cleanup", "again"):
+for group in ("core", "cache", "official", "formats", "cleanup", "again", "shots", "shots-whole", "shots-repair"):
     env = os.environ.copy()
     env["SRTFLOW_MOTION_PLACEMENT_DIR"] = os.path.join(sys.argv[2], group)
-    print(f"motion checks: starting {group} (240 s cap)", flush=True)
+    print(f"motion checks: starting {group} (360 s cap)", flush=True)
     try:
         os.makedirs(env["SRTFLOW_MOTION_PLACEMENT_DIR"], exist_ok=True)
         with subprocess.Popen([sys.argv[1], group], stdin=subprocess.DEVNULL, env=env) as check:
             try:
-                code = check.wait(timeout=240)
+                code = check.wait(timeout=360)
             except subprocess.TimeoutExpired:
                 check.kill()
                 check.wait()
-                failures.append(f"{group}: timed out after 240 s")
+                failures.append(f"{group}: timed out after 360 s")
                 print("FAIL: " + failures[-1], flush=True)
                 continue
     except OSError as error:

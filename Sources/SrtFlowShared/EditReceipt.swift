@@ -8,7 +8,8 @@ import Foundation
 // that moved against what is around them and holes that opened or closed (EditMoves), the unchanged proof, the spots to
 // watch (at most `maxSpots`, the rest counted), what could not be checked, and a one-line summary that names the
 // unverified parts. Its JSON (`json()`): snake_case keys, seconds to the millisecond.
-// What it may claim: "unchanged" only for runs matched in order whose pairs did not drift and whose shift is explained;
+// What it may claim: "unchanged" only for runs matched in order, or out of order because they followed a moment, whose pairs did not drift and
+// whose shift is explained;
 // "clean" for a cut only on a measured pause; "unverified" wherever an input is missing or ambiguous. The default is never
 // "clean".
 // The fixes it offers (EditFixes) are proposed from it and checked by the App's dry run, which fills `fixes`.
@@ -38,6 +39,9 @@ public struct EditReceipt: Codable, Equatable, Sendable {
     public var couldNotCheck: [String]
     /// Fixes that keep every heard word, for this receipt's frozen "after" (EditFixes; filled by the App after its dry run).
     public var fixes: ReceiptFixes?
+    /// What the round did to code shots and to what follows their moments (EditMoments); nil, and not in the JSON, when there is
+    /// nothing of it: a receipt without code shots is byte for byte what it was.
+    public var moments: ReceiptMoments?
     /// Every spot, merged and in time order, before the cap (`spots` is its first `maxSpots`, `moreSpots` the rest): the
     /// person's rows rank the problems from it, so one past the cap still leads (Codex CXRCPT5). Not in the JSON, so the AI's
     /// spots, their order and `more_spots` stay as they were; empty in a receipt read back from JSON.
@@ -48,7 +52,7 @@ public struct EditReceipt: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case summary, wordsRevision, output, words, cuts, sync, replacedSound, subtitles, frameRate, changes, moves, gaps, items
-        case unchanged, spots, moreSpots, couldNotCheck, fixes
+        case unchanged, spots, moreSpots, couldNotCheck, fixes, moments
     }
 
     public struct Words: Codable, Equatable, Sendable {
@@ -71,9 +75,9 @@ public struct EditReceipt: Codable, Equatable, Sendable {
 
     /// Everything outside the edited spans.
     public struct Unchanged: Codable, Equatable, Sendable {
-        /// Runs matched in order whose pairs stayed in step and whose shift is explained.
+        /// Runs matched in order, or that followed their code shot's moment past others, whose pairs stayed in step and whose shift is explained.
         public var runs: Int
-        /// Of those, how many shifted (explained by edits before them on their track).
+        /// Of those, how many shifted (explained by edits before them on their track, V1's picture or a moment).
         public var moved: Int
         /// Tracks with no change at all.
         public var tracks: [String]
@@ -83,7 +87,7 @@ public struct EditReceipt: Codable, Equatable, Sendable {
     public var isEmpty: Bool {
         output.isEmpty && words.lost.isEmpty && words.added.isEmpty && words.clipped.isEmpty && cuts.isEmpty && sync.isEmpty
             && replacedSound.isEmpty && subtitles.isEmpty && frameRate.isEmpty && changes.isEmpty && moves.isEmpty && gaps.isEmpty
-            && items.isEmpty
+            && items.isEmpty && (moments?.isEmpty ?? true)
     }
 
     /// The receipt for `before` → `after`, with the cuts the App judged (`EditCuts.exposed` of the same diff, verdicts and
@@ -91,10 +95,11 @@ public struct EditReceipt: Codable, Equatable, Sendable {
     public static func make(diff: EditDiff, cuts judged: [EditCut], words: WordRevision) -> EditReceipt {
         let tolerances = diff.tolerances
         let pairs = EditPairs.check(diff)
-        let picture = PictureShifts(diff.track("picture:main"))
+        let picture = PictureShifts(diff.track("picture:main")), followed = diff.followedShifts
         let moves = diff.tracks.flatMap { track in
-            EditMoves.moved(track, picture: track.track == "picture:main" ? nil : picture, epsilon: tolerances.epsilon)
+            EditMoves.moved(track, picture: track.track == "picture:main" ? nil : picture, moments: followed, epsilon: tolerances.epsilon)
         }
+        let moments = EditMoments.section(diff)
         let subtitles = EditReceiptParts.subtitleMismatches(diff, moves: moves, words: words)
         let changes = EditWords.changes(diff, words: words)
         let clipped = EditCuts.clipped(judged, words: words)
@@ -110,9 +115,10 @@ public struct EditReceipt: Codable, Equatable, Sendable {
             cuts: cuts, sync: pairs.sync, replacedSound: pairs.replaced,
             subtitles: subtitles.found,
             frameRate: EditReceiptParts.frameRateMismatches(diff),
-            changes: EditReceiptParts.runChanges(diff), moves: moves, gaps: diff.tracks.flatMap { EditMoves.gaps($0, epsilon: diff.tolerances.epsilon) },
-            items: diff.items, unchanged: unchanged(diff, unsettled: pairs.unsettled),
-            spots: [], moreSpots: 0, couldNotCheck: []
+            changes: EditReceiptParts.runChanges(diff, partRenders: moments?.partRenders ?? []), moves: moves,
+            gaps: diff.tracks.flatMap { EditMoves.gaps($0, epsilon: diff.tolerances.epsilon) },
+            items: diff.items, unchanged: unchanged(diff, unsettled: pairs.unsettled, drawnAgain: Set(moments?.drawnAgain.map(\.shot) ?? [])),
+            spots: [], moreSpots: 0, couldNotCheck: [], moments: moments
         )
         let spots = EditReceiptSummary.spots(receipt, diff: diff)
         receipt.allSpots = spots
@@ -137,21 +143,29 @@ public struct EditReceipt: Codable, Equatable, Sendable {
             + EditCuts.uncoveredEdges(EditCuts.exposed(diff), words: words, reach: diff.tolerances.edgeReach))
     }
 
-    static func unchanged(_ diff: EditDiff, unsettled: Set<String>) -> Unchanged {
+    /// `drawnAgain`: code shots drawn again under another movie with their page unchanged (EditMoments): a change, never unchanged;
+    /// nor is any run whose frames came from another movie, whichever clips play it (EditMomentShots).
+    static func unchanged(_ diff: EditDiff, unsettled: Set<String>, drawnAgain: Set<String> = []) -> Unchanged {
         var runs = 0, moved = 0
         var quiet: [String] = []
-        let picture = PictureShifts(diff.track("picture:main"))
+        let shots = EditMomentShots(diff)
+        let picture = PictureShifts(diff.track("picture:main")), followed = diff.followedShifts
         for track in diff.tracks {
-            let movers = EditMoves.movers(track, picture: track.track == "picture:main" ? nil : picture, epsilon: diff.tolerances.epsilon)
-            // A run whose media identity isn't proven on both sides can't be called unchanged (named under could_not_check).
-            let unproven = Set(track.unchanged.filter { !track.before[$0.before].assetProven || !track.after[$0.after].assetProven }.map(\.after))
-            for pair in track.unchanged where !unsettled.contains("\(track.track)#\(pair.after)") && !movers.contains(pair.after)
+            let movers = EditMoves.movers(track, picture: track.track == "picture:main" ? nil : picture, moments: followed,
+                                          epsilon: diff.tolerances.epsilon)
+            // A run whose media identity isn't proven on both sides can't be called unchanged (named under could_not_check), nor
+            // one with a code shot drawn again.
+            let same = track.unchanged + track.crossed
+            let unproven = Set(same.filter { !track.before[$0.before].assetProven || !track.after[$0.after].assetProven
+                || (!drawnAgain.isEmpty && !drawnAgain.isDisjoint(with: track.after[$0.after].pieces))
+                || (track.kind == .picture && !shots.sameMovies(track.before[$0.before], track.after[$0.after])) }.map(\.after))
+            for pair in same where !unsettled.contains("\(track.track)#\(pair.after)") && !movers.contains(pair.after)
                 && !unproven.contains(pair.after) {
                 runs += 1
                 if abs(track.after[pair.after].start - track.before[pair.before].start) > diff.tolerances.epsilon { moved += 1 }
             }
             let touched = !track.spans.isEmpty || diff.crossMoves.contains { $0.beforeTrack == track.track || $0.afterTrack == track.track }
-                || track.unchanged.contains { unsettled.contains("\(track.track)#\($0.after)") } || !movers.isEmpty || !unproven.isEmpty
+                || !track.crossed.isEmpty || same.contains { unsettled.contains("\(track.track)#\($0.after)") } || !movers.isEmpty || !unproven.isEmpty
             if !touched { quiet.append(track.name + (track.kind == .sound ? " sound" : " picture")) }
         }
         return Unchanged(runs: runs, moved: moved, tracks: quiet)

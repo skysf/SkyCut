@@ -23,11 +23,19 @@ struct WebMotionClipRecord: Hashable, Sendable, Codable {
     /// The movie format this clip keeps whatever its frames are; nil = SkyCut decides from them (web-motion-renderer.md, section 8).
     /// Stored only when somebody asked for it, so every later render of the clip (Re-render, recovery, a copy) asks for it again.
     var forcedFormat: ForcedFormat?
+    /// How the movie's frames were made when part of the shot was drawn again (docs/plans/2026-12-18-code-shots.md, section 7.5);
+    /// nil = drawn whole by this record's own page, as always. The record's page, parameters and fonts are the newest (source 0).
+    var parts: WebMotionClipParts?
+    /// The pages kept for the frames they still draw (sources 1…, newest first); empty without `parts`.
+    var earlier: [WebMotionEarlierPage] = []
 
     enum ForcedFormat: String, Hashable, Sendable, Codable { case prores4444 }
 
     /// Where the mark of a movie cleaned up on purpose lies (`WebMotionProjectFiles.CleanMark`).
     static func cleanMark(beside movie: URL) -> URL { movie.deletingPathExtension().appendingPathExtension("cleaned") }
+
+    /// Where a movie's receipt lies: the page checks and what binds them to the movie (`WebMotionReceipts`).
+    static func receipt(beside movie: URL) -> URL { movie.deletingPathExtension().appendingPathExtension("render.json") }
 
     init(page: String, parametersJSON: String = "{}", templateID: String? = nil, name: String = "Web Motion",
          parameterFields: [WebMotionParameterField] = [], fonts: [String] = [], duration: Double = 3, hitTime: Double = 0,
@@ -51,6 +59,7 @@ struct WebMotionClipRecord: Hashable, Sendable, Codable {
     private enum CodingKeys: String, CodingKey {
         case templateID, name, page, parametersJSON, parameterFields, fonts, duration, hitTime, width, height, fps, provenance
         case forcedFormat = "format"
+        case parts, earlier
     }
 
     init(from decoder: Decoder) throws {
@@ -69,6 +78,94 @@ struct WebMotionClipRecord: Hashable, Sendable, Codable {
                   provenance: try c.decodeIfPresent(WebMotionClipProvenance.self, forKey: .provenance),
                   // A format this build doesn't know reads as "SkyCut decides"; the project still opens.
                   forcedFormat: (try? c.decodeIfPresent(ForcedFormat.self, forKey: .forcedFormat)) ?? nil)
+        // v43. A recipe that doesn't read is kept as one that can't be joined again (recovery leaves the movie missing and says
+        // why) rather than read as "drawn whole", which would draw the kept frames with the newest page.
+        if c.contains(.parts) {
+            parts = (try? c.decode(WebMotionClipParts.self, forKey: .parts)) ?? .unreadable
+            earlier = (try? c.decodeIfPresent([WebMotionEarlierPage].self, forKey: .earlier)) ?? []
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(templateID, forKey: .templateID)
+        try c.encode(name, forKey: .name)
+        try c.encode(page, forKey: .page)
+        try c.encode(parametersJSON, forKey: .parametersJSON)
+        try c.encode(parameterFields, forKey: .parameterFields)
+        try c.encode(fonts, forKey: .fonts)
+        try c.encode(duration, forKey: .duration)
+        try c.encode(hitTime, forKey: .hitTime)
+        try c.encode(width, forKey: .width)
+        try c.encode(height, forKey: .height)
+        try c.encode(fps, forKey: .fps)
+        try c.encodeIfPresent(provenance, forKey: .provenance)
+        try c.encodeIfPresent(forcedFormat, forKey: .forcedFormat)
+        // Only a shot drawn in parts writes these (the same test as the format gate `requiresFormatVersion43`).
+        try c.encodeIfPresent(parts, forKey: .parts)
+        if !earlier.isEmpty { try c.encode(earlier, forKey: .earlier) }
+    }
+}
+
+/// A composite movie's recipe as the project keeps it: the movie's frames in parts, each from an encode (its first frame, marked when
+/// the movie has alpha, and the source that drew it: 0 = the record's own page, 1… = `earlier`), the SHA-256 of the movie the kept
+/// samples were copied from, the movie's format and alpha, and per part the SHA-256 of its frames as drawn (recovery on the same system
+/// proves "drawn the same" with it). The rules are SrtFlowShared's `MotionRecipe` (WebMotionParts converts); this file does no I/O.
+struct WebMotionClipParts: Hashable, Sendable, Codable {
+    struct Encode: Hashable, Sendable, Codable {
+        var source: Int
+        var firstFrame: Int
+    }
+
+    struct Part: Hashable, Sendable, Codable {
+        var start: Int
+        var end: Int
+        var encode: Int
+        /// SHA-256 (hex) of the part's frame hashes, in order.
+        var drawn: String
+    }
+
+    var frameCount: Int
+    var encodes: [Encode]
+    var parts: [Part]
+    /// The SHA-256 of the movie the last part render kept samples of.
+    var base: String
+    /// `WebMotionMovieFormat`'s raw value (hevc, prores4444).
+    var format: String
+    var hasAlpha: Bool
+
+    /// A recipe that didn't read from the project file: no part, so it is never joined again.
+    static let unreadable = WebMotionClipParts(frameCount: 0, encodes: [], parts: [], base: "", format: "", hasAlpha: false)
+}
+
+/// A page kept for the frames it still draws in a composite: as it was, with its own parameters and fonts.
+struct WebMotionEarlierPage: Hashable, Sendable, Codable {
+    var page: String
+    var parametersJSON: String
+    var fonts: [String]
+}
+
+/// One of a render's moments as the clip keeps it (render facts, out of the asset identity: `WebMotionClipProvenance`).
+struct WebMotionClipMoment: Hashable, Sendable, Codable {
+    var name: String
+    var frame: Int
+    var time: Double
+}
+
+/// How the movie was drawn, for a page that names its methods: the method used, the one the page wanted most, and why not that one
+/// (what a calibration or a failed attempt said), so nothing ever claims the intended look (code-shots plan 8.3). `kind`: that why
+/// as a kind (`WebMotionCapabilityFailure.Kind`'s raw values), what the person reads in their language; nil when none was recorded.
+struct WebMotionClipMethod: Hashable, Sendable, Codable {
+    var used: String
+    var wanted: String
+    var why: String?
+    var kind: String?
+
+    init(used: String, wanted: String, why: String? = nil, kind: String? = nil) {
+        self.used = used
+        self.wanted = wanted
+        self.why = why
+        self.kind = kind
     }
 }
 
@@ -115,9 +212,13 @@ struct WebMotionClipProvenance: Hashable, Sendable, Codable {
     var webKit: String
     var fonts: [String]
     var renderedAt: Date
+    /// The page's moments as the movie has them (v43); nil = unknown (a movie rendered before code shots), never "none".
+    var moments: [WebMotionClipMoment]?
+    /// How it was drawn, for a page that names its methods (v43).
+    var method: WebMotionClipMethod?
 
     init(fingerprint: String, renderer: Int, macOS: String, macOSBuild: String = "", webKit: String,
-         fonts: [String] = [], renderedAt: Date = Date()) {
+         fonts: [String] = [], renderedAt: Date = Date(), moments: [WebMotionClipMoment]? = nil, method: WebMotionClipMethod? = nil) {
         self.fingerprint = fingerprint
         self.renderer = renderer
         self.macOS = macOS
@@ -125,9 +226,11 @@ struct WebMotionClipProvenance: Hashable, Sendable, Codable {
         self.webKit = webKit
         self.fonts = fonts
         self.renderedAt = renderedAt
+        self.moments = moments
+        self.method = method
     }
 
-    private enum CodingKeys: String, CodingKey { case fingerprint, renderer, macOS, macOSBuild, webKit, fonts, renderedAt }
+    private enum CodingKeys: String, CodingKey { case fingerprint, renderer, macOS, macOSBuild, webKit, fonts, renderedAt, moments, method }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -137,7 +240,10 @@ struct WebMotionClipProvenance: Hashable, Sendable, Codable {
                   macOSBuild: try c.decodeIfPresent(String.self, forKey: .macOSBuild) ?? "",
                   webKit: try c.decodeIfPresent(String.self, forKey: .webKit) ?? "",
                   fonts: try c.decodeIfPresent([String].self, forKey: .fonts) ?? [],
-                  renderedAt: try c.decodeIfPresent(Date.self, forKey: .renderedAt) ?? Date(timeIntervalSince1970: 0))
+                  renderedAt: try c.decodeIfPresent(Date.self, forKey: .renderedAt) ?? Date(timeIntervalSince1970: 0),
+                  // v43 render facts; one that doesn't read is unknown.
+                  moments: (try? c.decodeIfPresent([WebMotionClipMoment].self, forKey: .moments)) ?? nil,
+                  method: (try? c.decodeIfPresent(WebMotionClipMethod.self, forKey: .method)) ?? nil)
     }
 }
 
@@ -154,6 +260,7 @@ extension EditClip: Codable {
         case isHidden
         case volumeCurve, soundScene, voiceBandDB, soundRole
         case upscale, webMotion, isScreenRecording
+        case momentTie
     }
 
     init(from decoder: Decoder) throws {
@@ -209,6 +316,8 @@ extension EditClip: Codable {
         upscale = (try? c.decodeIfPresent(ClipUpscaleRecord.self, forKey: .upscale)) ?? nil
         webMotion = try c.decodeIfPresent(WebMotionClipRecord.self, forKey: .webMotion)
         isScreenRecording = try c.decodeIfPresent(Bool.self, forKey: .isScreenRecording) ?? false
+        // v43. A tie that doesn't read is no tie (the clip opens where it is).
+        momentTie = (try? c.decodeIfPresent(MomentTie.self, forKey: .momentTie)) ?? nil
         // v14 及更早：画面渐变只有时长、没有"效果"这个概念。合并成一个槽之后，
         // 这些段就是 In/Out = Fade —— 不认回来的话，老工程一打开，调好的淡入淡出
         // 会因为 `kind == .none` 当场失效（不变量见 `ClipPresetAnimation.isEmpty`）。
@@ -279,6 +388,7 @@ extension EditClip: Codable {
         try c.encodeIfPresent(upscale, forKey: .upscale)
         try c.encodeIfPresent(webMotion, forKey: .webMotion)
         if isScreenRecording { try c.encode(true, forKey: .isScreenRecording) }
+        try c.encodeIfPresent(momentTie, forKey: .momentTie)   // the same test as `requiresFormatVersion43`
     }
 }
 

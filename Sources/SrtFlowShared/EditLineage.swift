@@ -20,7 +20,7 @@ struct EditLineage {
         var matched: [String: Set<String>] = [:], kept: [String: Set<String>] = [:]
         var byClip: [String: [String]] = [:]
         for track in diff.tracks {
-            for pair in track.unchanged + track.reordered { matched["\(track.track)#\(pair.before)", default: []].insert("\(track.track)#\(pair.after)") }
+            for pair in track.matched { matched["\(track.track)#\(pair.before)", default: []].insert("\(track.track)#\(pair.after)") }
             for change in track.changed { matched["\(track.track)#\(change.before)", default: []].insert("\(track.track)#\(change.after)") }
             for (index, run) in track.after.enumerated() {
                 for clip in run.pieces { byClip["\(track.kind.rawValue):\(clip)", default: []].append("\(track.track)#\(index)") }

@@ -4,8 +4,9 @@ import Foundation
 //
 // What it covers: the snapshot the App's adapter builds from a timeline. The whole film's output properties; every track's
 // pieces (picture from the render copy, sound from the audio engine's own list of what plays, each with its effective
-// level); both subtitle tracks and the other items (texts, shapes, filters) in canonical form. Every value is already measured,
-// frame-aligned and canonical when it arrives: this module only compares.
+// level); both subtitle tracks and the other items (texts, shapes, filters) in canonical form; code shots, what is tied to
+// their moments and every heard voice (EditSnapshotShots). Every value is already measured, frame-aligned and canonical when
+// it arrives: this module only compares.
 // What it doesn't: building it (the App's EditSnapshotAdapter), runs (EditRuns), matching (EditRunMatch).
 
 /// One timeline, as plain values.
@@ -19,6 +20,16 @@ public struct EditSnapshot: Codable, Equatable, Sendable {
     public var items: [SnapshotItem]
     /// Pairs SkyCut knows to be in step at another offset than this timeline holds (EditPairs): a "before" read drifted.
     public var inStep: [PairInStep] = []
+    /// The clips no track above holds, since nothing of them is shown or heard (a muted sound, a sound on a hidden lane): still on the
+    /// timeline, so never read as gone (EditMomentItems).
+    public var silent: [SnapshotPlace] = []
+    /// Code shots' pieces with their moments, the items tied to them and every heard voice (EditSnapshotShots); empty without
+    /// code shots or ties.
+    public var shots: [SnapshotShot] = []
+    public var ties: [SnapshotTie] = []
+    public var voices: [SnapshotVoice] = []
+    /// The Linkage switch as this timeline was taken (nil: not known), for why a tied item didn't follow.
+    public var linkage: Bool?
 
     public init(output: SnapshotOutput, tracks: [SnapshotTrack], subtitles: [SnapshotCue] = [], items: [SnapshotItem] = []) {
         self.output = output

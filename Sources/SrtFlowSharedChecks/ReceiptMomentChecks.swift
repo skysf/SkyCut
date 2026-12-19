@@ -1,0 +1,322 @@
+import Foundation
+import SrtFlowShared
+
+private typealias M = MomentCase
+
+// The receipt's moments section (docs/plans/2026-12-18-code-shots.md section 9): moments that moved, appeared, went or are no longer
+// shown, a split that changes nothing, shots drawn again (never "unchanged") and drawn with a simpler method, a part render narrowed to
+// the frames it drew only when its base is the clip's movie from before, tied items explained when they moved with their moment, off
+// their moment with each why (and never twice for the same offness), items and V1 cuts no longer on a moment, a tied line merged away;
+// the counts and the rows' groups; a receipt without code shots byte for byte what it was; and its cost.
+
+func runReceiptMomentChecks() {
+    checkMomentChanges()
+    checkSplitChangesNothing()
+    checkDrawnAgain()
+    checkPartRenders()
+    checkFollowedAndOff()
+    checkOffMomentReasons()
+    checkNearMoments()
+    checkWithoutCodeShots()
+    checkMomentCounts()
+    checkReviewCases()
+    checkMomentCost()
+}
+
+// MARK: The checks
+
+private func checkMomentChanges() {
+    // A re-render with another page moves "land" 3.0 → 2.5 and adds "spark"; "crack" goes.
+    let before = M.timeline([M.shot()], fx: nil)
+    let after = M.timeline([M.shot(page: "amber", movie: "m2", moments: [("land", 1.5), ("spark", 3)])], fx: nil)
+    let moments = M.receipt(before, after).moments
+    checkEqual(moments?.moved, [MovedMoment(shot: "S", moment: "land", from: 3, to: 2.5)], "a moment the re-render moved")
+    checkEqual(moments?.appeared, [PlacedMoment(shot: "S", moment: "spark", at: 4)], "a moment it added")
+    checkEqual(moments?.gone, [PlacedMoment(shot: "S", moment: "crack", at: 1.5)], "a moment no longer in the page")
+    checkEqual(moments?.drawnAgain, [], "a new page is a render of something else, not the same shot drawn again")
+    // Trimmed to 1…2.5 s: "land" (3 s) is no longer shown, at where it would be.
+    let trimmed = M.timeline([M.shot(end: 2.5)], fx: nil)
+    checkEqual(M.receipt(before, trimmed).moments?.notShown, [PlacedMoment(shot: "S", moment: "land", at: 3)], "a moment trimmed out")
+    // Within half a frame is no move.
+    let nudged = M.timeline([M.shot(moments: [("crack", 0.5), ("land", 2.01)])], fx: nil)
+    check(M.receipt(before, nudged).moments == nil, "a moment within half a frame didn't move")
+    // The shot deleted: its moments are gone.
+    checkEqual(M.receipt(before, M.timeline([], fx: nil)).moments?.gone.map(\.moment), ["crack", "land"], "a deleted shot's moments are gone")
+    // A movie from before moments (unknown, never "none"): nothing is new after it, nothing gone into it.
+    let unknown = M.timeline([M.shot(moments: nil)], fx: nil)
+    check(M.receipt(unknown, before).moments == nil, "moments a movie didn't know before aren't called new")
+    check(M.receipt(before, unknown).moments == nil, "a movie whose moments are unknown claims none gone")
+    checkEqual(M.receipt(M.timeline([], fx: nil), before).moments?.appeared.map(\.moment), ["crack", "land"], "a new shot's moments are new")
+}
+
+private func checkSplitChangesNothing() {
+    // Split at 2 s: the right piece (a new clip, its page's 0 s at the same second) shows "land"; the tie names it now.
+    let before = M.timeline([M.shot()], ties: [M.tie(anchor: 3, start: 3, end: 3.5)])
+    let after = M.timeline([M.shot(end: 2), M.shot("S2", start: 2, end: 6, source: 1)], ties: [M.tie(shot: "S2", anchor: 3, start: 3, end: 3.5)])
+    let made = M.receipt(before, after)
+    check(made.moments == nil, "a split changes no moment, and the tied effect still sits on it: \(String(describing: made.moments))")
+    check(M.json(made)["moments"] == nil, "the JSON has no moments section then")
+}
+
+private func checkDrawnAgain() {
+    // The same page drawn again with a simpler method (another key): a change, never unchanged; the simpler drawing needs a look.
+    let best = SnapshotMethod(used: "webgpu", wanted: "webgpu"), simpler = SnapshotMethod(used: "webgl2", wanted: "webgpu", why: "lost")
+    let before = M.timeline([M.shot(method: best)], fx: nil)
+    let after = M.timeline([M.shot(movie: "m2", method: simpler)], fx: nil)
+    let made = M.receipt(before, after)
+    checkEqual(made.moments?.drawnAgain.map(\.why), [.anotherMethod], "drawn again with another method")
+    checkEqual(made.moments?.steppedDown.map(\.used), ["webgl2"], "and with a simpler one: it needs a look")
+    checkEqual(made.unchanged.runs, 0, "a shot drawn again is never counted unchanged")
+    check(!made.unchanged.tracks.contains("V2 picture"), "nor its track")
+    check(made.spots.contains { $0.kinds.contains(.drawnAgain(track: "V2")) && $0.kinds.contains(.steppedDown(track: "V2")) },
+          "its spot names both: \(made.spots.map(\.kinds))")
+    // Another rendering environment, the method the same.
+    let elsewhere = M.timeline([M.shot(movie: "m3", method: best, environment: "4|26A|622")], fx: nil)
+    checkEqual(M.receipt(before, elsewhere).moments?.drawnAgain.map(\.why), [.anotherSystem], "drawn again on another system")
+    // The same movie: nothing; a simpler drawing from before the round is no news.
+    check(M.receipt(after, after).moments == nil, "nothing drawn this round, nothing said (a simpler drawing from before included)")
+}
+
+private func checkPartRenders() {
+    // Frames 3…5 s of the page drawn again over the movie the clip had (its digest "d1"): only 4…6 s of the timeline changed.
+    let before = M.timeline([M.shot(digest: "d1")], fx: nil)
+    let composite = SnapshotComposite(base: "d1", redrawn: [SourceSpan(start: 3, end: 5.875)])
+    let after = M.timeline([M.shot(page: "glass2", movie: "m4", composite: composite)], fx: nil)
+    let made = M.receipt(before, after)
+    checkEqual(made.moments?.partRenders, [PartRender(shot: "S", track: "V2", redrawn: [SourceSpan(start: 4, end: 6)],
+                                                      kept: [SourceSpan(start: 1, end: 4)])], "the part render, narrowed")
+    checkEqual(made.changes.first { $0.clip == "S" }?.redrawn, [SourceSpan(start: 4, end: 6)], "its change says which seconds were drawn")
+    let edited = made.spots.filter { $0.kinds.contains(.edited(track: "V2", sound: false)) }
+    checkEqual(edited.map(\.from), [3], "its spot is the frames it drew (and a second before), not the whole shot")
+    // Another base (the clip's movie was another one): the whole shot changed.
+    let other = M.receipt(M.timeline([M.shot(digest: "d0")], fx: nil), after)
+    check(other.moments?.partRenders.isEmpty ?? true, "a recipe on another movie is not narrowed")
+    checkEqual(other.changes.first { $0.clip == "S" }?.redrawn, nil, "and its change is the whole shot")
+    checkEqual(other.spots.filter { $0.kinds.contains(.edited(track: "V2", sound: false)) }.map(\.from), [0], "spotted whole")
+    // Moved at the same time: not narrowed either.
+    let moved = M.receipt(before, M.timeline([M.shot(page: "glass2", movie: "m4", start: 2, end: 7, composite: composite)], fx: nil))
+    check(moved.moments?.partRenders.isEmpty ?? true, "a part render of a shot that also moved is not narrowed")
+}
+
+private func checkFollowedAndOff() {
+    // The re-render moves "land" 3.0 → 2.5; the tied effect followed it (rule 14): explained, no move, counted unchanged.
+    let before = M.timeline([M.shot()], ties: [M.tie(anchor: 3, start: 3, end: 3.5)])
+    let followed = M.timeline([M.shot(page: "amber", movie: "m2", moments: [("crack", 0.5), ("land", 1.5)])], fx: 2.5,
+                            ties: [M.tie(anchor: 2.5, start: 2.5, end: 3)])
+    let made = M.receipt(before, followed)
+    checkEqual(made.moments?.followed, [FollowedItem(item: "fx", kind: "clip", moment: "land", shift: -0.5)], "it moved with its moment")
+    check(made.moves.isEmpty, "a tied item that moved with its moment is no unexplained move: \(made.moves)")
+    checkEqual(made.unchanged.moved, 1, "it is counted unchanged, moved")
+    check(made.moments?.offMoment.isEmpty ?? true, "and it is on its moment")
+    // A tied title and its translation move with it: no item retimed.
+    let title = SnapshotItem(kind: .text, id: "T", start: 3, end: 4, settings: "t")
+    let line = SnapshotCue(id: "L", start: 3, end: 4, text: "crash", track: .translation)
+    let tiedTitle = [M.tie("T", kind: "text", anchor: 3, start: 3, end: 4, followers: [SnapshotFollower(id: "L", kind: "translation")])]
+    var movedTitle = title, movedLine = line
+    (movedTitle.start, movedTitle.end, movedLine.start, movedLine.end) = (2.5, 3.5, 2.5, 3.5)
+    let retimed = M.receipt(M.timeline([M.shot()], fx: nil, ties: tiedTitle, items: [title], subtitles: [line]),
+                          M.timeline([M.shot(page: "amber", movie: "m2", moments: [("crack", 0.5), ("land", 1.5)])], fx: nil,
+                                   ties: [M.tie("T", kind: "text", anchor: 2.5, start: 2.5, end: 3.5,
+                                              followers: [SnapshotFollower(id: "L", kind: "translation")])],
+                                   items: [movedTitle], subtitles: [movedLine]))
+    check(retimed.items.isEmpty, "a tied title and its translation that moved with the moment are no retimed items: \(retimed.items)")
+    // The effect left where it was (Linkage off): off its moment by 0.5 s, why linkage_off; the same offness next round is not said again.
+    let left = M.timeline([M.shot(page: "amber", movie: "m2", moments: [("crack", 0.5), ("land", 1.5)])],
+                        ties: [M.tie(anchor: 3, start: 3, end: 3.5)], linkage: false)
+    let off = M.receipt(before, left)
+    checkEqual(off.moments?.offMoment, [OffMomentItem(item: "fx", kind: "clip", shot: "S", moment: "land", offBy: 0.5, at: 3,
+                                                      why: "linkage_off")], "a tied item left off its moment, and why")
+    check(off.spots.contains { $0.kinds.contains(.offMoment("land", why: .linkageOff)) }, "its spot says so")
+    check(M.receipt(left, left).moments == nil, "off by as much before the round: nothing new")
+}
+
+private func checkOffMomentReasons() {
+    let moved = M.timeline([M.shot(page: "amber", movie: "m2", moments: [("crack", 0.5), ("land", 0.1)])], fx: 2.6,
+                         ties: [M.tie(anchor: 3, start: 2.6, end: 3.1)])
+    // Its anchor is 0.4 s into it: on "land" at 1.1 s it would start at 0.7 s… so move "land" to 0.1 s of a shot at 0 s instead.
+    let early = M.timeline([M.shot(page: "amber", movie: "m2", start: 0, end: 5, moments: [("crack", 0.5), ("land", 0.1)])], fx: 2.6,
+                         ties: [M.tie(anchor: 3, start: 2.6, end: 3.1)])
+    let before = M.timeline([M.shot()], fx: 2.6, ties: [M.tie(anchor: 3, start: 2.6, end: 3.1)])
+    checkEqual(M.receipt(before, early).moments?.offMoment.first?.why, "before_start", "following would start it before 0:00")
+    checkEqual(M.receipt(before, moved).moments?.offMoment.first?.why, nil, "Linkage on and nothing to tell: no why")
+    // A tied narration whose moment moved onto other speech.
+    let narration = [M.tie(anchor: 3, start: 3, end: 3.5, voice: true)]
+    let speech = [SnapshotVoice(id: "other", start: 2.2, end: 2.8), SnapshotVoice(id: "fx", start: 3, end: 3.5)]
+    let blocked = M.timeline([M.shot(page: "amber", movie: "m2", moments: [("crack", 0.5), ("land", 1.5)])], ties: narration, voices: speech)
+    checkEqual(M.receipt(M.timeline([M.shot()], ties: narration), blocked).moments?.offMoment.first?.why, "voice_over_voice",
+               "following would put its voice over other speech")
+    // Drawn again in another rendering environment with other moments (a recovery moves no item).
+    let recovered = M.timeline([M.shot(movie: "m5", moments: [("crack", 0.5), ("land", 1.5)], environment: "4|26A|622")],
+                             ties: [M.tie(anchor: 3, start: 3, end: 3.5)])
+    checkEqual(M.receipt(M.timeline([M.shot()], ties: [M.tie(anchor: 3, start: 3, end: 3.5)]), recovered).moments?.offMoment.first?.why,
+               "other_system", "its shot was drawn again elsewhere with this moment moved")
+    // add_clips follow whose moment moved near 0:00 meanwhile: it landed at 0, its hit second off the moment: reported, never "on".
+    let landed = M.timeline([M.shot(start: 0, end: 5, moments: [("land", 0.1)])], fx: 0, ties: [M.tie(anchor: 0.4, start: 0, end: 0.5)])
+    let clamped = M.receipt(M.timeline([M.shot(start: 0, end: 5, moments: [("land", 0.1)])], fx: nil), landed)
+    checkEqual(clamped.moments?.offMoment.first?.why, "before_start", "a follow that couldn't land before 0:00 is off its moment")
+}
+
+private func checkNearMoments() {
+    // A title starting on "land" (3 s) and a V1 cut there; the re-render moves "land" to 2.5 s; neither is tied.
+    let title = SnapshotItem(kind: .text, id: "T", start: 3, end: 4, settings: "t")
+    let v1 = [Fixture.piece("a", "A", 0, 3, source: 0), Fixture.piece("b", "B", 3, 8, source: 0)]
+    let before = M.timeline([M.shot()], fx: nil, items: [title], v1: v1)
+    let after = M.timeline([M.shot(page: "amber", movie: "m2", moments: [("crack", 0.5), ("land", 1.5)])], fx: nil, items: [title], v1: v1)
+    let near = M.receipt(before, after).moments?.nearMoment ?? []
+    checkEqual(Set(near.map(\.kind)), ["text", "cut"], "the title and the V1 cut that sat on the moment: \(near)")
+    checkEqual(near.first { $0.kind == "cut" }?.item, "a|b", "the cut is named by its two clips")
+    // Both moved by the moment's shift (a V1 ripple carried the shot): still on it.
+    var carried = title
+    (carried.start, carried.end) = (2.5, 3.5)
+    let together = M.timeline([M.shot(page: "amber", movie: "m2", moments: [("crack", 0.5), ("land", 1.5)])], fx: nil, items: [carried])
+    check(M.receipt(M.timeline([M.shot()], fx: nil, items: [title]), together).moments?.nearMoment.isEmpty ?? true, "moved with it: still on it")
+    // Two tied lines merged: the one merged away took its tie with it, and that shows.
+    let one = SnapshotCue(id: "L1", start: 1.5, end: 2.8, text: "it cracks"), two = SnapshotCue(id: "L2", start: 3, end: 4, text: "it lands")
+    var merged = one
+    (merged.end, merged.text) = (4, "it cracks it lands")
+    let ties = [M.tie("L1", kind: "subtitle", moment: "crack", anchor: 1.5, start: 1.5, end: 2.8),
+                M.tie("L2", kind: "subtitle", anchor: 3, start: 3, end: 4)]
+    let gone = M.receipt(M.timeline([M.shot()], fx: nil, ties: ties, subtitles: [one, two]),
+                       M.timeline([M.shot()], fx: nil, ties: [M.tie("L1", kind: "subtitle", moment: "crack", anchor: 1.5, start: 1.5, end: 4)],
+                                subtitles: [merged]))
+    checkEqual(gone.moments?.nearMoment.map { "\($0.item) \($0.moment) \($0.gone == true)" }, ["L2 land true"],
+               "a tied line merged away is no longer on its moment, said so")
+    // A tied line's translation sat on the moment too: left off it with its line (Linkage off), it is its line's, not a near moment.
+    let lineTie = [M.tie("Lo", kind: "subtitle", anchor: 3, start: 3, end: 4, followers: [SnapshotFollower(id: "Lt", kind: "translation")])]
+    let lines = [SnapshotCue(id: "Lo", start: 3, end: 4, text: "lands"), SnapshotCue(id: "Lt", start: 3, end: 4, text: "aterriza", track: .translation)]
+    let stayed = M.receipt(M.timeline([M.shot()], fx: nil, ties: lineTie, subtitles: lines),
+                         M.timeline([M.shot(page: "amber", movie: "m2", moments: [("crack", 0.5), ("land", 1.5)])], fx: nil, ties: lineTie,
+                                  subtitles: lines, linkage: false))
+    checkEqual(stayed.moments?.offMoment.map(\.item), ["Lo"], "the tied line is off its moment")
+    check(stayed.moments?.nearMoment.isEmpty ?? true, "its translation is its line's, not a near moment of its own")
+}
+
+private func checkWithoutCodeShots() {
+    // Two timelines without code shots or ties: no moments section, the JSON's keys as they always were.
+    let plain = Fixture.snapshot([Fixture.sound([Fixture.piece("a", "T", 0, 3, source: 0)])])
+    var edited = plain
+    edited.tracks[0].pieces[0].settings = "louder"
+    let made = M.receipt(plain, edited)
+    check(made.moments == nil && M.json(made)["moments"] == nil, "no code shots, no moments section")
+    check(!made.summary.contains("moment"), "and the summary line says nothing of moments")
+    // A project with a code shot that the round didn't touch: the same.
+    let still = M.receipt(M.timeline([M.shot()]), M.timeline([M.shot()]))
+    check(still.moments == nil && M.json(still)["moments"] == nil && still.summary.hasPrefix("No changes."),
+          "a code shot the round didn't touch adds nothing: \(still.summary)")
+}
+
+/// Each kind's group is where the counts count it (RowChecks' rule, for a code shot's kinds).
+private func checkMomentCounts() {
+    let simpler = SnapshotMethod(used: "2d", wanted: "webgpu", why: "no adapter")
+    let title = SnapshotItem(kind: .text, id: "T", start: 3, end: 4, settings: "t")
+    let before = M.timeline([M.shot()], ties: [M.tie(anchor: 3, start: 3, end: 3.5)], items: [title])
+    let after = M.timeline([M.shot(page: "amber", movie: "m2", moments: [("crack", 0.5), ("land", 1.5)], method: simpler)],
+                         ties: [M.tie(anchor: 3, start: 3, end: 3.5)], items: [title], linkage: false)
+    let made = M.receipt(before, after)
+    let moments = made.moments
+    checkEqual(moments?.offMoment.count, 1, "one tied item off its moment")
+    checkEqual(moments?.nearMoment.count, 1, "one untied title no longer on it")
+    checkEqual(moments?.steppedDown.count, 1, "one simpler drawing")
+    checkEqual(made.counts.needsLook, 3, "each of them needs a look")
+    checkEqual(made.counts.changed, made.changes.count + (moments?.changedCount ?? 0), "changed counts the run and the moments that changed")
+    let rows = made.allSpots.flatMap(\.kinds)
+    for kind in rows where kind.group == .needsLook {
+        switch kind {
+        case .offMoment, .nearMoment, .steppedDown: continue
+        default: check(false, "only the code shot's findings need a look here: \(kind)")
+        }
+    }
+    check(rows.contains(.moment("land", .moved)) && rows.contains(.moment("crack", .moved)) == false, "the moved moment has its row")
+    check(made.summary.contains("tied item(s) off their moment") && made.summary.contains("item(s) no longer on a moment"),
+          "the summary line says them: \(made.summary)")
+}
+
+/// The fresh review's cases (2026-12-19): a part render beside another change to its shot, a shot carried whole, a tie moved to
+/// another shot's moment of the same name, a tied item nudged while its moment stayed.
+private func checkReviewCases() {
+    // Frames 3…5 s drawn again over the clip's own movie, and the shot dimmed in the same round: the whole shot changed.
+    let composite = SnapshotComposite(base: "d1", redrawn: [SourceSpan(start: 3, end: 5.875)])
+    var dimmed = M.timeline([M.shot(page: "glass2", movie: "m4", composite: composite)], fx: nil)
+    dimmed.tracks[1].pieces[0].settings = "opacity 0.5"
+    let both = M.receipt(M.timeline([M.shot(digest: "d1")], fx: nil), dimmed)
+    check(both.moments?.partRenders.isEmpty ?? true, "a part render beside another change to its shot is not narrowed")
+    checkEqual(both.changes.first { $0.clip == "S" }?.redrawn, nil, "and its change is the whole shot")
+    // The shot carried whole by 2 s (a ripple before it): no moment of its own moved; the effect left on "land" is no longer on it.
+    let carried = M.receipt(M.timeline([M.shot()]), M.timeline([M.shot(start: 3, end: 8)]))
+    check(carried.moments?.moved.isEmpty ?? true, "a shot carried whole moves no moment: \(String(describing: carried.moments?.moved))")
+    checkEqual(carried.moments?.nearMoment.map(\.item), ["fx"], "what sat on its moment and stayed is no longer on it")
+    // Played at twice the speed: its moments moved within it.
+    var fast = M.shot(end: 3.5)
+    fast.speed = 2
+    fast.moments = fast.moments?.map { var moment = $0; moment.at = 1 + moment.local / 2; return moment }
+    checkEqual(M.receipt(M.timeline([M.shot()], fx: nil), M.timeline([fast], fx: nil)).moments?.moved.map(\.moment), ["crack", "land"],
+               "a speed change moves its moments within the shot")
+    // An effect tied to S1's "land" (3 s) re-tied to S2's "land" (12 s): a move of its own, not one with its moment.
+    let other = M.shot("S2", page: "other", movie: "m9", start: 10, end: 15, moments: [("land", 2)])
+    let retied = M.receipt(M.timeline([M.shot(), other], ties: [M.tie(anchor: 3, start: 3, end: 3.5)]),
+                         M.timeline([M.shot(), other], fx: 12, ties: [M.tie(shot: "S2", anchor: 12, start: 12, end: 12.5)]))
+    check(retied.moments?.followed.isEmpty ?? true, "a tie moved to another shot's moment of that name is no follower")
+    check(retied.moves.contains { $0.track == "A1" }, "its move is reported as one: \(retied.moves)")
+    // Nudged by a hundredth of a second (inside half a frame) while its moment stayed: no follower either.
+    let nudged = M.receipt(M.timeline([M.shot()], ties: [M.tie(anchor: 3, start: 3, end: 3.5)]),
+                         M.timeline([M.shot()], fx: 3.01, ties: [M.tie(anchor: 3.01, start: 3.01, end: 3.51)]))
+    check(nudged.moments?.followed.isEmpty ?? true, "a tied item nudged while its moment stayed is no follower")
+}
+
+/// Receipts with each of a code shot's kinds, for RowChecks' rule that a row's group is where the counts count it.
+func momentReceiptsForRows() -> [(String, EditReceipt)] {
+    let title = SnapshotItem(kind: .text, id: "T", start: 3, end: 4, settings: "t")
+    let before = M.timeline([M.shot(method: SnapshotMethod(used: "webgpu", wanted: "webgpu"))], ties: [M.tie(anchor: 3, start: 3, end: 3.5)],
+                          items: [title])
+    let rerendered = M.timeline([M.shot(page: "amber", movie: "m2", moments: [("crack", 0.5), ("land", 1.5)])],
+                              ties: [M.tie(anchor: 3, start: 3, end: 3.5)], items: [title], linkage: false)
+    let simpler = M.timeline([M.shot(movie: "m3", method: SnapshotMethod(used: "2d", wanted: "webgpu"))],
+                           ties: [M.tie(anchor: 3, start: 3, end: 3.5)], items: [title])
+    let deleted = M.timeline([], ties: [], items: [title])
+    return [("a tied item off its moment and a title no longer on it", M.receipt(before, rerendered)),
+            ("a shot drawn again with a simpler method", M.receipt(before, simpler)), ("a shot deleted with its moments", M.receipt(before, deleted))]
+}
+
+/// 200 shots of 24 moments, 500 tied items and 2,000 untied ones: the section well inside the receipt's budget, also when every shot comes
+/// back under a new id elsewhere (all of them one page: each moment looked for among the 200 of its name), and when the 500 are copies of
+/// one effect, all put in again under new ids (which of them is which asked among all 500).
+private func checkMomentCost() {
+    func side(_ shift: Double, _ name: String = "S", later: Double = 0, effect: String? = nil, as prefix: String = "t") -> EditSnapshot {
+        let shots = (0..<200).map { index -> SnapshotShot in
+            let moments: [(String, Double)] = (0..<24).map { ("m\($0)", Double($0) * 0.3 + shift) }
+            let start = Double(index) * 10 + later
+            return M.shot("\(name)\(index)", start: start, end: start + 8, moments: moments)
+        }
+        let ties = (0..<500).map { index -> SnapshotTie in
+            let at: Double = Double(index % 200) * 10 + Double(index % 24) * 0.3 + shift
+            return M.tie("\(prefix)\(index)", shot: "S\(index % 200)", moment: "m\(index % 24)", anchor: at, start: at, end: at + 0.2)
+        }
+        let items = (0..<2_000).map { SnapshotItem(kind: .text, id: "i\($0)", start: Double($0), end: Double($0) + 1, settings: "x") }
+        var snapshot = M.timeline(shots, fx: nil, ties: ties, items: items)
+        // Each its own file on one track; the copies of one file on 25.
+        for lane in 0..<(effect == nil ? 1 : 25) {
+            let here = ties.indices.filter { effect == nil || $0 % 25 == lane }.map { ties[$0] }.sorted { $0.start < $1.start }
+            snapshot.tracks.append(Fixture.sound(here.map { Fixture.piece($0.item, effect ?? "boom-\($0.item)", $0.start, $0.end, source: 0, audioOnly: true) },
+                                                 lane: "a\(lane + 1)", name: "A\(lane + 1)"))
+        }
+        return snapshot
+    }
+    let started = Date()
+    let made = M.receipt(side(0), side(0.1))
+    let seconds = Date().timeIntervalSince(started)
+    checkEqual(made.moments?.followed.count, 500, "every tied item followed its moment")
+    print("Moments section: \(String(format: "%.3f", seconds)) s (200 shots × 24 moments, 500 ties, 2,000 items)")
+    check(seconds < 0.5, "the moments section takes \(String(format: "%.3f", seconds)) s; the budget is 0.5 s")
+    let again = Date()
+    let pasted = M.receipt(side(0), side(0, "N", later: 5))
+    let elsewhere = Date().timeIntervalSince(again)
+    check(pasted.moments?.gone.isEmpty ?? true && pasted.moments?.appeared.isEmpty ?? true, "every shot pasted 5 s later keeps its moments")
+    print("Moments section, every shot under a new id: \(String(format: "%.3f", elsewhere)) s")
+    check(elsewhere < 0.5, "the moments of 200 pasted shots take \(String(format: "%.3f", elsewhere)) s; the budget is 0.5 s")
+    let third = Date()
+    let copies = M.receipt(side(0, effect: "tick"), side(0.1, effect: "tick", as: "n"))
+    let oneFile = Date().timeIntervalSince(third)
+    check(copies.moments?.ties.isEmpty == true && copies.moments?.followed.count == 500, "500 copies of one effect put in again: each one its own item's")
+    print("Moments section, 500 copies of one effect under new ids: \(String(format: "%.3f", oneFile)) s")
+    check(oneFile < 0.5, "500 copies of one effect take \(String(format: "%.3f", oneFile)) s; the budget is 0.5 s")
+}

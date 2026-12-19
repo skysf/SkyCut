@@ -1,0 +1,16 @@
+{"event":"start","os":"Version 26.7.3 (Build 25G342)","probe":"cross","t":0.010999999999999999}
+{"event":"waiter","kind":"animals","ok":true,"placement":"automatic","returned":true,"seconds":0.11899999999999999,"t":0.14299999999999999,"waited":0.13100000000000001}
+{"event":"waiter","kind":"body_pose","ok":true,"placement":"automatic","returned":true,"seconds":0.125,"t":0.27600000000000002,"waited":0.13300000000000001}
+{"event":"waiter","kind":"hand_pose","returned":false,"t":12.300000000000001,"waited":12.023}
+{"event":"vision_beside","kind":"faces","placement":"automatic","returned":false,"t":42.311999999999998,"waiter_still_waiting":true}
+{"event":"vision_beside","kind":"people","placement":"automatic","returned":false,"t":72.326999999999998,"waiter_still_waiting":true}
+{"event":"vision_beside","kind":"saliency","placement":"automatic","returned":false,"t":102.342,"waiter_still_waiting":true}
+{"event":"vision_beside","kind":"labels","placement":"automatic","returned":false,"t":132.36500000000001,"waiter_still_waiting":true}
+{"event":"vision_beside","kind":"text_accurate","placement":"automatic","returned":false,"t":162.38800000000001,"waiter_still_waiting":true}
+{"event":"vision_beside","kind":"text_fast","placement":"automatic","returned":false,"t":192.405,"waiter_still_waiting":true}
+{"event":"kokoro_beside","line_seconds":[0.623,0.33500000000000002,0.33400000000000002,0.33300000000000002],"load_seconds":2.7509999999999999,"ok":true,"returned":true,"seconds":4.4580000000000002,"t":196.887,"units":"all","waiter_still_waiting":true}
+{"event":"kokoro_beside","line_seconds":[0.56899999999999995,0.35699999999999998,0.35699999999999998,0.35799999999999998],"load_seconds":1.3839999999999999,"ok":true,"returned":true,"seconds":3.0710000000000002,"t":199.97499999999999,"units":"cpu_and_gpu","waiter_still_waiting":true}
+{"event":"classifier_beside","returned":false,"t":400.005,"waiter_still_waiting":true}
+{"event":"beside_done","t":400.005}
+{"after":636.351,"event":"waiter_final","kind":"hand_pose","ok":true,"placement":"automatic","returned":true,"seconds":636.35000000000002,"t":636.62800000000004}
+{"event":"end","t":636.62800000000004}

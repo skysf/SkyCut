@@ -27,7 +27,7 @@ func checkMotionFormat(root: URL) throws {
     let text = try String(contentsOf: file, encoding: .utf8)
     checkEqual(text.components(separatedBy: "prores4444").count - 1, 1, "only the clip with a forced format writes it")
     let raw = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
-    checkEqual(raw?["formatVersion"] as? Int, 42, "projects are written as v42")
+    checkEqual(raw?["formatVersion"] as? Int, 43, "projects are written as v43")
     let loaded = try VideoEditProjectIO.load(from: file).timeline
     checkEqual(loaded.clip(with: forced.id)?.webMotion?.forcedFormat, .prores4444, "the forced format survives a round trip")
     check(loaded.clip(with: free.id)?.webMotion != nil && loaded.clip(with: free.id)?.webMotion?.forcedFormat == nil,

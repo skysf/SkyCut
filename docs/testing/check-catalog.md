@@ -69,8 +69,8 @@
   Suite output streams live, so a CI job cancelled mid-suite still shows the last phase.
   One 300 s watchdog bounds each suite's execution after build, within the existing CI shard timeout (measured on
   GitHub's runners, 2026-12-12/13: the MCP suite 94–115 s, the GUI suite 24–45 s; the edit receipt's part adds about 6 s).
-  `checks/E2E/Harness.py` also probes late jobs and deadline diagnostics, live output, scratch-only writes and
-  candidate updates.
+  `checks/E2E/Harness.py` also probes late jobs and deadline diagnostics, live output, scratch-only writes,
+  candidate updates and what the code-shots scenario takes as evidence (below).
 
 - `checks/test-app-cleanup.sh` scans test app staging scripts for an exit trap and exercises the shared cleanup on success
   and failure. See [installed copies](../build/build-and-packaging.md#installed-copies-on-the-developer-mac).
@@ -153,7 +153,7 @@
   fall back to the release's identity. Case: [test apps used the user's data](../bugfixes/2026-12-03-test-apps-used-the-users-data.md).
 
 - Web-motion renderer: `scripts/check-web-motion.sh` builds the helper, compiles SkyCut's side with `checks/WebMotion/` and renders real pages
-  (needs a logged-in session for WebKit, as on CI; about a minute; `SRTFLOW_WEB_MOTION_CHECKS=pure,clock,normal,alpha,format,scale,hostile,reach,memory,load-memory`
+  (needs a logged-in session for WebKit, as on CI; about a minute; `SRTFLOW_WEB_MOTION_CHECKS=pure,clock,normal,alpha,format,scale,secure,gpu,methods,moments,parts,hostile,reach,memory,load-memory`
   runs some groups): the page clock driven directly in a WKWebView, normal pages and identical renders, alpha values and fast = public,
   which movie a page becomes (opaque HEVC with every frame whole, see-through ProRes 4444 with alpha from the first frame, also when it turns
   see-through late; 10-bit colours against exact arithmetic; an HEVC encoder that isn't there, fails or hangs),
@@ -167,6 +167,33 @@
   enabled in full CI. Its budget has been 320 MB since 2026-11-20
   ([case](../bugfixes/2026-11-20-web-motion-hog-budget-at-its-edge.md)): with 600 MB a runner could stall below it. It still
   goes red if the budget is ignored, SkyCut never kills, or the WebKit processes are left uncounted (each tried).
+  Code shots (2026-12-19, [code shots](../architecture/code-shots.md)) add five groups. `secure`: the calibration run's proof of
+  the secure origin under the production lock (that URL first and once, a second navigation refused, a secure context, nothing
+  added but the GPU, cookies and storage refused), a missing switch (`SRTFLOW_WEB_MOTION_TEST_MISSING_SWITCH`) and a broken proof
+  (`…_TEST_BREAK_SECURE`) failing by name while WebGL2's measurement stands, a measurement that comes back missing
+  (`…_TEST_MEASURE=surface|storage`) proving nothing, the reach and hostile pages at that origin. `gpu`: the OffscreenCanvas
+  pattern on every frame, frame 0 included, also with every GPU queue's completion made 300 ms late (`…_TEST_GPU=pending`), a
+  visible WebGPU canvas a page error, every frame drawn twice and two renders identical, alpha. `methods`: the tag, the choice and
+  `MOTION_RENDER.method` per method, untagged pages, a method the tag doesn't name refused, injected lost device / out of memory /
+  lost WebGL context (`…_TEST_GPU=lost|oom|webgl`) as capability failures with kind and why and the next method after teardown, a
+  page that loses its own context a page error, a failed attempt's moments kept, WebGPU switched off
+  (`…_TEST_NO_WEBGPU=1`, macOS 15 simulated) leaving WebGL2. `moments`: reading and snapping, a function of the parameters, none,
+  two renders equal, malformed declarations failing `frame_entry` when asked and read as none otherwise, disagreeing instances
+  failing `same_twice`, the still-picture warning. `parts`: frames 8–15 of a 24-frame shot drawn with a new page over an HEVC movie
+  (the kept samples compared by the check itself, retimed, one description, seams, moments), progress while it joins, refusals (a
+  seam that differs, a see-through range into HEVC, encodes tagged BT.601 (`…_TEST_COLOUR=601`), a replaced base, one moment
+  name twice, four earlier pages), recovery giving the same frames, encodes and moments, and with alpha two overlapping ranges
+  whose recovery reproduces every boundary and mark. `bars`: a page taller than its frame and one that scrolls its window draw what
+  they draw with their bars switched off in CSS, opaque, as this Mac is set and under a helper told to always show them (red without
+  the pin). `secure` takes each thing the helper's gate asks for from a proven calibration alone (the proof, WebGPU, the macOS build,
+  WebKit, the Mac): each refused in the gate's words, and red with that condition gone. The two pages that try to
+  reach the network say that their script ran through every attempt (their moments), red for one that stopped early; a third, whose picture
+  is blocked while it loads, is rejected with that for the AI. Ten checks of `gpu` and nine of `methods` draw with WebGPU:
+  without an adapter they fail, unless `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` says the runner has none (then the count is printed; any other
+  reason, or WebGL2 not drawing, is red); CI sets it (2026-12-19). `checks/web-motion-wiring.sh` sections 4, 7, 10 and 11 pin who reads it, the
+  one secure origin, the GPU rules and the queue await, pairs published and carried in order, and joins only in the helper, by
+  proven passthrough.
+  Reverse verification: [web-motion renderer](../architecture/web-motion-renderer.md) section 13.
 
 - Web-motion placement: `scripts/check-motion-placement.sh` links real App objects in an isolated bundle and uses its own helper,
   defaults and temporary project. Small synthetic pages exercise checked upper-track placement, local hit alignment, the shared native/web
@@ -186,10 +213,100 @@
   quit, and the AI's side. The `again` group is
   Render Again, with the same films: each movie once, stop and go on, a failing page, no room, today's movie after an undo, who goes first.
   Contract: section 17 of the same document.
-  Core placement, the official-template suite, the movie formats, the clean-up and Render Again run in mandatory separate processes, each capped at 240
-  seconds; any failure fails the script. Why so many: on CI the formats alone take 80 s and pushed the core group past its cap, and the clean-up with
-  Render Again took 181 s on a fast runner, which would be 230 s on the slowest of the 14 runs before it (the core group: 151 to 206 s). The official group also checks every default twice, independent parameter pixels, portrait output, bundled
+  Code shots (2026-12-19, [code shots](../architecture/code-shots.md)): the `cache` group pins a movie and its receipt as a
+  pair (`ReceiptPairs`: binding, six distinct names, Save As carrying and first-use hashing, changed bytes, nothing published over a
+  valid pair, a crash between movie and receipt, a Save As while rendering; `ReceiptPairRaces`: Codex CXSHOTS3 B1–B3, each red
+  without its fix). `shots` (`ShotsParts`, `ShotsTies`, `ShotsAI`, `ShotsMethods`, `ShotsUI`), `shots-whole` (`ShotsWhole`) and
+  `shots-repair` (`ShotsRepair`), 144 checks together on 2026-12-19:
+  a render records its moments; part of a shot drawn over its movie keeps the rest byte for byte and records
+  its recipe, earlier page and base, under a key of its own, one undo step back and forth; a call that only moves the shot keeps the
+  composite, an explicit whole render drops the recipe and says so; a deleted composite drawn again from its recipe, drawn the same, without an undo step; an unreadable
+  recipe left missing with the reason; the part render's refusals with their reasons, changing nothing; a text tied to a moment
+  following a re-render in the same undo step, staying with Linkage off, untied by a hand move, a copy untied; set_motion `range`
+  answered with what it drew and kept, a refused range's reason and next step, `ties` as one undo step and its refusals, add_clips
+  `follow` tied on the moment (its refusals; a file with no hit landing its start); a shot drawn in parts on the clipboard as
+  version 2; the ladder with WebGPU simulated away (the best method recorded with what it wanted and why, the method in the key, an
+  injected lost WebGL context stepping down to 2D in a new run, recovery never upgrading, a recorded cause said again only for the very
+  step it was recorded for: red with the cause reused for another page's methods). `ShotsWhole` (Codex CXSHOTS4, each red without its
+  fix): set_motion with only its `clip_id` draws a movie from before code shots once and binds it, after which its range works;
+  `unchanged` only for a movie taken as it was; a range in its V1 slot; a Save As during a range commits nothing; a cached result that
+  read malformed moments as none never taken for a call that asked; refusals with a reason and a next step. Where
+  WebGL2 doesn't draw, the step-down checks are red.
+  Nine groups (core placement, the cache and saved versions, the official templates, the movie formats, the clean-up, Render Again and code
+  shots' three) run in mandatory separate processes, each capped at 360 seconds; any failure fails the script. Why so many, and 360:
+  GitHub's runners take three to six times an M1's time, and one can be half as slow again as the next. The core group, then with the
+  cache's checks in it, took 148 to 222 s in three runs and was stopped at 240 s in a fourth (2026-12-18); code shots in one group took
+  324 s. Split, the longest (the cache) took 166 s on a quick runner and 29 s on an M1: keep a group under 40 s on an M1. The official group also checks every default twice, independent parameter pixels, portrait output, bundled
   preview receipts, persistence/reuse and mounted labels across language changes. All groups retain job/keep-awake cleanup checks.
+
+- Code shots' other checks (2026-12-19, [code shots](../architecture/code-shots.md) section 9; the edit receipt's and the UI's
+  checks have entries of their own). `swift run --arch arm64 SrtFlowSharedChecks`: the moment, moment-time, recipe and method
+  groups (names and bounds, `hit` refused, snapping, agreement between instances and attempts, the no-change warning, a composite's moments; half-open pieces through trims,
+  speed and splits; overlaying a range, the caps, seam frames, encode plans with lead-ins, a recipe whose sources are out of range
+  named instead of built on; the meta tag with comments, scripts and styles skipped). `swift run --arch arm64 SrtFlowCoreChecks`
+  (`MomentTieChecks`): `MomentTies`' anchors, upkeep, follow plan, before 0:00 and voice over voice, and a tied line split at, before
+  and after its anchor. `scripts/check-project-file.sh` groups 56–57 (`MotionParts.swift`): the v43 gate for a recipe, earlier
+  pages, moments, a method and a tie on each of the five kinds, none for a shot drawn whole or nothing tied, keys only when
+  present, round trips, an older file (drawn whole, moments unknown) and a newer one refused, a damaged recipe kept as one that
+  can't be joined, a damaged tie read as none, both halves of a split keeping the recipe. `scripts/check-voiceover-sync.sh`
+  (`momentsFollow`): a code shot the mapping moves takes its tied whoosh along in the same commit, `linkage.followed` lists it and
+  the note says so (red with rule 14 off or the old wording). `scripts/check-mcp.sh`: set_motion's documented fields with `range`
+  and `ties` (`GuidePilotChecks`), the new result names and reason codes known to the guide's checks (`CatalogNames.swift`), the
+  catalog within 100,000 (99,908 on 2026-12-19) and each schema within 4,500 bytes, edit_clip and generate_media aside
+  (set_motion 2,348, add_clips 2,538). Reverse verification of the AI's parameters: without `range` passed on, follow's tie or the
+  code-shot exclusion, 4 checks red; of rule 14: [linkage](../architecture/timeline-linkage.md) section 五; of the helper's groups:
+  [web-motion renderer](../architecture/web-motion-renderer.md) section 13.
+
+- Code shots in the edit receipt and in what the person sees (2026-12-19; contracts: [the edit receipt](../architecture/edit-receipt.md)
+  22, [code shots](../architecture/code-shots.md) sections 6–7). `SrtFlowSharedChecks` `ReceiptMomentChecks` (with the code shots'
+  receipts in `RowChecks`' rule that a row's group is where the counts count it; 797 checks in all on 2026-12-19): moments moved,
+  new, gone and trimmed out, a split that changes nothing, a shot drawn again never unchanged, a simpler drawing, a part render
+  narrowed only on the clip's own movie, tied items followed and explained, off their moment with each why and never twice, near
+  moments with a V1 cut, a merged line and a tie's followers, no section without code shots, the summary and counts, 200 shots ×
+  24 moments, 500 ties and 2,000 items in well under 0.5 s; eleven rules taken out, each red. `ReceiptMomentProofChecks` (Codex
+  CXSHOTS5): each claim against the state that proves it — ties made, removed, changed, and handed on by a split or its undo; a split
+  undone, a shot pasted elsewhere, two copies of a page; a new clip that plays another movie of the page, a run half drawn again; a
+  still item tied again, a line made this round; a picture put on V1, a muted sound; half a frame on each side; a V1 cut whose clip was
+  split; the page's hit. `ReceiptMomentLineageChecks` (the fresh review): a tie made on a piece the round split off; tied material cut
+  and pasted, put back whole or untied on a split's other piece, never gone; a handed-on tie's history in followed and off_moment, a
+  split's left piece tied again; copies of one effect put in again, pasted with their shot or without it, deleted beside another copy's
+  split, and each thing that says which copy is which on its own; a moment kept at its time on the film; a part render beside a dissolve
+  and past the clip's own edges; a copy put in another's place. `ReceiptMomentRoundsChecks`: 480 seeded random rounds (splits put
+  back, trims, cuts moved, cuts and pastes, deletes, ticks put in again, ties, re-renders with Linkage on and off; of every four
+  films one a list whose items are closer together than their effect is long, drawn again in another order, and one with untied
+  effects of another file added, dragged and deleted among tied ones that stay or shift together; one shot, sounds only) on a film
+  whose truth is known: a narration's ties, `followed` and `near_moment` exactly as they were, an effect's copies never with more
+  ties lost than were (nor one whose very tie came back) and none standing for two, everything claimed true of the state it names;
+  since CXSHOTS8 also every moment moved from where to where, what followed by how much, what is off its moment and by how much, a
+  clip that followed in no move and in no change but to the track it landed on, nothing else said of the tracks when only the page
+  changed, and no change on a track said to have none; a file nothing is tied to never reads worse than without the ties (what
+  meets another clip lands as the App lands it; 96,000 more in a release build on 2026-12-19). It leaves out: why something is
+  off, the spots' and rows' words, lines and translations, pictures, more than one shot. `ReceiptMomentRunChecks` (Codex
+  CXSHOTS8): the section beside the rest of the receipt — followers that cross, two alike or two different, put in again too,
+  beside one that stays, one really moved, one deleted, one louder, two that speak, four that land on each other's tracks, one
+  back where it was on another track, and one that stays, or moves with its moment, while untied twins come, go and move around
+  it; a moment taken out of half a shot, before the cut or with it; the tied counted apart from the lines that went along. Every
+  finding's check red on the code before it, each of 81 rules red when taken out.
+  `GoldenReceiptChecks`: three receipts without code shots, byte for byte as block 1's module printed them, and a fourth that
+  differs only in whose change a file swapped beside a dissolve is. `scripts/check-edit-receipt.sh` (298 checks) `ShotChecks`:
+  the adapter's snapshot from real records, a re-render settled by `TimelineSettlement` with Linkage on and off (through the
+  analysis with the frozen switch), drawn again on another system (a recovered composite too), a part render's kept frames
+  proven by both movies' real receipts (read only; a recovery, an unproven join, a movie replaced on either side, a clip from
+  before code shots: the whole shot), add_clips follow
+  near 0:00 on a named audio track, merged tied lines; `ShotTieChecks`: ties set as set_motion sets them, on a muted clip too, the
+  page's hit, the timeline's own splits and their undo, a tied picture on V1, an upscaled one, what moves with a tied line or
+  narration; the field tables of the motion record, its recipe, provenance, method and moments, and of a tie; six rules taken out, then
+  fourteen more (18 checks), each red. `scripts/check-motion-placement.sh`
+  `shots` (`ShotsUI`): a block's ticks and seams and a tied item's head from its own
+  records through a trim and a speed change, the inspector's moments, earlier spans and recorded cause, a failed render said as a
+  kind; the ladder recording its cause's kind (six rules taken out, each red). `scripts/check-localization-coverage.sh`: no key or
+  value of any string table names WebGPU or WebGL (`RenderingNames.swift`; red with either put in). `scripts/check-e2e.sh`
+  (`code_shots.py`): the scenario in [code shots](../architecture/code-shots.md) section 9, through the real MCP helper. Every render
+  must pass the six checks by name (`motion_evidence.py`, the reference cut's motion too), and one undo must bring back the moment, the
+  movie drawn in parts with its recipe (read from the project file), the effect and its tie. `checks/E2E/CodeShotsScenario.py` (run by
+  `Harness.py` before the suite, nothing launched) plays the scenario against a scripted film: with evidence absent, short, doubled,
+  unnamed or unpassed, or an undo that leaves any of those behind, it must fail (nine of these passed before Codex CXSHOTS5 B9).
+  `scripts/render-code-shots.sh <folder>` draws the pictures from stored records (graphical session; **not in `check-all.sh`**).
 
 - 官网样式表的先后（构建按共用关系分块，覆盖规则不许排在基础规则前面）：`website/tests/css-cascade.test.mjs`（源码级）和 `npm run check:seo`（按每个构建出来的页面实际加载的样式块核对），都在 CI 的网站那一步里。
 
@@ -421,10 +538,10 @@
   它的画面走：删 / 换位 / 切删 / 裁头 / 变速 / 定格 / 粘贴的同素材新段不算 / 撞上让开 / 拖动计划的名单，第 1f 组 `checks/TimelineSnap/Linkage.swift`；
   同 id 换了素材（upscale 换源、edit_clip 换文件）什么都不挪，第 1i 组 `LinkageSwap.swift`；画面自己分出去的声音（J / L 切）跟着那段画面走、
   挪到 0 之前的裁头，第 1j 组 `LinkagePartner.swift`；subtitles sitting on a sound off V1 (narration) follow that sound, not the picture, and ride a V1 drag
-  only with it — a new source range on a screen recording keeps them; typed subtitles over a silent picture follow it like text — group 1k `LinkageVoiceCues.swift`; a merged translation goes by all its originals' speech, head or tail trims alike — group 1l `LinkageMergedTranslation.swift`）：
+  only with it — a new source range on a screen recording keeps them; typed subtitles over a silent picture follow it like text — group 1k `LinkageVoiceCues.swift`; a merged translation goes by all its originals' speech, head or tail trims alike — group 1l `LinkageMergedTranslation.swift`; what is tied to a code shot's moment follows it (rule 14, 2026-12-19: a re-render, a move, speed and a trim of the shot; a split re-pointing ties and a narration's lines; the switch off and on again; before 0:00 and voice over voice, a presenter on V1 included; upkeep through a hand move, a volume edit and a deleted shot; V1 ripples and drags leaving tied items to their moment; a shot on V1 leading; ties that can't stay; a tied line and its translation; the half-open split of a tied clip; 2,000 items with 500 ties and 200 shots within 0.5 s, 120 drag steps over 400 generated lines within 0.75 s) — group 1n `LinkageMoments.swift`）：
   `scripts/check-timeline-snap.sh`；拖动/框选接线扫描：`checks/timeline-drag-wiring.sh`（拆在 `checks/timeline-drag-wiring/` 下的几节一起
   `source` 进来，含「拖动会话不进时间线的 @State」`drag-box.sh`、联动的接线 `linkage.sh`：`perform` / `liveApply` 收尾调 `TimelineLinkage.follow`、
-  只有 ⌫ / delete_items / cut_speech 传 `deletesContent: true`、三个拖动计划带上压着的东西；the teardown `teardown.sh`: the auto-scroll heartbeat stops and `dismantleNSView` lets go through `detach`, which publishes nothing）。
+  只有 ⌫ / delete_items / cut_speech 传 `deletesContent: true`、三个拖动计划带上压着的东西；since 2026-12-19 also `settle`'s and `settleLive`'s order (the magnet, the ties' bookkeeping outside the switch, then linkage), rule 14 run only from `TimelineLinkage`, and owned items skipped by V1's rules and the V1 drag；the teardown `teardown.sh`: the auto-scroll heartbeat stops and `dismantleNSView` lets go through `detach`, which publishes nothing）。
 - 冒烟拷工程的脚本不许整夹拷「下载」「桌面」「文稿」、家目录、根目录，太大的文件夹也不拷（真跑脚本、假的家目录）：`checks/copy-project-guard.sh`。
   Since 2026-12-03 also: an existing destination, named or reached through `..`, is refused with its files unchanged; a copy
   that stops half way leaves no `Edit.srtflowproj` and no mark; a finished one carries the mark the in-process smoke needs.
@@ -1142,7 +1259,7 @@
   (positions 1 and 2, `waiting_for`) and runs after it with its 12 frames and picture, cancelled while queued it never starts, another session
   cannot cancel it, cancelled while running it stops at its next frame, an edit behind a look gets its turn before the look's frames are done.
   A 240 s watchdog turns a look that never answers into a red run. The router's side (look through `AILookCall` before queue selection, the lines, each look letting go
-  after its last read of the project, `shots=true` never) is the look section of `checks/MCP/router-wiring.sh`; the router through the real helper
+  after its last read of the project, `shots=true` too since 2026-12-19) is the look section of `checks/MCP/router-wiring.sh`; the router through the real helper
   transport is the manual smoke `scripts/gui-smoke/sky-studio/look_jobs.py` ([GUI smoke](gui-smoke-testing.md) 四之八 7a).
 
 - Clip listen sample gain: `scripts/check-parameter-limits.sh` → `ListenGainChecks` calls the real entry on synthetic PCM,
@@ -1553,3 +1670,78 @@
     `SWIFTPM_BUILD_DIR` set to the build under test it stays green and no fixture product lands there. Why not a compiler
     flag: [the case](../bugfixes/2026-12-10-text-layout-dangling-paragraph-pointers.md). Rules:
     [text overlays](../architecture/text-overlays.md).
+- The Neural Engine (2026-12-19, [the Neural Engine](../architecture/neural-engine.md),
+  [case](../bugfixes/2026-12-18-vision-hangs-behind-neural-engine-compiles.md)): `scripts/check-neural-engine.sh` (real App objects,
+  no stuck service: injected clocks, a fake service, work that never answers; `checks/NeuralEngine/`, a 300 s watchdog).
+  `StateChecks` — NeuralEngineState: cold start normal, slow past the soft deadline, stuck only with the same instance busy in
+  7 of 10 readings a minute apart, unknown otherwise (busy too rarely, not running, unreadable, one reading), recovery only by a
+  current-instance success (errors and time never), stuck through idle gaps until a success or a replacement, stale attempts
+  after a replacement, attempts begun with no instance (bound to the first one seen after), 12-18 replayed with its compiles
+  and its 50-minute gap, `ps` time forms. `ServiceChecks` — the real lookup and `ps` reads on this
+  Mac or the runner (read only; a reused pid is never the same instance; a child past its deadline ends). `ReportChecks` —
+  `neural_engine` minimal in normal times, every field otherwise, the hint in the App's language and never naming the service,
+  get_status and get_settings through the real tools with the same object. `MonitorChecks` — nothing read at launch or in
+  normal times, readings only while late or while Settings shows the row, stuck and the pill, the pill through a restart the AI
+  asked for and gone by its own timer ten minutes after the last thing waited (not while a restart runs or a slot is held), how long
+  the service has been busy from its readings. `ServiceChecks` also — the remembered lookup, replaced by every
+  fresh scan and dropped by a stop, the instance known before the answer while it runs, and none while it can't be looked up. `WorkChecks` — NeuralWork on a
+  hand-fired timer: one reply exactly once (completion, deadline = min(soft deadline, budget left), cancellation, the job's stop
+  flag), the slot held until the work returns, two in time and four in all across instances, per-kind caps, two Vision attempts
+  that both hang, queued work dropped unstarted at its deadline, a waiting kind starting nothing (also right after its caller
+  waited out the soft deadline, and queued work of it), no slot left only for stale work. `DeadlineChecks` — the clock and the stop
+  flag moved without their timers: queued work past its deadline or cancelled never starts, nor work whose thread or service
+  lookup came late, and a late or cancelled result is no success, for every kind. `RecoveryChecks` — after a replacement, or the
+  person's restart (through the real NeuralEngineRestart with a recorder), an old attempt, also one begun with none running and
+  bound to a since-replaced instance, blocks nothing while a slot is free, before a new instance runs too, and only a fresh
+  attempt's success ends "checking" (until then SkyCut never says it works); the same for an attempt whose service ended by
+  itself with none started since, and for one older than a success of its kind; a reading from before a replacement that
+  arrives after it changes nothing; an instance replaced while the password dialog is up, or by itself, leaves picture recognition
+  unproven until a picture is recognised, whatever a voice line or the restart's end says (named in Settings and get_status). The
+  bug's regression guard:
+  `IsolationChecks` (two Vision calls that never return through `AIVision.analyze` hold only their own slots; a job on
+  `MediaReadQueue.analysis` still finishes; reverse test: Vision back on `analysis`, the job never ran) and `PromptReplyChecks`
+  (with Vision and the classifier never answering, a 12-frame look, a shots look, subject focus and listen describe answer
+  within their shortened budgets with `vision_coverage` / `coverage`, a text_scan concludes nothing, and an edit queued behind
+  the shots look lands before it answers; each scenario from fresh capacity, with its own hung call seen to start;
+  reverse test: NeuralWork's deadline taken out, the look and listen describe never answered). A step given up on is cancelled,
+  and reads for listen's words that stall hold only `MediaReadQueue.words`. `UnreadFrameChecks` — a real file cut off after its
+  first 6 s through text_scan, a timeline look, a file look, several files, subject focus, black bars, inspect_video and the shots
+  entries: the moments asked for are counted, the unread ones named, nothing concluded from them ("no text stays on screen", "none"
+  and "stay clear" only with every frame, else with how many; nothing about subtitles where there are none); a clip whose file is
+  gone, or ends before its part, and a motion whose movie can't be opened, are named and their black is no finding; an export whose
+  every frame was scanned leaves nothing unchecked for black; a clip left out above bright footage is named all the same; a file
+  without its index isn't one without a picture. Apart from that
+  file, a generator of the check's own that never answers, each time over a file not read before, so nothing depends on this Mac's
+  decoder: it was asked, given up after the moment's time, and after three waits the other moments aren't asked for (reverse test:
+  the bound taken out). `ChildChecks` — shells of its own: a child past its
+  deadline, asked to end or left at quit is gone within its bound even when it ignores SIGTERM; quitting goes on only once a child
+  that macOS is slow to end has ended, or after its 4 s, and says which; one whose end was asked for before never starts, more output than a pipe holds comes through, and one that left a process holding its output doesn't hold its caller
+  and isn't taken for the whole of it. `RestartChecks` — the restart
+  against a recorder in place of osascript: the exact AppleScript and root script (the start line its last check), the pid, start
+  line and prompt as arguments, every outcome (0, -128, 65, 66, 67, other, no answer), stopped vs still ending and then ended, no
+  service, a second click, SkyCut's Cancel, quitting (the real notification) and the 10-minute end, cancelled only when proven
+  (the same instance, no root script left in a whole list; finding one by every process's arguments) and else can't tell, also when
+  the instance goes right after that look; a look-up
+  that failed is neither gone nor there, a scan that misses the known instance is no answer, and 65 or 67 hold only as far as the
+  instance bears them out; with a shell of the check's in
+  osascript's place, its own deadline while the main thread is stuck, quitting ending it, and a start that comes after quitting
+  starting nothing; the root script run as
+  the user against this check's process, a missing pid and launchd fails closed with 65 or 66 before its kill. `RequestChecks` —
+  set_settings restart_neural_engine=true through the real router: refused in normal times and with another field (nothing
+  written), answered while a look holds the session's line, coalesced, both permission modes alike, Later, no word of a button
+  that isn't there; no answer with a word of restarting beside the button's name; with nothing waiting, the refusal for every
+  recorded outcome. Each group was
+  reverse-verified when added (2026-12-19).
+- `checks/neural-engine-wiring.sh` (scan guard): Vision's requests, the classifier and Kokoro's load only in their adapters,
+  each inside `NeuralWork.shared.run` of its kind, never on `MediaReadQueue`, no task group; every look's budget and
+  `vision_coverage`; listen's words one bounded reply; Kokoro on `.cpuAndGPU` and NeuralWork's voice queue; the service's
+  path written once; every `neural_engine` answer from `NeuralEngineStatusJSON.current()`; nothing at launch; no string names
+  the service or osascript; an attempt's instance only in the ledger; every look counting the frames it couldn't read, the
+  composer's picture inside its bound, listen's words on their own lines; administrator rights only in `NeuralEngineRestart`,
+  its one way in a click only the two buttons make (a `fileprivate` initializer; the checks' own click only in debug builds and
+  never on the App's restart), its real runner private, its children started and killed only in `NeuralEngineChild`, never started
+  once their end was asked for, the restart's with its own deadline, quitting ending it itself and waiting until it is known, an
+  output an answer only as a whole, the known instance asked for itself before it counts as gone,
+  the start line the root script's last check, no `pkill` / `killall` / launchd target; no sentence about it that speaks of
+  restarting, in the three languages, the AI's answers and the guide (the button's name and two outcomes aside); text_scan's "nothing there" only with every frame described; no check runs the
+  real restart (checks inject a recorder). Reverse-verified on each rule it adds (2026-12-19).

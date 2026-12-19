@@ -2,6 +2,8 @@
 
 每份一行：链接 + 一句话，按日期从新到旧。方案记录目标和拍过的板；已实施功能的真实状态看报告（[报告索引](../reports/INDEX.md)）、代码和检查结果。
 
+- [Code shots: moments that lead the timeline, and rendering part of a shot](2026-12-18-code-shots.md) — 2026-12-17/18 user's decisions: moments declared by the page, ties and part renders the AI's in this block, joins kept byte for byte, the WebGPU → WebGL2 → 2D ladder; one PR after the edit receipt's PR 2.
+- [The Neural Engine: SkyCut never waits on a busy compile service, shows it, and lets the person restart it](2026-12-18-neural-engine-status.md) — 2026-12-18 user's decisions and that day's logs: deadlines and coverage instead of waits, a Settings row and a quiet pill, the AI may only request a restart; the last commits of block 2's PR.
 - [Edit receipt: what an AI round changed, checked from the timeline](2026-12-17-edit-receipt.md) — 2026-12-17 user's decisions: words, cuts, pairs and the unchanged proof per round; the word index with the project; two PRs; fix round 1's changes in section 17.
 - [Motion files](2026-12-13-motion-files.md) — HEVC for opaque pages, cleaning on request, unused ones gone at close: the decisions.
 - [Marker notes, hover time and copyable names](2026-12-13-marker-notes-hover-time-copy-names.md) — Marker help, the readout, library titles and clip ids.

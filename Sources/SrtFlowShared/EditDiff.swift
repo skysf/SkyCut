@@ -8,7 +8,8 @@ import Foundation
 // the master fader, a lane's fader or hiding, the order of layers by the lanes' own ids, the subtitles' visibility, layout,
 // style and highlight; numbers compared as numbers before they are printed), and the items by id (texts, shapes, filters,
 // and the cues of both subtitle tracks with their hiding): removed, added, changed, or retimed (a timing change that the
-// picture under it does not explain; one that moved with V1's picture is no change).
+// picture under it does not explain; one that moved with V1's picture is no change, nor one that moved with the code shot's
+// moment it is tied to: EditMoments.followed).
 // What it doesn't: pairs (EditPairs), words (EditWords), cuts (EditCuts), what the receipt may claim (EditReceipt).
 
 /// A run that left one track for another of the same kind, its content unchanged.
@@ -54,8 +55,18 @@ public struct EditDiff: Equatable, Sendable {
     public var crossMoves: [CrossTrackMove]
     public var output: [OutputChange]
     public var items: [ItemChange]
+    /// Tied items on their code shot's moment before and after the round that moved with it (EditMoments.followed): their moves
+    /// are explained, like what V1's picture carries.
+    public var followed: [FollowedItem] = []
+    /// What the moments section is compared with (nil without code shots and ties).
+    var moments: EditMomentContext?
 
     public func track(_ id: String) -> EditTrackDiff? { tracks.first { $0.track == id } }
+
+    /// Each followed item's shift, by id.
+    public var followedShifts: [String: Double] {
+        Dictionary(followed.map { ($0.item, $0.shift) }, uniquingKeysWith: { first, _ in first })
+    }
 
     public static func make(before: EditSnapshot, after: EditSnapshot, tolerances: EditTolerances) -> EditDiff {
         let epsilon = tolerances.epsilon
@@ -63,18 +74,25 @@ public struct EditDiff: Equatable, Sendable {
         let runsAfter = EditRuns.build(after, epsilon: epsilon)
         var ids: [String] = after.tracks.map(\.id)
         for track in before.tracks where !ids.contains(track.id) { ids.append(track.id) }
+        // What kept to its moment first: its clips are the same runs wherever they are now (on another track too, where they landed), and what
+        // moved with it explains the items' own changes.
+        let moments = EditMomentContext(before: before, after: after, epsilon: epsilon)
+        let kept = EditMoments.kept(before: before, after: after, context: moments, epsilon: epsilon)
+        let followed = EditMoments.followed(kept, context: moments, epsilon: epsilon)
+        let known = EditFollowedRuns(of: kept.filter { $0.now.kind == "clip" }.map { (before: $0.was.item, after: $0.now.item) },
+                                     before: (before, runsBefore), after: (after, runsAfter), epsilon: epsilon)
         var tracks = ids.map { id -> EditTrackDiff in
-            let shape = after.track(id) ?? before.track(id)!
-            return EditRunMatch.diff(track: id, name: shape.name, kind: shape.kind, lane: shape.lane,
-                                     before: runsBefore[id] ?? [], after: runsAfter[id] ?? [], epsilon: epsilon)
+            let shape = after.track(id) ?? before.track(id)!, here = known.tracks[id] ?? EditFollowedRuns.Track()
+            return EditRunMatch.diff(track: id, name: shape.name, kind: shape.kind, lane: shape.lane, before: runsBefore[id] ?? [],
+                                     after: runsAfter[id] ?? [], known: here.same, left: here.left, came: here.came, epsilon: epsilon)
         }
-        let crossMoves = moves(across: &tracks, epsilon: epsilon)
-        let picture = tracks.first { $0.track == "picture:main" }
-        return EditDiff(
+        let crossMoves = known.laneMoves + moves(across: &tracks, epsilon: epsilon)
+        var diff = EditDiff(
             before: before, after: after, tolerances: tolerances, tracks: tracks, crossMoves: crossMoves,
-            output: EditOutputDiff.changes(before.output, after.output, epsilon: epsilon),
-            items: EditOutputDiff.items(before, after, picture: picture, epsilon: epsilon)
+            output: EditOutputDiff.changes(before.output, after.output, epsilon: epsilon), items: [], followed: followed, moments: moments
         )
+        diff.items = EditOutputDiff.items(before, after, picture: diff.track("picture:main"), followed: diff.followedShifts, epsilon: epsilon)
+        return diff
     }
 
     /// Runs removed from one track and added to another of the same kind with the same content: moved, not removed and added.
@@ -168,8 +186,10 @@ enum EditOutputDiff {
 
     static let shortLength = 200
 
-    /// Texts, shapes, filters and subtitle cues by id. A timing change equal to how far V1's picture under it moved is no change.
-    static func items(_ before: EditSnapshot, _ after: EditSnapshot, picture track: EditTrackDiff?, epsilon: Double) -> [ItemChange] {
+    /// Texts, shapes, filters and subtitle cues by id. A timing change equal to how far V1's picture under it moved is no change,
+    /// nor one equal to how far the code shot's moment it is tied to moved (`followed`: on it before and after).
+    static func items(_ before: EditSnapshot, _ after: EditSnapshot, picture track: EditTrackDiff?, followed: [String: Double] = [:],
+                      epsilon: Double) -> [ItemChange] {
         let picture = PictureShifts(track)
         typealias Entry = (item: String, id: String, span: SourceSpan, settings: String)
         func entries(_ snapshot: EditSnapshot) -> [Entry] {
@@ -196,9 +216,12 @@ enum EditOutputDiff {
             }
             let startShift = entry.span.start - was.span.start, endShift = entry.span.end - was.span.end
             guard abs(startShift) > epsilon || abs(endShift) > epsilon else { continue }
-            let followed = abs(startShift - endShift) <= epsilon
-                && picture.shift(at: was.span.start, epsilon: epsilon).map { abs($0 - startShift) <= epsilon } == true
-            if !followed { result.append(ItemChange(kind: .retimed, item: entry.item, id: entry.id, before: was.span, after: entry.span)) }
+            let whole = abs(startShift - endShift) <= epsilon
+            let carried = whole && picture.shift(at: was.span.start, epsilon: epsilon).map { abs($0 - startShift) <= epsilon } == true
+            let withMoment = whole && followed[entry.id].map { abs($0 - startShift) <= epsilon } == true
+            if !carried && !withMoment {
+                result.append(ItemChange(kind: .retimed, item: entry.item, id: entry.id, before: was.span, after: entry.span))
+            }
         }
         return result
     }

@@ -90,6 +90,7 @@ import SrtFlowMCPKit
                 require(f.project.state == next, "\(fit) redo restores assets and timings")
             }
             try await failuresAndStale(root: root, video: video, require: require)
+            try await momentsFollow(root: root, video: video, require: require)
         } catch {
             failures += 1
             print("FAIL: unexpected \((error as? AIToolError)?.message ?? error.localizedDescription)")
@@ -103,6 +104,33 @@ import SrtFlowMCPKit
             fatalError("The preview counter could not be inspected; never skip the rebuild assertion")
         }
         return value
+    }
+
+    /// A mapped code shot that moves takes what is tied to its moment along in the same commit (rule 14 alone, code-shots plan 6.6),
+    /// and the answer says so instead of "only mapped items".
+    @MainActor static func momentsFollow(root: URL, video: URL, require: (Bool, String) -> Void) async throws {
+        let f = try VoiceoverSyncFixture(folder: root.appendingPathComponent("moments"), video: video, lengths: [4, 6])
+        var state = f.before
+        var record = WebMotionClipRecord(page: "<p>", duration: 4, fps: 24)
+        record.provenance = WebMotionClipProvenance(fingerprint: String(repeating: "a", count: 64), renderer: 3, macOS: "26", webKit: "1",
+                                                    moments: [WebMotionClipMoment(name: "land", frame: 48, time: 2)])
+        state.update(f.upper[0]) { $0.webMotion = record }
+        // The upper picture [12, 16) shows page [1, 5): 'land' (page 2 s) is at 13 s. A whoosh tied there, in no paragraph's mapping.
+        var whoosh = EditClip(sourceURL: root.appendingPathComponent("moments/voice-0.wav"), isAudioOnly: true, sourceDuration: 0.5, timelineStart: 13)
+        whoosh.momentTie = MomentTie(shot: f.upper[0], moment: "land", anchor: 0, offset: 0)
+        state.audioTracks.append(EditLane(clips: [whoosh]))
+        f.project.restoreTimeline(state)
+        f.project.effectiveUndoManager!.removeAllActions()
+        let result = try await f.run()
+        let after = f.project.state
+        let land = after.clip(with: f.upper[0]).map { TimelineLinkage.Piece($0).time(atSource: 2) } ?? 13
+        let followed = result["linkage"]?["followed"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        require(result["status"] == "done" && abs(land - 13) > 0.1 && abs((after.clip(with: whoosh.id)?.timelineStart ?? 0) - land) < 0.000001,
+                "a mapped code shot moved, and the whoosh tied to its moment followed it in the same commit: \(result)")
+        require(followed == [AIShortIDs(state: after).short(whoosh.id)] && result["linkage_reapplied"] == true
+                && result["note"]?.stringValue?.contains("tied to a code shot's moment followed") == true
+                && result["linkage"]?["note"]?.stringValue?.contains("followed the V1 clips") == false,
+                "…and the answer says it followed, not that only mapped items moved, nor that V1's rules moved anything: \(result)")
     }
 
     @MainActor static func failuresAndStale(root: URL, video: URL, require: (Bool, String) -> Void) async throws {

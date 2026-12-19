@@ -44,8 +44,8 @@ import SrtFlowMCPKit
                 _ = OpenProjects.shared.close(receipt.project)
             }
             try await everyLook { look, language in
-                try ReceiptRender.contactSheet(ReceiptRender.names.map { file($0, language, look) }, to: file("receipt-sheet", language, look),
-                                               title: "\(language.rawValue), \(look)")
+                try PictureSheet.make(ReceiptRender.names.map { file($0, language, look) }, to: file("receipt-sheet", language, look),
+                                      title: "\(language.rawValue), \(look)")
             }
         } catch {
             print("FAIL: versions render: \(error)")

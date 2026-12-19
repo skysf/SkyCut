@@ -23,7 +23,7 @@ enum ReachChecks {
         }
         defer { listener.stop() }
         check(listener.selfTest(), "positive control: this process reaches the listener on port \(listener.port) by TCP and UDP")
-        for (name, page) in [("network", ReachPages.network(port: listener.port)), ("navigation", ReachPages.navigation(port: listener.port))] {
+        for (name, page, attempts) in ReachPages.reaching(port: listener.port) {
             listener.reset()
             Fixture.setEnvironment(linger, "2.5")
             let run = await runHelper(Fixture.job(page, name: name, limits: Fixture.tight))
@@ -35,12 +35,16 @@ enum ReachChecks {
                     + "workers, preconnect, prefetch, WebRTC)" : "(meta refresh, form post, link and ping, location, popup)")
                 + ": \(seen.connections.count) connections \(seen.connections), \(seen.datagrams) datagrams")
             check(run.processesEnded && !run.timedOut, "\(name) page: the helper and its WebKit processes ended (\(run.processSummary))")
-            if name == "network" {
-                let errors = run.rejected?.pageErrors ?? []
-                check(errors.contains { $0.hasPrefix("Blocked:") }, "the page's attempts come back as page errors for the AI: "
-                    + (errors.first ?? run.outcome))
-            }
+            check(run.attempts == attempts, "\(name) page: its script ran through every attempt: \(run.attemptSummary(of: attempts))")
+            check(run.triedAndBlocked(port: listener.port), "\(name) page: the one of its first frame comes back as a page error for the AI: "
+                + (run.rejected?.pageErrors.first ?? run.outcome))
         }
+        // Those two keep what is blocked while they load to themselves; an ordinary page doesn't.
+        let picture = await runHelper(Fixture.job(ReachPages.blockedPicture(port: listener.port), name: "blocked-picture", limits: Fixture.tight))
+        let failure = picture.rejected?.failure
+        check(failure?.check == .noPageErrors && failure?.time == nil && failure?.message.contains("/picture.png (img-src)") == true
+                && picture.triedAndBlocked(port: listener.port),
+              "a page whose picture is blocked is rejected while it loads, and the AI gets to know which: \(failure?.message ?? picture.outcome)")
     }
 
     private static func files() async {

@@ -19,6 +19,9 @@ import SrtFlowMCPKit
 // - PopoverChecks.swift: the AI banner popover's own read, two readers' fixes, when the popover reads, Fix these.
 // - PopoverReadChecks.swift: the popover's read while it transcribes (a stand-in recognizer): what lands and when it reads.
 // - RoundTimeChecks.swift: SkyCut's own time per round through the router (overlaps once, waits apart, jobs, get_status).
+// - ShotChecks.swift: code shots and ties in the snapshot, moments followed or left off (and why), drawn again, a part render's kept
+//   frames by both movies' receipts, follow near 0:00 and merged tied lines reported, no moments section without code shots.
+// - ShotTieChecks.swift: ties made alone, the page's hit, splits and their undo, a tied picture on V1, what moves with a tied item.
 // Never touches the user's SkyCut, keychain or Application Support (an isolated bundle id and temporary folders).
 
 @MainActor
@@ -62,6 +65,8 @@ final class Checks {
             try await runPopoverChecks(checks, media: media)
             try await runPopoverReadChecks(checks, media: media)
             try await runRoundTimeChecks(checks, media: media)
+            try await runShotChecks(checks, media: media)
+            try runShotTieChecks(checks, media: media)
         } catch {
             checks.require(false, "unexpected error: \(error)")
         }

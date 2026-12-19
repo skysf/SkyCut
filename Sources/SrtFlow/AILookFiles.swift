@@ -33,25 +33,30 @@ enum AILookFiles {
         var entries: [JSONValue] = []
         var frames: [AIFrameSampler.Frame] = []
         var labels: [String] = []
+        let budget = NeuralBudget(seconds: NeuralBudget.look)
+        var coverage = AIVisionCoverage()
         for url in urls {
             try Task.checkCancellation()
             var entry: [String: JSONValue] = ["file": .string(AIWorkspace.shared.display(url))]
-            var frame: AIFrameSampler.Frame?
+            var read = AIFrameSampler.Read()
             if MediaFileTypes.isImage(url) {
-                frame = AIFrameSampler.image(at: url, maxSide: 768).map { AIFrameSampler.Frame(time: 0, image: $0) }
+                read = AIFrameSampler.still(url, maxSide: 768)
             } else {
                 let asset = MediaAssetCache.asset(for: url).asset
                 let duration = (try? await asset.load(.duration).seconds) ?? 0
-                let pictures = (try? await asset.loadTracks(withMediaType: .video)) ?? []
-                if pictures.isEmpty {
+                let pictures = try? await asset.loadTracks(withMediaType: .video)
+                if pictures == nil {
+                    read.missed = [0]   // macOS can't open it: not read, never "sound only"
+                } else if pictures?.isEmpty == true {
                     entry["note"] = "sound only: measure it with listen"
                 } else {
                     entry["duration"] = AIFormat.seconds(duration)
-                    frame = await AIFrameSampler.frames(ofVideo: url, at: [duration / 2], maxSide: 768, tolerance: 0.5).first
+                    read = await AIFrameSampler.frames(ofVideo: url, at: [duration / 2], maxSide: 768, tolerance: 0.5)
                 }
             }
-            if let frame {
-                var seen = await AILookTool.describe(frame).objectValue ?? [:]
+            coverage.count(missed: read.missed.count)
+            if let frame = read.frames.first {
+                var seen = await AILookTool.describe(frame, budget: budget, coverage: &coverage).objectValue ?? [:]
                 if MediaFileTypes.isImage(url) { seen["time"] = nil }
                 entry.merge(seen) { mine, _ in mine }
                 frames.append(frame)
@@ -64,6 +69,7 @@ enum AILookFiles {
         var payload: [String: JSONValue] = [
             "looked_at": "files",
             "files": .array(entries),
+            "vision_coverage": coverage.json,
             "note": .string(
                 "One frame from the middle of each video (time is its second in the file). A video can hold several shots: "
                     + "look at it with shots=true to split it."

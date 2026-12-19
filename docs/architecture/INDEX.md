@@ -9,6 +9,7 @@
 - [文档索引怎么写](doc-indexes.md) — 索引文件里许写什么、不许写什么（白名单）、哪些文件是索引、几份整份读的文件的上限和超了怎么收；收成一句话时例外、条件、适用范围不能丢；Bug 案例索引按文件名里日期后面那一段排，并行的 PR 别撞在同一行（为什么不用 `merge=union`）。
 - [Session handoff](session-handoff.md) — After two compactions a session hands its task to a new cmux window: the handoff note, a safe point, starting the same model and effort, checking it took over, closing only its own window.
 - [开着的工程（OpenProjects）](open-projects.md) — 工程不再是单例：注册表、短 id、全 App 一个代号计数、每个工程自己的撤销、工程窗口、后台工程；谁该找哪一个工程。
+- [The Neural Engine](neural-engine.md) — Vision, the sound classifier and Kokoro only through NeuralWork with deadlines and coverage; SkyCut's state and macOS's compile service apart; the restart only on the person's click (the one administrator prompt); the AI only asks.
 - [签名与系统权限](code-signing-and-permissions.md) — since 2026-11-26 the Developer ID of team 26TVX3S9FR (pinned SHA-1), the hardened runtime with two entitlements and notarization; system grants keyed to the team's requirement; the self-signed history.
 - [产品名与代码名](product-name.md) — 看得见的叫 SkyCut；身份（bundle id、UTType、钥匙串、数据文件夹…）和代码名永远沿用 SrtFlow。
 - [AI 接口（MCP）](ai-control-mcp.md) — 三段结构（客户端 → `skycut-mcp` → App）、工具清单只有一份、通道、工具在 App 里的规矩（一个工具 = 一步撤销、不弹模态框、什么时候问用户按权限模式和第四节第 6 条、硬预算不能绕过）、「连接 AI」。
@@ -23,7 +24,7 @@
 - [剪辑页上记住的开关](editor-remembered-toggles.md) — 默认值和记忆只有 `EditorToggles` 一份；播放跟随默认关、联动默认开；磁吸跟着工程走。
 - [时间线缩放](timeline-pinch-zoom.md) — 锚点（捏合钉指针、工具栏钉播放头）从滚动几何量；纵向缩放统一行高。
 - [时间线上的复制 / 剪切 / 粘贴](timeline-clipboard.md) — 剪贴板只有一套且不写纯文本、换新身份走编码往返、落点鼠标优先、撞上往上抬。
-- [工程文件与素材重链接](video-edit-project-file.md) — Formats through v39, media paths, dirty state, autosave and upscale source records.
+- [工程文件与素材重链接](video-edit-project-file.md) — Formats through v43, media paths, dirty state, autosave and upscale source records.
 - [Saved project versions](project-versions.md) — Versions saved around each AI round: when (only if changed), where (per project file), pruning (30, 60 days), going back in one undo step, the AI's contract.
 - [The edit receipt](edit-receipt.md) — What a round changed, checked from the timeline: the shared module and its adapters, contracts, tolerances, what it may claim.
 - [App updates](app-updates.md) — the feed, who updates, the atomic install, the quiet pill.
@@ -39,6 +40,7 @@
 - [推子与电平表](audio-mixer.md) — 三级增益一条账；电平从渲染块来（无锁槽）；已知的偶发。
 - [听声音的引擎](listening-engine.md) — 替 AI 听声音的薄引擎分几层、谁调谁、只报不拦；ESTOI、拿掉谁涨多少、原声描述的纯计算和 numpy 版怎么对账；哪几条线是盲听定的。
 - [Web-motion renderer](web-motion-renderer.md) — a motion web page rendered into a movie by the helper `skycut-web-motion`: locks, page clock, alpha, HEVC or ProRes 4444, page checks, memory and time limits, versions.
+- [Code shots](code-shots.md) — moments a page names and what is tied to them (linkage rule 14, bookkeeping on every change), drawing part of a shot over its kept movie (proven passthrough or a refusal), a movie and its receipt as a pair, WebGPU at a proven secure origin and the method ladder; checks, manual list, known limits.
 - [画面渐入渐出](video-fades.md) — 渐变露出的是下一层、alpha 斜坡两条管线同账、和声音共用夹紧规则。
 - [主轨转场：借余料与定格补足](transition-handles.md) — 不挪用户片段、余料不够用首尾帧定格补、定格字段只在渲染副本里。
 - [画面段的入场 / 出场动画](clip-animation.md) — 五种效果落在三种斜坡上、和画面渐变共用一个槽、铺满不露边。

@@ -35,9 +35,12 @@ func runSplitOutGroups(root: URL) {
         ("Sound role: what a clip's sound is, saved", checkSoundRole),  // 52: SoundRole.swift
         ("Web motion: the movie format somebody asked for", checkMotionFormat),  // MotionFormat.swift
         ("Web motion: the mark of a movie cleaned up on purpose", checkMotionMarks),  // MotionMarks.swift
+        ("Web motion: a Save As where something has a movie's name or its receipt's", checkMotionSaveAs),  // MotionSaveAs.swift
         ("The editing style a film was cut with", checkEditingStyle),  // 53: EditingStyle.swift
         ("What an empty project is: nothing the person made", checkEmptyProject),  // 54: EmptyProject.swift
         ("Hands-off ranges: what the person changed by hand (v42)", checkHandsOff),  // 55: HandsOff.swift
+        ("Code shots: a recipe of parts and render facts (v43)", checkMotionParts),  // 56: MotionParts.swift
+        ("Code shots: ties to a moment (v43)", checkMomentTies),  // 57: MotionParts.swift
     ]
     for group in groups {
         do {

@@ -73,8 +73,10 @@ enum AIClipTools {
             if request.removeBlackBars || (request.fit == .fill && request.region == nil && request.crop == nil) {
                 let bars = await AIPictureProbe.blackBars(of: subject)
                 if request.removeBlackBars {
-                    plan.findings["black_bars"] = AIBlackBars.json(bars.measured)
+                    plan.findings["black_bars"] = bars.json
                     usable = bars.active
+                } else if bars.tooFewRead != nil {
+                    plan.findings["black_bars"] = bars.json
                 } else if let measured = bars.measured, !measured.isEmpty {
                     plan.findings["black_bars"] = AIBlackBars.json(measured)
                     plan.findings["warning"] = "The source contains baked-in black bars. fit=fill sizes the full picture; use remove_black_bars=true to frame inside the detected bars."
@@ -200,7 +202,7 @@ enum AIClipTools {
         let centre = CGPoint(x: active.midX, y: active.midY)
         let window = AIFrameFit.fillWindow(display: display, canvas: canvas, active: active, focus: centre)
         guard abs(window.width - active.width) > 0.001 || abs(window.height - active.height) > 0.001 else { return nil }
-        let samples = await AIPictureProbe.subjectSamples(of: clip)
+        let (samples, coverage) = await AIPictureProbe.subjectSamples(of: clip)
         let subject = AISubjectFocus.combine(samples.map(\.findings), window: window.size, textFirst: textFirst)
         var followed: AIFrameFit.Framing?
         if follow, !clip.isStillImage {
@@ -211,7 +213,7 @@ enum AIClipTools {
                 followed = AIFollowSubject.framing(path, window: window.size)
             }
         }
-        let json = AIPictureProbe.json(subject, window: window.size, followKeyframes: followed.map { $0.follow.count })
+        let json = AIPictureProbe.json(subject, window: window.size, followKeyframes: followed.map { $0.follow.count }, coverage: coverage)
         return (subject?.point ?? centre, json, followed)
     }
 

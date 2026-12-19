@@ -122,6 +122,12 @@ struct ClipBlockView: View, Equatable {
             ZStack(alignment: .topLeading) {
                 background
                 content(name: name)
+                // A code shot's moment ticks and part seams, and the head of a clip tied to a moment (code-shots plan section 11):
+                // from this clip's own records only (a block reads nothing else).
+                if let marks = CodeShotMarks(clip: clip) {
+                    CodeShotMarksView(layout: marks.layout(on: clip, pps: pps), width: width, height: height)
+                }
+                if let tie = MomentTieMark(clip: clip) { MomentTieMarkView(mark: tie, pps: pps, width: width, height: height) }
             }
             .timelineHiddenLook(clip.isHidden)
             if highlighted {

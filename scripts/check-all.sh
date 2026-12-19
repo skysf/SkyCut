@@ -131,15 +131,13 @@ run_check "region-framing（源矩形取景的 look / 预览 / 生产导出）" 
 run_check "parameter-limits（参数边界、实际生效值与素材加载重试）" scripts/check-parameter-limits.sh
 run_check "voice-recovery（旁白第二批本地失败后恢复，已有音频不重新生成，不重复入轨 / 字幕）" scripts/check-voice-recovery.sh
 run_check "video-inspection（成片疑点、真实混音/画面/字幕与试听证据）" scripts/check-video-inspection.sh
+run_check "neural-engine (SkyCut never waits on the Neural Engine: the state rules, NeuralWork's deadlines and slots, the bug's reverse tests, the restart against a recorder, the AI's request)" scripts/check-neural-engine.sh
 
-# ---- Shard 3: a full-App check and the export check, the two longest on CI ----
+# ---- Shard 3: motion placement, the longest check (20 to 25 minutes on CI, 2026-12-19), and two quick ones ----
 shard 3
 run_check "cloud-media（共用每日额度、按天账与任务阶段）" scripts/check-cloud-media.sh
 run_check "timeline-snap（拖动吸附与对齐线）" scripts/check-timeline-snap.sh
-run_check "sky-studio（Sky Studio 账号：Key 的整理、机器号、/me 怎么读、假 URLSession 上的请求和错误、此刻的授权与什么时候再问、照授权拦；生成和 upscale 的任务接口、积分的每日上限）" scripts/check-sky-studio.sh
 run_check "motion-placement (stored web pages: real renders, approval modes, same-clip edits, undo and cache recovery)" scripts/check-motion-placement.sh
-# Several real ffmpeg exports: about five to six minutes on CI (2026-11-19).
-run_check "export-frame-rate（生产导出滤镜：帧率 + 拼接链 + 分辨率）" scripts/check-export-frame-rate.sh
 
 # ---- 第 4 组 ----
 shard 4
@@ -176,6 +174,7 @@ run_check "sky-studio-wiring（扫描守卫：Sky Studio 的地址、机器号�
 run_check "cloud-task-projects（扫描守卫：生成任务带工程归属，卡片和 MCP 共用分组）" checks/cloud-task-projects.sh
 run_check "region-framing-wiring（扫描守卫：源矩形取景接进现有编辑 / 批量和原生渲染）" checks/region-framing-wiring.sh
 run_check "voiceover-sync-wiring（扫描守卫：旁白同步复用生产路径、只有一处提交）" checks/voiceover-sync-wiring.sh
+run_check "neural-engine-wiring (scan guard: Neural Engine work only through NeuralWork, one report, administrator rights only in the restart)" checks/neural-engine-wiring.sh
 run_check "shared-module-imports (scan guard: the shared module SrtFlowShared imports Foundation only, asks no platform, has no dependencies)" checks/shared-module-imports.sh
 run_check "shared-module-imports-self-test (each planted violation red, the clean copy green)" checks/shared-module-imports.sh --self-test
 run_check "check-script-source-lists（扫描守卫）" checks/check-script-source-lists.sh
@@ -193,7 +192,8 @@ run_check "audio-engine（音频引擎：同一条时间线，引擎离线渲染
 run_check "screen-recording-writer（录屏产物盖到 T1）" scripts/check-screen-recording-writer.sh
 run_check "preview-composition（预览合成真取帧）" scripts/check-preview-composition.sh
 run_check "mix-layers（按层量混音：频段 / 帧 / 响度的 oracle、和导出逐位对账、单声道人声 = 成片）" scripts/check-mix-layers.sh
-# Renders real pages with WebKit in the helper (about a minute): needs a logged-in session, which CI's runners have.
+run_check "sky-studio（Sky Studio 账号：Key 的整理、机器号、/me 怎么读、假 URLSession 上的请求和错误、此刻的授权与什么时候再问、照授权拦；生成和 upscale 的任务接口、积分的每日上限）" scripts/check-sky-studio.sh
+# Renders real pages with WebKit in the helper (about seven minutes on CI, 2026-12-19): needs a logged-in session, which CI's runners have.
 run_check "web-motion (the web-motion renderer: page clock, nothing leaves a page, alpha, hostile pages, memory kills, identical renders)" scripts/check-web-motion.sh
 run_check "audio-fade（渐入渐出 / 音量曲线 / 推子的真实包络 + 音量钉点不变量）" scripts/check-audio-fade.sh
 
@@ -260,6 +260,8 @@ run_check "optimized-media（优化媒体：判据、关键帧间隔、解码速
 run_check "video-fade（上层视频轨铺满 + 画面渐变真产物）" scripts/check-video-fade.sh
 # 盖一块（模糊 / 马赛克）真导出抽帧：只改那一块、高斯剖面、格子从左上角起算、只在那一段、形状压在上面、不算总长。
 run_check "cover-export（盖一块：真导出抽帧）" scripts/check-cover-export.sh
+# Several real ffmpeg exports: about five to six minutes on CI (2026-11-19).
+run_check "export-frame-rate（生产导出滤镜：帧率 + 拼接链 + 分辨率）" scripts/check-export-frame-rate.sh
 # 导出水印：开着 / 不开各导一遍抽帧比，每一段改动落在表上那一处、边界上正好换、缩小之后还在那一角。
 run_check "export-watermark（导出水印：真导出抽帧）" scripts/check-export-watermark.sh
 # 形状：预览画法和导出那张逐像素比（五种形状 × 动画状态）+ 真导出抽帧（入场 / 出场落在对的那一截）。

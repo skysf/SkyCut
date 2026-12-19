@@ -72,13 +72,30 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
     public var limits: WebMotionLimits
     /// Where the helper writes the movie (SkyCut passes a work path and moves the file into place after a pass).
     public var outputPath: String
+    /// How this attempt draws (`MotionMethod`'s raw value: webgpu, webgl2 or 2d), for a page whose skycut-methods tag names
+    /// it; nil for every other page, which loads and draws exactly as before (docs/plans/2026-12-18-code-shots.md, 8.3).
+    public var method: String?
+    /// A render, or the calibration run that measures this Mac's WebView.
+    public var task: WebMotionTask
+    /// A render the AI asked for in this call: a malformed `window.motion.moments` fails "frame entry". false (recovery,
+    /// Render Again, and every caller that doesn't say): it counts as no moments, with a warning, because a page from before
+    /// moments may use the name for its own data.
+    public var strictMoments: Bool
+    /// Only some frames drawn now (a range render over a kept movie), or a composite drawn again from its recipe; nil: every
+    /// frame drawn with this page into one encode, as always.
+    public var composite: WebMotionComposite?
+    /// The calibration that admits a `webgpu` attempt: the helper loads a page at the secure origin only when this run proved the
+    /// origin and WebGPU on this very macOS build, WebKit and Mac (Codex CXSHOTS3 B4); anything else is refused as unavailable.
+    public var capability: WebMotionCapability?
 
     public init(html: String, parametersJSON: String, duration: Double, width: Int, height: Int, fps: Int,
                 outputPath: String, layoutHeight: Double = WebMotionCaps.referenceLayoutHeight,
                 seed: UInt32 = WebMotionCaps.defaultSeed,
                 clockEpochMilliseconds: Double = WebMotionCaps.defaultClockEpochMilliseconds,
                 workers: Int = WebMotionCaps.defaultWorkers, samples: Int = WebMotionCaps.defaultSamples,
-                alpha: WebMotionAlphaPath = .auto, format: WebMotionFormatRequest = .auto, limits: WebMotionLimits? = nil) {
+                alpha: WebMotionAlphaPath = .auto, format: WebMotionFormatRequest = .auto, limits: WebMotionLimits? = nil,
+                method: String? = nil, task: WebMotionTask = .render, strictMoments: Bool = false,
+                composite: WebMotionComposite? = nil, capability: WebMotionCapability? = nil) {
         self.html = html
         self.parametersJSON = parametersJSON
         self.duration = duration
@@ -95,6 +112,11 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
         self.format = format
         let count = WebMotionRequest.frameCount(duration: duration, fps: fps)
         self.limits = limits ?? .standard(frames: count)
+        self.method = method
+        self.task = task
+        self.strictMoments = strictMoments
+        self.composite = composite
+        self.capability = capability
     }
 
     /// round(duration × fps), or 0 unless both are inside the caps (so at most 60 s × 120 fps = 7,200 frames). The caps
@@ -116,6 +138,17 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
 
     /// Seconds into the motion of frame `index`.
     public func time(ofFrame index: Int) -> Double { Double(index) / Double(fps) }
+
+    /// The first frame this render draws at or after `time` (a moment snaps here), rounding as FrameGrid does: a time within
+    /// a millionth of a frame of a boundary counts as on it, so float noise never moves a moment a whole frame.
+    public func firstFrame(atOrAfter time: Double) -> Int {
+        guard time.isFinite else { return 0 }
+        // Never trap: a time past every frame a request may have (7,200) answers "after the end" without making a huge Int.
+        let frame = (time * Double(fps) - 1e-6).rounded(.up)
+        guard frame < 1e9 else { return 1_000_000_000 }
+        guard frame > -1e9 else { return -1_000_000_000 }
+        return Int(frame)
+    }
 
     /// The viewport width in CSS px (may be fractional on portrait canvases, e.g. 607.5 for 1080 × 1920).
     public var layoutWidth: Double { layoutHeight * Double(width) / Double(height) }
@@ -151,6 +184,44 @@ public struct WebMotionRequest: Codable, Sendable, Equatable {
         found += limitProblems()
         if !outputPath.hasPrefix("/") || !outputPath.lowercased().hasSuffix(".mov") {
             found.append("The output path must be an absolute .mov path.")
+        }
+        if let method, !["webgpu", "webgl2", "2d"].contains(method) { found.append("The method must be webgpu, webgl2 or 2d.") }
+        if let composite { found += compositeProblems(composite) }
+        return found
+    }
+
+    /// The plan's shape: encodes inside the movie, no frame drawn twice, every frame drawn or kept, each encode's first frame at
+    /// or before its frames, sources that exist, earlier pages inside the caps (8 encodes, 3 earlier pages, 1 MB of them).
+    private func compositeProblems(_ composite: WebMotionComposite) -> [String] {
+        let frames = frameCount
+        guard frames > 0 else { return [] }
+        var drawn = [Bool](repeating: false, count: frames)
+        var found: [String] = []
+        if composite.encodes.isEmpty || composite.encodes.count > 8 { found.append("A composite draws 1 to 8 encodes.") }
+        if composite.earlier.count > 3 { found.append("A composite keeps at most 3 earlier pages.") }
+        if composite.earlier.reduce(0, { $0 + $1.html.utf8.count + $1.parametersJSON.utf8.count }) > 1_048_576 {
+            found.append("A composite's earlier pages take more than 1 MB.")
+        }
+        for encode in composite.encodes {
+            let lowest = encode.frames.map(\.lowerBound).min() ?? -1
+            guard (0...composite.earlier.count) ~= encode.source, !encode.frames.isEmpty, encode.firstFrame >= 0,
+                  encode.firstFrame <= lowest, encode.frames.allSatisfy({ !$0.isEmpty && $0.lowerBound >= 0 && $0.upperBound <= frames }) else {
+                found.append("An encode of the composite is outside the movie, starts after its frames or names no page.")
+                continue
+            }
+            for range in encode.frames {
+                for frame in range {
+                    if drawn[frame] { found.append("Frame \(frame) of the composite is drawn twice."); return found }
+                    drawn[frame] = true
+                }
+            }
+        }
+        if composite.base == nil, drawn.contains(false) { found.append("Without a kept movie every frame must be drawn.") }
+        if composite.base == nil, composite.format == nil || composite.hasAlpha == nil {
+            found.append("Without a kept movie the composite names its format and alpha.")
+        }
+        if let base = composite.base, base.frameHashes.count != frames || !drawn.contains(false) || !base.path.hasPrefix("/") {
+            found.append("The kept movie's receipt must cover every frame, and some frame must be kept.")
         }
         return found
     }

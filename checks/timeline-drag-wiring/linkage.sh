@@ -34,9 +34,32 @@ if BODY="$(require_func 'static func settle(' "$SETTLEMENT")"; then
     || fail "TimelineSettlement.settle 里联动的位置不对：必须在磁吸（MainMagnet.settle）之后（按合拢后的位置算）、assignMissingTrackColors 之前"
 fi
 if BODY="$(require_func 'func liveApply(' "$PROJECT")"; then
-  grep -q 'TimelineLinkage.follow(from: snapshot, to: &next, deletesContent: false)' <<<"$BODY" \
-    || fail "liveApply 收尾没调 TimelineLinkage.follow（裁主轨块的头尾时压在上面的东西不实时跟）或者连续编辑里真删了"
+  grep -q 'TimelineSettlement.settleLive(&next, after: snapshot, linkage: linkageEnabled)' <<<"$BODY" \
+    || fail "liveApply 收尾没调 TimelineSettlement.settleLive（磁吸、时刻的绑定和联动都不实时跟）"
 fi
+if BODY="$(require_func 'static func settleLive(' "$SETTLEMENT")"; then
+  grep -q 'if linkage { TimelineLinkage.follow(from: snapshot, to: &next, deletesContent: false) }' <<<"$BODY" \
+    || fail "settleLive 没调 TimelineLinkage.follow（裁主轨块的头尾时压在上面的东西不实时跟）或者连续编辑里真删了"
+  awk '/MainMagnet.settle\(&next, after: snapshot\)/{p=NR} /TimelineMomentFollow.keepUp\(&next, after: snapshot\)/{k=NR} /TimelineLinkage.follow/{l=NR} END{exit !(p && k && l && p<k && k<l)}' <<<"$BODY" \
+    || fail "settleLive's order: the magnet, then the ties' bookkeeping (outside the switch), then linkage (code-shots plan 6.4)"
+fi
+# Code shots (plan 6.4): the ties' bookkeeping runs on every change, outside the Linkage switch, before linkage; rule 14 runs only
+# from TimelineLinkage (follow, followMoments); V1's rules and a V1 drag leave what is tied to a moment alone.
+if BODY="$(require_func 'static func settle(' "$SETTLEMENT")"; then
+  awk '/MainMagnet.settle\(&next, after: before\)/{p=NR} /TimelineMomentFollow.keepUp\(&next, after: before\)/{k=NR} /TimelineLinkage.follow/{l=NR} END{exit !(p && k && l && p<k && k<l)}' <<<"$BODY" \
+    || fail "settle's order: the magnet, then the ties' bookkeeping (outside the switch), then linkage (code-shots plan 6.4)"
+fi
+MOVERS="$(grep -rl 'TimelineMomentFollow.move(from:' Sources/SrtFlow --include='*.swift' | grep -v "^${LINKAGE}$" || true)"
+[ -z "$MOVERS" ] || fail "rule 14 (TimelineMomentFollow.move) runs outside TimelineLinkage: ${MOVERS}"
+# Codex CXSHOTS4 C7: the registry installs the inferred voice rule from SkyCut's own folders only: never the audio library, whose
+# lookup fetches its manifests (a fetch at every launch and in every check that opens a project).
+if BODY="$(require_func 'static func installMomentVoices(' Sources/SrtFlow/AIListenVoiceCheck.swift)"; then
+  grep -q 'Provenance(folders: folders())' <<<"$BODY" && ! grep -q 'provenance()' <<<"$BODY" \
+    || fail "installMomentVoices reads the audio library (provenance()): build the voice rule from folders() only"
+fi
+grep -q 'AIListenVoiceCheck.installMomentVoices()' Sources/SrtFlow/OpenProjects.swift || fail "the open projects' registry no longer installs rule 14's inferred voices"
+[ "$(grep -c 'where !owned.contains(' "$LINKAGE")" -ge 5 ] && grep -q 'guard !owned.contains(id) else { return nil }' "$LINKAGE" \
+  || fail "V1's rules (clips, shapes, texts, filters, lines) or a V1 drag no longer leave what is tied to a moment to its moment"
 # 规则（画面账、挪 / 删）只许在这两个文件里：别处再算一份「谁压在谁上面」迟早分叉。
 OTHERS="$(grep -rl 'TimelineLinkage.Ledger\|static func follow(from' Sources/SrtFlow --include='*.swift' | grep -v "^${LINKAGE}$" || true)"
 [ -z "$OTHERS" ] || fail "联动的画面账在 TimelineLinkage 之外又算了一份：${OTHERS}"

@@ -100,7 +100,7 @@ public enum EditWords {
         for track in diff.tracks where track.kind == .sound {
             // Settled only when the same playback stayed (a clip in common): a twin matched by content in another one's place
             // is not, so its words go through the lineage below (Codex CXRCPT2 F: [A, X, B] → [B, X] loses A's words, not B's).
-            let settled = track.unchanged.filter { track.before[$0.before].sharesPiece(with: track.after[$0.after]) }
+            let settled = (track.unchanged + track.crossed).filter { track.before[$0.before].sharesPiece(with: track.after[$0.after]) }
             let settledBefore = Set(settled.map(\.before)), settledAfter = Set(settled.map(\.after))
             // A sound that carries no words (music, effects) leaves nothing unknown: nothing of it is transcribed (CXRCPT2 H).
             for (index, run) in track.before.enumerated() where run.isActive && !settledBefore.contains(index) {

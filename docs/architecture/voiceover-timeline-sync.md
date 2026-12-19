@@ -63,6 +63,9 @@
 所有 await 之后以及提交前都检查原工程代号、完整时间线快照、无手势进行中；准备期间用户编辑、工程切换或关闭均整次拒绝。
 最终只调用一次 `AIBatchEditTools.commit`：复用 `AIBatchEdit.commit` 的过期拒绝和唯一 `AIUndoGrouping.step`，
 `alreadySettled: true` 选择已有 `restoreTimeline` / `adopt` 路径原样采用完整候选时间线，**不再次磁吸 / 联动**，全局开关也不改。
+Since 2026-12-19 (code shots) the plan itself runs the ties' bookkeeping and linkage rule 14 alone before its final checks, so a code
+shot the mapping moves takes its tied items along in the same commit, and the answer lists them (`linkage.followed`,
+[code shots](code-shots.md) section 3).
 一次登记、一次预览请求；完成后按已有长任务合同记录这一轮并为未存工程保存。`get_job` 返回各段旧范围、新范围及应用结果。
 任何本地失败只需保留已有声音并重试同步入口，不调用付费生成。
 

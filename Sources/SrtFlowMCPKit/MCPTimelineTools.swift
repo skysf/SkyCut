@@ -239,6 +239,7 @@ public enum MCPTimelineTools {
             "source_out": MCPSchema.number("File end, seconds (default: its end); an image: display length."),
             "track": MCPSchema.string(MCPSchema.trackDescription),
             "start": MCPSchema.number("Timeline start, seconds (≥ 0).", minimum: 0),
+            "follow": MCPSchema.string("shot_id.moment: land its hit (else start) on a code shot's moment, tied."),
             "sound": MCPSchema.string(
                 "Video: separate = linked audio track (J/L cuts); only = just its sound.",
                 oneOf: MCPVocabulary.clipSounds

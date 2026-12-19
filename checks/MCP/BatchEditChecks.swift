@@ -36,6 +36,13 @@ private func batchCompactReplyChecks() {
                 "black_bars", "subject", "framing", "track", "source_in", "source_out", "start", "end", "file"] {
         checkEqual(notice?[key], detailed[key], "compact results preserve \(key)")
     }
+    // A subject found in some frames while Vision didn't check the others: the coverage says so, so it stays (CXNE2 finding 8).
+    let partly: JSONValue = ["id": "c4", "subject": ["kind": "face", "x": 0.4, "y": 0.3, "seen_in_frames": 3,
+                                                     "vision_coverage": ["described": 3, "of": 20, "why": "late"]]]
+    let partial = AIClipBatchReply.compact([ordinary, partly], requests: [[:], ["fit": "fill"]])["notices"]?.arrayValue?.first
+    checkEqual(partial?["subject"], partly["subject"], "a compact reply keeps a subject that was looked for in only some frames")
+    let whole: JSONValue = ["id": "c5", "subject": ["kind": "face", "x": 0.4, "y": 0.3, "seen_in_frames": 20]]
+    check(AIClipBatchReply.compact([whole], requests: [["fit": "fill"]])["notices"] == nil, "and still drops one found in every frame")
     let uncovered: JSONValue = ["id": "c3", "picture": ["fills_frame": false, "fill_scale": 1.5, "fills_except": [[1, 2]], "transform": ["rotation": 45]]]
     let fill = AIClipBatchReply.compact([uncovered], requests: [["fit": "Fill"]])["notices"]?.arrayValue?.first?["picture"]
     check(fill?["fills_frame"] == false && fill?["fill_scale"] == 1.5 && fill?["fills_except"] == [[1, 2]],

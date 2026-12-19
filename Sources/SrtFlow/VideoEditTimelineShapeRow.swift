@@ -133,6 +133,12 @@ private struct ShapeBlockView: View, Equatable {
             RoundedRectangle(cornerRadius: 4)
                 .fill((shape.kind.isCover ? AppThemePalette.current.dragAccent : shape.color.swiftUIColor).opacity(0.55))   // 盖一块没有内容色，用主题强调色和描边形状分开
         )
+        // A shape tied to a code shot's moment (code-shots plan section 11), from its own tie.
+        .overlay(alignment: .bottomLeading) {
+            if let tie = MomentTieMark(tie: shape.momentTie) {
+                MomentTieMarkView(mark: tie, pps: pps, width: width, height: TimelineMarquee.shapeHeight)
+            }
+        }
         .timelineHiddenLook(shape.isHidden)
         .overlay {
             if highlighted {

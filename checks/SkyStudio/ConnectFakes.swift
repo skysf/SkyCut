@@ -376,8 +376,10 @@ final class ConnectHold: @unchecked Sendable {
     }
 }
 
+/// Waits until `predicate` holds. The longest of these is about 450 simulated polls, more than 5 s on a busy runner (2026-12-19), so the
+/// limit is only for a wait that would never end.
 @MainActor
-func connectEventually(_ seconds: Double = 5, _ predicate: () -> Bool) async -> Bool {
+func connectEventually(_ seconds: Double = 30, _ predicate: () -> Bool) async -> Bool {
     let end = Date().addingTimeInterval(seconds)
     while !predicate(), Date() < end { try? await Task.sleep(for: .milliseconds(3)) }
     return predicate()

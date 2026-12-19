@@ -85,6 +85,8 @@ struct TextOverlay: Identifiable, Hashable, Sendable {
     var markers: [ClipMarker] = []
     /// 动效预设放上去的那一组里的哪一块（下面 `MotionPresetTag`）。nil = 普通文字。按需写键，不抬格式版本。
     var motionPreset: MotionPresetTag?
+    /// Tied to a code shot's moment (v43; TimelineMomentFollow). Copies never carry it.
+    var momentTie: MomentTie?
 
     /// 新建时的时长，与形状一致（3 秒）。
     static let defaultDuration = 3.0
@@ -211,7 +213,7 @@ extension TextOverlay: Codable {
     private enum CodingKeys: String, CodingKey {
         case id, text, timelineStart, duration
         case centerX, centerY, boxWidth, rotationDegrees, style, animation, number, row, isHidden, markers
-        case motionPreset
+        case motionPreset, momentTie
     }
 
     init(from decoder: Decoder) throws {
@@ -236,6 +238,7 @@ extension TextOverlay: Codable {
         markers = try c.decodeIfPresent([ClipMarker].self, forKey: .markers) ?? []
         // 缺键或读不懂（以后的版本多出来的预设）= 普通文字：字和动画都在自己的字段里，丢的只是「是一组」。
         motionPreset = MotionPresetTag.decode(c, forKey: .motionPreset)
+        momentTie = (try? c.decodeIfPresent(MomentTie.self, forKey: .momentTie)) ?? nil   // v43; one that doesn't read is no tie
     }
 
     func encode(to encoder: Encoder) throws {
@@ -262,6 +265,7 @@ extension TextOverlay: Codable {
         if !markers.isEmpty { try c.encode(markers, forKey: .markers) }
         // 按需写键（同形状）。**不抬格式版本**：旧版读不懂就当普通文字，成片一帧不变（同 `rowHeights` 的口径）。
         try c.encodeIfPresent(motionPreset, forKey: .motionPreset)
+        try c.encodeIfPresent(momentTie, forKey: .momentTie)
     }
 }
 

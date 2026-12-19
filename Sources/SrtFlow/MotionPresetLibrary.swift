@@ -29,7 +29,10 @@ enum MotionPresetLibrary {
         var copy: WebMotionClipRecord
         switch entry {
         case .official(let template): copy = try template.record()
-        case .web(_, let record, _): copy = record
+        // Reusing a project page gives its newest page, drawn whole (code-shots plan 7.5): never a recipe of another clip's parts.
+        case .web(_, let record, _):
+            copy = record
+            (copy.parts, copy.earlier) = (nil, [])
         case .native: throw AIToolError("Native motion presets use set_text motion_preset.")
         }
         let canvas = TimelineRenderSize.size(for: state)

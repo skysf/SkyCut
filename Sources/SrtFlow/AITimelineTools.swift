@@ -55,6 +55,8 @@ enum AITimelineTools {
         var start: Double?
         /// 视频文件的声音怎么放（J/L cut）：nil = 跟着画面走。
         var sound: ClipSoundMode?
+        /// Lands on a code shot's moment and is tied to it (AIClipFollow).
+        var follow: AIClipFollow.Target?
 
         var isSubtitle: Bool { url.map(MediaFileTypes.isSubtitle) ?? false }
     }
@@ -70,6 +72,9 @@ enum AITimelineTools {
                 track: try entry.string("track"), start: try entry.double("start"),
                 sound: try entry.choice("sound", from: MCPVocabulary.clipSounds).flatMap(ClipSoundMode.init(rawValue:))
             )
+            if let target = try AIClipFollow.target(entry, index: index, insert: try args.bool("insert") == true, in: project.state) {
+                (request.hitAt, request.follow) = (target.at, target)
+            }
             try AIEditLimits.nonnegative("clips[\(index)].start", request.start)
             try AIEditLimits.nonnegative("clips[\(index)].hit_at", request.hitAt)
             try AIEditLimits.nonnegative("clips[\(index)].hit", request.hit)
@@ -104,6 +109,7 @@ enum AITimelineTools {
         var landings: [UUID: AIClipHit.Landing] = [:]
         var requestedByID: [UUID: JSONValue] = [:]
         var tracks: [UUID: AITrackLanding.Request] = [:]
+        var follows: [UUID: AIClipFollow.Target] = [:], followed: [Int: AIClipFollow.Target] = [:], itemOf: [UUID: Int] = [:]
         // A call that fails after making sound effects removes the files it made (a failed call changes nothing).
         let soundFiles = AISoundEffectFiles()
         var committed = false
@@ -147,7 +153,14 @@ enum AITimelineTools {
                 if let sound = request.sound {
                     try soundOfVideo(&clip, &isAudio, mode: sound, kind: media.kind, name: name, index: index)
                 }
-                if request.hitAt != nil, media.kind == .image { throw AIToolError("clips[\(index)]: \(name) is an image; place it with start.") }
+                if request.hitAt != nil, media.kind == .image, request.follow == nil || request.hit != nil {
+                    let message = "clips[\(index)]: \(name) is an image; place it with start."
+                    if request.follow != nil {
+                        throw AIToolError.refusal(message + " An image has no hit: follow it without hit.", reason: "follow_with_other",
+                                                  next: "Leave out hit on an image that follows a moment.")
+                    }
+                    throw AIToolError(message)
+                }
                 landings[clip.id] = try await land(&request, known: nil, url: media.url, name: name, duration: media.duration, index: index)
                 if media.kind == .image {
                     let window = try AIBatchItems.entry("clips", index) { try AIClipSourceWindow.resolve(
@@ -166,7 +179,9 @@ enum AITimelineTools {
             }
             let track = try request.track.map { try AITrackLanding.request($0, in: project.state) }
             try check(track?.target, isAudio: isAudio, name: name, index: index)
+            try AIClipFollow.check(request.follow, isAudio: isAudio, target: track?.target, index: index)
             requestedByID[clip.id] = items[index]
+            if let follow = request.follow { (follows[clip.id], followed[index], itemOf[clip.id]) = (follow, follow, index) }
             tracks[clip.id] = track
             plans.append(.init(
                 clip: clip, isAudio: isAudio, target: track?.target, start: request.start, separateSound: request.sound == .separate,
@@ -179,6 +194,21 @@ enum AITimelineTools {
         // 自动开的那一组一直关不上，之后 AI 的每一步都嵌进去，撤一步全空
         // （docs/bugfixes/2026-09-27-ai-undo-swallowed-by-subtitle-attach.md）。
         var notes: [UUID: AITrackLanding.Note] = [:]
+        // After the last await: the moments followed are still there and shown, each item lands on its moment as it is now, and keeps its tie
+        // once the call has settled (tried on a copy), or nothing is added (AIClipFollow).
+        try AIClipFollow.revalidate(followed, in: project)
+        let anchors = try AIClipFollow.land(&plans, &landings, follows, items: itemOf, in: project.state)
+        let raised = AIClipFollow.raise(&plans, follows, in: project.state)
+        func place(in state: inout TimelineState) {
+            notes = AITimelineEdits.place(plans, insert: insert, linkage: linkage, in: &state).merging(raised) { mine, _ in mine }
+            AIClipFollow.tie(follows, anchors: anchors, in: &state)
+        }
+        if !follows.isEmpty {
+            var trial = project.state
+            place(in: &trial)
+            TimelineSettlement.settle(&trial, after: project.state, linkage: linkage, deletesContent: false)
+            try AIClipFollow.requireTies(follows, items: itemOf, in: trial)
+        }
         let report = try AIUndoGrouping.step(project.effectiveUndoManager) {
             if let subtitle = subtitles.first {
                 project.attachSubtitle(subtitle)
@@ -186,7 +216,7 @@ enum AITimelineTools {
                     throw AIToolError(project.notice ?? "SkyCut could not read \(subtitle.lastPathComponent).")
                 }
             }
-            return project.perform { notes = AITimelineEdits.place(plans, insert: insert, linkage: linkage, in: &$0) }
+            return project.perform { place(in: &$0) }
         }
         committed = true
         // 图片和拖进来一样：先上轨，静帧视频在后台转，转完无感替换。
@@ -259,6 +289,8 @@ enum AITimelineTools {
     private static func land(
         _ request: inout ClipRequest, known: Double?, url: URL?, name: String, duration: Double, index: Int
     ) async throws -> AIClipHit.Landing? {
+        // follow, and nothing known or asked to hit: the item's start lands on the moment (AIClipFollow).
+        if request.follow != nil, known == nil, request.hit == nil { (request.start, request.hitAt) = (request.hitAt, nil); return nil }
         guard let hitAt = request.hitAt else { return nil }
         let landing = try await AIClipHit.land(hitAt: hitAt, hit: request.hit, known: known, url: url, name: name, sourceIn: request.sourceIn,
                                                sourceOut: request.sourceOut, duration: duration, index: index)

@@ -109,7 +109,11 @@ enum AIInspectionTool {
         let evidenceTimes = evidence.map { min(max(0, $0.time), max(0, scope.duration - state.frameRate.secondsPerFrame)) }
         let wanted = hasPicture ? Array(evidenceTimes.filter { seen.insert($0).inserted }.prefix(6)) : []
         // 优先把音频和字幕疑点也画出来；同一刻的证据只取一次。
-        if image { frames = try await AIInspectionPicture.pictures(state, style: style, file: file, at: wanted) }
+        if image {
+            let evidence = try await AIInspectionPicture.pictures(state, style: style, file: file, at: wanted)
+            frames = evidence.frames
+            if !evidence.missed.isEmpty { limitations.append("Some evidence pictures were unreadable; screenshot_times lists the ones shown.") }
+        }
         var auditions: [JSONValue] = []
         if let audio {
             var selected: [AIInspection.Finding] = []

@@ -206,8 +206,13 @@ assert "edges: target.edges, keepsSamples: true" in sound and "to: window.to, ed
     "✗ clip description must keep sound edges when retaining samples"
 assert "sourceIn == nil && sourceOut == nil ? .sound : .exact" in sound, "✗ only a named file range requires exact audio coverage"
 assert "readStart: reading.sourceStart" in sound, "✗ description windows must start at the first sample's real source time"
-assert sound.count("MediaReadQueue.run(on: MediaReadQueue.analysis)") == 1, "✗ traits and classification must run on MediaReadQueue.analysis"
-assert "SourceSoundDescription.describe(" in sound and "SoundLabelScores.classify(" in sound and "AIListenSourceWords.words(" in sound, \
+assert sound.count("MediaReadQueue.run(on: MediaReadQueue.analysis)") == 1, "✗ SkyCut's traits must run on MediaReadQueue.analysis"
+traits = sound.split("MediaReadQueue.run(on: MediaReadQueue.analysis)", 1)[1].split("\n", 1)[0]
+assert "SourceSoundDescription.describe(" in traits and "classif" not in traits, \
+    "✗ only SkyCut's traits run on analysis; the classifier goes through NeuralWork (Neural Engine plan 7.4)"
+assert sound.count("NeuralWork.shared.run(.classifier") == 1 and "try classify(samples, rate)" in sound, \
+    "✗ the classifier's whole call must be one NeuralWork attempt with its deadline"
+assert "SoundLabelScores.classify(" in sound and "AIListenSourceWords.words(" in sound, \
     "✗ describe must report traits, label scores and words"
 assert "AIListenVoiceCheck.provenance()" in sound, "✗ known provenance must be checked before describing sound"
 assert all(name not in sound for name in ["AudioEngineIdleKeeper", "audioEngineHost", "TimelineAudioEngine", "wake(", "suspend("]), \
@@ -228,7 +233,7 @@ assert "if stop.stopped { throw CancellationError() }" in words_end, "✗ cancel
 assert "SNClassifySoundRequest(classifierIdentifier: .version1)" in labels and "overlapFactor = 0" in labels, \
     "✗ classification must use the native classifier without overlapping windows"
 PY
-echo "   ✓ describe uses listen jobs, one bounded sample read, source provenance, analysis queues and installed-only speech models"
+echo "   ✓ describe uses listen jobs, one bounded sample read, source provenance, the traits on analysis, the classifier through NeuralWork and installed-only speech models"
 
 echo "==> music accents: one read with the beats; add_clips lands hits with AIClipHit; a generated music job carries listen's answer"
 # MCP-43 (2026-11-18, docs/architecture/listening-engine.md section 9): the shape comes from the same read as the beats (no second

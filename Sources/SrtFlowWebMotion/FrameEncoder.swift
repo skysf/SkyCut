@@ -48,8 +48,7 @@ final class FrameEncoder {
         }
         input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         input.expectsMediaDataInRealTime = false
-        // Every frame at its exact time, whatever the frame rate: 600 a second, AVFoundation's own, has no place for 1/29 s.
-        let scale = CMTimeScale(600 / FrameEncoder.commonDivisor(600, fps) * fps)
+        let scale = FrameEncoder.timescale(fps: fps)
         input.mediaTimeScale = scale
         writer.movieTimeScale = scale
         adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
@@ -100,7 +99,11 @@ final class FrameEncoder {
         DispatchQueue.global(qos: .utility).async { writer.cancelWriting() }
     }
 
-    private static func commonDivisor(_ a: Int, _ b: Int) -> Int { b == 0 ? a : commonDivisor(b, a % b) }
+    nonisolated private static func commonDivisor(_ a: Int, _ b: Int) -> Int { b == 0 ? a : commonDivisor(b, a % b) }
+
+    /// Every frame at its exact time, whatever the frame rate: 600 a second, AVFoundation's own, has no place for 1/29 s. A
+    /// joined movie (`MovieJoin`) uses the same clock.
+    nonisolated static func timescale(fps: Int) -> CMTimeScale { CMTimeScale(600 / commonDivisor(600, fps) * fps) }
 
     private func unfinished() -> Failure {
         Failure(description: "The movie could not be finished: \(writer.error?.localizedDescription ?? "unknown error").")

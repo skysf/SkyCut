@@ -18,7 +18,7 @@ enum MCPMotionTool {
             """,
             input: MCPSchema.object([
                 "template": MCPSchema.string("Web template id from get_timeline's motion library."),
-                "page": MCPSchema.string("Your page's HTML (first choice for signature moments); window.motion.frame(t) draws each frame."),
+                "page": MCPSchema.string("Your page's HTML (guide: page_contract)."),
                 "parameters": MCPSchema.object([:], description: "Page values; passed keys merge with the stored values."),
                 "fields": MCPSchema.array(of: MCPSchema.object([
                     "key": MCPSchema.string("Parameter key."),
@@ -26,7 +26,7 @@ enum MCPMotionTool {
                     "type": MCPSchema.string("Form control.", oneOf: ["text", "font", "color", "number"]),
                     "minimum": MCPSchema.number("Number's minimum."),
                     "maximum": MCPSchema.number("Number's maximum.")
-                ], required: ["key", "label", "type"]), "Form for every visible word, font and colour, so the user can edit them."),
+                ], required: ["key", "label", "type"]), "Form for visible words, fonts and colours."),
                 "clip_id": MCPSchema.string("Re-render this web-motion clip instead of adding one."),
                 "at": MCPSchema.number("Timeline start, seconds (≥ 0); exclusive with hit_at.", minimum: 0),
                 "hit_at": MCPSchema.number("Timeline second (≥ 0) the page's hit lands on; exclusive with at.", minimum: 0),
@@ -34,11 +34,13 @@ enum MCPMotionTool {
                 "duration": MCPSchema.number("Page length, seconds (> 0, at most 60).", minimum: 0, maximum: 60),
                 "track": MCPSchema.string("Upper video track V2+ or new_video; default first free upper track."),
                 "name": MCPSchema.string("Name for this project's reusable page."),
-                "fonts": MCPSchema.array(of: MCPSchema.string("Installed font name."), "Fonts the page uses; recorded for portability warnings."),
-                "format": MCPSchema.string(
-                    "hevc: opaque, a quarter the size. prores4444: enlarged a lot, keyed, graded hard. Left out: SkyCut decides or as it was.",
-                    oneOf: ["auto", "hevc", "prores4444"]),
-                "restore": MCPSchema.boolean("true, alone: render the project's cleaned-up motions again (a job); when the user asks or before an export.")
+                "fonts": MCPSchema.array(of: MCPSchema.string("Installed font name."), "Fonts the page uses."),
+                "format": MCPSchema.string("Movie format (guide: format).", oneOf: ["auto", "hevc", "prores4444"]),
+                "restore": MCPSchema.boolean("true, alone: render cleaned-up motions again (guide: results)."),
+                "range": MCPSchema.array(of: MCPSchema.number("Page second, 0-60.", minimum: 0, maximum: 60),
+                                         "[from, to]: with clip_id, redraw only these frames (guide: part_render)."),
+                "ties": MCPSchema.array(of: MCPSchema.string("item_id:moment; item_id: unties."),
+                                        "Alone, with clip_id: tie items to its moments (guide: ties).")
             ])
         )
     }

@@ -169,7 +169,7 @@ func checkMarkersEverywhere(root: URL) throws {
     }
     try VideoEditProjectIO.save(save, to: project)
     let json = try String(contentsOf: project, encoding: .utf8)
-    check(json.range(of: #""formatVersion"\s*:\s*42"#, options: .regularExpression) != nil, "写出去的是 latest（v42）")
+    check(json.range(of: #""formatVersion"\s*:\s*43"#, options: .regularExpression) != nil, "写出去的是 latest（v43）")
     let loaded = try VideoEditProjectIO.load(from: project).timeline
     let pairs: [(String, [ClipMarker], [ClipMarker])] = [
         ("文字", save.textOverlays[0].markers, loaded.textOverlays.first?.markers ?? []),

@@ -77,6 +77,12 @@ struct TextBlockView: View, Equatable {
             RoundedRectangle(cornerRadius: 4)
                 .fill(AppThemePalette.current.blockFill(classic: TrackPalette.textBlock, kind: .text))
         )
+        .overlay(alignment: .bottomLeading) {
+            // A text tied to a code shot's moment (code-shots plan section 11), from its own tie.
+            if let tie = MomentTieMark(tie: overlay.momentTie) {
+                MomentTieMarkView(mark: tie, pps: pps, width: width, height: TimelineMarquee.textHeight)
+            }
+        }
         .timelineHiddenLook(overlay.isHidden)
         .overlay {
             if highlighted {

@@ -17,6 +17,8 @@ enum VideoEditCompositionBuilder {
         var composition: AVMutableComposition
         var videoComposition: AVMutableVideoComposition?
         var renderSize: CGSize
+        /// The clips to draw that couldn't be put in: their file can't be opened, or has nothing left in the range they use.
+        var leftOut: Set<UUID> = []
     }
 
     /// 素材摆进画布所需的固定几何量（关键帧动画每片重算变换时复用）。
@@ -90,6 +92,7 @@ enum VideoEditCompositionBuilder {
 
         let composition = AVMutableComposition()
         var placed: [PlacedClip] = []
+        var leftOut: Set<UUID> = []
 
         // 输出尺寸：第一段主轨素材说了算（预渲染时由外层画布指定）。
         let renderSize = renderSizeOverride ?? Self.renderSize(for: state)
@@ -125,7 +128,7 @@ enum VideoEditCompositionBuilder {
             let slot = index % 2
             guard let videoTrack = (slot == 0 ? videoA : videoB) else { continue }
             // 插哪条源轨：原片、直通源的预乘副本、或优化媒体的块（带透明的段不用块），见 CompositionSource。
-            guard let source = await CompositionSource.track(for: clip, proxies: proxies, asset: asset) else { continue }
+            guard let source = await CompositionSource.track(for: clip, proxies: proxies, asset: asset) else { leftOut.insert(clip.id); continue }
 
             // 不到 `mainGapTolerance` 的缝不是空隙（成片的分节同一口径）：接在前一段真正的末尾上。前一段收在
             // 19.9598、这一段从 19.96 起，各自截断落在相邻两格，A/B 两条轨之间就空出一格 —— 接缝上一帧黑。
@@ -134,7 +137,7 @@ enum VideoEditCompositionBuilder {
             guard let geometrySource = await CompositionClipInsert.insert(
                 original: source.track, proxies: source.proxies,
                 clip: clip, into: videoTrack, cursor: &videoCursors[slot], at: startsAt
-            ) else { continue }
+            ) else { leftOut.insert(clip.id); continue }
             previousMainEnd = clip.timelineEnd
 
             let naturalSize = (try? await geometrySource.load(.naturalSize)) ?? renderSize
@@ -254,7 +257,7 @@ enum VideoEditCompositionBuilder {
                 guard let source = await CompositionSource.track(for: clip, proxies: proxies, asset: asset),
                       let geometrySource = await CompositionClipInsert.insert(
                         original: source.track, proxies: source.proxies, clip: clip, into: videoTrack, cursor: &videoCursor
-                      ) else { continue }
+                      ) else { leftOut.insert(clip.id); continue }
 
                 let naturalSize = (try? await geometrySource.load(.naturalSize)) ?? renderSize
                 let preferred = (try? await geometrySource.load(.preferredTransform)) ?? .identity
@@ -372,11 +375,7 @@ enum VideoEditCompositionBuilder {
             )
         }
 
-        return Built(
-            composition: composition,
-            videoComposition: videoComposition,
-            renderSize: renderSize
-        )
+        return Built(composition: composition, videoComposition: videoComposition, renderSize: renderSize, leftOut: leftOut)
     }
 
     /// 纯色底（黑底 / 白底的素材）铺在这几段时间上，一段一个条目，同一条合成轨。素材两帧长，拉到每段那么长。

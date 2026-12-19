@@ -40,11 +40,17 @@ enum TimelineLinkage {
         var shortenedCues: Set<UUID> = []
         /// 说话的那几秒大半没了、底下的段整个没了又不是真删（少见），留在原地的字幕：人一眼看得见，AI 要在结果里看到。
         var leftCues: Set<UUID> = []
+        /// Translations kept whole where they were although V1 was trimmed, sped up or deleted under them: a line they translate is tied to a code shot's
+        /// moment and stays (rule 14). Never in `leftCues`, whose note tells the AI to delete what no longer belongs.
+        var keptCues: Set<UUID> = []
         /// `deleted` 里有几句是字幕（说的话被删掉 / 裁掉了）：AI 只看到一个 deleted 会以为删了段。
         var deletedCues = 0
         /// Clips pushed before 0:00 that lost their head to stay in sync, and how many seconds (`LinkageHeadTrims`).
         var trimmedHeads: [UUID: Double] = [:]
-        var isEmpty: Bool { moved == 0 && deleted == 0 && leftCues.isEmpty && trimmedHeads.isEmpty }
+        /// Items that followed their code shot's moment (rule 14), and the ones whose moment moved but which stayed, with why.
+        var followed: Set<UUID> = []
+        var notFollowed: [UUID: String] = [:]
+        var isEmpty: Bool { moved == 0 && deleted == 0 && leftCues.isEmpty && keptCues.isEmpty && trimmedHeads.isEmpty && notFollowed.isEmpty }
     }
 
     // MARK: 主轨的画面账
@@ -196,7 +202,19 @@ enum TimelineLinkage {
     @discardableResult
     static func follow(from before: TimelineState, to after: inout TimelineState, deletesContent: Bool) -> Report {
         let mainMoved = signature(of: before) != signature(of: after)
-        var report = mainMoved ? followMain(from: before, to: &after, deletesContent: deletesContent) : Report()
+        // The items tied to a code shot's moment are their moment's: V1's rules leave them alone (rule 14, code-shots plan 6.4).
+        let owned = TimelineMomentFollow.owned(in: after), shielded = mainMoved ? TimelineMomentFollow.translations(in: after).partly : []
+        var landing = (lanes: Set<UUID>(), texts: Set<UUID>(), filters: Set<UUID>())
+        var report = mainMoved ? followMain(from: before, to: &after, deletesContent: deletesContent, owned: owned, shielded: shielded,
+                                             landing: &landing) : Report()
+        // Rule 14: each tied item moves by its moment's shift; then one landing pass for every move (V1's and the moments').
+        let moments = TimelineMomentFollow.move(from: before, to: &after)
+        (report.followed, report.notFollowed) = (moments.followed, moments.notFollowed)
+        report.moved += moments.followed.count
+        if mainMoved || !moments.followed.isEmpty {
+            TimelineLinkageLanding.settle(lanes: landing.lanes.union(moments.lanes), texts: landing.texts.union(moments.texts),
+                                          filters: landing.filters.union(moments.filters), in: &after)
+        }
         // A clip pushed before 0:00 (by the AI's V1 ripple or by rule 13) lost its head: the AI is told which.
         if mainMoved { report.trimmedHeads = LinkageHeadTrims.find(before: before, after: after) }
         // 主轨那条挪过的字幕不再碰（`plan` 只看这次没变过的句子）。
@@ -210,13 +228,30 @@ enum TimelineLinkage {
         return report
     }
 
+    /// Rule 14 alone, for a change that settles without V1's rules (sync_voiceover's plan, code-shots plan 6.6): what is tied to a
+    /// moment that moved follows it and lands, and the lines of a narration that moved with its moment follow it (rule 11).
+    @discardableResult
+    static func followMoments(from before: TimelineState, to after: inout TimelineState) -> Report {
+        let planned = after
+        let moments = TimelineMomentFollow.move(from: before, to: &after)
+        var report = Report()
+        (report.followed, report.notFollowed, report.moved) = (moments.followed, moments.notFollowed, moments.followed.count)
+        guard !moments.followed.isEmpty else { return report }
+        TimelineLinkageLanding.settle(lanes: moments.lanes, texts: moments.texts, filters: moments.filters, in: &after)
+        // Only what rule 14 moved: the change's own retimed lines stay as it made them.
+        CaptionSourceFollow.apply(CaptionSourceFollow.plan(from: planned, to: after, deletesContent: false), to: &after)
+        return report
+    }
+
     /// 主轨画面变了：压在上面、这次没碰过的东西跟着挪 / 删。
-    private static func followMain(from before: TimelineState, to after: inout TimelineState, deletesContent: Bool) -> Report {
+    private static func followMain(from before: TimelineState, to after: inout TimelineState, deletesContent: Bool, owned: Set<UUID>,
+                                   shielded: Set<UUID>,
+                                   landing: inout (lanes: Set<UUID>, texts: Set<UUID>, filters: Set<UUID>)) -> Report {
         let ledger = Ledger(before: before, after: after)
         var plan = Plan()
 
         let oldClips = Dictionary(before.laneClips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for clip in after.laneClips {
+        for clip in after.laneClips where !owned.contains(clip.id) {
             guard let old = oldClips[clip.id], old == clip else { continue }
             // 规矩 13：一段画面自己分出去的声音（J / L 切伸到隔壁镜头底下的也是）跟着那段画面走，不看底下压着哪几段。
             let own = LinkagePartnerSound.outcome(of: old, before: before, after: after, deletesContent: deletesContent) {
@@ -225,17 +260,17 @@ enum TimelineLinkage {
             Plan.take(own ?? ledger.outcome(for: old.span, deletesContent: deletesContent), id: clip.id, start: old.timelineStart, into: &plan.clips)
         }
         let oldShapes = Dictionary(before.shapes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for shape in after.shapes {
+        for shape in after.shapes where !owned.contains(shape.id) {
             guard let old = oldShapes[shape.id], old == shape else { continue }
             Plan.take(ledger.outcome(for: old.span, deletesContent: deletesContent), id: shape.id, start: old.timelineStart, into: &plan.shapes)
         }
         let oldTexts = Dictionary(before.textOverlays.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for text in after.textOverlays {
+        for text in after.textOverlays where !owned.contains(text.id) {
             guard let old = oldTexts[text.id], old == text else { continue }
             Plan.take(ledger.outcome(for: old.span, deletesContent: deletesContent), id: text.id, start: old.timelineStart, into: &plan.texts)
         }
         let oldFilters = Dictionary(before.filters.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for filter in after.filters {
+        for filter in after.filters where !owned.contains(filter.id) {
             guard let old = oldFilters[filter.id], old == filter else { continue }
             Plan.take(ledger.outcome(for: old.span, deletesContent: deletesContent), id: filter.id, start: old.timelineStart, into: &plan.filters)
         }
@@ -246,18 +281,28 @@ enum TimelineLinkage {
         let originals = Dictionary(before.subtitleCues(of: .original).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let links = before.subtitleCompanion?.translationLinks ?? [:]
         let voiced = CaptionSourceFollow.voices(in: before)
-        for cue in after.allSubtitleCues {
+        // A translation with a tied line among the ones it was made from may move whole with the picture, but is never deleted or shortened
+        // while that line stays (Codex CXSHOTS6 R5, CXSHOTS7 B4: it would lose the seconds it says that line in): kept as it is and reported.
+        func take(_ outcome: LinkageCueFollow.Outcome, _ cue: SubtitleCue) {
+            let loses = switch outcome {
+            case .delete, .leftBehind: true
+            case .retime(let timing, let cut): cut || timing.end - timing.start < cue.end - cue.start - epsilon
+            case .stay: false
+            }
+            if loses, shielded.contains(cue.id) { plan.cues.kept.insert(cue.id) } else { plan.cues.take(outcome, id: cue.id) }
+        }
+        for cue in after.allSubtitleCues where !owned.contains(cue.id) {
             guard voiced[cue.id]?.sitsOnIt != true, let old = oldCues[cue.id], old == cue else { continue }
             // Over a silent picture a subtitle is not its speech: it follows like the rest, rules 2–4 (2026-11-19).
             if LinkageCueFollow.overSilentPicture(old.span, in: before) {
-                plan.cues.take(LinkageCueFollow.whole(old, ledger.outcome(for: old.span, deletesContent: deletesContent)), id: cue.id)
+                take(LinkageCueFollow.whole(old, ledger.outcome(for: old.span, deletesContent: deletesContent)), old)
                 continue
             }
-            plan.cues.take(LinkageCueFollow.outcome(
+            take(LinkageCueFollow.outcome(
                 old, speech: LinkageCueFollow.speech(of: old, originals: originals, links: links),
                 hosts: ledger.before, survivors: ledger.survivors(of:), deletesContent: deletesContent,
                 fallback: { ledger.outcome(for: old.span, deletesContent: deletesContent) }
-            ), id: cue.id)
+            ), old)
         }
 
         // 这次操作自己挪过的段 / 文字 / 滤镜（拖动的成员）撞上了也要让开，和联动挪的一起交给落点。
@@ -266,12 +311,8 @@ enum TimelineLinkage {
         let filtersByEdit = after.filters.filter { filter in oldFilters[filter.id].map { $0.timelineStart != filter.timelineStart } ?? false }.map(\.id)
 
         plan.apply(to: &after)
-        TimelineLinkageLanding.settle(
-            lanes: Set(plan.clips.moves.keys).union(movedByEdit),
-            texts: Set(plan.texts.moves.keys).union(textsByEdit),
-            filters: Set(plan.filters.moves.keys).union(filtersByEdit),
-            in: &after
-        )
+        landing = (Set(plan.clips.moves.keys).union(movedByEdit), Set(plan.texts.moves.keys).union(textsByEdit),
+                   Set(plan.filters.moves.keys).union(filtersByEdit))
         return plan.report
     }
 
@@ -288,6 +329,7 @@ enum TimelineLinkage {
             var deletes: Set<UUID> = []
             var shortened: Set<UUID> = []
             var left: Set<UUID> = []
+            var kept: Set<UUID> = []
 
             mutating func take(_ outcome: LinkageCueFollow.Outcome, id: UUID) {
                 switch outcome {
@@ -312,7 +354,7 @@ enum TimelineLinkage {
             return Report(
                 moved: kinds.reduce(0) { $0 + $1.moves.count } + cues.timings.count,
                 deleted: kinds.reduce(0) { $0 + $1.deletes.count } + cues.deletes.count,
-                shortenedCues: cues.shortened, leftCues: cues.left, deletedCues: cues.deletes.count
+                shortenedCues: cues.shortened, leftCues: cues.left, keptCues: cues.kept, deletedCues: cues.deletes.count
             )
         }
 
@@ -373,7 +415,10 @@ enum TimelineLinkage {
     static func attachments(of hosts: Set<UUID>, in state: TimelineState) -> Attachments {
         guard !hosts.isEmpty else { return .none }
         let pieces = state.mainClips.map(Piece.init)
+        // A V1 drag doesn't carry what is tied to a code shot's moment (rule 14: it follows its moment).
+        let owned = TimelineMomentFollow.owned(in: state)
         func attachment(_ id: UUID, _ span: TimelineSpan) -> Attachment? {
+            guard !owned.contains(id) else { return nil }
             let under = pieces.filter { $0.overlaps(span) }
             guard let first = under.first, under.allSatisfy({ hosts.contains($0.id) }) else { return nil }
             return Attachment(id: id, span: span, host: first.id)

@@ -1,0 +1,39 @@
+# 2026-12-19 06:17-06:24: the 49fbc507 build's 12-frame look (TimingHarness look mode), 0 % CPU for 6 minutes until stopped.
+# /usr/bin/sample of that process, the main frames of the waiting thread (addresses removed):
+776 VNExecuteBlock (in Vision) + 80
+776 __111-[VNDetector processUsingQualityOfServiceClass:options:regionOfInterest:warningRecorder:error:progressHandler:]_block_invoke (in Vision) + 124
+776 -[VNCoreSceneUnderstandingDetector internalProcessUsingQualityOfServiceClass:options:regionOfInterest:warningRecorder:error:progressHandler:] (in Vision) + 892
+776 -[VNDetector internalProcessUsingQualityOfServiceClass:options:regionOfInterest:warningRecorder:error:progressHandler:] (in Vision) + 624
+776 __119-[VNDetector internalProcessUsingQualityOfServiceClass:options:regionOfInterest:warningRecorder:error:progressHandler:]_block_invoke.343 (in Vision) + 268
+776 VNExecuteBlock (in Vision) + 80
+776 __119-[VNDetector internalProcessUsingQualityOfServiceClass:options:regionOfInterest:warningRecorder:error:progressHandler:]_block_invoke_2.348 (in Vision) + 328
+776 +[VNDetector runSuccessReportingBlockSynchronously:detector:qosClass:error:] (in Vision) + 332
+776 -[VNControlledCapacityTasksQueue dispatchSyncByPreservingQueueCapacity:] (in Vision) + 64
+776 __76+[VNDetector runSuccessReportingBlockSynchronously:detector:qosClass:error:]_block_invoke (in Vision) + 56
+776 VNExecuteBlock (in Vision) + 80
+776 __119-[VNDetector internalProcessUsingQualityOfServiceClass:options:regionOfInterest:warningRecorder:error:progressHandler:]_block_invoke_3 (in Vision) + 132
+776 -[VNCoreSceneUnderstandingDetector processRegionOfInterest:croppedPixelBuffer:options:qosClass:warningRecorder:error:progressHandler:] (in Vision) + 340
+776 __134-[VNCoreSceneUnderstandingDetector processRegionOfInterest:croppedPixelBuffer:options:qosClass:warningRecorder:error:progressHandler:]_block_invoke (in Vision) + 104
+776 -[VNCoreSceneUnderstandingDetector _processSceneNetOutput:regionOfInterest:options:qosClass:error:] (in Vision) + 2572
+776 -[VNCoreSceneUnderstandingDetector _processSaliencyConfiguration:fromSaliencyMapProvidedBySelector:ofSceneNetOutput:regionOfInterest:options:qosClass:saliencyGeneratorType:erro
+776 -[VNSession detectorOfType:configuredWithOptions:error:] (in Vision) + 124
+776 -[VNSession detectorOfClass:configuredWithOptions:error:] (in Vision) + 188
+776 -[VNSession _locateDetectorOfClass:configuredWithOptions:allowingCreation:error:] (in Vision) + 160
+776 -[VNFrameworkManager detectorOfClass:configuredWithOptions:forSession:error:] (in Vision) + 308
+776 +[VNDetector detectorWithConfigurationOptions:forSession:error:] (in Vision) + 112
+776 -[VNEspressoModelFileBasedDetector completeInitializationForSession:error:] (in Vision) + 100
+776 -[VNEspressoModelFileBasedDetector _loadEspressoModelWithConfigurationOptions:error:] (in Vision) + 424
+776 +[VNEspressoHelpers createSingleNetworkPlanFromModelPath:forComputeDevice:lowPriorityMode:priority:inputBlobNames:outputBlobNames:networkConfiguration:memoryPoolId:espressoReso
+776 +[VNEspressoHelpers createSingleNetworkPlanFromModelPath:forComputeDevice:lowPriorityMode:priority:inputBlobNames:outputBlobNames:networkConfiguration:explicitNetworkLayersStor
+776 espresso_plan_build (in Espresso) + 44
+776 espresso_plan_build_with_options (in Espresso) + 272
+776 EspressoLight::espresso_plan::prepare() (in Espresso) + 1604
+776 EspressoLight::espresso_plan::prepare_compiler_if_needed() (in Espresso) + 3244
+776 Espresso::abstract_context::compute_batch_sync(void (std::shared_ptr<Espresso::abstract_batch> const&) block_pointer) (in Espresso) + 108
+776 Espresso::net::__build(std::shared_ptr<Espresso::abstract_batch> const&, int, int) (in Espresso) + 348
+776 Espresso::ANERuntimeEngine::compiler::build(std::shared_ptr<Espresso::abstract_batch> const&, int, int) (in Espresso) + 120
+776 Espresso::net_compiler_segment_based::build(std::shared_ptr<Espresso::abstract_batch> const&, int, int) (in Espresso) + 368
+776 Espresso::ANERuntimeEngine::compiler::build_segment(std::shared_ptr<Espresso::abstract_batch> const&, int, Espresso::net_compiler_segment_based::segment_t const&) (in Espresso)
+776 -[_ANEClient doLoadModel:options:qos:error:] (in AppleNeuralEngine) + 840
+776 __44-[_ANEClient doLoadModel:options:qos:error:]_block_invoke (in AppleNeuralEngine) + 404
+776 -[_ANEDaemonConnection loadModel:sandboxExtension:options:qos:withReply:] (in AppleNeuralEngine) + 328

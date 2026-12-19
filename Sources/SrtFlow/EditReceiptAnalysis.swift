@@ -8,9 +8,10 @@ import SrtFlowShared
 // identities captured with that side (EditAssetKeys: a whole file read on its own queue when this Mac doesn't know it yet;
 // a file changed since is unproven), both snapshots and the diff (off the main thread), one frozen revision
 // of the project's word index (filled first by the receipt's transcription job where heard words are missing), the new
-// cuts judged by the cut judge with their levels, then SrtFlowShared's receipt. When asked (`Fixing`), also the fixes that
-// keep every heard word (EditFixes) and their dry run on the frozen "after" (EditFixDryRun), with what the person changed by
-// hand as hands-off ranges. It reports its time: the analysis as a whole, and how much of it was waiting for inputs (hashes,
+// cuts judged by the cut judge with their levels, then SrtFlowShared's receipt (with its code shots: what both movies' receipts prove a
+// part render kept, and the Linkage switch frozen with the "after"). When asked
+// (`Fixing`), also the fixes that keep every heard word (EditFixes) and their dry run on the frozen "after" (EditFixDryRun),
+// with what the person changed by hand as hands-off ranges. It reports its time: the analysis as a whole, and how much of it was waiting for inputs (hashes,
 // words, levels).
 // What it doesn't: what is frozen or when the baseline moves (EditReceiptTool), the comparison itself (SrtFlowShared).
 
@@ -58,16 +59,24 @@ enum EditReceiptAnalysis {
             before: before, beforeIdentities: await identities(beforeIdentities, before),
             after: after, afterIdentities: await identities(afterIdentities, after)
         )
-        let (beforeKeys, keys) = (resolved.before, resolved.after)
+        // Code shots drawn in parts this round: what both movies' receipts prove they kept (small reads; nothing hashed or written).
+        let proofs = await Task.detached(priority: .userInitiated) {
+            EditAssetKeys.motionProofs(before: before, beforeIdentities: resolved.before.identities, after: after,
+                                       afterIdentities: resolved.after.identities)
+        }.value
+        var (beforeKeys, resolvedAfter) = resolved
+        (beforeKeys.movies, resolvedAfter.partRenders) = proofs
+        let keys = resolvedAfter
         waiting += Date().timeIntervalSince(mark)
         try Task.checkCancellation()
         let tolerances = Self.tolerances
         let provenance = AIListenVoiceCheck.provenance()
+        let frozenBeforeKeys = beforeKeys, linkage = fixing?.linkage
         let diff = await Task.detached(priority: .userInitiated) {
-            var old = EditSnapshotAdapter.snapshot(of: before, keys: beforeKeys, provenance: provenance)
+            var old = EditSnapshotAdapter.snapshot(of: before, keys: frozenBeforeKeys, provenance: provenance)
             old.inStep = inStep
-            return EditDiff.make(before: old, after: EditSnapshotAdapter.snapshot(of: after, keys: keys, provenance: provenance),
-                                 tolerances: tolerances)
+            let new = EditSnapshotAdapter.snapshot(of: after, keys: keys, provenance: provenance, linkage: linkage)
+            return EditDiff.make(before: old, after: new, tolerances: tolerances)
         }.value
         let assets = Set(diff.tracks.flatMap { $0.before + $0.after }.map(\.asset))
         mark = Date()
@@ -76,7 +85,7 @@ enum EditReceiptAnalysis {
         let scanned = words
         let missing = await Task.detached(priority: .userInitiated) { EditReceipt.missingWords(diff, words: scanned) }.value
         if !missing.isEmpty, let projectURL, EditReceiptTranscription.enabled {
-            let filled = try await EditReceiptTranscription.fill(missing, before: before, after: after, beforeKeys: beforeKeys,
+            let filled = try await EditReceiptTranscription.fill(missing, before: before, after: after, beforeKeys: frozenBeforeKeys,
                                                                  afterKeys: keys, projectURL: projectURL)
             if let note = filled.note { notes.append(note) }
             retryable = filled.retryable

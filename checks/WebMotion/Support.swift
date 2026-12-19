@@ -9,6 +9,7 @@ final class Tally: @unchecked Sendable {
     private let lock = NSLock()
     private(set) var passed = 0
     private(set) var failures: [String] = []
+    var count: Int { passed + failures.count }
 
     func record(_ condition: Bool, _ message: String) {
         lock.lock()

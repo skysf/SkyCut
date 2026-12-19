@@ -65,7 +65,7 @@ private func checkFrameDescription() {
     var pixels = [UInt8](repeating: 200, count: 256 * 144)
     for y in 0..<144 where y < 18 || y >= 126 { for x in 0..<256 { pixels[y * 256 + x] = 0 } }
     let luma = AIBlackBars.Luma(width: 256, height: 144, pixels: pixels)
-    let described = AIFrameDescription.describe(.init(time: 2.5, luma: luma, vision: vision))
+    let described = AIFrameDescription.describe(.init(time: 2.5, luma: luma, vision: .described(vision)))
     checkEqual(described["time"]?.doubleValue, 2.5, "the frame's time")
     checkEqual(described["shows"]?.arrayValue?.compactMap(\.stringValue), ["penguin", "snow"], "what Vision says it shows")
     checkEqual(described["faces"]?.arrayValue?.first?.arrayValue?.first?.doubleValue, 0.6, "the biggest face comes first")
@@ -76,6 +76,19 @@ private func checkFrameDescription() {
     checkEqual(described["black_bars"]?["top"]?.doubleValue, 0.125, "black bars on the frame")
     checkEqual(described["brightness"]?.doubleValue, 0.59, "average brightness")
     check(described["people"] == nil, "nothing that was not seen is written")
+    // A frame Vision didn't describe (Neural Engine plan 7.1): "not checked" with why, SkyCut's own measures kept, nothing invented.
+    let skipped = AIFrameDescription.describe(.init(time: 3, luma: luma, vision: .notChecked("the Neural Engine didn't answer in time")))
+    checkEqual(skipped["vision"]?.stringValue, "not checked: the Neural Engine didn't answer in time", "a frame Vision skipped says so")
+    check(skipped["shows"] == nil && skipped["subject"] == nil && skipped["text"] == nil, "and claims nothing Vision would have said")
+    checkEqual(skipped["brightness"]?.doubleValue, 0.59, "SkyCut's own measures stay")
+    var coverage = AIVisionCoverage()
+    coverage.count(.described(vision))
+    coverage.count(.notChecked("late"))
+    coverage.count(.notChecked("later"))
+    checkEqual(coverage.json["described"]?.doubleValue, 1, "coverage counts the described frames")
+    checkEqual(coverage.json["of"]?.doubleValue, 3, "of all the frames")
+    checkEqual(coverage.json["why"]?.stringValue, "late", "with the first reason")
+    check(!coverage.mostlyDescribed, "one of three is under half")
 }
 
 private func checkImageResult() {

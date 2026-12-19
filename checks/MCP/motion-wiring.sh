@@ -28,7 +28,10 @@ require("checks/MotionPlacement/Main.swift", "try await runMotionApprovalChecks(
 require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "AIJobs.shared.start(.motion")
 require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "AIJobs.shared.finish(job, .done")
 require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "AIRoundVersions.reporting(project, in: answer)")
-require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "request.expectedSourceLane != WebMotionSourceLane.capture(placed.clip.id, in: project.state)")
+# The edit is noted unless the movie was taken as it was and neither the clip nor its lane differs (Codex CXSHOTS4 C6).
+require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "lane: request.expectedSourceLane,")
+require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "now: WebMotionSourceLane.capture(placed.clip.id, in: project.state)")
+require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "placed.rendered.cacheHit && expected == placed.clip && lane == now")
 require("Sources/SrtFlow/WebMotion/WebMotionActions.swift", "project.isCurrentGeneration(generation)")
 require("Sources/SrtFlow/WebMotion/WebMotionActions.swift", "WebMotionProjectFiles.sameEdit(project.state.clip(with: id!), before)")
 require("Sources/SrtFlow/WebMotion/WebMotionActions.swift", "let sourceLane = WebMotionSourceLane.capture(id, in: project.state)")
@@ -41,13 +44,21 @@ require("Sources/SrtFlow/WebMotion/AIMotionRequest.swift", "state.overlayTracks.
 require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "preferring: request.resolvedTarget(in: project.state)")
 require("Sources/SrtFlow/WebMotion/WebMotionActions.swift", "AIUndoGrouping.step(project.effectiveUndoManager)")
 require("Sources/SrtFlow/WebMotion/WebMotionCache.swift", "WebMotionRenderer.render(")
+# add_clips follow (Codex CXSHOTS7 B5, B6): the landing, the track and the settled result's ties are looked at before anything is committed.
+clips, at = Path("Sources/SrtFlow/AITimelineTools.swift").read_text(), 0
+for step in ("try AIClipFollow.revalidate(followed, in: project)", "try AIClipFollow.land(&plans, &landings, follows, items: itemOf, in: project.state)",
+             "AIClipFollow.raise(&plans, follows, in: project.state)",
+             "TimelineSettlement.settle(&trial, after: project.state, linkage: linkage, deletesContent: false)",
+             "try AIClipFollow.requireTies(follows, items: itemOf, in: trial)", "try AIUndoGrouping.step(project.effectiveUndoManager) {"):
+    at = clips.find(step, at)
+    if at < 0: raise SystemExit(f"FAIL: web motion wiring: add_clips follow must run {step}, in order, before its undo step")
 require("Sources/SrtFlow/VideoEditProjectDocument.swift", "WebMotionRecovery.start(for: self)")
 require("Sources/SrtFlow/VideoEditExportGraph.swift", "try requireMotionCaches(state)")
 # Motions cleaned up on purpose (web-motion-renderer.md, section 17): whoever needs their pictures asks the drive before anything else, and recovery
 # never renders them by itself.
 require("Sources/SrtFlow/AIExportTools.swift", 'if !audioOnly { try await AIMotionFiles.requirePictures(state, projectURL: project.documentURL, for: "Nothing was exported") }')
 require("Sources/SrtFlow/AIInspectionTool.swift", 'if file == nil { try await AIMotionFiles.requirePictures(state, projectURL: project.documentURL, for: "Nothing was inspected") }')
-require("Sources/SrtFlow/AILookTool.swift", "await AIMotionFiles.reporting(state, projectURL: projectURL, at: frames.map(\\.time), in: &payload)")
+require("Sources/SrtFlow/AILookTool.swift", "await AIMotionFiles.reporting(state, projectURL: projectURL, at: times, in: &payload)")
 require("Sources/SrtFlow/FilmProduction/AIFilmProductionTool.swift", "await AIMotionFiles.reporting(state, projectURL: project.documentURL, in: &payload)")
 require("Sources/SrtFlow/VideoEditExportSheet.swift", "motionProblem = await WebMotionReadiness.of(state, projectURL: projectURL).message")
 require("Sources/SrtFlow/WebMotion/WebMotionRecovery.swift", "if cache.cleaned { missing.cleaned.append(current) } else if cache.missing { missing.lost.append(current) }")
@@ -78,19 +89,23 @@ require("Sources/SrtFlow/VideoEditInspector.swift", "displayName(seam.outgoing),
 require("Sources/SrtFlow/VideoEditInspector.swift", "clipHeader(clip)")
 require("Sources/SrtFlow/VideoEditInspector+ClipHeader.swift", "clip: clip, name: displayName(clip)")
 driver = "scripts/check-motion-placement.sh"
-require(driver, 'for group in ("core", "official", "formats", "cleanup", "again"):')
+require(driver, 'for group in ("core", "cache", "official", "formats", "cleanup", "again", "shots", "shots-whole", "shots-repair"):')
 require(driver, 'subprocess.Popen([sys.argv[1], group], stdin=subprocess.DEVNULL, env=env)')
 require(driver, 'env["SRTFLOW_MOTION_PLACEMENT_DIR"] = os.path.join(sys.argv[2], group)')
-require(driver, 'code = check.wait(timeout=240)')
-require(driver, 'failures.append(f"{group}: timed out after 240 s")')
+require(driver, 'code = check.wait(timeout=360)')
+require(driver, 'failures.append(f"{group}: timed out after 360 s")')
 require(driver, 'failures.append(f"{group}: exit {code}")')
 require(driver, 'if failures:\n    print("FAIL: motion placement groups: " + "; ".join(failures), flush=True)\n    sys.exit(1)')
 require("checks/MotionPlacement/Main.swift", "CommandLine.arguments.count == 2")
 require("checks/MotionPlacement/Main.swift", "case .core: try await runCoreChecks(root)")
+require("checks/MotionPlacement/Main.swift", "case .cache: try await runCacheChecks(root)")
 require("checks/MotionPlacement/Main.swift", "case .official: try await runMotionOfficialChecks(root)")
 require("checks/MotionPlacement/Main.swift", "case .formats: try await runMotionFormatChecks(root)")
 require("checks/MotionPlacement/Main.swift", "case .cleanup: try await runMotionCleanupChecks(root, renderingAgain: false)")
 require("checks/MotionPlacement/Main.swift", "case .again: try await runMotionCleanupChecks(root, renderingAgain: true)")
+require("checks/MotionPlacement/Main.swift", "case .shots: try await runMotionShotChecks(root)")
+require("checks/MotionPlacement/Main.swift", "case .shotsWhole: try await withMotionShotFixture(root, runMotionShotWholeChecks)")
+require("checks/MotionPlacement/Main.swift", "case .shotsRepair: try await withMotionShotFixture(root, runMotionShotRepairChecks)")
 for part in ["runMotionRenderAgainChecks", "cleansOneFilm", "sharedFolder", "refusals", "runMotionNeighbourChecks", "runMotionFolderChecks", "runMotionCleanupAIChecks"]:
     require("checks/MotionPlacement/Cleanup.swift", f"        try await {part}(films)")
 print("PASS: web motion uses the locked renderer, never asks, jobs, document guards, one undo, cache recovery and discovery")

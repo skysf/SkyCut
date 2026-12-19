@@ -29,7 +29,7 @@ The paid panels' Change Limit… (2026-11-24) edits the limit's own row in a pop
 
 | 稳定分类 id | 分类 | 复用组件与数据 |
 | --- | --- | --- |
-| general | 通用 | AppLanguagePicker / AppLanguageStore；AppThemePicker / AppThemeStore；AppUpdateSettingsSection / AppUpdater (Software Update, [App updates](app-updates.md)) |
+| general | 通用 | AppLanguagePicker / AppLanguageStore；AppThemePicker / AppThemeStore；AppUpdateSettingsSection / AppUpdater (Software Update, [App updates](app-updates.md))；NeuralEngineSettingsSection / NeuralEngineMonitor (Neural Engine: SkyCut's line and macOS's, Restart…, [the Neural Engine](neural-engine.md)) |
 | ai | 连接 AI | AIConnectSection / AIClientSetup / AIReadGrants |
 | editing | 剪辑与声音 | AIRecipesList / AIRecipeLibrary (every editing style with its source: presets, Sky Studio's, the user's own; [AI control](ai-control-mcp.md) item 32)；KokoroVoiceSettingsRow / KokoroVoicePack；VoiceLibrarySettingsSection / VoiceLibraryStore（声音库：我的声音、新建 / 设计、浏览预设，见[声音库](voice-library.md)第九节） |
 | cache | 媒体缓存 | OptimizedMediaSettingsSection / OptimizedMediaCacheSettings |
@@ -45,6 +45,10 @@ The paid panels' Change Limit… (2026-11-24) edits the limit's own row in a pop
 
 - `get_settings` 默认回五类快照，可传 `section` 限定。返回现值、可写字段、相关已有工具与 GUI 操作入口；不返回 API key 或客户端配置内容。
 - `set_settings` 只认明确白名单：`language`（system / en / zh-Hans / es）、`theme`（forest / classic）、`optimized_media_cache_gb`（设置原有十进制档位）、`clear_optimized_media_cache`、`daily_ai_credit_limit`（原 Store 的整数范围，0 暂停收费）、`ai_access_mode`、`confirm_token`。省略 / null 不动，至少一项有效改动。
+- `restart_neural_engine=true` (2026-12-19) writes nothing: it goes alone (else refused before any line), runs on no line, and
+  only while SkyCut's Neural Engine work is slow, stuck or unknown shows the toolbar pill and answers `waiting_for_user`; only
+  the person's click asks macOS for permission to stop the service, which macOS starts again when it needs it ([the Neural Engine](neural-engine.md), [AI interface](ai-control-mcp.md)
+  section 4, item 73). get_settings' general section carries `neural_engine`, the same object as get_status's.
 - **全部参数先读完、验完再写任何 Store**，错误整次不做。缓存仍由 `OptimizedMediaCacheSettings` 执行，不能绕过它直接删目录 / 写 defaults。清空可能异步完成，用 `get_settings section=cache` 的 `clearing` 核对，不把开始清空说成已完成。
 - 2026-10-31 的每日额度「询问阈值」规则已被 2026-11-01 用户决策取代：每日额度是硬预算，两种模式均不可绕过；0 暂停收费任务。余额不足提供服务器充值链接，日预算不足提供设置入口，不循环索要一次性越额批准。MCP 提高硬预算需明确同意和确认码。
   Since 2026-11-24 a daily-limit refusal names it as SkyCut's own setting (not the Sky Studio balance), with the numbers, the reset and its options. The first is the exact `set_settings` call with a suggested value, plus SkyCut's question and a token for exactly that raise (the user's 「只问一次」, 2026-11-25). Any other value asks like any raise ([Sky Studio jobs](sky-studio-jobs.md) section 11).

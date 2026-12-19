@@ -194,8 +194,10 @@ assert "tails" not in router, "the router's lines are AICallLines (the old Task 
 enqueue = body(router, "private func enqueue(")
 for line in ["await lines.waitForTurn(place)", "defer { place.letGo() }", "AICallLines.$current.withValue(place)"]:
     assert line in enqueue, "enqueue must wait for its turn, run in its place's context and let go when done: " + line
-# Each way of looking lets its line go once, after its last read of the project and before its first await; shots=true never does.
+# Each way of looking lets its line go once, after its last read of the project and before its first await; shots=true too since
+# 2026-12-19 (Neural Engine plan 7.1: a shots look waiting for Vision held every edit behind it).
 for path, start, last_read in [
+    ("Sources/SrtFlow/AILookShots.swift", "static func look(", "let label = target.label(project)"),
     ("Sources/SrtFlow/AILookTool.swift", "private static func lookAtTimeline(", "times = times.map { min(max(0, $0), lastFrame) }"),
     ("Sources/SrtFlow/AILookTool.swift", "private static func lookAtFile(", "if let ask = try AIWorkspace.shared.confirmReading([url]"),
     ("Sources/SrtFlow/AILookFiles.swift", "static func look(", "if let ask = try AIWorkspace.shared.confirmReading(urls"),
@@ -206,9 +208,8 @@ for path, start, last_read in [
     assert text.count("AICallLines.letGo()") == 1 and 0 <= read < go < first_await, \
         f"{path} {start}: let the line go once, after the last read of the project and before the first await"
     assert "project.state" not in text[go:], f"{path} {start}: reads project.state after letting its line go"
-assert "AICallLines.letGo()" not in Path("Sources/SrtFlow/AILookShots.swift").read_text(), "shots=true reads the project at its end: it keeps the line"
 PYTHON
-echo "   ✓ look starts its timed lifecycle before queue selection and joining; the lines are AICallLines; each look lets go after its last read of the project (shots keeps it)"
+echo "   ✓ look starts its timed lifecycle before queue selection and joining; the lines are AICallLines; each look, shots=true included, lets go after its last read of the project"
 
 echo "==> 同一个文件夹出几个版本：文件名带版本，第二个工程不给版本就拒"
 # 2026-10-17 用户定（docs/plans/2026-10-17-multi-project-ai-editing.md 板 5、L 节）：只靠撞名加编号（「南极 2」）用户分不清哪个是哪个。

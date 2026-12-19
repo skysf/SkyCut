@@ -15,10 +15,21 @@ import SwiftUI
 //
 // 合成自己建一份（`VideoEditCompositionBuilder.build`，和预览同一个函数），不借播放器上挂着的那一份：AI 刚改完
 // 就来看时，预览的重建可能还在防抖里，挂着的是改之前的样子。
+// A moment whose video can't be read is in `Read.missed`, never a black picture with the titles on it (that would be described as
+// a dark shot); docs/bugfixes/2026-12-19-looks-drop-unread-frames.md.
 
 enum AIFrameComposer {
+    /// How long one moment's video may take (ComposedVideo); normally well under a second. A variable only so checks can shorten it.
+    nonisolated(unsafe) static var momentWait: Double = 15
+
+    /// One composed picture from macOS's image generator. A variable only so checks can put one that never answers here: whether a
+    /// real one answers over media it can't read depends on the Mac (a virtual one may fail at once).
+    nonisolated(unsafe) static var request: @Sendable (AVAssetImageGenerator, CMTime) async throws -> CGImage = { generator, time in
+        try await generator.image(at: time).image
+    }
+
     /// 时间线在这几个时刻的画面，每一帧都是画布那么大。
-    static func frames(of state: TimelineState, at times: [Double], subtitleStyle: BurnInStyle) async throws -> [AIFrameSampler.Frame] {
+    static func frames(of state: TimelineState, at times: [Double], subtitleStyle: BurnInStyle) async throws -> AIFrameSampler.Read {
         let canvas = VideoEditCompositionBuilder.renderSize(for: state)
         let built = await VideoEditCompositionBuilder.build(from: state)
         // 合成被判无效时播放器一帧都不画，取帧器也只会给黑底：那不是素材黑，是 SrtFlow 的 bug。以前这里照样
@@ -33,33 +44,28 @@ enum AIFrameComposer {
                 )
             }
         }
-        let generator = built.map { built -> AVAssetImageGenerator in
-            let generator = AVAssetImageGenerator(asset: built.composition)
-            generator.videoComposition = built.videoComposition
-            // 半帧：取到的就是这一刻显示的那一帧，又不必逐帧精确解码。
-            let half = CMTime(seconds: 0.5 / Double(max(1, state.frameRate.fps)), preferredTimescale: 6000)
-            generator.requestedTimeToleranceBefore = half
-            generator.requestedTimeToleranceAfter = half
-            return generator
-        }
-        var frames: [AIFrameSampler.Frame] = []
+        // No video composition: nothing on this timeline has a picture, so black under the titles is right.
+        var composed = built?.videoComposition == nil ? nil : built.map { ComposedVideo(state: state, built: $0) }
+        var read = AIFrameSampler.Read()
+        read.leftOut = built?.leftOut ?? []
         for time in times {
             // A cancelled look (cancel_job, AILookCall) stops here instead of decoding the rest.
             try Task.checkCancellation()
             var video: CGImage?
-            if let generator, time < state.duration {
-                let lookTime = TextAnimator.quantize(time, frameRate: state.frameRate)
-                video = try? await generator.image(at: NativeSourceFrameSampler.requestedTime(for: lookTime)).image
+            if composed != nil, time < state.duration {
+                video = try await composed?.picture(at: time)
+                guard video != nil else {
+                    read.missed.append(time)
+                    continue
+                }
             }
             let subtitles = await MainActor.run { subtitleImages(state, at: time, canvas: canvas, style: subtitleStyle) }
             let still = video
-            let composed = await MediaReadQueue.run(on: MediaReadQueue.analysis) {
+            read.add(await MediaReadQueue.run(on: MediaReadQueue.analysis) {
                 compose(video: still, subtitles: subtitles, state: state, time: time, canvas: canvas)
-                    .map { AIFrameSampler.Frame(time: time, image: $0) }
-            }
-            if let composed { frames.append(composed) }
+            }, at: time)
         }
-        return frames
+        return read
     }
 
     /// 把几层叠成一帧（同步，在 `MediaReadQueue.analysis` 上跑：CoreImage 渲染要等 GPU）。
@@ -138,5 +144,77 @@ enum AIFrameComposer {
             renderer.isOpaque = false
             return renderer.cgImage
         }
+    }
+}
+
+/// The video tracks' own picture, one asked-for moment at a time, each within `AIFrameComposer.momentWait`. Over media it can't
+/// read (a damaged file, one still being copied) macOS's image generator never answers a composed request, and neither a cancel
+/// nor `cancelAllCGImageGeneration` ends it (2026-12-19): that moment counts as unread, the next one gets a new generator, and the
+/// files on screen then are read on their own first from that point on (a plain request answers with an error at once). So one
+/// damaged file costs one such wait, not one per moment and look: each leaves AVFoundation threads waiting for good. After
+/// `maxStalls` of them in one call its other moments aren't asked for.
+private struct ComposedVideo {
+    private static let maxStalls = 3
+    private static let suspects = Suspects()
+
+    private let state: TimelineState
+    private let built: VideoEditCompositionBuilder.Built
+    private var generator: AVAssetImageGenerator
+    private var stalls = 0
+
+    init(state: TimelineState, built: VideoEditCompositionBuilder.Built) {
+        self.state = state
+        self.built = built
+        generator = Self.generator(for: built, fps: state.frameRate.fps)
+    }
+
+    /// Nil: it couldn't be read. Throws only when the caller was cancelled.
+    mutating func picture(at time: Double) async throws -> CGImage? {
+        guard stalls < Self.maxStalls else { return nil }
+        let lookTime = TextAnimator.quantize(time, frameRate: state.frameRate)
+        let clips = ClipCoverage.onScreen(in: state, at: lookTime).map(\.clip)
+        nonisolated(unsafe) let generator = self.generator
+        let answer: CGImage?? = await BoundedReply.within(AIFrameComposer.momentWait) {
+            guard await Self.suspects.canRead(clips, at: lookTime) else { return nil }
+            return try? await AIFrameComposer.request(generator, NativeSourceFrameSampler.requestedTime(for: lookTime))
+        }
+        guard let answer else {
+            try Task.checkCancellation()
+            Self.suspects.add(clips)
+            self.generator = Self.generator(for: built, fps: state.frameRate.fps)
+            stalls += 1
+            return nil
+        }
+        return answer
+    }
+
+    private static func generator(for built: VideoEditCompositionBuilder.Built, fps: Int) -> AVAssetImageGenerator {
+        let generator = AVAssetImageGenerator(asset: built.composition)
+        generator.videoComposition = built.videoComposition
+        // 半帧：取到的就是这一刻显示的那一帧，又不必逐帧精确解码。
+        let half = CMTime(seconds: 0.5 / Double(max(1, fps)), preferredTimescale: 6000)
+        generator.requestedTimeToleranceBefore = half
+        generator.requestedTimeToleranceAfter = half
+        return generator
+    }
+}
+
+/// The files on screen at a moment that never came (ComposedVideo).
+private final class Suspects: @unchecked Sendable {
+    private let lock = NSLock()
+    private var files: Set<URL> = []
+
+    func add(_ clips: [EditClip]) {
+        lock.withLock { files.formUnion(clips.filter { !$0.isStillImage }.map(\.sourceURL)) }
+    }
+
+    /// Whether the suspects among these clips can be read at this moment of the timeline, each on its own.
+    func canRead(_ clips: [EditClip], at time: Double) async -> Bool {
+        let files = lock.withLock { self.files }
+        for clip in clips where files.contains(clip.sourceURL) {
+            let own = await AIFrameSampler.frames(ofVideo: clip.sourceURL, at: [clip.sourceTime(atTimeline: time)], maxSide: 64, tolerance: 0.05)
+            if own.frames.isEmpty { return false }
+        }
+        return true
     }
 }

@@ -290,6 +290,7 @@ xcrun swiftc \
   -I "$BUILD_DIR/Modules" \
   -o "$OUT" \
   Sources/SrtFlow/VideoEditModels.swift \
+  Sources/SrtFlow/MainTrackPacking.swift \
   Sources/SrtFlow/TimelineDuration.swift \
   Sources/SrtFlow/VideoEditWebMotionRecord.swift \
   Sources/SrtFlow/VideoEditVoiceBand.swift \
@@ -343,6 +344,7 @@ xcrun swiftc \
   Sources/SrtFlow/FreezeSliver.swift \
   Sources/SrtFlow/VideoEditSubtitleDocuments.swift \
   Sources/SrtFlow/VideoEditTimelineLinkage.swift \
+  Sources/SrtFlow/TimelineMomentFollow.swift \
   Sources/SrtFlow/TimelineLineage.swift \
   Sources/SrtFlow/VideoEditTimelineCaptionSource.swift \
   Sources/SrtFlow/VideoEditTimelineCueFollow.swift \
@@ -506,6 +508,14 @@ xcrun swiftc \
   Sources/SrtFlow/AITextRegions.swift \
   Sources/SrtFlow/AICoverBox.swift \
   Sources/SrtFlow/AIVision.swift \
+  Sources/SrtFlow/AIVisionCoverage.swift \
+  Sources/SrtFlow/NeuralEngine/NeuralWork.swift \
+  Sources/SrtFlow/NeuralEngine/NeuralBudget.swift \
+  Sources/SrtFlow/NeuralEngine/NeuralEngineLedger.swift \
+  Sources/SrtFlow/NeuralEngine/NeuralEngineState.swift \
+  Sources/SrtFlow/NeuralEngine/NeuralEngineService.swift \
+  Sources/SrtFlow/NeuralEngine/NeuralEngineChild.swift \
+  Sources/SrtFlow/NeuralEngine/NeuralEngineStatusReport.swift \
   Sources/SrtFlow/MediaReadQueue.swift \
   Sources/SrtFlow/MediaReadAudit.swift \
   Sources/SrtFlow/AIContactSheet.swift \

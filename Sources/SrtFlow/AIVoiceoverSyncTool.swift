@@ -118,9 +118,11 @@ final class AIVoiceoverSyncTool {
                                    canvas: VideoEditCompositionBuilder.renderSize(for: state))
     }
 
-    func apply(_ plan: AIVoiceoverSyncPlan) async throws -> AIToolResult {
+    func apply(_ planned: AIVoiceoverSyncPlan) async throws -> AIToolResult {
         try checkCurrent()
         guard let project else { throw AIToolError("The project was closed. Nothing was applied.") }
+        var plan = planned
+        let moments = plan.settleMoments(linkage: project.linkageEnabled)
         try plan.validate()
         phase = "commit"
         _ = try AIBatchEditTools.commit(plan.edit, project, rebuildsPreview: true, alreadySettled: true)
@@ -132,9 +134,15 @@ final class AIVoiceoverSyncTool {
                  "from": .number(span.paragraph.from), "to": .number(span.paragraph.to),
                  "start": .number(span.start), "end": .number(span.end)]
             }),
-            "timeline_duration": .number(project.state.duration), "linkage_reapplied": false,
-            "note": "Only explicitly mapped items were synchronized. Other items and global Linkage/Magnet settings were kept. All subtitle text and styles were preserved."
+            "timeline_duration": .number(project.state.duration), "linkage_reapplied": .bool(!moments.followed.isEmpty),
+            "note": .string((moments.followed.isEmpty ? "Only explicitly mapped items were synchronized."
+                : "Explicitly mapped items were synchronized, and items tied to a code shot's moment followed it (linkage.followed).")
+                + " Other items and global Linkage/Magnet settings were kept. All subtitle text and styles were preserved.")
         ], changed: plan.edit.changed)
+        if case .object(var payload) = result.payload, let linkage = AILinkageReport.json(moments, ids: ids) {
+            payload["linkage"] = linkage
+            result.payload = .object(payload)
+        }
         if plan.edit.changed {
             AISession.shared.round(for: project).noteChange()
             result = await AIProjectTools.saveIfNeverSaved(project, after: result)

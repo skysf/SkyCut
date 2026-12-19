@@ -83,6 +83,12 @@ struct FilterBlockView: View, Equatable {
             RoundedRectangle(cornerRadius: 4)
                 .fill(AppThemePalette.current.blockFill(classic: TrackPalette.filterBlock, kind: .filter))
         )
+        // A filter tied to a code shot's moment (code-shots plan section 11), from its own tie.
+        .overlay(alignment: .bottomLeading) {
+            if let tie = MomentTieMark(tie: filter.momentTie) {
+                MomentTieMarkView(mark: tie, pps: pps, width: width, height: FilterBlockMetrics.height)
+            }
+        }
         .timelineHiddenLook(filter.isHidden)
         .overlay {
             if highlighted {

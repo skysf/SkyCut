@@ -38,6 +38,7 @@ xcrun swiftc \
   -I "$BUILD_DIR/Modules" \
   -o "$OUT" \
   Sources/SrtFlow/VideoEditModels.swift \
+  Sources/SrtFlow/MainTrackPacking.swift \
   Sources/SrtFlow/TimelineDuration.swift \
   Sources/SrtFlow/VideoEditWebMotionRecord.swift \
   Sources/SrtFlow/VideoEditVoiceBand.swift \
@@ -97,6 +98,7 @@ xcrun swiftc \
   Sources/SrtFlow/VideoEditClipVisibility.swift \
   Sources/SrtFlow/VideoEditTransitionHandles.swift \
   Sources/SrtFlow/VideoEditTimelineLinkage.swift \
+  Sources/SrtFlow/TimelineMomentFollow.swift \
   Sources/SrtFlow/TimelineLineage.swift \
   Sources/SrtFlow/VideoEditTimelineCaptionSource.swift \
   Sources/SrtFlow/VideoEditTimelineCueFollow.swift \
@@ -107,6 +109,7 @@ xcrun swiftc \
   Sources/SrtFlow/VideoEditProjectFile.swift \
   Sources/SrtFlow/ProjectHandsOff.swift \
   Sources/SrtFlow/WebMotionProjectFiles.swift \
+  Sources/SrtFlow/WebMotion/WebMotionPairLock.swift \
   Sources/SrtFlow/LinkGroupRepair.swift \
   Sources/SrtFlow/VideoEditMediaBookmarkCache.swift \
   Sources/SrtFlow/AudioLibraryCache.swift \
@@ -158,9 +161,11 @@ xcrun swiftc \
   checks/ProjectFile/SoundRole.swift \
   checks/ProjectFile/MotionFormat.swift \
   checks/ProjectFile/MotionMarks.swift \
+  checks/ProjectFile/MotionSaveAs.swift \
   checks/ProjectFile/EditingStyle.swift \
   checks/ProjectFile/EmptyProject.swift \
   checks/ProjectFile/HandsOff.swift \
+  checks/ProjectFile/MotionParts.swift \
   "$BUILD_DIR"/SrtFlowCore.build/*.o
 
 # ---- 真实媒体素材（探针「文件存在 ≠ 音轨可读」那一组要用）----

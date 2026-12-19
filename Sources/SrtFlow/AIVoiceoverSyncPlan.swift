@@ -162,6 +162,15 @@ struct AIVoiceoverSyncPlan {
         AITimelineEdits.sortLanes(&edit.next)
     }
 
+    /// The moment step (code-shots plan 6.6): the plan commits without settling, so its ties are kept up here, and — with the Linkage
+    /// switch on — what is tied to a moment that moved follows it (rule 14 alone: V1's rules stay out of a mapped plan). Before the
+    /// final validation, so the real placement is what is checked and reported.
+    mutating func settleMoments(linkage: Bool) -> TimelineLinkage.Report {
+        TimelineMomentFollow.keepUp(&edit.next, after: edit.before)
+        guard linkage else { return TimelineLinkage.Report() }
+        return TimelineLinkage.followMoments(from: TimelineMomentFollow.aligningTies(edit.before, with: edit.next), to: &edit.next)
+    }
+
     func validate() throws {
         // 不自动抬轨 / 换行，否则会改变叠放关系。只拒绝涉及本次映射的新冲突。
         let ids = Set(spans.flatMap { [$0.paragraph.voice] + $0.paragraph.pictures.map(\.id) })

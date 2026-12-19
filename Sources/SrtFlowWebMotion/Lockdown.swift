@@ -9,13 +9,20 @@ import WebKit
 // - a content rule list that blocks every URL (fetch, XHR, images, styles, fonts, sockets, beacons, frames, …);
 // - the CSP meta tags written into the page first (`WebMotionPageHTML`): blocks the same loads in the page, reports
 //   them as page errors (the AI learns why), and forbids workers and eval;
-// - only the first main-frame load (`about:blank` from `loadHTMLString`) is allowed: later navigations, form posts,
-//   meta refreshes and subframes are cancelled; no new windows;
+// - only the first main-frame load is allowed (`about:blank` from `loadHTMLString`; for a `webgpu` attempt only, the reserved
+//   secure origin `https://motion.skycut.invalid/`, see `secureOrigin`): later navigations, form posts, meta refreshes and
+//   subframes are cancelled; no new windows;
 // - a non-persistent data store (no cookies, localStorage or IndexedDB survive);
 // - camera / microphone requests denied, JavaScript dialogs answered at once (nothing can block a frame);
 // - WebKit feature switches (non-public) for what CSP and content rules do not cover: WebRTC sent STUN over UDP and TURN
 //   over TCP, link preconnect opened TCP connections, with every public lock on. Those switches are read back after
 //   setting; when one is missing the render is refused (fail closed: the network lock is never relaxed, user 2026-11-16).
+// A `webgpu` attempt alone loads at the secure origin (docs/plans/2026-12-18-code-shots.md, section 8.1: proven by the
+// calibration run under these very locks). It switches off, and reads back, every storage, messaging, credential, payment,
+// clipboard, share, device and notification feature a secure context would add (`secureContextFeatures`); the GPU rules
+// script removes the rest that has no switch (`PageClockGPU`), and the calibration diffs the page's surface against the
+// legacy load's, so anything a newer WebKit adds fails closed. `.invalid` is a reserved name, not an egress guarantee:
+// the locks are the guarantee, and none of them is relaxed.
 // Does not own: the clock (`PageClock`), the alpha switch (`PageWorker`), time limits (`Deadline`).
 
 enum LockdownError: Error, CustomStringConvertible {
@@ -43,6 +50,33 @@ enum Lockdown {
         "LinkPreconnectEarlyHintsEnabled", "BeaconAPIEnabled",
     ]
 
+    /// The origin a `webgpu` attempt loads its page at (WebGPU exists only in a secure context); every other load is
+    /// `about:blank`. A reserved name (RFC 6761): nothing answers it, and the content rules block every load anyway.
+    static let secureOrigin = URL(string: "https://motion.skycut.invalid/")!
+
+    /// Switched off, and read back, for a load at the secure origin only: what a secure context would add besides the GPU
+    /// (storage, the file system, the Cache API, cookies, broadcast and lock channels, service and shared workers,
+    /// notifications and push, credentials and payments, clipboard and share, media devices and screen capture, location,
+    /// wake locks, speech, gamepads, device orientation). Measured 2026-12-18 on macOS 26.7.3: with these off and the GPU
+    /// rules' removals, the secure page's surface is the legacy page's plus the GPU and crypto.randomUUID (seeded by the clock).
+    static let secureContextFeatures = [
+        "LocalStorageEnabled", "SessionStorageEnabled", "IndexedDBAPIEnabled", "StorageAPIEnabled", "StorageAPIEstimateEnabled",
+        "FileSystemEnabled", "FileSystemWritableStreamEnabled", "AccessHandleEnabled", "CacheAPIEnabled", "CookieStoreAPIEnabled",
+        "CookieEnabled", "StorageAccessAPIEnabled", "BroadcastChannelEnabled", "WebLocksAPIEnabled", "ServiceWorkersEnabled",
+        "SharedWorkerEnabled", "NotificationsEnabled", "NotificationEventEnabled", "DeclarativeWebPush", "PushAPIEnabled",
+        "WebAuthenticationEnabled", "DigitalCredentialsEnabled", "ApplePayEnabled", "AsyncClipboardAPIEnabled", "WebShareEnabled",
+        "WebShareFileAPIEnabled", "MediaDevicesEnabled", "ScreenCaptureEnabled", "GeolocationAPIEnabled", "ScreenWakeLockAPIEnabled",
+        "SpeechRecognitionEnabled", "GamepadsEnabled", "DeviceOrientationEventEnabled",
+    ]
+
+    /// Checks only (`SRTFLOW_WEB_MOTION_TEST_NO_WEBGPU=1`): WebKit's WebGPU switched off in every view, as a WebView without
+    /// WebGPU would be (macOS 15 is not testable on a real Mac here: docs/plans/2026-12-18-code-shots.md, section 2, item 7).
+    static var testWithoutWebGPU: Bool { ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_TEST_NO_WEBGPU"] == "1" }
+
+    /// Checks only (`SRTFLOW_WEB_MOTION_TEST_MISSING_SWITCH=1`): one of the secure origin's switches is missing, as on a WebKit
+    /// that doesn't have it: the secure load is refused (fail closed) and the calibration says WebGPU is unavailable.
+    static var testMissingSwitch: Bool { ProcessInfo.processInfo.environment["SRTFLOW_WEB_MOTION_TEST_MISSING_SWITCH"] == "1" }
+
     /// One rule: block every URL. The page itself comes from `loadHTMLString`, which is not a load these rules see.
     static func compileRuleList(storeDirectory: URL) async throws -> WKContentRuleList {
         try FileManager.default.createDirectory(at: storeDirectory, withIntermediateDirectories: true)
@@ -62,8 +96,9 @@ enum Lockdown {
         }
     }
 
-    /// A locked configuration with the given scripts (all at document start, page world, main frame only).
-    static func configuration(ruleList: WKContentRuleList, scripts: [String]) throws -> WKWebViewConfiguration {
+    /// A locked configuration with the given scripts (all at document start, page world, main frame only); `secure` for a
+    /// `webgpu` attempt's load at the secure origin, which switches off what a secure context adds as well.
+    static func configuration(ruleList: WKContentRuleList, scripts: [String], secure: Bool = false) throws -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
@@ -73,6 +108,8 @@ enum Lockdown {
         configuration.allowsAirPlayForMediaPlayback = false
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         try switchOff(switchedOffFeatures, in: configuration.preferences)
+        if secure { try switchOff(secureContextFeatures + (testMissingSwitch ? ["NoSuchFeatureForChecks"] : []), in: configuration.preferences) }
+        if testWithoutWebGPU { try switchOff(["WebGPUEnabled"], in: configuration.preferences) }
         let content = WKUserContentController()
         content.add(ruleList)
         for source in scripts {
@@ -124,10 +161,19 @@ enum Lockdown {
     }
 }
 
-/// Refuses everything except the page's own first load; reports load results and a dead WebContent process.
+/// Refuses everything except the page's own first load, at the one URL its load was meant for (`about:blank`, or the secure
+/// origin for a `webgpu` attempt); reports load results and a dead WebContent process, and keeps what it decided (the
+/// calibration's proof reads it).
 @MainActor
 final class LockedNavigation: NSObject, WKNavigationDelegate, WKUIDelegate {
+    private let expected: String
     private var firstLoadAllowed = false
+    /// Every navigation decided, in order: "allowed <url>" or "cancelled <url>".
+    private(set) var decided: [String] = []
+
+    init(expected: URL?) {
+        self.expected = expected?.absoluteString ?? "about:blank"
+    }
     private var loading: CheckedContinuation<Void, Error>?
     /// Set when the page's WebContent process ended (memory, crash, killed).
     private(set) var processEnded = false
@@ -151,9 +197,10 @@ final class LockedNavigation: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
-        let first = !firstLoadAllowed && action.targetFrame?.isMainFrame == true
-            && action.request.url?.absoluteString == "about:blank"
+        let url = action.request.url?.absoluteString ?? ""
+        let first = !firstLoadAllowed && action.targetFrame?.isMainFrame == true && url == expected
         if first { firstLoadAllowed = true }
+        if decided.count < 64 { decided.append((first ? "allowed " : "cancelled ") + String(url.prefix(200))) }
         decisionHandler(first ? .allow : .cancel)
     }
 

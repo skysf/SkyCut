@@ -72,7 +72,7 @@ public enum MCPTimeArguments {
         case .setTransition: return ["duration"]
         case .setText: return textTimes
         case .setTexts: return textTimes.map { "texts[]." + $0 }
-        case .setMotion: return ["at", "hit_at", "duration", "hit"]
+        case .setMotion: return ["at", "hit_at", "duration", "hit", "range[]"]
         case .setShape: return shapeTimes
         case .setShapes: return shapeTimes.map { "shapes[]." + $0 }
         case .setFilter: return ["start", "duration"]

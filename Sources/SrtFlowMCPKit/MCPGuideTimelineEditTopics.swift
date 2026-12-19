@@ -14,7 +14,8 @@ enum MCPGuideTimelineEditTopics {
         previousCard: MCPGuidePreviousCardsBatch2.getTimeline,
         sections: [
             MCPGuideWrittenTopics.overview(MCPGuidePreviousCardsBatch2.getTimeline, """
-            get_timeline reads the whole timeline; it never changes anything.
+            get_timeline reads the whole timeline; it never changes anything. A code shot's web_motion lists its moments, and a \
+            clip tied to one says follows (skycut_guide topic=set_motion section=ties).
             """),
             // Inspector names and ids: docs/architecture/ai-control-mcp.md section 4, item 23.
             MCPGuideSection(name: "contents", about: "tracks, items, ids and settings in the result", text: """
@@ -68,6 +69,15 @@ enum MCPGuideTimelineEditTopics {
             against what is around them, with the edges that moved); gaps (silence or black that opened or closed); \
             unchanged; spots to watch (at most 12, more_spots counts the rest) and could_not_check. Only in_pause is \
             clean; file_edge and anything not measured are not.
+
+            With code shots, moments says what the round did to them: moments moved, new, gone or not_shown (trimmed out); \
+            drawn_again (the same page under another movie: another method or rendering environment) and stepped_down (drawn \
+            with a simpler method: look at it); part_renders (only the redrawn seconds changed, the kept ones are the very \
+            frames they were); ties (made, removed or changed: what follows which moment now); followed (tied items that moved \
+            with their moment; with: the tied item a subtitle line went along with); off_moment (tied items off_by seconds off \
+            their moment, with why: before_start, voice_over_voice, other_system or linkage_off: move them back or tie them \
+            again with set_motion ties); near_moment (items and V1 cuts that sat on a moment and no longer do; gone: a tied \
+            item merged into another or deleted).
 
             fixes lists the fixes that keep every heard word: a cut on speech moved into the pause next to it, a short fade \
             at a loud hard cut, a picture's sound slid back in step as before the round. ready ones go in one call, \

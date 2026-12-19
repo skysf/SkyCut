@@ -40,6 +40,9 @@ struct WebMotionInspectorSection: View {
                 Text(verbatim: warning).font(.caption).foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            // A code shot's moments, kept spans and drawing method (code-shots plan section 11), from the clip's own records.
+            let notes = CodeShotNotes(clip: clip)
+            if !notes.isEmpty { CodeShotNotesView(notes: notes) }
             if model.isStale {
                 Text("This motion changed. Reload its parameters before re-rendering.")
                     .font(.caption).foregroundStyle(.orange)

@@ -35,14 +35,23 @@ enum AIInspectionPicture {
         var outcome = Outcome()
         guard !VideoEditExportGraph.isAudioOnly(state) else { return outcome }
         let sampling = AIInspection.sampleTimes(scope, frame: state.frameRate.secondsPerFrame)
-        (outcome.sampled, outcome.omitted) = (sampling.times, sampling.omitted)
-        var black: [Double] = []
+        outcome.omitted = sampling.omitted
+        var black: [Double] = [], leftOut: [EditClip] = []
         for start in stride(from: 0, to: sampling.times.count, by: 12) {
             if token.isCancelled { throw CancellationError() }
             let times = Array(sampling.times[start..<min(start + 12, sampling.times.count)])
             let batch = try await pictures(state, style: style, file: file, at: times)
-            if batch.count != times.count { limitations.append("Some requested pictures were unreadable; missing frames were not treated as black.") }
-            black += batch.filter { AIBlackBars.luma(of: $0.image).map(AIInspection.isBlack) ?? false }.map(\.time)
+            outcome.sampled += batch.frames.map(\.time)
+            let dark = batch.frames.filter { AIBlackBars.luma(of: $0.image).map(AIInspection.isBlack) ?? false }.map(\.time)
+            guard file == nil else { black += dark; continue }
+            // A clip the composition left out is missing from every picture it is in, black or not; black there isn't the film's.
+            leftOut += AIClipsWithoutPicture.onScreen(state, at: times, leftOut: batch.leftOut).filter { clip in !leftOut.contains { $0.id == clip.id } }
+            black += dark.filter { AIClipsWithoutPicture.onScreen(state, at: [$0], leftOut: batch.leftOut).isEmpty }
+        }
+        if !leftOut.isEmpty {
+            let ids = AIShortIDs(state: state)
+            limitations.append("SkyCut could not put these clips into the timeline's picture; the pictures they should be in were judged "
+                + "without them, and black there was not reported: \(leftOut.map { "\(ids.short($0.id)) \($0.name)" }.joined(separator: ", ")).")
         }
         let range = named ?? 0...scope.duration
         var scanned = false
@@ -51,13 +60,19 @@ enum AIInspectionPicture {
             outcome.frameScan = found.summary
             scanned = true
         }
-        if !scanned { outcome.findings += AIInspection.blackRuns(sampled: sampling.times, black: black) }
+        if !scanned {
+            outcome.findings += AIInspection.blackRuns(sampled: sampling.times, black: black)
+            if outcome.sampled.count < sampling.times.count {
+                limitations.append("SkyCut could read only \(outcome.sampled.count) of the \(sampling.times.count) sampled pictures; the "
+                    + "others were not checked for black (nor taken for it).")
+            }
+        }
         outcome.findings += try await sourceCuts(state, range: range, limitations: &limitations, token: token)
         return outcome
     }
 
     /// 时间线那一刻的画面（时间线快照），或者成片文件里的那一帧。
-    static func pictures(_ state: TimelineState, style: BurnInStyle, file: URL?, at times: [Double]) async throws -> [AIFrameSampler.Frame] {
+    static func pictures(_ state: TimelineState, style: BurnInStyle, file: URL?, at times: [Double]) async throws -> AIFrameSampler.Read {
         if let file { return await AIFrameSampler.frames(ofVideo: file, at: times, maxSide: 1280, tolerance: 0.001) }
         return try await AIFrameComposer.frames(of: state, at: times, subtitleStyle: style)
     }

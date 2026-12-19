@@ -39,6 +39,10 @@ enum AIProjectTools {
             "project": .object(projectInfo),
             "projects": AIProjectStatus.openProjects(session: AICallContext.current?.session, cloudTasks: cloudTasks),
             "cloud_tasks": cloudTasks.json(),
+            // What this Mac was measured to draw code shots with: read from what is kept, never measured here (code-shots plan 8.4).
+            "motion_rendering": WebMotionCapabilities.summary(await WebMotionCapabilities.shared.known()),
+            // SkyCut's Neural Engine work and macOS's compile service: the monitor's last report, never a probe (Neural Engine plan 8.2).
+            "neural_engine": NeuralEngineStatusJSON.current(),
             "folders": .array(workspace.folders.map { .string($0.path) }),
             "output_folder": .string(workspace.outputFolder(.exports, project: project).path),
             "jobs": .array(AIJobs.shared.running.map { AIJobs.shared.json($0) }),

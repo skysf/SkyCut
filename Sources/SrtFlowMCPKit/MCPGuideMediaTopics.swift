@@ -174,7 +174,10 @@ enum MCPGuideMediaTopics {
             Timeline and files. Without file, look composes the timeline exactly as the preview shows it, at time, times (up to 12) or \
             count moments (1 to 12) across clip_id, and lists the visible items per frame. With file, times are seconds in that file; \
             without times it spreads count frames (default 6) across source_in to source_out or the whole file. Each frame comes with \
-            Vision's labels (rough guesses: trust the picture), face, person, subject and text boxes, brightness and black bars. For a \
+            Vision's labels (rough guesses: trust the picture), face, person, subject and text boxes, brightness and black bars. \
+            vision_coverage says how many of the frames asked for Vision described; a frame that says not checked, or picture: not \
+            read (a damaged file, counted in not_read), was not looked at: conclude nothing from it. clips_without_picture names \
+            clips SkyCut could not put into the timeline's picture: what shows there instead isn't the film's. For a \
             file, video and image report the file's own size; the pictures you receive are scaled down, and the export size comes from \
             export_video and get_job. image=false returns only the text (for models that cannot see images); size picks small, medium \
             or large pictures. A timeline frame where no picture covers part of the canvas also has uncovered: a bare edge (left, \
@@ -208,7 +211,9 @@ enum MCPGuideMediaTopics {
             Text on screen. text_scan=true with a video file or clip_id samples every 2 seconds and finds burned-in subtitle bands, fixed \
             text such as watermarks and logos, and slides or screens full of text, each with boxes. The result gives cover boxes that \
             set_shape kind=blur or kind=mosaic can use directly, and a crop hint for a subtitle band (it crops the whole band: look again \
-            afterwards). With clip_id it also reports subtitle_overlaps, where the project's subtitles collide with on-screen text.
+            afterwards). With clip_id it also reports subtitle_overlaps, where the project's subtitles collide with on-screen text. \
+            Unless every frame was described, found says how many were and why not the rest: text may stay on screen all the same; \
+            subtitle_overlaps then lists only the collisions it found, or says not checked.
             """),
             MCPGuideSection(name: "pitfalls", about: "files, outside files, videos SkyCut cannot open, Vision guesses", text: """
             Pitfalls. files samples up to 24 files at their middle in one sheet, which is cheaper than looking at them one by one. Files \
@@ -223,8 +228,7 @@ enum MCPGuideMediaTopics {
             (the call it waits behind). Call get_job with that job_id and wait_seconds 30 until the status is done: the look's own answer \
             is under result and the picture comes with it. Do not send the same look again; cancel_job stops it, and a queued look then \
             never starts. Looks do not wait for each other: several looks on one project, or from several AI sessions, run side by side. \
-            A look waits only for the edits sent before it, and edits sent after it do not wait for its frames; shots=true is the \
-            exception and keeps its project's calls waiting until it is done.
+            A look waits only for the edits sent before it, and edits sent after it do not wait for its frames, with shots=true too.
             """)
         ],
         examples: [

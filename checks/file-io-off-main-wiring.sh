@@ -320,6 +320,7 @@ done
 KNOWN_LAUNCHERS="Sources/SrtFlow/AIFinderSelection.swift Sources/SrtFlow/AppUpdate/AppUpdateRelaunch.swift
 Sources/SrtFlow/AppUpdate/AppUpdateStager.swift Sources/SrtFlow/ChildProcess.swift Sources/SrtFlow/FFmpegProcess.swift
 Sources/SrtFlow/FFmpegRuntimeProbe.swift Sources/SrtFlow/InstallerDisk.swift Sources/SrtFlow/MediaProbe.swift
+Sources/SrtFlow/NeuralEngine/NeuralEngineChild.swift
 Sources/SrtFlow/StillImageClipFactory.swift Sources/SrtFlow/WebMotion/WebMotionHelperProcess.swift"
 LAUNCHERS="$(grep -rnE '(^|[^A-Za-z_.])(Process\(\)|posix_spawn\()' Sources/SrtFlow --include='*.swift' \
   | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' | cut -d: -f1 | LC_ALL=C sort -u | tr '\n' ' ' || true)"

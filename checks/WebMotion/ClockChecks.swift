@@ -66,7 +66,9 @@ enum ClockChecks {
             try await web.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: .page)
         }
         func draw(_ t: Double) async throws -> [String] {
-            try await call(PageClock.drawFrameCall, ["t": t, "backdrop": false]) as? [String] ?? []
+            let drawn = try await call(PageClock.drawFrameCall, ["t": t, "backdrop": false]) as? [String: Any]
+            check(drawn?["errors"] is [String] && drawn?["capability"] is NSNull, "frame \(t): the clock answers { errors, capability: null }")
+            return drawn?["errors"] as? [String] ?? []
         }
         func log() async throws -> [String] { try await call("return window.__log.splice(0);") as? [String] ?? [] }
 

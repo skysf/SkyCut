@@ -1592,6 +1592,63 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
     showed when the person clicked. A stale or busy project
     applies nothing (`stale_revision`, `busy`, `stopped`, `nothing_to_fix`) and says to read the changes again; the result lists
     `fixed`, `held` and `before_fixes_version`; the fixes are one undo step ("Apply AI Fixes") and count as the round's own.
+72. **Code shots: set_motion `range` and `ties`, add_clips `follow`; get_timeline's `moments` and `follows`; get_status's
+    `motion_rendering`** (2026-12-19; the contracts: [code shots](code-shots.md)). Ties and part renders are the AI's only in this
+    block (user, 2026-12-18: the person ties nothing by hand and has no part render in the inspector); code shots cost no credits
+    and never ask, in either permission mode, like every AI-written page (items 6 and 64).
+    - `set_motion clip_id=<shot> range=[from, to]` (page seconds; with a changed page, template, parameters or fonts; never beside
+      at, hit_at, hit, duration, format, track, ties or restore) draws only those frames over the shot's movie, keeps the rest byte
+      for byte and answers `part` (`drawn`, `kept_byte_for_byte`, `seams_checked_at`) and `range` (`requested`, `applied`: an end past
+      the shot's is drawn to its end). A refusal is `isError` with `reason`, plain words, `changed: false` and `next_step`: the same
+      call without `range`, or for a movie from before code shots one render of the shot as it is first (reasons in
+      [code shots](code-shots.md) section 4).
+    - `set_motion clip_id=<shot>` without `range`, with something that changes the drawing or nothing else at all, is an explicit whole
+      render: every frame with the newest page, a composite's recipe dropped (`note`), a movie from before code shots drawn again once
+      and bound. A call that only moves or renames the shot reuses its movie. `unchanged: true` only when the movie was taken as it was
+      and neither the clip nor its lane differs. A range, and a render that names no place and keeps the length, stay in the shot's
+      slot, on V1 too.
+      `range[]` is one of set_motion's time paths, refused in the router outside 0–86,400 s
+      ([MCP edit parameters](mcp-edit-parameters.md)).
+    - `set_motion clip_id=<shot> ties: ["<item id>:<moment>", "<item id>:"]` goes alone and is a plain edit: one `perform` in one
+      `AIUndoGrouping.step`, `changed` read from the state, the round noted as for any edit; never AIMotionTool's render path,
+      which could call it unchanged. Every refusal has a `reason` and a `next_step`: `not_tieable`, `tied_elsewhere`,
+      `moment_unknown`, `moment_not_shown`, `too_far`, `unknown_item`, `not_a_shot`, `ties_with_other`, `ties_invalid`.
+    - `add_clips` `follow: "<shot id>.<moment>"` lands an item's hit (else its start) on a moment and ties it there; refused
+      beside start, hit_at, insert=true or sound=separate (`follow_with_other`), and for a picture not bound for V2 or higher
+      (`not_tieable`), each with its `next_step`. Right before the commit, after the call's last await, the moment is looked at again:
+      gone or no longer shown, the call is refused and adds nothing; moved, the landing is worked out again from where it is now (near
+      0:00 the item's head is trimmed), refused when too little of it would be left (`moment_too_early`), when its hit is outside what
+      plays of the file (`hit_outside`) or when the tie couldn't be stored or wouldn't hold (`too_far`, `not_tieable`).
+    - set_motion's answer adds `moments`, `moment_warnings`, up to three shown moments in `look_times`, `note` when a whole render
+      dropped a recipe, and `method {used, wanted, why}` when the movie was drawn with a simpler method; its renders are the only
+      strict ones (a malformed `window.motion.moments` fails `frame_entry` in the AI's own call). Results that report linkage add
+      `followed` and `not_followed` ([linkage](timeline-linkage.md) rule 14); sync_voiceover's too.
+    - get_timeline: a web motion lists its `moments` (`name`, `local`, and `at` while its piece shows it), only when its page
+      names some; a tied clip says `follows: "<shot>.<moment>"`. The plan had every tied item say it, with `off_by` when off;
+      the code marks tied clips only; the edit receipt says which ties a round made, removed or changed (`ties`) and who is off and by
+      how much (`off_moment`), for texts, shapes, filters and lines too.
+    - get_status's `motion_rendering`: `"unknown"` until this launch's first calibration (when a page that names its methods first
+      renders), else the methods this Mac was measured to draw with and why WebGPU isn't one. It only reads what is kept: no probe,
+      no job.
+    - Catalog: 99,672 → 99,908 of 100,000; set_motion's parameters 2,348 bytes and add_clips' 2,538, of 4,500. No limit rose; the
+      room came from set_motion's own descriptions, which now point at its guide ([MCP guide](mcp-guide.md) item 22).
+73. **The Neural Engine: no call waits on macOS's compile service; get_status `neural_engine`; `set_settings
+    restart_neural_engine=true` only asks** (2026-12-19, the [Neural Engine plan](../plans/2026-12-18-neural-engine-status.md);
+    the rules: [the Neural Engine](neural-engine.md)). Vision, the sound classifier and Kokoro run only through `NeuralWork`,
+    each caller answered by its deadline (a look's frames share 60 s, subject focus 15 s, listen's words 60 s, a voice line
+    60 s): looks say per frame what Vision found or `not checked` and why, with `vision_coverage` over the frames asked for (the
+    ones SkyCut couldn't read apart, `not_read`, their entries `picture: not read`), and a timeline look names the clips its
+    composition leaves out (`clips_without_picture`); text_scan says that no text stays on screen only with every frame described,
+    else how many it is from; subject focus centres and says the Neural Engine was busy; listen describe says `coverage.labels` /
+    `coverage.words`; a Kokoro line fails with `retryable: true`. Every look, shots included, lets its project's line go once it
+    has read the project. get_status's `neural_engine` (and get_settings' general section, the same object) reads the one
+    report like `motion_rendering`: never a probe. The AI can only ask for a restart (the user's decision 4): the field goes
+    alone (else refused, nothing written), runs on no line, and only in slow, stuck or unknown shows the pill and answers
+    `waiting_for_user` and `next_step`, whose words send the person to Restart… only while it is there (else: nothing to stop
+    now, or they have clicked already); a repeat while pending gets the same answer; both permission modes alike, never a
+    confirm_token. Only the person's click does anything: it asks macOS for an administrator's permission to stop the service, and
+    macOS starts it again when it needs it (no answer promises a restart). Catalog: set_settings'
+    daily-limit clause moved into its guide topic to make room for the field (no limit raised).
 
 ## 五、这一轮、停止、撤销这一轮
 

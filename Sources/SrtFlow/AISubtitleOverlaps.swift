@@ -39,6 +39,15 @@ enum AISubtitleOverlaps {
         return result
     }
 
+    /// The project's subtitle lines shown during this clip (visible tracks and lines only).
+    static func lines(in state: TimelineState, during clip: EditClip) -> [(cue: SubtitleCue, track: SubtitleTrack)] {
+        state.subtitleScreenBlocks().flatMap { block in
+            zip(block.tracks, block.layers).flatMap { track, layer in
+                layer.filter { $0.end > clip.timelineStart && $0.start < clip.timelineEnd }.map { (cue: $0, track: track) }
+            }
+        }
+    }
+
     /// 相交到看得出来才算：交集的宽和高都超过画面的 0.5%（描边那一圈擦过去不算撞）。
     static func meets(_ a: CGRect, _ b: CGRect) -> Bool {
         let shared = a.intersection(b)
@@ -59,15 +68,9 @@ enum AISubtitleOverlaps {
         }
         marks.removeAll { $0.rects.isEmpty }
         guard !marks.isEmpty else { return }
-        let range = clip.timelineStart...clip.timelineEnd
-        let blocks = state.subtitleScreenBlocks()
-        let cues = blocks.flatMap { block in
-            zip(block.tracks, block.layers).flatMap { track, layer in
-                layer.filter { $0.end > range.lowerBound && $0.start < range.upperBound }.map { (cue: $0, track: track) }
-            }
-        }
+        let cues = lines(in: state, during: clip)
         guard !cues.isEmpty else { return }
-        let boxes = AISubtitleBoxes.boxes(in: blocks, style: style, canvas: canvas, within: range)
+        let boxes = AISubtitleBoxes.boxes(in: state.subtitleScreenBlocks(), style: style, canvas: canvas, within: clip.timelineStart...clip.timelineEnd)
         let overlaps = find(marks: marks, boxes: boxes, cues: cues)
         payload["subtitles_checked"] = .number(Double(cues.count))
         payload["subtitle_overlaps"] = .array(overlaps.prefix(maxReported).map { overlap in

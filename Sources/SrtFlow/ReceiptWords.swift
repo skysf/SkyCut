@@ -57,6 +57,31 @@ enum ReceiptWords {
             case "translation": return L10n("Translated subtitle edited")
             default: return L10n("Subtitle edited")
             }
+        case .moment(let name, let change):
+            switch change {
+            case .moved: return String(format: L10n("Moment “%@” moved"), name)
+            case .new: return String(format: L10n("New moment “%@”"), name)
+            case .gone: return String(format: L10n("Moment “%@” is gone"), name)
+            case .hidden: return String(format: L10n("Moment “%@” trimmed out"), name)
+            }
+        case .drawnAgain(let track): return String(format: L10n("Motion on %@ rendered again"), track)
+        case .tie(let name, let change):
+            switch change {
+            case .made: return String(format: L10n("Tied to moment “%@”"), name)
+            case .removed: return String(format: L10n("No longer tied to moment “%@”"), name)
+            case .changed: return String(format: L10n("Tie to moment “%@” changed"), name)
+            }
+        case .offMoment(let name, let why):
+            switch why {
+            case .linkageOff?: return String(format: L10n("Not on moment “%@”: Linkage was off"), name)
+            case .beforeStart?: return String(format: L10n("Not on moment “%@”: it would start before 0:00"), name)
+            case .voiceOverVoice?: return String(format: L10n("Not on moment “%@”: it would cover other speech"), name)
+            case .otherSystem?:
+                return String(format: L10n("Not on moment “%@”: its motion was rendered again in another rendering environment"), name)
+            case nil: return String(format: L10n("Not on moment “%@”"), name)
+            }
+        case .nearMoment(let name): return String(format: L10n("No longer on moment “%@”"), name)
+        case .steppedDown(let track): return String(format: L10n("Motion on %@ drawn with a simpler method"), track)
         }
     }
 

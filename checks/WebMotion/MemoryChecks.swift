@@ -36,8 +36,13 @@ enum MemoryChecks {
     }
 
     private static func injectedPressure() async {
+        // Critical from the tick that knows a WebKit process, so that its end is checked too: from the start, GitHub's runner is killed
+        // before its helper has reported one (2026-12-19).
+        let known = Known()
         var critical = WebMotionHelperProcess.Watch()
-        critical.memory.pressure = { .critical }
+        critical.interval = 0.05
+        critical.didSample = { pids, _ in if pids.count > 1 { known.now() } }
+        critical.memory.pressure = { known.already ? .critical : .normal }
         let out = await runHelper(Fixture.job(Pages.plain, name: "critical", limits: Fixture.tight), watch: critical, within: 40)
         check(out.killed?.reason == .memoryPressure && out.report.helperSignal == SIGKILL && out.seconds < 10 && out.processesEnded,
               "the Mac out of memory: SkyCut kills a normal render at once: \(out.killed?.message ?? out.outcome)")
@@ -78,4 +83,12 @@ enum MemoryChecks {
         chmod(url.path, 0o755)
         return url
     }
+}
+
+/// Set once a watch sample held more than the helper itself (the watch's own queue sets and reads it).
+private final class Known: @unchecked Sendable {
+    private let lock = NSLock()
+    private var set = false
+    func now() { lock.withLock { set = true } }
+    var already: Bool { lock.withLock { set } }
 }

@@ -15,6 +15,8 @@ import SrtFlowMCPKit
 // (`AIListenVoicePlan.Provenance`, docs/architecture/listening-engine.md section 3), and the reply says that instead.
 // Words, never "music / not music": the classifier calls a low drone "music" (MCP-44), and the traits can't classify either.
 // A listen job (AIJobs: App Nap stays off; the mix lane: one at a time); waits up to `inlineSeconds`, else returns the job id.
+// The classifier and the words each answer within their own bound (NeuralWork, BoundedReply) and say `not_checked` with why
+// otherwise, so the job always ends and frees the mix lane (Neural Engine plan 7.4).
 // Not here: the measures (their files), the result's shape (AIListenSourceReport).
 
 @MainActor
@@ -118,7 +120,8 @@ enum AIListenSourceSound {
         work.job = job
         AIWorkQueue.shared.submit(.mix, jobID: job.id) {
             work.started = true
-            Task { @MainActor in
+            // cancel_job and Stop cancel this task too (stop.stop()), so a call waiting for the classifier answers at once.
+            stop.task = Task { @MainActor in
                 do {
                     let detail = try await describe(target, stop: stop)
                     AIJobs.shared.finish(job, .done, detail: .object(detail))
@@ -149,16 +152,30 @@ enum AIListenSourceSound {
         }
     }
 
+    /// What classifies the samples: macOS's classifier; checks put one that never answers here (scripts/check-neural-engine.sh).
+    nonisolated(unsafe) static var classifier: @Sendable ([Float], Double) throws -> [SoundLabelScores.Window] = {
+        try SoundLabelScores.classify($0, sampleRate: $1)
+    }
+
     private static func describe(_ target: Target, stop: AIListenSourceStop) async throws -> [String: JSONValue] {
         let reading = try await AIListenAudioWindow.read(target.url, from: target.from, to: target.to,
                                                          until: Date().addingTimeInterval(readSeconds), edges: target.edges, keepsSamples: true)
         guard let samples = reading.samples else { throw AIToolError("SkyCut could not read this sound.") }
         if stop.stopped { throw CancellationError() }
         let rate = reading.peaks.sampleRate
-        let measured = await MediaReadQueue.run(on: MediaReadQueue.analysis) { () -> Result<([SourceSoundDescription.Window], [SoundLabelScores.Window]), Error> in
-            Result { (SourceSoundDescription.describe(samples, sampleRate: rate), try SoundLabelScores.classify(samples, sampleRate: rate)) }
+        // SkyCut's own traits always (the CPU, on analysis); the classifier's whole call, buffers included, as one Neural Engine
+        // attempt that answers by its deadline (Neural Engine plan 7.4): a stuck classifier no longer holds the job or the mix lane.
+        let traits = await MediaReadQueue.run(on: MediaReadQueue.analysis) { SourceSoundDescription.describe(samples, sampleRate: rate) }
+        if stop.stopped { throw CancellationError() }
+        let labels: AIListenSourceReport.Labels
+        let classify = classifier
+        switch await NeuralWork.shared.run(.classifier, within: NeuralEngineState.Kind.classifier.softDeadline, stop: { stop.stopped }, {
+            try classify(samples, rate)
+        }) {
+        case .success(let windows): labels = .checked(windows)
+        case .failure(.cancelled): throw CancellationError()
+        case .failure(let miss): labels = .notChecked(miss.why)
         }
-        let (traits, labels) = try measured.get()
         if stop.stopped { throw CancellationError() }
         let words = await AIListenSourceWords.words(target.url, from: reading.sourceStart, to: reading.to)
         if stop.stopped { throw CancellationError() }
@@ -170,10 +187,30 @@ enum AIListenSourceSound {
     }
 }
 
-/// The job's stop flag (set on the main actor, read between steps).
+/// The job's stop flag (set on the main actor, read between steps and by NeuralWork while it waits) and its task, cancelled
+/// with it.
 final class AIListenSourceStop: @unchecked Sendable {
     private let lock = NSLock()
     private var flag = false
+    private var running: Task<Void, Never>?
     var stopped: Bool { lock.withLock { flag } }
-    func stop() { lock.withLock { flag = true } }
+
+    var task: Task<Void, Never>? {
+        get { lock.withLock { running } }
+        set {
+            let cancel = lock.withLock { () -> Bool in
+                running = newValue
+                return flag
+            }
+            if cancel { newValue?.cancel() }
+        }
+    }
+
+    func stop() {
+        let task = lock.withLock { () -> Task<Void, Never>? in
+            flag = true
+            return running
+        }
+        task?.cancel()
+    }
 }

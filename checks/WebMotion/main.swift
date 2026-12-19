@@ -4,6 +4,7 @@ import Foundation
 // the production API and runner with the real helper (`SRTFLOW_WEB_MOTION_HELPER`), and its main-thread heartbeat must
 // keep beating through every hostile page. docs/architecture/web-motion-renderer.md.
 
+setbuf(stdout, nil)   // every line as it comes: a run stopped at its bound still shows how far it got
 Task { @MainActor in
     guard !Fixture.helper.isEmpty, FileManager.default.isExecutableFile(atPath: Fixture.helper) else {
         print("✗ SRTFLOW_WEB_MOTION_HELPER does not point at the built skycut-web-motion (scripts/check-web-motion.sh sets it)")
@@ -23,6 +24,12 @@ Task { @MainActor in
     if wanted("alpha") { await AlphaChecks.run() }
     if wanted("format") { await FormatChecks.run() }
     if wanted("scale") { await ScaleChecks.run() }
+    if wanted("bars") { await ScrollBarChecks.run() }
+    if wanted("secure") { await SecureChecks.run() }
+    if wanted("gpu") { await GPUChecks.run() }
+    if wanted("methods") { await MethodChecks.run() }
+    if wanted("moments") { await MomentChecks.run() }
+    if wanted("parts") { await PartChecks.run() }
     if wanted("hostile") { await HostileChecks.run() }
     if wanted("reach") { await ReachChecks.run() }
     if wanted("memory") { await MemoryChecks.run() }

@@ -4,7 +4,7 @@ import Foundation
 //
 // 管什么：磁吸（`TimelineState.mainMagnet`，跟着工程走、存进工程文件）开着时，哪些改动之后要排紧 V1：只有改到了 V1 的排布
 //（段的先后、起点、时长、转场），或者磁吸是这次才打开的。改字幕、音量、别的轨永远不动 V1。排完报一句挪了几段（给 AI 的结果）。
-// 不管什么：怎么排（`TimelineState.packMain` / `packedStarts`）、开关本身（工具栏、`VideoEditProject.setMagnet`）。
+// 不管什么：怎么排（`TimelineState.packMain` / `MainTrackPacking.starts`）、开关本身（工具栏、`VideoEditProject.setMagnet`）。
 //
 // 为什么（docs/bugfixes/2026-10-02-magnet-closes-v1-gaps-on-any-edit.md）：以前磁吸是全 App 一份、每次 perform 收尾都排一遍。
 // 磁吸被记住为开、又打开一个 V1 有缝的工程（缝是磁吸关着时留的），改一条音量曲线就把整条 V1 合拢，联动把压在上面的 97 样东西

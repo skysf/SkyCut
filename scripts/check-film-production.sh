@@ -22,6 +22,7 @@ xcrun swiftc \
   -I "${BUILD_DIR}/Modules" \
   -o "${OUT_DIR}/productioncheck" \
   Sources/SrtFlow/VideoEditModels.swift \
+  Sources/SrtFlow/MainTrackPacking.swift \
   Sources/SrtFlow/TimelineDuration.swift \
   Sources/SrtFlow/VideoEditWebMotionRecord.swift \
   Sources/SrtFlow/VideoEditVoiceBand.swift \
@@ -81,6 +82,7 @@ xcrun swiftc \
   Sources/SrtFlow/VideoEditClipVisibility.swift \
   Sources/SrtFlow/VideoEditTransitionHandles.swift \
   Sources/SrtFlow/VideoEditTimelineLinkage.swift \
+  Sources/SrtFlow/TimelineMomentFollow.swift \
   Sources/SrtFlow/TimelineLineage.swift \
   Sources/SrtFlow/VideoEditTimelineCaptionSource.swift \
   Sources/SrtFlow/VideoEditTimelineCueFollow.swift \
@@ -91,6 +93,7 @@ xcrun swiftc \
   Sources/SrtFlow/VideoEditProjectFile.swift \
   Sources/SrtFlow/ProjectHandsOff.swift \
   Sources/SrtFlow/WebMotionProjectFiles.swift \
+  Sources/SrtFlow/WebMotion/WebMotionPairLock.swift \
   Sources/SrtFlow/LinkGroupRepair.swift \
   Sources/SrtFlow/VideoEditMediaBookmarkCache.swift \
   Sources/SrtFlow/AudioLibraryCache.swift \

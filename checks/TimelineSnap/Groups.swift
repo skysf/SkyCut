@@ -17,5 +17,6 @@ func runSplitOutGroups() {
     checkLinkageVoiceCues() // 1k: subtitles made from a sound off V1 follow that sound, never the picture (LinkageVoiceCues.swift)
     checkLinkageMergedTranslations() // 1l: a merged translation goes by all its originals' speech (LinkageMergedTranslation.swift)
     checkLinkageLineage()   // 1m: pieces an edit cut keep what sat on them, by explicit lineage (LinkageLineage.swift)
+    checkLinkageMoments()   // 1n: what is tied to a code shot's moment follows it (rule 14, LinkageMoments.swift)
     checkMagnet()           // 1g：磁吸跟着工程走、只在改到 V1 的排布时排紧（Magnet.swift）
 }

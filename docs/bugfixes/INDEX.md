@@ -165,6 +165,7 @@
 - [2026-11-17 look silently took minutes, the calls behind it were dropped and its result lost](2026-11-17-look-hangs-and-dropped-calls.md) — A read lets its line go once it has read the project; work that can outlast the helper's 120 s answers with a job id first.
 - [2026-11-18 Look misses the project-switch wait](2026-11-18-look-switch-wait-outside-timer.md) — Start the answer deadline before target selection, then bind only the selected project.
 - [2026-10-14 AI 用 look 看转场和成片对不上](2026-10-14-look-transitions-differ-from-export.md) — 写下的「做不到」要么去做、要么在用到的地方说出来；压黑 / 闪白在两侧盖满且不透明时照 xfade 的公式算，否则仍是半程近似。
+- [2026-12-19 Looks dropped the frames they couldn't read and hung on a timeline with a damaged file](2026-12-19-looks-drop-unread-frames.md) — A helper that returns only what it could get hides what it couldn't: return both; a composed picture request over unreadable media never answers, so bound it.
 - [2026-11-06 台数满了却引导再买 Pro](2026-11-06-machine-limit-purchase-guidance.md) — 台数的原因优先：只给管理 Mac / 客服，不给购买入口。
 - [2026-10-02 磁吸开着时改一条音量曲线就合上 V1 的缝](2026-10-02-magnet-closes-v1-gaps-on-any-edit.md) — 会改工程内容的开关是工程的属性；一次编辑只许改它碰到的东西。
 - [2026-08-08 主轨乱序黑帧](2026-08-08-main-track-array-order-black-frame.md) — 主轨按时间顺序，竖版布局。
@@ -367,6 +368,7 @@
 - [2026-10-02 AI 起的 upscale 换源后扣费一直是「—」](2026-10-02-upscale-cost-lookup-killed-by-remove.md) — 异步补账要追着已落地的数据写；remove ≠ cancel。
 - [2026-10-28 检查器 Upscale 那一节还写着「fal.ai」](2026-10-28-upscale-inspector-still-says-fal.md) — 换提供方要连 verbatim 写死的名字一起搜。
 - [2026-10-28 Upscale 面板上不肯报价的那一行只写「—」](2026-10-28-upscale-panel-hides-why-quote-failed.md) — 会因内容失败的请求，原因要上界面；规则在服务器上的照它的话说。
+- [2026-12-18 Vision hung behind the Neural Engine's compile service, and everything waiting behind it](2026-12-18-vision-hangs-behind-neural-engine-compiles.md) — A framework call that waits on a system service gets its bound where it is called, and nothing (a queue, a line, a lane) stays held while it waits.
 - [2026-11-18 Automatic voice selection can crash when it fills the layer budget](2026-11-18-voice-auto-layer-budget-crash.md) — Validate automatic and explicit selections against the same budget before computing remaining capacity.
 - [2026-11-19 A voice-band cut set back to 0 while playing kept filtering, so the preview no longer matched the export](2026-11-19-voice-band-stays-all-pass-at-zero.md) — Flat in level is not the same sound: back at its neutral setting a filter must fade out to the dry samples, and a setting changed mid-stream needs a check across continuous blocks.
 - [2026-11-21 A voice change finished as a success with no speech in it](2026-11-21-voice-change-success-without-speech.md) — A paid job can fail after a charged stage: settle on the server's net charge, and give a direct path past a step that can quietly ruin some inputs.
@@ -397,6 +399,7 @@
 - [2026-12-05 Revising a web-motion page by clip_id lost its words, form and timing](2026-12-05-web-motion-page-revision-loses-values.md) — "Omitted values stay" means starting from the stored record and overriding only what the call passes.
 - [2026-11-17 A web-motion render overwrites track edits](2026-11-17-web-motion-render-overwrites-track-edits.md) — Async clip checks include lane identity and visibility; a vertical move need not change EditClip.
 - [2026-11-19 A same-fingerprint web-motion re-render could delete the movie a clip was using](2026-11-19-web-motion-rerender-deletes-cached-movie.md) — Replace a file others may be reading with one rename of a staged copy after every check, never remove-then-move; reuse a checked cache instead of forcing a render.
+- [2026-12-19 A web motion a few pixels taller than its frame had scroll bars in its movie on a Mac with a mouse](2026-12-19-web-motion-scroll-bars-in-movies.md) — A page's pixels must not depend on the Mac that draws it: not on its displays, its input devices or its settings.
 - [2026-12-13 A web-motion page that starts opaque and turns see-through later was refused](2026-12-13-web-motion-turning-clear-refused.md) — A movie's first frame settles whether it has alpha: also test a page that changes its kind on the way.
 - [2026-11-05 官网 404 被标成英文首页的副本](2026-11-05-website-404-canonical-is-home.md) — 错误页有独立 canonical，确认 / 404 页不收录。
 - [2026-11-05 官网演示停在封面且轨道像宽图](2026-11-05-website-demos-stall-on-posters.md) — 视口内主动加载、用解码器时钟；还原旧代码确认守卫变红。

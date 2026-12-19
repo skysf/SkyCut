@@ -32,12 +32,21 @@ struct WebMotionJob: Sendable {
     var format: WebMotionFormatRequest = .auto
     /// nil = `WebMotionLimits.standard(frames:)`.
     var limits: WebMotionLimits?
+    /// How this attempt draws, for a page whose skycut-methods tag names it (`MotionMethods.choose`); nil for every other page.
+    var method: String?
+    /// A render the AI asked for in this call: a malformed `window.motion.moments` fails instead of being read as none.
+    var strictMoments = false
+    /// Only some frames drawn now, the others kept from a movie (a range render), or a composite drawn again from its recipe.
+    var composite: WebMotionComposite?
+    /// The calibration that admits a `webgpu` attempt (the helper refuses one without a proven, matching calibration).
+    var capability: WebMotionCapability?
 
-    func request(writingTo path: URL) -> WebMotionRequest {
+    func request(writingTo path: URL, task: WebMotionTask = .render) -> WebMotionRequest {
         WebMotionRequest(html: page, parametersJSON: String(decoding: parameters, as: UTF8.self), duration: duration,
                          width: width, height: height, fps: fps, outputPath: path.path, layoutHeight: layoutHeight,
                          seed: seed, clockEpochMilliseconds: clockEpochMilliseconds, workers: workers, samples: samples,
-                         alpha: alpha, format: format, limits: limits)
+                         alpha: alpha, format: format, limits: limits, method: method, task: task, strictMoments: strictMoments,
+                         composite: composite, capability: capability)
     }
 }
 
@@ -58,6 +67,15 @@ enum WebMotionRenderError: Error, CustomStringConvertible {
     case killed(WebMotionKill)
     /// The renderer could not do its job (a lock unavailable on this macOS, the encoder failed, it crashed).
     case rendererFailed(String)
+    /// The method this attempt was given can't draw on this Mac (a lost or missing graphics device, no WebGL2): not the page's
+    /// fault; the next method is tried in a new run.
+    case capability(WebMotionCapabilityFailure)
+    /// Part of the shot can't be drawn this way (the seams differ, a see-through frame into a movie without alpha, the kept
+    /// movie changed…): render the whole shot.
+    case partRefused(WebMotionPartRefusal)
+    /// No method the page names can draw here (each one failed or isn't available): the last failure's kind, for the person's words,
+    /// and the text for the AI.
+    case noMethod(WebMotionCapabilityFailure.Kind, String)
     case cancelled
 
     var description: String {
@@ -67,6 +85,9 @@ enum WebMotionRenderError: Error, CustomStringConvertible {
         case .rejected(let result): result.failure?.message ?? "The page did not pass SkyCut's checks."
         case .killed(let kill): kill.message
         case .rendererFailed(let message): message
+        case .capability(let failure): failure.why
+        case .partRefused(let refusal): refusal.message
+        case .noMethod(_, let message): message
         case .cancelled: "The render was cancelled."
         }
     }
@@ -75,9 +96,13 @@ enum WebMotionRenderError: Error, CustomStringConvertible {
 enum WebMotionRenderer {
     /// `verify` runs on `WebMotionCacheFiles.queue` once the helper passed every check and before anything at `job.output`
     /// is replaced: throwing there, like a failed install, leaves what was at `job.output` as it was. The movie then takes
-    /// its place in one rename (`WebMotionCacheFiles.install`); what was there is never removed first.
+    /// its place in one rename (`WebMotionCacheFiles.install`); what was there is never removed first. `publish`, when given,
+    /// takes the place of that rename (the cache publishes a movie with its receipt, `WebMotionReceipts.publish`) and returns
+    /// the result that stands for the movie now at `job.output`.
     static func render(_ job: WebMotionJob, watch: WebMotionHelperProcess.Watch = .init(),
-                       verify: @escaping @Sendable (WebMotionResult) throws -> Void = { _ in }) async throws -> WebMotionRender {
+                       verify: @escaping @Sendable (WebMotionResult) throws -> Void = { _ in },
+                       publish: (@Sendable (_ staged: URL, _ result: WebMotionResult) throws -> WebMotionResult)? = nil)
+        async throws -> WebMotionRender {
         guard let helper = helperURL() else { throw WebMotionRenderError.helperMissing }
         // A folder of this render's own beside the output: whatever the helper leaves, killed or not, goes with it, and nothing else does.
         let folder = job.output.deletingLastPathComponent()
@@ -101,6 +126,7 @@ enum WebMotionRenderer {
                 defer { try? FileManager.default.removeItem(at: folder) }
                 let result = try accepted(report.outcome)
                 try verify(result)
+                if let publish { return try publish(work, result) }
                 do {
                     try WebMotionCacheFiles.install(work, at: output)
                 } catch {
@@ -124,6 +150,13 @@ enum WebMotionRenderer {
         case .finished(let result?, let status, _, _)
             where status == WebMotionExitCode.rejected || status == WebMotionExitCode.timeLimit:
             throw WebMotionRenderError.rejected(result)
+        case .finished(let result?, let status, _, _) where status == WebMotionExitCode.capability && result.capabilityFailure != nil:
+            // With the moments the attempt loaded, so the next attempt's can be compared with them (Codex CXSHOTS3 B7).
+            var failure = result.capabilityFailure!
+            failure.moments = failure.moments ?? result.moments
+            throw WebMotionRenderError.capability(failure)
+        case .finished(let result?, let status, _, _) where status == WebMotionExitCode.partRefused && result.partRefusal != nil:
+            throw WebMotionRenderError.partRefused(result.partRefusal!)
         case .finished(let result, let status, let signaled, let log):
             if let message = result?.failure?.message { throw WebMotionRenderError.rendererFailed(message) }
             var message = signaled ? "The motion renderer was stopped by the system (signal \(status))."
@@ -132,6 +165,24 @@ enum WebMotionRenderer {
             let tail = log.split(separator: "\n").suffix(5).joined(separator: "\n")
             throw WebMotionRenderError.rendererFailed(tail.isEmpty ? message : message + "\n" + tail)
         }
+    }
+
+    /// Measures what this Mac's WebView can draw with (`WebMotionCapability`): the helper's calibration run, under the same
+    /// lock, gate and watch as a render; nothing is written. docs/plans/2026-12-18-code-shots.md, section 8.4.
+    static func calibrate(watch: WebMotionHelperProcess.Watch = .init()) async throws -> WebMotionCapability {
+        guard let helper = helperURL() else { throw WebMotionRenderError.helperMissing }
+        let job = WebMotionJob(page: "<!doctype html>", parameters: Data("{}".utf8), duration: 1, width: 64, height: 16, fps: 1,
+                               output: FileManager.default.temporaryDirectory.appendingPathComponent("calibration.mov"))
+        let request = job.request(writingTo: job.output, task: .calibrate)
+        guard await WebMotionRenderGate.shared.enter() else { throw WebMotionRenderError.cancelled }
+        defer { Task { await WebMotionRenderGate.shared.leave() } }
+        if Task.isCancelled { throw WebMotionRenderError.cancelled }
+        Quarantine.repairOwnBundleIfNeeded()
+        let report = await WebMotionHelperProcess().run(request, helper: helper, watch: watch)
+        guard let capability = try accepted(report.outcome).capability else {
+            throw WebMotionRenderError.rendererFailed("The motion renderer's calibration reported nothing.")
+        }
+        return capability
     }
 
     /// `SRTFLOW_WEB_MOTION_HELPER` (checks), the app bundle's Contents/Helpers, or next to SkyCut's own executable

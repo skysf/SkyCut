@@ -101,6 +101,10 @@ public struct WebMotionTiming: Codable, Sendable, Equatable {
     /// Frames drawn per second in the main pass.
     public var framesPerSecond: Double = 0
     public var slowestFrameSeconds: Double = 0
+    /// Hashing the finished movie (nil in receipts from before code shots).
+    public var hashSeconds: Double?
+    /// Joining a composite's parts and proving the join (nil for a movie drawn whole).
+    public var joinSeconds: Double?
 
     public init() {}
 }
@@ -121,12 +125,42 @@ public struct WebMotionResult: Codable, Sendable, Equatable {
     public var transparent: Bool
     /// The movie's format and why; nil in receipts from before 2026-12-13 (ProRes 4444).
     public var movie: WebMotionMovieReport?
+    /// The frames with a pixel below the opaque alpha, in order: the per-frame evidence `transparent` and `movie.clearAt` come
+    /// from. nil = not measured: receipts from before code shots, and a composite whose kept movie's receipt had no such record
+    /// (then `transparent` only says that the movie has alpha). Codex CXSHOTS3 B8.
+    public var seeThroughFrames: [Int]?
     public var versions: WebMotionVersions?
     public var timing: WebMotionTiming
     /// The WebKit processes (WebContent, GPU, Networking) the helper's pages used.
     public var webKitProcesses: [Int32]
+    /// SHA-256 of the whole movie file as the helper read it back, and its size: what binds a receipt to its movie
+    /// (`WebMotionMovieBinding`). nil in receipts from before code shots, which keep the old rule for a cache hit.
+    public var movieSHA256: String?
+    public var movieBytes: Int64?
+    /// The published movie file's identity right after it was renamed into place; set by SkyCut, never by the helper.
+    public var movieFile: WebMotionFileIdentity?
+    /// The method the frames were drawn with (nil: a page without a skycut-methods tag).
+    public var method: String?
+    /// Why the method given can't draw here (exit `capability`): SkyCut steps down to the next one.
+    public var capabilityFailure: WebMotionCapabilityFailure?
+    /// What a calibration run measured (`WebMotionTask.calibrate`).
+    public var capability: WebMotionCapability?
+    /// The page's moments, snapped to frames ([] when it declares none); nil in receipts from before moments ("unknown",
+    /// never "none"). Also on a capability failure when the pages loaded: the next attempt must give the same.
+    public var moments: [WebMotionMoment]?
+    /// Plain-English warnings about the moments (a malformed declaration read as none, a moment where the picture doesn't change).
+    public var momentWarnings: [String]?
+    /// A composite render: what it drew, kept and proved (`WebMotionPartReport`).
+    public var part: WebMotionPartReport?
+    /// Why part of the shot can't be drawn this way (exit `partRefused`).
+    public var partRefusal: WebMotionPartRefusal?
 
     public static let maxPageErrors = 20
+
+    /// How a render not asked for in its call starts the warning for a malformed moments declaration it read as none. A render asked
+    /// for in a call fails such a page instead, and never takes a result that has this warning (Codex CXSHOTS4 C4).
+    public static let momentsReadAsNone = "The page's moments were read as none: "
+    public var readMomentsAsNone: Bool { momentWarnings?.contains { $0.hasPrefix(Self.momentsReadAsNone) } ?? false }
 
     public init(accepted: Bool, checks: [WebMotionCheck], failure: WebMotionFailure?, pageErrors: [String],
                 frameCount: Int, frameHashes: [String], blankFrames: [Int], alpha: WebMotionAlphaReport?,
@@ -196,4 +230,8 @@ public enum WebMotionExitCode {
     public static let timeLimit: Int32 = 3
     /// The renderer could not do its job (a lock unavailable, the encoder failed, WebKit missing).
     public static let internalFailure: Int32 = 4
+    /// The method given can't draw on this Mac (`WebMotionResult.capabilityFailure`); not the page's fault.
+    public static let capability: Int32 = 5
+    /// Part of the shot can't be drawn this way (`WebMotionResult.partRefusal`): render the whole shot.
+    public static let partRefused: Int32 = 6
 }

@@ -6,6 +6,8 @@ import SrtFlowMCPKit
 //
 // 管什么：Vision 认出来的东西 + 亮度 + 黑边 → 一小段 JSON。看不了图的模型（DeepSeek 之类）全靠它挑镜头；
 // 看得了图的模型也用得上：位置是量出来的准数，画面上的字是认出来的原文。纯值，自检够得着（scripts/check-mcp.sh）。
+// When Vision didn't describe a frame (past its deadline, or its own error) the frame says "not checked" and why; SkyCut's own
+// measures (brightness, black bars) are there either way (Neural Engine plan 7.1).
 // 不管什么：怎么认（AIVision）、怎么量黑边（AIBlackBars）、帧从哪来。
 //
 // 省 token：没有的东西不写（没脸就没有 faces），位置保留两位小数，坐标一律是这一帧上的归一化值、左上原点。
@@ -14,15 +16,33 @@ enum AIFrameDescription {
     struct Input {
         var time: Double
         var luma: AIBlackBars.Luma?
-        var vision: AIVision.Findings
+        /// Vision's findings, or why it didn't describe this frame (then the frame says "not checked" and why).
+        var vision: AIVision.Answer
     }
 
     static let maxFaces = 5
     static let maxTexts = 6
 
+    /// A moment asked for whose picture couldn't be read: that, and nothing about what it shows.
+    static let unread: JSONValue = "not read: SkyCut could not get this moment's picture"
+
     static func describe(_ input: Input) -> JSONValue {
         var object: [String: JSONValue] = ["time": AIFormat.seconds(input.time)]
-        let vision = input.vision
+        switch input.vision {
+        case .described(let vision): describeVision(vision, into: &object)
+        case .notChecked(let why): object["vision"] = .string("not checked: \(why)")
+        }
+        if let luma = input.luma {
+            object["brightness"] = rounded(brightness(luma))
+            if let bars = AIBlackBars.bars(in: luma), !bars.isEmpty {
+                object["black_bars"] = AIBlackBars.json(bars)
+            }
+        }
+        return .object(object)
+    }
+
+    /// What Vision found: labels (`shows`), faces, people, the main subject, text with its boxes.
+    private static func describeVision(_ vision: AIVision.Findings, into object: inout [String: JSONValue]) {
         if !vision.labels.isEmpty {
             object["shows"] = .array(vision.labels.map { .string($0.name) })
         }
@@ -44,13 +64,6 @@ enum AIFrameDescription {
             // 字连同它在哪（[x, y, 宽, 高]）：AI 挪字幕、按字取景、找水印都要位置。最多写 6 块。
             object["text"] = .array(vision.texts.prefix(maxTexts).map { ["text": .string($0.string), "box": box($0.box)] })
         }
-        if let luma = input.luma {
-            object["brightness"] = rounded(brightness(luma))
-            if let bars = AIBlackBars.bars(in: luma), !bars.isEmpty {
-                object["black_bars"] = AIBlackBars.json(bars)
-            }
-        }
-        return .object(object)
     }
 
     /// 平均亮度 0…1。

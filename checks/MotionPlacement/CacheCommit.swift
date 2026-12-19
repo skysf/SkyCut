@@ -129,8 +129,8 @@ private struct CachedMotion {
     defer { WebMotionCacheFiles.beforeInstallForChecks = nil }
     cache.forgetReceipt()
     let rendered = try await WebMotionCache.render(cache.record, directory: cache.directory)
-    motionRequire(!rendered.cacheHit && rendered.file == cache.movie && FileManager.default.fileExists(atPath: cache.receipt.path),
-                  "a movie without its receipt is rendered again in place, and its receipt written")
+    motionRequire(!rendered.cacheHit && rendered.file != cache.movie && WebMotionReceipts.hit(rendered.file) != nil && cache.movieIntact,
+                  "a movie without its receipt, which clips and undo may use, stays: the render takes a name of its own (CXSHOTS6 R1)")
     let carried = WebMotionProjectFiles.directory(for: copy).appendingPathComponent(cache.movie.lastPathComponent)
     let saved = try VideoEditProjectIO.load(from: copy)
     motionRequire(saved.timeline.clip(with: cache.clip.id)?.sourceURL.standardizedFileURL == carried.standardizedFileURL
