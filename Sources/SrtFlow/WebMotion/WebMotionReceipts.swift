@@ -178,8 +178,8 @@ enum WebMotionReceipts {
             guard let published = try publish(staged: staged, result: unbound, at: destination, force: false, accepts: accepts) else { continue }
             return (published.result, published.kept, index)
         }
-        throw WebMotionRenderError.rendererFailed("Every name for this movie is taken by other files in the project's new motion folder: "
-            + "clean up its motion files, then render again.")
+        throw WebMotionRenderError.rendererFailed("Every name for this movie is taken by other files in the project's new motion folder "
+            + "(SkyCut/Motion): move the ones no project uses out of it, then render again.")
     }
 
     private static func write(_ result: WebMotionResult, beside movie: URL) throws {

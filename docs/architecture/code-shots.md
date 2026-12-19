@@ -250,7 +250,8 @@
     name taken); the movie is renamed in only when the name is free and must then be the very file staged; last, the staged receipt is
     renamed in and the one aside deleted. When the movie can't go in, the one aside comes back, or stays under its own name and the
     error says so. A crash anywhere in between leaves no receipt there, so nothing is a hit and the next request renders again; never an
-    older receipt beside a new movie. Old names nothing shows go with Clean Up and the silent clean-up.
+    older receipt beside a new movie. Old names nothing shows go with Clean Up and the silent clean-up, except a movie without a
+    receipt, which nothing proves to be SkyCut's ([web-motion renderer](web-motion-renderer.md) section 17).
 22. Every writer of a place holds its lock (`WebMotionPairLock`, one per movie path, recursive): publication, rebinding a copy,
     carrying into another folder. Within one SkyCut only (section 11).
 23. Every save, Save As included, carries each movie with its receipt and checks sizes only: hashing waits for the first use,

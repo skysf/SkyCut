@@ -612,8 +612,11 @@ A rendered movie can always be made again from its page, so it may be deleted; t
 export waits for a slow drive):
 
 - Only SkyCut's own: a regular file with one link, named `motion-<64 hex>.mov`, directly in a real `SkyCut/Motion`, whose page is in a project
-  beside the folder, or whose receipt or page lies beside it (a render that has to leave a movie without a receipt writes the page there:
-  no project names that movie any more once its clip shows the new one).
+  beside the folder or whose receipt lies beside it.
+- **Known limit: a movie without its receipt that no project beside the folder names any more stays, however many of them pile up**
+  (Codex CXSHOTS7 B2, B3). Nothing proves such a file is SkyCut's, not even its page beside it, and another project's undo may still need
+  it, so no clean-up lists or deletes it. A Save As by SkyCut 0.18.85 and before carried no receipts, and a render never replaces a movie: it
+  leaves one like that under its name and takes the next ([code shots](code-shots.md) item 21).
 - A project beside the folder uses a movie when its file mentions the 64 digits anywhere, so a hidden clip, a field nobody thought of and a file
   of a newer format count. The open projects' clips in memory count too, asked again before each single deletion: their file may be two seconds
   behind, or not exist yet.

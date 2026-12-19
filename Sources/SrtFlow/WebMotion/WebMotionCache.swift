@@ -72,7 +72,8 @@ enum WebMotionCache {
     /// Every name a record's render may take here today, in the order tried (Codex CXSHOTS6 R1): the name its clip has already when it is
     /// one of them, then the key, then the key's variants. Nothing ever replaces a movie that is there: one that can't stand for the render
     /// (from before code shots for an explicit whole render, other moments or parts, a file without its receipt) keeps its name for the
-    /// clips, undo steps and other projects that use it, and the render takes the next name; the clean-ups delete what nothing uses.
+    /// clips, undo steps and other projects that use it, and the render takes the next name; the clean-ups delete what nothing uses,
+    /// except a movie without its receipt (WebMotionFolderUse).
     static func places(_ original: WebMotionClipRecord, method: WebMotionAttempts.Method?, in directory: URL) async throws -> [Place] {
         let original = try WebMotionParameters.normalized(original)
         try WebMotionValidation.validate(original)
@@ -237,15 +238,12 @@ enum WebMotionCache {
             // the same is taken, anything else there keeps its name (R1).
             for (index, place) in (force ? Array(places.prefix(1)) : places).enumerated() {
                 guard let published = try WebMotionReceipts.publish(staged: staged, result: result, at: place.movie, force: force,
-                                                                    accepts: { acceptance.problem(with: $0, found: true) == nil }) else {
-                    leave(place)
-                    continue
-                }
+                                                                    accepts: { acceptance.problem(with: $0, found: true) == nil }) else { continue }
                 chosen.value = (index, published.kept)
                 return published.result
             }
-            throw WebMotionRenderError.rendererFailed("Every name for this movie is taken by other files in the project's motion folder: "
-                + "clean up the motion files, then render again.")
+            throw WebMotionRenderError.rendererFailed("Every name for this movie is taken by other files in the project's motion folder "
+                + "(SkyCut/Motion): move the ones no project uses out of it, then render again.")
         })
         let place = places[chosen.value.index], movie = place.movie
         // The movie is there, stopped or not: its page goes beside it, its mark goes.
@@ -266,24 +264,7 @@ enum WebMotionCache {
     }
 
     static func writePage(_ record: WebMotionClipRecord, movie: URL) throws {
-        let files = pageFiles(beside: movie)
-        try record.page.write(to: files[0], atomically: true, encoding: .utf8)
-        try Data(record.parametersJSON.utf8).write(to: files[1], options: .atomic)
-    }
-
-    private static func pageFiles(beside movie: URL) -> [URL] {
-        ["html", "parameters.json"].map { movie.deletingPathExtension().appendingPathExtension($0) }
-    }
-
-    /// The page a movie was drawn from lies beside it: SkyCut's own, also without a receipt (WebMotionFolderUse).
-    static func hasPage(beside movie: URL) -> Bool {
-        pageFiles(beside: movie).allSatisfy { WebMotionCacheFiles.kind(at: $0) == S_IFREG }
-    }
-
-    /// A movie a render left there and took the next name for. One without a receipt (an older Save As carried none; a publication cut short)
-    /// gets its page beside it: once its clip shows the new movie no project names it, and the clean-ups must still know it for SkyCut's own.
-    private static func leave(_ place: Place) {
-        guard WebMotionCacheFiles.kind(at: place.movie) == S_IFREG, WebMotionReceipts.read(beside: place.movie) == nil else { return }
-        try? writePage(place.record, movie: place.movie)
+        try record.page.write(to: movie.deletingPathExtension().appendingPathExtension("html"), atomically: true, encoding: .utf8)
+        try Data(record.parametersJSON.utf8).write(to: movie.deletingPathExtension().appendingPathExtension("parameters.json"), options: .atomic)
     }
 }
