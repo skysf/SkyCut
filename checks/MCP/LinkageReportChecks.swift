@@ -17,6 +17,10 @@ func runLinkageReportChecks() {
     checkEqual(onlyLeft?["left_subtitles"]?.arrayValue?.compactMap(\.stringValue), [ids.short(left)], "its short id is listed")
     check(onlyLeft?["note"]?.stringValue?.contains("delete_items") == true, "and the note says how to clean it up")
 
+    let kept = AILinkageReport.json(TimelineLinkage.Report(keptCues: [left]), ids: ids)
+    checkEqual(kept?["kept_translations"]?.arrayValue?.compactMap(\.stringValue), [ids.short(left)], "a translation kept for its tied line is listed, also on its own")
+    check(kept?["left_subtitles"] == nil && kept?["note"]?.stringValue?.contains("delete_items") == false, "…never among the left ones, which the AI is told to delete")
+
     let both = AILinkageReport.json(TimelineLinkage.Report(moved: 4, deleted: 1, shortenedCues: [shortened]), ids: ids)
     checkEqual(both?["moved"]?.doubleValue, 4, "moved count")
     checkEqual(both?["deleted"]?.doubleValue, 1, "deleted count")

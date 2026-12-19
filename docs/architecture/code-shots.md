@@ -70,7 +70,7 @@
 | --- | --- |
 | A clip off V1 in no link group: an effect, music, narration, a picture on V2 or higher | yes |
 | A text or a shape outside a motion-preset group; a filter | yes |
-| A typed or imported original subtitle line (no provenance) | yes; a translation made from it moves with it when every line it was made from is tied and moves by the same shift, else stays; it is never deleted while a tied line it was made from stays |
+| A typed or imported original subtitle line (no provenance) | yes; a translation made from it moves with it when every line it was made from is tied and moves by the same shift, else stays; it is never deleted or shortened while a tied line it was made from stays |
 | An original line made from a sound (narration off V1, V1's own speech) | no: it follows its sound (rules 11 and 12) |
 | A translation | no: it goes with its original |
 | A V1 clip or cut | no: moving V1 re-times the film; the receipt reports a cut that sat on a moment |
