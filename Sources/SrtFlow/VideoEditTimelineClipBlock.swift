@@ -82,7 +82,7 @@ struct ClipBlockView: View, Equatable {
     @State private var isMoving = false
     /// 裁切进行中：块自己要严格跟手，磁吸重排动画只留给邻居。
     @State private var isTrimming = false
-    /// Where its bubble hangs, with the names of a code shot's ticks.
+    /// Where its bubble hangs, with the names of a code shot's ticks, and that of its tie's head.
     @State private var bubble = TooltipAnchorBox()
 
     /// 最小宽度和框选的命中判定共用一个常量（`TimelineMarquee`）：画多宽就该
@@ -130,7 +130,7 @@ struct ClipBlockView: View, Equatable {
                 background
                 content(name: name)
                 if let marks { CodeShotMarksView(layout: marks, width: width, height: height) }
-                if let tie = MomentTieMark(clip: clip) { MomentTieMarkView(mark: tie, pps: pps, width: width, height: height) }
+                if let tie = MomentTieMark(clip: clip) { MomentTieMarkView(mark: tie, pps: pps, width: width, height: height, anchor: bubble) }
             }
             .timelineHiddenLook(clip.isHidden)
             if highlighted {

@@ -12,8 +12,8 @@ import SwiftUI
 // press on them still selects, drags or splits the block. A name shows on a narrow place around its tick or head, kept
 // inside the block: never over a neighbour's trim handle.
 // Every view, hover target and AppKit anchor on a block is measured again at each step of a scroll, and every code shot has ticks: they are
-// drawn and nothing else. Only a tied item's head has a hover target (and an anchor) of its own: what lies under it, a volume line, must not
-// take the pointer there (docs/bugfixes/2026-12-19-code-shots-slowed-every-round.md).
+// drawn and nothing else. Only a tied item's head has a hover target of its own: what lies under it, a sound's volume line, must not take the
+// pointer there. On a clip it hangs its name from the block's anchor (docs/bugfixes/2026-12-19-code-shots-slowed-every-round.md).
 // What it doesn't: where they fall (CodeShotMarks.layout, MomentTieMark), what is tied (plan section 6), the block itself.
 
 /// The ticks and seams of one code shot's block.
@@ -72,6 +72,9 @@ struct MomentTieMarkView: View {
     let pps: Double
     let width: Double
     let height: Double
+    /// The anchor of the block's own bubble, when it keeps one: the name hangs from it. An anchor of its own (an AppKit view) makes a head cost
+    /// half as much again at every step of a scroll.
+    var anchor: TooltipAnchorBox?
 
     var body: some View {
         let _ = PerfCounters.body(Self.self)
@@ -84,15 +87,25 @@ struct MomentTieMarkView: View {
                     MomentHead.draw(at: x, in: &context, height: size.height)
                 }
                 .allowsHitTesting(false)
+                let place = Color.clear.frame(width: target.width, height: target.height).contentShape(Rectangle())
                 // Resolved when the bubble shows, in the app's language then (this block is compared by value and may not be
                 // drawn again after a language switch).
-                Color.clear
-                    .frame(width: target.width, height: target.height)
-                    .contentShape(Rectangle())
-                    .instantHelp("Tied to moment “\(mark.moment)”")
-                    .offset(x: target.minX, y: target.minY)
+                if let anchor {
+                    place.onHover { hovered($0, from: anchor, over: target) }.offset(x: target.minX, y: target.minY)
+                } else {
+                    place.instantHelp("Tied to moment “\(mark.moment)”").offset(x: target.minX, y: target.minY)
+                }
             }
             .frame(width: width, height: height, alignment: .topLeading)
+        }
+    }
+
+    private func hovered(_ inside: Bool, from anchor: TooltipAnchorBox, over target: CGRect) {
+        if inside {
+            _ = InstantTooltipController.shared.show(label: Text("Tied to moment “\(mark.moment)”"), from: anchor, target: target,
+                                                     pointer: NSEvent.mouseLocation)
+        } else {
+            InstantTooltipController.shared.hide(owner: anchor)
         }
     }
 }

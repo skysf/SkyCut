@@ -39,7 +39,7 @@ final class TooltipParts {
     func pointerMoved(to pointer: CGPoint = NSEvent.mouseLocation) {
         guard let control, let frame = control.screenFrame else { return }
         let tooltips = InstantTooltipController.shared
-        // What lies over the control (a marker's cap, a tie's head) keeps its own bubble while the pointer is on it; a place is named again after.
+        // What lies over the control (a marker's cap) keeps its own bubble while the pointer is on it; a place is named again after.
         if let other = tooltips.shownFrame(besides: control) {
             named = nil
             if other.contains(pointer) { return }

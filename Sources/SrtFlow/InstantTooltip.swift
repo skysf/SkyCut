@@ -303,6 +303,8 @@ final class InstantTooltipController {
     func hide(owner box: TooltipAnchorBox) {
         guard owner === box else { return }
         dismiss()
+        // It may have covered a named place of the control under it (a marker's cap over a tick).
+        TooltipParts.shared.pointerMoved()
     }
 
     fileprivate func hideIfOwned(by view: NSView) {
