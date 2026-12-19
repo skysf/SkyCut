@@ -392,8 +392,8 @@ The contracts are in [the edit receipt](edit-receipt.md); in short:
   or one the round didn't touch, is byte for byte what it was (but for a file swapped beside a transition: contract 22).
 - A shot's pieces compare as one across splits, joins, an undo of either, halves a freeze or an insert moved apart, a piece rebuilt
   under a new id and a shot pasted elsewhere (`EditMomentGroups`). Moments `moved` (from, to; within the shot and on the film: a shot
-  carried whole moves none), `new`, `gone` (also when only the shot's other half still declares it), `not_shown`; a movie whose moments are
-  unknown makes none of them new or gone.
+  carried whole moves none), `new`, `gone` (also when its own piece is drawn again without it and only the shot's other half still
+  declares it), `not_shown`; a movie whose moments are unknown makes none of them new or gone.
 - `drawn_again`: the same page under another movie key (another method, another rendering environment, or anything else in its key),
   a new clip of the page in the old one's place included: never "unchanged". `stepped_down`: a movie new to the film, drawn with a
   simpler method than its page asks for (needs a look).
@@ -414,8 +414,8 @@ The contracts are in [the edit receipt](edit-receipt.md); in short:
   (`EditPlaybackMatch`). The page's `hit` counts for all four, and is in no list of moments.
 - Counts: moments that changed, shots drawn again and ties count as changed; `off_moment`, `near_moment` and `stepped_down` need a look.
 - The logic is in SrtFlowShared (`EditMoments`, `EditMomentContext`, `EditMomentGroups`, `EditMomentShots`, `EditMomentItems`,
-  `EditMomentLineage`, `EditPlaybackMatch`, `EditMomentTies`, `EditNearMoments`, `EditMomentSpots`, `EditReceiptMoments`, the
-  snapshot's `EditSnapshotShots`), fed by the App's `EditSnapshotShotsAdapter` and `EditAssetKeys.motionProofs`.
+  `EditMomentLineage`, `EditPlaybackMatch`, `EditMomentTies`, `EditNearMoments`, `EditMomentSpots`, `EditReceiptMoments`,
+  `EditFollowedRuns`, the snapshot's `EditSnapshotShots`), fed by the App's `EditSnapshotShotsAdapter` and `EditAssetKeys.motionProofs`.
 
 ## 7. What the person sees
 

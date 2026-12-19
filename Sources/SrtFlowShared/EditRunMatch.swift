@@ -8,9 +8,9 @@ import Foundation
 // changed (trimmed, retimed, new settings; "changed by its neighbour" when only a neighbour's transition moved what renders),
 // the rest removed or added. Between two matched runs, anything left over or a gap that grew or shrank is an edited span.
 // Matched runs are unchanged; one that shifted is moved, explained by the spans before it (decision 2), never a change. A run whose tied
-// clip followed its code shot's moment is the same one wherever it is now (`following`, proven from the ties: EditMoments.followed): the
-// rest is matched without it, and out of order with the rest it is `crossed`, explained too, never reordered, left over or another just
-// like it (Codex CXSHOTS8 R2).
+// clip kept to its code shot's moment is the same one wherever it is now (`following`, proven from the ties: EditFollowedRuns): the rest is
+// matched without it, and out of order with the rest it is `crossed`, explained too, never reordered, left over or another just like it
+// (Codex CXSHOTS8 R2); the ones that landed on another track are left out of the matching here.
 // What it doesn't: runs that left one track for another (EditDiff), pairs (EditPairs), words (EditWords).
 
 /// A run before and a run after.
@@ -55,7 +55,7 @@ public struct EditTrackDiff: Equatable, Sendable {
     public var after: [EditRun]
     /// Matched in order: unchanged.
     public var unchanged: [RunPair]
-    /// The same run, out of order because it followed its moment past others: explained, no change.
+    /// The same run, out of order because it or others followed their moments past each other: explained, no change.
     public var crossed: [RunPair] = []
     /// The same content, out of order.
     public var reordered: [RunPair]
@@ -74,17 +74,20 @@ public struct EditTrackDiff: Equatable, Sendable {
 }
 
 public enum EditRunMatch {
-    /// Compares one track's runs. `following`: the runs of clips that followed their moment, the same ones wherever they are now.
+    /// Compares one track's runs. `following`: the runs of clips that kept to their moment, the same ones wherever they are now; `left` and
+    /// `came`: the ones that are on another track now, or came from one.
     public static func diff(track: String, name: String, kind: SnapshotTrack.Kind, lane: String,
-                            before: [EditRun], after: [EditRun], following: [RunPair] = [], epsilon: Double) -> EditTrackDiff {
-        var unchanged = longestInOrder(before, after, besides: following, epsilon: epsilon), crossed: [RunPair] = []
+                            before: [EditRun], after: [EditRun], following: [RunPair] = [], left: Set<Int> = [], came: Set<Int> = [],
+                            epsilon: Double) -> EditTrackDiff {
+        let aside = (before: left.union(following.map(\.before)), after: came.union(following.map(\.after)))
+        var unchanged = longestInOrder(before, after, besides: aside, epsilon: epsilon), crossed: [RunPair] = []
         for pair in following {
             let place = unchanged.firstIndex { $0.before > pair.before } ?? unchanged.count
             let inOrder = (place == 0 || unchanged[place - 1].after < pair.after) && (place == unchanged.count || pair.after < unchanged[place].after)
             if inOrder { unchanged.insert(pair, at: place) } else { crossed.append(pair) }
         }
-        var leftBefore = Set(before.indices).subtracting((unchanged + crossed).map(\.before))
-        var leftAfter = Set(after.indices).subtracting((unchanged + crossed).map(\.after))
+        var leftBefore = Set(before.indices).subtracting(aside.before).subtracting(unchanged.map(\.before))
+        var leftAfter = Set(after.indices).subtracting(aside.after).subtracting(unchanged.map(\.after))
         let reordered = pairs(&leftBefore, &leftAfter, matches: { before[$0].sameContent(as: after[$1], epsilon: epsilon) },
                               preferring: { before[$0].sharesPiece(with: after[$1]) })
         let changed = pairs(&leftBefore, &leftAfter, matches: { before[$0].sharesPiece(with: after[$1]) }, preferring: { _, _ in true })
@@ -97,29 +100,11 @@ public enum EditRunMatch {
         return diff
     }
 
-    /// The runs that hold a clip and what it is now (`clips`: clips that followed their moment), their content as it was; each once.
-    static func runs(of clips: [(before: String, after: String)], _ before: [EditRun], _ after: [EditRun], epsilon: Double) -> [RunPair] {
-        guard !clips.isEmpty, !before.isEmpty, !after.isEmpty else { return [] }
-        func holders(_ runs: [EditRun]) -> [String: Int] {
-            Dictionary(runs.enumerated().flatMap { run in run.element.pieces.map { ($0, run.offset) } }, uniquingKeysWith: { first, _ in first })
-        }
-        let was = holders(before), now = holders(after)
-        var pairs: [RunPair] = [], old: Set<Int> = [], new: Set<Int> = []
-        for clip in clips {
-            guard let a = was[clip.before], let b = now[clip.after], !old.contains(a), !new.contains(b),
-                  before[a].sameContent(as: after[b], epsilon: epsilon) else { continue }
-            pairs.append(RunPair(before: a, after: b))
-            old.insert(a)
-            new.insert(b)
-        }
-        return pairs.sorted { $0.before < $1.before }
-    }
-
     /// The longest matching that keeps both orders (Hunt–Szymanski: candidates by exact key, then a longest increasing run
-    /// of after-indices), so a long track costs about n log n, not n². Ties go to pairs that share a surviving clip. Without the runs in
-    /// `besides`, on either side.
-    static func longestInOrder(_ before: [EditRun], _ after: [EditRun], besides: [RunPair] = [], epsilon: Double) -> [RunPair] {
-        let aside = (before: Set(besides.map(\.before)), after: Set(besides.map(\.after)))
+    /// of after-indices), so a long track costs about n log n, not n². Ties go to pairs that share a surviving clip. Without the runs
+    /// in `besides`.
+    static func longestInOrder(_ before: [EditRun], _ after: [EditRun], besides aside: (before: Set<Int>, after: Set<Int>) = ([], []),
+                               epsilon: Double) -> [RunPair] {
         // By exact key, each list sorted by source start: the candidates of a run are found by binary search.
         var byKey: [String: [Int]] = [:]
         for (index, run) in after.enumerated() where !aside.after.contains(index) { byKey[run.contentKey, default: []].append(index) }

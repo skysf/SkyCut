@@ -251,7 +251,7 @@
 
 - Code shots in the edit receipt and in what the person sees (2026-12-19; contracts: [the edit receipt](../architecture/edit-receipt.md)
   22, [code shots](../architecture/code-shots.md) sections 6–7). `SrtFlowSharedChecks` `ReceiptMomentChecks` (with the code shots'
-  receipts in `RowChecks`' rule that a row's group is where the counts count it; 780 checks in all on 2026-12-19): moments moved,
+  receipts in `RowChecks`' rule that a row's group is where the counts count it; 787 checks in all on 2026-12-19): moments moved,
   new, gone and trimmed out, a split that changes nothing, a shot drawn again never unchanged, a simpler drawing, a part render
   narrowed only on the clip's own movie, tied items followed and explained, off their moment with each why and never twice, near
   moments with a V1 cut, a merged line and a tie's followers, no section without code shots, the summary and counts, 200 shots ×
@@ -263,17 +263,20 @@
   and pasted, put back whole or untied on a split's other piece, never gone; a handed-on tie's history in followed and off_moment, a
   split's left piece tied again; copies of one effect put in again, pasted with their shot or without it, deleted beside another copy's
   split, and each thing that says which copy is which on its own; a moment kept at its time on the film; a part render beside a dissolve
-  and past the clip's own edges; a copy put in another's place. `ReceiptMomentRoundsChecks`: 480 seeded random rounds (splits put back,
-  trims, cuts moved, cuts and pastes, deletes, ticks put in again, ties, re-renders with Linkage on and off; one shot, sounds only) on a
-  film whose truth is known: a narration's ties, `followed` and `near_moment` exactly as they were, an effect's copies never with more
-  ties lost than were (nor one whose very tie came back) and none standing for two, everything claimed true of the state it names; since
-  CXSHOTS8 also every moment moved from where to where, what followed by how much, what is off its moment and by how much, a clip that
-  followed in no move or change, and nothing said of the tracks when only the page changed (96,000 more in a release build on 2026-12-19).
-  It leaves out: why something is off, the spots' and rows' words, lines and translations, pictures, more than one shot.
-  `ReceiptMomentRunChecks` (Codex CXSHOTS8): the section beside the rest of the receipt — followers that cross, two alike or two different,
-  put in again too, beside one that stays, one really moved, one deleted, one louder, two that speak; a moment taken out of half a shot,
-  before the cut or with it; the tied counted apart from the lines that went along. Every finding's check red on the code before it, each
-  of 75 rules red when taken out.
+  and past the clip's own edges; a copy put in another's place. `ReceiptMomentRoundsChecks`: 480 seeded random rounds (splits put
+  back, trims, cuts moved, cuts and pastes, deletes, ticks put in again, ties, re-renders with Linkage on and off; every third
+  film a list whose items are closer together than their effect is long, drawn again in another order; one shot, sounds only) on a
+  film whose truth is known: a narration's ties, `followed` and `near_moment` exactly as they were, an effect's copies never with
+  more ties lost than were (nor one whose very tie came back) and none standing for two, everything claimed true of the state it
+  names; since CXSHOTS8 also every moment moved from where to where, what followed by how much, what is off its moment and by how
+  much, a clip that followed in no move and in no change but to the track it landed on, nothing else said of the tracks when only
+  the page changed, and no change on a track said to have none (what meets another clip lands as the App lands it; 96,000 more in
+  a release build on 2026-12-19). It leaves out: why something is off, the spots' and rows' words, lines and translations,
+  pictures, more than one shot. `ReceiptMomentRunChecks` (Codex CXSHOTS8): the section beside the rest of the receipt — followers
+  that cross, two alike or two different, put in again too, beside one that stays, one really moved, one deleted, one louder, two
+  that speak, four that land on each other's tracks and one back where it was on another track; a moment taken out of half a shot,
+  before the cut or with it; the tied counted apart from the lines that went along. Every finding's check red on the code before
+  it, each of 79 rules red when taken out.
   `GoldenReceiptChecks`: three receipts without code shots, byte for byte as block 1's module printed them, and a fourth that
   differs only in whose change a file swapped beside a dissolve is. `scripts/check-edit-receipt.sh` (298 checks) `ShotChecks`:
   the adapter's snapshot from real records, a re-render settled by `TimelineSettlement` with Linkage on and off (through the

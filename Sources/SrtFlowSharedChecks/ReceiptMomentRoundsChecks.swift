@@ -13,16 +13,18 @@ private typealias M = MomentCase
 // - Both: what the receipt claims holds in the state it names. Who is tied is tied; who is untied is there and isn't tied to it, who is off
 //   a moment doesn't sit on it either; who is gone was tied and isn't there; nothing twice, and one copy never stands for two. Every moment
 //   that moved is told with both its times, what followed with its moment's shift, and what is tied and off its moment by how much, unless
-//   it was off by as much already. A clip that followed is in no move and no change (Codex CXSHOTS8 R2), and where nothing but the page
-//   changed nothing is said of the tracks.
+//   it was off by as much already. A clip that followed is in no move and no change but another track it landed on, by its own times (Codex
+//   CXSHOTS8 R2), where nothing but the page changed nothing else is said of the tracks, and a track with no change has none.
+// What meets another clip on its track lands on the first one with room, as the App puts it there (TimelineLinkageLanding). Every third film
+// is a list: items closer together than the effect on each is long, so on several tracks, drawn again in another order or spacing.
 // Not judged: `why` something is off, the spots' and rows' words, lines and translations, pictures, more than one shot (hand-written checks).
-// Seeded: the same rounds every time. Times sit on grids of their own (moments on halves, clips beside them), so nothing untied ever sits
+// Seeded: the same rounds every time. Times sit on grids of their own (moments on quarters, clips beside them), so nothing untied ever sits
 // on a moment by chance.
 
 func runReceiptMomentRoundsChecks() {
     var told = 0, wrong: [String] = []
     for film in 0..<60 {
-        var dice = Dice(state: UInt64(film) &* 7_919), next = 0, now = Film.start()
+        var dice = Dice(state: UInt64(film) &* 7_919), next = 0, now = film % 3 == 2 ? Film.list() : Film.start()
         for round in 0..<8 {
             let before = now
             // Every fourth round only draws the page again, its moments past each other too.
@@ -66,12 +68,13 @@ private struct Film: CustomStringConvertible {
     var moments: [String: Double]
     var clips: [Clip]
     var render = 1
+    var isList = false
 
     /// Its moments, and each clip: what it is a part of, where it is, the seconds it plays, its tie.
     var description: String {
         func short(_ number: Double) -> String { String(format: "%.2f", number) }
         return moments.sorted { $0.key < $1.key }.map { "\($0.key) \(short($0.value))" }.joined(separator: " ") + " | " + clips.map { clip in
-            "\(clip.id) (\(clip.file) \(clip.placed)) at \(short(clip.start)) plays \(short(clip.source))+\(short(clip.length))"
+            "\(clip.id) (\(clip.file) \(clip.placed)) on A\(clip.lane) at \(short(clip.start)) plays \(short(clip.source))+\(short(clip.length))"
                 + (clip.tie.map { " tied \($0.moment) \(short($0.offset)) by \(short($0.anchor))" } ?? "")
         }.joined(separator: ", ")
     }
@@ -85,6 +88,14 @@ private struct Film: CustomStringConvertible {
         return Film(moments: moments, clips: clips)
     }
 
+    /// Eight items a quarter of a second apart, an effect of 0.4 s on each.
+    static func list() -> Film {
+        let moments = Dictionary(uniqueKeysWithValues: (0..<8).map { ("i\($0)", 5 + 0.25 * Double($0)) })
+        var film = Film(moments: moments, clips: (0..<8).map { tick("t\($0)", placed: $0, at: moments["i\($0)"]!, tie: "i\($0)") }, isList: true)
+        film.land(Array(film.clips.indices))
+        return film
+    }
+
     /// 0.4 s of the effect's file, its hit 0.1 s in at `at`.
     static func tick(_ id: String, placed: Int, at: Double, tie: String?) -> Clip {
         Clip(id: id, file: "tick", placed: placed, start: at - 0.1, source: 0, length: 0.4, tie: tie.map { Tie(moment: $0, offset: 0, anchor: 0.1) })
@@ -92,15 +103,32 @@ private struct Film: CustomStringConvertible {
 
     static let drawAgain = 15
 
-    /// One thing a round may do (`only`: that one).
+    /// One thing a round may do (`only`: that one), and what it moved or added landing where there is room.
     mutating func play(_ dice: inout Dice, _ next: inout Int, only: Int? = nil) {
+        let was = Dictionary(uniqueKeysWithValues: clips.map { ($0.id, $0.start) })
+        act(&dice, &next, only: only)
+        land(clips.indices.filter { was[clips[$0].id] != clips[$0].start })
+    }
+
+    private mutating func land(_ movers: [Int]) {
+        func overlap(_ a: Clip, _ b: Clip) -> Bool { a.start < b.start + b.length - 0.001 && b.start < a.start + a.length - 0.001 }
+        func room(_ index: Int, on lane: Int) -> Bool { !clips.indices.contains { $0 != index && clips[$0].lane == lane && overlap(clips[$0], clips[index]) } }
+        var homeless: [Int] = []
+        for index in movers where !room(index, on: clips[index].lane) {
+            homeless.append(index)
+            clips[index].lane = 0
+        }
+        for index in homeless.sorted(by: { (clips[$0].start, $0) < (clips[$1].start, $1) }) { clips[index].lane = (1...).first { room(index, on: $0) }! }
+    }
+
+    private mutating func act(_ dice: inout Dice, _ next: inout Int, only: Int?) {
         next += 1
         let id = "c\(next)", name = moments.keys.sorted()[dice.roll(moments.count)], index = dice.roll(max(clips.count, 1))
         let what = only ?? dice.roll(16)
         guard !clips.isEmpty || what < 2 else { return }
         switch what {
         case 0: clips.append(Self.tick(id, placed: 1_000 + next, at: moments[name]!, tie: name))
-        case 1: clips.append(Self.tick(id, placed: 1_000 + next, at: Double(3 + dice.roll(40)) + 0.35, tie: nil))
+        case 1: clips.append(Self.tick(id, placed: 1_000 + next, at: Double(3 + dice.roll(40)) + 0.2, tie: nil))
         case 2, 3:   // split: the tie goes with the piece that holds its second
             guard clips[index].length >= 1 else { return }
             var left = clips[index], right = left
@@ -157,11 +185,23 @@ private struct Film: CustomStringConvertible {
             }
         default:   // the page drawn again with other moments: what is tied follows them, unless Linkage is off
             render += 1
-            let follows = dice.roll(4) > 0
-            for (moment, time) in moments {
-                let asked = 0.5 * Double([0, 1, -9, 3, 11, 8][Int(time * 2 + Double(render)) % 6]), shift = time + asked < 5 ? 0 : asked
-                moments[moment] = time + shift
-                for one in clips.indices where follows && clips[one].tie?.moment == moment && clips[one].plays(clips[one].tie!.anchor) { clips[one].start += shift }
+            let follows = dice.roll(4) > 0, were = moments
+            if isList {
+                // Another order, on the same beats or others.
+                var order = were.keys.sorted()
+                for last in order.indices.reversed() { order.swapAt(last, dice.roll(last + 1)) }
+                let first = 5 + 0.25 * Double(dice.roll(4)), step = 0.25 * Double(1 + dice.roll(2))
+                for (place, item) in order.enumerated() { moments[item] = first + step * Double(place) }
+            } else {
+                for (moment, time) in were {
+                    let asked = 0.5 * Double([0, 1, -9, 3, 11, 8][Int(time * 2 + Double(render)) % 6])
+                    moments[moment] = time + asked < 5 ? time : time + asked
+                }
+            }
+            for one in clips.indices where follows {
+                guard let tie = clips[one].tie, clips[one].plays(tie.anchor) else { continue }
+                let start = clips[one].start + moments[tie.moment]! - were[tie.moment]!
+                if start >= 0 { clips[one].start = start }   // never before 0:00: it stays, off its moment
             }
         }
     }
@@ -173,8 +213,8 @@ private struct Film: CustomStringConvertible {
         return clip
     }
 
-    private func meets(_ a: Clip, _ b: Clip) -> Bool {
-        a.placed == b.placed && abs(a.start + a.length - b.start) < 1e-6 && abs(a.source + a.length - b.source) < 1e-6
+    func meets(_ a: Clip, _ b: Clip) -> Bool {
+        a.placed == b.placed && a.lane == b.lane && abs(a.start + a.length - b.start) < 1e-6 && abs(a.source + a.length - b.source) < 1e-6
     }
 
     func snapshot() -> EditSnapshot {
@@ -184,7 +224,7 @@ private struct Film: CustomStringConvertible {
                                        anchorAt: clip.plays($0.anchor) ? clip.place($0.anchor) : nil, start: clip.start, end: clip.start + clip.length) }
         }
         var film = M.timeline([M.shot(page: "r\(render)", movie: "r\(render)", start: 0, end: 900, moments: names)], fx: nil, ties: ties)
-        for lane in 1...2 {
+        for lane in 1...max(2, clips.map(\.lane).max() ?? 1) {
             let here = clips.filter { $0.lane == lane }.sorted { ($0.start, $0.id) < ($1.start, $1.id) }
             film.tracks.append(Fixture.sound(here.map { Fixture.piece($0.id, $0.file, $0.start, $0.start + $0.length, source: $0.source, audioOnly: true) },
                                              lane: "a\(lane)", name: "A\(lane)"))
@@ -325,22 +365,39 @@ private func offTheirMoment(_ said: ReceiptMoments, _ before: Film, _ after: Fil
     return found
 }
 
-/// What the receipt says of the tracks against what followed: a clip that followed as it was is in no move and no change; and when nothing
-/// but the page changed, with every clip in its place or gone with its moment, nothing is said at all.
+/// What the receipt says of the tracks against what followed: a clip that followed as it was is in no move and in no change but to the track
+/// it landed on, from where it was to where it is; when nothing but the page changed, with every clip in its place or gone with its moment,
+/// nothing else is said; and a track said to have no change has the same clips at the same times.
 private func runs(_ receipt: EditReceipt, _ before: Film, _ after: Film) -> [String] {
-    let was = Dictionary(uniqueKeysWithValues: before.clips.map { ($0.id, $0) })
-    let followed = Set((receipt.moments?.followed ?? []).map(\.item)), tracks: Set<String> = ["A1", "A2"]
+    let was = Dictionary(uniqueKeysWithValues: before.clips.map { ($0.id, $0) }), now = Dictionary(uniqueKeysWithValues: after.clips.map { ($0.id, $0) })
+    let followed = Set((receipt.moments?.followed ?? []).map(\.item))
+    /// Really on another track now, told by its own times.
+    func landed(_ change: RunChangeEntry) -> Bool {
+        guard change.kind == .movedLane, let old = was[change.clip], let new = now[change.clip], let from = change.before, let to = change.after else { return false }
+        return change.track == "A\(old.lane) → A\(new.lane)" && old.lane != new.lane && abs(from.start - old.start) < 1e-6 && abs(to.start - new.start) < 1e-6
+    }
+    let changes = receipt.changes.filter { $0.track.hasPrefix("A") && !landed($0) }, moves = receipt.moves.filter { $0.track.hasPrefix("A") }
     func asItWas(_ clip: Film.Clip) -> Bool { was[clip.id].map { abs($0.source - clip.source) < 1e-6 && abs($0.length - clip.length) < 1e-6 } == true }
     // A narration's parts may share a run: only whole clips are told apart here.
     let whole = Set(after.clips.filter { followed.contains($0.id) && asItWas($0) && $0.file == "tick" }.map(\.id))
-    var found = receipt.moves.filter { whole.contains($0.clip) }.map { "\($0.clip) followed its moment and is said to have moved \($0.shift)" }
-        + receipt.changes.filter { whole.contains($0.clip) }.map { "\($0.clip) followed its moment and is said \($0.kind.rawValue)" }
+    var found = moves.filter { whole.contains($0.clip) }.map { "\($0.clip) followed its moment and is said to have moved \($0.shift)" }
+        + changes.filter { whole.contains($0.clip) }.map { "\($0.clip) followed its moment and is said \($0.kind.rawValue)" }
     let parts = before.clips.filter { $0.file == "voice" }.count   // one that followed leaves the run it shared: a change of runs
     let still = before.clips.count == after.clips.count && after.clips.allSatisfy { clip in
         asItWas(clip) && (abs(was[clip.id]!.start - clip.start) < 1e-6 || followed.contains(clip.id) && (clip.file == "tick" || parts == 1))
     }
-    let said = receipt.moves.filter { tracks.contains($0.track) }.map { "\($0.track) moved \($0.shift)" }
-        + receipt.changes.filter { tracks.contains($0.track) }.map { "\($0.clip) \($0.kind.rawValue)" }
+    let said = moves.map { "\($0.track) moved \($0.shift)" } + changes.map { "\($0.clip) \($0.kind.rawValue) \($0.track)" }
     if still, !said.isEmpty { found.append("nothing but the page and what followed it changed: \(said)") }
+    for lane in 1...9 where receipt.unchanged.tracks.contains("A\(lane) sound") {
+        /// What plays on it, parts that meet as one (a cut that changes nothing is no change).
+        func on(_ film: Film) -> [String] {
+            var runs: [Film.Clip] = []
+            for clip in film.clips.filter({ $0.lane == lane }).sorted(by: { ($0.start, $0.source) < ($1.start, $1.source) }) {
+                if let last = runs.last, film.meets(last, clip) { runs[runs.count - 1].length += clip.length } else { runs.append(clip) }
+            }
+            return runs.map { String(format: "%@ %.3f %.3f %.3f", $0.file, $0.start, $0.source, $0.length) }
+        }
+        if on(before) != on(after) { found.append("A\(lane) said to have no change: \(on(before)), then \(on(after))") }
+    }
     return found
 }

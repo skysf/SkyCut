@@ -5,13 +5,16 @@ private typealias M = MomentCase
 
 // The moments section beside the rest of the receipt (Codex CXSHOTS8, 2026-12-19): one round, one story.
 // - a tied clip that followed its moment is the same run wherever it went, also past another just like it: no move, no reorder, no edit,
-//   no spot, and what stayed between them stayed;
+//   no spot, and what stayed between them stayed; its track isn't one with no change at all;
+// - one that met another clip there and landed on another track is said to have changed tracks, by its own times, and nothing else is said
+//   of anyone (the fresh review's finding);
 // - a moment its own piece no longer has is taken out of the page, though the shot's other piece still declares it out of sight;
 // - the summary counts what is tied apart from the lines and translations that went along.
 
 func runReceiptMomentRunChecks() {
     checkCrossing()
     checkCrossedAndTheRest()
+    checkLandedElsewhere()
     checkTakenOutOfASplitShot()
     checkTiedAndAlong()
 }
@@ -62,6 +65,7 @@ private func checkCrossedAndTheRest() {
                             film([("y", 4, "b", "tick"), ("u", 4.5, nil, "tick"), ("x", 6, "a", "tick")], moments: after, page: "two"))
     checkEqual(followed(between) + story(between), ["x 3.0", "y -1.0"], "the one that stayed between them stayed")
     checkEqual(between.unchanged.runs, 3, "all three the same")
+    check(!between.unchanged.tracks.contains("A1 sound"), "two of them sound at other times: not a track with no change: \(between.unchanged.tracks)")
     // Really moved by as much as the one that crossed it takes: that is still told, the crossing explains nothing of it.
     let nudged = M.receipt(film([("x", 3, "a", "tick"), ("y", 5, "b", "tick"), ("u", 9, nil, "boom")], moments: before, page: "one"),
                            film([("y", 4, "b", "tick"), ("x", 6, "a", "tick"), ("u", 8.7, nil, "boom")], moments: after, page: "two"))
@@ -89,6 +93,33 @@ private func checkCrossedAndTheRest() {
     let free = M.receipt(film([("x", 3, nil, "tick"), ("y", 5, nil, "tick")], moments: before, page: "one"),
                          film([("y", 4, nil, "tick"), ("x", 6, nil, "tick")], moments: before, page: "one"))
     checkEqual(story(free).first, "2 moved 1.0", "two alike tied to nothing are matched in order, as before")
+}
+
+private func checkLandedElsewhere() {
+    // Four items a quarter of a second apart, one effect of 0.4 s on each, so on two tracks. Drawn again in another order on the same beats:
+    // every effect follows, meets another, and lands on the first track with room (TimelineLinkageLanding).
+    func list(_ a1: [(String, Double, String)], _ a2: [(String, Double, String)], page: String) -> EditSnapshot {
+        let all = a1 + a2
+        var result = M.timeline([M.shot(page: page, movie: page, start: 0, end: 20, moments: all.map { ($0.2, $0.1) }.sorted { $0.1 < $1.1 })], fx: nil,
+                                ties: all.map { M.tie($0.0, moment: $0.2, anchor: $0.1, start: $0.1, end: $0.1 + 0.4) })
+        for (name, clips) in [("1", a1), ("2", a2)] {
+            result.tracks.append(Fixture.sound(clips.map { Fixture.piece($0.0, "swoosh", $0.1, $0.1 + 0.4, source: 0, audioOnly: true) }, lane: "a\(name)", name: "A\(name)"))
+        }
+        return result
+    }
+    let made = M.receipt(list([("t1", 3, "i1"), ("t3", 3.5, "i3")], [("t2", 3.25, "i2"), ("t4", 3.75, "i4")], page: "one"),
+                         list([("t3", 3, "i3"), ("t4", 3.5, "i4")], [("t1", 3.25, "i1"), ("t2", 3.75, "i2")], page: "two"))
+    checkEqual(followed(made), ["t1 0.25", "t2 0.5", "t3 -0.5", "t4 -0.25"], "each followed its own item")
+    checkEqual(made.moves.map { "\($0.clip) \($0.shift)" }, [], "so nothing moved on its own")
+    checkEqual(made.changes.filter { $0.track.hasPrefix("A") }.map { "\($0.clip) \($0.kind.rawValue) \($0.track) \($0.before?.start ?? -1) \($0.after?.start ?? -1)" },
+               ["t1 moved_lane A1 → A2 3.0 3.25", "t4 moved_lane A2 → A1 3.75 3.5"], "two changed tracks, from where they were to where they are")
+    checkEqual(made.unchanged.runs, 2, "the other two are the same")
+    // Drawn again twice in one round: "t1" is back at 3 s, on the track it landed on meanwhile, and "t3" took its place there since.
+    let back = M.receipt(list([("t1", 3, "i1"), ("t3", 3.5, "i3")], [("t2", 3.25, "i2"), ("t4", 3.75, "i4")], page: "one"),
+                         list([("t2", 3.25, "i2"), ("t3", 3.75, "i3")], [("t1", 3, "i1"), ("t4", 3.5, "i4")], page: "three"))
+    checkEqual(back.moves.map { "\($0.clip) \($0.shift)" }, [], "one back where it was didn't move")
+    checkEqual(back.changes.filter { $0.track.hasPrefix("A") }.map { "\($0.clip) \($0.track) \($0.before?.start ?? -1) \($0.after?.start ?? -1)" },
+               ["t1 A1 → A2 3.0 3.0", "t2 A2 → A1 3.25 3.25"], "it changed tracks, and so did the other one that stayed")
 }
 
 // MARK: R3

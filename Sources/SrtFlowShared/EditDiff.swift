@@ -74,16 +74,18 @@ public struct EditDiff: Equatable, Sendable {
         let runsAfter = EditRuns.build(after, epsilon: epsilon)
         var ids: [String] = after.tracks.map(\.id)
         for track in before.tracks where !ids.contains(track.id) { ids.append(track.id) }
-        // What moved with a moment first: its clips are the same runs wherever they are now, and the items' own changes are explained by it.
+        // What kept to its moment first: its clips are the same runs wherever they are now (on another track too, where they landed), and what
+        // moved with it explains the items' own changes.
         let moments = EditMomentContext(before: before, after: after, epsilon: epsilon)
-        let followed = EditMoments.followed(before: before, after: after, context: moments, epsilon: epsilon)
-        let clips = followed.filter { $0.kind == "clip" }.compactMap { item in moments?.ties.earlier[item.item].map { (before: $0.item, after: item.item) } }
+        let kept = EditMoments.kept(before: before, after: after, context: moments, epsilon: epsilon)
+        let followed = EditMoments.followed(kept, context: moments, epsilon: epsilon)
+        let known = EditFollowedRuns(of: kept.filter { $0.now.kind == "clip" }.map { (before: $0.was.item, after: $0.now.item) }, before: (before, runsBefore), after: (after, runsAfter), epsilon: epsilon)
         var tracks = ids.map { id -> EditTrackDiff in
-            let shape = after.track(id) ?? before.track(id)!, was = runsBefore[id] ?? [], now = runsAfter[id] ?? []
-            return EditRunMatch.diff(track: id, name: shape.name, kind: shape.kind, lane: shape.lane, before: was, after: now,
-                                     following: EditRunMatch.runs(of: clips, was, now, epsilon: epsilon), epsilon: epsilon)
+            let shape = after.track(id) ?? before.track(id)!, here = known.tracks[id] ?? EditFollowedRuns.Track()
+            return EditRunMatch.diff(track: id, name: shape.name, kind: shape.kind, lane: shape.lane, before: runsBefore[id] ?? [],
+                                     after: runsAfter[id] ?? [], following: here.stayed, left: here.left, came: here.came, epsilon: epsilon)
         }
-        let crossMoves = moves(across: &tracks, epsilon: epsilon)
+        let crossMoves = known.laneMoves + moves(across: &tracks, epsilon: epsilon)
         var diff = EditDiff(
             before: before, after: after, tolerances: tolerances, tracks: tracks, crossMoves: crossMoves,
             output: EditOutputDiff.changes(before.output, after.output, epsilon: epsilon), items: [], followed: followed, moments: moments

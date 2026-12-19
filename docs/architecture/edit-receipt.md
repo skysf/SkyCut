@@ -14,8 +14,8 @@
 > `EditReceiptKinds`, `EditReceiptCounts`, `EditReceiptRows`), watching its spots (`SpotPlayer`, `PlaybackStop`), a code shot's
 > part of it (`EditSnapshotShots`, `EditMoments`, `EditMomentContext`, `EditMomentGroups`, `EditMomentShots`, `EditMomentItems`,
 > `EditMomentLineage`, `EditPlaybackMatch`, `EditMomentTies`, `EditNearMoments`, `EditMomentSpots`, `EditReceiptMoments`,
-> `EditSnapshotShotsAdapter`, `EditAssetKeys.motionProofs`), or anything they read: the audio engine's segment list, transition
-> handles, link groups, the cut judge, code shots' moments and ties ([code shots](code-shots.md)).
+> `EditFollowedRuns`, `EditSnapshotShotsAdapter`, `EditAssetKeys.motionProofs`), or anything they read: the audio engine's segment
+> list, transition handles, link groups, the cut judge, code shots' moments and ties ([code shots](code-shots.md)).
 
 ## 1. What it answers
 
@@ -50,12 +50,13 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
   clock's stop before the end (`PlaybackStop`, `PlayerClock.stop`, kept through a rebuild by `PlayerClock.placeBack`); SkyCut's
   own time per round in get_status (`AIRoundTime`, plan section 10).
 - **Code shots** ([code shots](code-shots.md), plan section 9): in the module, the snapshot's code shots, ties and heard voices
-  (`EditSnapshotShots`), the moments section (`EditMoments`; which moment is which `EditMomentGroups`, which movie's frames a piece
-  shows `EditMomentShots`, every item there is `EditMomentItems`, who holds a tied second after the round `EditMomentLineage`, which
-  copy of one file is which `EditPlaybackMatch`, ties `EditMomentTies`, what is made once per diff `EditMomentContext`, what sat on a
-  moment `EditNearMoments`; its JSON `EditReceiptMoments`, its spots and summary `EditMomentSpots`); in the App, their values from the
-  timeline's records (`EditSnapshotShotsAdapter`: the moments through `MotionMomentTimes`, the ties, anchors, voices and followers
-  through `TimelineMomentFollow` and `CaptionSourceFollow`) and what the movies' own receipts prove of a part render
+  (`EditSnapshotShots`), the moments section (`EditMoments`; which moment is which `EditMomentGroups`, which movie's frames a
+  piece shows `EditMomentShots`, every item there is `EditMomentItems`, who holds a tied second after the round
+  `EditMomentLineage`, which copy of one file is which `EditPlaybackMatch`, ties `EditMomentTies`, the runs of what followed
+  `EditFollowedRuns`, what is made once per diff `EditMomentContext`, what sat on a moment `EditNearMoments`; its JSON
+  `EditReceiptMoments`, its spots and summary `EditMomentSpots`); in the App, their values from the timeline's records
+  (`EditSnapshotShotsAdapter`: the moments through `MotionMomentTimes`, the ties, anchors, voices and followers through
+  `TimelineMomentFollow` and `CaptionSourceFollow`) and what the movies' own receipts prove of a part render
   (`EditAssetKeys.motionProofs`, `WebMotionReceipts.bound`: read only).
 
 ## 3. Contracts (each must stay true)
@@ -106,9 +107,11 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
    the one whose tied second it took over; on it both times; and moved whole, by exactly as much as the moment) is explained like what
    V1's picture carries, a run or an item alike (`EditDiff.followed`, listed under `moments.followed`), and so is each line and
    translation that moves with one when it was there before and moved as much; neither is a measure for the runs after it. One tied
-   again where it stands followed nothing. A clip that followed is the same run wherever it went (`EditRunMatch`'s `following`): the rest
-   of its track is matched without it, so two effects alike that go past each other are never read as each other, and one that went past
-   others (`EditTrackDiff.crossed`) counts as unchanged, in no move, reorder, edit or spot.
+   again where it stands followed nothing. A clip that kept to its moment, which moved or not, is the same run wherever it is now
+   (`EditFollowedRuns`, known before the tracks are matched): the rest is matched without it, so two effects alike that go past each other are never read as each other. One
+   that went past others on its track (`EditTrackDiff.crossed`) counts as unchanged, in no move, reorder, edit or spot; one that met
+   another clip and landed on another track is a `moved_lane` change, from where it was to where it is. Only a part of a narration that
+   leaves its neighbour's run, or joins it, still changes the runs: `changed`, `added` or `removed`, beside `followed`.
    A code shot's part render changed only the frames it drew when the movies' own receipts prove it (`EditAssetKeys.motionProofs`):
    the one bound to the very file the "after" was taken with says it kept every other frame byte for byte (`kept_byte_for_byte`
    true, its `base` and the ranges it drew) of the movie that the receipt of the very file the "before" was taken with binds to that
@@ -383,7 +386,8 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
 
 ## 5. What it may claim
 
-- **Unchanged** only for runs matched in order whose pairs did not drift and whose shift is explained.
+- **Unchanged** only for runs matched in order, or out of order because they followed a code shot's moment, whose pairs did not drift
+  and whose shift is explained.
 - **Clean** for a cut only inside a measured pause on every side, not beside one; the file's own edge is not (the judge
   calls a cut within one frame of it the edge, so a word there is checked by its times). `SrtFlowSharedChecks` reads the
   JSON for every pair of verdicts and fails if `clean` appears without `in_pause` on every side; `check-edit-receipt` cuts
@@ -431,9 +435,9 @@ judges cuts by sound only, but a carried index is used.
   piece split off, tied material pasted, put back or untied, a tie handed on with its history, copies of one file told apart by each thing
   that says which is which, a moment kept at its time on the film, a part render beside a dissolve and past its own edges;
   `ReceiptMomentRoundsChecks`: 480 random rounds on a film whose truth is known) and beside the rest of the receipt
-  (`ReceiptMomentRunChecks`: followers that cross, alike or not, beside one that stays, one really moved and one deleted; a moment taken
-  out of half a shot; what is tied counted apart from what went along); receipts without code shots byte for byte as block 1 made them,
-  but for the one difference meant (`GoldenReceiptChecks`).
+  (`ReceiptMomentRunChecks`: followers that cross, alike or not, beside one that stays, one really moved and one deleted, and that land
+  on another track; a moment taken out of half a shot; what is tied counted apart from what went along); receipts without code
+  shots byte for byte as block 1 made them, but for the one difference meant (`GoldenReceiptChecks`).
 - `scripts/check-edit-receipt.sh`: the adapters on real timelines and media, hashes, the word store and Save As carry, the
   baseline and `get_timeline changes=true` / `since` through the real router; hands-off ranges from real commits, saved and
   reopened, each undoable step kept (a click fade at an edge ⌘Z restored is held), Save As and a save while a trim lands
