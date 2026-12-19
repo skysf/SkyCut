@@ -8,9 +8,10 @@ import Foundation
 // changed (trimmed, retimed, new settings; "changed by its neighbour" when only a neighbour's transition moved what renders),
 // the rest removed or added. Between two matched runs, anything left over or a gap that grew or shrank is an edited span.
 // Matched runs are unchanged; one that shifted is moved, explained by the spans before it (decision 2), never a change. A run whose tied
-// clip kept to its code shot's moment is the same one wherever it is now (`following`, proven from the ties: EditFollowedRuns): the rest is
-// matched without it, and out of order with the rest it is `crossed`, explained too, never reordered, left over or another just like it
-// (Codex CXSHOTS8 R2); the ones that landed on another track are left out of the matching here.
+// clip kept to its code shot's moment is the same one wherever it is now (proven from the ties: EditFollowedRuns), never reordered, left over
+// or another just like it (Codex CXSHOTS8 R2). One that is where it was holds the others in place, matched only as itself; one that moved
+// is left out while the rest is matched, as are the ones that landed on another track. Out of order with the rest it is `crossed`,
+// explained too.
 // What it doesn't: runs that left one track for another (EditDiff), pairs (EditPairs), words (EditWords).
 
 /// A run before and a run after.
@@ -74,20 +75,21 @@ public struct EditTrackDiff: Equatable, Sendable {
 }
 
 public enum EditRunMatch {
-    /// Compares one track's runs. `following`: the runs of clips that kept to their moment, the same ones wherever they are now; `left` and
-    /// `came`: the ones that are on another track now, or came from one.
+    /// Compares one track's runs. The runs of clips that kept to their moment are known: `staying` where they were, `following` elsewhere on
+    /// this track; `left` and `came`: on another track now, or from one.
     public static func diff(track: String, name: String, kind: SnapshotTrack.Kind, lane: String,
-                            before: [EditRun], after: [EditRun], following: [RunPair] = [], left: Set<Int> = [], came: Set<Int> = [],
-                            epsilon: Double) -> EditTrackDiff {
+                            before: [EditRun], after: [EditRun], staying: [RunPair] = [], following: [RunPair] = [],
+                            left: Set<Int> = [], came: Set<Int> = [], epsilon: Double) -> EditTrackDiff {
         let aside = (before: left.union(following.map(\.before)), after: came.union(following.map(\.after)))
-        var unchanged = longestInOrder(before, after, besides: aside, epsilon: epsilon), crossed: [RunPair] = []
-        for pair in following {
+        var unchanged = longestInOrder(before, after, besides: aside, known: staying, epsilon: epsilon), crossed: [RunPair] = []
+        let placed = Set(unchanged.map(\.before))
+        for pair in (staying.filter { !placed.contains($0.before) } + following).sorted(by: { $0.before < $1.before }) {
             let place = unchanged.firstIndex { $0.before > pair.before } ?? unchanged.count
             let inOrder = (place == 0 || unchanged[place - 1].after < pair.after) && (place == unchanged.count || pair.after < unchanged[place].after)
             if inOrder { unchanged.insert(pair, at: place) } else { crossed.append(pair) }
         }
-        var leftBefore = Set(before.indices).subtracting(aside.before).subtracting(unchanged.map(\.before))
-        var leftAfter = Set(after.indices).subtracting(aside.after).subtracting(unchanged.map(\.after))
+        var leftBefore = Set(before.indices).subtracting(aside.before).subtracting((unchanged + crossed).map(\.before))
+        var leftAfter = Set(after.indices).subtracting(aside.after).subtracting((unchanged + crossed).map(\.after))
         let reordered = pairs(&leftBefore, &leftAfter, matches: { before[$0].sameContent(as: after[$1], epsilon: epsilon) },
                               preferring: { before[$0].sharesPiece(with: after[$1]) })
         let changed = pairs(&leftBefore, &leftAfter, matches: { before[$0].sharesPiece(with: after[$1]) }, preferring: { _, _ in true })
@@ -102,12 +104,14 @@ public enum EditRunMatch {
 
     /// The longest matching that keeps both orders (Hunt–Szymanski: candidates by exact key, then a longest increasing run
     /// of after-indices), so a long track costs about n log n, not n². Ties go to pairs that share a surviving clip. Without the runs
-    /// in `besides`.
+    /// in `besides`; the pairs in `known` only with each other.
     static func longestInOrder(_ before: [EditRun], _ after: [EditRun], besides aside: (before: Set<Int>, after: Set<Int>) = ([], []),
-                               epsilon: Double) -> [RunPair] {
+                               known: [RunPair] = [], epsilon: Double) -> [RunPair] {
+        let own = Dictionary(known.map { ($0.before, $0.after) }, uniquingKeysWith: { first, _ in first })
+        let taken = aside.after.union(known.map(\.after))
         // By exact key, each list sorted by source start: the candidates of a run are found by binary search.
         var byKey: [String: [Int]] = [:]
-        for (index, run) in after.enumerated() where !aside.after.contains(index) { byKey[run.contentKey, default: []].append(index) }
+        for (index, run) in after.enumerated() where !taken.contains(index) { byKey[run.contentKey, default: []].append(index) }
         for key in byKey.keys { byKey[key]?.sort { after[$0].sourceStart < after[$1].sourceStart } }
         var candidates: [[Int]] = Array(repeating: [], count: before.count)
         var nodes: [(before: Int, after: Int, previous: Int)] = []
@@ -119,8 +123,8 @@ public enum EditRunMatch {
                 let middle = (low + high) / 2
                 if after[list[middle]].sourceStart < run.sourceStart - epsilon { low = middle + 1 } else { high = middle }
             }
-            var matching: [Int] = []
-            while low < list.count, after[list[low]].sourceStart <= run.sourceStart + epsilon {
+            var matching = own[index].map { [$0] } ?? []
+            while own[index] == nil, low < list.count, after[list[low]].sourceStart <= run.sourceStart + epsilon {
                 if after[list[low]].sameContent(as: run, epsilon: epsilon) { matching.append(list[low]) }
                 low += 1
             }

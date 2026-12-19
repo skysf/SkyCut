@@ -4,16 +4,17 @@ import Foundation
 //
 // What it covers: for each clip proven to have kept to its moment, which moved or stayed (EditMoments.kept: itself, or the one whose tied
 // second it took over), the run that holds it before and after with its content as it was: the same run, wherever it is now. On its own
-// track: paired there, in order or not (EditRunMatch). On another one, where it landed because it met a clip (the App's
-// TimelineLinkageLanding): its own move from track to track. Neither is ever matched with another run just like it (Codex CXSHOTS8 R2 and
-// the fresh review after it).
+// track where it was (`stayed`: a fixed point for the runs around it), or elsewhere on it (`moved`); on another one, where it landed because
+// it met a clip (the App's TimelineLinkageLanding): its own move from track to track. None is ever matched with another run just like it
+// (Codex CXSHOTS8 R2 and the fresh review after it).
 // What it doesn't: a clip whose run changed otherwise, a part that left its neighbour's run or joined it included: matched like any other.
 // Cost: linear in the runs' clips; nothing without followers.
 
 struct EditFollowedRuns {
     struct Track {
-        /// The same run on this track on both sides, in the order they had before.
+        /// The same run on this track on both sides: where it was, or elsewhere.
         var stayed: [RunPair] = []
+        var moved: [RunPair] = []
         /// Runs that are on another track now, and runs that came from one.
         var left: Set<Int> = []
         var came: Set<Int> = []
@@ -46,7 +47,8 @@ struct EditFollowedRuns {
                       !taken.contains("after \(b.track)#\(b.index)") else { continue }
                 taken.formUnion(["before \(a.track)#\(a.index)", "after \(b.track)#\(b.index)"])
                 if a.track == b.track {
-                    tracks[a.track, default: Track()].stayed.append(RunPair(before: a.index, after: b.index))
+                    let list = abs(b.run.start - a.run.start) <= epsilon ? \Track.stayed : \Track.moved
+                    tracks[a.track, default: Track()][keyPath: list].append(RunPair(before: a.index, after: b.index))
                 } else {
                     tracks[a.track, default: Track()].left.insert(a.index)
                     tracks[b.track, default: Track()].came.insert(b.index)
@@ -54,6 +56,5 @@ struct EditFollowedRuns {
                 }
             }
         }
-        for track in tracks.keys { tracks[track]!.stayed.sort { $0.before < $1.before } }
     }
 }

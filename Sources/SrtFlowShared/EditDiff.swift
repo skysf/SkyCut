@@ -83,7 +83,8 @@ public struct EditDiff: Equatable, Sendable {
         var tracks = ids.map { id -> EditTrackDiff in
             let shape = after.track(id) ?? before.track(id)!, here = known.tracks[id] ?? EditFollowedRuns.Track()
             return EditRunMatch.diff(track: id, name: shape.name, kind: shape.kind, lane: shape.lane, before: runsBefore[id] ?? [],
-                                     after: runsAfter[id] ?? [], following: here.stayed, left: here.left, came: here.came, epsilon: epsilon)
+                                     after: runsAfter[id] ?? [], staying: here.stayed, following: here.moved, left: here.left, came: here.came,
+                                     epsilon: epsilon)
         }
         let crossMoves = known.laneMoves + moves(across: &tracks, epsilon: epsilon)
         var diff = EditDiff(

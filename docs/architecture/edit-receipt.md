@@ -108,8 +108,9 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
    V1's picture carries, a run or an item alike (`EditDiff.followed`, listed under `moments.followed`), and so is each line and
    translation that moves with one when it was there before and moved as much; neither is a measure for the runs after it. One tied
    again where it stands followed nothing. A clip that kept to its moment, which moved or not, is the same run wherever it is now
-   (`EditFollowedRuns`, known before the tracks are matched): the rest is matched without it, so two effects alike that go past each other are never read as each other. One
-   that went past others on its track (`EditTrackDiff.crossed`) counts as unchanged, in no move, reorder, edit or spot; one that met
+   (`EditFollowedRuns`, known before the tracks are matched), so two effects alike that go past each other are never read as each other.
+   One that is where it was holds the runs around it in place, as itself only; without one that moved the rest of its track is matched.
+   One that went past others on its track (`EditTrackDiff.crossed`) counts as unchanged, in no move, reorder, edit or spot; one that met
    another clip and landed on another track is a `moved_lane` change, from where it was to where it is. Only a part of a narration that
    leaves its neighbour's run, or joins it, still changes the runs: `changed`, `added` or `removed`, beside `followed`.
    A code shot's part render changed only the frames it drew when the movies' own receipts prove it (`EditAssetKeys.motionProofs`):
