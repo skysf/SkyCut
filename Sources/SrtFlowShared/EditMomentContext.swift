@@ -15,7 +15,7 @@ struct EditMomentContext: Equatable, Sendable {
     init?(before: EditSnapshot, after: EditSnapshot, epsilon: Double) {
         guard !(before.shots.isEmpty && after.shots.isEmpty && before.ties.isEmpty && after.ties.isEmpty) else { return nil }
         groups = EditMomentGroups(before: before.shots, after: after.shots, epsilon: epsilon)
-        lineage = EditMomentLineage(before: before, after: after, epsilon: epsilon)
+        lineage = EditMomentLineage(before: before, after: after, groups: groups, half: EditMoments.halfFrame(after), epsilon: epsilon)
         ties = EditMomentTies(before: before, after: after, lineage: lineage, groups: groups, epsilon: epsilon)
     }
 }

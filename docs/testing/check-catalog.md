@@ -251,7 +251,7 @@
 
 - Code shots in the edit receipt and in what the person sees (2026-12-19; contracts: [the edit receipt](../architecture/edit-receipt.md)
   22, [code shots](../architecture/code-shots.md) sections 6–7). `SrtFlowSharedChecks` `ReceiptMomentChecks` (with the code shots'
-  receipts in `RowChecks`' rule that a row's group is where the counts count it; 696 checks in all on 2026-12-19): moments moved,
+  receipts in `RowChecks`' rule that a row's group is where the counts count it; 740 checks in all on 2026-12-19): moments moved,
   new, gone and trimmed out, a split that changes nothing, a shot drawn again never unchanged, a simpler drawing, a part render
   narrowed only on the clip's own movie, tied items followed and explained, off their moment with each why and never twice, near
   moments with a V1 cut, a merged line and a tie's followers, no section without code shots, the summary and counts, 200 shots ×
@@ -260,11 +260,16 @@
   undone, a shot pasted elsewhere, two copies of a page; a new clip that plays another movie of the page, a run half drawn again; a
   still item tied again, a line made this round; a picture put on V1, a muted sound; half a frame on each side; a V1 cut whose clip was
   split; the page's hit. `ReceiptMomentLineageChecks` (the fresh review): a tie made on a piece the round split off; tied material cut
-  and pasted, put back whole or untied on a split's other piece, never gone; a handed-on tie's history in followed and off_moment; a
-  moment kept at its time on the film; a part render beside a dissolve; a copy put in another's place. Every finding's check red on the
-  code before it, each of 35 rules red when taken out.
+  and pasted, put back whole or untied on a split's other piece, never gone; a handed-on tie's history in followed and off_moment, a
+  split's left piece tied again; copies of one effect put in again, pasted with their shot or without it, deleted beside another copy's
+  split, and each thing that says which copy is which on its own; a moment kept at its time on the film; a part render beside a dissolve
+  and past the clip's own edges; a copy put in another's place. `ReceiptMomentRoundsChecks`: 480 seeded random rounds (splits put back,
+  trims, cuts and pastes, deletes, ticks put in again, ties, re-renders with Linkage on and off) on a film whose truth is known: a
+  narration's ties made, removed, changed, off, gone and followed exactly as they were, an effect's copies never with more ties lost than
+  were, everything claimed true of the state it names (32,000 more in a release build on 2026-12-19). Every finding's check red on the
+  code before it, each of 58 rules red when taken out.
   `GoldenReceiptChecks`: three receipts without code shots, byte for byte as block 1's module printed them. `scripts/check-edit-receipt.sh`
-  (296 checks) `ShotChecks`: the adapter's snapshot from real records, a re-render settled by `TimelineSettlement` with Linkage
+  (297 checks) `ShotChecks`: the adapter's snapshot from real records, a re-render settled by `TimelineSettlement` with Linkage
   on and off (through the analysis with the frozen switch), drawn again on another system (a recovered composite too), a part render's
   kept frames proven by both movies' real receipts (read only; a recovery, an unproven join, a movie replaced on either side, a clip
   from before code shots: the whole shot), add_clips follow

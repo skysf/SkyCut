@@ -187,6 +187,8 @@ private func checkKeptFrames(_ checks: Checks) async throws {
                     && narrowed.changes.first { $0.clip == s.id.uuidString }?.redrawn == [SourceSpan(start: 4, end: 6)],
                    "a part render both receipts prove changed only the frames it drew: \(String(describing: narrowed.moments)) \(narrowed.changes)")
     checks.require(try receipts.map { try Data(contentsOf: $0) } == bytes, "reading the receipts changes nothing")
+    let proofs = EditAssetKeys.motionProofs(before: before, beforeIdentities: frozen, after: part, afterIdentities: await EditAssetKeys.capture(part).value)
+    checks.require(proofs.partRenders.values.map(\.length) == [5], "how long the movie is comes with them: a transition holds its last frame past that")
     // A movie from before code shots, drawn again in its place before the first baseline looked (set_motion with only its clip_id), then a
     // part of it: the file looked at isn't the one the clip had. Its record says so: it knew no moments.
     var legacy = before

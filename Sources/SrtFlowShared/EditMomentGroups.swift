@@ -70,6 +70,14 @@ struct EditMomentGroups: Equatable, Sendable {
         return carried.contains(Self.key(before.shot, after.shot, after.moment))
     }
 
+    /// Whether two ties are one: the same moment, at the same offset, by the same second of the item (two lines' seconds count from their own
+    /// starts, so only one line's can be compared).
+    func sameTie(_ before: SnapshotTie, _ after: SnapshotTie, epsilon: Double) -> Bool {
+        guard abs(before.offset - after.offset) <= epsilon, sameMoment(before, after) else { return false }
+        guard before.item == after.item || before.kind != "subtitle", let then = before.anchor, let now = after.anchor else { return true }
+        return abs(then - now) <= epsilon
+    }
+
     /// The pieces before the round of the placement an after piece belongs to (none: a new shot).
     func earlier(of after: String) -> [SnapshotShot] { afterGroup[after].map { groups[$0].before } ?? [] }
 

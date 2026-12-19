@@ -109,10 +109,11 @@ public struct SnapshotComposite: Codable, Equatable, Sendable {
     public var base: String
     /// The page seconds it drew.
     public var redrawn: [SourceSpan]
+    /// The page seconds the movie has: a transition that shows more holds its first or last frame (nil: not known).
+    public var length: Double?
 
-    public init(base: String, redrawn: [SourceSpan]) {
-        self.base = base
-        self.redrawn = redrawn
+    public init(base: String, redrawn: [SourceSpan], length: Double? = nil) {
+        (self.base, self.redrawn, self.length) = (base, redrawn, length)
     }
 }
 

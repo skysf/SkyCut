@@ -15,10 +15,13 @@ struct EditMomentItems: Equatable, Sendable {
         var kind: String
         var start: Double
         var end: Double
-        /// A clip's media and the seconds of it it plays; nil for the others, whose own seconds count from their start.
+        /// A clip's media, whether it is a picture of it (else only its sound), and the seconds of it it plays; nil for the others, whose
+        /// own seconds count from their start.
         var asset: String?
+        var picture = false
         var sourceStart = 0.0
         var speed = 1.0
+        var sourceEnd: Double { sourceStart + (end - start) * speed }
 
         /// Where one of its own seconds (a tie's anchor: a clip's media second, else seconds from its start) is on the timeline by its
         /// own mapping, also when it doesn't show or play it.
@@ -44,12 +47,13 @@ struct EditMomentItems: Equatable, Sendable {
         }
         for track in snapshot.tracks {
             for piece in track.pieces {
-                add(piece.id, Item(kind: "clip", start: piece.ownStart, end: piece.ownEnd, asset: piece.asset, sourceStart: piece.ownSourceStart,
-                                   speed: piece.speed))
+                add(piece.id, Item(kind: "clip", start: piece.ownStart, end: piece.ownEnd, asset: piece.asset, picture: track.kind == .picture,
+                                   sourceStart: piece.ownSourceStart, speed: piece.speed))
             }
         }
         for place in snapshot.silent {
-            add(place.id, Item(kind: "clip", start: place.start, end: place.end, asset: place.asset, sourceStart: place.sourceStart, speed: place.speed))
+            add(place.id, Item(kind: "clip", start: place.start, end: place.end, asset: place.asset, sourceStart: place.sourceStart,
+                               speed: place.speed))
         }
         for item in snapshot.items { add(item.id, Item(kind: item.kind.rawValue, start: item.start, end: item.end)) }
         for cue in snapshot.subtitles { add(cue.id, Item(kind: cue.track == .original ? "subtitle" : "translation", start: cue.start, end: cue.end)) }

@@ -23,7 +23,7 @@ enum EditNearMoments {
         let tiedAfter = Set(after.ties.map(\.item) + after.ties.flatMap { $0.followers.map(\.id) })
         let was = EditMoments.times(before)
         var onBefore: [String: [SnapshotTie]] = [:]
-        for tie in before.ties where !context.ties.handedOn.contains(tie.item) {
+        for tie in before.ties {
             if let off = EditMoments.off(tie, times: was), abs(off) <= half { onBefore["\(tie.shot)#\(tie.moment)", default: []].append(tie) }
         }
         let cutsBefore = cuts(before)
@@ -38,16 +38,16 @@ enum EditNearMoments {
                 section.nearMoment.append(NearMomentItem(item: item, kind: kind, shot: pair.after.shot.id, moment: pair.before.name,
                                                          was: pair.before.at, now: pair.after.at, gone: gone))
             }
-            for tie in onBefore["\(pair.before.shot.id)#\(pair.before.name)"] ?? [] where !tiedAfter.contains(tie.item) {
-                let second = tie.anchor ?? lineage.before[tie.item].map { $0.sourceStart + ((tie.anchorAt ?? $0.start) - $0.start) * $0.speed } ?? 0
-                if let holder = lineage.holder(of: tie.item, second: second), let now = lineage.after[holder] {
-                    // Its tied second, where it is now: away from the moment plus its offset, it is off it.
-                    if !tiedAfter.contains(holder), abs(now.place(of: second) - (pair.after.at + tie.offset)) > half { near(holder, now.kind) }
-                } else if let now = lineage.after[tie.item] {
-                    near(tie.item, now.kind)   // there, its tied second trimmed out of it
-                } else {
+            for tie in onBefore["\(pair.before.shot.id)#\(pair.before.name)"] ?? [] {
+                let holder = lineage.holders[tie.item], item = holder ?? tie.item
+                guard let now = lineage.after[item] else {
                     near(tie.item, tie.kind, gone: true)
+                    continue
                 }
+                guard !tiedAfter.contains(item) else { continue }   // its tie went on, or it has another one: its tie's to judge
+                // Its tied second, where it is now: trimmed out of it, or away from the moment plus its offset, it is off it.
+                let second = tie.anchor ?? lineage.before[tie.item].map { $0.sourceStart + ((tie.anchorAt ?? $0.start) - $0.start) * $0.speed } ?? 0
+                if holder == nil || abs(now.place(of: second) - (pair.after.at + tie.offset)) > half { near(item, now.kind) }
             }
             for id in window(eligible, around: pair.before.at, half) where !tiedBefore.contains(id) && !tiedAfter.contains(id) {
                 if let now = lineage.after[id], abs(now.start - pair.after.at) > half { near(id, now.kind) }

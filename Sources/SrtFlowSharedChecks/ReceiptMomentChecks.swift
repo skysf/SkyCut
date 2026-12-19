@@ -278,9 +278,10 @@ func momentReceiptsForRows() -> [(String, EditReceipt)] {
 }
 
 /// 200 shots of 24 moments, 500 tied items and 2,000 untied ones: the section well inside the receipt's budget, also when every shot comes
-/// back under a new id elsewhere (all of them one page: each moment looked for among the 200 of its name).
+/// back under a new id elsewhere (all of them one page: each moment looked for among the 200 of its name), and when the 500 are copies of
+/// one effect, all put in again under new ids (which of them is which asked among all 500).
 private func checkMomentCost() {
-    func side(_ shift: Double, _ name: String = "S", later: Double = 0) -> EditSnapshot {
+    func side(_ shift: Double, _ name: String = "S", later: Double = 0, effect: String? = nil, as prefix: String = "t") -> EditSnapshot {
         let shots = (0..<200).map { index -> SnapshotShot in
             let moments: [(String, Double)] = (0..<24).map { ("m\($0)", Double($0) * 0.3 + shift) }
             let start = Double(index) * 10 + later
@@ -288,12 +289,16 @@ private func checkMomentCost() {
         }
         let ties = (0..<500).map { index -> SnapshotTie in
             let at: Double = Double(index % 200) * 10 + Double(index % 24) * 0.3 + shift
-            return M.tie("t\(index)", shot: "S\(index % 200)", moment: "m\(index % 24)", anchor: at, start: at, end: at + 0.2)
+            return M.tie("\(prefix)\(index)", shot: "S\(index % 200)", moment: "m\(index % 24)", anchor: at, start: at, end: at + 0.2)
         }
         let items = (0..<2_000).map { SnapshotItem(kind: .text, id: "i\($0)", start: Double($0), end: Double($0) + 1, settings: "x") }
         var snapshot = M.timeline(shots, fx: nil, ties: ties, items: items)
-        let effects = ties.map { Fixture.piece($0.item, "boom-\($0.item)", $0.start, $0.end, source: 0, audioOnly: true) }.sorted { $0.start < $1.start }
-        snapshot.tracks.append(Fixture.sound(effects, lane: "a1", name: "A1"))
+        // Each its own file on one track; the copies of one file on 25.
+        for lane in 0..<(effect == nil ? 1 : 25) {
+            let here = ties.indices.filter { effect == nil || $0 % 25 == lane }.map { ties[$0] }.sorted { $0.start < $1.start }
+            snapshot.tracks.append(Fixture.sound(here.map { Fixture.piece($0.item, effect ?? "boom-\($0.item)", $0.start, $0.end, source: 0, audioOnly: true) },
+                                                 lane: "a\(lane + 1)", name: "A\(lane + 1)"))
+        }
         return snapshot
     }
     let started = Date()
@@ -308,4 +313,10 @@ private func checkMomentCost() {
     check(pasted.moments?.gone.isEmpty ?? true && pasted.moments?.appeared.isEmpty ?? true, "every shot pasted 5 s later keeps its moments")
     print("Moments section, every shot under a new id: \(String(format: "%.3f", elsewhere)) s")
     check(elsewhere < 0.5, "the moments of 200 pasted shots take \(String(format: "%.3f", elsewhere)) s; the budget is 0.5 s")
+    let third = Date()
+    let copies = M.receipt(side(0, effect: "tick"), side(0.1, effect: "tick", as: "n"))
+    let oneFile = Date().timeIntervalSince(third)
+    check(copies.moments?.ties.isEmpty == true && copies.moments?.followed.count == 500, "500 copies of one effect put in again: each one its own item's")
+    print("Moments section, 500 copies of one effect under new ids: \(String(format: "%.3f", oneFile)) s")
+    check(oneFile < 0.5, "500 copies of one effect take \(String(format: "%.3f", oneFile)) s; the budget is 0.5 s")
 }

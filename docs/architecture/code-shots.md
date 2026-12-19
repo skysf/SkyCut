@@ -385,22 +385,23 @@ The contracts are in [the edit receipt](edit-receipt.md); in short:
   a new clip of the page in the old one's place included: never "unchanged". `stepped_down`: a movie new to the film, drawn with a
   simpler method than its page asks for (needs a look).
 - `part_renders`: the shot's movie says in its own receipt that it kept, byte for byte, every frame it didn't draw of the movie whose
-  receipt binds the very file the round began with; the piece neither moved nor otherwise changed. Only `redrawn` changed, the run's
-  change entry carries it and its spot covers only those seconds. Anything less (a recovery draws every frame again, whatever its
+  receipt binds the very file the round began with; the piece neither moved nor otherwise changed. Only `redrawn` changed (a transition's
+  share past the clip's own edges included), the run's change entry carries it and its spot covers only those seconds. Anything less (a recovery draws every frame again, whatever its
   recipe names; a movie replaced since on either side; a clip from before code shots, whose movie may have been drawn again in its place
   before the first baseline looked): the whole shot changed.
 - `ties`: each tie made, removed or changed (another moment, another second of the item, another offset) on material that was there
-  before, though nothing moved, also on a piece the same round split off; a split's hand-over of one and its undo are none. `followed`:
-  tied items that themselves moved, by as much as their moment, and the lines and translations that moved as much with them (explained,
+  before, though nothing moved, also on a piece the same round split off; a split's hand-over of one, its undo and a clip put in again
+  with the same tie are none. `followed`: tied items that themselves moved, by as much as their moment, and the lines and translations that moved as much with them (explained,
   never an unexplained move or a retimed item). `off_moment`: tied items more than half a frame off their moment plus offset (by
   `off_by`), with `why` when it can tell (`before_start`, `voice_over_voice`, `other_system`, `linkage_off`), never the same offness
   twice. `near_moment`: untied items and V1 cuts that sat on a moment shown before and after and are off it now, and what was tied and
-  is nowhere on the timeline any more (`gone`; report only). Material cut, pasted or put back is followed by who plays its tied second
-  now, never by a clip's id alone (`EditMomentLineage`). The page's `hit` counts for all four, and is in no list of moments.
+  is nowhere on the timeline any more (`gone`; report only). Material cut, pasted, put back or put in again is followed by who plays its
+  tied second now, never by a clip's id alone (`EditMomentLineage`); copies of one effect are matched one to one, what says most first
+  (`EditPlaybackMatch`). The page's `hit` counts for all four, and is in no list of moments.
 - Counts: moments that changed, shots drawn again and ties count as changed; `off_moment`, `near_moment` and `stepped_down` need a look.
 - The logic is in SrtFlowShared (`EditMoments`, `EditMomentContext`, `EditMomentGroups`, `EditMomentShots`, `EditMomentItems`,
-  `EditMomentLineage`, `EditMomentTies`, `EditNearMoments`, `EditMomentSpots`, `EditReceiptMoments`, the snapshot's
-  `EditSnapshotShots`), fed by the App's `EditSnapshotShotsAdapter` and `EditAssetKeys.motionProofs`.
+  `EditMomentLineage`, `EditPlaybackMatch`, `EditMomentTies`, `EditNearMoments`, `EditMomentSpots`, `EditReceiptMoments`, the
+  snapshot's `EditSnapshotShots`), fed by the App's `EditSnapshotShotsAdapter` and `EditAssetKeys.motionProofs`.
 
 ## 7. What the person sees
 

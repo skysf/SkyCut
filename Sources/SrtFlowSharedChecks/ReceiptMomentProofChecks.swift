@@ -57,6 +57,10 @@ private func checkTieChanges() {
     let other = M.receipt(bound, M.timeline([M.shot()], fx: nil, ties: [M.tie("T", kind: "text", moment: "crack", offset: 1.5, anchor: 3, start: 3, end: 4)],
                                            items: [title]))
     checkEqual(ties(other), ["T changed S.crack"], "a tie to another moment is told")
+    // Put half a second earlier and tied where it stands: the same moment at the same offset, by another second of the title.
+    let second = M.receipt(bound, M.timeline([M.shot()], fx: nil, ties: [M.tie("T", kind: "text", anchor: 3, start: 2.5, end: 3.5)],
+                                             items: [SnapshotItem(kind: .text, id: "T", start: 2.5, end: 3.5, settings: "t")]))
+    checkEqual(ties(second), ["T changed S.land"], "a tie by another second of the item is told")
     // Nothing about ties changed: nothing said.
     check(M.receipt(bound, bound).moments == nil, "a tie kept as it was is no change")
     // The shot split at 2 s: the tie names the piece that shows its moment now; the same tie.

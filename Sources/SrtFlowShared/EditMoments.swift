@@ -55,7 +55,8 @@ public enum EditMoments {
                   let from = was[old.shot]?[old.moment], let to = now[tie.shot]?[tie.moment] else { continue }
             // A half of a line is measured by its tied second; everything else by both its ends.
             let lineHalf = tie.kind == "subtitle" && tie.item != old.item
-            let moved = lineHalf ? tie.anchorAt.flatMap { at in old.anchorAt.map { at - $0 } } : context.lineage.displacement(of: tie.item, since: old.item)
+            let moved = lineHalf ? tie.anchorAt.flatMap { at in old.anchorAt.map { at - $0 } }
+                : context.lineage.displacement(of: tie.item, since: old.item)
             guard let shift = moved, abs(shift) > epsilon, abs((to - from) - shift) <= epsilon else { continue }
             result[tie.item] = FollowedItem(item: tie.item, kind: tie.kind, moment: tie.moment, shift: shift)
             for follower in tie.followers where result[follower.id] == nil {
@@ -127,10 +128,10 @@ public enum EditMoments {
             // neither moved nor otherwise changed.
             if let same, same.page != shot.page, let composite = shot.composite, let digest = same.movieDigest, composite.base == digest,
                abs(same.start - shot.start) <= epsilon, abs(same.end - shot.end) <= epsilon,
-               abs(same.sourceStart - shot.sourceStart) <= epsilon, abs(same.speed - shot.speed) < 1e-9, alone.contains(shot.id) {
-                let redrawn = timeline(composite.redrawn, in: shot)
+               abs(same.sourceStart - shot.sourceStart) <= epsilon, abs(same.speed - shot.speed) < 1e-9, let run = alone[shot.id] {
+                let redrawn = timeline(composite.redrawn, length: composite.length, in: run)
                 section.partRenders.append(PartRender(shot: shot.id, track: shot.track, redrawn: redrawn,
-                                                      kept: complement(redrawn, within: span)))
+                                                      kept: complement(redrawn, within: SourceSpan(start: run.start, end: run.end))))
             }
         }
     }
@@ -141,26 +142,28 @@ public enum EditMoments {
         return !old.environment.isEmpty && !new.environment.isEmpty && old.environment != new.environment ? .anotherSystem : .other
     }
 
-    /// The clips whose run changed by its frames alone: one piece, the same before and after, its settings, edges and level as they were,
-    /// not changed by a neighbour's transition. Anything else changed on it, and the whole shot changed (contract 5).
-    static func redrawnAlone(_ diff: EditDiff) -> Set<String> {
-        var alone: Set<String> = []
+    /// The clips whose run changed by its frames alone, with that run now: one piece, the same before and after, its settings, edges and
+    /// level as they were, not changed by a neighbour's transition. Anything else changed on it, and the whole shot changed (contract 5).
+    static func redrawnAlone(_ diff: EditDiff) -> [String: EditRun] {
+        var alone: [String: EditRun] = [:]
         for track in diff.tracks where track.kind == .picture {
             for change in track.changed where !change.byNeighbour {
                 let before = track.before[change.before], after = track.after[change.after]
                 if after.pieces.count == 1, before.pieces == after.pieces, before.settings == after.settings, before.head == after.head,
-                   before.tail == after.tail, before.level == after.level { alone.insert(after.pieces[0]) }
+                   before.tail == after.tail, before.level == after.level { alone[after.pieces[0]] = after }
             }
         }
         return alone
     }
 
-    /// Page-second spans as the piece shows them on the timeline (clipped to it), in order.
-    static func timeline(_ spans: [SourceSpan], in shot: SnapshotShot) -> [SourceSpan] {
+    /// Page-second spans where the run shows them on the timeline, in order: in all it renders, a transition's share past the clip's own edges
+    /// too, and where that share holds the movie's first or last frame (it has `length` page seconds), with that frame.
+    static func timeline(_ spans: [SourceSpan], length: Double?, in run: EditRun) -> [SourceSpan] {
         spans.compactMap { span -> SourceSpan? in
-            let from = max(span.start, shot.sourceStart), to = min(span.end, shot.sourceEnd)
+            let from = span.start <= 0 ? run.sourceStart : max(span.start, run.sourceStart)
+            let to = span.end >= (length ?? .infinity) - 1e-6 ? run.sourceEnd : min(span.end, run.sourceEnd)
             guard to > from else { return nil }
-            return SourceSpan(start: shot.timelineTime(atSource: from), end: shot.timelineTime(atSource: to))
+            return SourceSpan(start: run.timelineTime(atSource: from), end: run.timelineTime(atSource: to))
         }.sorted { $0.start < $1.start }
     }
 
@@ -186,8 +189,8 @@ public enum EditMoments {
         let elsewhere = Set(section.drawnAgain.filter { $0.why == .anotherSystem }.map(\.shot))
         for tie in after.ties {
             guard let off = off(tie, times: now), abs(off) > half, let at = tie.anchorAt else { continue }
-            if let old = context.ties.earlier[tie.item], context.groups.sameMoment(old, tie), abs(old.offset - tie.offset) <= epsilon, let offBefore = Self.off(old, times: was), abs(offBefore) > half,
-               abs(offBefore - off) <= half { continue }
+            if let old = context.ties.earlier[tie.item], context.groups.sameMoment(old, tie), abs(old.offset - tie.offset) <= epsilon,
+               let offBefore = Self.off(old, times: was), abs(offBefore) > half, abs(offBefore - off) <= half { continue }
             let why = reason(tie, off: off, voices: after.voices, linkage: after.linkage, epsilon: epsilon,
                              recovered: elsewhere.contains(tie.shot) && moved.contains("\(tie.shot)#\(tie.moment)"))
             section.offMoment.append(OffMomentItem(item: tie.item, kind: tie.kind, shot: tie.shot, moment: tie.moment, offBy: off,

@@ -130,7 +130,7 @@ struct EditAssetKeys: Sendable {
             proofs.movies[old] = base
             proofs.partRenders[path] = SnapshotComposite(base: base, redrawn: part.drawn.map {
                 SourceSpan(start: Double($0.lowerBound) / fps, end: Double($0.upperBound) / fps)
-            })
+            }, length: record.parts.map { Double($0.frameCount) / fps })
         }
         return proofs
     }
