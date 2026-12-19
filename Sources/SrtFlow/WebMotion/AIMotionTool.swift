@@ -19,8 +19,7 @@ enum AIMotionTool {
         // Ties are a plain edit of the items, never a render (code-shots plan 6.2).
         if args.has("ties") {
             do { return try AIMotionTies.apply(args, project) } catch let refusal as AIMotionTies.Refusal {
-                return AIMotionReport.refused(reason: refusal.reason, message: refusal.message,
-                                              next: "Read get_timeline: the item and the shot's moments, then try again.")
+                return AIMotionReport.refused(reason: refusal.reason, message: refusal.message, next: refusal.next)
             }
         }
         let request = try AIMotionRequest(args, state: project.state, playhead: project.clock.time)

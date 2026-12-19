@@ -109,7 +109,7 @@ enum AITimelineTools {
         var landings: [UUID: AIClipHit.Landing] = [:]
         var requestedByID: [UUID: JSONValue] = [:]
         var tracks: [UUID: AITrackLanding.Request] = [:]
-        var follows: [UUID: AIClipFollow.Target] = [:], followed: [Int: AIClipFollow.Target] = [:]
+        var follows: [UUID: AIClipFollow.Target] = [:], followed: [Int: AIClipFollow.Target] = [:], itemOf: [UUID: Int] = [:]
         // A call that fails after making sound effects removes the files it made (a failed call changes nothing).
         let soundFiles = AISoundEffectFiles()
         var committed = false
@@ -181,7 +181,7 @@ enum AITimelineTools {
             try check(track?.target, isAudio: isAudio, name: name, index: index)
             try AIClipFollow.check(request.follow, isAudio: isAudio, target: track?.target, index: index)
             requestedByID[clip.id] = items[index]
-            if let follow = request.follow { (follows[clip.id], followed[index]) = (follow, follow) }
+            if let follow = request.follow { (follows[clip.id], followed[index], itemOf[clip.id]) = (follow, follow, index) }
             tracks[clip.id] = track
             plans.append(.init(
                 clip: clip, isAudio: isAudio, target: track?.target, start: request.start, separateSound: request.sound == .separate,
@@ -194,8 +194,10 @@ enum AITimelineTools {
         // 自动开的那一组一直关不上，之后 AI 的每一步都嵌进去，撤一步全空
         // （docs/bugfixes/2026-09-27-ai-undo-swallowed-by-subtitle-attach.md）。
         var notes: [UUID: AITrackLanding.Note] = [:]
-        // After the last await: the moments followed are still there and shown, or nothing is added (AIClipFollow).
+        // After the last await: the moments followed are still there and shown, and each item lands on its moment as it is now, or nothing
+        // is added (AIClipFollow).
         try AIClipFollow.revalidate(followed, in: project)
+        let anchors = try AIClipFollow.land(&plans, follows, items: itemOf, in: project.state)
         let report = try AIUndoGrouping.step(project.effectiveUndoManager) {
             if let subtitle = subtitles.first {
                 project.attachSubtitle(subtitle)
@@ -204,8 +206,6 @@ enum AITimelineTools {
                 }
             }
             return project.perform { state in
-                var plans = plans
-                let anchors = AIClipFollow.adjust(&plans, follows, in: state)
                 notes = AITimelineEdits.place(plans, insert: insert, linkage: linkage, in: &state)
                 AIClipFollow.tie(follows, anchors: anchors, in: &state)
             }

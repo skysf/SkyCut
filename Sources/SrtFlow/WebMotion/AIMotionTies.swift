@@ -16,6 +16,8 @@ enum AIMotionTies {
     struct Refusal: Error, CustomStringConvertible {
         let reason: String
         let message: String
+        /// The call that works instead (Codex CXSHOTS6 R4).
+        let next: String
         var description: String { message }
     }
 
@@ -62,11 +64,15 @@ enum AIMotionTies {
     /// Where `moment` of `shot` is on the timeline; refused when the shot has no such moment or this piece doesn't show it.
     static func momentTime(_ moment: String, of shot: EditClip) throws -> Double {
         guard let second = TimelineMomentFollow.second(of: moment, in: shot) else {
-            throw Refusal(reason: "moment_unknown", message: "\(shot.name) has no moment named \(moment) (get_timeline lists its moments).")
+            let known = shot.webMotion?.provenance?.moments?.map(\.name) ?? []
+            throw Refusal(reason: "moment_unknown", message: "\(shot.name) has no moment named \(moment) (get_timeline lists its moments).",
+                          next: known.isEmpty ? "Name the moment in the page (window.motion.moments) and render the shot again, then tie to it."
+                            : "Use one of the shot's moments: \(known.joined(separator: ", ")).")
         }
         let piece = TimelineLinkage.Piece(shot)
         guard second >= piece.sourceStart - TimelineLinkage.epsilon, second < piece.sourceEnd - TimelineLinkage.epsilon else {
-            throw Refusal(reason: "moment_not_shown", message: "\(shot.name) doesn't show \(moment) (it is trimmed out of this piece).")
+            throw Refusal(reason: "moment_not_shown", message: "\(shot.name) doesn't show \(moment) (it is trimmed out of this piece).",
+                          next: "Use a moment this piece shows (get_timeline gives those their at), or trim the piece to show \(moment) first.")
         }
         return piece.time(atSource: second)
     }
@@ -76,17 +82,20 @@ enum AIMotionTies {
         let at = try momentTime(moment, of: shot)
         guard let span = tieable(item, in: state) else {
             throw Refusal(reason: "not_tieable", message: "That item can't follow a moment: V1 clips, clips in a link group, code shots, preset "
-                + "groups and lines made from a sound or translated aren't tied (skycut_guide topic=set_motion section=ties).")
+                + "groups and lines made from a sound or translated aren't tied (skycut_guide topic=set_motion section=ties).",
+                          next: "Tie a clip on V2 or higher or on an audio track (in no link group), a text, shape or filter, or a typed line.")
         }
         if let existing = span.tie, existing.shot != shot.id {
-            throw Refusal(reason: "tied_elsewhere", message: "That item is tied to another shot's moment: untie it first (item_id:).")
+            throw Refusal(reason: "tied_elsewhere", message: "That item is tied to another shot's moment.",
+                          next: "Untie it first: ties [\"item_id:\"], then tie it here.")
         }
         let inside = at >= span.start - TimelineLinkage.epsilon && at < span.end - TimelineLinkage.epsilon
         let anchor = inside ? span.source(at) : span.source(span.start)
         let tie = MomentTie(shot: shot.id, moment: moment, anchor: anchor, offset: (inside ? at : span.start) - at)
         // Never a tie the project wouldn't read back (it would be gone after reopening; Codex CXSHOTS4 C12).
         guard tie.isStorable else {
-            throw Refusal(reason: "too_far", message: "That item is more than a day from the moment: a tie can't reach that far.")
+            throw Refusal(reason: "too_far", message: "That item is more than a day from the moment: a tie can't reach that far.",
+                          next: "Move the item within a day of the moment, then tie it.")
         }
         return tie
     }

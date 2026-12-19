@@ -49,10 +49,12 @@ import SrtFlowMCPKit
         try await AITimelineTools.addClips(AIToolArguments(["clips": [["sound_effect": ["preset": "whoosh"], "follow": .string("\(shotID).land")]]]), project)
     }
     let whoosh = project.state.allClips.first { $0.momentTie?.shot == placed.clip.id && $0.isAudioOnly }
-    // The effect's own peak, as the answer places it (from the synth's hit, not from the tie): on the moment (Codex CXSHOTS4 C13).
-    let peak = added.payload["added"]?.arrayValue?.first?["hit_at"]?.doubleValue
-    motionRequire(!added.isError && whoosh?.momentTie?.moment == "land" && peak.map { abs($0 - moment) < 0.002 } == true,
-                  "add_clips follow lands the effect's hit on the moment and ties it there: \(added.payload)")
+    // The effect's peak straight from the synth (never from the placement or its answer: a wrong hit there would agree with itself;
+    // Codex CXSHOTS6 R8), on the placed clip: on the moment.
+    let peak = try AISoundEffectRequest.parse(AIToolArguments(["sound_effect": ["preset": "whoosh"]]), index: 0).map { SoundEffectSynth.render($0.parameters).hitAt }
+    let onMoment = whoosh.flatMap { clip in peak.map { abs(clip.timelineStart + ($0 - clip.sourceStart) / clip.speed - moment) < 0.002 } } == true
+    motionRequire(!added.isError && whoosh?.momentTie?.moment == "land" && (peak ?? 0) > 0.01 && onMoment,
+                  "add_clips follow lands the effect's hit on the moment and ties it there: peak \(String(describing: peak)) \(added.payload)")
     try await runMotionFollowEdges(fixture, shot: placed.clip.id, moment: moment)
 }
 
@@ -121,4 +123,65 @@ import SrtFlowMCPKit
     } catch let error as AIToolError { reason = error.details["reason"]?.stringValue }
     motionRequire(reason == "moment_not_shown" && project.state.allClips.count == clips,
                   "a moment trimmed out while the effect was made: follow is refused (\(reason ?? "not refused")), nothing added")
+    project.applyDocumentRepair { $0.update(shot) { $0.sourceDuration = length } }
+    try await runMotionFollowLandings(fixture, shot: shot, click: click)
+}
+
+/// Codex CXSHOTS6 R6, R7: the landing worked out again right before the commit, and a tie the project couldn't keep refused; R8: a pair
+/// adopted in a new folder gives the record its moments; a follow that isn't text is refused with a reason.
+@MainActor private func runMotionFollowLandings(_ fixture: MotionFixture, shot: UUID, click: URL) async throws {
+    let project = fixture.project, follow = "\(AIShortIDs(state: project.state).short(shot)).land"
+    func add(_ item: [String: JSONValue]) async throws -> AIToolResult {
+        try await AICallContext.$current.withValue(fixture.context) { try await AITimelineTools.addClips(AIToolArguments(["clips": [.object(item)]]), project) }
+    }
+    // While the file is read, the shot moves so 'land' is at 0.1 s: a hit at 0.5 s of the click lands there, its head trimmed at 0:00.
+    let original = project.state.clip(with: shot)!
+    AIClipFollow.beforeCommitForChecks = {
+        AIClipFollow.beforeCommitForChecks = nil
+        project.applyDocumentRepair { $0.update(shot) { ($0.timelineStart, $0.sourceStart, $0.sourceDuration) = (0, 0.65, 0.35) } }
+    }
+    let before = Set(project.state.allClips.map(\.id))
+    let added = try await add(["file": .string(click.path), "hit": 0.5, "follow": .string(follow)])
+    let clip = project.state.allClips.first { !before.contains($0.id) }
+    let now = project.state.clip(with: shot).map { TimelineLinkage.Piece($0).time(atSource: 0.75) } ?? -1
+    motionRequire(!added.isError && clip.map { abs($0.timelineStart) < 0.001 && abs($0.sourceStart - 0.4) < 0.001
+                    && abs($0.timelineStart + (0.5 - $0.sourceStart) - now) < 0.001 && abs(($0.momentTie?.anchor ?? -1) - 0.5) < 0.001 } == true,
+                  "a moment moved to 0.1 s while the file was read: the click's hit lands there, trimmed at 0:00 as hit_at does: \(String(describing: clip))")
+    if let clip { project.applyDocumentRepair { $0.remove(clip.id); $0.update(shot) { $0 = original } } }
+    var reason: String?
+    do { _ = try await add(["file": .string(click.path), "follow": [.string(follow)]]) } catch let error as AIToolError { reason = error.details["reason"]?.stringValue }
+    motionRequire(reason == "follow_invalid", "a follow that isn't text is refused with a reason: \(reason ?? "none")")
+    // An anchor past a day (a very long recording): no tie the project couldn't read back, so nothing is added.
+    var plan = AITimelineEdits.PlannedClip(clip: EditClip(sourceURL: click, isAudioOnly: true, sourceStart: 90_000, sourceDuration: 1), isAudio: true, target: nil)
+    plan.start = now
+    var plans = [plan]
+    let target = AIClipFollow.Target(shot: shot, moment: "land", at: now)
+    var refused: String?
+    do { _ = try AIClipFollow.land(&plans, [plan.clip.id: target], items: [plan.clip.id: 0], in: project.state) } catch let error as AIToolError {
+        refused = error.details["reason"]?.stringValue
+    }
+    motionRequire(refused == "too_far", "a tie the project couldn't read back is refused: \(refused ?? "not refused")")
+    try await adoptionRefreshesTheRecord(fixture, shot: shot)
+}
+
+/// A render carried into its project's new folder that takes the pair there gives its clip that pair's facts in the record too.
+@MainActor private func adoptionRefreshesTheRecord(_ fixture: MotionFixture, shot: UUID) async throws {
+    let project = fixture.project
+    guard let clip = project.state.clip(with: shot), let result = WebMotionReceipts.hit(clip.sourceURL), var record = clip.webMotion else {
+        return motionRequire(false, "the shot has its pair")
+    }
+    let elsewhere = fixture.root.appendingPathComponent("adopt/SkyCut/Motion")
+    try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+    let copy = elsewhere.appendingPathComponent(clip.sourceURL.lastPathComponent)
+    try FileManager.default.copyItem(at: clip.sourceURL, to: copy)
+    // A render that knows no moments (one from before them): the pair in the project's folder has them.
+    var unknown = result
+    unknown.moments = nil
+    record.provenance?.moments = nil
+    let rendered = WebMotionCache.Rendered(record: record, file: copy, result: unknown, cacheHit: false)
+    let info = try await MediaProbe.probe(url: copy, ffmpeg: nil).get()
+    let (taken, _) = try await WebMotionActions.inCurrentFolder(rendered, info: info, project: project, generation: project.documentGeneration)
+    motionRequire(taken.file == clip.sourceURL && taken.cacheHit && taken.record.provenance?.moments == clip.webMotion?.provenance?.moments
+                    && taken.record.provenance?.moments?.isEmpty == false,
+                  "a pair taken in the project's folder gives the record its moments: \(String(describing: taken.record.provenance?.moments))")
 }

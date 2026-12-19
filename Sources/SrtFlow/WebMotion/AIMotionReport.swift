@@ -68,7 +68,9 @@ enum AIMotionReport {
                                "seams_checked_at": .number(Double(part.seamFramesDecoded))]
         }
         if placement.droppedParts {
-            payload["note"] = "This render drew every frame with the newest page: the shot's earlier parts are gone."
+            // Taken from the cache, nothing was drawn now (Codex CXSHOTS6 R9).
+            payload["note"] = rendered.cacheHit ? "The shot shows its newest page's movie, rendered before and reused: its earlier parts are gone."
+                : "This render drew every frame with the newest page: the shot's earlier parts are gone."
         }
         if let method = rendered.record.provenance?.method, method.used != method.wanted {
             payload["method"] = ["used": .string(method.used), "wanted": .string(method.wanted), "why": method.why.map(JSONValue.string) ?? .null]
@@ -93,10 +95,11 @@ enum AIMotionReport {
         // before code shots is drawn once as it is, and then the part can be (Codex CXSHOTS4 C6).
         let whole = "Render the whole shot: the same set_motion call without range."
         if let refusal = error as? WebMotionPartRender.Refusal {
-            let once = "Render the shot once as it is: set_motion with only its clip_id. Then repeat this call."
-            return refused(reason: refusal.reason, message: refusal.message, next: refusal.reason == "receipt_unbound" ? once : whole)
+            return refused(reason: refusal.reason, message: refusal.message, next: refusal.next ?? whole)
         }
-        if case WebMotionRenderError.partRefused(let refusal) = error { return refused(reason: refusal.reason.rawValue, message: refusal.message, next: whole) }
+        if case WebMotionRenderError.partRefused(let refusal) = error {
+            return refused(reason: refusal.reason.rawValue, message: refusal.message, next: refusal.reason == .baseChanged ? "Repeat this call." : whole)
+        }
         // A capability failure reaches the AI only where no other method may be tried: a range keeps the shot's recorded method.
         if case WebMotionRenderError.capability(let failure) = error {
             return refused(reason: "method_unavailable", message: "The shot's method can't draw here now: \(failure.why)", next: whole)

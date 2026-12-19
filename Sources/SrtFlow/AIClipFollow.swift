@@ -7,10 +7,10 @@ import SrtFlowMCPKit
 // Owns (docs/plans/2026-12-18-code-shots.md, sections 6.1–6.2): reading `follow: "<shot id>.<moment>"` and its refusals (never with start,
 // hit_at, insert or sound=separate; a picture only on a video track above V1: V1 clips and linked pictures aren't tied), the moment's
 // time before the item's awaits (the item's hit lands there, a sound effect's peak or the `hit` asked for, else its start: AITimelineTools'
-// `land`), right before the commit the moment again (still there and shown, else the call is refused; Codex CXSHOTS4 C11), inside the
-// commit's perform its time again (a shot moved meanwhile still gets it right) and the tie: anchor = the source second meant to land on
-// the moment (one that couldn't, as near 0:00, is reported off it by the edit receipt), offset 0. Every refusal has one reason code and a
-// next step. What it doesn't: placing (AITimelineEdits.place), following later (rule 14).
+// `land`), and right before the commit, after every await: the moment again (still there and shown, else the call is refused; Codex
+// CXSHOTS4 C11), the item's landing worked out again from its time now (`land`: its head trimmed when it would start before 0:00, as
+// hit_at does; CXSHOTS6 R6, R7) and, once placed, the tie: anchor = the source second on the moment, offset 0. Every refusal has one
+// reason code and a next step. What it doesn't: placing (AITimelineEdits.place), following later (rule 14).
 
 @MainActor
 enum AIClipFollow {
@@ -23,7 +23,10 @@ enum AIClipFollow {
 
     /// The item's `follow`, checked against the timeline as it is: a shot that shows that moment.
     static func target(_ entry: AIToolArguments, index: Int, insert: Bool, in state: TimelineState) throws -> Target? {
-        guard let follow = try entry.string("follow") else { return nil }
+        guard entry.has("follow") else { return nil }
+        guard let follow = (try? entry.string("follow")).flatMap({ $0 }) else {
+            throw AIToolError.refusal("clips[\(index)]: follow is text, shot_id.moment.", reason: "follow_invalid", next: "Write follow as \"shot_id.moment\".")
+        }
         let alone = "Leave out start, hit_at, insert and sound=separate on an item that follows a moment."
         guard !entry.has("start"), !entry.has("hit_at") else {
             throw AIToolError.refusal("clips[\(index)]: follow lands the item itself; leave out start and hit_at.", reason: "follow_with_other", next: alone)
@@ -32,7 +35,7 @@ enum AIClipFollow {
             throw AIToolError.refusal("clips[\(index)]: follow doesn't go with insert=true (inserting on V1 can move the shot): add it in its own call.",
                                       reason: "follow_with_other", next: alone)
         }
-        guard try entry.string("sound") != "separate" else {
+        guard (try? entry.string("sound")).flatMap({ $0 }) != "separate" else {
             throw AIToolError.refusal("clips[\(index)]: a picture with its own separated sound can't follow a moment (the two stay together): "
                                       + "leave out sound=separate.", reason: "follow_with_other", next: alone)
         }
@@ -47,8 +50,7 @@ enum AIClipFollow {
     /// The moment's time now, or the refusal: one reason code and what to do instead.
     private static func moment(_ name: String, of shot: EditClip, index: Int) throws -> Double {
         do { return try AIMotionTies.momentTime(name, of: shot) } catch let refusal as AIMotionTies.Refusal {
-            throw AIToolError.refusal("clips[\(index)]: \(refusal.message)", reason: refusal.reason,
-                                      next: "Read get_timeline: the shot's moments now, then add again.")
+            throw AIToolError.refusal("clips[\(index)]: \(refusal.message)", reason: refusal.reason, next: refusal.next)
         }
     }
 
@@ -81,28 +83,43 @@ enum AIClipFollow {
         }
     }
 
-    /// Inside the commit's perform, before placing: each following clip's start moved by how far its moment moved since the call was read.
-    /// Returns each clip's anchor: the source second its plan lands on the moment (its hit, else its first second).
-    @discardableResult
-    static func adjust(_ plans: inout [AITimelineEdits.PlannedClip], _ targets: [UUID: Target], in state: TimelineState) -> [UUID: Double] {
+    /// Right before the commit, from the state it will change: each following item's landing worked out again from its moment as it is
+    /// now (a shot moved or drawn again while the item was prepared): the source second meant to land (its hit, else its first second) lands
+    /// on the moment, trimming the item's head when it would start before 0:00, as hit_at does. Refused, nothing added, when too little of
+    /// the item is left or the project couldn't keep its tie (Codex CXSHOTS6 R6, R7). Returns each item's anchor.
+    static func land(_ plans: inout [AITimelineEdits.PlannedClip], _ targets: [UUID: Target], items: [UUID: Int],
+                     in state: TimelineState) throws -> [UUID: Double] {
         var anchors: [UUID: Double] = [:]
         for index in plans.indices {
-            let clip = plans[index].clip
-            guard let target = targets[clip.id], let now = momentTime(target, in: state), let start = plans[index].start else { continue }
-            anchors[clip.id] = clip.sourceStart + (target.at - start) * clip.speed
-            // Never before 0:00 (an audio track takes the start as it is): it lands later, off its moment, and is reported so.
-            plans[index].start = max(0, start + (now - target.at))
+            var clip = plans[index].clip
+            guard let target = targets[clip.id], let item = items[clip.id], let now = momentTime(target, in: state), let start = plans[index].start else { continue }
+            // add_clips places at speed 1 (edit_clip changes it later): source seconds are timeline seconds, as in AIClipHit's one rule.
+            let anchor = clip.sourceStart + (target.at - start)
+            guard MomentTie(shot: target.shot, moment: target.moment, anchor: anchor, offset: 0).isStorable else {
+                throw AIToolError.refusal("clips[\(item)]: the second meant to land on \(target.moment) is more than a day into the file: a tie can't reach it.",
+                                          reason: "too_far", next: "Place it with hit_at on the moment's time (get_timeline) instead of follow.")
+            }
+            let end = clip.sourceStart + clip.sourceDuration, placed = AIClipHit.placement(hitAt: now, hit: anchor, sourceIn: clip.sourceStart)
+            if placed.sourceIn != clip.sourceStart {
+                (clip.sourceStart, clip.sourceDuration) = (placed.sourceIn, end - placed.sourceIn)
+                guard clip.timelineDuration >= TimelineTrim.clipMinimumDuration else {
+                    throw AIToolError.refusal("clips[\(item)]: \(target.moment) is now at \(String(format: "%.2f", now)) s, too early for it: "
+                                              + "almost all of it would be trimmed before 0:00.", reason: "moment_too_early",
+                                              next: "Move the shot later, or add it with start instead of follow.")
+                }
+            }
+            plans[index].clip = clip
+            plans[index].start = placed.start
+            anchors[clip.id] = anchor
         }
         return anchors
     }
 
-    /// After placing: each following clip tied to its moment, its anchor the source second meant to land on it, offset 0 (never a clip that
-    /// can't be). A clip that couldn't land there (its moment moved so near 0:00 meanwhile that it would start before it) is tied all the
-    /// same and left where it landed: the edit receipt reports it off its moment (off_moment, before_start), never as on it.
-    static func tie(_ targets: [UUID: Target], anchors: [UUID: Double] = [:], in state: inout TimelineState) {
+    /// After placing: each following clip tied to its moment, its anchor the source second `land` put on it, offset 0 (never a clip that
+    /// can't be tied).
+    static func tie(_ targets: [UUID: Target], anchors: [UUID: Double], in state: inout TimelineState) {
         for (id, target) in targets {
-            guard AIMotionTies.tieable(id, in: state) != nil, let clip = state.clip(with: id), let now = momentTime(target, in: state) else { continue }
-            let anchor = anchors[id] ?? TimelineLinkage.Piece(clip).source(at: now)
+            guard AIMotionTies.tieable(id, in: state) != nil, state.clip(with: id) != nil, let anchor = anchors[id] else { continue }
             state.update(id) { $0.momentTie = MomentTie(shot: target.shot, moment: target.moment, anchor: anchor, offset: 0) }
         }
     }
