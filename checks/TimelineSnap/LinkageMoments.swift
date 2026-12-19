@@ -333,6 +333,39 @@ private func checkLinkageMomentReview(_ base: TimelineState, shot s: EditClip) {
     let whoosh = base.audioTracks[0].clips[0]
     let (replaced, _) = settled(base) { $0.update(s.id) { $0.webMotion = nil } }
     check(replaced.clip(with: whoosh.id) != nil && replaced.clip(with: whoosh.id)?.momentTie == nil, "a shot replaced by an ordinary file takes its ties with it")
+    checkSharedTranslations()
+}
+
+/// Codex CXSHOTS6 R5: a translation made from two tied lines is theirs even when they follow different moments: deleting the picture under
+/// them never deletes it while they stay, and it moves with them when their moments move by one shift; made from a tied line and an untied
+/// one, it is kept too (left and reported).
+private func checkSharedTranslations() {
+    var state = TimelineState()
+    state.mainClips = [EditClip(sourceURL: v1File, sourceDuration: 10), EditClip(sourceURL: v1File, sourceStart: 10, sourceDuration: 10, timelineStart: 10)]
+    // The shot sits over the second picture: 'land' at 13 s, 'ring' at 14 s; the lines, 10 s before them, over the first picture.
+    var s = shot(at: 12, land: 1)
+    s.webMotion?.provenance?.moments = [WebMotionClipMoment(name: "land", frame: 24, time: 1), WebMotionClipMoment(name: "ring", frame: 48, time: 2)]
+    state.overlayTracks = [EditLane(clips: [s])]
+    let a = SubtitleCue(start: 3, end: 4, text: "boom"), b = SubtitleCue(start: 4, end: 5, text: "bang"), both = SubtitleCue(start: 3, end: 5, text: "boum bang")
+    var original = SubtitleDocumentModel(format: .srt), translation = SubtitleDocumentModel(format: .srt)
+    (original.cues, translation.cues) = ([a, b], [both])
+    state.subtitle = original
+    var companion = SubtitleCompanion(translation: translation)
+    companion.cueMeta[a.id] = CueMeta(origin: .editedManually, tie: MomentTie(shot: s.id, moment: "land", anchor: 0, offset: -10))
+    companion.cueMeta[b.id] = CueMeta(origin: .editedManually, tie: MomentTie(shot: s.id, moment: "ring", anchor: 0, offset: -10))
+    companion.translationLinks[both.id] = TranslationLink(sourceIDs: [a.id, b.id], sourceText: "boom bang")
+    state.subtitleCompanion = companion
+    let (gone, _) = settled(state, deletes: true) { $0.mainClips.removeFirst() }
+    check(gone.subtitleCues(of: .original).count == 2 && gone.subtitleCues(of: .translation).map(\.id) == [both.id],
+          "deleting the picture under two lines tied to different moments never deletes their shared translation")
+    let (moved, _) = settled(state) { $0.update(s.id) { $0.timelineStart = 13 } }
+    check(near(moved.subtitleCues(of: .translation).first?.start, 4) && near(moved.subtitleCues(of: .translation).first?.end, 6),
+          "…and it moves with them when both moments move by one shift")
+    var half = state
+    half.subtitleCompanion?.cueMeta[b.id]?.tie = nil
+    let (kept, report) = settled(half, deletes: true) { $0.mainClips.removeFirst() }
+    check(kept.subtitleCues(of: .original).map(\.id) == [a.id] && kept.subtitleCues(of: .translation).map(\.id) == [both.id] && report.leftCues.contains(both.id),
+          "made from a tied line and an untied one, it stays (reported) while its tied line does")
 }
 
 /// 2,000 items, 500 tied, 200 shots: one settle of a change that moves every moment, within 0.5 s.

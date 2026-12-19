@@ -200,9 +200,10 @@ enum TimelineLinkage {
     static func follow(from before: TimelineState, to after: inout TimelineState, deletesContent: Bool) -> Report {
         let mainMoved = signature(of: before) != signature(of: after)
         // The items tied to a code shot's moment are their moment's: V1's rules leave them alone (rule 14, code-shots plan 6.4).
-        let owned = TimelineMomentFollow.owned(in: after)
+        let owned = TimelineMomentFollow.owned(in: after), shielded = TimelineMomentFollow.translations(in: after).partly
         var landing = (lanes: Set<UUID>(), texts: Set<UUID>(), filters: Set<UUID>())
-        var report = mainMoved ? followMain(from: before, to: &after, deletesContent: deletesContent, owned: owned, landing: &landing) : Report()
+        var report = mainMoved ? followMain(from: before, to: &after, deletesContent: deletesContent, owned: owned, shielded: shielded,
+                                             landing: &landing) : Report()
         // Rule 14: each tied item moves by its moment's shift; then one landing pass for every move (V1's and the moments').
         let moments = TimelineMomentFollow.move(from: before, to: &after)
         (report.followed, report.notFollowed) = (moments.followed, moments.notFollowed)
@@ -241,6 +242,7 @@ enum TimelineLinkage {
 
     /// 主轨画面变了：压在上面、这次没碰过的东西跟着挪 / 删。
     private static func followMain(from before: TimelineState, to after: inout TimelineState, deletesContent: Bool, owned: Set<UUID>,
+                                   shielded: Set<UUID>,
                                    landing: inout (lanes: Set<UUID>, texts: Set<UUID>, filters: Set<UUID>)) -> Report {
         let ledger = Ledger(before: before, after: after)
         var plan = Plan()
@@ -276,18 +278,24 @@ enum TimelineLinkage {
         let originals = Dictionary(before.subtitleCues(of: .original).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let links = before.subtitleCompanion?.translationLinks ?? [:]
         let voiced = CaptionSourceFollow.voices(in: before)
+        // A translation with a tied line among the ones it was made from may move with the picture, but is never deleted while that line
+        // stays (Codex CXSHOTS6 R5): left where it is and reported, like speech gone without a delete.
+        func keeping(_ outcome: LinkageCueFollow.Outcome, _ id: UUID) -> LinkageCueFollow.Outcome {
+            if case .delete = outcome, shielded.contains(id) { return .leftBehind }
+            return outcome
+        }
         for cue in after.allSubtitleCues where !owned.contains(cue.id) {
             guard voiced[cue.id]?.sitsOnIt != true, let old = oldCues[cue.id], old == cue else { continue }
             // Over a silent picture a subtitle is not its speech: it follows like the rest, rules 2–4 (2026-11-19).
             if LinkageCueFollow.overSilentPicture(old.span, in: before) {
-                plan.cues.take(LinkageCueFollow.whole(old, ledger.outcome(for: old.span, deletesContent: deletesContent)), id: cue.id)
+                plan.cues.take(keeping(LinkageCueFollow.whole(old, ledger.outcome(for: old.span, deletesContent: deletesContent)), cue.id), id: cue.id)
                 continue
             }
-            plan.cues.take(LinkageCueFollow.outcome(
+            plan.cues.take(keeping(LinkageCueFollow.outcome(
                 old, speech: LinkageCueFollow.speech(of: old, originals: originals, links: links),
                 hosts: ledger.before, survivors: ledger.survivors(of:), deletesContent: deletesContent,
                 fallback: { ledger.outcome(for: old.span, deletesContent: deletesContent) }
-            ), id: cue.id)
+            ), cue.id), id: cue.id)
         }
 
         // 这次操作自己挪过的段 / 文字 / 滤镜（拖动的成员）撞上了也要让开，和联动挪的一起交给落点。
