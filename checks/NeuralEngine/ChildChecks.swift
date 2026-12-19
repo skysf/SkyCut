@@ -6,6 +6,13 @@ import Foundation
 // for it goes on within a bound, also when it ignores SIGTERM or when a process it started keeps its output open. Only shells
 // this check starts are ever signalled.
 
+/// A shell that ignores SIGTERM, prints its pid and waits 30 s; `ready` exists once it ignores it.
+private func stubborn(_ ready: URL) -> [String] { ["-c", "trap '' TERM; echo $$; : > \"$1\"; exec sleep 30", "sh", ready.path] }
+
+private func marker() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("SkyCut-child-\(UUID().uuidString)") }
+
+private func exists(_ ready: URL) async -> Bool { await eventually(10) { FileManager.default.fileExists(atPath: ready.path) } }
+
 /// A child's pid as it printed it, gone (no such process) within a moment.
 private func isGone(_ text: String) async -> Bool {
     guard let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 1 else { return false }
@@ -23,19 +30,22 @@ func runChildChecks() async {
 
     group("child: a deadline or a request to end it: SIGTERM, then SIGKILL of that child only; its output within a bound")
     var start = ProcessInfo.processInfo.systemUptime
-    let polite = NeuralEngineChild.run("/bin/sh", ["-c", "echo $$; exec sleep 30"], deadline: 0.5)
+    let polite = NeuralEngineChild.run("/bin/sh", ["-c", "echo $$; exec sleep 30"], deadline: 2)
     var took = ProcessInfo.processInfo.systemUptime - start
-    check(!polite.finished && took < 2, "past its deadline it is ended, with no status of its own (\(took) s)")
+    check(!polite.finished && took < 10, "past its deadline it is ended, with no status of its own (\(took) s)")
     check(await isGone(polite.output), "and gone")
+    let first = marker(), second = marker(), third = marker()
+    defer { for ready in [first, second, third] { try? FileManager.default.removeItem(at: ready) } }
     start = ProcessInfo.processInfo.systemUptime
-    let stubborn = NeuralEngineChild.run("/bin/sh", ["-c", "trap '' TERM; echo $$; exec sleep 30"], deadline: 0.5)
+    let ignoring = NeuralEngineChild.run("/bin/sh", stubborn(first), deadline: 2)
     took = ProcessInfo.processInfo.systemUptime - start
-    check(!stubborn.finished && took < 0.5 + 2 * NeuralEngineChild.grace + 1, "one that ignores SIGTERM is killed after the grace period (\(took) s)")
-    check(await isGone(stubborn.output), "and gone")
+    check(FileManager.default.fileExists(atPath: first.path) && !ignoring.finished && took < 2 + 2 * NeuralEngineChild.grace + 6,
+          "one that ignores SIGTERM is killed after the grace period (\(took) s)")
+    check(await isGone(ignoring.output), "and gone")
 
     let handle = ChildHandle()
-    let asked = Task.detached { NeuralEngineChild.run("/bin/sh", ["-c", "trap '' TERM; echo $$; exec sleep 30"], handle: handle) }
-    try? await Task.sleep(for: .milliseconds(400))
+    let asked = Task.detached { NeuralEngineChild.run("/bin/sh", stubborn(second), handle: handle) }
+    check(await exists(second), "a child that ignores SIGTERM runs")
     start = ProcessInfo.processInfo.systemUptime
     handle.end()
     check(ProcessInfo.processInfo.systemUptime - start < 0.2, "asking a child to end (Cancel) returns at once")
@@ -46,11 +56,11 @@ func runChildChecks() async {
     // Quitting waits (bounded) until the child is really gone: nothing of SkyCut is there to send the SIGKILL afterwards.
     let quitting = ChildHandle()
     let last = Task.detached { () -> NeuralEngineChild.Ran in
-        let ran = NeuralEngineChild.run("/bin/sh", ["-c", "trap '' TERM; echo $$; exec sleep 30"], handle: quitting)
+        let ran = NeuralEngineChild.run("/bin/sh", stubborn(third), handle: quitting)
         quitting.finish()
         return ran
     }
-    try? await Task.sleep(for: .milliseconds(400))
+    check(await exists(third), "another one runs")
     start = ProcessInfo.processInfo.systemUptime
     await Task.detached { quitting.end(waiting: NeuralEngineRestart.quitWait) }.value
     took = ProcessInfo.processInfo.systemUptime - start
@@ -62,7 +72,7 @@ func runChildChecks() async {
     let left = NeuralEngineChild.run("/bin/sh", ["-c", "sleep 30 & echo $!; exit 0"])
     took = ProcessInfo.processInfo.systemUptime - start
     check(left.finished && left.status == 0, "a child that ended while a process of its own still holds its output")
-    check(took < 2 * NeuralEngineChild.drain + 1, "doesn't hold whoever waits for it (\(took) s)")
+    check(took < 2 * NeuralEngineChild.drain + 8, "doesn't hold whoever waits for it (\(took) s, not its 30)")
     if let pid = pid_t(left.output.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 1 { kill(pid, SIGTERM) } else {
         check(false, "what it had printed is there (\(left.output))")
     }

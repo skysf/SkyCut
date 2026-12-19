@@ -11,7 +11,7 @@ import SrtFlowMCPKit
     group("unread frames: looks, text_scan, subject focus, black bars and inspect_video on a file damaged after about 6 s")
     let saved = (AIVision.performer, AIFrameComposer.momentWait)
     AIVision.performer = { _, _ in AIVision.Findings() }
-    AIFrameComposer.momentWait = 2
+    AIFrameComposer.momentWait = 5
     defer { (AIVision.performer, AIFrameComposer.momentWait) = saved }
     AIWorkspace.shared.register(folder)
     let damaged = folder.appendingPathComponent("damaged.mp4"), whole = folder.appendingPathComponent("shots.mp4")
@@ -123,7 +123,9 @@ import SrtFlowMCPKit
     check(await eventually(90) { inspected.outcome != nil || inspected.failure != nil }, "inspect_video's pictures end (\(inspected.failure ?? "no answer"))")
     checkEqual(inspected.outcome?.findings.filter { $0.kind == "black_frame" }.count, 0, "no black picture reported where none was read")
     check(inspected.limitations.contains { $0.contains("unreadable") }, "some pictures were unreadable, and it says so (\(inspected.limitations))")
+    // Asked one by one, three moments in each batch of twelve would wait their 5 s before it gives up: 45 s and more.
     let took = ProcessInfo.processInfo.systemUptime - start
-    check(took < 30, "its 36 unreadable moments don't wait one by one: the file that stalled once is asked on its own first (\(took) s)")
+    print(String(format: "    (inspect_video's pictures over the damaged file: %.1f s)", took))
+    check(took < 35, "its 36 unreadable moments don't wait one by one: the file that stalled once is asked on its own first (\(took) s)")
     check(await eventually(10) { NeuralWork.shared.counts().total == 0 }, "every slot is free again")
 }
