@@ -13,13 +13,17 @@
 # - Every look counts the frames it couldn't read, and a composed picture is waited for within a bound; "no text stays on screen"
 #   only with every frame described.
 # - The first app-wide pin on administrator rights: only NeuralEngineRestart asks for them; a restart starts only with a click
-#   value only NeuralEngineRestartButton can make; its children start, and are ended, only in NeuralEngineChild, never after their
-#   end was asked for; the restart's child has its own deadline; quitting ends it itself; the real runner is private to the App's
-#   one restart, so no check can run it (checks inject a recorder).
+#   value only NeuralEngineRestartButton can make. It is the only file that makes an AppleScript in SkyCut's process, one for each
+#   click, let go right after it, and the only script it calls outside debug builds is its own constant, with values that never
+#   become source, in a shell with nothing of SkyCut's environment; the real runner is private to the App's one restart, so no check
+#   can run it (checks inject a recorder, or call harmless scripts that have no rights).
+# - Nothing of SkyCut's waits for macOS's password dialog, ends it or offers to: a thread of its own, no Cancel, nothing at quitting.
+# - The service's line: both places that show it say so to the monitor, by the one name; quick readings never reach stuck's rules.
+# - The service is one for every app: no sentence, in the three languages, calls its work macOS's own.
 # - No sentence promises a restart, in the three languages, the AI's answers or its guide: the click asks macOS for an
 #   administrator's permission to stop the service, and macOS starts it again when it needs it. Read for a word of restarting: every
 #   literal in the Neural Engine's folder, and any other that names the Neural Engine. Such a word stands only in the button's name
-#   (Restart…), the field's and get_status's names, and the two outcomes listed below.
+#   (Restart…), the field's and get_status's names, and the three lines of a request's progress and outcome listed below.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -129,7 +133,6 @@ for api in ["AuthorizationExecuteWithPrivileges", "AuthorizationCreate", "SMJobB
 only_in("NeuralEngineClick()", ["Sources/SrtFlow/NeuralEngine/NeuralEngineRestartButton.swift"], "a restart click")
 only_in(".start(NeuralEngineClick", ["Sources/SrtFlow/NeuralEngine/NeuralEngineRestartButton.swift"], "starting a restart")
 only_in("clickForChecks", ["Sources/SrtFlow/NeuralEngine/NeuralEngineRestartButton.swift"], "the checks' click")
-only_in("NeuralEngineRestart.shared.cancel()", ["Sources/SrtFlow/NeuralEngine/NeuralEngineRestartButton.swift"], "cancelling a restart")
 restart = sources["Sources/SrtFlow/NeuralEngine/NeuralEngineRestart.swift"]
 button = sources["Sources/SrtFlow/NeuralEngine/NeuralEngineRestartButton.swift"]
 require("fileprivate init()" in button and "struct NeuralEngineClick" in button,
@@ -137,15 +140,38 @@ require("fileprivate init()" in button and "struct NeuralEngineClick" in button,
 debug = button.split("#if DEBUG", 1)[-1]
 require("clickForChecks" not in button.split("#if DEBUG", 1)[0] and "precondition(restart !== NeuralEngineRestart.shared" in debug,
         "the checks' click exists only in debug builds and never works on the App's restart")
-require(len(re.findall(r"^    func \w+\(", restart, re.M)) == 2 and "func start(_ click: NeuralEngineClick)" in restart and "func cancel()" in restart,
-        "the restart has two entries: start, only with a click, and cancel")
-require("nonisolated private static func realRunner(" in restart and restart.count("realRunner(") == 2
-        and "runner: { realRunner($0, $1, $2, $3) }" in restart and "runner: @escaping Runner," in restart,
-        "the real runner is private and only the shared restart has it (no default runner)")
-require("NeuralEngineChild.run(executable, arguments, deadline: seconds, handle: handle)" in restart and "Task.sleep" not in restart,
-        "the restart's child has its own deadline, where it runs (no timer on the main actor)")
-require("NSApplication.willTerminateNotification" in restart and "if !handle.endForQuitting()" in restart,
-        "quitting ends the restart's child itself, waits (bounded) until it is known to have ended, and says when it isn't")
+require(re.findall(r"^    func (\w+)\(", restart, re.M) == ["start"] and "func start(_ click: NeuralEngineClick)" in restart,
+        "the restart has one entry: start, only with a click")
+require("nonisolated private static func realRunner(_ values: [String]) -> Answer { call(appleScript, values) }" in restart
+        and restart.count("realRunner(") == 2 and "runner: { realRunner($0) }" in restart and "runner: @escaping Runner," in restart,
+        "the real runner is private, calls only the constant script, and only the shared restart has it (no default runner)")
+# The script: made here only, one for each call, let go with it; its values are parameters; nothing of the environment.
+for api in ["NSAppleScript(", "OSAScript(", "OSACompile", "OSAExecute", "NSUserAppleScriptTask("]:
+    only_in(api, ["Sources/SrtFlow/NeuralEngine/NeuralEngineRestart.swift"] if api == "NSAppleScript(" else [], f"AppleScript in SkyCut's process ({api}; two at once can be mixed up, one thread running the other's: neural-engine.md item 9)")
+call = restart.split("nonisolated private static func call(_ source: String, _ values: [String]) -> Answer {", 1)[-1].split("\n    }\n", 1)[0]
+require(restart.count("NSAppleScript(") == 1
+        and -1 < call.find('unsetenv("SHELLOPTS")') < call.find("return autoreleasepool {") < call.find("guard let script = NSAppleScript(source: source)")
+        and len(re.findall(r"\bscript\b", re.sub(r'"[^"]*"', "", call))) == 2 and "script.executeAppleEvent(event, error: &problem)" in call,
+        "each call makes a script of its own inside its own pool, only calls it, and first takes the shell's trace option out of the environment")
+release, _, checks_only = restart.partition("#if DEBUG")
+calls = r"(?<![\w.])call\("
+require(len(re.findall(calls, release)) == 2 and "callForChecks" not in release and len(re.findall(calls, checks_only)) == 1
+        and 'precondition(!source.contains("privileges")' in checks_only,
+        "outside debug builds only the real runner calls a script; the checks' own call refuses one that asks for rights")
+only_in("callForChecks", ["Sources/SrtFlow/NeuralEngine/NeuralEngineRestart.swift"], "the checks' script")
+quotes = '"' * 3
+constant = restart.split("nonisolated static let appleScript = " + quotes, 1)[-1].split(quotes, 1)[0]
+require("with prompt thePrompt with administrator privileges" in constant and 'do shell script "exec /usr/bin/env -i /bin/sh -c "' in constant
+        and set(re.findall(r"\\\((\w+)", constant)) == {"handler", "rootScript"},
+        "the script is a constant (its handler's name and the root script), run in a shell with an empty environment")
+# The wait for the password is the person's.
+require("let thread = Thread {" in restart and "DispatchQueue" not in restart and "Task.sleep" not in restart,
+        "the restart waits on a thread of its own, with no end of SkyCut's")
+for path, text in sources.items():
+    require("NeuralEngineRestart.shared" not in text or path.endswith("/NeuralEngineRestartButton.swift"),
+            f"{path}: only the two buttons reach the App's restart (nothing cancels it or waits for it, quitting included)")
+require("willTerminate" not in restart and not any("NeuralEngineCancelButton" in text for text in sources.values()),
+        "no Cancel of SkyCut's for macOS's dialog, and nothing at quitting")
 require("stillThere(known) == false else { return (.notVerified" in restart
         and "guard let runs = stillThere(last) else { throw" in sources["Sources/SrtFlow/NeuralEngine/NeuralEngineService.swift"],
         "the instance SkyCut knows is gone only once the kernel says so of it (a scan can miss one)")
@@ -155,11 +181,9 @@ require("|| exit 65" in restart and "|| exit 66" in restart and "with administra
 killers = sorted(path for path, text in sources.items() if "/NeuralEngine/" in path and "SIGKILL" in text)
 require(killers == ["Sources/SrtFlow/NeuralEngine/NeuralEngineChild.swift"], f"only NeuralEngineChild kills a process of its own ({killers})")
 child = sources["Sources/SrtFlow/NeuralEngine/NeuralEngineChild.swift"]
-require("kill(process.processIdentifier, SIGKILL)" in child and child.count("kill(") == 1 and "readDataToEndOfFile" not in child,
-        "a child is killed by its own process only, and its output is read with a bound")
-start = child.split("func start(_ process: Process)", 1)[-1].split("\n    }\n", 1)[0]
-require(child.count("process.run()") == 1 and -1 < start.find("starting.lock()") < start.find("guard !ended else { return false }") < start.find("process.run()"),
-        "a child starts in one place, never once its end was asked for")
+require("kill(process.processIdentifier, SIGKILL)" in child and child.count("kill(") == 1 and child.count("process.run()") == 1
+        and "readDataToEndOfFile" not in child,
+        "a child starts in one place, is killed by its own process only, and its output is read with a bound")
 require("ran.finished && ran.status == 0 && ran.whole" in sources["Sources/SrtFlow/NeuralEngine/NeuralEngineService.swift"],
         "a child's output is an answer only as a whole")
 # Stopping by name is refused here too (the words are split because checks/test-app-cleanup.sh reads any script naming them
@@ -169,10 +193,27 @@ for by_name in ["pk" + "ill", "kill" + "all", "launch" + "ctl"]:
 check_sources = {str(p): p.read_text() for p in pathlib.Path("checks").rglob("*.swift")}
 for path, text in check_sources.items():
     for needle in ["NeuralEngineRestart.shared.start", "clickForChecks(.shared", "clickForChecks(NeuralEngineRestart.shared", "realRunner",
-                   "NeuralEngineChild.run(NeuralEngineRestart", 'NeuralEngineChild.run("/usr/bin/osascript']:
+                   "callForChecks(NeuralEngineRestart", "NSAppleScript(", '"/usr/bin/osascript']:
         require(needle not in text, f"{path}: no check runs the real restart ({needle})")
     for match in re.finditer(r"NeuralEngineRestart\(monitor:[^)]*\)", text):
         require("runner:" in match.group(0), f"{path}: a check's restart always has a recorder (runner:)")
+
+# The service's line.
+state = sources["Sources/SrtFlow/NeuralEngine/NeuralEngineState.swift"]
+glance = state.split("mutating func glance(_ reading: Reading) {", 1)[-1].split("\n    }\n", 1)[0]
+require("glances = glances.suffix(1) + [reading]" in glance and "readings" not in glance and "look(" not in glance
+        and len(re.findall(r"\bglances\b", state)) - len(re.findall(r"\bglances\b", glance)) == 4,
+        "a quick reading is kept apart and read only by the service's own line (declared, dropped at a stop, the latest look, the line)")
+monitor = sources["Sources/SrtFlow/NeuralEngine/NeuralEngineMonitor.swift"]
+require("await read { ledger.glance($0) }" in monitor.split("private func glance() async {", 1)[-1].split("\n    }\n", 1)[0]
+        and "await read { ledger.record($0) }" in monitor.split("private func sample() async {", 1)[-1].split("\n    }\n", 1)[0],
+        "the monitor's quick readings go to the line, the ones a minute apart to the rules")
+for path in ["Sources/SrtFlow/NeuralEngine/NeuralEngineSettingsSection.swift", "Sources/SrtFlow/NeuralEngine/NeuralEnginePill.swift"]:
+    require(".onAppear { NeuralEngineMonitor.shared.lineAppeared() }" in sources[path]
+            and ".onDisappear { NeuralEngineMonitor.shared.lineDisappeared() }" in sources[path], f"{path}: says when the service's line shows and goes")
+for path, name in {"NeuralEngineSettingsRows": "Text(verbatim: NeuralEngineWords.serviceName)", "NeuralEnginePillViews": "NeuralEngineWords.namedService(",
+                   "NeuralEngineStatusJSON": "NeuralEngineWords.namedService("}.items():
+    require(name in sources[f"Sources/SrtFlow/NeuralEngine/{path}.swift"], f"{path}: the service by its one name")
 
 # The words never name the service, osascript or an API.
 for table in pathlib.Path("Sources/SrtFlow/Resources").glob("*.lproj/Localizable.strings"):
@@ -183,7 +224,7 @@ for table in pathlib.Path("Sources/SrtFlow/Resources").glob("*.lproj/Localizable
 # Nothing promises a restart.
 RESTARTS = {"en": r"restart", "es": r"reinici", "zh-Hans": r"重新启动|重启"}
 BUTTON = {"en": "Restart…", "es": "Reiniciar…", "zh-Hans": "重新启动…"}
-OUTCOMES = {"Restart cancelled", "Nothing was stopped: it had already ended or restarted"}
+OUTCOMES = {"Restart request in progress…", "Restart cancelled", "Nothing was stopped: it had already ended or restarted"}
 def promises(text, language="en"):
     text = re.sub(r"restart_neural_engine|restart_requested|restart\.state|\brestart (?=\(what came of the user's click)", "", text.replace(BUTTON[language], ""))
     return re.search(RESTARTS[language], text, re.I) is not None
@@ -194,6 +235,15 @@ require(promises("Restarting it may help.") and promises("重新启动它", "zh-
         "the rule itself tells a promise from the button's name")
 interpolation = re.compile(r"\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)")
 literal = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
+# Nor does any say that the service's work is macOS's own, in the ways it was said before and the nearest ones (another way is for the
+# reader): it is one queue for every app, and SkyCut can't tell for whom it works.
+OWNER = {"en": r"macOS['’]s (own |back\w*|work|side)|part of macOS|(what|work|that) macOS (is|was|does|did)\b|macOS (itself|does)\b",
+         "es": r"trabajo (propio )?de macOS|(parte|lado) de macOS|macOS está (preparando|haciendo)|lo que (hace|prepara) macOS",
+         "zh-Hans": r"macOS ?(那边|这边|自己|里|的后台|的工作|为|正在|做|在做)"}
+def owns(text, language="en"):
+    return re.search(OWNER[language], " ".join(text.split())) is not None
+require(owns("stop macOS’s work for the Neural Engine") and owns("the work macOS does itself") and owns("停下 macOS 做的工作", "zh-Hans") and owns("La parte de macOS", "es")
+        and not owns("if macOS asks for an administrator's password"), "the rule itself tells whose work it is called")
 seen = 0
 for path, text in sources.items():
     blocks = re.findall(r'"""(.*?)"""', text, re.S)
@@ -205,9 +255,11 @@ for path, text in sources.items():
             for language, table in tables.items():
                 seen += 1
                 require(said in table and not promises(table[said], language), f"{path}: no sentence promises a restart ({language}: {table.get(said)})")
+                require(said in table and not owns(table[said], language), f"{path}: no sentence calls the service's work macOS's own ({language}: {table.get(said)})")
         else:
             seen += 1
             require(not promises(said), f"{path}: no sentence promises a restart ({' '.join(said.split())[:160]})")
+            require(not owns(said), f"{path}: no sentence calls the service's work macOS's own ({' '.join(said.split())[:160]})")
 require(seen > 60, f"the sentences about the Neural Engine were found ({seen})")
 
 if failures:
@@ -215,6 +267,7 @@ if failures:
         print("✗ " + failure, file=sys.stderr)
     sys.exit(1)
 print("✓ Neural Engine work only through NeuralWork (Vision, the classifier, Kokoro), bounded and without task groups; "
-      "one report for get_status and get_settings; nothing at launch; no service or API names in the words; administrator rights "
-      "only in NeuralEngineRestart, started only by the two buttons' click; no check runs the real restart")
+      "one report for get_status and get_settings; nothing at launch; no service or API names in the words, nor its work called "
+      "macOS's own; administrator rights only in NeuralEngineRestart, for one constant script, started only by the two buttons' "
+      "click; no check runs the real restart")
 PYTHON

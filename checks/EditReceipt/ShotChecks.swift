@@ -25,6 +25,7 @@ func runShotChecks(_ checks: Checks, media: Media) async throws {
     try FileManager.default.createDirectory(at: S.folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: S.folder) }
     checkSnapshot(checks, media: media)
+    checkSharedID(checks, media: media)
     checkFollowing(checks, media: media)
     try await checkAnalysis(checks, media: media)
     checkDrawnAgain(checks, media: media)
@@ -58,6 +59,36 @@ private func checkSnapshot(_ checks: Checks, media: Media) {
                    "a shot without render facts is known by its movie file")
     checks.require(EditSnapshotAdapter.snapshot(of: S.plain(media), keys: EditAssetKeys()).shots.isEmpty,
                    "a timeline without code shots has none")
+}
+
+/// Two clips of one id (a damaged file opens all the same): a shot's page is its own, never the other clip's media (Codex CXSPEED 1).
+@MainActor
+private func checkSharedID(_ checks: Checks, media: Media) {
+    func pages(_ lanes: [EditClip]) -> [String] {
+        var state = TimelineState()
+        state.mainClips = [lanes[0]]
+        state.overlayTracks = [EditLane(clips: [lanes[1]])]
+        return EditSnapshotAdapter.snapshot(of: state, keys: EditAssetKeys()).shots.map(\.page)
+    }
+    let s = S.shot(), twin = EditClip(id: s.id, sourceURL: media.talk, sourceDuration: 5, timelineStart: 0, info: media.talkInfo)
+    let own = EditAssetKeys().key(for: s).asset
+    checks.require(pages([twin, s]) == [own] && pages([s, twin]) == [own], "a shot beside a clip of its id keeps its own page: \(pages([twin, s])) for \(own)")
+    // The same id on two shots of two pages.
+    var other = EditClip(id: s.id, sourceURL: S.folder.appendingPathComponent("motion-\(String(repeating: "b", count: 64)).mov"), sourceDuration: 5, timelineStart: 1)
+    other.webMotion = s.webMotion
+    other.webMotion?.parametersJSON = ##"{"glass":"#d9a441"}"##
+    other.webMotion?.provenance?.fingerprint = String(repeating: "b", count: 64)
+    let second = EditAssetKeys().key(for: other).asset
+    checks.require(own != second && pages([s, other]) == [own, second], "and so do two shots of one id: \(pages([s, other]))")
+    // The shot's page and its movie changed beside the same twin: another page, not the same one drawn again.
+    func beside(_ shot: EditClip) -> TimelineState {
+        var state = TimelineState()
+        state.mainClips = [twin]
+        state.overlayTracks = [EditLane(clips: [shot])]
+        return state
+    }
+    let receipt = S.made(beside(s), beside(other))
+    checks.require(receipt.moments?.drawnAgain.isEmpty ?? true, "a changed page is never told as drawn again: \(String(describing: receipt.moments?.drawnAgain))")
 }
 
 @MainActor

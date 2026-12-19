@@ -15,9 +15,16 @@ struct TimelineLineage {
     /// New clips with no known origin (pasted, added, duplicated): never a continuation of an existing clip by lineage.
     private(set) var unrooted: [TimelineLinkage.Piece] = []
 
-    init(before: TimelineState, after: TimelineState, clips: (TimelineState) -> [EditClip] = { $0.allClips }) {
-        let existing = Set(before.allClips.map(\.id))
-        let made = clips(after).filter { !existing.contains($0.id) }
+    /// `mainOnly`: only V1's new pieces (the V1 ledger). What was there before is every clip on any track.
+    init(before: TimelineState, after: TimelineState, mainOnly: Bool = false) {
+        var existing: Set<UUID> = []
+        ClipScan.each(in: before) { existing.insert($0.pointee.id) }
+        var made: [EditClip] = []
+        if mainOnly {
+            for clip in after.mainClips where !existing.contains(clip.id) { made.append(clip) }
+        } else {
+            ClipScan.each(in: after) { if !existing.contains($0.pointee.id) { made.append($0.pointee) } }
+        }
         let madeByID = Dictionary(made.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for clip in made {
             // Lead back through pieces made in this edit to a clip that was there before (at most as many steps as pieces).
@@ -34,6 +41,18 @@ struct TimelineLineage {
             }
         }
         for key in pieces.keys { pieces[key]?.sort { $0.sourceStart < $1.sourceStart } }
+    }
+
+    /// Whether the edit cut anything: a clip that wasn't there before and says which one it was cut from. Most edits (every drag step) didn't, and
+    /// then nothing has pieces to ask for. One look through the clips after, and one through those before once anything was split in this run of
+    /// the app (`cutFrom` stays on the piece).
+    static func cuts(before: TimelineState, after: TimelineState) -> Bool {
+        var pieces: [UUID] = []
+        ClipScan.each(in: after) { if $0.pointee.cutFrom != nil { pieces.append($0.pointee.id) } }
+        guard !pieces.isEmpty else { return false }
+        var existing: Set<UUID> = []
+        ClipScan.each(in: before) { existing.insert($0.pointee.id) }
+        return pieces.contains { !existing.contains($0) }
     }
 
     /// The pieces this edit cut from `id`.

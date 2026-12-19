@@ -69,6 +69,7 @@
 - [2026-10-03 关掉主窗口就退出了 App，工程变回空的](2026-10-03-closing-window-quits-app.md) — 框架的默认生命周期要先确认；替别人兜底时把兜底这件事告诉对方。
 - [2026-10-30 多项生成横幅挤占预览](2026-10-30-cloud-tasks-cover-preview.md) — 工具栏单入口 + 滚动浮层汇总任务；取消不先删状态。
 - [2026-10-31 多工程的生成任务没有工程归属](2026-10-31-cloud-tasks-without-project-context.md) — 任务卡片按原工程分组，数量只算进行中的。
+- [2026-12-19 Code shots made every round of edits slower, also in projects without one](2026-12-19-code-shots-slowed-every-round.md) — Time the whole round before and after as soon as a part touches a path every edit takes; what is copied everywhere is paid for everywhere.
 - [2026-11-19 Compress / Burn In overwrote one result with another and could delete a file that was not the job's](2026-11-19-compress-burn-overwrite-and-delete.md) — A writer only ever overwrites or removes a file it created: write into a claimed file of its own, rename onto an exclusive claim, and name against every writer still to come.
 - [2026-10-15 删除确认码被拒不说原因](2026-10-15-confirmation-token-refused-without-reason.md) — 凭据被拒要说原因；同一个问题等答复时回同一张码。
 - [2026-09-27 拼图函数叫 `sheet(`，被 sheet 语言守卫误判](2026-09-27-contact-sheet-name-trips-sheet-guard.md) — 按名字扫的守卫，名字就是接口：别给函数取 SwiftUI 修饰器的名字。
@@ -197,6 +198,7 @@
 - [2026-11-18 Motion placement groups shared one outer watchdog](2026-11-18-motion-placement-combined-watchdog.md) — Run both growing integration groups in mandatory bounded processes; preserve every assertion and aggregate failures.
 - [2026-11-18 Changing a screen recording's source range shortens or deletes its narration subtitles](2026-11-18-narration-subtitles-follow-screen-recording-trim.md) — A subtitle follows the sound its words came from; which subtitles a sound off V1 owns is one map every linkage rule reads.
 - [2026-11-04 非零起点让原生尾帧请求落到前一个刻度](2026-11-04-native-frame-request-truncation.md) — 只有原生抽帧的请求取最近的 1/600，证据守卫不放宽；合成的时间照旧截断（预览自由变换的合同）。
+- [2026-12-19 Restart…'s password dialog said "osascript", and macOS's line "Checking…" for a minute](2026-12-19-neural-engine-dialog-names-osascript.md) — A prompt names the process that asks; an empty environment hardens a root script (a planted one takes over a plain shell; macOS's root start should ignore it, untested as root).
 - [2026-11-17 Sound effects added with new_audio landed on the voice and music tracks](2026-11-17-new-audio-effects-land-on-voice-and-music-tracks.md) — A fallback that "fits it somewhere" suits a mouse drop, not a named request: open a new track and say so in the reply.
 - [2026-09-28 点名新开轨的第二首配乐接在了 A1 后面](2026-09-28-new-audio-lands-on-a1.md) — 要记的是意图，不是副作用。
 - [2026-09-29 新建工程后播放头停在上一个工程的位置](2026-09-29-new-project-keeps-old-playhead.md) — 卸片后晚到的时间回调要丢掉；测异步要让主循环转起来、素材要像真的。

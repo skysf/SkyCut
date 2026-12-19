@@ -21,8 +21,8 @@ extension VideoEditTimelineView {
         let cues = project.state.subtitleCues(of: kind)
         let hidden = project.state.isSubtitleTrackHidden(kind)
         let tint = AppThemePalette.current.subtitle(translated: kind != .original)
-        // Original lines tied to a code shot's moment draw its head (the row reads the ties; the blocks get the values).
-        let meta = kind == .original ? project.state.subtitleCompanion?.cueMeta : nil
+        // Original lines tied to a code shot's moment draw its head (the row reads the ties, once; the blocks get the values).
+        let ties = kind == .original ? project.state.subtitleCompanion?.cueMeta.compactMapValues { MomentTieMark(tie: $0.tie) } ?? [:] : [:]
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 4)
                 .fill(AppThemePalette.current.laneBackground(classicOpacity: 0.25))
@@ -82,7 +82,7 @@ extension VideoEditTimelineView {
                         project.toggleHiddenForSelection()
                     },
                     onClipboard: { project.runClipboardCommand($0, on: .cue(cue.id)) },
-                    tie: MomentTieMark(tie: meta?[cue.id]?.tie)
+                    tie: ties.isEmpty ? nil : ties[cue.id]
                 )
                 // 按值比较：拖动每动一下时间线都重算，没变的 cue 别跟着重算
                 //（见 `SubtitleCueBlockView` 文件头）。

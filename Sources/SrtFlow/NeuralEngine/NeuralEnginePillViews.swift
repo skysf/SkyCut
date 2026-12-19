@@ -4,9 +4,10 @@ import SwiftUI
 //
 // What it covers: the pill's look (outlined, a warning sign, «Neural Engine», in the theme's colours: it sits after the update
 // pill in both toolbars) and what its popover says, under a neutral title: what is unavailable with SkyCut's longest wait and
-// when it began, macOS's line, the AI's request, what a restart may do (stop macOS's work SkyCut may be waiting behind: a
-// condition, never a promise), and Later / Restart…, then «Waiting for the password…» and Cancel, then the outcome (stopped,
-// then checking SkyCut's next try). Shown only while stuck or after the AI's request, in both permission modes; it never opens
+// when it began, the line of the macOS service every app shares (by the name Settings uses), the AI's request, what a restart may
+// do (stop what that service does for macOS or another app, which SkyCut may be waiting behind: a condition, never a promise), and
+// Later / Restart…, then its progress (macOS's password dialog has the Cancel), then the outcome (stopped, then checking
+// SkyCut's next try). Shown only while stuck or after the AI's request, in both permission modes; it never opens
 // by itself. Drawn from one NeuralEngineStatusReport; the buttons only report the click.
 // What it doesn't: when it shows and what Later hides (NeuralEngineMonitor), the restart (NeuralEngineRestart, started only by
 // NeuralEngineRestartButton), the words (NeuralEngineWords). In both toolbars on real data through NeuralEnginePill (presented
@@ -48,35 +49,36 @@ struct NeuralEnginePopoverContent: View {
                             subtitle: NeuralEngineWords.skyCut(report, locale: locale))
             VStack(alignment: .leading, spacing: 6) {
                 if let since = NeuralEngineWords.since(report, locale: locale) { line(since) }
-                line(macOSLine)
+                line(NeuralEngineWords.namedService(report.service, locale: locale))
                 if let hint = NeuralEngineWords.hint(report) { line(hint) }
                 if report.requestedByAI { line(L10n("The AI asked you to stop it.")) }
                 if let reopen = NeuralEngineWords.reopen(report) { line(reopen) }
             }
             .padding(.top, 12)
             if report.canRestart {
-                AppUpdateNoteBox(text: L10n("With an administrator’s permission, SkyCut can stop what macOS is preparing for the Neural Engine; if SkyCut was waiting behind it, SkyCut can then try again."),
+                AppUpdateNoteBox(text: L10n("With an administrator’s permission, SkyCut can stop what this service is preparing for macOS or another app; if SkyCut was waiting behind it, SkyCut can then try again."),
                                  tone: .amber)
                     .padding(.top, 12)
             }
-            // An outcome gets a line of its own above the buttons (some are long in Spanish); the wait keeps its spinner beside
-            // Cancel.
-            if report.restart != .waitingForPassword, let outcome = NeuralEngineWords.restart(report.restart) {
-                Text(verbatim: outcome).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 12)
-            }
-            HStack(spacing: 8) {
-                if report.restart == .waitingForPassword {
-                    ProgressView().controlSize(.small)
-                    Text(verbatim: NeuralEngineWords.restart(report.restart) ?? "").font(.caption).foregroundStyle(.secondary)
+            // The restart's line stands above the buttons (some outcomes are long in Spanish); while one is in progress there are
+            // none.
+            if let restart = NeuralEngineWords.restart(report.restart) {
+                HStack(spacing: 8) {
+                    if report.restart == .inProgress { ProgressView().controlSize(.small) }
+                    Text(verbatim: restart).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 8)
-                buttons
+                .padding(.top, 12)
             }
-            .padding(.top, 12)
+            if report.restart != .inProgress {
+                HStack(spacing: 8) {
+                    Spacer(minLength: 8)
+                    buttons
+                }
+                .padding(.top, 12)
+            }
             if report.canRestart {
-                Text("Restart… asks for an administrator’s permission to stop macOS’s work for the Neural Engine; macOS starts it again when it needs it.")
+                Text("Restart… asks for an administrator’s permission to stop this service, which may be working for macOS or another app; macOS starts it again when it needs it.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -86,19 +88,11 @@ struct NeuralEnginePopoverContent: View {
     }
 
     @ViewBuilder private var buttons: some View {
-        if report.restart == .waitingForPassword {
-            NeuralEngineCancelButton()
-        } else {
-            Button("Later", action: onLater)
-                .instantHelp("Hide this until SkyCut waits again or the AI asks")
-            if report.canRestart {
-                NeuralEngineRestartButton(prominent: true)
-            }
+        Button("Later", action: onLater)
+            .instantHelp("Hide this until SkyCut waits again or the AI asks")
+        if report.canRestart {
+            NeuralEngineRestartButton(prominent: true)
         }
-    }
-
-    private var macOSLine: String {
-        String(format: L10n("macOS: %@"), NeuralEngineWords.service(report.service, locale: locale))
     }
 
     private func line(_ text: String) -> some View {

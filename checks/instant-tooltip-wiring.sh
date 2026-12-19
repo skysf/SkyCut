@@ -152,6 +152,30 @@ if ! grep -q 'background(.regularMaterial, in: Self.bubble)' "${INSTANT}" || ! g
     FAIL=1
 fi
 
+# ---- 7. Named places on a control are told by the pointer, never by views of their own ----
+#
+# A code shot's ticks are drawn and its block's bubble names the one under the pointer (TooltipParts), which hears of the pointer from the
+# timeline's one continuous hover. A hover target per tick is measured again at every step of a scroll: 108 of them made scrolling 6 % slower
+# (docs/bugfixes/2026-12-19-code-shots-slowed-every-round.md).
+MARKS="Sources/SrtFlow/CodeShots/CodeShotMarksView.swift"
+TICKS="$(awk '/^struct CodeShotMarksView/ { inside = 1 } inside { print } inside && /^}/ { exit }' "${MARKS}")"
+if [ -z "${TICKS}" ] || grep -cE 'onHover|contentShape|instantHelp' <<<"${TICKS}" >/dev/null; then
+    echo "✗ CodeShotMarksView must only draw: a hover target per tick slows every scroll (name them in Layout.names)" >&2
+    FAIL=1
+fi
+TOLD="$(awk '/func hoverPeek\(/ { inside = 1 } inside && /TooltipParts\.shared\.pointerMoved\(\)/ { print "told"; exit } inside && /guard / { exit }' \
+    Sources/SrtFlow/VideoEditTimelineView.swift)"
+if [ "${TOLD}" != "told" ]; then
+    echo "✗ hoverPeek must tell TooltipParts that the pointer moved before its own guards, or no tick has a name (nor any while playing)" >&2
+    FAIL=1
+fi
+
+# A tick that a zoom made wider holds the old one: its own control's bubble must go along, or the name stays up after the tick is left.
+if ! grep -q 'ownPlace: owner === box)' "${INSTANT}"; then
+    echo "✗ show(label:from:target:pointer:) must tell canReplace when the bubble up is the same control's (ownPlace: owner === box)" >&2
+    FAIL=1
+fi
+
 if [ "${FAIL}" -ne 0 ]; then
     exit 1
 fi

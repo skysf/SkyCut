@@ -165,10 +165,11 @@ enum MCPGuideWorkspaceTopics {
             MCPGuideSection(name: "neural_engine", about: "restart_neural_engine: showing the user the Neural Engine's Restart… button", text: """
             Neural Engine. restart_neural_engine=true, alone in its call, only while get_status neural_engine is slow, stuck or \
             unknown: SkyCut shows the user a Neural Engine button whose Restart… asks macOS for an administrator's permission to \
-            stop the part of macOS that SkyCut may be waiting for; macOS starts it again when it needs it. The result says \
-            waiting_for_user (tell the user once what it says: where to click, that there is nothing to stop now, or that they have \
-            clicked already) and next_step: don't call it again, get_status neural_engine has the outcome. In both permission modes \
-            only the user's click does anything; in normal times the request is refused.
+            stop the macOS service that SkyCut may be waiting for (all apps share it); macOS starts it again when it needs it. The \
+            result says waiting_for_user (tell the user once what it says: where to click, that there is nothing to stop now, or \
+            that they have clicked already; or that SkyCut hasn't looked yet: read get_status first) and next_step: don't call it \
+            again, get_status neural_engine has the outcome. In both permission modes only the user's click does anything; in normal \
+            times the request is refused.
             """),
             MCPGuideSection(name: "behaviour", about: "validation, omitted fields and what it never touches", text: """
             Behaviour. Omitted or null fields stay unchanged, and everything is validated before anything is applied. It never \

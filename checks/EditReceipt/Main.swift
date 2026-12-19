@@ -22,6 +22,7 @@ import SrtFlowMCPKit
 // - ShotChecks.swift: code shots and ties in the snapshot, moments followed or left off (and why), drawn again, a part render's kept
 //   frames by both movies' receipts, follow near 0:00 and merged tied lines reported, no moments section without code shots.
 // - ShotTieChecks.swift: ties made alone, the page's hit, splits and their undo, a tied picture on V1, what moves with a tied item.
+// - ShotCostChecks.swift: what code shots cost a round, as counted work: pages named, looks through the clips, a clip's size.
 // Never touches the user's SkyCut, keychain or Application Support (an isolated bundle id and temporary folders).
 
 @MainActor
@@ -67,6 +68,7 @@ final class Checks {
             try await runRoundTimeChecks(checks, media: media)
             try await runShotChecks(checks, media: media)
             try runShotTieChecks(checks, media: media)
+            try await runShotCostChecks(checks, media: media)
         } catch {
             checks.require(false, "unexpected error: \(error)")
         }

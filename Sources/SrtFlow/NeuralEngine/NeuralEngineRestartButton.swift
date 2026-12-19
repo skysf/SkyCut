@@ -2,10 +2,11 @@ import SwiftUI
 
 // MARK: - The two places a restart can start: Restart… in Settings › General and in the pill's popover (plan 8.1)
 //
-// What it covers: the Restart… and Cancel buttons both places show, and the click value a restart needs: only this file can
-// make one, and there is no other way to start one, so no tool, AI call or other code can (checks/neural-engine-wiring.sh).
-// Restart… asks NeuralEngineRestart to start (it does nothing while one runs); Cancel ends the wait for the password. In debug
-// builds the checks can click on a restart of their own, whose runner is a recorder; never on the App's.
+// What it covers: the Restart… button both places show, and the click value a restart needs: only this file can make one, and there
+// is no other way to start one, so no tool, AI call or other code can (checks/neural-engine-wiring.sh). Restart… asks
+// NeuralEngineRestart to start (it does nothing while one runs). There is no Cancel of SkyCut's: the wait for the password is
+// macOS's dialog, with its own. In debug builds the checks can click on a restart of their own, whose runner is a recorder; never on
+// the App's.
 // What it doesn't: the restart itself (NeuralEngineRestart), the rest of the row and the popover.
 
 /// A click on Restart…: made only by NeuralEngineRestartButton.
@@ -28,15 +29,7 @@ struct NeuralEngineRestartButton: View {
 
     private var button: some View {
         Button("Restart…") { NeuralEngineRestart.shared.start(NeuralEngineClick()) }
-            .instantHelp("Restart… asks for an administrator’s permission to stop macOS’s work for the Neural Engine; macOS starts it again when it needs it.")
-    }
-}
-
-struct NeuralEngineCancelButton: View {
-    var body: some View {
-        let _ = PerfCounters.body(Self.self)
-        Button("Cancel") { NeuralEngineRestart.shared.cancel() }
-            .instantHelp("Stop waiting for the password")
+            .instantHelp("Restart… asks for an administrator’s permission to stop this service, which may be working for macOS or another app; macOS starts it again when it needs it.")
     }
 }
 

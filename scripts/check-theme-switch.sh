@@ -25,6 +25,7 @@ echo "==> 编译自检二进制"
 xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 \
   -o "${WORK}/check-theme-switch" \
   Sources/SrtFlow/InstantTooltip.swift \
+  Sources/SrtFlow/InstantTooltipParts.swift \
   Sources/SrtFlow/MarkerTooltipLayout.swift \
   Sources/SrtFlow/PerfCounters.swift \
   Sources/SrtFlow/AppLanguage.swift \

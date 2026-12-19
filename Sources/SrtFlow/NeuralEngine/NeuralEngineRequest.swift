@@ -8,11 +8,12 @@ import SrtFlowMCPKit
 // While SkyCut is slow, stuck or unknown it shows the pill (NeuralEngineMonitor.aiRequested) and answers `waiting_for_user`
 // with what to tell the person and a `next_step` (don't call again; get_status's neural_engine has the outcome); asking again
 // while that is pending gets the same answer. What to tell the person follows the report the pill is drawn from: Restart… only
-// while the service runs (else that there is nothing to restart now, and that the button offers it once there is), and nothing
-// new while a restart is already underway. In normal times it is refused with why. No answer promises a restart: the click asks
-// macOS for an administrator's permission to stop the service, and macOS starts it again when it needs it; of an earlier click it
-// says only the outcome recorded, under get_status's name for it. The same in both permission modes, with no confirm_token: only
-// the person's click does anything (NeuralEngineRestartButton).
+// while the service runs; else that there is nothing to stop now, and that the button offers it once there is; before the first
+// look at the service, only that nobody has looked yet. While a request is in progress, nothing new: macOS's password only as a
+// condition, since SkyCut isn't told when its dialog is up. In normal times it is refused with why. No answer promises a restart:
+// the click asks macOS for an administrator's permission to stop the service, and macOS starts it again when it needs it; of an
+// earlier click it says only the outcome recorded, under get_status's name for it. The same in both permission modes, with no
+// confirm_token: only the person's click does anything (NeuralEngineRestartButton).
 // What it doesn't: restarting (NeuralEngineRestart), the status (NeuralEngineStatusJSON), the other settings (AISettingsTools).
 
 @MainActor
@@ -75,25 +76,35 @@ enum NeuralEngineRequest {
 
     /// What to tell the person, never to click what isn't there.
     private static func waiting(_ report: NeuralEngineStatusReport) -> String {
-        if report.restart == .waitingForPassword {
-            return "The user has already clicked Restart…: macOS is asking them for an administrator's password. Tell them once: "
-                + "entering it lets SkyCut stop the part of macOS it may be waiting for, and macOS starts that again when it needs it; "
-                + "Cancel ends the wait."
+        if report.restart == .inProgress {
+            return "The user has already clicked Restart…, and that request is still in progress. Tell them once: if macOS asks for an "
+                + "administrator's password, entering it lets SkyCut stop the macOS service it may be waiting for (all apps share it), and "
+                + "macOS starts that again when it needs it; Cancel in macOS's dialog ends the request."
         }
         if report.restart == .stillEnding {
-            return "The user has already approved it: the stop was sent, and macOS is still ending that part. Nothing to click: try "
-                + "SkyCut's work again in a minute."
+            return "The user has already approved it: the stop was sent, and macOS is still ending that service. Nothing to click: "
+                + "try SkyCut's work again in a minute."
         }
         guard report.canRestart else {
-            let nothing = "There is nothing to stop right now: the part of macOS that SkyCut may be waiting for isn't running (or "
-                + "hasn't been read yet). "
+            // No look at the service has come back yet: nothing is known of it, least of all that it isn't running.
+            guard report.serviceRunning != nil else {
+                let unread = "SkyCut hasn't had a look yet at the macOS service it may be waiting for (all apps share it), so it can't say "
+                    + "whether there is anything to stop. "
+                if report.noSlotLeft { return unread + reopen }
+                return unread + "Read get_status neural_engine again in a few seconds, before you tell the user anything: once "
+                    + "service.running is true, the Neural Engine button now in SkyCut's toolbar offers Restart…. Never suggest "
+                    + "Terminal commands."
+            }
+            let nothing = "There is nothing to stop right now: the macOS service that SkyCut may be waiting for (all apps share it) "
+                + "isn't running. "
             if report.noSlotLeft { return nothing + reopen }
             return nothing + "Repeat the look, listen or voice line first: with nothing to wait for it may work now. Tell the user "
                 + "once: SkyCut's toolbar now shows a Neural Engine button that says what SkyCut can't do, and it offers Restart… "
-                + "if macOS runs that part again. Never suggest Terminal commands."
+                + "if macOS runs that service again. Never suggest Terminal commands."
         }
         return "SkyCut now shows a Neural Engine button in its toolbar. Tell the user once: clicking it and then Restart… asks "
-            + "macOS for an administrator's permission to stop the part of macOS that SkyCut may be waiting for; macOS starts it again "
-            + "when it needs it. SkyCut's picture recognition, sound labels or voices may then work again. Never suggest Terminal commands."
+            + "macOS for an administrator's permission to stop the macOS service that SkyCut may be waiting for; all apps share it, so it "
+            + "may be working for macOS or another app, and macOS starts it again when it needs it. SkyCut's picture recognition, sound "
+            + "labels or voices may then work again. Never suggest Terminal commands."
     }
 }

@@ -44,11 +44,16 @@ struct EditAssetKeys: Sendable {
         return (clip.stillImageURL ?? clip.sourceURL, 0)
     }
 
+    /// For the checks: told of each code shot's page named (put in canonical form and hashed, the dearest thing a snapshot does for a shot).
+    nonisolated(unsafe) static var namedPageForChecks: (@Sendable () -> Void)?
+
     func key(for clip: EditClip) -> Key {
         if var record = clip.webMotion {
+            Self.namedPageForChecks?()
             // The shot as it is described, not how its movie was drawn: without its provenance, and in a recipe of parts without what each
             // part looked like as drawn (a recovery on another system writes both anew: the same shot, drawn again).
             for index in record.parts?.parts.indices ?? 0..<0 { record.parts?.parts[index].drawn = "" }
+            record.provenance = nil
             let page = EditSnapshotSettings.canonical(record, dropping: ["provenance"])
             let digest = SHA256.hash(data: Data(page.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
             return Key(asset: "motion:" + digest, proven: true, offset: 0, file: clip.sourceURL.path)
@@ -116,8 +121,8 @@ struct EditAssetKeys: Sendable {
     static func motionProofs(before: TimelineState, beforeIdentities: [String: Identity], after: TimelineState,
                              afterIdentities: [String: Identity]) -> (movies: [String: String], partRenders: [String: SnapshotComposite]) {
         var proofs = (movies: [String: String](), partRenders: [String: SnapshotComposite]())
+        guard hasComposites(after) else { return proofs }
         let composites = (after.mainClips + after.laneClips).filter { $0.webMotion?.parts != nil }
-        guard !composites.isEmpty else { return proofs }
         let earlier = Dictionary((before.mainClips + before.laneClips).filter { $0.webMotion != nil }.map { ($0.id, $0) },
                                  uniquingKeysWith: { first, _ in first })
         for clip in composites {
@@ -133,6 +138,11 @@ struct EditAssetKeys: Sendable {
             }, length: record.parts.map { Double($0.frameCount) / fps })
         }
         return proofs
+    }
+
+    /// Whether any shot was drawn in parts: without one there is nothing to prove (asked before a thread is taken for it).
+    static func hasComposites(_ state: TimelineState) -> Bool {
+        ClipScan.contains(in: state) { $0.pointee.isCodeShot && $0.pointee.webMotion?.parts != nil }
     }
 
     // MARK: Resolving

@@ -103,11 +103,14 @@ The user, 2026-11-25, after renewing the Apple Developer Program (an individual 
    每次重给。
 8. **The one administrator prompt** (2026-12-19, the user's decision 2 in the
    [Neural Engine plan](../plans/2026-12-18-neural-engine-status.md)): restarting macOS's Neural Engine compile service, only on
-   the person's click on Restart…, through a child `/usr/bin/osascript` running a constant script `with administrator
-   privileges` and SkyCut's own prompt (`NeuralEngineRestart`, the only file with administrator rights). macOS shows its own
-   password dialog; the authorization and its grace period stay in the child, which SkyCut can end. No new entitlement, no
-   privileged helper, no `AuthorizationExecuteWithPrivileges`; a standard account is asked for an administrator. Whether the
-   dialog names SkyCut or osascript on a Developer-ID hardened build is manual item 1 of [the Neural Engine](neural-engine.md).
+   the person's click on Restart…, through a constant AppleScript `with administrator privileges` and SkyCut's own prompt, called
+   in SkyCut's own process with `NSAppleScript` (`NeuralEngineRestart`, the only file with administrator rights). macOS shows its
+   own password dialog, which names the process that asks: in 0.18.86, signed and notarized, the child `/usr/bin/osascript`, so it
+   was titled "osascript"; now SkyCut (to be seen on the next release). The permission stays in SkyCut's process, for that one script and
+   five minutes at most, and every click makes a script of its own: the details, what is certain and what only the manual list
+   shows are in [the Neural Engine](neural-engine.md), item 9. No new entitlement (a hardened, ad-hoc signed probe made the same
+   call with a script that has no rights), no privileged helper, no `AuthorizationExecuteWithPrivileges` of SkyCut's; a standard
+   account is asked for an administrator.
 
 ## 四、换签名的时候（每台机器一次）
 

@@ -82,6 +82,8 @@ struct ClipBlockView: View, Equatable {
     @State private var isMoving = false
     /// 裁切进行中：块自己要严格跟手，磁吸重排动画只留给邻居。
     @State private var isTrimming = false
+    /// Where its bubble hangs, with the names of a code shot's ticks, and that of its tie's head.
+    @State private var bubble = TooltipAnchorBox()
 
     /// 最小宽度和框选的命中判定共用一个常量（`TimelineMarquee`）：画多宽就该
     /// 按多宽判，两边各写一个字面量迟早分叉。
@@ -114,6 +116,11 @@ struct ClipBlockView: View, Equatable {
     var body: some View {
         let _ = PerfCounters.body(Self.self)
         let name = displayName(clip)
+        // A code shot's moment ticks and part seams, and the head of a clip tied to a moment (code-shots plan section 11): from this clip's own
+        // records only (a block reads nothing else).
+        let marks = CodeShotMarks(clip: clip)?.layout(on: clip, pps: pps)
+        let size = CGSize(width: width, height: height), edge = trimHandleWidth
+        let _ = TooltipParts.shared.drew({ marks?.names(on: size, edge: edge) ?? [] }, on: bubble)
         ZStack(alignment: .topLeading) {
             // 单独隐藏的段（V）：灰显去色，但**不关命中** —— 它还得点得中、拖得动、
             // 能再按一次 V 放出来（整轨隐藏那边才是「灰显且不可编辑」，合同见
@@ -122,12 +129,8 @@ struct ClipBlockView: View, Equatable {
             ZStack(alignment: .topLeading) {
                 background
                 content(name: name)
-                // A code shot's moment ticks and part seams, and the head of a clip tied to a moment (code-shots plan section 11):
-                // from this clip's own records only (a block reads nothing else).
-                if let marks = CodeShotMarks(clip: clip) {
-                    CodeShotMarksView(layout: marks.layout(on: clip, pps: pps), width: width, height: height)
-                }
-                if let tie = MomentTieMark(clip: clip) { MomentTieMarkView(mark: tie, pps: pps, width: width, height: height) }
+                if let marks { CodeShotMarksView(layout: marks, width: width, height: height) }
+                if let tie = MomentTieMark(clip: clip) { MomentTieMarkView(mark: tie, pps: pps, width: width, height: height, anchor: bubble) }
             }
             .timelineHiddenLook(clip.isHidden)
             if highlighted {
@@ -171,7 +174,7 @@ struct ClipBlockView: View, Equatable {
         .overlay(alignment: .leading) { trimHandle(leading: true) }
         .overlay(alignment: .trailing) { trimHandle(leading: false) }
         .contextMenu { contextMenu }
-        .instantHelp(verbatim: name)
+        .instantHelp(verbatim: name, anchor: bubble)
         .onAppear {
             guard clip.remoteKey != nil else { return }
             for store in AudioLibraryStore.all { store.loadIfNeeded() }
@@ -361,14 +364,19 @@ struct ClipBlockView: View, Equatable {
         }
     }
 
+    /// 块太窄时不给裁切把手，不然根本点不到移动区。
+    /// 分割模式下彻底不给：把手压着块的两端，边缘那一刀会变成裁切。
+    private var trimHandleWidth: Double {
+        guard width > 26, context.activeTool == .select else { return 0 }
+        return highlighted ? 5 : 8
+    }
+
     @ViewBuilder
     private func trimHandle(leading: Bool) -> some View {
-        // 块太窄时不给裁切把手，不然根本点不到移动区。
-        // 分割模式下彻底不给：把手压着块的两端，边缘那一刀会变成裁切。
-        if width > 26, context.activeTool == .select {
+        if trimHandleWidth > 0 {
             Rectangle()
                 .fill(highlighted ? .white.opacity(0.85) : .white.opacity(0.001))
-                .frame(width: highlighted ? 5 : 8)
+                .frame(width: trimHandleWidth)
                 .clipShape(RoundedRectangle(cornerRadius: 2))
                 .contentShape(Rectangle())
                 .gesture(

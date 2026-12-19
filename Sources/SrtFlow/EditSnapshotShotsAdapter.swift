@@ -14,25 +14,35 @@ import SrtFlowShared
 // project.
 // What it doesn't: comparing (SrtFlowShared's EditMoments), the rest of the snapshot (EditSnapshotAdapter), reading receipts
 // (EditAssetKeys).
-// Cost: one pass over the clips; ties, voices and followers only when something is tied (TimelineMomentFollow.hasTies).
+// Cost: one pass over the clips where they lie (ClipScan); a shot's page is named once a snapshot (its piece has it: canonicalizing and hashing
+// every page a second time was most of what block 2 added to a receipt, 2026-12-19); ties, voices and followers only when something is tied
+// (TimelineMomentFollow.hasTies).
 
 enum EditSnapshotShotsAdapter {
     static func fill(_ snapshot: inout EditSnapshot, from state: TimelineState, keys: EditAssetKeys, linkage: Bool?) {
         snapshot.linkage = linkage
-        let held = Set(snapshot.tracks.flatMap { $0.pieces.map(\.id) })
-        for clip in state.allClips where !held.contains(clip.id.uuidString) {
-            let key = keys.key(for: clip)
-            snapshot.silent.append(SnapshotPlace(id: clip.id.uuidString, asset: key.asset, start: clip.timelineStart, end: clip.timelineEnd,
-                                                 sourceStart: clip.sourceStart + key.offset, speed: clip.speed))
+        // Every clip a track holds, with the media its piece plays; nil for an id whose pieces play different media (two clips of one id in a
+        // damaged file, which opens all the same): no piece says what such a clip plays, so a shot names its own page (Codex CXSPEED 1).
+        var held: [String: String?] = [:]
+        for track in snapshot.tracks { for piece in track.pieces {
+            if let known = held[piece.id] { if known != piece.asset { held[piece.id] = .some(nil) } } else { held[piece.id] = .some(piece.asset) }
+        } }
+        func look(_ clips: [EditClip], on track: String) {
+            ClipScan.each(in: clips) { at in
+                let id = at.pointee.id.uuidString, piece = held[id]
+                if piece == nil {
+                    let clip = at.pointee, key = keys.key(for: clip)
+                    snapshot.silent.append(SnapshotPlace(id: id, asset: key.asset, start: clip.timelineStart, end: clip.timelineEnd,
+                                                         sourceStart: clip.sourceStart + key.offset, speed: clip.speed))
+                }
+                guard at.pointee.isCodeShot, let record = at.pointee.webMotion else { return }
+                let clip = at.pointee, page = piece.flatMap { $0 } ?? keys.key(for: clip).asset
+                snapshot.shots.append(shot(clip, record, track: track, page: page, keys: keys))
+            }
         }
-        var names: [UUID: String] = [:]
-        for clip in state.mainClips { names[clip.id] = "V1" }
-        for (index, lane) in state.overlayTracks.enumerated() { for clip in lane.clips { names[clip.id] = "V\(index + 2)" } }
-        for (index, lane) in state.audioTracks.enumerated() { for clip in lane.clips { names[clip.id] = "A\(index + 1)" } }
-        for clip in state.mainClips + state.laneClips {
-            guard let record = clip.webMotion else { continue }
-            snapshot.shots.append(shot(clip, record, track: names[clip.id] ?? "", keys: keys))
-        }
+        look(state.mainClips, on: "V1")
+        for (index, lane) in state.overlayTracks.enumerated() { look(lane.clips, on: "V\(index + 2)") }
+        for (index, lane) in state.audioTracks.enumerated() { look(lane.clips, on: "A\(index + 1)") }
         guard TimelineMomentFollow.hasTies(state) else { return }
         let voices = TimelineMomentFollow.heardVoices(in: state)
         let followers = Self.followers(in: state)
@@ -59,7 +69,8 @@ enum EditSnapshotShotsAdapter {
         }
     }
 
-    static func shot(_ clip: EditClip, _ record: WebMotionClipRecord, track: String, keys: EditAssetKeys) -> SnapshotShot {
+    /// `page`: the clip's media identity (`EditAssetKeys.key(for:)`), which its piece has already.
+    private static func shot(_ clip: EditClip, _ record: WebMotionClipRecord, track: String, page: String, keys: EditAssetKeys) -> SnapshotShot {
         let piece = MomentPiece(timelineStart: clip.timelineStart, sourceStart: clip.sourceStart, sourceDuration: clip.sourceDuration,
                                 speed: max(clip.speed, 1e-9))
         let provenance = record.provenance, path = clip.sourceURL.standardizedFileURL.path
@@ -73,7 +84,7 @@ enum EditSnapshotShotsAdapter {
         let environment = provenance.map { "\($0.renderer)|\($0.macOSBuild.isEmpty ? $0.macOS : $0.macOSBuild)|\($0.webKit)" } ?? ""
         return SnapshotShot(
             id: clip.id.uuidString, track: track, start: clip.timelineStart, end: clip.timelineEnd, sourceStart: clip.sourceStart,
-            speed: clip.speed, page: keys.key(for: clip).asset, movie: movie(of: clip, provenance), environment: environment,
+            speed: clip.speed, page: page, movie: movie(of: clip, provenance), environment: environment,
             moments: moments, hit: hit, method: provenance?.method.map { SnapshotMethod(used: $0.used, wanted: $0.wanted, why: $0.why) },
             composite: keys.partRenders[path], movieDigest: keys.movies[path])
     }

@@ -101,10 +101,13 @@ struct EditClip: Identifiable, Hashable, Sendable {
     /// （换回原片、再次 upscale 都靠它；合同见 VideoEditClipUpscale.swift）。不进 `init`（同 `markers`）。
     var upscale: ClipUpscaleRecord?
 
-    /// Stored page and parameters; sourceURL is its disposable rendered movie, never imported media.
-    var webMotion: WebMotionClipRecord?
+    /// Stored page and parameters; sourceURL is its disposable rendered movie, never imported media. Boxed: most clips have none.
+    @Boxed var webMotion: WebMotionClipRecord?
     /// Tied to a code shot's moment (v43; rule 14 moves it with the moment: TimelineMomentFollow). Copies never carry it.
-    var momentTie: MomentTie?
+    @Boxed var momentTie: MomentTie?
+    /// The two asked of every clip, without reading them.
+    var isCodeShot: Bool { _webMotion.isSet }
+    var isTied: Bool { _momentTie.isSet }
 
     /// 探测到的源信息（时长、尺寸、有没有音轨）。纯音频素材是 nil。
     var info: MediaInfo?
@@ -385,25 +388,27 @@ struct TimelineState: Hashable, Sendable {
 
     /// 所有轨的所有剪辑。
     var allClips: [EditClip] {
-        mainClips + overlayTracks.flatMap(\.clips) + audioTracks.flatMap(\.clips)
+        ClipScan.noteList()
+        return mainClips + overlayTracks.flatMap(\.clips) + audioTracks.flatMap(\.clips)
     }
 
+    /// The first of `allClips` with this id, without building that list (`ClipScan`).
     func clip(with id: UUID) -> EditClip? {
-        allClips.first { $0.id == id }
+        location(of: id).map { self[track: $0.track][$0.clipIndex] }
     }
 
     /// 这个剪辑在哪条轨上。
     func location(of id: UUID) -> ClipLocation? {
-        if let index = mainClips.firstIndex(where: { $0.id == id }) {
+        if let index = ClipScan.index(of: id, in: mainClips) {
             return ClipLocation(track: .main, clipIndex: index)
         }
         for (trackIndex, lane) in overlayTracks.enumerated() {
-            if let index = lane.clips.firstIndex(where: { $0.id == id }) {
+            if let index = ClipScan.index(of: id, in: lane.clips) {
                 return ClipLocation(track: .overlay(trackIndex), clipIndex: index)
             }
         }
         for (trackIndex, lane) in audioTracks.enumerated() {
-            if let index = lane.clips.firstIndex(where: { $0.id == id }) {
+            if let index = ClipScan.index(of: id, in: lane.clips) {
                 return ClipLocation(track: .audio(trackIndex), clipIndex: index)
             }
         }

@@ -28,7 +28,7 @@ if BODY="$(require_func 'func perform(' "$PROJECT")"; then
     || fail "perform 没有 deletesContent 参数：真删和裁切分不开，要么裁一下就把字幕删了、要么删了画面字幕还在"
 fi
 if BODY="$(require_func 'static func settle(' "$SETTLEMENT")"; then
-  grep -q 'TimelineLinkage.follow(from: before, to: &next, deletesContent: deletesContent)' <<<"$BODY" \
+  grep -q 'TimelineLinkage.follow(from: before, to: &next, deletesContent: deletesContent, tied: tied)' <<<"$BODY" \
     || fail "TimelineSettlement.settle 没调 TimelineLinkage.follow（联动就只剩拖动那一条路，删 / 变速 / 定格 / AI 全不跟）"
   awk '/MainMagnet.settle\(&next, after: before\)/{p=NR} /TimelineLinkage.follow/{l=NR} /assignMissingTrackColors/{c=NR} END{exit !(p && l && c && p<l && l<c)}' <<<"$BODY" \
     || fail "TimelineSettlement.settle 里联动的位置不对：必须在磁吸（MainMagnet.settle）之后（按合拢后的位置算）、assignMissingTrackColors 之前"
@@ -38,7 +38,7 @@ if BODY="$(require_func 'func liveApply(' "$PROJECT")"; then
     || fail "liveApply 收尾没调 TimelineSettlement.settleLive（磁吸、时刻的绑定和联动都不实时跟）"
 fi
 if BODY="$(require_func 'static func settleLive(' "$SETTLEMENT")"; then
-  grep -q 'if linkage { TimelineLinkage.follow(from: snapshot, to: &next, deletesContent: false) }' <<<"$BODY" \
+  grep -q 'if linkage { TimelineLinkage.follow(from: snapshot, to: &next, deletesContent: false, tied: tied) }' <<<"$BODY" \
     || fail "settleLive 没调 TimelineLinkage.follow（裁主轨块的头尾时压在上面的东西不实时跟）或者连续编辑里真删了"
   awk '/MainMagnet.settle\(&next, after: snapshot\)/{p=NR} /TimelineMomentFollow.keepUp\(&next, after: snapshot\)/{k=NR} /TimelineLinkage.follow/{l=NR} END{exit !(p && k && l && p<k && k<l)}' <<<"$BODY" \
     || fail "settleLive's order: the magnet, then the ties' bookkeeping (outside the switch), then linkage (code-shots plan 6.4)"

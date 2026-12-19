@@ -81,7 +81,8 @@ block = "Sources/SrtFlow/VideoEditTimelineClipBlock.swift"
 require(block, "let name = displayName(clip)")
 require(block, "content(name: name)")
 require(block, "Text(verbatim: name)")
-require(block, ".instantHelp(verbatim: name)")
+require(block, ".instantHelp(verbatim: name, anchor: bubble)")
+require(block, "TooltipParts.shared.drew({ marks?.names(on: size, edge: edge) ?? [] }, on: bubble)")
 require(block, """.onAppear {
             guard clip.remoteKey != nil else { return }
             for store in AudioLibraryStore.all { store.loadIfNeeded() }""")

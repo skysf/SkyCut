@@ -106,7 +106,8 @@
 
 6. `MomentTie {shot, moment, anchor, offset}` lives in SrtFlowCore beside `CueMeta`, on `EditClip`, `TextOverlay`,
    `ShapeAnnotation`, `FilterClip` and an original line's `CueMeta` (a typed line gets the meta it lacked). Anchor: a clip's
-   source second, else seconds from the item's start. Written only when present; format 43 (an older writer would drop it).
+   source second, else seconds from the item's start. Behind one reference where it is kept (`Boxed`, as the clip's record is: few items
+   have one, and every copy of an item pays for its fields). Written only when present; format 43 (an older writer would drop it).
    Read leniently: a tie that doesn't read, or whose anchor or offset lies beyond a day (`MomentTie.bound`, the bound a tie is made
    within too), is no tie and the item opens where it is.
 7. Copies carry no tie: paste and `duplicate_items` (both through `TimelineClipboardPayload`) drop it, and a pasted line's meta
@@ -152,10 +153,14 @@
     item left off its moment stays there, reported by the receipt, until it is tied again.
 14. Results that report linkage add `followed` and `not_followed: [{id, why}]`, read from the final placement (`AILinkageReport`).
     `moved` counts rule 14's moves too; the note that V1's clips moved things appears only when V1's rules moved something.
-15. Cost: an early return when nothing is tied and nothing was cut; otherwise the timeline's items times the ones that move: as shipped
-    0.002 s for 600 items with 100 ties, 0.02 s for 2,000 with 500 (M1, 2026-12-19). The checks' unoptimised build plans the latter, with
-    200 shots, within 1 s, the median of three (0.32 s on an M1, 0.39 to 0.6 s on GitHub's runners), and 120 drag steps over 400 generated lines
-    within 0.75 s.
+15. Cost. Every change of every project pays three looks through its clips where they lie (`ClipScan`: was anything cut, is anything tied
+    after it, was anything before; a fourth once a clip was split in this run of the app) and nothing else; the answer is handed on to
+    linkage, never asked again. With ties, a few more such looks, and copies of the tied items and the shots they name (of the code shots,
+    when one was cut or drawn again with new moments); the timeline's clips are never all copied for it (`ShotCostChecks` counts looks and
+    lists; [the case](../bugfixes/2026-12-19-code-shots-slowed-every-round.md)). In a release build (M1, 196 clips, 33 code shots) V1 moved
+    under 30 items takes 2.0 ms, 2.3 with the 30 tied; a dragged shot landing with its 30 items 0.6 ms by hand and 0.9 following; each less
+    than before block 2. The checks' unoptimised build plans 2,000 items with 500 ties and 200 shots within 1 s, the median of three, and
+    120 drag steps over 400 generated lines within 0.75 s.
 
 ### Subtitles
 
@@ -423,7 +428,8 @@ The contracts are in [the edit receipt](edit-receipt.md); in short:
 
 The pictures were approved on 2026-12-19 (plan section 11; `scripts/render-code-shots.sh`).
 
-- A code shot's block draws a tick for each moment its piece shows (named on hover; which moments a piece shows is SrtFlowShared's
+- A code shot's block draws a tick for each moment its piece shows (named on hover by the block's own bubble: every code shot has ticks, so
+  they are never hover targets, [instant tooltips](instant-tooltips.md) section 5; which moments a piece shows is SrtFlowShared's
   `MotionMomentTimes`, the receipt's rule too) and a faint line where a composite's parts meet. A tied item's block (a clip, a text,
   a shape, a filter, an original subtitle line) draws a small head at its tied second ("Tied to moment …", true with Linkage off
   too). The blocks make these from their own clip or item only; a line's row reads its tie and passes the value
@@ -474,7 +480,7 @@ The pictures were approved on 2026-12-19 (plan section 11; `scripts/render-code-
 | `scripts/check-project-file.sh` groups 56–57 (`MotionParts.swift`) | the v43 gate per field, keys only when present, round trips, older and newer files, a broken recipe or tie |
 | `scripts/check-voiceover-sync.sh` (`momentsFollow`) | a mapped shot moved by sync_voiceover takes its tied item along in the same commit; the answer says so |
 | `scripts/check-mcp.sh` | set_motion's fields with `range` and `ties`, the catalog within 100,000, the guide's names |
-| `scripts/check-edit-receipt.sh` (`ShotChecks`, `ShotTieChecks`) | the receipt's App side for code shots ([the edit receipt](edit-receipt.md) contract 22): real records, splits, ties and receipts |
+| `scripts/check-edit-receipt.sh` (`ShotChecks`, `ShotTieChecks`, `ShotCostChecks`) | the receipt's App side for code shots ([the edit receipt](edit-receipt.md) contract 22): real records, splits, ties and receipts; what they cost a round, as counted work |
 | `scripts/check-motion-placement.sh` `shots` (`ShotsUI`) | the blocks' ticks, seams and tie heads from their own records, the inspector's lines, the recorded cause of a step-down, a failed render said as a kind |
 | `scripts/check-localization-coverage.sh` | no string table names WebGPU or WebGL |
 | `scripts/check-e2e.sh` (`code_shots.py`) | through the real MCP helper: a page with a moment, an effect with `follow`, untied and tied again (the receipt tells each, though nothing moves), a range render and its narrowed receipt, a re-render moving the moment with the effect following, one undo that brings back the moment, the movie drawn in parts with its recipe, and the effect with its tie. Every render must show the six checks by name; `checks/E2E/CodeShotsScenario.py` feeds the scenario a film with evidence missing, too little undone or ties untold, and it must fail |

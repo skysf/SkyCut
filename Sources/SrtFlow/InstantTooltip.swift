@@ -67,7 +67,7 @@ extension View {
     ///
     /// 全仓库不再直接用 `.help(`（那是系统的延迟提示），扫描守卫钉着。
     func instantHelp(_ text: LocalizedStringKey, shortcut: HelpShortcut? = nil) -> some View {
-        modifier(InstantHelpModifier(label: Text(text), shortcut: shortcut))
+        modifier(InstantHelpModifier(label: Text(text), shortcut: shortcut, kept: nil))
     }
 
     /// 内容是运行期算出来的字符串（路径、素材名、错误文案）时用这个重载。
@@ -79,19 +79,26 @@ extension View {
     /// 系统的 `.help` 靠 `@_disfavoredOverload` 压住同一个坑；这里用参数标签，
     /// 不依赖下划线属性，而且调用点自己就写着「这条不翻译」。
     /// 由来见 docs/bugfixes/2026-08-12-instant-tooltip-first-show-far-off.md。
-    func instantHelp<S: StringProtocol>(verbatim text: S, shortcut: HelpShortcut? = nil) -> some View {
-        modifier(InstantHelpModifier(label: Text(verbatim: String(text)), shortcut: shortcut))
+    ///
+    /// `anchor`: the control's own, when small places on it say something else (`TooltipAnchorBox.parts`, `TooltipParts`).
+    func instantHelp<S: StringProtocol>(verbatim text: S, shortcut: HelpShortcut? = nil, anchor: TooltipAnchorBox? = nil) -> some View {
+        modifier(InstantHelpModifier(label: Text(verbatim: String(text)), shortcut: shortcut, kept: anchor))
     }
 }
 
 private struct InstantHelpModifier: ViewModifier {
     let label: Text
     let shortcut: HelpShortcut?
+    /// The control's own anchor when it keeps one, else this modifier's. Never `State(initialValue:)` with either: that makes a new box at every
+    /// look, the modifier no longer compares equal, and every block redraws its bubble's plumbing with each zoom (286 at once, 2026-12-19).
+    let kept: TooltipAnchorBox?
 
     /// 装着锚点视图的盒子。提示要按控件在**屏幕**上的位置摆，而屏幕坐标只有
     /// AppKit 那边算得准（SwiftUI 的 `.global` 是窗口坐标，还得自己去掉标题栏，
     /// 换算写错一次就是全 App 的提示都偏）。
-    @State private var anchor = TooltipAnchorBox()
+    @State private var own = TooltipAnchorBox()
+
+    private var anchor: TooltipAnchorBox { kept ?? own }
 
     func body(content: Content) -> some View {
         let _ = PerfCounters.body(Self.self)
@@ -110,7 +117,9 @@ private struct InstantHelpModifier: ViewModifier {
                     InstantTooltipController.shared.show(
                         label: label, shortcut: shortcut?.display, from: anchor
                     )
+                    if anchor.parts != nil { TooltipParts.shared.entered(anchor) }
                 } else {
+                    TooltipParts.shared.left(anchor)
                     InstantTooltipController.shared.hide(owner: anchor)
                 }
             }
@@ -135,6 +144,8 @@ private struct InstantHelpModifier: ViewModifier {
 /// 表现为快速扫过工具栏时提示随机不出现。
 final class TooltipAnchorBox {
     weak var view: NSView?
+    /// The small places on the control that say something else, as it is drawn now (`TooltipParts.drew` sets this, from its body).
+    var parts: (() -> [TooltipPart])?
 
     /// 控件在屏幕上的位置。视图还没上屏时是 nil。
     var screenFrame: CGRect? {
@@ -177,8 +188,10 @@ struct TooltipTarget {
     let frame: CGRect
     let isMarker: Bool
 
-    func canReplace(_ current: Self?, pointer: CGPoint) -> Bool {
-        guard let current, current.frame.contains(pointer) else { return true }
+    /// `ownPlace`: a named place of the very control whose bubble is up (another tick, or the same one grown by a zoom). The control knows which is
+    /// under the pointer (`TooltipParts`), so the bubble always goes along.
+    func canReplace(_ current: Self?, pointer: CGPoint, ownPlace: Bool = false) -> Bool {
+        guard !ownPlace, let current, current.frame.contains(pointer) else { return true }
         if isMarker != current.isMarker { return isMarker }
         return frame == current.frame || !frame.contains(current.frame)
     }
@@ -213,11 +226,19 @@ final class InstantTooltipController {
         show(.marker(time, note), from: box, anchor: frame)
     }
 
-    /// Ordinary help for one small target of a strip with one anchor (a moment's tick on a code shot's block), measured
-    /// from the strip's top left like a marker's cap.
-    func show(label: Text, from box: TooltipAnchorBox, target: CGRect) {
-        guard let frame = screenFrame(of: target, in: box) else { return }
-        show(.standard(label, nil), from: box, anchor: frame)
+    /// Ordinary help for one small place on a control (a moment's tick on a code shot's block), measured from the control's
+    /// top left like a marker's cap; whether it is up now.
+    func show(label: Text, from box: TooltipAnchorBox, target: CGRect, pointer: CGPoint) -> Bool {
+        guard let frame = screenFrame(of: target, in: box) else { return false }
+        return show(.standard(label, nil), from: box, anchor: frame, pointer: pointer, ownPlace: owner === box)
+    }
+
+    func isShowing(_ box: TooltipAnchorBox) -> Bool { owner === box }
+
+    /// What another control's bubble belongs to, on the screen, while one is up.
+    func shownFrame(besides box: TooltipAnchorBox) -> CGRect? {
+        guard let owner, owner !== box else { return nil }
+        return target?.frame
     }
 
     private func screenFrame(of target: CGRect, in box: TooltipAnchorBox) -> CGRect? {
@@ -225,12 +246,14 @@ final class InstantTooltipController {
         return CGRect(x: strip.minX + target.minX, y: strip.maxY - target.maxY, width: target.width, height: target.height)
     }
 
-    private func show(_ message: TooltipContent.Message, from box: TooltipAnchorBox, anchor: CGRect) {
+    @discardableResult
+    private func show(_ message: TooltipContent.Message, from box: TooltipAnchorBox, anchor: CGRect,
+                      pointer: CGPoint = NSEvent.mouseLocation, ownPlace: Bool = false) -> Bool {
         guard let window = box.view?.window,
               let screen = NSScreen.screens.first(where: { $0.frame.contains(CGPoint(x: anchor.midX, y: anchor.midY)) })
-                ?? window.screen else { return }
+                ?? window.screen else { return false }
         let next = TooltipTarget(frame: anchor, isMarker: message.isMarker)
-        guard next.canReplace(target, pointer: NSEvent.mouseLocation) else { return }
+        guard next.canReplace(target, pointer: pointer, ownPlace: ownPlace) else { return false }
         let visible = screen.visibleFrame
 
         let panel = panel ?? makePanel()
@@ -253,7 +276,7 @@ final class InstantTooltipController {
         // 看不见的点 —— 表现为「提示根本不出现」。
         hosting.layoutSubtreeIfNeeded()
         let size = hosting.fittingSize
-        guard size.width > 1, size.height > 1 else { return }
+        guard size.width > 1, size.height > 1 else { return false }
         // **NSHostingView 绝不能直接当 contentView**：它会把自己的尺寸约束灌成
         // 窗口的 contentMinSize/contentMaxSize（实测一条 24pt 高的提示报出
         // minSize 高 332），AppKit 下一轮排版就把面板撑到那个高度，气泡在里面
@@ -278,11 +301,14 @@ final class InstantTooltipController {
         panel.setFrame(CGRect(origin: origin, size: size), display: false)
         panel.orderFront(nil)
         installDismissTriggers()
+        return true
     }
 
     func hide(owner box: TooltipAnchorBox) {
         guard owner === box else { return }
         dismiss()
+        // It may have covered a named place of the control under it (a marker's cap over a tick).
+        TooltipParts.shared.pointerMoved()
     }
 
     fileprivate func hideIfOwned(by view: NSView) {

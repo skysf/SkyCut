@@ -157,6 +157,12 @@ Swift's pool, `analysis` and `voice` ([blocking media reads](../architecture/blo
 ## 8. Restarting it, MCP and UI
 
 ### 8.1 The restart (`NeuralEngineRestart`, the one file with administrator rights)
+> **Switched, 2026-12-19, why**: on the signed, notarized 0.18.86 the dialog was titled "osascript" with the `exec` icon (manual
+> item 1). So the same script S and values now go through `NSAppleScript` in SkyCut's process, on a thread of its own. With it
+> SkyCut's Cancel, the ten-minute end and the child ended at quitting are gone (macOS's dialog has its own Cancel; nothing of SkyCut's
+> waits for it). The bullets below are the first version; the rules in force: [the Neural Engine](../architecture/neural-engine.md)
+> item 9.
+
 - One app-wide operation, only from the two buttons through a click value only they make, never from a tool. While it runs both
   show "Waiting for the password…" and Cancel (it ends the child); quitting ends it too; after 10 minutes it ends itself.
 - At the click: the instance (6.1) and its start line (`LC_ALL=C TZ=UTC /bin/ps -o lstart=`, trimmed); none: "not running".
@@ -220,7 +226,8 @@ Swift's pool, `analysis` and `voice` ([blocking media reads](../architecture/blo
 | existing | updated and re-verified: `router-wiring.sh:209` (shots lets go), `listen-wiring.sh:209-210, 226-227` (the split and the words), `tool-result-wiring.sh:62-63` (Kokoro's render lines kept), `SubjectChecks.swift:98` (says "Neural Engine busy" when Vision didn't answer), the swiftc source lists of `check-mcp.sh:508`, `check-mix-layers.sh:194`, `check-sound-labels.sh:25` (`check-script-source-lists.sh` enforces); unchanged and green: `GuidePilotChecks`, `check-look-jobs`, `check-mcp` (the combined catalog), localization coverage, preview-perf wiring, presented views' language, instant tooltips, `app-update-wiring`, `check-move-to-applications` |
 
 **Manual regression list** (`docs/architecture/neural-engine.md`, before each release, a Developer-ID hardened build on this Mac):
-1. Restart… on a running service: the system dialog shows SkyCut's prompt and no process name (else 8.1's switch); Cancel in the
+1. (Failed on the name, 0.18.86: switched, 8.1; the list in force is in the architecture doc.) Restart… on a running service: the
+   system dialog shows SkyCut's prompt and no process name (else 8.1's switch); Cancel in the
    dialog stops nothing (same pid); SkyCut's Cancel ends the wait; a second click does nothing; the password: stopped, then
    working again after the next look. A standard account is asked for an administrator.
 2. A look waiting on the service at the kill answers within its budget; note whether its attempt ever returns (12.1).
