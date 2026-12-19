@@ -83,9 +83,9 @@ final class NeuralEngineRestart {
         let handle = ChildHandle()
         child = handle
         monitor.restartChanged(.waitingForPassword, detail: nil)
-        let prompt = L10n("SkyCut wants to restart the Neural Engine. Enter an administrator’s name and password to allow this.")
+        let prompt = L10n("SkyCut wants to stop the part of macOS that prepares work for the Neural Engine; macOS starts it again when it needs it. Enter an administrator’s name and password to allow this.")
         quitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
-            handle.endForQuitting()
+            if !handle.endForQuitting() { NSLog("SkyCut: quitting before osascript is known to have ended") }
         }
         let steps = self.steps, maximum = self.maximum
         queue.async { [weak self] in

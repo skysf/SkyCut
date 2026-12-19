@@ -7,9 +7,10 @@ import Foundation
 // its start, on the thread that runs it; or SkyCut's Cancel and quitting, through its ChildHandle): SIGTERM at once, SIGKILL after
 // `grace` if it is still there (to that child only, never by name or group), then at most another `grace` for macOS to deliver its
 // end; and its output, waited for at most `drain` after that (a process it started can keep the pipe open long after it, as the
-// restart's root script does when osascript is ended), with whether it came whole. Nothing starts once its end was asked for, and
-// quitting sends the signals itself: what had started is gone before SkyCut goes on. Blocking: never on the main thread (quitting
-// aside) or in Swift's pool (NeuralEngineMonitor's reading queue, NeuralWork's threads, the restart's own queue).
+// restart's root script does when osascript is ended), with whether it came whole. Nothing starts once its end was asked for.
+// Quitting sends the signals itself and waits until the child is known to have ended, at most `quitWait` in all; it says when that
+// wasn't enough. Blocking: never on the main thread (quitting aside) or in Swift's pool (NeuralEngineMonitor's reading queue,
+// NeuralWork's threads, the restart's own queue).
 // What it doesn't: what to run and what its ending means (NeuralEngineService: `/bin/ps`; NeuralEngineRestart: osascript).
 
 enum NeuralEngineChild {
@@ -27,8 +28,8 @@ enum NeuralEngineChild {
     static let grace: Double = 1
     /// How long its output and its errors, together, may still come once it has ended.
     static let drain: Double = 1
-    /// How long quitting waits for a start that is under way (milliseconds, but for a Mac short of memory).
-    static let startWait: Double = 5
+    /// The longest SkyCut's quitting waits in all: for a start under way, SIGTERM and SIGKILL (which always has `grace` of it).
+    static let quitWait: Double = 4
 
     static func run(_ executable: String, _ arguments: [String], environment: [String: String]? = nil,
                     deadline: Double? = nil, handle: ChildHandle = ChildHandle()) -> Ran {
@@ -116,19 +117,20 @@ final class ChildHandle: @unchecked Sendable {
         if wake.wait(timeout: seconds.map { .now() + $0 } ?? .distantFuture) == .timedOut { end() }
     }
 
-    /// Whether it is gone: SIGTERM if it still runs, SIGKILL after `grace`, at most another `grace` for its end.
+    /// Whether it is known to have ended: SIGTERM if it still runs, SIGKILL after `grace` (sooner when `limit` is near), then until
+    /// `limit` for macOS to tell of its end; another `grace` when no limit is given.
     @discardableResult
-    func stop() -> Bool {
+    func stop(by limit: DispatchTime = .now() + 2 * NeuralEngineChild.grace) -> Bool {
         guard let process = lock.withLock({ process }) else { return true }
         if process.isRunning { process.terminate() }
-        if isGone(within: NeuralEngineChild.grace) { return true }
+        if isGone(by: min(.now() + NeuralEngineChild.grace, limit - NeuralEngineChild.grace)) { return true }
         // Its own child, not reaped while it runs: the pid can't be another process's.
         if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-        return isGone(within: NeuralEngineChild.grace)
+        return isGone(by: limit)
     }
 
-    private func isGone(within seconds: Double) -> Bool {
-        guard gone.wait(timeout: .now() + seconds) == .success else { return false }
+    private func isGone(by limit: DispatchTime) -> Bool {
+        guard gone.wait(timeout: limit) == .success else { return false }
         gone.signal()
         return true
     }
@@ -141,12 +143,13 @@ final class ChildHandle: @unchecked Sendable {
         wake.signal()
     }
 
-    /// SkyCut is quitting and its runner may never get to it again: nothing starts from here on, and what had started is ended
-    /// here. At most `startWait` for a start under way, then as long as `stop` takes.
-    func endForQuitting() {
+    /// SkyCut is quitting and its runner may never get to it again: nothing starts from here on, and what had started is ended here.
+    /// True once it is known to have ended, or never started; false when `quitWait` went by first.
+    func endForQuitting() -> Bool {
+        let limit = DispatchTime.now() + NeuralEngineChild.quitWait
         end()
-        guard starting.lock(before: Date().addingTimeInterval(NeuralEngineChild.startWait)) else { return }
+        guard starting.lock(before: Date().addingTimeInterval(NeuralEngineChild.quitWait - NeuralEngineChild.grace)) else { return false }
         starting.unlock()
-        stop()
+        return stop(by: limit)
     }
 }

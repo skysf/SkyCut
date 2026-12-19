@@ -9,6 +9,48 @@ import Foundation
 /// A shell that ignores SIGTERM, prints its pid and waits 30 s; `ready` exists once it ignores it.
 private func stubborn(_ ready: URL) -> [String] { ["-c", "trap '' TERM; echo $$; : > \"$1\"; exec sleep 30", "sh", ready.path] }
 
+/// A child whose end macOS is slow to tell of (`endsAfter` seconds after the SIGKILL; nil: never), or that can't start before
+/// `starts`: a harmless shell command of this check stands behind it, so its pid is real and the SIGKILL ends only that.
+private final class SlowProcess: Process, @unchecked Sendable {
+    private let real = Process(), lock = NSLock()
+    private let endsAfter: Double?, starts: DispatchSemaphore?
+    private var told: (@Sendable (Process) -> Void)?
+    private var isOver = false
+
+    init(endsAfter: Double?, starts: DispatchSemaphore? = nil) {
+        (self.endsAfter, self.starts) = (endsAfter, starts)
+        super.init()
+    }
+
+    var hasEnded: Bool { lock.withLock { isOver } }
+    override var terminationHandler: (@Sendable (Process) -> Void)? {
+        get { lock.withLock { told } }
+        set { lock.withLock { told = newValue } }
+    }
+    override var processIdentifier: Int32 { real.processIdentifier }
+    override var isRunning: Bool { !hasEnded && real.processIdentifier > 0 }
+    override func terminate() {}   // SIGTERM doesn't end it
+
+    override func run() throws {
+        starts?.wait()
+        real.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        real.arguments = ["30"]
+        real.terminationHandler = { [self] _ in
+            guard let endsAfter else { return }
+            DispatchQueue.global().asyncAfter(deadline: .now() + endsAfter) { [self] in
+                let told = lock.withLock { () -> (@Sendable (Process) -> Void)? in
+                    isOver = true
+                    return self.told
+                }
+                told?(self)
+            }
+        }
+        try real.run()
+    }
+
+    func cleanUp() { if real.isRunning { real.terminate() } }
+}
+
 private func marker() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("SkyCut-child-\(UUID().uuidString)") }
 
 private func exists(_ ready: URL) async -> Bool { await eventually(10) { FileManager.default.fileExists(atPath: ready.path) } }
@@ -69,6 +111,30 @@ func runChildChecks() async {
     took = ProcessInfo.processInfo.systemUptime - start
     check(took >= NeuralEngineChild.grace * 0.8 && took <= 2 * NeuralEngineChild.grace + 0.3, "quitting waits for a stubborn child's end, at most 2 s (\(took) s)")
     check(await isGone(await last.value.output), "and by then it is gone")
+
+    // macOS tells of its end only two seconds after the SIGKILL: quitting waits for that, not for a signal sent.
+    let slow = SlowProcess(endsAfter: 2), patient = ChildHandle()
+    check((try? patient.start(slow)) == true, "a child that macOS is slow to end starts")
+    let confirmed = await Task.detached { patient.endForQuitting() }.value
+    check(slow.hasEnded && confirmed, "quitting goes on once the child is known to have ended, not before, and says so")
+    let endless = SlowProcess(endsAfter: nil), impatient = ChildHandle()
+    check((try? impatient.start(endless)) == true, "a child that macOS never tells the end of starts")
+    start = ProcessInfo.processInfo.systemUptime
+    let told = await Task.detached { impatient.endForQuitting() }.value
+    took = ProcessInfo.processInfo.systemUptime - start
+    check(!told && took < NeuralEngineChild.quitWait + 0.5, "quitting goes on without it after its few seconds, and says that it isn't known to have ended (\(took) s)")
+    // Its start is stuck: quitting gives up within its few seconds.
+    let gate = DispatchSemaphore(value: 0), stuck = SlowProcess(endsAfter: 0, starts: gate), hurried = ChildHandle()
+    let starting = Task.detached { try? hurried.start(stuck) }
+    try? await Task.sleep(for: .milliseconds(300))
+    start = ProcessInfo.processInfo.systemUptime
+    let without = await Task.detached { hurried.endForQuitting() }.value
+    took = ProcessInfo.processInfo.systemUptime - start
+    check(!without && took < NeuralEngineChild.quitWait + 0.5, "quitting with a child that can't start: at most 4 s, and not called ended (\(took) s)")
+    gate.signal()
+    _ = await starting.value
+    _ = hurried.stop()
+    stuck.cleanUp()
 
     // A grandchild keeps the pipes open (as a root script does once its osascript is gone): the output that came, within the bound.
     // The bound is one for both pipes: the shortest of three runs, so that a Mac slow to start a shell once doesn't count.
