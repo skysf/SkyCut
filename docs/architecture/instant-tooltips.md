@@ -133,9 +133,9 @@ the [marker checklist](clip-markers.md) with a real pointer.
 ### Named places on one control (2026-12-19)
 
 A control can say something else over small places on it: a code shot's block names the moment whose tick is under the pointer. The
-places are **drawn, not views**: the control keeps the anchor of its own bubble (`instantHelp(verbatim:anchor:)`) and its body sets the
-anchor's `parts`, the places as rectangles from its top left, worked out when asked (never an input of the modifier: a closure there would
-redraw it with every block). `TooltipParts` names the one under the pointer. It learns that the pointer moved from the timeline's one
+places are **drawn, not views**: the control keeps the anchor of its own bubble (`instantHelp(verbatim:anchor:)`) and its body says which
+places it has now (`TooltipParts.drew`), by name and as rectangles from its top left, worked out when asked (never an input of the modifier:
+a closure there would redraw it with every block). `TooltipParts` names the one under the pointer. It learns that the pointer moved from the timeline's one
 continuous hover (`VideoEditTimelineView.hoverPeek` calls `pointerMoved`, before its own guards: names show during playback too), and that
 the control is hovered at all from SwiftUI (the control's own `.onHover`: something else lying over the control takes the pointer as ever).
 
@@ -145,7 +145,11 @@ the control is hovered at all from SwiftUI (the control's own `.onHover`: someth
 - A place over something with help or presses of its own needs a real target: the head of a tied sound lies over its volume line. Its name
   hangs from the block's own anchor all the same: an `instantHelp` there would add an AppKit view, half as much again for each head at every
   step of a scroll.
-- A control that can have places sets `parts` always, empty when there are none now: they may come while the pointer rests on it.
+- A control that can have places calls `drew` on every draw, with none too. Under a resting pointer a new layout is looked at again as soon as it
+  is in place: places come, go, move (a zoom) and change their names (a shot drawn again). Not with a button down, the app in the back or another
+  window over the control: an edit may come while the person works elsewhere, and nothing pops up then.
+- Which place is named goes by name and rectangle (`NamedPlace`). A control's own place always takes its bubble, also a wider one that holds the
+  old one; a name sent away by a click, a key or a scroll stays away while its place is only laid out anew.
 
 Never give such a place a hover target of its own in the timeline: each is measured again at every step of a scroll
 ([the case](../bugfixes/2026-12-19-code-shots-slowed-every-round.md): 108 ticks made scrolling 6 % slower). Nor put targets in and take

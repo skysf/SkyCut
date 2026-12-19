@@ -288,7 +288,7 @@
   it; a moment taken out of half a shot, before the cut or with it; the tied counted apart from the lines that went along. Every
   finding's check red on the code before it, each of 81 rules red when taken out.
   `GoldenReceiptChecks`: three receipts without code shots, byte for byte as block 1's module printed them, and a fourth that
-  differs only in whose change a file swapped beside a dissolve is. `scripts/check-edit-receipt.sh` (308 checks) `ShotChecks`:
+  differs only in whose change a file swapped beside a dissolve is. `scripts/check-edit-receipt.sh` (311 checks) `ShotChecks`:
   the adapter's snapshot from real records, a re-render settled by `TimelineSettlement` with Linkage on and off (through the
   analysis with the frozen switch), drawn again on another system (a recovered composite too), a part render's kept frames
   proven by both movies' real receipts (read only; a recovery, an unproven join, a movie replaced on either side, a clip from

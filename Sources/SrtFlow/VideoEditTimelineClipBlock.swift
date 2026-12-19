@@ -120,7 +120,7 @@ struct ClipBlockView: View, Equatable {
         // records only (a block reads nothing else).
         let marks = CodeShotMarks(clip: clip)?.layout(on: clip, pps: pps)
         let size = CGSize(width: width, height: height), edge = trimHandleWidth
-        let _ = (bubble.parts = { marks?.names(on: size, edge: edge) ?? [] })
+        let _ = TooltipParts.shared.drew({ marks?.names(on: size, edge: edge) ?? [] }, on: bubble)
         ZStack(alignment: .topLeading) {
             // 单独隐藏的段（V）：灰显去色，但**不关命中** —— 它还得点得中、拖得动、
             // 能再按一次 V 放出来（整轨隐藏那边才是「灰显且不可编辑」，合同见

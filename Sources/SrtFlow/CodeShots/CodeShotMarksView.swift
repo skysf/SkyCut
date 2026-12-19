@@ -60,7 +60,7 @@ extension CodeShotMarks.Layout {
         let top = MomentHead.lineTop(height: block.height)
         return ticks.compactMap { tick in
             let place = MomentHead.target(x: tick.x, top: top, width: block.width, height: block.height, edge: edge)
-            return place.isEmpty ? nil : TooltipPart(frame: place) { Text(verbatim: String(format: L10n("Moment “%@”"), tick.name)) }
+            return place.isEmpty ? nil : TooltipPart(tick.name, at: place) { Text(verbatim: String(format: L10n("Moment “%@”"), tick.name)) }
         }
     }
 }

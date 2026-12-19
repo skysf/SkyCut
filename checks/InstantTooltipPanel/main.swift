@@ -309,7 +309,7 @@ func run() {
         let (other, otherWindow) = makeAnchor(in: midFrame, at: strip)
         defer { window.close(); otherWindow.close() }
         let names = TooltipParts.shared, places = [CGRect(x: 100, y: 15, width: 10, height: 27), CGRect(x: 200, y: 15, width: 10, height: 27)]
-        box.parts = { places.map { TooltipPart(frame: $0) { Text(verbatim: "Moment") } } }
+        box.parts = { places.map { TooltipPart("\($0.minX)", at: $0) { Text(verbatim: "Moment") } } }
         guard let control = box.screenFrame else { return check(false, "The control is on no screen") }
         func at(_ x: Double, _ y: Double = 20) -> CGPoint { CGPoint(x: control.minX + x, y: control.maxY - y) }
         /// Where the bubble hangs from, from the control's left edge; nil when none shows.

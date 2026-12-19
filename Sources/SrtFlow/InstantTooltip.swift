@@ -144,7 +144,7 @@ private struct InstantHelpModifier: ViewModifier {
 /// 表现为快速扫过工具栏时提示随机不出现。
 final class TooltipAnchorBox {
     weak var view: NSView?
-    /// The small places on the control that say something else, as it is drawn now (its body sets this; `TooltipParts` asks).
+    /// The small places on the control that say something else, as it is drawn now (`TooltipParts.drew` sets this, from its body).
     var parts: (() -> [TooltipPart])?
 
     /// 控件在屏幕上的位置。视图还没上屏时是 nil。
@@ -188,8 +188,10 @@ struct TooltipTarget {
     let frame: CGRect
     let isMarker: Bool
 
-    func canReplace(_ current: Self?, pointer: CGPoint) -> Bool {
-        guard let current, current.frame.contains(pointer) else { return true }
+    /// `ownPlace`: a named place of the very control whose bubble is up (another tick, or the same one grown by a zoom). The control knows which is
+    /// under the pointer (`TooltipParts`), so the bubble always goes along.
+    func canReplace(_ current: Self?, pointer: CGPoint, ownPlace: Bool = false) -> Bool {
+        guard !ownPlace, let current, current.frame.contains(pointer) else { return true }
         if isMarker != current.isMarker { return isMarker }
         return frame == current.frame || !frame.contains(current.frame)
     }
@@ -228,8 +230,10 @@ final class InstantTooltipController {
     /// top left like a marker's cap; whether it is up now.
     func show(label: Text, from box: TooltipAnchorBox, target: CGRect, pointer: CGPoint) -> Bool {
         guard let frame = screenFrame(of: target, in: box) else { return false }
-        return show(.standard(label, nil), from: box, anchor: frame, pointer: pointer)
+        return show(.standard(label, nil), from: box, anchor: frame, pointer: pointer, ownPlace: owner === box)
     }
+
+    func isShowing(_ box: TooltipAnchorBox) -> Bool { owner === box }
 
     /// What another control's bubble belongs to, on the screen, while one is up.
     func shownFrame(besides box: TooltipAnchorBox) -> CGRect? {
@@ -244,12 +248,12 @@ final class InstantTooltipController {
 
     @discardableResult
     private func show(_ message: TooltipContent.Message, from box: TooltipAnchorBox, anchor: CGRect,
-                      pointer: CGPoint = NSEvent.mouseLocation) -> Bool {
+                      pointer: CGPoint = NSEvent.mouseLocation, ownPlace: Bool = false) -> Bool {
         guard let window = box.view?.window,
               let screen = NSScreen.screens.first(where: { $0.frame.contains(CGPoint(x: anchor.midX, y: anchor.midY)) })
                 ?? window.screen else { return false }
         let next = TooltipTarget(frame: anchor, isMarker: message.isMarker)
-        guard next.canReplace(target, pointer: pointer) else { return false }
+        guard next.canReplace(target, pointer: pointer, ownPlace: ownPlace) else { return false }
         let visible = screen.visibleFrame
 
         let panel = panel ?? makePanel()

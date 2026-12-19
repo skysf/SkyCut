@@ -170,6 +170,12 @@ if [ "${TOLD}" != "told" ]; then
     FAIL=1
 fi
 
+# A tick that a zoom made wider holds the old one: its own control's bubble must go along, or the name stays up after the tick is left.
+if ! grep -q 'ownPlace: owner === box)' "${INSTANT}"; then
+    echo "✗ show(label:from:target:pointer:) must tell canReplace when the bubble up is the same control's (ownPlace: owner === box)" >&2
+    FAIL=1
+fi
+
 if [ "${FAIL}" -ne 0 ]; then
     exit 1
 fi

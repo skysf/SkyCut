@@ -21,20 +21,23 @@ import SrtFlowShared
 enum EditSnapshotShotsAdapter {
     static func fill(_ snapshot: inout EditSnapshot, from state: TimelineState, keys: EditAssetKeys, linkage: Bool?) {
         snapshot.linkage = linkage
-        // Every clip a track holds, with the media its piece plays.
-        var held: [String: String] = [:]
-        for track in snapshot.tracks { for piece in track.pieces where held[piece.id] == nil { held[piece.id] = piece.asset } }
+        // Every clip a track holds, with the media its piece plays; nil for an id whose pieces play different media (two clips of one id in a
+        // damaged file, which opens all the same): no piece says what such a clip plays, so a shot names its own page (Codex CXSPEED 1).
+        var held: [String: String?] = [:]
+        for track in snapshot.tracks { for piece in track.pieces {
+            if let known = held[piece.id] { if known != piece.asset { held[piece.id] = .some(nil) } } else { held[piece.id] = .some(piece.asset) }
+        } }
         func look(_ clips: [EditClip], on track: String) {
             ClipScan.each(in: clips) { at in
-                let id = at.pointee.id.uuidString, asset = held[id]
-                if asset == nil {
+                let id = at.pointee.id.uuidString, piece = held[id]
+                if piece == nil {
                     let clip = at.pointee, key = keys.key(for: clip)
                     snapshot.silent.append(SnapshotPlace(id: id, asset: key.asset, start: clip.timelineStart, end: clip.timelineEnd,
                                                          sourceStart: clip.sourceStart + key.offset, speed: clip.speed))
                 }
                 guard at.pointee.isCodeShot, let record = at.pointee.webMotion else { return }
-                let clip = at.pointee
-                snapshot.shots.append(shot(clip, record, track: track, page: asset ?? keys.key(for: clip).asset, keys: keys))
+                let clip = at.pointee, page = piece.flatMap { $0 } ?? keys.key(for: clip).asset
+                snapshot.shots.append(shot(clip, record, track: track, page: page, keys: keys))
             }
         }
         look(state.mainClips, on: "V1")
