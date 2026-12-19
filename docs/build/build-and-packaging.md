@@ -486,7 +486,7 @@ CDN 缓存属于外部状态，每次发布都要执行这条真实网络检查�
 
 **Smoke on the oldest supported macOS** (since 2026-12-10, `.github/workflows/release-smoke.yml` +
 `scripts/release-smoke/run.sh`). SkyCut's `LSMinimumSystemVersion` and the feed's `minimum_macos` are 15.0, but releases are
-built on this Mac with its newest Xcode (27.2 since 0.18.81, so SDK 27.2) and nobody here has a macOS 15 Mac. A
+built on this Mac with its newest Xcode (27.2 from 0.18.81 on, 27.3 since 0.18.86) and nobody here has a macOS 15 Mac. A
 GitHub-hosted `macos-15` runner (arm64, free for this public repository) takes the uploaded DMG instead. SDK 27.2 added a
 weak `/usr/lib/swift/libswiftCompression.dylib` to the main binary (its `Vision` interface imports `Compression`; nothing in
 `Sources/` does): weak, so the App starts without it, but only a launch proves the whole binary loads.
@@ -1761,6 +1761,80 @@ Publish:
   earlier ones in the content root's `vocab/` folder. Against 0.18.84 it gains the clean-up and the movie formats.
 
 No git tag and no GitHub release for 0.18.85, as before. Sky Studio's `min_version`, the Beta and the website are
+unchanged.
+
+2026-12-19, publish **0.18.86**: the edit receipt and its fixes, code shots, and the Neural Engine's status. The user's OK:
+「可以这样，先发这一版，我先用，等你修复好了，再发修复好的」 (this version first, the one with the slowdown below fixed after it),
+then 「可以」 to the five Chinese notes. Release and verification facts by Claude.
+
+Build:
+- Source: main `9ebda9747f78adf826e8c45ce20d6c5d64e15a59` (#621); its main run 50465586997 was green (`check-all`), on the
+  tree PR #621's green run 50458277814 had tested. The main runs of the two merges before it were red without a failed check:
+  GitHub gave four shards (50347740840) and three (50353221212) no runner.
+  - #618, #619: the edit receipt (`get_timeline changes=true`: what a round changed and where to look), its ready fixes
+    (`edit_clips apply_fixes`, «Fix these» in the AI banner's popover), the time each round took.
+  - #621: code shots (a web motion's moments, what follows them, drawing part of a shot, WebGPU / WebGL2 / 2D); the Neural
+    Engine's status and restart request, and AI calls that no longer wait on it without end; no scroll bars in web motions.
+  - #615, #616, #617 and #620 touch only docs and rules. The tool count is unchanged.
+- Toolchain: **Xcode 27.3 (27C47), Swift 6.4.4, SDK 27.3**, the first release built with them (0.18.85: Xcode 27.2, Swift
+  6.4.2, SDK 27.2).
+- In a fresh worktree detached at that commit (`vendor/ffmpeg` copied from the main checkout: the same ffmpeg 8.1 binary,
+  SHA-256 `9a08d61f…`):
+  `VERSION=0.18.86 nice -n 10 arch -arm64 /bin/bash scripts/build-app.sh` (Release compile 278 s), built once. Its log
+  has «✓ no pointer outlives its call: … of the current release build read (control passed)».
+
+Product:
+- `SkyCut-0.18.86-arm64.dmg`, 45,608,325 bytes; SHA-256
+  `0699d3dbab7eeabe0715cc597c993c0bc008874aec7f05d1a4b91242ad1d369c`; the App's CDHash `ae28236b…`. 2.4 MB more than
+  0.18.85: the App's binary grew from 23.5 to 27.1 MB, `skycut-web-motion` from 0.5 to 2.4 MB (it links `SrtFlowShared` now).
+- Notarization: the App `e1a7c4f1-4dfa-49f6-8e3d-760684b22d01`, the DMG `643a7021-0206-4bd3-911d-9d90afb2c725`; both
+  Accepted and stapled.
+- Libraries (`otool -l`) against 0.18.85: the main binary (62, 13 weak) and `skycut-mcp` (12, 5 weak) are the same.
+  `skycut-web-motion` (34, 13 weak) now links two Swift libraries strongly: `libswiftDarwin` (new) and
+  `libswiftCoreFoundation` (weak before). A strong library that is missing keeps a program from starting; on macOS 15 both
+  load and the helper starts (the smoke below). `minos` 15.0, `sdk` 27.3.
+
+Checks: as for 0.18.71, all passed (`skycut` / `0.18.86`, 64 tools; 64 points). The Release build's core checks passed
+all 5,521 assertions, and the new `SrtFlowSharedChecks` all 797.
+- New: the packaged, signed `skycut-web-motion` from the mounted DMG calibrated this Mac (the secure origin proven, WebGPU
+  and WebGL2 both drawing). It drew a page that names `webgpu webgl2 2d` with WebGPU, told by the colour of a decoded frame,
+  and with `webgl2` and `2d` when asked for those. A page's moments came back on their frames (0.21 s → frame 6, 0.25 s, at
+  24 fps). With macOS's "Show scroll bars: Always", a page taller than its frame drew the same 12 frames as with
+  its bars switched off; 0.18.85's helper drew all 12 differently.
+- The new strings are in the packaged tables (en, zh-Hans, es); no table names WebGPU or WebGL.
+- The packaged `tools/list` differs from 0.18.85's only in `add_clips` (`follow`), `edit_clips` (`apply_fixes`,
+  `confirm_token`), `get_timeline` (`changes`, `since`), `set_motion` (`range`, `ties`) and `set_settings`
+  (`restart_neural_engine`): 99,958 UTF-16 units.
+- Not done by hand: the Neural Engine's administrator dialog (Restart…), and playing across a part render's seams by eye, in
+  the preview and in an exported film ([code shots](../architecture/code-shots.md) section 10).
+- **Known slowdown, the fix to follow in the next release.** A round of ten calls that render nothing takes about 0.14 s
+  longer with #621 (at `ba7af42e`) than on main just before it (`d55ff319`): 1.76 → 1.91 s warm, 2.34 → 2.48 s cold. The ten:
+  three sound effects placed, two texts, the texts tied to moments, a motion found in the cache, the timeline and the edit
+  receipt read, the save (debug builds, a film of 196 clips with code shots). A little more than half of it is the receipt
+  read. 0.18.85 itself wasn't timed with this round: it has no receipt.
+
+The macOS 15 smoke: run 50466666733 (`workflow_dispatch` on main `9ebda974`, found by its title with the version and
+the whole SHA-256), green, without a wait for a runner. The runner was macOS 15.8.3 (24H241), the App's minimum 15.0.
+- Libraries: 62 (13 weak), 0 not loadable on 15.8.3, `libswiftDarwin` and `libswiftCoreFoundation` among them. ffmpeg and
+  `skycut-web-motion` start.
+- The App was alive after 45 s with one on-screen window of its own. `skycut-mcp` answered with 64 tools. No crash,
+  hang or spin report.
+
+Publish:
+- Public object: `skycut/SkyCut-0.18.86-0699d3dbab7e-arm64.dmg`, uploaded by the release session (200 in 9.3 s), read back
+  in full with `--url`; the feed was written only after the smoke passed and the user had approved the notes.
+- The feed has five notes per language, all new. 0.18.85's notes are no longer carried.
+- Personal site [skystudio PR #43](https://github.com/skysf/skystudio/pull/43) (merge `47efadc`), merged from the same
+  session. Pages run 50467149984. Live: both entries (302 to this DMG) and `--feed` passed, the live feed byte for
+  byte the written one, `cache-control: no-cache`; the download buttons on skycut.app's eight language pages lead to
+  it.
+- Tool vocabulary: `skycut-0.18.86.json` from `9ebda974`: 64 tools, 69 guide topics, 1,019 known names (0.18.85: 944); put
+  next to the earlier ones in the content root's `vocab/` folder. Against 0.18.85 it gains the parameters above, guide
+  sections of edit_clips (`fixes`), get_status and set_settings (`neural_engine`), get_timeline (`changes`) and set_motion
+  (`methods`, `moments`, `part_render`, `ties`), and 75 names; no name is gone, and `clips` is no longer required in
+  edit_clips.
+
+No git tag and no GitHub release for 0.18.86, as before. Sky Studio's `min_version`, the Beta and the website are
 unchanged.
 
 ## CI（.github/workflows/checks.yml）
