@@ -36,7 +36,7 @@ struct NeuralEngineCancelButton: View {
     var body: some View {
         let _ = PerfCounters.body(Self.self)
         Button("Cancel") { NeuralEngineRestart.shared.cancel() }
-            .instantHelp("Stop waiting for the password; nothing is restarted")
+            .instantHelp("Stop waiting for the password")
     }
 }
 

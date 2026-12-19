@@ -2063,12 +2063,12 @@
 "Restart the Neural Engine; macOS asks for an administrator’s password first" = "重新启动神经网络引擎；macOS 会先要管理员密码";
 "Restarting stops what macOS is preparing for the Neural Engine; if SkyCut was waiting behind it, SkyCut can try again." = "重新启动会停下 macOS 正在为神经网络引擎准备的工作；如果 SkyCut 是在排队等它，就能再试一次。";
 "macOS: %@" = "macOS：%@";
-"There’s nothing to restart now: the part of macOS that SkyCut can restart isn’t running." = "现在没有可重新启动的：SkyCut 能重新启动的那部分 macOS 没有在运行。";
+"There’s nothing to restart now: the part of macOS that SkyCut can restart isn’t running." = "现在没有可重新启动的：macOS 里能由 SkyCut 重新启动的那部分，现在没有在运行。";
 "Slow (longest wait %@)" = "变慢（最长已等%@）";
 "Unavailable (longest wait %@)" = "暂不可用（最长已等%@）";
 "SkyCut can’t tell whether it waits for macOS’s work, so restarting may not help." = "SkyCut 判断不了是不是在等 macOS 那边的工作，重新启动可能没有用。";
 "Quit and reopen SkyCut to try again." = "退出 SkyCut 再重新打开，就能再试一次。";
 "SkyCut wants to restart the Neural Engine. Enter an administrator’s name and password to allow this." = "SkyCut 想要重新启动神经网络引擎。输入管理员的名称和密码以允许此操作。";
-"Stop waiting for the password; nothing is restarted" = "不再等待密码；什么都不会重新启动";
+"Stop waiting for the password" = "不再等待密码";
 "Hide this until SkyCut waits again or the AI asks" = "先隐藏，直到 SkyCut 再次等待或 AI 再次请求";
-"The Neural Engine is busy: what SkyCut can’t do now, and a restart" = "神经网络引擎正忙：SkyCut 现在做不了什么，以及重新启动";
+"What SkyCut can’t do while it waits for the Neural Engine, and a restart" = "SkyCut 等待神经网络引擎时做不了什么，以及重新启动";

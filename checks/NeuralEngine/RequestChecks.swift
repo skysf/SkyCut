@@ -115,6 +115,8 @@ private func failed(_ result: JSONValue) -> Bool { result["isError"]?.boolValue 
     let already = underway?["waiting_for_user"]?.stringValue ?? ""
     check(already.contains("already") && already.contains("password") && !already.contains("clicking it"),
           "while the password dialog is up, the AI is told a restart is already underway (\(already))")
+    check(!already.contains("leaves it as it is") && !already.contains("nothing is restarted"),
+          "and nothing is promised about Cancel: the password may be in already (\(already))")
     checkEqual(underway?["requested"]?.boolValue, false, "and nothing new is asked for")
     check(!monitor.showsPill && !monitor.report.requestedByAI, "nor shown")
     monitor.restartChanged(.none, detail: nil)
@@ -128,4 +130,32 @@ private func failed(_ result: JSONValue) -> Bool { result["isError"]?.boolValue 
     NeuralEngineLedger.shared.end(attempt, succeeded: true)
     monitor.refresh()
     checkEqual(monitor.report.state, .normal, "the attempt's success: normal again")
+}
+
+/// Nothing waits any more, but picture recognition hasn't worked since: the refusal says what became of it only as far as the
+/// recorded outcome proves it, never that a restart did it (CXNE3 finding C).
+@MainActor func runRefusalChecks() {
+    group("request: refused while nothing waits, with the restart's recorded outcome and no more")
+    let outcomes: [NeuralEngineStatusReport.Restart] = [.none, .stopped(checking: true), .cancelled, .cannotTell, .targetGone, .notVerified, .failed]
+    for outcome in outcomes {
+        let clock = ManualClock(), ledger = NeuralEngineLedger(clock: clock.reading)
+        let instance = NeuralEngineState.Instance(pid: 4242, started: 1_766_000_000)
+        let monitor = NeuralEngineMonitor(ledger: ledger, reader: { .init(at: clock.now, instance: nil, cpuSeconds: nil) })
+        monitor.slotsGone = { false }
+        _ = ledger.begin(.vision, instance: instance)
+        clock.advance(20)
+        monitor.refresh()
+        ledger.stop(instance, gone: true)   // gone, whoever ended it
+        monitor.restartChanged(outcome, detail: nil)
+        let name = NeuralEngineStatusJSON.restartState(outcome)
+        check(monitor.report.state == .normal && monitor.report.unproven, "\(name): nothing waits, and nothing has worked since")
+        var said = ""
+        do { _ = try NeuralEngineRequest.answer(AIToolArguments(["restart_neural_engine": true]), monitor: monitor) } catch {
+            said = (error as? AIToolError)?.message ?? "\(error)"
+        }
+        check(said.contains("nothing to ask for") && said.contains("Repeat the look"), "\(name): refused, with what to do instead (\(said))")
+        check(!said.contains("just restarted"), "\(name): never says that the Neural Engine was just restarted (\(said))")
+        check(outcome == .none ? !said.contains("user's last restart") : said.contains("user's last restart: \(name)"),
+              "\(name): the restart's outcome as get_status names it (\(said))")
+    }
 }

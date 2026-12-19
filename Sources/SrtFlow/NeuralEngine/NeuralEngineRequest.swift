@@ -9,7 +9,8 @@ import SrtFlowMCPKit
 // with what to tell the person and a `next_step` (don't call again; get_status's neural_engine has the outcome); asking again
 // while that is pending gets the same answer. What to tell the person follows the report the pill is drawn from: Restart… only
 // while the service runs (else that there is nothing to restart now, and that the button offers it once there is), and nothing
-// new while a restart is already underway. In normal times it is refused with why. The same in both permission modes, with no
+// new while a restart is already underway. In normal times it is refused with why. Of a restart it says only the outcome recorded,
+// under get_status's name for it, never that the Neural Engine was restarted. The same in both permission modes, with no
 // confirm_token: only the person's click on Restart… restarts anything (NeuralEngineRestartButton).
 // What it doesn't: restarting (NeuralEngineRestart), the status (NeuralEngineStatusJSON), the other settings (AISettingsTools).
 
@@ -59,8 +60,10 @@ enum NeuralEngineRequest {
     private static func refused(_ report: NeuralEngineStatusReport) -> String {
         if report.noSlotLeft { return reopen }
         if report.unproven {
-            return "The Neural Engine was just restarted and nothing of SkyCut's waits for it now, so there is nothing to ask for. Repeat "
-                + "the look, listen or voice line that said 'not checked': it shows whether SkyCut works again."
+            let outcome = report.restart == .none ? "" : " (the user's last restart: \(NeuralEngineStatusJSON.restartState(report.restart)))"
+            return "Nothing of SkyCut's waits for the Neural Engine now: what it had waited for has ended or been replaced since\(outcome), "
+                + "so there is nothing to ask for. Repeat the look, listen or voice line that said 'not checked': it shows whether SkyCut "
+                + "works again."
         }
         return "SkyCut's Neural Engine work is working normally, so there is nothing to restart. If a look or listen said "
             + "'not checked', read get_status neural_engine first."
@@ -73,7 +76,7 @@ enum NeuralEngineRequest {
     private static func waiting(_ report: NeuralEngineStatusReport) -> String {
         if report.restart == .waitingForPassword {
             return "A restart is already underway: macOS is asking the user for an administrator's password. Tell the user once: "
-                + "entering it restarts the Neural Engine, Cancel leaves it as it is."
+                + "entering it lets the restart go on, Cancel ends the wait for it."
         }
         if report.restart == .stillEnding {
             return "A restart is already underway: the user approved it and macOS is still ending the old one. Nothing to click: "

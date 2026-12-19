@@ -53,6 +53,7 @@ import SrtFlowMCPKit
         await runRestartChecks()
         await runRecoveryChecks()
         await runRequestChecks()
+        runRefusalChecks()
         do {
             try await runUnreadFrameChecks(work)
         } catch {
