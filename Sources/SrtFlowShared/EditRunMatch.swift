@@ -9,9 +9,9 @@ import Foundation
 // the rest removed or added. Between two matched runs, anything left over or a gap that grew or shrank is an edited span.
 // Matched runs are unchanged; one that shifted is moved, explained by the spans before it (decision 2), never a change. A run whose tied
 // clip kept to its code shot's moment is the same one wherever it is now (proven from the ties: EditFollowedRuns), never reordered, left over
-// or another just like it (Codex CXSHOTS8 R2). One that is where it was holds the others in place, matched only as itself; one that moved
-// is left out while the rest is matched, as are the ones that landed on another track. Out of order with the rest it is `crossed`,
-// explained too.
+// or another just like it (Codex CXSHOTS8 R2). Such runs hold the others in place, matched only as themselves, when they stayed or moved in
+// step with them, and are left out of their matching when they went past them: whichever leaves more of the others as themselves. The ones
+// that landed on another track are always left out. One out of order with the rest is `crossed`, explained too.
 // What it doesn't: runs that left one track for another (EditDiff), pairs (EditPairs), words (EditWords).
 
 /// A run before and a run after.
@@ -75,15 +75,23 @@ public struct EditTrackDiff: Equatable, Sendable {
 }
 
 public enum EditRunMatch {
-    /// Compares one track's runs. The runs of clips that kept to their moment are known: `staying` where they were, `following` elsewhere on
-    /// this track; `left` and `came`: on another track now, or from one.
+    /// Compares one track's runs. The runs of clips that kept to their moment are known: the same ones on this track (`known`), and those on
+    /// another track now (`left`) or from one (`came`).
     public static func diff(track: String, name: String, kind: SnapshotTrack.Kind, lane: String,
-                            before: [EditRun], after: [EditRun], staying: [RunPair] = [], following: [RunPair] = [],
-                            left: Set<Int> = [], came: Set<Int> = [], epsilon: Double) -> EditTrackDiff {
-        let aside = (before: left.union(following.map(\.before)), after: came.union(following.map(\.after)))
-        var unchanged = longestInOrder(before, after, besides: aside, known: staying, epsilon: epsilon), crossed: [RunPair] = []
+                            before: [EditRun], after: [EditRun], known: [RunPair] = [], left: Set<Int> = [], came: Set<Int> = [],
+                            epsilon: Double) -> EditTrackDiff {
+        let aside = (before: left.union(known.map(\.before)), after: came.union(known.map(\.after)))
+        var unchanged = longestInOrder(before, after, besides: aside, epsilon: epsilon), crossed: [RunPair] = []
+        if !known.isEmpty {
+            let held = longestInOrder(before, after, besides: (left, came), known: known, epsilon: epsilon)
+            /// How many of the others a matching takes for themselves.
+            func themselves(_ chain: [RunPair]) -> Int {
+                chain.filter { !aside.before.contains($0.before) && before[$0.before].sharesPiece(with: after[$0.after]) }.count
+            }
+            if themselves(held) >= themselves(unchanged) { unchanged = held }
+        }
         let placed = Set(unchanged.map(\.before))
-        for pair in (staying.filter { !placed.contains($0.before) } + following).sorted(by: { $0.before < $1.before }) {
+        for pair in known where !placed.contains(pair.before) {
             let place = unchanged.firstIndex { $0.before > pair.before } ?? unchanged.count
             let inOrder = (place == 0 || unchanged[place - 1].after < pair.after) && (place == unchanged.count || pair.after < unchanged[place].after)
             if inOrder { unchanged.insert(pair, at: place) } else { crossed.append(pair) }

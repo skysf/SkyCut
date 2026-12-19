@@ -8,8 +8,8 @@ private typealias M = MomentCase
 //   no spot, and what stayed between them stayed; its track isn't one with no change at all;
 // - one that met another clip there and landed on another track is said to have changed tracks, by its own times, and nothing else is said
 //   of anyone (the fresh review's finding);
-// - one that stayed holds the others in place as any run does: an untied effect added, dragged or replaced beside it is told, and its twins
-//   aren't taken for each other (the fresh review's second look);
+// - one that stayed, or moved in step with what is around it, holds the others in place as any run does: an untied effect added, dragged or
+//   replaced beside it is told, and its twins aren't taken for each other (the fresh review's second and third look);
 // - a moment its own piece no longer has is taken out of the page, though the shot's other piece still declares it out of sight;
 // - the summary counts what is tied apart from the lines and translations that went along.
 
@@ -17,7 +17,7 @@ func runReceiptMomentRunChecks() {
     checkCrossing()
     checkCrossedAndTheRest()
     checkLandedElsewhere()
-    checkStayedHoldsTheRest()
+    checkHoldsTheRest()
     checkTakenOutOfASplitShot()
     checkTiedAndAlong()
 }
@@ -125,20 +125,24 @@ private func checkLandedElsewhere() {
                ["t1 A1 → A2 3.0 3.0", "t2 A2 → A1 3.25 3.25"], "it changed tracks, and so did the other one that stayed")
 }
 
-private func checkStayedHoldsTheRest() {
-    // A tick tied to "a" between two whooshes tied to nothing; the page stays as it is.
-    let moments = [("a", 6.0)], tick = ("t", 6.0, Optional("a"), "tick")
+private func checkHoldsTheRest() {
+    // A tick tied to "a" at 6 s between two whooshes tied to nothing; "a" stays, then moves half a second later.
     func whoosh(_ id: String, _ start: Double) -> (String, Double, String?, String) { (id, start, nil, "whoosh") }
-    func changes(from before: [(String, Double, String?, String)]? = nil, _ after: [(String, Double, String?, String)]) -> [String] {
-        let made = M.receipt(film(before ?? [whoosh("w1", 4), tick, whoosh("w2", 9)], moments: moments, page: "one"), film(after, moments: moments, page: "one"))
-        return made.moves.map { "\($0.clip) moved \($0.shift)" } + made.changes.map { "\($0.clip) \($0.kind.rawValue) \($0.before?.start ?? -1) \($0.after?.start ?? -1)" }
+    func tick(_ start: Double = 6) -> (String, Double, String?, String) { ("t", start, "a", "tick") }
+    func changes(from before: [(String, Double, String?, String)]? = nil, _ after: [(String, Double, String?, String)], to a: Double) -> [String] {
+        let made = M.receipt(film(before ?? [whoosh("w1", 4), tick(), whoosh("w2", 9)], moments: [("a", 6)], page: "one"),
+                             film(after, moments: [("a", a)], page: a == 6 ? "one" : "two"))
+        return made.moves.map { "\($0.clip) moved \($0.shift)" } + made.changes.filter { $0.track == "A1" }
+            .map { "\($0.clip) \($0.kind.rawValue) \($0.before?.start ?? -1) \($0.after?.start ?? -1)" }
     }
-    checkEqual(changes([whoosh("n", 1), whoosh("w1", 4), tick, whoosh("w2", 9)]), ["n added -1.0 1.0"], "a third one added before them: only that")
-    checkEqual(changes([tick, whoosh("w2", 9), whoosh("w1", 12)]), ["w1 reordered 4.0 12.0"], "one dragged past the tied one and its twin: only that one")
-    // Deleted here and put in there, two alike read as one moved (runs are matched by what they play); the twin after the tied one is itself.
-    checkEqual(changes([whoosh("n", 1), tick, whoosh("w2", 9)]), ["n moved -3.0"], "one deleted and another added: nothing of the twin")
+    for (a, name) in [(6.0, "it stayed"), (6.5, "it moved with its moment")] {
+        checkEqual(changes([whoosh("n", 1), whoosh("w1", 4), tick(a), whoosh("w2", 9)], to: a), ["n added -1.0 1.0"], "\(name): a third one added before them, only that")
+        checkEqual(changes([tick(a), whoosh("w2", 9), whoosh("w1", 12)], to: a), ["w1 reordered 4.0 12.0"], "\(name): one dragged past it and its twin, only that one")
+        // Deleted here and put in there, two alike read as one moved (runs are matched by what they play); the twin after the tied one is itself.
+        checkEqual(changes([whoosh("n", 1), tick(a), whoosh("w2", 9)], to: a), ["n moved -3.0"], "\(name): one deleted and another added, nothing of the twin")
+    }
     // The same with effects of the tied one's own file: the tie says which of them is the tied one, and it stayed.
-    checkEqual(changes(from: [("u", 2, nil, "tick"), tick], [tick, ("n", 9, nil, "tick")]), ["n reordered 2.0 9.0"], "the tied one is itself among its twins")
+    checkEqual(changes(from: [("u", 2, nil, "tick"), tick()], [tick(), ("n", 9, nil, "tick")], to: 6), ["n reordered 2.0 9.0"], "the tied one is itself among its twins")
 }
 
 // MARK: R3

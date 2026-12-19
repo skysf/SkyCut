@@ -109,7 +109,8 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
    translation that moves with one when it was there before and moved as much; neither is a measure for the runs after it. One tied
    again where it stands followed nothing. A clip that kept to its moment, which moved or not, is the same run wherever it is now
    (`EditFollowedRuns`, known before the tracks are matched), so two effects alike that go past each other are never read as each other.
-   One that is where it was holds the runs around it in place, as itself only; without one that moved the rest of its track is matched.
+   Such runs hold the ones around them in place, as themselves only, when they stayed or moved in step with them, and are left out of the
+   others' matching when they went past them: whichever leaves more of the others as themselves.
    One that went past others on its track (`EditTrackDiff.crossed`) counts as unchanged, in no move, reorder, edit or spot; one that met
    another clip and landed on another track is a `moved_lane` change, from where it was to where it is. Only a part of a narration that
    leaves its neighbour's run, or joins it, still changes the runs: `changed`, `added` or `removed`, beside `followed`.

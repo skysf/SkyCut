@@ -15,37 +15,41 @@ private typealias M = MomentCase
 //   that moved is told with both its times, what followed with its moment's shift, and what is tied and off its moment by how much, unless
 //   it was off by as much already. A clip that followed is in no move and no change but another track it landed on, by its own times (Codex
 //   CXSHOTS8 R2), where nothing but the page changed nothing else is said of the tracks, and a track with no change has none.
-// - Over all the rounds where no tied clip went anywhere, a file nothing is tied to reads no worse than without the ties: its twins aren't
-//   taken for each other more often (runs are matched by what they play, so some are: block 1's rule).
+// - Over all the rounds, where no tied clip went anywhere and where some did, a file nothing is tied to reads no worse than without the ties:
+//   its twins aren't taken for each other more often (runs are matched by what they play, so some are: block 1's rule).
 // What meets another clip on its track lands on the first one with room, as the App puts it there (TimelineLinkageLanding). Of every four
 // films one is a list: items closer together than the effect on each is long, so on several tracks, drawn again in another order or spacing;
-// and one keeps its tied effects where they are while untied ones of another file are added, dragged and deleted among them.
+// and one keeps its tied effects where they are, or shifts all of them, while untied ones of another file are added, dragged and deleted
+// among them.
 // Not judged: `why` something is off, the spots' and rows' words, lines and translations, pictures, more than one shot (hand-written checks).
 // Seeded: the same rounds every time. Times sit on grids of their own (moments on quarters, clips beside them), so nothing untied ever sits
 // on a moment by chance.
 
 func runReceiptMomentRoundsChecks() {
-    var told = 0, wrong: [String] = [], mistaken = 0, without = 0
+    var told = 0, wrong: [String] = []
+    var mistaken = (stayed: 0, moved: 0), without = (stayed: 0, moved: 0)
     for film in 0..<60 {
         var dice = Dice(state: UInt64(film) &* 7_919), next = 0, now = film % 4 == 2 ? Film.list() : film % 4 == 3 ? Film.bed() : Film.start()
         for round in 0..<8 {
             let before = now
             // Every fourth round only draws the page again, its moments past each other too.
             let only = film % 4 == 3 ? Film.untied : dice.roll(4) == 0 ? Film.drawAgain : nil
+            if only == Film.untied, dice.roll(2) == 0 { now.play(&dice, &next, only: Film.drawAgain) }
             for _ in 0...dice.roll(only == Film.untied ? 2 : 5) { now.play(&dice, &next, only: only) }
             let receipt = M.receipt(before.snapshot(), now.snapshot())
             told += receipt.moments == nil ? 0 : 1
-            if tiedStayed(before, now) {
-                mistaken += mistakes(receipt, before, now)
-                without += mistakes(M.receipt(before.snapshot(ties: false), now.snapshot(ties: false)), before, now)
-            }
+            let list = tiedStayed(before, now) ? \(stayed: Int, moved: Int).stayed : \(stayed: Int, moved: Int).moved
+            mistaken[keyPath: list] += mistakes(receipt, before, now)
+            without[keyPath: list] += mistakes(M.receipt(before.snapshot(ties: false), now.snapshot(ties: false)), before, now)
             for problem in problems(receipt, before, now) { wrong.append("film \(film), round \(round): \(problem)\n      from \(before)\n      to   \(now)") }
         }
     }
     check(wrong.isEmpty, "random rounds read as what happened: \(wrong.count) wrong, first \(wrong.prefix(4).joined(separator: "\n   "))")
     check(told > 240, "most of the rounds say something about moments: \(told) of 480")
-    print("Random rounds where no tied clip went anywhere: \(mistaken) untied clip(s) taken for another, \(without) without the ties")
-    check(mistaken <= without && without > 0, "where no tied clip went anywhere, \(mistaken) untied clip(s) taken for another, \(without) without the ties")
+    print("Random rounds: untied clips taken for another where the tied ones stayed / moved: \(mistaken.stayed) / \(mistaken.moved), "
+          + "without the ties \(without.stayed) / \(without.moved)")
+    check(mistaken.stayed <= without.stayed && without.stayed > 0, "where the tied clips stayed, \(mistaken.stayed) untied one(s) taken for another, \(without.stayed) without the ties")
+    check(mistaken.moved <= without.moved && without.moved > 0, "where tied clips moved, \(mistaken.moved) untied one(s) taken for another, \(without.moved) without the ties")
 }
 
 /// A small generator with the same throws every time (SplitMix64).
@@ -77,7 +81,8 @@ private struct Film: CustomStringConvertible {
     var moments: [String: Double]
     var clips: [Clip]
     var render = 1
-    var isList = false
+    /// A list's moments change places and spacing; a bed's all shift alike.
+    var isList = false, isBed = false
 
     /// Its moments, and each clip: what it is a part of, where it is, the seconds it plays, its tie.
     var description: String {
@@ -110,6 +115,7 @@ private struct Film: CustomStringConvertible {
         var film = start()
         film.clips = film.clips.filter { $0.file == "tick" && $0.source == 0 && $0.tie != nil }
             + [whoosh("w0", placed: 7, at: 7.1), whoosh("w1", placed: 8, at: 15.1)]
+        film.isBed = true
         return film
     }
 
@@ -218,6 +224,9 @@ private struct Film: CustomStringConvertible {
                 for last in order.indices.reversed() { order.swapAt(last, dice.roll(last + 1)) }
                 let first = 5 + 0.25 * Double(dice.roll(4)), step = 0.25 * Double(1 + dice.roll(2))
                 for (place, item) in order.enumerated() { moments[item] = first + step * Double(place) }
+            } else if isBed {
+                let shift = 0.25 * Double(1 + dice.roll(4))
+                for (moment, time) in were { moments[moment] = time + shift }
             } else {
                 for (moment, time) in were {
                     let asked = 0.5 * Double([0, 1, -9, 3, 11, 8][Int(time * 2 + Double(render)) % 6])
