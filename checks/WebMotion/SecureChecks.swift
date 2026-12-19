@@ -47,6 +47,7 @@ enum SecureChecks {
         await proof()
         await missingSwitch()
         await brokenProof()
+        await gate()
         await unmeasured()
         await reachAtTheOrigin()
         await hostileAtTheOrigin()
@@ -99,21 +100,40 @@ enum SecureChecks {
         check(capability.webgl2.available, "…while the legacy load (WebGL2, 2D) is unaffected")
         let legacy = await render(job(GPUPages.ladder(), name: "after-broken-proof", method: "2d"))
         check(legacy.render?.result.method == "2d", "a 2D attempt renders with the legacy load: \(legacy.summary)")
-        // The helper admits the secure origin only with a calibration that proved it here (Codex CXSHOTS3 B4).
-        var other = admitted
-        other?.macOSBuild = "0A000"
-        for (label, sent) in [("the calibration whose proof failed", Optional(capability)), ("no calibration", nil),
-                              ("a calibration from another system", other)] {
-            var attempt = job(GPUPages.ladder(), name: "webgpu-refused", method: "webgpu")
-            attempt.capability = sent
-            let outcome = await render(attempt)
-            guard case .failed(.capability(let failure)) = outcome else {
-                check(false, "a webgpu render sent with \(label) is refused before any page loads: \(outcome.summary)")
-                continue
-            }
-            check(failure.kind == .unavailable && failure.why.contains("not proven"),
-                  "a webgpu render sent with \(label) is refused before any page loads, as unavailable: \(failure.why)")
+        await refused("the calibration whose proof failed", capability, why: capability.secureOrigin.why ?? "?")
+    }
+
+    /// The helper admits the secure origin only with a calibration that proved it on this very system (Codex CXSHOTS3 B4). Each thing the
+    /// gate asks for is taken from the admitted calibration alone, the rest left as it was, so no other condition can refuse in its place
+    /// (Codex CXSHOTS9: the one whose proof failed had no WebGPU either): without any one of the gate's conditions a line here is red.
+    private static func gate() async {
+        guard let admitted else { return check(false, "the calibration proved the origin here, so its gate can be tried") }
+        let elsewhere = "it was measured on another system"
+        await refused("no calibration", nil, why: "no calibration came with it")
+        let taken: [(String, String, (inout WebMotionCapability) -> Void)] = [
+            ("without the origin's proof", "the proof was taken", { $0.secureOrigin = .init(proven: false, why: "the proof was taken", details: $0.secureOrigin.details) }),
+            ("without WebGPU", "WebGPU was taken", { $0.webgpu = .init(available: false, why: "WebGPU was taken", adapter: $0.webgpu.adapter) }),
+            ("from another macOS build", elsewhere, { $0.macOSBuild = "0A000" }),
+            ("from another WebKit", elsewhere, { $0.webKit = "0.0" }),
+            ("from another Mac", elsewhere, { $0.machine = "Mac0,0" }),
+        ]
+        for (label, why, take) in taken {
+            var sent = admitted
+            take(&sent)
+            await refused("a calibration \(label)", sent, why: why)
         }
+    }
+
+    /// Refused by the gate itself, in its own words: a page that loaded and then found no adapter would be another failure.
+    private static func refused(_ label: String, _ sent: WebMotionCapability?, why: String) async {
+        var attempt = job(GPUPages.ladder(), name: "webgpu-refused", method: "webgpu")
+        attempt.capability = sent
+        let outcome = await render(attempt)
+        guard case .failed(.capability(let failure)) = outcome else {
+            return check(false, "a webgpu render sent with \(label) is refused before any page loads: \(outcome.summary)")
+        }
+        check(failure.kind == .unavailable && failure.why == "SkyCut's secure page origin is not proven for this render: \(why).",
+              "a webgpu render sent with \(label) is refused before any page loads, as unavailable: \(failure.why)")
     }
 
     /// A measurement that comes back missing never proves the origin (Codex CXSHOTS3 B4: an empty surface and a missing storage
