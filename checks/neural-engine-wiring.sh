@@ -53,6 +53,12 @@ require("NeuralWork.shared.run(.classifier" in describe and "try classify(sample
 require("stop.task = Task" in sound, "a describe job's cancel cancels its task (stop.task)")
 words = sources["Sources/SrtFlow/AIListenSourceWords.swift"]
 require("BoundedReply.within(NeuralBudget.words)" in words, "listen's words step is one bounded reply (BoundedReply.within(NeuralBudget.words))")
+require("on: MediaReadQueue.words" in words and "MediaReadQueue.analysis" not in words,
+        "listen's words read their sound on their own lines (MediaReadQueue.words), never on analysis")
+require("service.cancelCurrent()" in words, "an abandoned words step tells the speech recogniser to stop")
+bounded = sources["Sources/SrtFlow/NeuralEngine/BoundedReply.swift"]
+require("{ giveUp() }" in bounded.split("timers.asyncAfter", 1)[1].split("\n", 1)[0] and "task.cancel()" in bounded,
+        "BoundedReply cancels the step it stops waiting for")
 work = sources["Sources/SrtFlow/NeuralEngine/NeuralWork.swift"]
 require("ledger.staleAttempts" in work and not re.search(r"var instance\b", work),
         "NeuralWork asks the ledger which attempts are stale and keeps no instance of its own")

@@ -41,6 +41,7 @@
 | `overview` | utility | 2 | 波形总览，整个文件从头读到尾；打开工程时几十个文件一起排队 |
 | `detail` | userInitiated | 2 | 深度放大时读原始采样，一秒一块，用户正盯着看 |
 | `export` | userInitiated | 1 | 导出时把整条混音离线读成文件（[成片的声音](export-audio-mixdown.md)）；一次只导一个，单独一条不占波形那两条 |
+| `words` | userInitiated | 2 | listen describe's words: the stretch written out for the speech recogniser (`AIListenSourceWords`). Its step answers within a bound, so a read stalled in the framework is left behind and keeps its line until it returns: here that can't stop a look or another listen (until 2026-12-19 it ran on `analysis`) |
 | `shots` | utility | 1 | AI 找镜头切换点（`AIShotScan`）：一个视频从头解到尾，1440p 的课 M1 上约 17 倍速、分段并行也不更快（硬件解码器只有一个），长的要几十秒；单独一条，扫着的时候不占 `analysis` 那两条（[AI 接口](ai-control-mcp.md)）。同一次扫描也给放素材时的夹帧提醒和成片逐帧扫（[夹帧提醒与成片逐帧扫](stray-frames.md)），一个文件只解一遍 |
 | `voice` | userInitiated | 1 | Sky Studio's voice work (decoding, transcribing, writing lines). SkyCut's own Kokoro voices left it on 2026-12-19: they run on NeuralWork's serial voice queue (below) |
 | `proxy` | utility | 1 | 优化媒体的转码（`OptimizedMediaTranscoder`）：读一块、硬编一块，解码器和编码器各只有一个，并行也不更快；在后台转，不和播放抢（[优化媒体](optimized-media.md)）。关键帧间隔和解码速度的探测（`MediaKeyframeProbe` / `DecodeSpeedProbe`）走 `detail`。At launch also the cache housekeeping: the optimized-media expiry and the one-frame rewrite of old transparent stills (`StillCacheSweep`, [still pipeline](freeze-frame.md) 4a3) |
@@ -88,8 +89,8 @@ asset 调 `cancelLoading`。还在队列中的 operation 直接取消、立即�
   挪到 `MediaReadQueue`。** 守卫的白名单里写着同样的理由。
 - **这个例外只给字幕生成**：`extract` 的调用方只许在 `SubtitleGen/` 里（守卫钉着）。别处要同样的 16 kHz CAF，走
   `QueuedAudioWindow.extract(…, on: 队列)`：格式、建文件、一块采样怎么落盘用的是 `AudioWindowReader` 的同一份零件，读取是单独的
-  同步函数、在点名的 `MediaReadQueue` 上跑，取消只置停止标记。现在两处：配旁白回到本机的音频要转写（`.voice`）、新建声音时检测
-  录音的语言（`.analysis`）。2026-11-11 之前这两处都借了 `extract`，白名单只看定义、看不见调用方
+  同步函数、在点名的 `MediaReadQueue` 上跑，取消只置停止标记。现在三处：配旁白回到本机的音频要转写（`.voice`）、新建声音时检测
+  录音的语言（`.analysis`）、listen describe 的词（`.words`）。2026-11-11 之前这两处都借了 `extract`，白名单只看定义、看不见调用方
   （[案例](../bugfixes/2026-11-11-voice-library-review-followups.md)）。
 
 ## 同类的别的阻塞

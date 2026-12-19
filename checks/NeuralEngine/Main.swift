@@ -14,7 +14,8 @@ import SrtFlowMCPKit
 // - WorkChecks: NeuralWork's one reply (completion, deadline, cancellation, the stop flag), slots, dropped queued work.
 // - DeadlineChecks: the deadline and the stop flag read again before work starts and when it returns, whatever the timers do.
 // - IsolationChecks and PromptReplyChecks: the bug's regression guard and its two reverse tests (Vision back on analysis;
-//   no deadline): hung Vision holds only its own slots, and every look, subject focus and listen describe still answers.
+//   no deadline): hung Vision holds only its own slots, listen's words only their own lines, and every look, subject focus and
+//   listen describe still answers, each from fresh capacity.
 // - ChildChecks: the children it starts end for certain (SIGTERM, then SIGKILL), with their output within a bound.
 // - RestartChecks: the restart against a recorder in place of osascript (the exact script and its arguments, every outcome,
 //   Cancel, quitting, the 10-minute end, what SkyCut can't tell); the root script failing closed as the user. Never the real
@@ -42,6 +43,7 @@ import SrtFlowMCPKit
         await runWorkChecks()
         await runDeadlineChecks()
         await runIsolationChecks()
+        await runWordsLaneChecks(work)
         do {
             try await runPromptReplyChecks(work)
         } catch {

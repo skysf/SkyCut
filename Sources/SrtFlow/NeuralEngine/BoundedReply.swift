@@ -3,9 +3,10 @@ import Foundation
 // MARK: - One reply within a deadline from async work that may never answer (Neural Engine plan section 7.4)
 //
 // What it covers: runs an async operation in a task of its own and answers the caller exactly once with the first of: its
-// result, nil when `seconds` pass (timed on a queue of its own), or nil when the caller is cancelled (the operation's task is
-// cancelled then too). The operation goes on after a nil answer and must clean up after itself (listen's words return their
-// speech model's reservation when they end). Not a task group, which would wait for its child.
+// result, nil when `seconds` pass (timed on a queue of its own; a result that comes after them is none, whenever the timer
+// fires), or nil when the caller is cancelled. With a nil answer the operation's task is cancelled: it stops where it can and
+// must clean up after itself (listen's words return their speech model's reservation when they end); whatever line or slot it
+// holds stays held until it returns. Not a task group, which would wait for its child.
 // What it doesn't: Neural Engine attempts and slots (NeuralWork, for work that blocks a thread).
 
 enum BoundedReply {
@@ -13,16 +14,21 @@ enum BoundedReply {
 
     static func within<T: Sendable>(_ seconds: Double, _ operation: @escaping @Sendable () async -> T) async -> T? {
         let reply = OneShot<T>()
-        let task = Task { reply.resolve(await operation()) }
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                reply.attach(continuation)
-                timers.asyncAfter(deadline: .now() + max(0, seconds)) { reply.resolve(nil) }
-            }
-        } onCancel: {
+        let deadline = ProcessInfo.processInfo.systemUptime + seconds
+        let task = Task {
+            let result = await operation()
+            reply.resolve(ProcessInfo.processInfo.systemUptime < deadline ? result : nil)
+        }
+        @Sendable func giveUp() {
             reply.resolve(nil)
             task.cancel()
         }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                reply.attach(continuation)
+                timers.asyncAfter(deadline: .now() + max(0, seconds)) { giveUp() }
+            }
+        } onCancel: { giveUp() }
     }
 
     /// A continuation resumed exactly once, whoever comes first (an answer before the continuation is kept for it).

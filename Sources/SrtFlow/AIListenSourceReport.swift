@@ -70,7 +70,7 @@ enum AIListenSourceReport {
         let window = SourceSoundDescription.windowSeconds
         let count = Int(((readEnd - readStart) / window + 1e-9).rounded(.down))
         var traitCounts: [String: Int] = [:]
-        var labelSums: [String: Double] = [:]
+        var labelSums: [String: Double] = [:], labelled = 0
         var listed: [JSONValue] = []
         for index in 0 ..< count {
             let start = Double(index) * window
@@ -89,6 +89,7 @@ enum AIListenSourceReport {
                 let strong = classified.labels.filter { $0.score >= labelFloor }.prefix(labelsPerWindow)
                 object["labels"] = .array(strong.map { ["label": .string($0.name), "score": hundredths($0.score)] })
                 for label in classified.labels { labelSums[label.name, default: 0] += label.score }
+                labelled += 1
             }
             if case .found(let found) = words {
                 object["words"] = .number(Double(found.filter { $0.start >= readStart + start && $0.start < readStart + start + window }.count))
@@ -99,7 +100,8 @@ enum AIListenSourceReport {
             "windows": .number(Double(count)),
             "traits": .object(traitCounts.mapValues { .number(Double($0)) })
         ]
-        let average = labelSums.map { (name: $0.key, score: $0.value / Double(max(1, count))) }
+        // Over the windows the classifier answered for: one it said nothing about isn't a score of 0.
+        let average = labelSums.map { (name: $0.key, score: $0.value / Double(max(1, labelled))) }
             .filter { $0.score >= labelFloor }.sorted { $0.score > $1.score }.prefix(labelsPerWindow)
         switch classified {
         case .checked: summary["labels"] = .array(average.map { ["label": .string($0.name), "score": hundredths($0.score)] })
@@ -118,7 +120,8 @@ enum AIListenSourceReport {
             "windows": .array(listed),
             "summary": .object(summary),
             "coverage": [
-                "labels": .string(coverageLine(classified.reason)),
+                "labels": .string(classified.reason == nil && labelled < count
+                    ? "checked \(labelled) of \(count) windows; the classifier didn't answer for the rest" : coverageLine(classified.reason)),
                 "words": .string(coverageLine(words.reason))
             ],
             "note": .string(

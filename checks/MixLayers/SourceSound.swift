@@ -58,6 +58,11 @@ func checkSourceSound() {
     check(unchecked["coverage"]?["words"]?.stringValue == "not_checked: no speech model", "coverage says why the words weren't checked")
     // The classifier didn't answer by its deadline (Neural Engine plan 7.4): SkyCut's traits stay, the labels say why, no window
     // carries labels it didn't get.
+    let partly = AIListenSourceReport.json(traits: traits, labels: .checked(Array(labels.prefix(2))), words: words, readStart: 12, readEnd: 21,
+                                           place: .init())
+    check(partly["coverage"]?["labels"]?.stringValue?.hasPrefix("checked 2 of 3 windows") == true,
+          "a classifier that answered for two of three windows isn't \"checked\" for all (\(partly["coverage"]?["labels"]?.stringValue ?? "-"))")
+    check(partly["summary"]?["labels"] == report["summary"]?["labels"], "and its averages are over the windows it answered for")
     let late = AIListenSourceReport.json(traits: traits, labels: .notChecked("the Neural Engine didn't answer in time"), words: words,
                                          readStart: 12, readEnd: 21, place: AIListenSourceReport.Place(start: 20, sourceStart: 12, speed: 2))
     check(late["summary"]?["labels"]?.stringValue == "not checked: the Neural Engine didn't answer in time"
