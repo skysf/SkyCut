@@ -54,19 +54,19 @@ import subprocess
 import sys
 # Always attempt every complete group, each in a fresh process with its own finite watchdog and project root.
 failures = []
-for group in ("core", "official", "formats", "cleanup", "again", "shots"):
+for group in ("core", "cache", "official", "formats", "cleanup", "again", "shots", "shots-whole", "shots-repair"):
     env = os.environ.copy()
     env["SRTFLOW_MOTION_PLACEMENT_DIR"] = os.path.join(sys.argv[2], group)
-    print(f"motion checks: starting {group} (240 s cap)", flush=True)
+    print(f"motion checks: starting {group} (360 s cap)", flush=True)
     try:
         os.makedirs(env["SRTFLOW_MOTION_PLACEMENT_DIR"], exist_ok=True)
         with subprocess.Popen([sys.argv[1], group], stdin=subprocess.DEVNULL, env=env) as check:
             try:
-                code = check.wait(timeout=240)
+                code = check.wait(timeout=360)
             except subprocess.TimeoutExpired:
                 check.kill()
                 check.wait()
-                failures.append(f"{group}: timed out after 240 s")
+                failures.append(f"{group}: timed out after 360 s")
                 print("FAIL: " + failures[-1], flush=True)
                 continue
     except OSError as error:

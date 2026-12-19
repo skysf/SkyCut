@@ -581,9 +581,9 @@ pages. It covers placement, template reuse, parameter edits, undo/redo, new page
 modes (and an older client's ignored token), error atomicity, system/font warnings, missing
 cache recovery, over-long durations / frame rates (AI calls and a reopened project) refused before any job or render, and
 same-fingerprint renders that keep the cached movie (reuse, a failed install, another system identity, a Save As mid-install). `checks/MCP/motion-wiring.sh` pins router, that no web-motion file asks, jobs, generation guards, undo, discovery and recovery; it is sourced by
-`check-mcp`, including scans-only. Renderer lockdown checks remain `scripts/check-web-motion.sh`. Since 2026-12-19 the `core` group
-also pins a movie and its receipt as a pair (`ReceiptPairs`, `ReceiptPairRaces`), and a sixth group, `shots`, pins code shots
-through the real App and helper ([code shots](code-shots.md) section 9).
+`check-mcp`, including scans-only. Renderer lockdown checks remain `scripts/check-web-motion.sh`. Since 2026-12-19 a movie
+and its receipt are pinned as a pair (`ReceiptPairs`, `ReceiptPairRaces`, the `cache` group), and code shots through the real App and
+helper (`shots`, `shots-whole`, `shots-repair`: [code shots](code-shots.md) section 9).
 The timeline drop wiring guard counts `WebMotionActions` as a separate, exactly-once consumer of `mediaImportLandings`, like the
 AI importer; the file drop's preview and commit must still be its only two calls. No second landing calculation is permitted.
 
