@@ -192,7 +192,11 @@ order = ["WebMotionPairLock.with(movie)", "if let existing = hit(movie), accepts
          "rename(stagedReceipt.path, receipt.path)", "unlink(aside.path)"]
 assert all(needle in publish for needle in order) and [publish.index(n) for n in order] == sorted(publish.index(n) for n in order), "a receipt is staged, the one left there set aside, the movie renamed into a free name and proven, then the receipt renamed in"
 assert publish.count("WebMotionCacheFiles.install(staged, at: movie)") == 1 and "if force { try WebMotionCacheFiles.install(staged, at: movie) }" in publish, "only a forced render (the checks) goes over a movie"
-assert "restoreNote(aside, to: receipt)" in publish[publish.index("installNew(staged, at: movie)"):], "a movie that can't go in gives the receipt set aside back, or keeps it under its own name"
+# Each way out gives the receipt set aside back, or keeps it under its own name, on its own (Codex CXSHOTS7): the name taken right before the
+# rename, and a movie that can't go in.
+taken, failed = publish[publish.index("installNew(staged, at: movie)"):].split("} catch {", 1)
+assert "_ = restoreNote(aside, to: receipt)" in taken, "a name taken right before the rename gives the receipt set aside back"
+assert 'let note = asideKept ? restoreNote(aside, to: receipt) : ""' in failed.split("do {", 1)[0], "a movie that can't go in gives the receipt set aside back"
 # Codex CXSHOTS4 C3: hit's own body only (publish holds the same lock further down).
 assert "WebMotionPairLock.with(movie)" in receipts[receipts.index("static func hit("):receipts.index("struct Published")], "binding a copied receipt again holds the place's lock"
 assert "if let renamed = try ExclusiveInstall.renameIfFree(staged, to: destination) { return renamed }" in code[app / "WebMotion/WebMotionCacheFiles.swift"], "a movie takes its name through the repo's exclusive rename"

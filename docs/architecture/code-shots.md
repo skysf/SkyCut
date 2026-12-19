@@ -451,9 +451,11 @@ Counts, runner conditions and reverse verification: [check catalog](../testing/c
 
 ## 11. Known limits
 
-- **SkyCut and SkyCut Beta writing into one motion folder at the same moment** (Codex CXSHOTS3 B3): the pair lock is per process,
-  so two SkyCuts publishing or carrying the same movie at once aren't kept apart. Neither replaces the other's movie (the exclusive
-  rename, item 21; on a drive without it, exFAT, a look right before): the second one takes the next name.
+- **SkyCut and SkyCut Beta writing into one motion folder at the same moment** (Codex CXSHOTS3 B3, CXSHOTS7 B1; backlog): the pair
+  lock is per process, so two SkyCuts publishing or carrying the same movie at once aren't kept apart. With the exclusive rename
+  (item 21) neither replaces the other's movie and the second one takes the next name; on a drive without it (exFAT) one can replace
+  the other's in the instant between the look and the rename. On any drive, a receipt one of them had set aside can come back over
+  the other's new one, and a crash in that instant can leave a receipt from before code shots beside the other's movie.
 - **Speech-duck keys** (plan 18, item 9): keys on music made by `duck_others_db` don't move when rule 14 moves narration; the receipt
   shows the moved narration, and the AI sets the duck again.
 - **A same-origin `about:blank` iframe** in a `webgpu` page keeps the interfaces the GPU rules removed (the script runs in the main

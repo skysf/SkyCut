@@ -26,6 +26,7 @@ import SrtFlowWebMotionKit
     try await carryWaitsForPublication(try await loosePair(fixture, "CARRIED"))
     try await plainNeverReplaced(try await loosePair(fixture, "PLAIN"))
     try await failedInstallKeepsReceipt(try await loosePair(fixture, "KEPT"))
+    try await takenMeanwhileKeepsReceipt(try await loosePair(fixture, "TAKEN"))
 }
 
 /// A record with its own words, rendered into a folder of its own that no project uses.
@@ -157,6 +158,22 @@ private func makeLegacy(_ movie: URL) throws {
     WebMotionCacheFiles.beforeInstallForChecks = nil
     motionRequire(rendered == nil && (try? Data(contentsOf: WebMotionReceipts.url(beside: movie))) == receipt && WebMotionReceipts.hit(movie) != nil,
                   "a movie that can't go in leaves the pair as it was, its receipt included")
+}
+
+/// Another SkyCut's movie takes the name right before the rename: the receipt set aside (left there without its movie) comes back as it
+/// was, the other movie stays, and the render takes the next name.
+@MainActor private func takenMeanwhileKeepsReceipt(_ pair: LoosePair) async throws {
+    let movie = pair.movie, folder = movie.deletingLastPathComponent(), receipt = try Data(contentsOf: WebMotionReceipts.url(beside: movie))
+    try FileManager.default.removeItem(at: movie)
+    WebMotionCacheFiles.beforeInstallForChecks = { place in
+        if place.standardizedFileURL == movie.standardizedFileURL { try Data("theirs".utf8).write(to: place) }
+    }
+    let rendered = try? await WebMotionCache.render(pair.record, directory: folder)
+    WebMotionCacheFiles.beforeInstallForChecks = nil
+    let aside = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasPrefix(".motion-receipt-before-") }
+    motionRequire(rendered.map { $0.file != movie && WebMotionReceipts.hit($0.file) != nil } == true && (try? Data(contentsOf: movie)) == Data("theirs".utf8)
+                    && (try? Data(contentsOf: WebMotionReceipts.url(beside: movie))) == receipt && aside.isEmpty,
+                  "a name taken right before the rename: the receipt that was there comes back, the other movie stays: \(aside)")
 }
 
 @MainActor private func installedFileIsTheStagedOne(_ pair: LoosePair) async throws {
