@@ -36,20 +36,22 @@ enum AIInspectionPicture {
         guard !VideoEditExportGraph.isAudioOnly(state) else { return outcome }
         let sampling = AIInspection.sampleTimes(scope, frame: state.frameRate.secondsPerFrame)
         outcome.omitted = sampling.omitted
-        var black: [Double] = []
+        var black: [Double] = [], leftOut: [EditClip] = []
         for start in stride(from: 0, to: sampling.times.count, by: 12) {
             if token.isCancelled { throw CancellationError() }
             let times = Array(sampling.times[start..<min(start + 12, sampling.times.count)])
             let batch = try await pictures(state, style: style, file: file, at: times)
             outcome.sampled += batch.frames.map(\.time)
             let dark = batch.frames.filter { AIBlackBars.luma(of: $0.image).map(AIInspection.isBlack) ?? false }.map(\.time)
-            // Black because a clip on screen couldn't be put in isn't a black picture of the film.
-            let shown = file != nil ? dark : dark.filter { AIClipsWithoutPicture.onScreen(state, at: [$0], leftOut: batch.leftOut).isEmpty }
-            if shown.count < dark.count {
-                limitations.append("Some clips on screen have a file that can't be opened or has nothing in the part used; black pictures "
-                    + "there were not reported.")
-            }
-            black += shown
+            guard file == nil else { black += dark; continue }
+            // A clip the composition left out is missing from every picture it is in, black or not; black there isn't the film's.
+            leftOut += AIClipsWithoutPicture.onScreen(state, at: times, leftOut: batch.leftOut).filter { clip in !leftOut.contains { $0.id == clip.id } }
+            black += dark.filter { AIClipsWithoutPicture.onScreen(state, at: [$0], leftOut: batch.leftOut).isEmpty }
+        }
+        if !leftOut.isEmpty {
+            let ids = AIShortIDs(state: state)
+            limitations.append("SkyCut could not put these clips into the timeline's picture; the pictures they should be in were judged "
+                + "without them, and black there was not reported: \(leftOut.map { "\(ids.short($0.id)) \($0.name)" }.joined(separator: ", ")).")
         }
         let range = named ?? 0...scope.duration
         var scanned = false

@@ -113,9 +113,8 @@ enum AILookTool {
         if !without.isEmpty {
             payload["clips_without_picture"] = [
                 "clips": .array(without),
-                "note": .string("Their files can't be opened or have nothing in the part used (moved, on an ejected drive, replaced by a "
-                    + "shorter one, still being written or converted), so the preview and these pictures leave them out: what is black or "
-                    + "bare there isn't the film's. Look at each with file to see why.")
+                "note": .string("SkyCut could not put these clips into the timeline's picture, so the preview and these pictures leave "
+                    + "them out: what shows there instead isn't the film's. Look at each with file to see what can be read of it.")
             ]
         }
         return finish(&payload, frames: read.frames, size: size, wantsImage: wantsImage, sound: try await strip)

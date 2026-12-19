@@ -306,7 +306,30 @@ private final class StillGenerator: @unchecked Sendable {
         scope: .init(ranges: [0...24], duration: 24), named: nil, file: nil, limitations: &limitations, token: ExportCancellationToken()
     )
     checkEqual(outcome?.findings.filter { $0.kind == "black_frame" }.count, 0, "inspect_video doesn't call their black a black picture")
-    check(limitations.contains { $0.contains("can't be opened") }, "and says why (\(limitations))")
+    let unseen = [missing, shorter, motion].map { ids.short($0.id) }
+    check(limitations.contains { line in unseen.allSatisfy(line.contains) && !line.contains(ids.short(there.id)) && line.contains("could not put") },
+          "it names each of the three it couldn't put in, without guessing why (\(limitations))")
+    check("\(timeline?["clips_without_picture"]?["note"]?.stringValue ?? "")".range(of: "drive|moved|opened|shorter", options: .regularExpression) == nil,
+          "nor does a look")
+
+    // Above footage that is there and bright: no black anywhere, and still it isn't the film (CXNE4 finding 4).
+    var overlay = EditClip(sourceURL: gone, sourceStart: 0, sourceDuration: 2, timelineStart: 2, info: info)
+    overlay.stillImageURL = folder.appendingPathComponent("logo.png")   // a picture: nothing else asks about its file
+    var layered = TimelineState()
+    layered.mainMagnet = false
+    layered.mainClips = [EditClip(sourceURL: whole, sourceStart: 0, sourceDuration: 6, timelineStart: 0, info: info)]
+    layered.overlayTracks = [EditLane(clips: [overlay])]
+    project.restoreTimeline(layered)
+    var above: [String] = []
+    let bright = try? await AIInspectionPicture.inspect(
+        project.state, style: project.state.subtitleStyle(appWide: EncodeQueue.burnIn.burnInStyle),
+        scope: .init(ranges: [0...6], duration: 6), named: nil, file: nil, limitations: &above, token: ExportCancellationToken()
+    )
+    let overlayID = AIShortIDs(state: project.state).short(overlay.id)
+    check(bright?.findings.contains { $0.kind == "black_frame" } == false, "a clip left out above good footage leaves no black picture")
+    check(above.count == 1 && above[0].contains(overlayID), "inspect_video says which clip is missing from the picture all the same (\(above))")
+    let layer = try? await look(["times": [3], "image": false]).get()
+    checkEqual(layer?["clips_without_picture"]?["clips"]?.arrayValue?.compactMap(\.stringValue), [overlayID], "and so does a look")
 
     let file = refusal(await look(["file": .string(unfinished.path), "image": false]))
     check(file.contains("could not read pictures") && !file.contains("has no picture"), "a file without its index yet wasn't read, it isn't one without a picture (\(file))")

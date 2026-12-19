@@ -177,8 +177,7 @@ enum MCPGuideMediaTopics {
             Vision's labels (rough guesses: trust the picture), face, person, subject and text boxes, brightness and black bars. \
             vision_coverage says how many of the frames asked for Vision described; a frame that says not checked, or picture: not \
             read (a damaged file, counted in not_read), was not looked at: conclude nothing from it. clips_without_picture names \
-            clips the preview leaves out (their file can't be opened, or has nothing left in the part used): black or bare there \
-            isn't the film's. For a \
+            clips SkyCut could not put into the timeline's picture: what shows there instead isn't the film's. For a \
             file, video and image report the file's own size; the pictures you receive are scaled down, and the export size comes from \
             export_video and get_job. image=false returns only the text (for models that cannot see images); size picks small, medium \
             or large pictures. A timeline frame where no picture covers part of the canvas also has uncovered: a bare edge (left, \
