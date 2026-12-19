@@ -29,7 +29,7 @@ The paid panels' Change Limit… (2026-11-24) edits the limit's own row in a pop
 
 | 稳定分类 id | 分类 | 复用组件与数据 |
 | --- | --- | --- |
-| general | 通用 | AppLanguagePicker / AppLanguageStore；AppThemePicker / AppThemeStore；AppUpdateSettingsSection / AppUpdater (Software Update, [App updates](app-updates.md))；NeuralEngineSettingsSection / NeuralEngineMonitor (Neural Engine: SkyCut's line and macOS's, Restart…, [the Neural Engine](neural-engine.md)) |
+| general | 通用 | AppLanguagePicker / AppLanguageStore；AppThemePicker / AppThemeStore；AppUpdateSettingsSection / AppUpdater (Software Update, [App updates](app-updates.md))；NeuralEngineSettingsSection / NeuralEngineMonitor (Neural Engine: SkyCut's recognition and voices, the macOS service shared by all apps, Restart…, [the Neural Engine](neural-engine.md)) |
 | ai | 连接 AI | AIConnectSection / AIClientSetup / AIReadGrants |
 | editing | 剪辑与声音 | AIRecipesList / AIRecipeLibrary (every editing style with its source: presets, Sky Studio's, the user's own; [AI control](ai-control-mcp.md) item 32)；KokoroVoiceSettingsRow / KokoroVoicePack；VoiceLibrarySettingsSection / VoiceLibraryStore（声音库：我的声音、新建 / 设计、浏览预设，见[声音库](voice-library.md)第九节） |
 | cache | 媒体缓存 | OptimizedMediaSettingsSection / OptimizedMediaCacheSettings |

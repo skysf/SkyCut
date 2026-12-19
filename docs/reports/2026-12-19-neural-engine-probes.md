@@ -93,7 +93,26 @@ looks; the median per run), runs in ABBA blocks, each capped at 150 s.
   Within the bar, but the difference didn't move: B is about 30 ms (0.7 %) slower per 12-frame look in both runs.
 - Every B look described all 12 frames (`vision_coverage` 12 of 12).
 
-## 6. Files
+## 6. The password dialog from SkyCut's own process (2026-12-19, for the switch to `NSAppleScript`)
+
+macOS 26.7.3 (25G342), harmless scripts with no administrator's rights, called by the code the restart uses; no password dialog was
+ever shown. Pinned by `checks/NeuralEngine/RestartScriptChecks.swift` and `RestartChecks.swift` unless marked "once".
+
+| Question | What was seen |
+| --- | --- |
+| Off the main thread | A call came back with the main thread stuck; one whose script took 150 s too, past AppleScript's two-minute limit on events (once) |
+| Two at once | Made at the same moment on two threads (4 runs): twice one thread ran the other's script, twice one failed at once with -1751. Made half a second apart (3 runs): one after the other, and both back only after the second. So SkyCut makes no other AppleScript in its process (once) |
+| Values as values | 19 texts (quotes, backslashes, `$(…)`, AppleScript source, newlines, Chinese) came out byte for byte as the pid, the start line and the prompt; none ran anything |
+| Errors | `exit 65` comes back as number 65; AppleScript's own cancel as -128 |
+| Hardened runtime | The same call works in an ad-hoc signed binary with `--options runtime`, with and without SkyCut's entitlements (once) |
+| Quitting under it | A process with such a script under way ended 0.04–0.05 s after `terminate` or `exit`; the script's shell went on by itself |
+| Is the next script another one to macOS? | 300 scripts made and let go in turn had the ids 1 to 256 and then 1 again: an id comes back after 256 others (once, from AppleScript's own event log). StandardAdditions keeps the administrator's permission by that id (read in its code, not documented) |
+| SkyCut's environment | With `SHELLOPTS=xtrace` and a command in `PS4`, the shell ran that command; with an exported function named `[`, the root script (as this user, on a `sleep` of the probe's) passed its checks and reached its kill. With `SHELLOPTS` out of the environment and `env -i`, neither |
+
+What isn't known without the real dialog: its title and icon, whether it goes when SkyCut does, and whether a second click within
+five minutes is asked for the password (the manual list, [the Neural Engine](../architecture/neural-engine.md) section 3).
+
+## 7. Files
 
 - `VisionLiveProbe.swift`, `VisionRevisionProbe.swift`, `KokoroLiveProbe.swift`, `CrossLiveProbe.swift`, `run-live.sh` (runs
   1–3; `run1-vision.jsonl`, `run1-kernel-log.txt`, `run2-vision-revisions.jsonl`, `run2-kokoro.jsonl`, `run3-cross.jsonl`,
