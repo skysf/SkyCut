@@ -9,15 +9,14 @@ import Observation
 // SkyCut has something late or the Settings row is on screen (nothing at launch, nothing in normal times); a 5 s refresh only
 // while an attempt is open or a kind is late, so waits grow on screen; whether this Mac has a Neural Engine at all, read once
 // off the main actor when first asked. Views subscribe only to this object.
-// Nothing here waits on a framework on the main actor: the readings hop to a utility queue and come back with one resume.
+// Nothing here waits on a framework on the main actor: a reading is made and recorded on a utility queue, one after another.
 // It also keeps what the report says about the restart (its state, when, macOS's detail; "still ending" until a reading no
-// longer finds the stopped instance; "checking" after a stop until SkyCut's next Neural Engine work succeeds, which the ledger
-// counts only for an attempt begun after it), one reading right after a restart ended, so macOS's line and Restart… follow at
-// once, the AI's request (pending until the person clicks Restart…,
-// presses Later, or SkyCut is normal again), Later (hides the pill until stuck starts again or the AI asks), a restart started
-// from the pill (the pill stays through it and its outcome, so «Waiting for the password…», Cancel and the outcome are seen,
-// until Later or until SkyCut's work has succeeded since), and whether every slot of a kind is held by work that never returned
-// and that no restart can help (NeuralWork.noSlotLeft).
+// longer finds the stopped instance; "checking" after a stop until an attempt begun since succeeds, of a kind that had waited),
+// one reading right after a restart ended, so macOS's line and Restart… follow at once, the AI's request (pending until the
+// person clicks Restart…, presses Later, or SkyCut is normal again), Later (hides the pill until stuck starts again or the AI
+// asks), a restart started from the pill (the pill stays through it and its outcome, so «Waiting for the password…», Cancel and
+// the outcome are seen, until Later or until what had waited has succeeded since), and whether every slot of a kind is held by
+// work that never returned and that no restart can help (NeuralWork.noSlotLeft).
 // What it doesn't: the rules (NeuralEngineState), running attempts (NeuralWork), running the restart (NeuralEngineRestart) or
 // answering the AI (NeuralEngineRequest), the words and views.
 

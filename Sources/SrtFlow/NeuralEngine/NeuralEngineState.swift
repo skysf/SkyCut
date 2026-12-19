@@ -11,9 +11,10 @@ import Foundation
 // The rules (plan 6.2): only attempts of the current instance count (a replacement, or a stop by the person's restart, makes
 // older ones stale); an attempt begun with no instance running belongs to the first one seen; a late attempt keeps new ones of its
 // kind from starting only while it can still be waiting for the service (else it holds its slot and nothing more: NeuralWork asks
-// here which those are); looks at the service count in the order they were taken, not the one they arrive in; a kind is back only when a
-// current-instance attempt succeeds (a late one included), never on errors or on time alone (hysteresis: nothing leaves slow by
-// waiting, and stuck stays stuck through the service's idle gaps until that success or a replacement, so the pill doesn't flap);
+// here which those are); looks at the service count in the order they were taken, not the one they arrive in; a kind is back
+// only when a current-instance attempt succeeds (a late one included), never on errors or on time alone (hysteresis: nothing
+// leaves slow by waiting, and stuck stays stuck through the service's idle gaps until that success or a replacement, so the
+// pill doesn't flap);
 // busy only from the CPU delta of two readings of one instance at least 60 s apart, and for how long from the stretch of such
 // readings without an idle one or a pause in the readings, never from the CPU time of its whole life; cold start is normal with
 // no busy check before a first attempt.

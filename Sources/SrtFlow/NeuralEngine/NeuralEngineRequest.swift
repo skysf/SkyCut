@@ -57,10 +57,7 @@ enum NeuralEngineRequest {
 
     /// Why there is nothing to ask for while nothing of SkyCut's waits.
     private static func refused(_ report: NeuralEngineStatusReport) -> String {
-        if report.noSlotLeft {
-            return "Some of SkyCut's earlier Neural Engine work never came back and still holds its place, so restarting can't help it. "
-                + "Tell the user once: save, then quit and reopen SkyCut."
-        }
+        if report.noSlotLeft { return reopen }
         if report.unproven {
             return "The Neural Engine was just restarted and nothing of SkyCut's waits for it now, so there is nothing to ask for. Repeat "
                 + "the look, listen or voice line that said 'not checked': it shows whether SkyCut works again."
@@ -68,6 +65,9 @@ enum NeuralEngineRequest {
         return "SkyCut's Neural Engine work is working normally, so there is nothing to restart. If a look or listen said "
             + "'not checked', read get_status neural_engine first."
     }
+
+    private static let reopen = "Some of SkyCut's earlier Neural Engine work never came back and still holds its place, so "
+        + "restarting can't help it. Tell the user once: save, then quit and reopen SkyCut."
 
     /// What to tell the person, never to click what isn't there.
     private static func waiting(_ report: NeuralEngineStatusReport) -> String {
@@ -80,9 +80,12 @@ enum NeuralEngineRequest {
                 + "try SkyCut's work again in a minute."
         }
         guard report.canRestart else {
-            return "There is nothing to restart right now: the part of macOS that SkyCut can restart isn't running (or hasn't been "
-                + "read yet). Repeat the look, listen or voice line first: with nothing to wait for it may work now. Tell the user once: SkyCut's toolbar now shows a Neural Engine button that says what SkyCut can't do, "
-                + "and it offers Restart… if macOS runs that part again. Never suggest Terminal commands."
+            let nothing = "There is nothing to restart right now: the part of macOS that SkyCut can restart isn't running (or hasn't "
+                + "been read yet). "
+            if report.noSlotLeft { return nothing + reopen }
+            return nothing + "Repeat the look, listen or voice line first: with nothing to wait for it may work now. Tell the user "
+                + "once: SkyCut's toolbar now shows a Neural Engine button that says what SkyCut can't do, and it offers Restart… "
+                + "if macOS runs that part again. Never suggest Terminal commands."
         }
         return "SkyCut now shows a Neural Engine button in its toolbar. Tell the user once: clicking it and then Restart… asks "
             + "macOS for an administrator's password and restarts the Neural Engine, which may let SkyCut's picture "

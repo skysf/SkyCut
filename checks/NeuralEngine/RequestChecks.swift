@@ -101,7 +101,12 @@ private func failed(_ result: JSONValue) -> Bool { result["isError"]?.boolValue 
     let nothingToDo = nothing?["waiting_for_user"]?.stringValue ?? ""
     check(nothingToDo.contains("nothing to restart") && !nothingToDo.contains("clicking it"),
           "the AI is told there is nothing to restart now, not to send the user to a button that isn't there (\(nothingToDo))")
+    check(nothingToDo.contains("Repeat the look"), "but to try again first: there is nothing left to wait for")
     check(monitor.showsPill, "the request still shows the button (plan 8.2): its panel says the same and offers Restart… once it can")
+    monitor.slotsGone = { true }
+    let full = payload(await route(router, ["restart_neural_engine": true]))?["waiting_for_user"]?.stringValue ?? ""
+    check(full.contains("quit and reopen SkyCut") && !full.contains("Repeat the look"), "nor to try again with no slot left (\(full))")
+    monitor.slotsGone = slots
     monitor.later()
     service.value = NeuralEngineState.Instance(pid: 4242, started: 1_766_000_000)
     NeuralEngineLedger.shared.record(monitor.reader())
