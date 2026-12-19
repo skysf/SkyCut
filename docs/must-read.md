@@ -30,6 +30,7 @@ Moved out of AGENTS.md on 2026-12-17: AGENTS.md「开始任务前」step 2 sends
 | 从 Finder 拖文件 / ⌘V 粘贴文件进时间线、导入落点 | [拖文件进轨道](plans/2026-09-22-media-file-drop.md)、[拖动手势 §5e-2](architecture/timeline-drag-gestures.md)（主轨保序、唯一落点）、[视频轨对等化](architecture/video-tracks.md) |
 | 时间线上的复制 / 剪切 / 粘贴（⌘C ⌘X ⌘V、编辑菜单、右键菜单）、剪贴板类型、粘贴落点、从旧段构造新段（分割 / 复制，别漏字段）、分割之后的链接组（`LinkRegrouping.split`） | [时间线上的复制 / 剪切 / 粘贴](architecture/timeline-clipboard.md)（剪贴板只有一套、不写纯文本；换新身份走编码往返；分割都走 `LinkRegrouping.split`）、[方案](plans/2026-09-26-timeline-clipboard-and-zoom.md)、[拖文件进轨道](plans/2026-09-22-media-file-drop.md) |
 | 时间线上的任何拖放落点（`.onDrop`：文件 / 滤镜 / 音频库 / 转场卡片）、新的自定义拖放 / 剪贴板类型 | [拖动手势 §5e-2](architecture/timeline-drag-gestures.md)（整条时间线只许一个 `.onDrop`；自定义类型必须在 Info.plist 声明；不能放回 `.forbidden`、不回 `.cancel`）、[GUI 冒烟流程](testing/gui-smoke-testing.md)（落点路由探针） |
+| A new stored field on the timeline's values (`EditClip`, texts, shapes, filters, `CueMeta`), a pass over every clip on a path every change takes (`Boxed`, `ClipScan`) | [写代码的规范](architecture/coding-standards.md) section 8 (box what few clips have; look, don't copy) |
 | 轨道模型、时间线行结构、轨道行高、轨道配色、预览点选 | [视频轨对等化](architecture/video-tracks.md)、[工程文件与素材重链接](architecture/video-edit-project-file.md) |
 | 段的显隐（V / 眼睛）、隐藏段进不进预览和成片，文字 / 形状 / 滤镜段的隐藏（`rendered*` 清单） | [段的显隐](architecture/clip-visibility.md)、[视频轨对等化](architecture/video-tracks.md) |
 | 画面渐入渐出、alpha 斜坡、转场仲裁 | [画面渐入渐出](architecture/video-fades.md)、[声音：音量与渐入渐出](architecture/audio-fades.md) |

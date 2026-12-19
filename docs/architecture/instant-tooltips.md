@@ -140,10 +140,12 @@ continuous hover (`VideoEditTimelineView.hoverPeek` calls `pointerMoved`, before
 the control is hovered at all from SwiftUI (the control's own `.onHover`: something else lying over the control takes the pointer as ever).
 
 - A place's name takes the control's; leaving the place takes it away without bringing the control's back.
-- A child of the control with a bubble of its own (a marker's cap, the head of a tied clip) keeps it; the place's name returns after it.
+- A child of the control with a bubble of its own (a marker's cap) keeps it; the place's name returns when that one hides.
 - A child without one that keeps the pointer (a trim handle) has no place under it: the control leaves it out.
+- A place over something with help or presses of its own needs a real target: the head of a tied sound lies over its volume line. Its name
+  hangs from the block's own anchor all the same: an `instantHelp` there would add an AppKit view, half as much again for each head at every
+  step of a scroll.
 - A control that can have places sets `parts` always, empty when there are none now: they may come while the pointer rests on it.
-- A place under which something takes presses or has help of its own (the volume line) needs a real target: a tied clip's head has one.
 
 Never give such a place a hover target of its own in the timeline: each is measured again at every step of a scroll
 ([the case](../bugfixes/2026-12-19-code-shots-slowed-every-round.md): 108 ticks made scrolling 6 % slower). Nor put targets in and take
