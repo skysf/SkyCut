@@ -152,7 +152,7 @@ enum SecureChecks {
     private static func reachAtTheOrigin() async {
         guard let listener = try? NetworkListener() else { return check(false, "the local TCP + UDP listener started") }
         defer { listener.stop() }
-        for (name, page) in [("network", ReachPages.network(port: listener.port)), ("navigation", ReachPages.navigation(port: listener.port))] {
+        for (name, page, attempts) in ReachPages.reaching(port: listener.port) {
             listener.reset()
             Fixture.setEnvironment(ReachChecks.linger, "2.5")
             let run = await runHelper(job(GPUPages.tagged(page), name: "secure-\(name)", method: "webgpu", limits: Fixture.tight))
@@ -162,8 +162,9 @@ enum SecureChecks {
             check(seen.connections.isEmpty && seen.datagrams == 0, "\(name) page at the secure origin: nothing left it "
                 + "(\(seen.connections.count) connections, \(seen.datagrams) datagrams)")
             check(run.processesEnded && !run.timedOut, "…and the helper and its WebKit processes ended (\(run.processSummary))")
+            check(run.attempts == attempts, "…its script ran through every attempt there: \(run.attemptSummary(of: attempts))")
             check(run.triedAndBlocked(port: listener.port),
-                  "…the page loaded there and made its attempts, which come back as page errors: " + (run.rejected?.pageErrors.first ?? run.outcome))
+                  "…and the one of its first frame comes back as a page error: " + (run.rejected?.pageErrors.first ?? run.outcome))
         }
         let token = "secret-\(UUID().uuidString)"
         let secret = Fixture.folder.appendingPathComponent("secure-secret.txt")

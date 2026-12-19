@@ -27,8 +27,21 @@ struct RawRun {
         return nil
     }
 
-    /// The page's own word that it tried to reach `port` here and was blocked. "Nothing left it" proves nothing without this: a page that
-    /// never loaded, or whose script stopped before its attempts, leaves nothing either (the helper's other pages have processes too).
+    /// The attempts the page's script ran through, by its own word: one moment each (`ReachPages`), whatever came of it, an API the lock took
+    /// away included; none unless the script ran to its end. "Nothing left it" proves nothing without them: a page that never loaded, or
+    /// whose script stopped early, leaves nothing either. Never read from the page's errors: those are capped, and the page's markup alone
+    /// can fill them (Codex CXSHOTS9).
+    var attempts: Set<String> {
+        guard case .finished(let result?, _, _, _) = report.outcome else { return [] }
+        return Set((result.moments ?? []).map(\.name))
+    }
+
+    func attemptSummary(of all: Set<String>) -> String {
+        let missing = all.subtracting(attempts).sorted()
+        return "\(attempts.count) of \(all.count)" + (missing.isEmpty ? "" : ", not \(missing.joined(separator: ", ")): \(outcome)")
+    }
+
+    /// What the page tried at `port` came back as a page error, as the AI gets it.
     func triedAndBlocked(port: UInt16) -> Bool {
         (rejected?.pageErrors ?? []).contains { $0.hasPrefix("Blocked: the page tried to use http://127.0.0.1:\(port)/") }
     }
@@ -38,8 +51,8 @@ struct RawRun {
         return nil
     }
 
-    /// Every WebKit process the helper reported has ended.
-    var processesEnded: Bool { report.processes.allSatisfy { !isRunning($0) } }
+    /// The helper reported its WebKit processes and every one has ended. None reported proves nothing, so it isn't enough.
+    var processesEnded: Bool { !report.processes.isEmpty && report.processes.allSatisfy { !isRunning($0) } }
 
     /// Each reported process, its name and whether it still runs (for failure messages).
     var processSummary: String {
