@@ -1626,8 +1626,8 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
     the rules: [the Neural Engine](neural-engine.md)). Vision, the sound classifier and Kokoro run only through `NeuralWork`,
     each caller answered by its deadline (a look's frames share 60 s, subject focus 15 s, listen's words 60 s, a voice line
     60 s): looks say per frame what Vision found or `not checked` and why, with `vision_coverage` over the frames asked for (the
-    ones SkyCut couldn't read apart, `not_read`, their entries `picture: not read`); text_scan concludes nothing with under half
-    of them described; subject focus centres and says the Neural Engine was busy; listen describe says `coverage.labels` /
+    ones SkyCut couldn't read apart, `not_read`, their entries `picture: not read`), and a timeline look names the clips whose
+    file can't be opened (`clips_without_picture`); text_scan concludes nothing with under half of them described; subject focus centres and says the Neural Engine was busy; listen describe says `coverage.labels` /
     `coverage.words`; a Kokoro line fails with `retryable: true`. Every look, shots included, lets its project's line go once it
     has read the project. get_status's `neural_engine` (and get_settings' general section, the same object) reads the one
     report like `motion_rendering`: never a probe. The AI can only ask for a restart (the user's decision 4): the field goes
