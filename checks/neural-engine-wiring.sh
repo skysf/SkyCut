@@ -17,8 +17,9 @@
 #   end was asked for; the restart's child has its own deadline; quitting ends it itself; the real runner is private to the App's
 #   one restart, so no check can run it (checks inject a recorder).
 # - No sentence promises a restart, in the three languages, the AI's answers or its guide: the click asks macOS for an
-#   administrator's permission to stop the service, and macOS starts it again when it needs it. A word of restarting stands only in
-#   the button's name (Restart…), the field's and get_status's names, and the two outcomes listed below.
+#   administrator's permission to stop the service, and macOS starts it again when it needs it. Read for a word of restarting: every
+#   literal in the Neural Engine's folder, and any other that names the Neural Engine. Such a word stands only in the button's name
+#   (Restart…), the field's and get_status's names, and the two outcomes listed below.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -146,7 +147,7 @@ require("NeuralEngineChild.run(executable, arguments, deadline: seconds, handle:
 require("NSApplication.willTerminateNotification" in restart and "if !handle.endForQuitting()" in restart,
         "quitting ends the restart's child itself, waits (bounded) until it is known to have ended, and says when it isn't")
 require("stillThere(known) == false else { return (.notVerified" in restart
-        and "found.instance != last, stillThere(last) != false { throw" in sources["Sources/SrtFlow/NeuralEngine/NeuralEngineService.swift"],
+        and "guard let runs = stillThere(last) else { throw" in sources["Sources/SrtFlow/NeuralEngine/NeuralEngineService.swift"],
         "the instance SkyCut knows is gone only once the kernel says so of it (a scan can miss one)")
 require("|| exit 65" in restart and "|| exit 66" in restart and "with administrator privileges" in restart
         and "same || exit 65; \\\n        /bin/kill -9 " in restart and restart.count("/bin/kill -9") == 1,
@@ -184,7 +185,7 @@ RESTARTS = {"en": r"restart", "es": r"reinici", "zh-Hans": r"重新启动|重启
 BUTTON = {"en": "Restart…", "es": "Reiniciar…", "zh-Hans": "重新启动…"}
 OUTCOMES = {"Restart cancelled", "Nothing was stopped: it had already ended or restarted"}
 def promises(text, language="en"):
-    text = re.sub(r"restart_neural_engine|restart_requested|restart\.state|\brestart (?=\()", "", text.replace(BUTTON[language], ""))
+    text = re.sub(r"restart_neural_engine|restart_requested|restart\.state|\brestart (?=\(what came of the user's click)", "", text.replace(BUTTON[language], ""))
     return re.search(RESTARTS[language], text, re.I) is not None
 entry = re.compile(r'^"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)";', re.M)
 tables = {language: dict(entry.findall(pathlib.Path(f"Sources/SrtFlow/Resources/{language}.lproj/Localizable.strings").read_text()))

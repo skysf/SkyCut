@@ -102,6 +102,7 @@ final class NeuralEngineMonitor {
         restart = state
         restartAt = Date()
         restartDetail = detail
+        lastWaited = ledger.clock()   // also when nothing looked while it ran
         switch state {
         case .waitingForPassword:
             restartFromPill = showsPill

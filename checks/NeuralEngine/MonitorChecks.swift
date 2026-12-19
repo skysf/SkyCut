@@ -204,6 +204,30 @@ final class FakeService: @unchecked Sendable {
     check(monitor.showsPill, "new waiting the AI asks about brings it back as before")
     ledger.end(again, succeeded: false)
 
+    // A second restart from the pill, its dialog up for the whole ten minutes, and nothing looked meanwhile: the outcome is seen.
+    let longClock = ManualClock(), longLedger = NeuralEngineLedger(clock: longClock.reading)
+    let long = NeuralEngineMonitor(ledger: longLedger, reader: { nil })
+    long.slotsGone = { false }
+    let before = longLedger.begin(.vision, instance: instance)
+    longClock.advance(20)
+    long.refresh()
+    long.aiRequested()
+    long.restartChanged(.waitingForPassword, detail: nil)
+    longLedger.end(before, succeeded: false)
+    longLedger.stop(instance, gone: true)
+    long.restartChanged(.stopped(checking: true), detail: "exit 0")
+    longClock.advance(60)
+    long.restartChanged(.waitingForPassword, detail: nil)
+    longClock.advance(600)
+    long.restartChanged(.cancelled, detail: nil)
+    check(long.showsPill, "a restart that ends after ten minutes: the pill stays with its outcome")
+    longClock.advance(599)
+    long.refresh()
+    check(long.showsPill, "for ten minutes from that end")
+    longClock.advance(2)
+    long.refresh()
+    check(!long.showsPill, "and no longer")
+
     // Nothing else looks then (no attempt runs, Settings is closed, nothing changes): its own timer does, once.
     let quietClock = ManualClock(), quietLedger = NeuralEngineLedger(clock: quietClock.reading)
     let quiet = NeuralEngineMonitor(ledger: quietLedger, reader: { nil })

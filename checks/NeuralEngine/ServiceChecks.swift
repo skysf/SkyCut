@@ -21,18 +21,23 @@ func runServiceChecks() {
     box.value = nil
     lookup.forget()
     checkEqual(lookup.current().instance, nil, "a confirmed stop drops what was remembered: the next lookup scans")
-    // A scan can miss one: it is gone only once the kernel says so of it, when it is asked for itself.
-    for (there, name) in [(true, "still runs"), (nil, "can't be looked up")] as [(Bool?, String)] {
-        let known = InstanceBox(), kernel = Flag()
-        known.value = second
-        let careful = NeuralEngineLookup(scan: { known.value }, stillThere: { _ in kernel.isSet ? false : there }, clock: clock.reading)
+    // A scan can miss one, and macOS may run two: the one known is gone only once the kernel says so of it, asked for itself.
+    for there in [true, nil] as [Bool?] {
+        let scanned = InstanceBox(), kernel = Flag()
+        scanned.value = second
+        let careful = NeuralEngineLookup(scan: { scanned.value }, stillThere: { _ in kernel.isSet ? false : there }, clock: clock.reading)
         _ = try? careful.fresh()
-        known.value = nil
-        checkEqual(look { try careful.fresh().instance }, "no answer", "a scan misses the instance it found before, which \(name): no answer, never \"none\"")
-        known.value = NeuralEngineState.Instance(pid: 902, started: 6)
-        checkEqual(look { try careful.fresh().instance }, "no answer", "nor when it finds another while that one \(name)")
-        known.value = nil
+        for other in [nil, NeuralEngineState.Instance(pid: 902, started: 6)] {
+            scanned.value = other
+            let answer = Result { try careful.fresh().instance }, what = other == nil ? "finds none" : "finds another"
+            if there == true {
+                checkEqual((try? answer.get()) ?? nil, second, "a scan \(what) while the known one still runs: that one is the answer")
+            } else {
+                checkEqual(look { try answer.get() }, "no answer", "a scan \(what) and the known one can't be looked up: no answer, never \"gone\"")
+            }
+        }
         kernel.set()
+        scanned.value = nil
         checkEqual(look { try careful.fresh().instance }, "none", "once the kernel says it ended: none")
     }
     let blind = NeuralEngineLookup(scan: { throw NeuralEngineService.Unreadable() }, clock: clock.reading)

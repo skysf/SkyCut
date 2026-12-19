@@ -2059,7 +2059,7 @@
 "sound labels" = "声音标签";
 "SkyCut’s own voices" = "SkyCut 自带的声音";
 "The AI asked you to stop it." = "AI 请你停下它。";
-"Restart… asks for an administrator’s permission to stop macOS’s work for the Neural Engine; macOS starts it again when it needs it." = "「重新启动…」会请管理员许可，停下 macOS 为神经网络引擎做的工作；macOS 需要时会再启动它。";
+"Restart… asks for an administrator’s permission to stop macOS’s work for the Neural Engine; macOS starts it again when it needs it." = "「重新启动…」会请求管理员许可，停下 macOS 为神经网络引擎做的工作；macOS 需要时会再启动它。";
 "Restart…" = "重新启动…";
 "With an administrator’s permission, SkyCut can stop what macOS is preparing for the Neural Engine; if SkyCut was waiting behind it, SkyCut can then try again." = "有管理员许可，SkyCut 就能停下 macOS 正在为神经网络引擎准备的工作；如果 SkyCut 是在排队等它，就能再试一次。";
 "macOS: %@" = "macOS：%@";

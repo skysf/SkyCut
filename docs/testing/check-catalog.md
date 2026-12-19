@@ -1681,7 +1681,7 @@
   normal times, readings only while late or while Settings shows the row, stuck and the pill, the pill through a restart the AI
   asked for and gone by its own timer ten minutes after the last thing waited (not while a restart runs or a slot is held), how long
   the service has been busy from its readings. `ServiceChecks` also — the remembered lookup, replaced by every
-  fresh scan and dropped by a stop, and no answer while the instance known before still runs or can't be looked up. `WorkChecks` — NeuralWork on a
+  fresh scan and dropped by a stop, the instance known before the answer while it runs, and none while it can't be looked up. `WorkChecks` — NeuralWork on a
   hand-fired timer: one reply exactly once (completion, deadline = min(soft deadline, budget left), cancellation, the job's stop
   flag), the slot held until the work returns, two in time and four in all across instances, per-kind caps, two Vision attempts
   that both hang, queued work dropped unstarted at its deadline, a waiting kind starting nothing (also right after its caller

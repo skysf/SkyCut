@@ -140,9 +140,13 @@ final class NeuralEngineLookup: @unchecked Sendable {
 
     func fresh() throws -> Look {
         let now = clock()
-        let found = Look(instance: try scan(), at: now)
-        // A scan can miss one: the last instance is gone only when the kernel says so of it, else this look is no answer.
-        if let last = lock.withLock({ last }), found.instance != last, stillThere(last) != false { throw NeuralEngineService.Unreadable() }
+        var found = Look(instance: try scan(), at: now)
+        // A scan can miss one, and macOS may run two: the last instance is gone only when the kernel says so of it. While it runs it
+        // stays the answer; when it can't be looked up, this look is none.
+        if let last = lock.withLock({ last }), found.instance != last {
+            guard let runs = stillThere(last) else { throw NeuralEngineService.Unreadable() }
+            if runs { found.instance = last }
+        }
         // A slower scan that began earlier never replaces a newer one's answer.
         lock.withLock { if now >= (stored?.at ?? now) { (stored, last) = (found, found.instance) } }
         return found

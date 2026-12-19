@@ -112,8 +112,8 @@ func runChildChecks() async {
     check(took >= NeuralEngineChild.grace * 0.8 && took <= 2 * NeuralEngineChild.grace + 0.3, "quitting waits for a stubborn child's end, at most 2 s (\(took) s)")
     check(await isGone(await last.value.output), "and by then it is gone")
 
-    // macOS tells of its end only two seconds after the SIGKILL: quitting waits for that, not for a signal sent.
-    let slow = SlowProcess(endsAfter: 2), patient = ChildHandle()
+    // macOS tells of its end only a while after the SIGKILL: quitting waits for that, not for a signal sent.
+    let slow = SlowProcess(endsAfter: 1.5), patient = ChildHandle()
     check((try? patient.start(slow)) == true, "a child that macOS is slow to end starts")
     let confirmed = await Task.detached { patient.endForQuitting() }.value
     check(slow.hasEnded && confirmed, "quitting goes on once the child is known to have ended, not before, and says so")

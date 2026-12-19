@@ -9,9 +9,9 @@ import Foundation
 // runs a constant script with administrator privileges and macOS's password dialog, with SkyCut's own prompt. The script, as
 // root, checks that the pid runs as root with the same start line (else 65: nothing stopped), that its executable is the
 // service's (else 66) and, as its last step before it, the start line again, then sends `kill -9` (else 67). Why a child: the
-// authorization and its five-minute grace stay out of SkyCut, and the child can be ended: SkyCut's Cancel, its own ten minutes
-// (counted from its start where it runs, never on the main actor) or quitting (before SkyCut goes on) end it, for certain
-// (NeuralEngineChild).
+// authorization and its five-minute grace stay out of SkyCut, and the child can be ended: by SkyCut's Cancel, by its own ten
+// minutes (counted from its start where it runs, never on the main actor), and by quitting, which waits for its end a few seconds
+// at most (NeuralEngineChild).
 // Outcomes apart, each only as far as it is proven: stopped (exit 0, the instance gone within 5 s; else "stop sent, still
 // ending"), cancelled (-128), target gone (65, and it is), not verified (66, or 65 from one that still runs), failed (67 or
 // anything else while it still runs). A child that ended without an answer of its own (Cancel, the ten minutes) proves nothing

@@ -86,8 +86,8 @@
    a confirmed stop drops it. A look-up that failed (no answer from the kernel, a list of pids with no room to spare, an output that
    came in part) says nothing: never "not running", never "gone"; what was known stays. **A scan can miss a process, so the instance
    SkyCut knows is gone only once the kernel says so of that very instance** (its pid and start): before a scan's "none", or another
-   one, counts, and before a restart says that it had ended. If it still runs or can't be looked up, the scan was no answer, and the
-   restart's outcome is "couldn't confirm it". Nothing is read at launch.
+   one (macOS allows two at once), counts, and before a restart says that it had ended. While it runs it stays the answer; when it
+   can't be looked up, the scan was none, and the restart's outcome is "couldn't confirm it". Nothing is read at launch.
 8. **One report** (`NeuralEngineStatusReport`) for the Settings row, the pill, get_status's and get_settings' `neural_engine`
    (`NeuralEngineStatusJSON.current()`, read like `motion_rendering`: never a probe or a job).
 9. **The restart** (`NeuralEngineRestart`, the only file with administrator rights in SkyCut): the click asks macOS for an
@@ -98,7 +98,7 @@
    step in the same shell, the start line again, then `kill -9` (67). Another process can't have taken the pid between that
    last check and the kill: the kernel hands pids out in order, so reusing one within those milliseconds would need about
    100,000 process starts. No `pkill`, `killall` or launchd target; no privileged helper, no new entitlement.
-   - **The child always ends while SkyCut runs, and when it quits** (`NeuralEngineChild`, the only file here that starts or kills a
+   - **The child always ends while SkyCut runs** (`NeuralEngineChild`, the only file here that starts or kills a
      process): its own deadline, ten minutes from its start, kept where it runs (never by a timer on the main actor), or Cancel,
      sends it SIGTERM and, a second later, SIGKILL, to that child only. Nothing starts once its end was asked for. Its output is
      read as it comes and waited for at most a second more, since the root script it started can keep the pipes open.
@@ -109,7 +109,8 @@
    - **No sentence promises a restart**, in the two places, the password dialog, get_status, the answers to the AI or its guide:
      they say what the click does (above), and of an earlier click only the recorded outcome. A word of restarting stands only in
      the button's name (Restart…, kept for what people look for), in the names the AI uses, and in "Restart cancelled" and "it had
-     already ended or restarted"; the guard reads every sentence, in the three languages.
+     already ended or restarted". The guard reads every sentence of the Neural Engine's folder and every other that names it, in the
+     three languages, for the words "restart", "reinici…", "重新启动" and "重启": another way of promising it is for the reader.
    - **The outcome says only what is proven.** osascript's own
      answer, when it gave one and the instance bears it out: 65 from one that still runs is "couldn't confirm it", a failure after
      which it is gone is "can't tell". After a child that gave none, "cancelled" only when a whole list of the processes has none of
@@ -156,4 +157,5 @@ nothing at launch, the words).
 - Force Quit or a crash with the password dialog up leaves osascript and its dialog behind, without its ten minutes (SkyCut is told
   only of a normal quit): a password typed then still stops the service, after the root script's checks as ever.
 - A child that macOS can't start or end within 4 s while SkyCut quits may outlive it (item 9).
-- A scan that misses a service SkyCut has never seen says "not running": there is no known instance to ask for.
+- A scan that misses a service SkyCut has never seen says "not running": there is no known instance to ask for. And macOS allows
+  several instances at once (never seen in the logs): SkyCut reads, and the click stops, the one it knows until that ends.
