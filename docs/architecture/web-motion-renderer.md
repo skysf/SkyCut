@@ -488,14 +488,15 @@ and size from the helper's read-back, the file's identity after the rename): a c
 from before code shots keeps the old rule. Every caller reuses a hit (same fingerprint, same frames) that shows what its render must
 (`WebMotionCache.Acceptance`: the moments, a composite's parts as recorded, no malformed moments for a call that asked), the
 inspector's Re-render included; an explicit whole render takes one only with a receipt that binds it, so a movie from before code
-shots is drawn again once, in its place. Only checks that compare two real renders pass `force`. Rendering a fingerprint again (a
-missing, failing or unbound receipt, or `force`) never removes the movie that clips, undo or a Save As may be reading: the system
-identity is compared in `verify`, then the movie and its receipt are published as a pair (`WebMotionReceipts.publish`, under the
-place's lock: never over a valid pair that shows the same, nor over a movie a project shows as an ordinary file (`.plain`, section
-17); the old receipt is set aside, and comes back when the movie can't be moved in; the movie is renamed in, its new receipt last, so
-a crash in between leaves no hit). Every save carries each movie with its receipt, checking sizes only (a file there that can't be
-this motion's movie refuses the save), and a render whose project was saved elsewhere meanwhile is carried into the new folder as a
-pair before its commit ([code shots](code-shots.md) section 4). The cache's receipt reads and writes, folder creation, the install and the sidecars (also Show Page's) run on
+shots is drawn again once, under a name of its own. Only checks that compare two real renders pass `force`. Rendering a fingerprint
+again (a missing, failing or unbound receipt) never replaces the movie that clips, undo, a Save As or another project may be reading:
+a movie that can't stand for the render keeps its name, and the render takes the next of its names (`WebMotionCache.places`, code
+shots item 21). The system identity is compared in `verify`, then the movie and its receipt are published as a pair
+(`WebMotionReceipts.publish`, under the place's lock, only where the name is free: a receipt left there is set aside and comes back
+when the movie can't go in; the movie is renamed in, its new receipt last, so a crash in between leaves no hit). Every save carries each
+movie with its receipt (a file already there under its name must be this motion's movie, by its recorded size or a passing receipt,
+else the save is refused), and a render whose project was saved elsewhere meanwhile is carried into the new folder as a pair before its
+commit ([code shots](code-shots.md) section 4). The cache's receipt reads and writes, folder creation, the install and the sidecars (also Show Page's) run on
 `WebMotionCacheFiles.queue`, not on the main thread or in the cooperative pool. Recovery's checks for a missing movie run on it
 too (since 2026-11-19; recovery runs on every preview rebuild and app activation, [case](../bugfixes/2026-11-19-drive-checks-on-main-thread.md)):
 the rule is `WebMotionProjectFiles.cache(for:projectURL:exists:)`, shared with the project load (which runs off the main thread
@@ -622,6 +623,10 @@ export waits for a slow drive):
 
 - Only SkyCut's own: a regular file with one link, named `motion-<64 hex>.mov`, directly in a real `SkyCut/Motion`, whose page is in a project
   beside the folder or whose receipt lies beside it.
+- **Known limit: a movie without its receipt that no project beside the folder names any more stays, however many of them pile up**
+  (Codex CXSHOTS7 B2, B3). Nothing proves such a file is SkyCut's, not even its page beside it, and another project's undo may still need
+  it, so no clean-up lists or deletes it. A Save As by SkyCut 0.18.85 and before carried no receipts, and a render never replaces a movie: it
+  leaves one like that under its name and takes the next ([code shots](code-shots.md) item 21).
 - A project beside the folder uses a movie when its file mentions the 64 digits anywhere, so a hidden clip, a field nobody thought of and a file
   of a newer format count. The open projects' clips in memory count too, asked again before each single deletion: their file may be two seconds
   behind, or not exist yet.

@@ -50,7 +50,8 @@ enum AIMotionFiles {
     static func restore(_ args: AIToolArguments, _ project: VideoEditProject) async throws -> AIToolResult {
         let others = args.others(than: ["restore", "project", "confirm_token"])
         guard others.isEmpty else {
-            throw AIToolError("restore=true goes alone: it renders every cleaned-up motion of the project again. Leave out: \(others.joined(separator: ", ")).")
+            throw AIToolError.refusal("restore=true goes alone: it renders every cleaned-up motion of the project again. Leave out: \(others.joined(separator: ", ")).",
+                                      reason: "restore_with_other", next: "Send set_motion restore=true in a call of its own.")
         }
         let url = project.documentURL
         guard case .cleaned(_, let movies, let seconds) = await WebMotionReadiness.of(project.state.allClips, projectURL: url) else {

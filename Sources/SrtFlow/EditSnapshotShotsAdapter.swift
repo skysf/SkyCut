@@ -85,8 +85,8 @@ enum EditSnapshotShotsAdapter {
             ?? "file:" + clip.sourceURL.standardizedFileURL.path
     }
 
-    /// What moves with each tied item when it follows: a tied line's translations (every line they were made from tied to one moment:
-    /// TimelineMomentFollow.translations), a tied clip's lines and the translations that are its words (rule 11: CaptionSourceFollow.voices).
+    /// What moves with each tied item when it follows: a tied line's translations (every line still there that they were made from tied:
+    /// TimelineMomentFollow.translations, the same call as the linkage's), a tied clip's lines and the translations that are its words (rule 11: CaptionSourceFollow.voices).
     static func followers(in state: TimelineState) -> [UUID: [SnapshotFollower]] {
         guard let companion = state.subtitleCompanion else { return [:] }
         let originals = Set(state.subtitleCues(of: .original).map(\.id))
@@ -95,7 +95,7 @@ enum EditSnapshotShotsAdapter {
             result[item, default: []].append(SnapshotFollower(id: follower.uuidString, kind: originals.contains(follower) ? "subtitle" : "translation"))
         }
         let lines = companion.cueMeta.filter { originals.contains($0.key) }.compactMapValues(\.tie)
-        for (translation, sources) in TimelineMomentFollow.translations(companion.translationLinks, of: lines) {
+        for (translation, sources) in TimelineMomentFollow.translations(companion.translationLinks, of: lines, among: originals) {
             for source in Set(sources) { add(translation, to: source) }
         }
         for (cue, voice) in CaptionSourceFollow.voices(in: state) { add(cue, to: voice.clip) }

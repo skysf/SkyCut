@@ -351,9 +351,8 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
       `drawn_again`, though neither was.
     - The page's `hit` (never in a page's list) counts as a moment for ties, `followed`, `off_moment` and `near_moment`, and is in none
       of the lists of moments.
-    - Two of part 2's leftovers show here: add_clips `follow` whose moment moved so near 0:00 during its awaits that the clip would
-      start before it lands at 0:00, tied at the second meant for the moment, and reads `off_moment` / `before_start`; merged tied lines
-      read `near_moment` / `gone`.
+    - One of part 2's leftovers shows here: merged tied lines read `near_moment` / `gone`. (An add_clips `follow` whose moment moved so near
+      0:00 meanwhile lands at 0:00 with its head trimmed, its hit on the moment, so nothing is off it.)
     - Kinds: `.moment`, `.drawnAgain`, `.tie` plain; `.offMoment` (its why optional), `.nearMoment`, `.steppedDown` need a look.
     - Cost: nothing without code shots or ties; else linear in shots, ties and items, with sorting by page, a binary search per moment, and
       for a moment missing in its placement those of its page and name elsewhere, for a tied second its item lost the clips of that file

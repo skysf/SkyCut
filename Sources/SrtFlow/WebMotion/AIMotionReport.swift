@@ -68,7 +68,9 @@ enum AIMotionReport {
                                "seams_checked_at": .number(Double(part.seamFramesDecoded))]
         }
         if placement.droppedParts {
-            payload["note"] = "This render drew every frame with the newest page: the shot's earlier parts are gone."
+            // Taken from the cache, nothing was drawn now (Codex CXSHOTS6 R9).
+            payload["note"] = rendered.cacheHit ? "The shot shows its newest page's movie, rendered before and reused: its earlier parts are gone."
+                : "This render drew every frame with the newest page: the shot's earlier parts are gone."
         }
         if let method = rendered.record.provenance?.method, method.used != method.wanted {
             payload["method"] = ["used": .string(method.used), "wanted": .string(method.wanted), "why": method.why.map(JSONValue.string) ?? .null]
@@ -88,18 +90,22 @@ enum AIMotionReport {
                                        "guide": "skycut_guide topic=set_motion"]), isError: true)
     }
 
-    static func failure(_ error: Error) -> AIToolResult {
+    /// `range`: the call drew part of a shot (else its next step can't be "without range").
+    static func failure(_ error: Error, range: Bool) -> AIToolResult {
         // Part of a shot that can't be drawn this way: one reason, and the whole shot is the next step (code-shots plan 7.2); a movie from
         // before code shots is drawn once as it is, and then the part can be (Codex CXSHOTS4 C6).
         let whole = "Render the whole shot: the same set_motion call without range."
         if let refusal = error as? WebMotionPartRender.Refusal {
-            let once = "Render the shot once as it is: set_motion with only its clip_id. Then repeat this call."
-            return refused(reason: refusal.reason, message: refusal.message, next: refusal.reason == "receipt_unbound" ? once : whole)
+            return refused(reason: refusal.reason, message: refusal.message, next: refusal.next ?? whole)
         }
-        if case WebMotionRenderError.partRefused(let refusal) = error { return refused(reason: refusal.reason.rawValue, message: refusal.message, next: whole) }
-        // A capability failure reaches the AI only where no other method may be tried: a range keeps the shot's recorded method.
+        if case WebMotionRenderError.partRefused(let refusal) = error {
+            return refused(reason: refusal.reason.rawValue, message: refusal.message, next: refusal.reason == .baseChanged ? "Repeat this call." : whole)
+        }
+        // A capability failure reaches the AI only where no other method may be tried: a range, and a shot drawn again from its parts, keep
+        // the shot's recorded method.
         if case WebMotionRenderError.capability(let failure) = error {
-            return refused(reason: "method_unavailable", message: "The shot's method can't draw here now: \(failure.why)", next: whole)
+            return refused(reason: "method_unavailable", message: "The shot's method can't draw here now: \(failure.why)",
+                           next: range ? whole : "Draw the whole shot with another method its page names: set_motion with only its clip_id (its earlier parts go).")
         }
         var payload: [String: JSONValue] = ["error": .string(String(describing: error)), "changed": false,
                                           "guide": "skycut_guide topic=set_motion"]

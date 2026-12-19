@@ -10,6 +10,8 @@ import SrtFlowMCPKit
 // 和底下的段整个没了又不是真删所以留在原地的（`left_subtitles`，少见）—— 人在时间线上一眼看得见，AI 只能从这里知道。
 // Clips moved before 0:00 with their picture lost their head to stay in sync (`trimmed_heads`, 2026-11-17): a J cut's lead-in is
 // shorter afterwards, which the AI cannot see.
+// Translations kept whole because a line they translate is tied to a code shot's moment (`kept_translations`, 2026-12-19): not among the left
+// ones, which the AI is told to delete when they no longer belong.
 // Items tied to a code shot's moment that followed it (`followed`), and the ones whose moment moved but which stayed, with why
 // (`not_followed`: before_start, voice_over_voice, moment_unknown; code-shots plan 6.4), read from the final placement.
 // 什么都没动就不带（开关关着、或者这次没碰主轨的画面）。
@@ -36,6 +38,10 @@ enum AILinkageReport {
         if !report.leftCues.isEmpty {
             entry["left_subtitles"] = list(report.leftCues, ids)
             notes.append("Left subtitles sat on picture that is gone without a delete, so they stayed where they were: delete them with delete_items if they no longer belong.")
+        }
+        if !report.keptCues.isEmpty {
+            entry["kept_translations"] = list(report.keptCues, ids)
+            notes.append("Translations in kept_translations stayed whole where they were, although V1 was trimmed, sped up or deleted under them: a line they translate is tied to a code shot's moment and stays.")
         }
         if !report.trimmedHeads.isEmpty {
             // Pushed before 0:00 with their picture (a J cut's lead-in): trimmed to stay in sync, not clamped (LinkageHeadTrims).

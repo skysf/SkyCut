@@ -25,6 +25,7 @@ import SrtFlowWebMotionKit
     try await runMotionShotAIChecks(fixture)
     try await runMotionShotMethodChecks(fixture)
     try await runMotionShotWholeChecks(fixture)
+    try await runMotionShotRepairChecks(fixture)
 }
 
 /// 1 s at the project's 24 fps, 320 × 180, opaque: a box that turns `late` from `from` seconds on; one moment, 'land' at 0.75 s.

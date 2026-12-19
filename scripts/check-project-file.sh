@@ -161,6 +161,7 @@ xcrun swiftc \
   checks/ProjectFile/SoundRole.swift \
   checks/ProjectFile/MotionFormat.swift \
   checks/ProjectFile/MotionMarks.swift \
+  checks/ProjectFile/MotionSaveAs.swift \
   checks/ProjectFile/EditingStyle.swift \
   checks/ProjectFile/EmptyProject.swift \
   checks/ProjectFile/HandsOff.swift \

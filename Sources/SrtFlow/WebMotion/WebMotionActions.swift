@@ -191,20 +191,27 @@ enum WebMotionActions {
             guard project.isCurrentGeneration(generation), !Task.isCancelled else { break }
             let folder = cacheDirectory(for: project)
             guard rendered.file.deletingLastPathComponent().standardizedFileURL != folder.standardizedFileURL else { return (rendered, info) }
-            let (source, result) = (rendered.file, rendered.result), destination = folder.appendingPathComponent(rendered.file.lastPathComponent)
-            let parts = rendered.record.parts
+            let (source, result, parts) = (rendered.file, rendered.result, rendered.record.parts)
+            // The names its movie may have there, the one it has now first (another movie there keeps its name; CXSHOTS6 R1).
+            let names = rendered.names.isEmpty ? [rendered.file.lastPathComponent] : rendered.names.map { "motion-\($0).mov" }
+            let destinations = names.map { folder.appendingPathComponent($0) }
             let carried = try await MediaReadQueue.run(on: WebMotionCacheFiles.queue) {
                 Result {
-                    let carried = try WebMotionReceipts.carry(source, result: result, to: destination,
+                    let carried = try WebMotionReceipts.carry(source, result: result, to: destinations,
                                                               accepts: { adoptable($0, as: result, parts: parts, strict: strict, whole: whole) })
-                    WebMotionProjectFiles.CleanMark.remove(beside: destination)
+                    WebMotionProjectFiles.CleanMark.remove(beside: destinations[carried.index])
                     return carried
                 }
             }.get()
-            (rendered.file, rendered.result) = (destination, carried.result)
+            (rendered.file, rendered.result) = (destinations[carried.index], carried.result)
+            if carried.index > 0, rendered.names.indices.contains(carried.index) {
+                let name = rendered.names[carried.index]
+                rendered.record.provenance?.fingerprint = name
+                rendered.names = [name] + rendered.names.filter { $0 != name }
+            }
             if carried.adopted {
                 (rendered.record, rendered.cacheHit) = (WebMotionCache.recording(carried.result, in: rendered.record), true)
-                info = try await MediaProbe.probe(url: destination, ffmpeg: nil).get()
+                info = try await MediaProbe.probe(url: rendered.file, ffmpeg: nil).get()
             }
         }
         throw AIToolError(L10n("The project, clip, or source track changed during rendering. The movie was kept in the cache; no edit was applied."))

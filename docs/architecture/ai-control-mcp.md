@@ -1615,8 +1615,10 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
       `moment_unknown`, `moment_not_shown`, `too_far`, `unknown_item`, `not_a_shot`, `ties_with_other`, `ties_invalid`.
     - `add_clips` `follow: "<shot id>.<moment>"` lands an item's hit (else its start) on a moment and ties it there; refused
       beside start, hit_at, insert=true or sound=separate (`follow_with_other`), and for a picture not bound for V2 or higher
-      (`not_tieable`), each with its `next_step`. After the call's last await the moment is looked at again: gone or no longer shown,
-      the call is refused and adds nothing; its time is read once more inside the commit.
+      (`not_tieable`), each with its `next_step`. Right before the commit, after the call's last await, the moment is looked at again:
+      gone or no longer shown, the call is refused and adds nothing; moved, the landing is worked out again from where it is now (near
+      0:00 the item's head is trimmed), refused when too little of it would be left (`moment_too_early`), when its hit is outside what
+      plays of the file (`hit_outside`) or when the tie couldn't be stored or wouldn't hold (`too_far`, `not_tieable`).
     - set_motion's answer adds `moments`, `moment_warnings`, up to three shown moments in `look_times`, `note` when a whole render
       dropped a recipe, and `method {used, wanted, why}` when the movie was drawn with a simpler method; its renders are the only
       strict ones (a malformed `window.motion.moments` fails `frame_entry` in the AI's own call). Results that report linkage add

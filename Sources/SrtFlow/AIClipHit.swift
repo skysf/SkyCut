@@ -20,8 +20,17 @@ enum AIClipHit {
         var sourceIn: Double
         /// The source second that lands on hit_at.
         var hit: Double
+        /// The source_in the AI gave (nil = none): what the landing is worked out from.
+        var asked: Double?
         /// The source_in the AI asked for (nil = none), when the shortfall moved it later.
-        var askedSourceIn: Double?
+        var askedSourceIn: Double? { asked.flatMap { abs(sourceIn - $0) > 1e-9 ? $0 : nil } }
+
+        /// The same hit on another timeline second (the moment an item follows moved while it was prepared, AIClipFollow), worked out from
+        /// the source_in asked: a head trimmed for the second before comes back when there is room for it now.
+        func on(_ hitAt: Double) -> Landing {
+            let placed = AIClipHit.placement(hitAt: hitAt, hit: hit, sourceIn: max(0, asked ?? 0))
+            return Landing(start: placed.start, sourceIn: placed.sourceIn, hit: hit, asked: asked)
+        }
     }
 
     /// The reason an adjustment gives when hit_at set the start, or moved an asked source_in.
@@ -53,8 +62,7 @@ enum AIClipHit {
             }
         }
         let placed = placement(hitAt: hitAt, hit: second, sourceIn: from)
-        let moved = sourceIn != nil && abs(placed.sourceIn - from) > 1e-9
-        return Landing(start: placed.start, sourceIn: placed.sourceIn, hit: second, askedSourceIn: moved ? sourceIn : nil)
+        return Landing(start: placed.start, sourceIn: placed.sourceIn, hit: second, asked: sourceIn)
     }
 
     private static func strongestAccent(_ url: URL?, name: String, from: Double, to: Double, index: Int) async throws -> Double {
