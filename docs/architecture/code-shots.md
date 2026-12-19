@@ -152,8 +152,9 @@
     item left off its moment stays there, reported by the receipt, until it is tied again.
 14. Results that report linkage add `followed` and `not_followed: [{id, why}]`, read from the final placement (`AILinkageReport`).
     `moved` counts rule 14's moves too; the note that V1's clips moved things appears only when V1's rules moved something.
-15. Cost: an early return when nothing is tied and nothing was cut; linear in the timeline's items otherwise. The checks plan
-    2,000 items with 500 ties and 200 shots within 0.5 s, and 120 drag steps over 400 generated lines within 0.75 s.
+15. Cost: an early return when nothing is tied and nothing was cut; otherwise the timeline's items times the ones that move: as shipped
+    0.002 s for 600 items with 100 ties, 0.02 s for 2,000 with 500 (M1, 2026-12-19). The checks' unoptimised build plans the latter, with
+    200 shots, within 2 s (0.34 s on an M1, 0.6 s on GitHub's runner), and 120 drag steps over 400 generated lines within 0.75 s.
 
 ### Subtitles
 

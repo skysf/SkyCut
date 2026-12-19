@@ -4,6 +4,7 @@ import Foundation
 // the production API and runner with the real helper (`SRTFLOW_WEB_MOTION_HELPER`), and its main-thread heartbeat must
 // keep beating through every hostile page. docs/architecture/web-motion-renderer.md.
 
+setbuf(stdout, nil)   // every line as it comes: a run stopped at its bound still shows how far it got
 Task { @MainActor in
     guard !Fixture.helper.isEmpty, FileManager.default.isExecutableFile(atPath: Fixture.helper) else {
         print("✗ SRTFLOW_WEB_MOTION_HELPER does not point at the built skycut-web-motion (scripts/check-web-motion.sh sets it)")

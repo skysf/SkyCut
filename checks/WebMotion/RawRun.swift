@@ -4,7 +4,7 @@ import SrtFlowWebMotionKit
 // One helper run through SkyCut's low-level runner (`WebMotionHelperProcess`), so a check can see the pids, the peak
 // memory and how long it took — bounded: a run that outlives `within` (a sabotaged lock, a backstop that no longer fires)
 // is stopped by killing the processes started from that helper path (only this check's own helper or fake scripts) and
-// reported as timed out, instead of hanging the check until its 600 s watchdog.
+// reported as timed out, instead of hanging the check until its 900 s watchdog.
 
 struct RawRun {
     let report: WebMotionHelperProcess.Report
