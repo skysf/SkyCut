@@ -91,7 +91,6 @@ struct WaveformPeaks: Sendable {
     func extremes(channel: Int?, from: Int, to: Int, level: Int) -> (min: Float, max: Float)? {
         guard to > from, !chunks.isEmpty else { return nil }
         let bucketSize = Self.samplesPerBucket(level: level)
-        let channels = channel.map { [$0] } ?? Array(0..<channelCount)
         var low: Int16 = .max
         var high: Int16 = .min
         var found = false
@@ -99,24 +98,35 @@ struct WaveformPeaks: Sendable {
         let firstChunk = max(0, from / Self.framesPerChunk)
         let lastChunk = min(chunks.count - 1, (to - 1) / Self.framesPerChunk)
         guard firstChunk <= lastChunk else { return nil }
-        for chunkIndex in firstChunk...lastChunk {
+        // Asked for every pixel column of every waveform at each step of a scroll: no list is made here, and the buckets are read in place.
+        var chunkIndex = firstChunk
+        while chunkIndex <= lastChunk {
             let chunk = chunks[chunkIndex]
+            chunkIndex += 1
             let localFrom = max(0, from - chunk.startFrame)
             let localTo = min(chunk.frameCount, to - chunk.startFrame)
             guard localTo > localFrom, chunk.levels.indices.contains(level) else { continue }
             let firstBucket = localFrom / bucketSize
             let lastBucket = (localTo - 1) / bucketSize
-            for ch in channels where chunk.levels[level].indices.contains(ch) {
-                let pairs = chunk.levels[level][ch]
-                let upper = min(lastBucket, pairs.count / 2 - 1)
-                guard firstBucket <= upper else { continue }
-                pairs.withUnsafeBufferPointer { buffer in
-                    for bucket in firstBucket...upper {
-                        low = min(low, buffer[bucket * 2])
-                        high = max(high, buffer[bucket * 2 + 1])
+            let channels = chunk.levels[level]
+            var ch = channel ?? 0
+            let lastChannel = channel ?? channelCount - 1
+            while ch <= lastChannel {
+                if channels.indices.contains(ch) {
+                    channels[ch].withUnsafeBufferPointer { pairs in
+                        let upper = min(lastBucket, pairs.count / 2 - 1)
+                        guard firstBucket <= upper, let start = pairs.baseAddress else { return }
+                        var bucket = start + firstBucket * 2
+                        let end = start + upper * 2
+                        while bucket <= end {
+                            if bucket[0] < low { low = bucket[0] }
+                            if bucket[1] > high { high = bucket[1] }
+                            bucket += 2
+                        }
+                        found = true
                     }
                 }
-                found = true
+                ch += 1
             }
         }
         guard found else { return nil }
