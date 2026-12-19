@@ -107,7 +107,8 @@ ever shown. Pinned by `checks/NeuralEngine/RestartScriptChecks.swift` and `Resta
 | Hardened runtime | The same call works in an ad-hoc signed binary with `--options runtime`, with and without SkyCut's entitlements (once) |
 | Quitting under it | A process with such a script under way ended 0.04–0.05 s after `terminate` or `exit`; the script's shell went on by itself |
 | Is the next script another one to macOS? | 300 scripts made and let go in turn had the ids 1 to 256 and then 1 again: an id comes back after 256 others (once, from AppleScript's own event log). StandardAdditions keeps the administrator's permission by that id (read in its code, not documented) |
-| SkyCut's environment | With `SHELLOPTS=xtrace` and a command in `PS4`, the shell ran that command; with an exported function named `[`, the root script (as this user, on a `sleep` of the probe's) passed its checks and reached its kill. With `SHELLOPTS` out of the environment and `env -i`, neither |
+| SkyCut's environment | A plain `/bin/sh` of this user: with `SHELLOPTS=xtrace` and a command in `PS4` it ran that command; with an exported function named `[`, the root script (on a `sleep` of the probe's) passed its checks and reached its kill. With `SHELLOPTS` out of the environment and `env -i`, neither |
+| The shell macOS starts as root | Not tested as root. macOS's launcher (`Security.framework/authtrampoline`, read in its code) starts it with `_BASH_IMPLICIT_DASH_PEE=-p`; with that variable, `/bin/sh` of this user was in privileged mode (`p` in `$-`) and took neither the trace nor the function (once). So it is expected to ignore both |
 
 What isn't known without the real dialog: its title and icon, whether it goes when SkyCut does, and whether a second click within
 five minutes is asked for the password (the manual list, [the Neural Engine](../architecture/neural-engine.md) section 3).

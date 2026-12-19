@@ -9,9 +9,10 @@ import Foundation
 // process (NSAppleScript), so macOS's password dialog names SkyCut (a child osascript had it named "osascript", 0.18.86); the pid,
 // the start line and SkyCut's own prompt are the values of that call, never source. Its shell script, as root, checks that the pid
 // runs as root with the same start line (else 65: nothing stopped), that its executable is the service's (else 66) and, as its
-// last step before it, the start line again, then sends `kill -9` (else 67). It starts with an empty environment, and the shell
-// macOS starts before it, with SkyCut's, runs only that hand-over and no trace: what another program of this user put there (a
-// function named `[`, a command in PS4) isn't run as root.
+// last step before it, the start line again, then sends `kill -9` (else 67). Hardened: it starts with an empty environment, and the
+// shell macOS starts before it, with SkyCut's, runs only that hand-over and no trace. What another program of this user may have put
+// there (a function named `[`, a command in PS4) takes over a plain /bin/sh; macOS's root start is expected to ignore it (read in its
+// launcher's code, not tested as root), and the script doesn't rely on that (neural-engine.md item 9).
 // The wait for the password is the person's: only macOS's dialog has a Cancel, SkyCut sets it no end, and nothing of SkyCut's waits
 // for it, quitting least of all (the thread and its request to macOS end with the process).
 // This is the only AppleScript in SkyCut's process, one at a time (`isRunning`): two made at the same moment on two threads were
@@ -199,7 +200,8 @@ final class NeuralEngineRestart {
 
     /// Calls the handler of a script made for this one call, with `values` as its parameters, and lets go of the script.
     nonisolated private static func call(_ source: String, _ values: [String]) -> Answer {
-        // macOS starts a shell with SkyCut's environment. With a trace switched on there, it would run what PS4 says, as root.
+        // macOS starts a shell with SkyCut's environment. A plain one with a trace switched on there runs what PS4 says; macOS's root
+        // start is expected not to, and this doesn't rely on it.
         unsetenv("SHELLOPTS")
         return autoreleasepool {
             guard let script = NSAppleScript(source: source) else { return Answer(text: "the script couldn't be made") }

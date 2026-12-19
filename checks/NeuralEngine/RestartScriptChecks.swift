@@ -99,8 +99,10 @@ private func valueChecks() {
     check(!broken.done && broken.number != nil, "a script that can't be compiled is an error like the others (\(broken))")
 }
 
-/// A shell reads its options, and functions to use in the place of commands, from the environment it is started with, and macOS
-/// starts the script's with SkyCut's own: nothing set there (by any program of this user) may make the script run anything else.
+/// A plain shell reads its options, and functions to use in the place of commands, from the environment it is started with, and macOS
+/// starts the script's with SkyCut's own. As root it is expected to ignore them (bash's privileged mode: neural-engine.md item 9);
+/// these scripts run as this user, in a plain one, so this pins that the script is safe without relying on that: nothing set there
+/// (by any program of this user) makes it run anything else.
 private func environmentChecks() {
     group("restart: nothing in SkyCut's environment makes the script run anything else")
     let mark = FileManager.default.temporaryDirectory.appendingPathComponent("SkyCut-restart-mark-\(UUID().uuidString)").path

@@ -133,12 +133,15 @@
      ask, the same constant script runs, on the person's click, on a target looked up for that click; nothing else can: no other
      AppleScript is made in SkyCut's process, and macOS shares that permission with no other program (`system.privilege.admin`:
      `shared` false).
-   - **Nothing of SkyCut's environment reaches the root script.** macOS starts a shell for it with SkyCut's environment, which any
-     program of the same user can write to before SkyCut starts (`launchctl setenv`). A shell takes options and functions from
-     there: a trace with a command in `PS4` ran that command, and a function named `[` took the root script past its checks
-     ([the case](../bugfixes/2026-12-19-neural-engine-dialog-names-osascript.md)). So `SHELLOPTS` is taken out of SkyCut's
+   - **Hardened: nothing of SkyCut's environment reaches the root script.** macOS starts a shell for it with SkyCut's environment,
+     which any program of the same user can write to before SkyCut starts (`launchctl setenv`). A plain `/bin/sh` takes options and
+     functions from there: run as this user, a trace ran the command in `PS4`, and a function named `[` took the root script past
+     its checks. macOS's root start is expected to ignore both: its launcher (`Security.framework/authtrampoline`, read in its code
+     on 26.7.3) starts the shell in bash's privileged mode (`_BASH_IMPLICIT_DASH_PEE=-p`), in which a shell of this user took
+     neither; that is undocumented, and wasn't tested as root. The script doesn't rely on it: `SHELLOPTS` is taken out of SkyCut's
      environment before the call, and that first shell's only command hands over to one with an empty environment, which runs the
      root script: `exec /usr/bin/env -i /bin/sh -c …` (no function takes the place of `exec` or of an absolute path; tried).
+     [The case](../bugfixes/2026-12-19-neural-engine-dialog-names-osascript.md).
    - **No sentence promises a restart**, in the two places, the password dialog, get_status, the answers to the AI or its guide:
      they say what the click does (above), and of an earlier click only the recorded outcome. A word of restarting stands only in
      the button's name (Restart…, kept for what people look for), in the names the AI uses, and in "Restart request in progress…",
