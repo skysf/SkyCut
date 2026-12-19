@@ -66,15 +66,17 @@ enum WebMotionPartRender {
                 + "this call changes one of them. Render the whole shot.")
         }
         try sameMethod(record, as: old)
+        // Before the movie: whatever would bring it back draws it from this recipe, so with an unreadable one only a whole render works
+        // (Codex CXSHOTS7 B7).
+        if WebMotionParts.problem(with: old) != nil {
+            throw Refusal(reason: "recipe_unreadable", message: "This shot's record of its parts can't be read: render the whole shot.")
+        }
         let (receipt, there, cleaned) = await MediaReadQueue.run(on: WebMotionCacheFiles.queue) {
             (WebMotionReceipts.hit(clip.sourceURL), WebMotionCacheFiles.kind(at: clip.sourceURL) != nil,
              WebMotionProjectFiles.CleanMark.read(beside: clip.sourceURL) != nil)
         }
         guard let receipt, WebMotionReceipts.complete(receipt), let digest = receipt.movieSHA256, let file = receipt.movieFile else {
             throw unusable(old, there: there, cleaned: cleaned)
-        }
-        if WebMotionParts.problem(with: old) != nil {
-            throw Refusal(reason: "recipe_unreadable", message: "This shot's record of its parts can't be read: render the whole shot.")
         }
         try await sameKey(old, key: key, beside: clip.sourceURL)
         let frames = try range(from: from, to: to, of: old)

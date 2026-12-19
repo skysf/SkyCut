@@ -81,7 +81,7 @@ enum AIMotionTool {
                 result = answer
                 AIJobs.shared.finish(job, .done, detail: ["result": answer.payload])
             } catch {
-                let answer = AIMotionReport.failure(error)
+                let answer = AIMotionReport.failure(error, range: request.range != nil)
                 result = answer
                 let cancelled = Task.isCancelled || error is CancellationError
                 AIJobs.shared.finish(job, cancelled ? .cancelled : .failed,

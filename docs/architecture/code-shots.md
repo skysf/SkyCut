@@ -177,7 +177,8 @@
 2. Then, before rendering, with one reason code each, `changed: false` and a next step that works (the whole shot, the same call
    without `range`, unless noted): `clean_up_running` (the same call when it is done); `not_rendered` (no movie yet); `timing_differs` (the merged record changes the length,
    hit, size, frame rate or forced format); `method_differs` (the new page doesn't name the method the kept frames were drawn with,
-   or names methods where the old page named none); `receipt_unbound`, `movie_missing`, `movie_cleaned` (item 3); `recipe_unreadable`; `method_unavailable` (the recorded
+   or names methods where the old page named none); `recipe_unreadable` (looked at before the movie: whatever would bring that back
+   draws it from the recipe); `receipt_unbound`, `movie_missing`, `movie_cleaned` (item 3); `method_unavailable` (the recorded
    method can't draw here now); `key_changed` (the movie's key isn't what its record renders on this Mac today with its recorded
    method: another system, fonts or method); `range_outside`, `range_empty` (a range inside the shot); `range_whole` (every frame: a
    whole render); `past_caps`; and while it draws, `base_changed` (the same call again).

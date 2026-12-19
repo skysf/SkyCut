@@ -17,6 +17,7 @@ import SrtFlowWebMotionKit
     try await cleanedShotComesBack(fixture, part.clip)
     try await partsSurviveALostFile(fixture, part.clip.id, lost: "receipt")
     try await partsSurviveALostFile(fixture, part.clip.id, lost: "movie")
+    try await unreadableRecipe(fixture, part.clip.id)
     try await receiptsSetAside(fixture)
     try await notAReceiptStays(fixture)
 }
@@ -77,6 +78,32 @@ import SrtFlowWebMotionKit
                   "…which draws it again with every part it had: \(drawn.payload)")
     let range = try await fixture.completed(try await fixture.call(["clip_id": id, "parameters": ["late": lost == "movie" ? "#3355cc" : "#cc5533"], "range": [0.5, 1.0]]))
     motionRequire(!range.failed && project.state.clip(with: shot)?.webMotion?.parts != nil, "…and then the range works: \(range.payload)")
+}
+
+/// A shot drawn in parts whose recipe can't be read, its movie cleaned up or gone too: every recovery fails on that recipe, so the refused
+/// range names the whole render, and that works (Codex CXSHOTS7 B7).
+@MainActor private func unreadableRecipe(_ fixture: MotionFixture, _ shot: UUID) async throws {
+    let project = fixture.project
+    guard let movie = project.state.clip(with: shot)?.sourceURL, var parts = project.state.clip(with: shot)?.webMotion?.parts else { return motionRequire(false, "the shot is drawn in parts") }
+    (parts.parts[0].start, parts.parts[0].end) = (5, 2)
+    project.applyDocumentRepair { $0.update(shot) { $0.webMotion?.parts = parts } }
+    for file in [movie, WebMotionReceipts.url(beside: movie)] { try FileManager.default.removeItem(at: file) }
+    guard let clip = project.state.clip(with: shot) else { return motionRequire(false, "the shot is there") }
+    for cleaned in [true, false] {
+        if cleaned { try WebMotionProjectFiles.CleanMark(cleanedAt: Date(), bytes: 1_000_000, seconds: 1).write(beside: movie) } else { WebMotionProjectFiles.CleanMark.remove(beside: movie) }
+        var refusal: WebMotionPartRender.Refusal?
+        do { _ = try await WebMotionPartRender.plan(ShotPage.revised(clip, ["late": "#8844cc"]), over: clip, from: 0.5, to: 1.0, cleaningUp: false) } catch let error as WebMotionPartRender.Refusal { refusal = error }
+        motionRequire(refusal?.reason == "recipe_unreadable" && refusal?.next == nil,
+                      "a range over a shot whose recipe can't be read, its movie \(cleaned ? "cleaned up" : "gone"), names the whole render: \(String(describing: refusal?.reason)) \(refusal?.next ?? "")")
+    }
+    let id = JSONValue.string(AIShortIDs(state: project.state).short(shot))
+    let whole = try await fixture.completed(try await fixture.call(["clip_id": id, "parameters": ["late": "#8844cc"]]))
+    motionRequire(!whole.failed && project.state.clip(with: shot)?.webMotion?.parts == nil, "…which works: \(whole.payload)")
+    // The recorded method can't draw: a range is told to leave range out; a shot being drawn again from its parts has none to leave out.
+    let lost = WebMotionRenderError.capability(.init(method: "webgpu", kind: .contextLost, why: "the graphics device went away"))
+    let next = [true, false].map { AIMotionReport.failure(lost, range: $0).payload["next_step"]?.stringValue ?? "" }
+    motionRequire(next[0].contains("without range") && !next[1].contains("without range") && next[1].contains("only its clip_id"),
+                  "a method that can't draw here: the next step isn't the call that just failed: \(next)")
 }
 
 /// The status a job ends with (a restore's answer is in its detail, not a result).
