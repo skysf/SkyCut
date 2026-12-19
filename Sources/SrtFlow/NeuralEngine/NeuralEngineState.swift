@@ -9,13 +9,14 @@ import Foundation
 // unavailable, since when and the longest wait; apart from it, the service's own line (not read, not running, unreadable, idle,
 // busy for how long).
 // The rules (plan 6.2): only attempts of the current instance count (a replacement, or a stop by the person's restart, makes
-// older ones stale: they only hold slots, in NeuralWork, which asks here which those are); an attempt begun with no instance
-// running belongs to the first one seen; a kind is back only when a
+// older ones stale); an attempt begun with no instance running belongs to the first one seen; a late attempt keeps new ones of its
+// kind from starting only while it can still be waiting for the service (else it holds its slot and nothing more: NeuralWork asks
+// here which those are); a kind is back only when a
 // current-instance attempt succeeds (a late one included), never on errors or on time alone (hysteresis: nothing leaves slow by
 // waiting, and stuck stays stuck through the service's idle gaps until that success or a replacement, so the pill doesn't flap);
 // busy only from the CPU delta of two readings of one instance at least 60 s apart, and for how long from the stretch of such
-// readings without an idle one, never from the CPU time of its whole life; cold start is normal with no busy check before a
-// first attempt.
+// readings without an idle one or a pause in the readings, never from the CPU time of its whole life; cold start is normal with
+// no busy check before a first attempt.
 // What it doesn't: running attempts or their slots (NeuralWork), reading the service (NeuralEngineService), when to read it and
 // the report's other parts (NeuralEngineMonitor), words and views.
 
@@ -87,6 +88,9 @@ struct NeuralEngineState: Sendable {
     static let stuckAfter: Double = 600
     static let busyShare = 0.5
     static let readingGap: Double = 60
+    /// Readings further apart than this don't continue each other (they stop while nothing needs them): what was read before the
+    /// pause says nothing about now.
+    static let longestPause: Double = 180
     static let window = 10
     static let busyNeeded = 7
 
@@ -97,9 +101,13 @@ struct NeuralEngineState: Sendable {
     private(set) var instance: Instance?
     /// When a current-instance attempt of each kind last succeeded: attempts started before it no longer make it late.
     private(set) var succeeded: [Kind: Double] = [:]
-    /// When a current-instance attempt of any kind last succeeded; nil again once the instance is replaced or stopped (a
-    /// restart's "checking" ends at the next one).
+    /// When a current-instance attempt of any kind last succeeded; nil again once the instance is replaced or stopped.
     private(set) var lastSuccess: Double?
+    /// Since the person's restart ended the service SkyCut used, nothing of SkyCut's has succeeded yet: nothing waits for it any
+    /// more, but that isn't known to work either (a restart's "checking" ends with it).
+    private(set) var unproven = false
+    /// The latest look at the service (a reading, or an attempt's start that found one) found none running.
+    private(set) var dormant = false
     /// Stuck since it was proven, until nothing of the current instance is late any more (a success or a replacement).
     private(set) var stuckProven = false
     /// The instance the person's restart ended: gone for good, so a reading or a lookup that still names it is an old one.
@@ -127,6 +135,7 @@ struct NeuralEngineState: Sendable {
         if didSucceed, current {
             succeeded[attempt.kind] = time
             lastSuccess = time
+            unproven = false
             late[attempt.kind] = nil
         } else if late[attempt.kind]?.attempt == id {
             late[attempt.kind]?.until = time
@@ -136,7 +145,9 @@ struct NeuralEngineState: Sendable {
     mutating func record(_ reading: Reading) {
         if let seen = reading.instance, seen == stopped { return }
         if let ending, reading.instance != ending { retire(ending) }
+        dormant = reading.instance == nil
         if let seen = reading.instance { observe(seen) }
+        if let last = readings.last, reading.at - last.at > Self.longestPause { readings = [] }
         if reading.instance != readings.last?.instance { busySince = nil }
         readings.append(reading)
         switch verdict(at: readings.count - 1) {
@@ -162,7 +173,11 @@ struct NeuralEngineState: Sendable {
     private mutating func retire(_ target: Instance) {
         stopped = target
         ending = nil
-        guard instance == target else { return }   // another one was seen already: observe made its attempts stale
+        guard instance == target else {   // another one was seen already: observe made the old attempts stale
+            unproven = lastSuccess == nil
+            return
+        }
+        unproven = true
         instance = nil
         late = late.filter { isCurrent($0.value.instance) }
         stuckProven = false
@@ -194,6 +209,7 @@ struct NeuralEngineState: Sendable {
     /// A running instance seen. A different one than before is a replacement: what was late on the old one is stale. Attempts
     /// begun with none running belong to the first one seen.
     private mutating func observe(_ seen: Instance) {
+        dormant = false
         guard seen != instance else { return }
         let replaced = instance != nil
         for (id, attempt) in open where attempt.instance == nil { open[id]?.instance = seen }
@@ -211,17 +227,28 @@ struct NeuralEngineState: Sendable {
     /// The kinds SkyCut can't use now: late on the current instance.
     var lateKinds: Set<Kind> { Set(late.filter { isCurrent($0.value.instance) }.map(\.key)) }
 
-    /// The kinds with a current-instance attempt still running past its soft deadline (and no success since it started):
-    /// NeuralWork starts no new attempts of them (plan 7).
+    /// The kinds with an attempt still running past its soft deadline that new ones would wait behind: NeuralWork starts no new
+    /// attempts of them (plan 7).
     func waitingKinds(at now: Double) -> Set<Kind> {
-        Set(open.values.filter { attempt in
-            isCurrent(attempt.instance) && now - attempt.start >= attempt.kind.softDeadline
-                && !(succeeded[attempt.kind].map { attempt.start < $0 } ?? false)
-        }.map(\.kind))
+        let beside = slotHolders
+        return Set(open.filter { now - $0.value.start >= $0.value.kind.softDeadline && !beside.contains($0.key) }.map(\.value.kind))
     }
 
-    /// The open attempts of an instance since replaced or stopped: they only hold their slots.
-    var staleAttempts: Set<UInt64> { Set(open.filter { !isCurrent($0.value.instance) }.keys) }
+    /// The open attempts that hold their slots and nothing else, so new work of their kind may start beside them: of an instance
+    /// since replaced or stopped, older than a success of their kind (it works), or any while no service runs (there is nothing
+    /// they could be waiting for; the state still counts them, so it doesn't say SkyCut works).
+    var slotHolders: Set<UInt64> { Set(open.filter { dormant || isPast($0.value) }.keys) }
+
+    /// The ones of them no restart can help: with no service running, only once late for ten minutes (before, they may just be
+    /// slow).
+    func lostAttempts(at now: Double) -> Set<UInt64> {
+        Set(open.filter { isPast($0.value) || (dormant && now - $0.value.start >= Self.stuckAfter) }.keys)
+    }
+
+    /// Of an instance since replaced or stopped, or older than a success of its kind.
+    private func isPast(_ attempt: Attempt) -> Bool {
+        !isCurrent(attempt.instance) || (succeeded[attempt.kind].map { attempt.start < $0 } ?? false)
+    }
 
     /// What the rules say at `now` (marking lateness and a proven stuck on the way).
     mutating func evaluation(at now: Double) -> Evaluation {

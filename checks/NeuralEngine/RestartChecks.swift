@@ -118,7 +118,7 @@ private func running() -> InstanceBox {
     staying.value = nil
     stillLedger.record(.init(at: stillLedger.clock(), instance: nil, cpuSeconds: nil))
     check(await eventually { stillMonitor.report.restart == .stopped(checking: true) }, "once a reading no longer finds it: stopped, checking")
-    checkEqual(stillLedger.staleAttempts, [waiting], "and what waited on it is stale")
+    checkEqual(stillLedger.slotHolders, [waiting], "and what waited on it is stale")
 
     let none = RecorderRunner(), gone = InstanceBox()
     gone.value = nil
@@ -127,7 +127,7 @@ private func running() -> InstanceBox {
     press(nothing)
     check(await eventually(5) { nothingMonitor.report.restart == .targetGone }, "no service running: nothing to stop")
     checkEqual(none.recorded.count, 0, "and osascript is never run")
-    checkEqual(nothingLedger.staleAttempts, [old], "what waited on the instance that is gone is stale from the click on")
+    checkEqual(nothingLedger.slotHolders, [old], "what waited on the instance that is gone is stale from the click on")
 
     await cancelChecks()
 
@@ -178,7 +178,7 @@ private func running() -> InstanceBox {
     late.cancel()
     check(await eventually(5) { lateMonitor.report.restart == .cannotTell }, "the instance is gone after Cancel: SkyCut can't tell whether it stopped it")
     checkEqual(NeuralEngineStatusJSON.restartState(lateMonitor.report.restart), "cannot_tell", "get_status says so")
-    checkEqual(lateLedger.staleAttempts, [old], "and what waited on it is stale either way")
+    checkEqual(lateLedger.slotHolders, [old], "and what waited on it is stale either way")
 
     // Its root script still runs when the child is gone: it may stop the service any moment.
     let slowScript = RecorderRunner(), same = running(), script = Flag()

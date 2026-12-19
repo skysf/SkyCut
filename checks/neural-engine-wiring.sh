@@ -60,8 +60,8 @@ bounded = sources["Sources/SrtFlow/NeuralEngine/BoundedReply.swift"]
 require("{ giveUp() }" in bounded.split("timers.asyncAfter", 1)[1].split("\n", 1)[0] and "task.cancel()" in bounded,
         "BoundedReply cancels the step it stops waiting for")
 work = sources["Sources/SrtFlow/NeuralEngine/NeuralWork.swift"]
-require("ledger.staleAttempts" in work and not re.search(r"var instance\b", work),
-        "NeuralWork asks the ledger which attempts are stale and keeps no instance of its own")
+require("ledger.slotHolders" in work and not re.search(r"var instance\b", work),
+        "NeuralWork asks the ledger which attempts hold only their slots and keeps no instance of its own")
 voice = sources["Sources/SrtFlow/KokoroVoiceSpeech.swift"]
 speak = voice.split("func speak(", 1)[1].split("\n    }\n", 1)[0]
 require("NeuralWork.shared.run(.voice" in speak and "MediaReadQueue" not in voice,
@@ -93,7 +93,8 @@ for path in ["Sources/SrtFlow/AILookTool.swift", "Sources/SrtFlow/AILookFiles.sw
 composer = sources["Sources/SrtFlow/AIFrameComposer.swift"]
 require("BoundedReply.within(AIFrameComposer.momentWait)" in composer and composer.count("generator.image(") == 1,
         "AIFrameComposer waits for a composed picture only within momentWait (over unreadable media it never comes)")
-require("batch.missed" in sources["Sources/SrtFlow/AIInspectionPicture.swift"], "inspect_video names unread pictures as a limitation")
+inspection = sources["Sources/SrtFlow/AIInspectionPicture.swift"]
+require("batch.missed" in inspection, "inspect_video names unread pictures as a limitation")
 
 # One report for get_status and get_settings; nothing at launch.
 for path in ["Sources/SrtFlow/AIProjectTools.swift", "Sources/SrtFlow/AISettingsTools.swift"]:

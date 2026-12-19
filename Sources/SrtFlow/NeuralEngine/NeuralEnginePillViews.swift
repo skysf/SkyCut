@@ -51,7 +51,7 @@ struct NeuralEnginePopoverContent: View {
                 line(macOSLine)
                 if let hint = NeuralEngineWords.hint(report) { line(hint) }
                 if report.requestedByAI { line(L10n("The AI asked you to restart it.")) }
-                if report.noSlotLeft { line(L10n("Quit and reopen SkyCut to try again.")) }
+                if let reopen = NeuralEngineWords.reopen(report) { line(reopen) }
             }
             .padding(.top, 12)
             if report.canRestart {

@@ -6,7 +6,7 @@ import SwiftUI
 // sample values only: no monitor, no restart. Settings › General › Neural Engine in every state (normal, checking, slow, stuck,
 // unknown with the service idle or not running, the AI's request, waiting for the password, and each outcome of a restart);
 // the toolbar pill after the update pill; its popover (stuck, the AI's request, also with nothing to restart, unknown, waiting,
-// restarted, failed, SkyCut can't tell). In en /
+// restarted, failed, SkyCut can't tell, no slot left). Each pair of state and outcome is one the App can show. In en /
 // zh-Hans / es, forest and classic on dark, with one contact sheet per language and look. Only images, no verdicts.
 
 @main enum NeuralEngineRender {
@@ -30,10 +30,11 @@ import SwiftUI
     /// A sample report: SkyCut's wait began `wait` seconds before the render.
     static func report(_ state: NeuralEngineStatusReport.State, _ unavailable: [NeuralEngineStatusReport.Ability] = [.pictureRecognition],
                        wait: Double = 12 * 60, service: NeuralEngineStatusReport.Service = .busy(minutes: 125),
-                       restart: NeuralEngineStatusReport.Restart = .none, asked: Bool = false) -> NeuralEngineStatusReport {
+                       restart: NeuralEngineStatusReport.Restart = .none, asked: Bool = false, unproven: Bool = false,
+                       noSlot: Bool = false) -> NeuralEngineStatusReport {
         NeuralEngineStatusReport(state: state, since: state == .normal ? nil : Date().addingTimeInterval(-wait),
                                  unavailable: state == .normal ? [] : unavailable, longestWait: state == .normal ? 0 : wait,
-                                 service: service, restart: restart, requestedByAI: asked)
+                                 service: service, restart: restart, requestedByAI: asked, unproven: unproven, noSlotLeft: noSlot)
     }
 
     static let settings: [(String, NeuralEngineStatusReport)] = [
@@ -45,13 +46,14 @@ import SwiftUI
         ("settings-6-unknown-not-running", report(.unknown, [.voices], wait: 11 * 60, service: .notRunning)),
         ("settings-7-asked-by-ai", report(.stuck, asked: true)),
         ("settings-8-waiting-for-password", report(.stuck, restart: .waitingForPassword)),
-        ("settings-9-restarted-checking", report(.stuck, service: .idle, restart: .stopped(checking: true))),
+        ("settings-9-restarted-checking", report(.normal, service: .notRunning, restart: .stopped(checking: true), unproven: true)),
         ("settings-10-still-ending", report(.stuck, restart: .stillEnding)),
         ("settings-11-cancelled", report(.stuck, restart: .cancelled)),
-        ("settings-12-target-gone", report(.stuck, service: .idle, restart: .targetGone)),
+        ("settings-12-target-gone", report(.normal, service: .notRunning, restart: .targetGone, unproven: true)),
         ("settings-13-not-verified", report(.stuck, restart: .notVerified)),
         ("settings-14-failed", report(.stuck, service: .unreadable, restart: .failed)),
-        ("settings-15-cannot-tell", report(.normal, service: .notRunning, restart: .cannotTell)),
+        ("settings-15-cannot-tell", report(.normal, service: .notRunning, restart: .cannotTell, unproven: true)),
+        ("settings-16-reopen", report(.normal, service: .idle, restart: .stopped(checking: true), unproven: true, noSlot: true)),
     ]
 
     static let popovers: [(String, NeuralEngineStatusReport)] = [
@@ -59,10 +61,11 @@ import SwiftUI
         ("popover-2-asked-by-ai", report(.slow, wait: 4 * 60, service: .busy(minutes: 40), asked: true)),
         ("popover-3-unknown", report(.unknown, wait: 14 * 60, service: .idle, asked: true)),
         ("popover-4-waiting-for-password", report(.stuck, restart: .waitingForPassword)),
-        ("popover-5-restarted-checking", report(.stuck, service: .idle, restart: .stopped(checking: true))),
+        ("popover-5-restarted-checking", report(.normal, service: .notRunning, restart: .stopped(checking: true), unproven: true)),
         ("popover-6-failed", report(.stuck, restart: .failed)),
         ("popover-7-asked-nothing-to-restart", report(.slow, wait: 4 * 60, service: .notRunning, asked: true)),
-        ("popover-8-cannot-tell", report(.stuck, restart: .cannotTell)),
+        ("popover-8-cannot-tell", report(.normal, service: .notRunning, restart: .cannotTell, unproven: true)),
+        ("popover-9-reopen", report(.unknown, wait: 14 * 60, service: .notRunning, noSlot: true)),
     ]
 
     @MainActor private static func render(to out: URL) async throws {

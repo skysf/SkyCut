@@ -93,6 +93,54 @@ private func succeeded<T: Equatable>(_ outcome: Outcome<T>, _ value: T) -> Bool 
         check(await eventually { rig.work.counts().total == 0 }, "returned")
     }
 
+    group("recovery: the service ends by itself or by someone else's hand, and none starts: its attempts don't keep their kind off")
+    do {
+        let rig = RecoveryRig()
+        let gate = Gate()
+        let hung = rig.start(.vision) { gate.pass(); return 1 }
+        check(await eventually { gate.started == 1 }, "a Vision attempt on the running service")
+        rig.timers.advance(15.1)
+        check(await eventually { hung.result != nil }, "late; it never returns")
+        rig.service.value = nil
+        rig.read()                // nothing runs any more, and nothing wakes the service but SkyCut's own work
+        let next = rig.start(.vision) { 2 }
+        check(await eventually { next.result != nil }, "the next Vision call answers")
+        check(succeeded(next, 2), "by running beside it (\(String(describing: next.result)))")
+        check(await eventually { rig.monitor.refresh(); return rig.monitor.report.state == .normal }, "its success is the proof that Vision works")
+
+        let other = Gate()
+        _ = rig.start(.vision) { other.pass(); return 3 }
+        check(await eventually { other.started == 1 }, "another one hangs")
+        rig.timers.advance(15.1)
+        rig.service.value = nil
+        rig.read()
+        check(!rig.work.noSlotLeft, "both slots held with no service to restart: for now they may just be slow")
+        rig.timers.advance(600)
+        check(rig.work.noSlotLeft, "ten minutes on, reopening SkyCut is the way back")
+        gate.open()
+        other.open()
+        check(await eventually { rig.work.counts().total == 0 }, "returned")
+    }
+
+    group("recovery: an attempt older than a success of its kind doesn't keep the kind off")
+    do {
+        let rig = RecoveryRig()
+        let gate = Gate(), second = Gate()
+        let hung = rig.start(.vision) { gate.pass(); return 1 }
+        check(await eventually { gate.started == 1 }, "one Vision attempt")
+        let beside = rig.start(.vision) { second.pass(); return 2 }
+        check(await eventually { second.started == 1 }, "and one beside it")
+        rig.timers.advance(15.1)
+        check(await eventually { hung.result != nil && beside.result != nil }, "both late")
+        second.open()
+        check(await eventually { rig.ledger.snapshot().lastSuccess != nil }, "the second one comes back with its answer: Vision works")
+        let next = rig.start(.vision) { 3 }
+        check(await eventually { next.result != nil }, "the next call answers")
+        check(succeeded(next, 3), "by running (\(String(describing: next.result)))")
+        gate.open()
+        check(await eventually { rig.work.counts().total == 0 }, "returned")
+    }
+
     group("recovery: a confirmed stop makes the old attempts stale at once; only a fresh attempt ends the checking")
     do {
         let rig = RecoveryRig()
@@ -105,12 +153,18 @@ private func succeeded<T: Equatable>(_ outcome: Outcome<T>, _ value: T) -> Bool 
         press(rig.restart)
         check(await eventually(5) { rig.monitor.report.restart == .stopped(checking: true) }, "the person's restart stopped it: checking")
         check(await eventually { rig.monitor.report.state == .normal }, "nothing of SkyCut's waits on a service that is gone")
+        let english = Locale(identifier: "en")
+        check(NeuralEngineWords.skyCut(rig.monitor.report, locale: english) != "Working normally",
+              "but SkyCut doesn't say it works before it does (\(NeuralEngineWords.skyCut(rig.monitor.report, locale: english)))")
+        let hint = NeuralEngineStatusJSON.hint(rig.monitor.report, locale: english)
+        checkEqual(hint, "Stopped. Checking whether SkyCut’s next try works…", "nor does get_status's hint")
 
         // The replacement doesn't run yet (it comes on demand): SkyCut's next call is what wakes it.
         let next = rig.start(.vision) { 2 }
         check(await eventually { next.result != nil }, "with no service running yet, the next Vision call answers")
         check(succeeded(next, 2), "by running (\(String(describing: next.result)))")
         check(await eventually { rig.monitor.report.restart == .stopped(checking: false) }, "and that fresh attempt's success ends the checking")
+        checkEqual(NeuralEngineWords.skyCut(rig.monitor.report, locale: english), "Working normally", "now it works, and SkyCut says so")
         gate.open()
         check(await eventually { rig.work.counts().total == 0 }, "returned")
     }

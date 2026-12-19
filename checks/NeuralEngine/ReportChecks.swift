@@ -57,8 +57,13 @@ import SrtFlowMCPKit
                "the AI's pending request shows")
     var full4 = NeuralEngineStatusReport()
     full4.noSlotLeft = true
-    check(NeuralEngineStatusJSON.json(full4, readSecondsAgo: nil, locale: english)["hint"]?.stringValue?.contains("reopen") == true,
-          "no slot left: the hint says to quit and reopen SkyCut")
+    let reopen = NeuralEngineStatusJSON.json(full4, readSecondsAgo: nil, locale: english)["hint"]?.stringValue ?? ""
+    checkEqual(reopen, "Quit and reopen SkyCut to try again.", "no slot left, nothing waiting: the hint says what to do, once, never that it works")
+    full4.state = .unknown
+    full4.unavailable = [.soundLabels]
+    full4.longestWait = 700
+    let both = NeuralEngineStatusJSON.hint(full4, locale: english)
+    check(both.hasPrefix("Unavailable: sound labels") && both.hasSuffix("Quit and reopen SkyCut to try again."), "beside a wait it says both (\(both))")
     var firstMinute = NeuralEngineStatusReport()
     firstMinute.service = .notRead
     firstMinute.serviceRunning = true

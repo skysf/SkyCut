@@ -48,15 +48,22 @@ enum NeuralEngineService {
         return nil
     }
 
-    /// The kernel's record of `pid`: an instance only when it runs as root; nil when it is gone.
+    /// The service's instance with this pid: only when it runs, as root.
     static func instance(of pid: pid_t) -> NeuralEngineState.Instance? {
+        guard let info = runningProcess(pid), info.kp_eproc.e_ucred.cr_uid == 0 else { return nil }
+        let start = info.kp_proc.p_un.__p_starttime
+        return NeuralEngineState.Instance(pid: pid, started: Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000)
+    }
+
+    /// The kernel's record of a running process; nil when it is gone, and also once it is ending (a killed process stays listed
+    /// until its parent has taken note of it).
+    static func runningProcess(_ pid: pid_t) -> kinfo_proc? {
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride
         var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
-        guard sysctl(&name, 4, &info, &size, nil, 0) == 0, size >= MemoryLayout<kinfo_proc>.stride,
-              info.kp_proc.p_pid == pid, info.kp_eproc.e_ucred.cr_uid == 0 else { return nil }
-        let start = info.kp_proc.p_un.__p_starttime
-        return NeuralEngineState.Instance(pid: pid, started: Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000)
+        guard sysctl(&name, 4, &info, &size, nil, 0) == 0, size >= MemoryLayout<kinfo_proc>.stride, info.kp_proc.p_pid == pid,
+              Int32(info.kp_proc.p_stat) != SZOMB, info.kp_proc.p_flag & P_WEXIT == 0 else { return nil }
+        return info
     }
 
     /// The instance's CPU time in seconds (`ps -o time=`), or nil when it can't be read; nil too once the pid is gone.

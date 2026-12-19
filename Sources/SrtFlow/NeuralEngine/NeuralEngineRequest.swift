@@ -40,8 +40,11 @@ enum NeuralEngineRequest {
         }
         monitor.refresh()
         guard monitor.report.state != .normal else {
-            throw AIToolError("SkyCut's Neural Engine work is working normally, so there is nothing to restart. If a look or listen "
-                + "said 'not checked', read get_status neural_engine first.",
+            throw AIToolError(monitor.report.unproven
+                ? "The Neural Engine was just restarted and nothing of SkyCut's waits for it now, so there is nothing to ask for. Repeat "
+                    + "the look, listen or voice line that said 'not checked': it shows whether SkyCut works again."
+                : "SkyCut's Neural Engine work is working normally, so there is nothing to restart. If a look or listen "
+                    + "said 'not checked', read get_status neural_engine first.",
                               details: ["status": "not_needed", "neural_engine": NeuralEngineStatusJSON.current(), "retryable": false])
         }
         let pending = monitor.report.requestedByAI, underway = monitor.report.restartUnderway

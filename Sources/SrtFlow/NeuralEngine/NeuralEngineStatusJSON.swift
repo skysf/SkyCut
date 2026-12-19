@@ -48,10 +48,12 @@ enum NeuralEngineStatusJSON {
     /// What to tell the person, in the App's language: SkyCut's line, then why a restart may not help when the wait can't be
     /// pinned on the service, then what a restart did.
     static func hint(_ report: NeuralEngineStatusReport, locale: Locale) -> String {
-        var lines = [NeuralEngineWords.skyCut(report, locale: locale)]
+        let outcome = NeuralEngineWords.restart(report.restart)
+        // "Checking…" alone, before the outcome that says what is checked, adds nothing to a sentence.
+        var lines = report.unproven && !report.noSlotLeft && outcome != nil ? [] : [NeuralEngineWords.skyCut(report, locale: locale)]
         if let hint = NeuralEngineWords.hint(report) { lines.append(hint) }
-        if let restart = NeuralEngineWords.restart(report.restart) { lines.append(restart) }
-        if report.noSlotLeft { lines.append(L10n("Quit and reopen SkyCut to try again.")) }
+        if let outcome { lines.append(outcome) }
+        if let reopen = NeuralEngineWords.reopen(report) { lines.append(reopen) }
         return lines.joined(separator: " ")
     }
 

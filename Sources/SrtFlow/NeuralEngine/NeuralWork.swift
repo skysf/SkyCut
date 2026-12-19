@@ -12,8 +12,9 @@ import Foundation
 // Slots (plan 7): at most `inTime` attempts running within their deadline and `total` outstanding in all, late ones and stale
 // ones (from an instance since replaced) included, and per kind Vision 2, the classifier 1, Kokoro 1. Only a return frees a slot;
 // nothing resets a count. A kind with a late attempt still running starts no new ones, queued ones included (late by the
-// ledger's clock, or past a soft deadline its caller waited out here; never one of an instance since replaced or stopped, which
-// only the ledger can tell: an attempt here keeps its ledger id, no instance of its own), and a kind whose slots are all held by
+// ledger's clock, or past a soft deadline its caller waited out here; not behind one that holds only its slot: of an instance
+// since replaced or stopped, older than a success of its kind, or with no service running, which only the ledger can tell: an
+// attempt here keeps its ledger id, no instance of its own), and a kind whose slots are all held by
 // attempts past their deadline answers at once: N1 measured that one Vision request waiting for a compile holds up every other
 // Vision request in the process, whatever its device or kind (docs/reports/2026-12-19-neural-engine-probes.md), so waiting
 // behind it can't help. Queued work is dropped unstarted at its deadline.
@@ -145,15 +146,15 @@ final class NeuralWork: @unchecked Sendable {
         }
     }
 
-    /// After a replacement or a stop, every slot of some kind still held by attempts of the old instance that never returned:
-    /// SkyCut can't try that kind again until it is reopened (plan 8.1). Attempts on the current instance don't count: a restart
-    /// is for them.
+    /// Every slot of some kind held by attempts that never returned and that no restart can help: of an instance since replaced or
+    /// stopped, or late for ten minutes with no service running. SkyCut can't try that kind again until it is reopened (plan 8.1).
+    /// Attempts that may still wait for a running service don't count: a restart is for them.
     var noSlotLeft: Bool {
-        let stale = ledger.staleAttempts
+        let lost = ledger.lostAttempts
         return lock.withLock {
             Kind.allCases.contains { kind in
                 let held = running.filter { $0.kind == kind }
-                return held.count >= (limits.perKind[kind] ?? 1) && held.allSatisfy { !$0.inTime && $0.isStale(stale) }
+                return held.count >= (limits.perKind[kind] ?? 1) && held.allSatisfy { !$0.inTime && $0.isIn(lost) }
             }
         }
     }
@@ -161,12 +162,12 @@ final class NeuralWork: @unchecked Sendable {
     // MARK: Inside
 
     private func submit(_ item: Item, within seconds: Double) {
-        let waiting = ledger.isWaiting(item.kind), stale = ledger.staleAttempts, ended = over(item)
+        let waiting = ledger.isWaiting(item.kind), beside = ledger.slotHolders, ended = over(item)
         enum Admission { case answered, refused(Miss), queued }
         let admission: Admission = lock.withLock {
             guard !item.reply.isDone else { return .answered }
             if let ended { return .refused(ended) }
-            if waiting || hasOverdue(item.kind, stale) { return .refused(.waiting) }
+            if waiting || hasOverdue(item.kind, beside) { return .refused(.waiting) }
             let held = running.filter { $0.kind == item.kind }
             if held.count >= (limits.perKind[item.kind] ?? 1), held.allSatisfy({ !$0.inTime }) { return .refused(.full) }
             queued.append(item)
@@ -193,16 +194,16 @@ final class NeuralWork: @unchecked Sendable {
     }
 
     /// A kind's attempt still running past the whole soft deadline its caller waited out (not a shorter rest of a budget), and
-    /// not stale. The ledger's clock starts at the attempt's start, a moment later, and would let the next one in between.
-    /// Call with the lock held.
-    private func hasOverdue(_ kind: Kind, _ stale: Set<UInt64>) -> Bool {
-        running.contains { $0.kind == kind && $0.overdue && !$0.isStale(stale) }
+    /// not one new work may start beside. The ledger's clock starts at the attempt's start, a moment later, and would let the next
+    /// one in between. Call with the lock held.
+    private func hasOverdue(_ kind: Kind, _ beside: Set<UInt64>) -> Bool {
+        running.contains { $0.kind == kind && $0.overdue && !$0.isIn(beside) }
     }
 
     /// Start what may start: in order, within the in-time, total and per-kind slots; a queued item whose kind has gone late since
     /// is answered instead (it would wait behind the late one), and so is one past its deadline or cancelled.
     private func pump() {
-        let waiting = ledger.waitingKinds, stale = ledger.staleAttempts
+        let waiting = ledger.waitingKinds, beside = ledger.slotHolders
         let ended = lock.withLock { queued }.reduce(into: [ObjectIdentifier: Miss]()) { $0[ObjectIdentifier($1)] = over($1) }
         var refused: [(item: Item, miss: Miss)] = []
         let starting: [Item] = lock.withLock {
@@ -212,7 +213,7 @@ final class NeuralWork: @unchecked Sendable {
                     refused.append((item, miss))
                     continue
                 }
-                if waiting.contains(item.kind) || hasOverdue(item.kind, stale) {
+                if waiting.contains(item.kind) || hasOverdue(item.kind, beside) {
                     refused.append((item, .waiting))
                     continue
                 }
@@ -300,8 +301,8 @@ final class NeuralWork: @unchecked Sendable {
         /// Its attempt in the ledger, the one place that knows its instance (nil: not started).
         var attempt: UInt64?
 
-        /// Of an instance since replaced or stopped, by the ledger's `staleAttempts`.
-        func isStale(_ stale: Set<UInt64>) -> Bool { attempt.map(stale.contains) ?? false }
+        /// Among these attempts of the ledger's (`slotHolders`, `lostAttempts`).
+        func isIn(_ attempts: Set<UInt64>) -> Bool { attempt.map(attempts.contains) ?? false }
 
         init(kind: Kind, deadline: Double, waitsOut: Bool, stop: (@Sendable () -> Bool)?,
              work: @escaping @Sendable () -> Result<any Sendable, Error>) {

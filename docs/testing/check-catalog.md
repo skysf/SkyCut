@@ -1647,7 +1647,8 @@
   lookup came late, and a late or cancelled result is no success, for every kind. `RecoveryChecks` — after a replacement, or the
   person's restart (through the real NeuralEngineRestart with a recorder), an old attempt, also one begun with none running and
   bound to a since-replaced instance, blocks nothing while a slot is free, before a new instance runs too, and only a fresh
-  attempt's success ends "checking". The bug's regression guard:
+  attempt's success ends "checking" (until then SkyCut never says it works); the same for an attempt whose service ended by
+  itself with none started since, and for one older than a success of its kind. The bug's regression guard:
   `IsolationChecks` (two Vision calls that never return through `AIVision.analyze` hold only their own slots; a job on
   `MediaReadQueue.analysis` still finishes; reverse test: Vision back on `analysis`, the job never ran) and `PromptReplyChecks`
   (with Vision and the classifier never answering, a 12-frame look, a shots look, subject focus and listen describe answer
@@ -1657,7 +1658,8 @@
   and reads for listen's words that stall hold only `MediaReadQueue.words`. `UnreadFrameChecks` — a real file cut off after its
   first 6 s through text_scan, a timeline look, a file look, several files, subject focus, black bars, inspect_video and the shots
   entries: the moments asked for are counted, the unread ones named, nothing concluded from them, and a composed picture that
-  never comes costs one bounded wait per file. `ChildChecks` — shells of its own: a child past its deadline, asked to end or
+  never comes costs one bounded wait per file; a clip whose file is gone is named and its black is no finding; a file without its
+  index isn't one without a picture. `ChildChecks` — shells of its own: a child past its deadline, asked to end or
   left at quit is gone within its bound even when it ignores SIGTERM, more output than a pipe holds comes through, and one that
   left a process holding its output doesn't hold its caller. `RestartChecks` — the restart
   against a recorder in place of osascript: the exact AppleScript and root script (the start line its last check), the pid, start

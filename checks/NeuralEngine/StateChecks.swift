@@ -51,6 +51,9 @@ func runStateChecks() {
     checkEqual(gone.evaluation(at: 800).state, .unknown, "late 10 minutes with the service not running: unknown")
     checkEqual(gone.evaluation(at: 800).service, .notRunning, "and the service says not running")
     checkEqual(gone.evaluation(at: 800).unavailable, [.classifier], "sound labels unavailable")
+    checkEqual(gone.waitingKinds(at: 800), [], "but nothing new waits behind it: there is no service to wait for")
+    gone.begin(2, kind: .vision, at: 800, instance: b)
+    checkEqual(gone.waitingKinds(at: 900), [.vision], "an attempt that found one running waits for it again")
 
     var unreadable = State()
     unreadable.begin(1, kind: .voice, at: 0, instance: a)
@@ -88,6 +91,11 @@ func runStateChecks() {
     stretch.record(.init(at: 3_600, instance: b, cpuSeconds: 5))
     stretch.record(.init(at: 3_660, instance: b, cpuSeconds: 60))
     checkEqual(stretch.evaluation(at: 3_660).service, .busy(minutes: 1), "another instance starts its own stretch")
+    // Settings closed for three hours: nothing was read, and the service was busy two thirds of the time.
+    stretch.record(.init(at: 14_460, instance: b, cpuSeconds: 60 + 7_200))
+    checkEqual(stretch.evaluation(at: 14_460).service, .notRead, "after a pause in the readings the first one says nothing yet")
+    stretch.record(.init(at: 14_520, instance: b, cpuSeconds: 60 + 7_200 + 55))
+    checkEqual(stretch.evaluation(at: 14_520).service, .busy(minutes: 1), "and the next one counts from it, never across the pause")
 
     group("state: recovery needs a current-instance success; errors and time never recover")
     var errored = State()

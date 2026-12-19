@@ -6,7 +6,7 @@ import Foundation
 // its return) and the monitor's utility queue (readings) feed it in the order things happened, and the monitor reads what the
 // rules say on the main actor without waiting on anything but this lock (never held across a call into a framework). Every
 // change pokes the monitor once (coalesced) so the report follows within a main-actor turn.
-// It is the one source of an attempt's instance: NeuralWork keeps an attempt's id and asks which are stale.
+// It is the one source of an attempt's instance: NeuralWork keeps an attempt's id and asks which ones hold only their slots.
 // What it doesn't: the rules (NeuralEngineState), slots (NeuralWork), the report (NeuralEngineMonitor).
 
 final class NeuralEngineLedger: @unchecked Sendable {
@@ -75,10 +75,13 @@ final class NeuralEngineLedger: @unchecked Sendable {
     /// The latest running instance seen.
     var instance: NeuralEngineState.Instance? { lock.withLock { state.instance } }
 
-    /// The open attempts of an instance since replaced or stopped: NeuralWork lets new work start beside them.
-    var staleAttempts: Set<UInt64> { lock.withLock { state.staleAttempts } }
+    /// The open attempts that hold their slots and nothing else: NeuralWork lets new work of their kind start beside them.
+    var slotHolders: Set<UInt64> { lock.withLock { state.slotHolders } }
 
-    /// The kinds with a late current-instance attempt still running.
+    /// The ones of them no restart can help (NeuralWork.noSlotLeft).
+    var lostAttempts: Set<UInt64> { lock.withLock { state.lostAttempts(at: clock()) } }
+
+    /// The kinds whose new attempts would wait behind a late one still running.
     var waitingKinds: Set<NeuralEngineState.Kind> { lock.withLock { state.waitingKinds(at: clock()) } }
 
     /// The rules' whole record as of now (checks, and the monitor's questions below).
@@ -90,7 +93,7 @@ final class NeuralEngineLedger: @unchecked Sendable {
         }
     }
 
-    /// A kind whose current-instance attempt is late and still running starts no new ones (plan 7).
+    /// A kind with a late attempt still running that new ones would wait behind starts none (plan 7).
     func isWaiting(_ kind: NeuralEngineState.Kind) -> Bool {
         lock.withLock { state.waitingKinds(at: clock()).contains(kind) }
     }

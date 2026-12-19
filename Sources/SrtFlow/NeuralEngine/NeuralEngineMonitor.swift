@@ -16,8 +16,8 @@ import Observation
 // once, the AI's request (pending until the person clicks Restart…,
 // presses Later, or SkyCut is normal again), Later (hides the pill until stuck starts again or the AI asks), a restart started
 // from the pill (the pill stays through it and its outcome, so «Waiting for the password…», Cancel and the outcome are seen,
-// until Later, until SkyCut works again after a stop, or until SkyCut is normal with the restart over), and whether every slot
-// of a kind is held by stale work that never returned (NeuralWork.noSlotLeft).
+// until Later or until SkyCut's work has succeeded since), and whether every slot of a kind is held by work that never returned
+// and that no restart can help (NeuralWork.noSlotLeft).
 // What it doesn't: the rules (NeuralEngineState), running attempts (NeuralWork), running the restart (NeuralEngineRestart) or
 // answering the AI (NeuralEngineRequest), the words and views.
 
@@ -139,15 +139,13 @@ final class NeuralEngineMonitor {
             restart = .stopped(checking: true)
             restartAt = Date()
         }
-        if restart == .stopped(checking: true), rules.lastSuccess != nil { restart = .stopped(checking: false) }
+        if restart == .stopped(checking: true), !rules.unproven { restart = .stopped(checking: false) }
         if evaluation.state == .normal {
             requested = false
-            // Working again: the pill goes once the restart is over (a stop still checking stays until SkyCut's next success).
-            switch restart {
-            case .waitingForPassword, .stopped(checking: true), .stillEnding: break
-            default: restartFromPill = false
-            }
+            // Nothing waits: the pill goes once the restart is over and SkyCut's work has succeeded since the service it used ended.
+            if !rules.unproven, restart != .waitingForPassword, restart != .stillEnding { restartFromPill = false }
         }
+        next.unproven = evaluation.state == .normal && rules.unproven
         if restart == .stopped(checking: false) { restartFromPill = false }
         let stuck = evaluation.state == .stuck
         if stuck, !wasStuck { laterHidden = false }

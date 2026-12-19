@@ -28,6 +28,19 @@ func runServiceChecks() {
     // This process is not root: never an instance, whatever its path.
     check(NeuralEngineService.instance(of: getpid()) == nil, "a process not run by root is never the service's instance")
     check(NeuralEngineService.instance(of: 999_999) == nil, "a pid that doesn't exist is no instance")
+    // A killed process stays listed until its parent has taken note of it: it doesn't run any more. A child of this check.
+    var child: pid_t = 0
+    var arguments: [UnsafeMutablePointer<CChar>?] = [strdup("/bin/sleep"), strdup("30"), nil]
+    defer { arguments.forEach { free($0) } }
+    checkEqual(posix_spawn(&child, "/bin/sleep", nil, nil, &arguments, nil), 0, "a child of this check starts")
+    if child > 1 {
+        check(NeuralEngineService.runningProcess(child) != nil, "a running process is found")
+        kill(child, SIGKILL)
+        let limit = ProcessInfo.processInfo.systemUptime + 5
+        while NeuralEngineService.runningProcess(child) != nil, ProcessInfo.processInfo.systemUptime < limit { usleep(1_000) }
+        check(kill(child, 0) == 0 && NeuralEngineService.runningProcess(child) == nil, "killed and still listed: it doesn't count as running")
+        waitpid(child, nil, 0)
+    }
     let started = ProcessInfo.processInfo.systemUptime
     let found = NeuralEngineService.scan()
     let took = ProcessInfo.processInfo.systemUptime - started

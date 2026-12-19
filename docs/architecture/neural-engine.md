@@ -34,10 +34,12 @@
    Vision 2, the classifier 1, Kokoro 1. A kind with a late attempt still running starts no new one, queued ones included (late
    by the ledger's clock, or the moment its caller waited out the soft deadline); a kind whose slots are all held past their
    deadline answers at once; queued work is dropped unstarted at its deadline. Nothing resets a count. An attempt's instance
-   lives in one place, the ledger: NeuralWork keeps its id and asks which attempts are stale (of an instance since replaced or
-   stopped, also one begun with none running and bound to it later). A stale attempt holds its slot and nothing else: while
-   a slot is free, new work starts beside it. "Quit and reopen SkyCut" only when stale attempts that never returned hold every
-   slot of a kind.
+   lives in one place, the ledger: NeuralWork keeps its id and asks which attempts hold their slots and nothing else
+   (`slotHolders`): those of an instance since replaced or stopped (also one begun with none running and bound to it later),
+   those older than a success of their kind, and any while the latest look at the service found none running (there is nothing
+   they could wait for; the state still counts them). New work starts beside such an attempt while a slot is free. "Quit and
+   reopen SkyCut" only when attempts like these that never returned hold every slot of a kind (with no service running, only
+   once they are ten minutes late: before, they may just be slow).
 4. **Answers with coverage, never silence**: every look says per frame what Vision found or `not checked` and why, and
    `vision_coverage`, whose `of` counts the frames **asked for**: one whose picture SkyCut couldn't read is in `not_read` and its
    entry says `picture: not read`, apart from the ones Vision didn't check, never dropped and never described as black. Nothing
@@ -49,7 +51,9 @@
    checked for some windows, or `not_checked: why`; a Kokoro line fails with a retryable error and lands nothing. Vision's
    errors are returned, never swallowed by `try?`. `AIFrameSampler.Read` and `AIFrameComposer` return what they couldn't read
    beside what they could; a composed picture is waited for at most 15 s, because over media it can't read macOS's image
-   generator never answers ([the case](../bugfixes/2026-12-19-looks-drop-unread-frames.md)).
+   generator never answers ([the case](../bugfixes/2026-12-19-looks-drop-unread-frames.md)). A clip whose file can't be opened at
+   all plays as nothing in the preview: a timeline look names it (`clips_without_picture`) and inspect_video reports no black
+   picture over it. A file macOS can't open is "not read", never one with no picture, no shots or sound only.
 5. **Nothing held while waiting**: every look, shots included, lets its project's line go once it has read the project; listen
    describe's job ends and frees the mix lane; its words read their sound on two lines of their own (`MediaReadQueue.words`,
    never `analysis`), and a step given up on is cancelled and keeps only its line until it returns (`BoundedReply`); the
@@ -60,8 +64,10 @@
    belongs to the first seen after); recovery only by a current-instance success; errors and time never recover, and stuck,
    once proven, stays through the service's idle gaps until that success or a replacement. A stop by the person's restart
    retires the instance at once, before another one runs: its attempts are stale, a reading or lookup that still names it is an
-   old one, and "checking" ends only at the success of an attempt begun after it. How long the service has been busy is its
-   current stretch of busy readings, never the CPU time of its whole life, and its busy minutes never change the state alone.
+   old one, and "checking" ends only at the success of an attempt begun after it. Until then nothing waits (the state is
+   normal) but SkyCut doesn't say that it works: its line says "Checking…", as it says to reopen SkyCut when a kind has no slot
+   left. How long the service has been busy is its current stretch of busy readings, never the CPU time of its whole life; a
+   pause of over three minutes in the readings ends the stretch; its busy minutes never change the state alone.
 7. **Reading the service** (`NeuralEngineService`, the only place its path is written): every pid's path, the kernel's record
    (root, start time), `/bin/ps` for its CPU time and start line, as the user, with a deadline; every 60 s on a utility queue
    and only while SkyCut has something late, a stopped instance is still ending or Settings shows the row, and once right after
@@ -81,14 +87,15 @@
      output is read as it comes and waited for at most a second more, since the root script it started can keep the pipe open.
    - **The outcome says only what is proven.** osascript's own answer, when it gave one. After a child that gave none, "cancelled"
      only when none of this restart's root script runs any more (looked for in every process's arguments, waited for up to 5 s)
-     and the same instance still does; else SkyCut says it can't tell whether it was stopped (`restart.state: cannot_tell`).
+     and the same instance still does; else SkyCut says it can't tell whether it was stopped (`restart.state: cannot_tell`). A
+     process that is ending, though still listed, doesn't count as running.
 10. **The AI only asks** (decision 4): `set_settings restart_neural_engine=true`, alone or refused, on no line, only while
     slow, stuck or unknown, shows the pill and answers `waiting_for_user`; the same in both permission modes; never a
     confirm_token, never a restart. Its answer follows the report the buttons are drawn from: it sends the person to Restart…
     only while the service runs (else: nothing to restart now), and asks for nothing while a restart is already underway.
 11. **What the person sees**: Apple's name (神经网络引擎, Neural Engine), never `ANECompilerService`, osascript's text or an API
-    name; the pill only while stuck or after the AI asked, passive, staying through a restart started from it and its outcome,
-    Later hides it until stuck starts again or the AI asks; Restart… as soon as a reading found the service running; nothing
+    name; the pill only while stuck or after the AI asked, passive, staying through a restart started from it and its outcome
+    until SkyCut's work has succeeded since; Later hides it until stuck starts again or the AI asks; Restart… as soon as a reading found the service running; nothing
     opens by itself; presented views with `.appLanguage()`, instant help, body counters.
 
 Pinned by `scripts/check-neural-engine.sh` (the rules, NeuralWork, the bug's two reverse tests, recovery after a stop or a

@@ -12,9 +12,13 @@ import Foundation
 // What it doesn't: the values (NeuralEngineStatusReport), the views.
 
 enum NeuralEngineWords {
-    /// SkyCut's own line: never "working normally" outside the normal state, even when it can't say what waits.
+    /// SkyCut's own line: never "working normally" outside the normal state, even when it can't say what waits; nor in it before
+    /// SkyCut's first success since a restart, or when a kind of its work can't be tried again at all.
     static func skyCut(_ report: NeuralEngineStatusReport, locale: Locale) -> String {
-        guard report.state != .normal else { return L10n("Working normally") }
+        guard report.state != .normal else {
+            if report.noSlotLeft { return L10n("Quit and reopen SkyCut to try again.") }
+            return report.unproven ? L10n("Checking…") : L10n("Working normally")
+        }
         let wait = duration(report.longestWait, locale: locale)
         let slow = report.state == .slow
         guard !report.unavailable.isEmpty else {
@@ -45,6 +49,11 @@ enum NeuralEngineWords {
         case .notRunning: return L10n("There’s nothing to restart now: the part of macOS that SkyCut can restart isn’t running.")
         case .notRead, .unreadable, .busy: return L10n("SkyCut can’t tell whether it waits for macOS’s work, so restarting may not help.")
         }
+    }
+
+    /// What helps when a kind of SkyCut's work can't be tried again at all; nil when it is SkyCut's own line already.
+    static func reopen(_ report: NeuralEngineStatusReport) -> String? {
+        report.noSlotLeft && report.state != .normal ? L10n("Quit and reopen SkyCut to try again.") : nil
     }
 
     /// The restart's progress or outcome; nil before any. A restart stops the service (plan 8.1); whether SkyCut works again

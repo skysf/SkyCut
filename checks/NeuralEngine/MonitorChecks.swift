@@ -132,4 +132,22 @@ final class FakeService: @unchecked Sendable {
     check(!pillMonitor.showsPill, "and takes the pill away")
     pillMonitor.restartChanged(.waitingForPassword, detail: nil)
     check(!pillMonitor.showsPill, "a restart started in Settings doesn't bring the pill")
+    pillMonitor.restartChanged(.cancelled, detail: nil)
+
+    // Outcomes that stopped nothing for certain, with the service gone: the pill stays until they are read or SkyCut works.
+    let later = NeuralEngineState.Instance(pid: 779, started: 3_000)
+    for (pid, outcome) in [(780, NeuralEngineStatusReport.Restart.targetGone), (781, .cannotTell)] {
+        let running = NeuralEngineState.Instance(pid: Int32(pid), started: later.started + Double(pid))
+        _ = pillLedger.begin(.vision, instance: running)
+        pillClock.advance(20)
+        pillMonitor.refresh()
+        pillMonitor.aiRequested()
+        pillMonitor.restartChanged(.waitingForPassword, detail: nil)
+        pillLedger.stop(running, gone: true)
+        pillMonitor.restartChanged(outcome, detail: "-")
+        check(pillMonitor.report.state == .normal && pillMonitor.showsPill, "\(outcome): nothing waits any more, and the pill stays with its outcome")
+        pillLedger.end(pillLedger.begin(.vision, instance: nil), succeeded: true)
+        pillMonitor.refresh()
+        check(!pillMonitor.showsPill, "\(outcome): SkyCut's next success takes it away")
+    }
 }
