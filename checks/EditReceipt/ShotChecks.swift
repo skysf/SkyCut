@@ -13,9 +13,8 @@ import SrtFlowWebMotionKit
 // - the same page drawn again in another rendering environment: never unchanged;
 // - a part render's base: the movie the clip had, by the SHA-256 its receipt binds (EditAssetKeys.movieDigests: read only, the
 //   receipt's bytes untouched; a movie replaced in place proves nothing), narrowed to the frames it drew;
-// - part 2's two leftovers, never silent: add_clips follow whose moment moved near 0:00 meanwhile lands at 0:00, tied at the second
-//   meant for the moment, and the receipt says it is off it (before_start); two tied lines merged keep one tie, and the other shows
-//   under near_moment, gone;
+// - add_clips follow whose moment moved near 0:00 meanwhile lands at 0:00 with its head trimmed, its hit on the moment: nothing off it;
+// - part 2's leftover, never silent: two tied lines merged keep one tie, and the other shows under near_moment, gone;
 // - a project without code shots: no moments section in the JSON.
 
 private let motionFolder = FileManager.default.temporaryDirectory.appendingPathComponent("srtflow-receipt-shots-\(UUID().uuidString)")
@@ -225,15 +224,15 @@ private func checkFollowBeforeZero(_ checks: Checks, media: Media) {
     let track = try? AITrackLanding.request("A1", in: state)
     var plans = [AITimelineEdits.PlannedClip(clip: effect, isAudio: true, target: track?.target, start: 0.1, audioNumber: track?.audioNumber)]
     let targets = [effect.id: AIClipFollow.Target(shot: s.id, moment: "land", at: 0.5)]
-    let anchors = AIClipFollow.adjust(&plans, targets, in: state)
+    var landings = [effect.id: AIClipHit.Landing(start: 0.1, sourceIn: 0, hit: 0.4, asked: nil)]
+    let anchors = try? AIClipFollow.land(&plans, &landings, targets, items: [effect.id: 0], in: state)
     AITimelineEdits.place(plans, insert: false, linkage: true, in: &state)
-    AIClipFollow.tie(targets, anchors: anchors, in: &state)
+    AIClipFollow.tie(targets, anchors: anchors ?? [:], in: &state)
     let landed = state.clip(with: effect.id)
-    checks.require(landed?.timelineStart == 0 && landed?.momentTie?.anchor == 0.4,
-                   "it lands at 0:00, never before, tied at the second meant for the moment: \(String(describing: landed?.timelineStart)) \(String(describing: landed?.momentTie))")
-    let off = made(before, state).moments?.offMoment.first
-    checks.require(off?.item == effect.id.uuidString && off?.why == "before_start" && abs((off?.offBy ?? 0) - 0.3) < 1e-9,
-                   "the receipt says it is off its moment, and why: \(String(describing: off))")
+    checks.require(landed?.timelineStart == 0 && abs((landed?.sourceStart ?? 0) - 0.3) < 1e-9 && landed?.momentTie?.anchor == 0.4,
+                   "it lands at 0:00, never before, its head trimmed so its hit is on the moment: \(String(describing: landed))")
+    let moments = made(before, state).moments
+    checks.require(moments?.offMoment.isEmpty ?? true, "on its moment: the receipt reports nothing off it: \(String(describing: moments?.offMoment))")
 }
 
 @MainActor

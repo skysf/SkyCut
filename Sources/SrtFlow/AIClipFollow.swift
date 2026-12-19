@@ -83,34 +83,37 @@ enum AIClipFollow {
         }
     }
 
-    /// Right before the commit, from the state it will change: each following item's landing worked out again from its moment as it is
-    /// now (a shot moved or drawn again while the item was prepared): the source second meant to land (its hit, else its first second) lands
-    /// on the moment, trimming the item's head when it would start before 0:00, as hit_at does. Refused, nothing added, when too little of
-    /// the item is left or the project couldn't keep its tie (Codex CXSHOTS6 R6, R7). Returns each item's anchor.
-    static func land(_ plans: inout [AITimelineEdits.PlannedClip], _ targets: [UUID: Target], items: [UUID: Int],
-                     in state: TimelineState) throws -> [UUID: Double] {
+    /// Right before the commit, from the state it will change: each following item's landing worked out again when its moment is somewhere
+    /// else by now (a shot moved or drawn again while the item was prepared), from the source_in the AI asked for: the second meant to land
+    /// (its hit, else its first second) lands on the moment, its head trimmed when it would start before 0:00, as hit_at does, and back when
+    /// there is room now. Refused, nothing added, when too little of the item is left or the project couldn't keep its tie (Codex CXSHOTS6 R6,
+    /// R7). Returns each item's anchor.
+    static func land(_ plans: inout [AITimelineEdits.PlannedClip], _ landings: inout [UUID: AIClipHit.Landing], _ targets: [UUID: Target],
+                     items: [UUID: Int], in state: TimelineState) throws -> [UUID: Double] {
         var anchors: [UUID: Double] = [:]
         for index in plans.indices {
             var clip = plans[index].clip
-            guard let target = targets[clip.id], let item = items[clip.id], let now = momentTime(target, in: state), let start = plans[index].start else { continue }
-            // add_clips places at speed 1 (edit_clip changes it later): source seconds are timeline seconds, as in AIClipHit's one rule.
-            let anchor = clip.sourceStart + (target.at - start)
-            guard MomentTie(shot: target.shot, moment: target.moment, anchor: anchor, offset: 0).isStorable else {
+            guard let target = targets[clip.id], let item = items[clip.id], let now = momentTime(target, in: state) else { continue }
+            // Without a hit its first second lands. (add_clips places at speed 1: source seconds are timeline seconds, as in AIClipHit's rule.)
+            let before = landings[clip.id] ?? AIClipHit.Landing(start: target.at, sourceIn: clip.sourceStart, hit: clip.sourceStart, asked: clip.sourceStart)
+            guard MomentTie(shot: target.shot, moment: target.moment, anchor: before.hit, offset: 0).isStorable else {
                 throw AIToolError.refusal("clips[\(item)]: the second meant to land on \(target.moment) is more than a day into the file: a tie can't reach it.",
                                           reason: "too_far", next: "Place it with hit_at on the moment's time (get_timeline) instead of follow.")
             }
-            let end = clip.sourceStart + clip.sourceDuration, placed = AIClipHit.placement(hitAt: now, hit: anchor, sourceIn: clip.sourceStart)
-            if placed.sourceIn != clip.sourceStart {
-                (clip.sourceStart, clip.sourceDuration) = (placed.sourceIn, end - placed.sourceIn)
-                guard clip.timelineDuration >= TimelineTrim.clipMinimumDuration else {
+            anchors[clip.id] = before.hit
+            guard now != target.at else { continue }
+            let landing = before.on(now)
+            if landing.sourceIn != clip.sourceStart {
+                let end = clip.sourceStart + clip.sourceDuration, trimmed = landing.sourceIn > clip.sourceStart
+                (clip.sourceStart, clip.sourceDuration) = (landing.sourceIn, end - landing.sourceIn)
+                guard !trimmed || clip.timelineDuration >= TimelineTrim.clipMinimumDuration else {
                     throw AIToolError.refusal("clips[\(item)]: \(target.moment) is now at \(String(format: "%.2f", now)) s, too early for it: "
                                               + "almost all of it would be trimmed before 0:00.", reason: "moment_too_early",
                                               next: "Move the shot later, or add it with start instead of follow.")
                 }
             }
-            plans[index].clip = clip
-            plans[index].start = placed.start
-            anchors[clip.id] = anchor
+            (plans[index].clip, plans[index].start) = (clip, landing.start)
+            if landings[clip.id] != nil { landings[clip.id] = landing }
         }
         return anchors
     }

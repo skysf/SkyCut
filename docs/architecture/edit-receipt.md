@@ -306,9 +306,7 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     Linkage switch is off, `linkage_off`), else no why; one off by as much before the round is not said again; `near_moment`
     (report only): untied items and V1 cuts that sat on a moment shown before and after and are off it now (moved by another
     amount than the moment), and tied items gone with their tie (`gone`: a line merged into another keeps one tie, a tied item
-    deleted). Two of part 2's leftovers show here: add_clips `follow` whose moment moved so near 0:00 during its awaits that the
-    clip would start before it lands at 0:00, tied at the second meant for the moment, and reads `off_moment` / `before_start`;
-    merged tied lines read `near_moment` / `gone`. Kinds: `.moment`, `.drawnAgain` plain; `.offMoment` (its why optional),
+    deleted). One of part 2's leftovers shows here: merged tied lines read `near_moment` / `gone`. Kinds: `.moment`, `.drawnAgain` plain; `.offMoment` (its why optional),
     `.nearMoment`, `.steppedDown` need a look. Cost: nothing without code shots or ties; else linear in shots, ties and items with
     a binary search per moment (200 shots × 24 moments, 500 ties, 2,000 items in well under the 0.5 s `SrtFlowSharedChecks`
     allows).

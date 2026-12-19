@@ -147,20 +147,41 @@ import SrtFlowMCPKit
     motionRequire(!added.isError && clip.map { abs($0.timelineStart) < 0.001 && abs($0.sourceStart - 0.4) < 0.001
                     && abs($0.timelineStart + (0.5 - $0.sourceStart) - now) < 0.001 && abs(($0.momentTie?.anchor ?? -1) - 0.5) < 0.001 } == true,
                   "a moment moved to 0.1 s while the file was read: the click's hit lands there, trimmed at 0:00 as hit_at does: \(String(describing: clip))")
-    if let clip { project.applyDocumentRepair { $0.remove(clip.id); $0.update(shot) { $0 = original } } }
+    if let clip { project.applyDocumentRepair { $0.remove(clip.id) } }
+    // The other way round: 'land' at 0.1 s when the call is read (the head trimmed for that), back where it was before the commit.
+    AIClipFollow.beforeCommitForChecks = {
+        AIClipFollow.beforeCommitForChecks = nil
+        project.applyDocumentRepair { $0.update(shot) { $0 = original } }
+    }
+    let earlier = Set(project.state.allClips.map(\.id)), then = TimelineLinkage.Piece(original).time(atSource: 0.75)
+    let again = try await add(["file": .string(click.path), "hit": 0.5, "follow": .string(follow)])
+    let whole = project.state.allClips.first { !earlier.contains($0.id) }
+    motionRequire(!again.isError && whole.map { abs($0.sourceStart) < 0.001 && abs($0.sourceDuration - 1) < 0.001 && abs($0.timelineStart - (then - 0.5)) < 0.001
+                    && abs(($0.momentTie?.anchor ?? -1) - 0.5) < 0.001 } == true,
+                  "a moment moved later while the file was read: the click lands there whole, the head trimmed for the early landing back: \(String(describing: whole))")
+    if let whole { project.applyDocumentRepair { $0.remove(whole.id) } }
     var reason: String?
     do { _ = try await add(["file": .string(click.path), "follow": [.string(follow)]]) } catch let error as AIToolError { reason = error.details["reason"]?.stringValue }
     motionRequire(reason == "follow_invalid", "a follow that isn't text is refused with a reason: \(reason ?? "none")")
     // An anchor past a day (a very long recording): no tie the project couldn't read back, so nothing is added.
     var plan = AITimelineEdits.PlannedClip(clip: EditClip(sourceURL: click, isAudioOnly: true, sourceStart: 90_000, sourceDuration: 1), isAudio: true, target: nil)
     plan.start = now
-    var plans = [plan]
+    var plans = [plan], landings: [UUID: AIClipHit.Landing] = [:]
     let target = AIClipFollow.Target(shot: shot, moment: "land", at: now)
     var refused: String?
-    do { _ = try AIClipFollow.land(&plans, [plan.clip.id: target], items: [plan.clip.id: 0], in: project.state) } catch let error as AIToolError {
+    do { _ = try AIClipFollow.land(&plans, &landings, [plan.clip.id: target], items: [plan.clip.id: 0], in: project.state) } catch let error as AIToolError {
         refused = error.details["reason"]?.stringValue
     }
     motionRequire(refused == "too_far", "a tie the project couldn't read back is refused: \(refused ?? "not refused")")
+    // 'land' at 0.02 s by the commit and the hit at the click's end: almost nothing of it would be left, so nothing is added.
+    var early = project.state
+    early.update(shot) { ($0.timelineStart, $0.sourceStart, $0.sourceDuration) = (0, 0.73, 0.27) }
+    let short = EditClip(sourceURL: click, isAudioOnly: true, sourceDuration: 1)
+    (plans, landings, refused) = ([.init(clip: short, isAudio: true, target: nil, start: now - 1)], [short.id: .init(start: now - 1, sourceIn: 0, hit: 1, asked: nil)], nil)
+    do { _ = try AIClipFollow.land(&plans, &landings, [short.id: target], items: [short.id: 0], in: early) } catch let error as AIToolError {
+        refused = error.details["reason"]?.stringValue
+    }
+    motionRequire(refused == "moment_too_early", "a moment too early for the item by the commit is refused: \(refused ?? "not refused")")
     try await adoptionRefreshesTheRecord(fixture, shot: shot)
 }
 

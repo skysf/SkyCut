@@ -197,7 +197,7 @@ enum AITimelineTools {
         // After the last await: the moments followed are still there and shown, and each item lands on its moment as it is now, or nothing
         // is added (AIClipFollow).
         try AIClipFollow.revalidate(followed, in: project)
-        let anchors = try AIClipFollow.land(&plans, follows, items: itemOf, in: project.state)
+        let anchors = try AIClipFollow.land(&plans, &landings, follows, items: itemOf, in: project.state)
         let report = try AIUndoGrouping.step(project.effectiveUndoManager) {
             if let subtitle = subtitles.first {
                 project.attachSubtitle(subtitle)
