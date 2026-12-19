@@ -1837,6 +1837,72 @@ Publish:
 No git tag and no GitHub release for 0.18.86, as before. Sky Studio's `min_version`, the Beta and the website are
 unchanged.
 
+2026-12-19, publish **0.18.87**: edits, the edit receipt and scrolling no longer pay for code shots, and the Neural Engine's
+Restart… asks as SkyCut. The user's OK came with 0.18.86's (this version second, with the fix); on the notes: 「说明我不看了，
+你决定」. Release and verification facts by Claude.
+
+Build:
+- Source: main `8016c72679db34bb79a8eaac3e964a4b847424e0` (#623); its main run 50492821379 was green (`check-all`), on the
+  tree PR #623's green run 50488213270 had tested.
+  - #623, the slowdown named under 0.18.86: a receipt names each page once, a change asks once whether anything is tied, a
+    clip is lighter than before #621, moments' ticks are only drawn
+    ([case](../bugfixes/2026-12-19-code-shots-slowed-every-round.md)).
+  - #623, the Neural Engine: Restart… runs its script in SkyCut's own process instead of a child `osascript`, whose name
+    macOS's dialog showed ([case](../bugfixes/2026-12-19-neural-engine-dialog-names-osascript.md)); the two rows in Settings
+    say whose work they show, and the service's row answers in about five seconds.
+  - #622 is 0.18.86's record. The tool count is unchanged.
+- Toolchain: Xcode 27.3 (27C47), Swift 6.4.4, SDK 27.3, as for 0.18.86.
+- In a fresh worktree detached at that commit (`vendor/ffmpeg` copied from the main checkout: the same ffmpeg 8.1 binary,
+  SHA-256 `9a08d61f…`):
+  `VERSION=0.18.87 nice -n 10 arch -arm64 /bin/bash scripts/build-app.sh` (Release compile 278 s), built once. Its log
+  has «✓ no pointer outlives its call: … of the current release build read (control passed)».
+
+Product:
+- `SkyCut-0.18.87-arm64.dmg`, 45,466,804 bytes; SHA-256
+  `7b02df144607b91cf663b5565b4119ef7a17d6e04dc91e37446079983e45f978`; the App's CDHash `7caf3556…`.
+- Notarization: the App `2bb9dd5a-6d3c-4287-b8c1-5cf846277ad9`, the DMG `a55391e6-f6d1-438f-a187-1d8044091097`; both
+  Accepted and stapled.
+- Libraries (`otool -l`): the same sets as 0.18.86 for the main binary (62, 13 weak), `skycut-mcp` (12, 5 weak) and
+  `skycut-web-motion` (34, 13 weak); `minos` 15.0, `sdk` 27.3. The same files, entitlements and designated requirement.
+
+Checks: as for 0.18.71, all passed (`skycut` / `0.18.87`, 64 tools; 66 points). The Release build's core checks passed
+all 5,521 assertions, `SrtFlowSharedChecks` all 797.
+- #623: the new strings are in the packaged tables (en, zh-Hans, es), «Waiting for the password…» in none. The App holds the
+  in-process script and links `NSAppleScript`; the child's code is gone from it (0.18.86 has the opposite of each).
+  `osascript` stays only for reading Finder's selection. The guide's new neural_engine section is in the App and in
+  `skycut-mcp`.
+- The packaged `tools/list` is the same as 0.18.86's, entry for entry (99,958 UTF-16 units).
+- The packaged, signed `skycut-web-motion` drew 0.18.86's probe pages again: both kinds of movie, the page that names
+  `webgpu webgl2 2d` with WebGPU, the moments on their frames, no scroll bar.
+- The speed, measured on #623's branch (`a5e0e7f2`; only small fixes followed) against main just before #621 (`d55ff319`),
+  matched runs of debug builds on a film of 196 clips with code shots: a round of ten plain edits takes 1.68 s warm instead
+  of 1.82 s and 2.30 s cold instead of 2.48 s, so less than before code shots. The other matched runs follow in
+  `docs/reports/2026-12-19-code-shots-step0.md`.
+- Not done by hand: the dialog's name and icon on this notarized build, quitting SkyCut with the dialog up
+  ([Neural Engine](../architecture/neural-engine.md) section 3), and a moment's tick named under a real pointer.
+
+The macOS 15 smoke: run 50493767191 (`workflow_dispatch` on main `8016c726`, found by its title with the version and
+the whole SHA-256), green, without a wait for a runner. The runner was macOS 15.8.3 (24H241), the App's minimum 15.0.
+- Libraries: 62 (13 weak), 0 not loadable on 15.8.3. ffmpeg and `skycut-web-motion` start.
+- The App was alive after 45 s with one on-screen window of its own. `skycut-mcp` answered with 64 tools. No crash,
+  hang or spin report.
+
+Publish:
+- Public object: `skycut/SkyCut-0.18.87-7b02df144607-arm64.dmg`, uploaded by the release session (200 in 19.7 s), read
+  back in full with `--url`; the feed was written only after the smoke passed.
+- The feed has five notes per language: two new (faster, the Neural Engine in Settings), and 0.18.86's main points in
+  three, because a Mac still on 0.18.85 goes straight to this version.
+- Personal site [skystudio PR #44](https://github.com/skysf/skystudio/pull/44) (merge `95c03c1`), merged from the same
+  session. Pages run 50494104237. Live: both entries (302 to this DMG) and `--feed` passed, the live feed byte for
+  byte the written one, `cache-control: no-cache`; the download buttons on skycut.app's eight language pages lead to
+  it.
+- Tool vocabulary: `skycut-0.18.87.json` from `8016c726`: 64 tools, 69 guide topics, 1,020 known names; put next to the
+  earlier ones in the content root's `vocab/` folder. Against 0.18.86 it gains one name, `in_progress` (the restart's
+  state).
+
+No git tag and no GitHub release for 0.18.87, as before. Sky Studio's `min_version`, the Beta and the website are
+unchanged.
+
 ## CI（.github/workflows/checks.yml）
 
 CI 跑的就是 `scripts/check-all.sh`，只是拆成几组、分到几台 runner 上并行跑。
