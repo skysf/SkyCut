@@ -21,6 +21,20 @@ func runServiceChecks() {
     box.value = nil
     lookup.forget()
     checkEqual(lookup.current().instance, nil, "a confirmed stop drops what was remembered: the next lookup scans")
+    // A scan can miss one: it is gone only once the kernel says so of it, when it is asked for itself.
+    for (there, name) in [(true, "still runs"), (nil, "can't be looked up")] as [(Bool?, String)] {
+        let known = InstanceBox(), kernel = Flag()
+        known.value = second
+        let careful = NeuralEngineLookup(scan: { known.value }, stillThere: { _ in kernel.isSet ? false : there }, clock: clock.reading)
+        _ = try? careful.fresh()
+        known.value = nil
+        checkEqual(look { try careful.fresh().instance }, "no answer", "a scan misses the instance it found before, which \(name): no answer, never \"none\"")
+        known.value = NeuralEngineState.Instance(pid: 902, started: 6)
+        checkEqual(look { try careful.fresh().instance }, "no answer", "nor when it finds another while that one \(name)")
+        known.value = nil
+        kernel.set()
+        checkEqual(look { try careful.fresh().instance }, "none", "once the kernel says it ended: none")
+    }
     let blind = NeuralEngineLookup(scan: { throw NeuralEngineService.Unreadable() }, clock: clock.reading)
     checkEqual(blind.current(), .init(instance: nil, at: -.infinity), "a scan that failed has no time: older than anything known, it changes nothing")
 

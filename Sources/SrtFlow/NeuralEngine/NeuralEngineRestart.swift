@@ -140,7 +140,11 @@ final class NeuralEngineRestart {
             let target: (NeuralEngineState.Instance, String)?
             do { target = try find() } catch { return (.notVerified, "macOS's processes couldn't be read") }
             guard let (instance, line) = target else {
-                if let known = ledger.instance, stillThere(known) == false { retire(known) }
+                // A scan can miss it: gone only when the kernel says so of the very instance SkyCut knows.
+                if let known = ledger.instance {
+                    guard stillThere(known) == false else { return (.notVerified, "not found, but not known to have ended") }
+                    retire(known)
+                }
                 return (.targetGone, "not running")
             }
             ledger.see(instance, at: asked)

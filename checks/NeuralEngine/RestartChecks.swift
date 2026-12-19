@@ -298,6 +298,19 @@ private func running() -> InstanceBox {
     press(restart)
     check(await eventually(5) { monitor.report.restart == .notVerified }, "the click couldn't look the service up: not confirmed, never \"it had already ended\"")
     check(recorder.recorded.isEmpty && ledger.slotHolders.isEmpty, "nothing is run, and nothing taken for gone")
+
+    // The scan at the click finds none, but the instance SkyCut knows still runs when it is asked for itself, or can't be asked for.
+    for there in [true, nil] as [Bool?] {
+        let recorder = RecorderRunner(), ledger = NeuralEngineLedger()
+        let monitor = NeuralEngineMonitor(ledger: ledger, reader: { nil })
+        let restart = NeuralEngineRestart(monitor: monitor, runner: recorder.runner, find: { nil }, stillThere: { _ in there }, scriptRuns: { _ in nil })
+        _ = ledger.begin(.vision, instance: instance)
+        press(restart)
+        let known = there == true ? "still runs" : "can't be looked up"
+        check(await eventually(5) { !restart.isRunning }, "the scan finds none, the known instance \(known): over")
+        checkEqual(monitor.report.restart, .notVerified, "the known instance \(known): never \"it had already ended\"")
+        check(recorder.recorded.isEmpty && ledger.slotHolders.isEmpty, "the known instance \(known): nothing is run, and what waits on it isn't stale")
+    }
 }
 
 /// A shell that ignores SIGTERM, writes its pid to `ready` and waits 30 s.

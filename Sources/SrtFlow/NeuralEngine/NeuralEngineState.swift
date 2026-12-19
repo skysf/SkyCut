@@ -117,7 +117,8 @@ struct NeuralEngineState: Sendable {
     private(set) var stuckProven = false
     /// The instance the person's restart ended: gone for good, so a reading or a lookup that still names it is an old one.
     private(set) var stopped: Instance?
-    /// One sent a stop that it hadn't ended from yet: the first reading without it ends it here too.
+    /// One sent a stop that it hadn't ended from yet: the first reading without it ends it here too (there is none before the kernel
+    /// has said so of it: NeuralEngineLookup).
     private(set) var ending: Instance?
     /// The start of the service's current stretch of busy readings (nil: none).
     private(set) var busySince: Double?

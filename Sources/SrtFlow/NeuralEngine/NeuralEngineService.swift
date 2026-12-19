@@ -11,7 +11,8 @@ import Foundation
 // The instance lookup is remembered for a few seconds, so a 24-frame look doesn't scan every pid 24 times; every fresh scan (a
 // reading, the click on Restart…) replaces it, and a confirmed stop drops it. It is the only copy of an instance outside the
 // ledger (NeuralEngineState), which tells an old one apart.
-// A look-up that failed (Unreadable) or an output that came in part says nothing, above all not that a process is gone.
+// A look-up that failed (Unreadable) or an output that came in part says nothing, above all not that a process is gone; and a scan
+// that no longer finds the last instance says so only once the kernel has said it of that very instance.
 // What it doesn't: deciding busy or stuck (NeuralEngineState), when to read (NeuralEngineMonitor), stopping anything (only
 // NeuralEngineRestart, and only on the person's click).
 
@@ -106,7 +107,7 @@ enum NeuralEngineService {
     }
 }
 
-/// A scan's answer, remembered for `NeuralEngineService.rememberedFor` seconds (checks give it a fake scan and clock).
+/// A scan's answer, remembered for `NeuralEngineService.rememberedFor` seconds (checks give it a fake scan, look-up and clock).
 final class NeuralEngineLookup: @unchecked Sendable {
     /// What ran (nil: none), and when that was looked up (uptime): a later look may find another.
     struct Look: Equatable, Sendable {
@@ -116,12 +117,17 @@ final class NeuralEngineLookup: @unchecked Sendable {
 
     private let lock = NSLock()
     private let scan: @Sendable () throws -> NeuralEngineState.Instance?
+    private let stillThere: @Sendable (NeuralEngineState.Instance) -> Bool?
     private let clock: @Sendable () -> Double
     private var stored: Look?
+    /// What the latest scan found; kept by `forget`.
+    private var last: NeuralEngineState.Instance?
 
     init(scan: @escaping @Sendable () throws -> NeuralEngineState.Instance?,
+         stillThere: @escaping @Sendable (NeuralEngineState.Instance) -> Bool? = { NeuralEngineService.isRunning($0) },
          clock: @escaping @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime }) {
         self.scan = scan
+        self.stillThere = stillThere
         self.clock = clock
     }
 
@@ -135,8 +141,10 @@ final class NeuralEngineLookup: @unchecked Sendable {
     func fresh() throws -> Look {
         let now = clock()
         let found = Look(instance: try scan(), at: now)
+        // A scan can miss one: the last instance is gone only when the kernel says so of it, else this look is no answer.
+        if let last = lock.withLock({ last }), found.instance != last, stillThere(last) != false { throw NeuralEngineService.Unreadable() }
         // A slower scan that began earlier never replaces a newer one's answer.
-        lock.withLock { if now >= (stored?.at ?? now) { stored = found } }
+        lock.withLock { if now >= (stored?.at ?? now) { (stored, last) = (found, found.instance) } }
         return found
     }
 
