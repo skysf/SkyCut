@@ -79,7 +79,7 @@ enum AILookText {
                     ids: AIShortIDs(state: state)
                 )
             }
-            if let partly, (payload["subtitle_overlaps"]?.arrayValue ?? []).isEmpty {
+            if let partly, (payload["subtitle_overlaps"]?.arrayValue ?? []).isEmpty, !AISubtitleOverlaps.lines(in: state, during: clip).isEmpty {
                 payload["subtitle_overlaps"] = .string(partly + ", so SkyCut can't say that the subtitles are clear of text")
                 payload["subtitle_overlaps_hint"] = nil
             }

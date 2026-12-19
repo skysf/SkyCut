@@ -71,12 +71,16 @@ func runChildChecks() async {
     check(await isGone(await last.value.output), "and by then it is gone")
 
     // A grandchild keeps the pipes open (as a root script does once its osascript is gone): the output that came, within the bound.
-    start = ProcessInfo.processInfo.systemUptime
-    let left = NeuralEngineChild.run("/bin/sh", ["-c", "sleep 30 & echo $!; exit 0"])
-    took = ProcessInfo.processInfo.systemUptime - start
-    check(left.finished && left.status == 0 && !left.whole, "a child that ended while a process of its own still holds its output: not the whole of it")
-    check(took < 2 * NeuralEngineChild.drain + 8, "doesn't hold whoever waits for it (\(took) s, not its 30)")
-    if let pid = pid_t(left.output.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 1 { kill(pid, SIGTERM) } else {
-        check(false, "what it had printed is there (\(left.output))")
+    // The bound is one for both pipes: the shortest of three runs, so that a Mac slow to start a shell once doesn't count.
+    var shortest = Double.infinity
+    for _ in 0 ..< 3 {
+        start = ProcessInfo.processInfo.systemUptime
+        let left = NeuralEngineChild.run("/bin/sh", ["-c", "sleep 30 & echo $!; exit 0"])
+        shortest = min(shortest, ProcessInfo.processInfo.systemUptime - start)
+        check(left.finished && left.status == 0 && !left.whole, "a child that ended while a process of its own still holds its output: not the whole of it")
+        if let pid = pid_t(left.output.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 1 { kill(pid, SIGTERM) } else {
+            check(false, "what it had printed is there (\(left.output))")
+        }
     }
+    check(shortest < NeuralEngineChild.drain + 0.8, "doesn't hold whoever waits for it longer than that bound (\(shortest) s, not its 30)")
 }

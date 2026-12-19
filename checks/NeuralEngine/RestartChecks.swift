@@ -240,7 +240,7 @@ private func running() -> InstanceBox {
     checkEqual(NeuralEngineRestart.scriptRuns(in: others, line), false, "a whole list without it")
     checkEqual(NeuralEngineRestart.scriptRuns(in: others + one, line), true, "one with it")
     checkEqual(NeuralEngineRestart.scriptRuns(in: others + "R    (sh)\n", line), nil, "a shell listed without its arguments may be it: no answer")
-    checkEqual(NeuralEngineRestart.scriptRuns(in: others + "Z    (sh)\n", line), false, "a dead one runs nothing")
+    checkEqual(NeuralEngineRestart.scriptRuns(in: others + "Z    <defunct>\nZ    (sh)\n", line), false, "the dead run nothing")
     checkEqual(NeuralEngineRestart.scriptRuns(in: "", line), nil, "a list of nothing is none")
 }
 
@@ -280,6 +280,17 @@ private func running() -> InstanceBox {
         checkEqual(monitor.report.restart, expected, name)
         checkEqual(ledger.slotHolders.isEmpty, there != false, "\(name): what waited on it is stale only once it is known to be gone")
     }
+    // No answer and no script left; the instance is still seen, and gone a moment later: a stop was on its way after all.
+    let sent = RecorderRunner(), sentLedger = NeuralEngineLedger(), looks = Gate()
+    sent.answer = silent
+    looks.open()
+    let sentMonitor = NeuralEngineMonitor(ledger: sentLedger, reader: { nil })
+    let landing = NeuralEngineRestart(monitor: sentMonitor, runner: sent.runner, find: { (instance, "Sat Dec 20 01:02:03 2025") },
+                                      stillThere: { _ in looks.pass(); return looks.started == 1 }, scriptRuns: { _ in false })
+    press(landing)
+    check(await eventually(5) { !landing.isRunning }, "a stop that lands right after the look")
+    checkEqual(sentMonitor.report.restart, .cannotTell, "isn't called cancelled or failed")
+
     let recorder = RecorderRunner(), ledger = NeuralEngineLedger()
     let monitor = NeuralEngineMonitor(ledger: ledger, reader: { nil })
     let restart = NeuralEngineRestart(monitor: monitor, runner: recorder.runner, find: { throw Lost() }, stillThere: { _ in nil }, scriptRuns: { _ in nil })
@@ -311,10 +322,10 @@ private func stall(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
     let (timed, timedMonitor, _) = rig(service: service) { _, _, seconds, handle in
         NeuralEngineChild.run("/bin/sh", harmless(late), deadline: seconds, handle: handle)
     }
-    timed.maximum = 1
+    timed.maximum = 3   // enough for a slow Mac to start the shell
     press(timed)
     if let child = await pid(late) {
-        stall(1 + 2 * NeuralEngineChild.grace + 1)   // the main thread is stuck meanwhile
+        stall(timed.maximum + 2 * NeuralEngineChild.grace + 1)   // the main thread is stuck meanwhile
         check(gone(child), "past its maximum the child ends by its own clock, with the main thread stuck all the while")
     } else { check(false, "the restart's child (a shell of this check) started") }
     check(await eventually(8) { timedMonitor.report.restart == .cancelled }, "and the restart then says it was cancelled")

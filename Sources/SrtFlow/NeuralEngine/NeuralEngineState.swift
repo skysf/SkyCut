@@ -104,8 +104,8 @@ struct NeuralEngineState: Sendable {
     private(set) var succeeded: [Kind: Double] = [:]
     /// The kinds that succeeded on the current instance: none again once it is replaced or stopped.
     private(set) var proven: Set<Kind> = []
-    /// The kinds late when their instance was replaced, or waiting for it or on their way when the person's restart ended it, that
-    /// haven't succeeded since: not known to work yet (a restart's "checking" ends once this is empty). Each leaves only by a
+    /// The kinds late when their instance was replaced, or late or still out when it was seen that the person's restart had ended it,
+    /// that haven't succeeded since: not known to work yet (a restart's "checking" ends once this is empty). Each leaves only by a
     /// success of its own kind. Empty when nothing waited: such a restart has nothing to prove.
     private(set) var unproven: Set<Kind> = []
     /// When the latest look at the service found none running (nil: the latest one found it, or there was none).

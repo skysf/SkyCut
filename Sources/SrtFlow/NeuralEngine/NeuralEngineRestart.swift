@@ -148,8 +148,9 @@ final class NeuralEngineRestart {
             let script = NeuralEngineRestart.appleScript.flatMap { ["-e", $0] }
             let ran = runner(NeuralEngineRestart.osascript, script + [String(instance.pid), line, prompt], seconds, handle)
             let (said, detail) = NeuralEngineRestart.outcome(ran, ended: handle.ended)
-            let outcome = proven(said, instance: instance, line: line, ended: handle.ended)
+            var outcome = proven(said, instance: instance, line: line, ended: handle.ended)
             if stillThere(instance) == false {
+                if said == .cannotTell { outcome = .cannotTell }   // seen a moment ago, gone now: its stop may have been on the way
                 retire(instance)
             } else if case .stopped = said {
                 ledger.stop(instance, gone: false)   // the stop was sent: the first reading without it says that it ended
@@ -207,7 +208,7 @@ final class NeuralEngineRestart {
     }
 
     /// Pure: the checks feed it lists. While a process starts or ends, `ps` lists it without its arguments, "R (sh)": that one
-    /// may be the script's. A dead one waiting for its parent ("Z (sh)") runs nothing.
+    /// may be the script's. A dead one its parent hasn't taken note of ("Z <defunct>") runs nothing.
     nonisolated static func scriptRuns(in list: String, _ startLine: String) -> Bool? {
         let rows = list.split(separator: "\n").filter { !$0.hasPrefix("Z") }
         if rows.contains(where: { $0.contains(scriptMark) && $0.contains(startLine) }) { return true }

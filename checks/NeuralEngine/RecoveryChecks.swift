@@ -207,7 +207,8 @@ private func succeeded<T: Equatable>(_ outcome: Outcome<T>, _ value: T) -> Bool 
         let english = Locale(identifier: "en")
         rig.monitor.refresh()
         checkEqual(NeuralEngineWords.skyCut(rig.monitor.report, locale: english), "Checking…", "picture recognition hasn't worked since: SkyCut doesn't say it does")
-        check(NeuralEngineStatusJSON.json(rig.monitor.report, readSecondsAgo: 0, locale: english)["hint"] != nil, "nor does get_status")
+        checkEqual(NeuralEngineStatusJSON.json(rig.monitor.report, readSecondsAgo: 0, locale: english)["hint"]?.stringValue,
+                   "Checking… Nothing was stopped: it had already ended or restarted", "and get_status says both that and the outcome")
         let fresh = rig.start(.vision) { 3 }
         check(await eventually { succeeded(fresh, 3) }, "a picture recognised on the new instance")
         check(await eventually { rig.monitor.refresh(); return NeuralEngineWords.skyCut(rig.monitor.report, locale: english) == "Working normally" },

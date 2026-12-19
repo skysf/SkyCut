@@ -33,7 +33,7 @@ quarters were missing (a download that stopped: macOS opens it and says 24 s, on
   for, `not_read` the unread ones, apart from what Vision didn't check. text_scan says that nothing stays on screen only with every
   one of them described, else how many it is from; black bars can't be told (and nothing is cut) with under half of the sampled
   frames read, and "none" names the frames it is from unless all were; subject focus says why; inspect_video lists the sampled
-  pictures it read and says how many of how many.
+  pictures it read and says how many of how many, unless its scan looked at every frame.
 - `AIFrameComposer` waits at most 15 s for a composed picture (`ComposedVideo`, through `BoundedReply`), then goes on with a new
   generator. The files on screen at that moment are read on their own first from then on, so a damaged file costs one such wait,
   not one per moment: each leaves AVFoundation threads behind for good. After three of them in one call its other moments aren't

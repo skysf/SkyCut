@@ -51,10 +51,6 @@ enum AIInspectionPicture {
             }
             black += shown
         }
-        if outcome.sampled.count < sampling.times.count {
-            limitations.append("SkyCut could read only \(outcome.sampled.count) of the \(sampling.times.count) sampled pictures; the others "
-                + "were not checked for black (nor taken for it).")
-        }
         let range = named ?? 0...scope.duration
         var scanned = false
         if let file, let found = try await scanFile(file, state: state, range: range, limitations: &limitations, token: token) {
@@ -62,7 +58,13 @@ enum AIInspectionPicture {
             outcome.frameScan = found.summary
             scanned = true
         }
-        if !scanned { outcome.findings += AIInspection.blackRuns(sampled: sampling.times, black: black) }
+        if !scanned {
+            outcome.findings += AIInspection.blackRuns(sampled: sampling.times, black: black)
+            if outcome.sampled.count < sampling.times.count {
+                limitations.append("SkyCut could read only \(outcome.sampled.count) of the \(sampling.times.count) sampled pictures; the "
+                    + "others were not checked for black (nor taken for it).")
+            }
+        }
         outcome.findings += try await sourceCuts(state, range: range, limitations: &limitations, token: token)
         return outcome
     }

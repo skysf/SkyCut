@@ -49,8 +49,9 @@ enum NeuralEngineStatusJSON {
     /// pinned on the service, then what a restart did.
     static func hint(_ report: NeuralEngineStatusReport, locale: Locale) -> String {
         let outcome = NeuralEngineWords.restart(report.restart)
-        // "Checking…" alone, before the outcome that says what is checked, adds nothing to a sentence.
-        var lines = report.unproven && !report.noSlotLeft && outcome != nil ? [] : [NeuralEngineWords.skyCut(report, locale: locale)]
+        // "Checking…" adds nothing only before the outcome that says what is checked; any other leaves it unsaid.
+        let said = report.unproven && !report.noSlotLeft && report.restart == .stopped(checking: true)
+        var lines = said ? [] : [NeuralEngineWords.skyCut(report, locale: locale)]
         if let hint = NeuralEngineWords.hint(report) { lines.append(hint) }
         if let outcome { lines.append(outcome) }
         if let reopen = NeuralEngineWords.reopen(report) { lines.append(reopen) }

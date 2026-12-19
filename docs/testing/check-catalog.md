@@ -1686,17 +1686,20 @@
   and reads for listen's words that stall hold only `MediaReadQueue.words`. `UnreadFrameChecks` — a real file cut off after its
   first 6 s through text_scan, a timeline look, a file look, several files, subject focus, black bars, inspect_video and the shots
   entries: the moments asked for are counted, the unread ones named, nothing concluded from them ("no text stays on screen", "none"
-  and "stay clear" only with every frame, else with how many); a clip whose file is gone, or ends before its part, is named and its
-  black is no finding; a file without its index isn't one without a picture. Apart from that file, a generator of the check's own
-  that never answers, so nothing depends on this Mac's decoder: it was asked, given up after the moment's time, and after three
-  waits the other moments aren't asked for (reverse test: the bound taken out). `ChildChecks` — shells of its own: a child past its
+  and "stay clear" only with every frame, else with how many; nothing about subtitles where there are none); a clip whose file is
+  gone, or ends before its part, and a motion whose movie can't be opened, are named and their black is no finding; an export whose
+  every frame was scanned leaves nothing unchecked for black; a file without its index isn't one without a picture. Apart from that
+  file, a generator of the check's own that never answers, each time over a file not read before, so nothing depends on this Mac's
+  decoder: it was asked, given up after the moment's time, and after three waits the other moments aren't asked for (reverse test:
+  the bound taken out). `ChildChecks` — shells of its own: a child past its
   deadline, asked to end or left at quit is gone within its bound even when it ignores SIGTERM, one whose end was asked for before
   never starts, more output than a pipe holds comes through, and one that left a process holding its output doesn't hold its caller
   and isn't taken for the whole of it. `RestartChecks` — the restart
   against a recorder in place of osascript: the exact AppleScript and root script (the start line its last check), the pid, start
   line and prompt as arguments, every outcome (0, -128, 65, 66, 67, other, no answer), stopped vs still ending and then ended, no
   service, a second click, SkyCut's Cancel, quitting (the real notification) and the 10-minute end, cancelled only when proven
-  (the same instance, no root script left in a whole list; finding one by every process's arguments) and else can't tell; a look-up
+  (the same instance, no root script left in a whole list; finding one by every process's arguments) and else can't tell, also when
+  the instance goes right after that look; a look-up
   that failed is neither gone nor there, and 65 or 67 hold only as far as the instance bears them out; with a shell of the check's in
   osascript's place, its own deadline while the main thread is stuck, quitting ending it, and a start that comes after quitting
   starting nothing; the root script run as

@@ -1,4 +1,5 @@
 import Foundation
+import SrtFlowCore
 import SrtFlowMCPKit
 @testable import SrtFlow
 
@@ -65,6 +66,9 @@ import SrtFlowMCPKit
     state.mainMagnet = false
     let clip = EditClip(sourceURL: source, sourceStart: 0, sourceDuration: info.duration, timelineStart: 0, info: info)
     state.mainClips.append(clip)
+    var lines = SubtitleDocumentModel(format: .srt)
+    lines.cues = [SubtitleCue(id: UUID(), start: 1, end: 3, text: "A line of the project's")]
+    state.subtitle = lines
     project.restoreTimeline(state)
     let clipID = AIShortIDs(state: project.state).short(clip.id)
     let context = AICallContext(session: "neural", client: "NeuralEngineCheck", project: project.shortID, stopsWith: project.shortID)

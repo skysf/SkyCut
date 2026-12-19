@@ -48,8 +48,8 @@
    frames it is from. So text_scan says that no text stays on screen, or that the subtitles are clear of it, only with all of them
    described, else how many were and why not the rest, beside the text and the collisions it did find (collisions only from half of
    them on); black bars' "none" names the frames it is from unless all were read, and with under half read they can't be told (no
-   crop either); inspect_video lists the sampled pictures it read and says how many of how many; a compact batch answer keeps a
-   subject that carries `vision_coverage`. Subject focus uses the frames it got, else the centre, and says why (the Neural Engine busy,
+   crop either); inspect_video lists the sampled pictures it read and says how many of how many, unless its scan looked at every
+   frame; a compact batch answer keeps a subject that carries `vision_coverage`. Subject focus uses the frames it got, else the centre, and says why (the Neural Engine busy,
    Vision's own error, frames that couldn't be read); listen describe keeps SkyCut's traits and says `labels` / `words` checked,
    checked for some windows, or `not_checked: why`; a Kokoro line fails with a retryable error and lands nothing. Vision's
    errors are returned, never swallowed by `try?`. `AIFrameSampler.Read` and `AIFrameComposer` return what they couldn't read
@@ -69,8 +69,8 @@
    once proven, stays through the service's idle gaps until that success or a replacement. A stop by the person's restart
    retires the instance at once, before another one runs: its attempts are stale, and a reading or lookup that still names it is an
    old one. **A replacement or a stop ends the wait, not the doubt**: the kinds late on an instance when it was replaced (by itself
-   too), and the ones waiting or on their way when the person's restart ended it, are unproven until an attempt **of that kind**
-   succeeds on what runs since. A voice line never shows that pictures are recognised again, nor Vision that sounds are; whatever
+   too), and the ones late or still out when the person's restart is seen to have ended it, are unproven until an attempt **of that
+   kind** succeeds on what runs since. A voice line never shows that pictures are recognised again, nor Vision that sounds are; whatever
    the restart does next takes nothing back. Until then nothing waits (the state is normal) but SkyCut doesn't say that it works: its
    line says "Checking…" (a restart's "checking" ends with the last of them), get_status answers with the whole object, and it says
    to reopen SkyCut when a kind has no slot left. A restart nobody waited for has nothing to
@@ -94,12 +94,12 @@
    step in the same shell, the start line again, then `kill -9` (67). Another process can't have taken the pid between that
    last check and the kill: the kernel hands pids out in order, so reusing one within those milliseconds would need about
    100,000 process starts. No `pkill`, `killall` or launchd target; no privileged helper, no new entitlement.
-   - **The child always ends** (`NeuralEngineChild`, the only file here that starts or kills a process): its own deadline, ten
-     minutes from its start, kept where it runs (never by a timer on the main actor), or Cancel, sends it SIGTERM and, a second
-     later, SIGKILL, to that child only. Quitting sends them itself, so nothing depends on the restart's queue coming round: within
-     2 s the child is gone, before SkyCut goes on (a start under way is waited for first). Nothing starts once its end was asked
-     for. Its output is read as it comes and waited for at most a second more, since the root script it started can keep the pipe
-     open.
+   - **The child always ends while SkyCut runs, and when it quits** (`NeuralEngineChild`, the only file here that starts or kills a
+     process): its own deadline, ten minutes from its start, kept where it runs (never by a timer on the main actor), or Cancel,
+     sends it SIGTERM and, a second later, SIGKILL, to that child only. Quitting sends them itself, so nothing depends on the
+     restart's queue coming round: within 2 s the child is gone, before SkyCut goes on (a start under way is waited for first).
+     Nothing starts once its end was asked for. Its output is read as it comes and waited for at most a second more, since the root
+     script it started can keep the pipes open.
    - **The outcome says only what is proven**, and every sentence about a restart (the two places, get_status, the answer to the AI)
      only the recorded outcome: never that the Neural Engine was restarted, nor that Cancel restarted nothing. osascript's own
      answer, when it gave one and the instance bears it out: 65 from one that still runs is "couldn't confirm it", a failure after
@@ -114,8 +114,9 @@
     only while the service runs (else: nothing to restart now), and asks for nothing while a restart is already underway.
 11. **What the person sees**: Apple's name (神经网络引擎, Neural Engine), never `ANECompilerService`, osascript's text or an API
     name; the pill only while stuck or after the AI asked, passive, staying through a restart started from it and its outcome
-    until SkyCut's work has succeeded since; Later hides it until stuck starts again or the AI asks; Restart… as soon as a reading found the service running; nothing
-    opens by itself; presented views with `.appLanguage()`, instant help, body counters.
+    until every kind that had waited has succeeded since; Later hides it until stuck starts again or the AI asks; Restart… as soon
+    as a reading found the service running; nothing opens by itself; presented views with `.appLanguage()`, instant help, body
+    counters.
 
 Pinned by `scripts/check-neural-engine.sh` (the rules, NeuralWork, the bug's two reverse tests, recovery after a stop or a
 replacement, frames that can't be read, the children's ends, the restart against a recorder, the request through the router) and
@@ -136,8 +137,11 @@ nothing at launch, the words).
 
 ## 4. Limits
 
-- A look can still wait on a drive that stopped answering: opening a file, its plain frames, putting the timeline's composition
-  together and the shot scan have no bound of their own; only Vision, composed pictures and listen's words have one.
+- A look can still wait on a drive that stopped answering: opening a file, its plain frames and putting the timeline's composition
+  together have no bound of their own (Vision, composed pictures and listen's words do), and a shot scan that stalls there keeps the
+  one line scans have.
 - A clip whose file now ends inside the part it uses is put in as far as the file goes: past that the preview is black, and so are
   the look's picture and an inspect_video finding there.
+- Force Quit or a crash with the password dialog up leaves osascript and its dialog behind, without its ten minutes (SkyCut is told
+  only of a normal quit): a password typed then still restarts the service, after the root script's checks as ever.
 - A child the kernel itself can't end (SIGKILL, then a second), or can't start within 5 s while SkyCut quits, is given up on.

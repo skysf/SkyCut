@@ -25,7 +25,7 @@ enum NeuralEngineChild {
 
     /// How long a child asked to end has before SIGKILL, and then macOS to deliver its end.
     static let grace: Double = 1
-    /// How long its output may still come once it has ended.
+    /// How long its output and its errors, together, may still come once it has ended.
     static let drain: Double = 1
     /// How long quitting waits for a start that is under way (milliseconds, but for a Mac short of memory).
     static let startWait: Double = 5
@@ -46,10 +46,10 @@ enum NeuralEngineChild {
             return Ran(status: -1, error: error.localizedDescription)
         }
         handle.wait(deadline)
-        let gone = handle.stop()
-        let said = output.text(within: drain)
+        let gone = handle.stop(), limit = DispatchTime.now() + drain
+        let said = output.text(by: limit)
         return Ran(status: gone ? process.terminationStatus : -1, finished: gone && process.terminationReason == .exit,
-                   output: said.text, error: error.text(within: drain).text, whole: said.whole)
+                   output: said.text, error: error.text(by: limit).text, whole: said.whole)
     }
 
     /// Collects a pipe as it fills, so a child never blocks on a full one and nobody blocks on one that stays open.
@@ -71,9 +71,9 @@ enum NeuralEngineChild {
             }
         }
 
-        /// What came until the pipe closed, or until `seconds` passed (then not the whole of it).
-        func text(within seconds: Double) -> (text: String, whole: Bool) {
-            let whole = closed.wait(timeout: .now() + seconds) == .success
+        /// What came until the pipe closed, or until `limit` (then not the whole of it).
+        func text(by limit: DispatchTime) -> (text: String, whole: Bool) {
+            let whole = closed.wait(timeout: limit) == .success
             pipe.fileHandleForReading.readabilityHandler = nil
             return (String(decoding: lock.withLock { data }, as: UTF8.self), whole)
         }

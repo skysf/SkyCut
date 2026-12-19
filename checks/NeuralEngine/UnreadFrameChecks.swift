@@ -53,7 +53,7 @@ import SrtFlowMCPKit
     counts(scan, described: 3, of: 12, notRead: 9, "text_scan")
     check(scan?["found"]?.stringValue?.hasPrefix("not checked") == true,
           "three frames of twelve say nothing about the whole: no \"no text stays on screen\" (\(scan?["found"]?.stringValue ?? "-"))")
-    check(scan?["subtitle_overlaps"]?.stringValue?.hasPrefix("not checked") == true, "nor any subtitle-overlap conclusion")
+    check(scan != nil && scan?["subtitle_overlaps"] == nil, "and nothing about subtitles: the project has none")
     AIVision.performer = { _, _ in
         var found = AIVision.Findings()
         found.texts = [AIVision.Text(string: "SKY STUDIO", box: CGRect(x: 0.05, y: 0.05, width: 0.2, height: 0.05))]
@@ -145,6 +145,15 @@ import SrtFlowMCPKit
     let took = ProcessInfo.processInfo.systemUptime - start
     print(String(format: "    (inspect_video's pictures over the damaged file: %.1f s)", took))
     check(took < 35, "its 36 unreadable moments don't wait one by one: the file that stalled once is asked on its own first (\(took) s)")
+    // An export a tenth of a second shorter than its timeline (as much as is allowed): the last sample lies past its end, but the
+    // scan has looked at every one of its frames.
+    var scanned: [String] = []
+    let export = try await AIInspectionPicture.inspect(
+        project.state, style: project.state.subtitleStyle(appWide: EncodeQueue.burnIn.burnInStyle),
+        scope: .init(ranges: [0...24.1], duration: 24.1), named: nil, file: whole, limitations: &scanned, token: ExportCancellationToken()
+    )
+    check(export.frameScan != nil, "the export's every frame was scanned (\(scanned))")
+    check(!scanned.contains { $0.contains("not checked for black") }, "so nothing is said to be unchecked for black (\(scanned))")
     await neverAnswered(project, folder, info, look: look)
     await partlyScannedSubtitles(project, EditClip(sourceURL: damaged, sourceStart: 0, sourceDuration: 8, timelineStart: 0, info: info), look: look)
     await unopenedChecks(folder, project, info, context)
@@ -194,12 +203,15 @@ private final class StillGenerator: @unchecked Sendable {
     defer { (AIFrameComposer.request, AIFrameComposer.momentWait) = saved }
     let wait = 2.0
     AIFrameComposer.momentWait = wait
-    // A file of its own: one a picture never came from is read on its own first from then on, for the whole process.
-    let file = folder.appendingPathComponent("still.mp4")
-    do { try FileManager.default.copyItem(at: folder.appendingPathComponent("shots.mp4"), to: file) } catch { check(false, "no copy of the file: \(error)") }
+    // Six clips of 2 s, each from a file of its own: one a picture never came from is read on its own first from then on, which
+    // would ask this Mac's decoder.
     var state = TimelineState()
     state.mainMagnet = false
-    state.mainClips = [EditClip(sourceURL: file, sourceStart: 0, sourceDuration: 24, timelineStart: 0, info: info)]
+    for index in 0 ..< 6 {
+        let file = folder.appendingPathComponent("still-\(index).mp4")
+        do { try FileManager.default.copyItem(at: folder.appendingPathComponent("shots.mp4"), to: file) } catch { check(false, "no copy of the file: \(error)") }
+        state.mainClips.append(EditClip(sourceURL: file, sourceStart: 0, sourceDuration: 2, timelineStart: Double(index) * 2, info: info))
+    }
     project.restoreTimeline(state)
 
     func ask(_ generator: StillGenerator, _ times: [Double]) async -> (JSONValue?, took: Double) {
@@ -209,8 +221,8 @@ private final class StillGenerator: @unchecked Sendable {
         return (answer, ProcessInfo.processInfo.systemUptime - start)
     }
     let last = StillGenerator(from: 10)
-    let (one, took) = await ask(last, [1, 3, 12])
-    checkEqual(last.times.map { Int($0.rounded()) }, [1, 3, 12], "the picture that never comes was asked for")
+    let (one, took) = await ask(last, [1, 3, 11])
+    checkEqual(last.times.map { Int($0.rounded()) }, [1, 3, 11], "the picture that never comes was asked for")
     checkEqual(last.cancelled, 1, "and given up")
     check(took >= wait && took < wait + 10, "after the time one moment has, by nothing else: it never answered (\(took) s)")
     checkEqual(one?["vision_coverage"]?["described"]?.doubleValue, 2, "the two that came are described")
@@ -219,11 +231,11 @@ private final class StillGenerator: @unchecked Sendable {
     checkEqual(one?["frames"]?.arrayValue?.map { $0["picture"]?.stringValue?.hasPrefix("not read") == true }, [false, false, true], "that one")
 
     let rest = StillGenerator(from: 2)
-    let (many, all) = await ask(rest, [1, 3, 5, 7, 9, 11])
+    let (many, all) = await ask(rest, [1, 3, 5, 7, 9])
     checkEqual(rest.times.map { Int($0.rounded()) }, [1, 3, 5, 7], "with none coming any more, three are waited for and the others aren't asked for")
     check(all >= 3 * wait && all < 3 * wait + 15, "so a look waits three times, not once for every moment (\(all) s)")
     checkEqual(many?["vision_coverage"]?["described"]?.doubleValue, 1, "one described")
-    checkEqual(many?["vision_coverage"]?["not_read"]?.doubleValue, 5, "five not read")
+    checkEqual(many?["vision_coverage"]?["not_read"]?.doubleValue, 4, "four not read")
     last.letGo()
     rest.letGo()
 }
@@ -266,7 +278,10 @@ private final class StillGenerator: @unchecked Sendable {
     let there = EditClip(sourceURL: whole, sourceStart: 0, sourceDuration: 6, timelineStart: 6, info: info)
     // Its file opens, and has only 24 s now: nothing is left of the part this clip uses.
     let shorter = EditClip(sourceURL: whole, sourceStart: 30, sourceDuration: 6, timelineStart: 12, info: info)
-    state.mainClips = [missing, there, shorter]
+    // A motion whose movie is there and can't be opened.
+    var motion = EditClip(sourceURL: unfinished, sourceStart: 0, sourceDuration: 6, timelineStart: 18, info: info)
+    motion.webMotion = WebMotionClipRecord(page: "<html></html>", duration: 6, fps: 30)
+    state.mainClips = [missing, there, shorter, motion]
     project.restoreTimeline(state)
     let ids = AIShortIDs(state: project.state)
     func look(_ arguments: JSONValue) async -> Result<JSONValue, Error> {
@@ -278,15 +293,17 @@ private final class StillGenerator: @unchecked Sendable {
         if case .failure(let error) = result { return (error as? AIToolError)?.message ?? "\(error)" }
         return "answered"
     }
-    let timeline = try? await look(["times": [2, 8, 14], "image": false]).get()
-    checkEqual(timeline?["clips_without_picture"]?["clips"]?.arrayValue?.compactMap(\.stringValue), [ids.short(missing.id), ids.short(shorter.id)],
-               "a timeline look names the clip whose file is gone and the one whose file ends before its part, so their black isn't taken for the film's")
+    let timeline = try? await look(["times": [2, 8, 14, 20], "image": false]).get()
+    checkEqual(timeline?["clips_without_picture"]?["clips"]?.arrayValue?.compactMap(\.stringValue), [missing, shorter, motion].map { ids.short($0.id) },
+               "a timeline look names the clip whose file is gone, the one whose file ends before its part and the motion whose movie can't be "
+                   + "opened, so their black isn't taken for the film's")
+    check(timeline?["motions_without_picture"] == nil, "that motion's movie isn't missing")
     let fine = try? await look(["times": [8], "image": false]).get()
     check(fine != nil && fine?["clips_without_picture"] == nil, "and says nothing of it at a moment without that clip")
     var limitations: [String] = []
     let outcome = try? await AIInspectionPicture.inspect(
         project.state, style: project.state.subtitleStyle(appWide: EncodeQueue.burnIn.burnInStyle),
-        scope: .init(ranges: [0...18], duration: 18), named: nil, file: nil, limitations: &limitations, token: ExportCancellationToken()
+        scope: .init(ranges: [0...24], duration: 24), named: nil, file: nil, limitations: &limitations, token: ExportCancellationToken()
     )
     checkEqual(outcome?.findings.filter { $0.kind == "black_frame" }.count, 0, "inspect_video doesn't call their black a black picture")
     check(limitations.contains { $0.contains("can't be opened") }, "and says why (\(limitations))")

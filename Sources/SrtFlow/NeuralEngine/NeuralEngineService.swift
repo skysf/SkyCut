@@ -44,6 +44,7 @@ enum NeuralEngineService {
         let count = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
         guard count > 0 else { throw Unreadable() }
         var buffer = [CChar](repeating: 0, count: Int(4 * MAXPATHLEN))
+        // A pid without a path just ended, or runs a file since replaced: not the service, whose file is on the sealed system volume.
         for pid in pids.prefix(Int(count)) where pid > 0 {
             guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0,
                   String(cString: buffer) == path, let instance = try instance(of: pid) else { continue }
