@@ -26,8 +26,8 @@ enum WebMotionProjectFiles {
             try VideoEditProjectIO.makeEncoder().encode(self).write(to: CleanMark.url(beside: movie), options: .atomic)
         }
 
-        /// The movie is there again, or it never went.
-        static func remove(beside movie: URL) { try? FileManager.default.removeItem(at: url(beside: movie)) }
+        /// The movie is there again, or it never went (a file only: unlink never takes a folder).
+        static func remove(beside movie: URL) { unlink(url(beside: movie).path) }
     }
 
     /// «A project shows this movie as an ordinary file, without its page»: `motion-<sha256>.plain` beside it, written when such a project is
@@ -126,7 +126,8 @@ enum WebMotionProjectFiles {
     /// Copies a movie into another project's motion folder, then its receipt (docs/plans/2026-12-18-code-shots.md, section 7.6): sizes only,
     /// so a save stays inside its deadline; the receipt's first use hashes the copy once (`WebMotionReceipts.hit`). Used by every save.
     /// The copy is made outside the place's lock, the rest under it (`WebMotionPairLock`, Codex CXSHOTS3 B3); a receipt left at the place
-    /// goes before the movie is moved in, so the movie never lies beside a receipt of another file (B1).
+    /// (a file only: anything else there fails the save, untouched) goes aside before the movie is moved in, so the movie never lies
+    /// beside a receipt of another file (B1), and comes back when the movie can't go in (CXSHOTS6 R2).
     static func carry(_ source: URL, to destination: URL) throws {
         let manager = FileManager.default
         try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -140,10 +141,32 @@ enum WebMotionProjectFiles {
             // Another save or render of the same immutable fingerprint may have put its movie there meanwhile: it stays.
             guard !manager.fileExists(atPath: destination.path) else { return try carryReceipt(from: source, to: destination) }
             let receipt = WebMotionClipRecord.receipt(beside: destination)
-            if manager.fileExists(atPath: receipt.path) { try manager.removeItem(at: receipt) }
-            try manager.moveItem(at: temporary, to: destination)
+            let aside = destination.deletingLastPathComponent().appendingPathComponent(".motion-receipt-before-\(UUID().uuidString).json")
+            if let kind = kind(at: receipt) {
+                guard kind == S_IFREG, rename(receipt.path, aside.path) == 0 else {
+                    throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "\(receipt.lastPathComponent) in the new project's "
+                        + "motion folder isn't a receipt SkyCut can move. Move it away, then save again."])
+                }
+            }
+            do {
+                try manager.moveItem(at: temporary, to: destination)
+            } catch {
+                // The place is as it was: its receipt comes back; when it can't, it stays under its own name.
+                if kind(at: aside) != nil, rename(aside.path, receipt.path) != 0 {
+                    throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "\(error.localizedDescription) "
+                        + "The receipt that was there is kept as \(aside.lastPathComponent)."])
+                }
+                throw error
+            }
             try carryReceipt(from: source, to: destination, withItsMovie: true)
+            unlink(aside.path)   // the movie is in with its own receipt (or none): the receipt of the file that isn't there any more goes
         }
+    }
+
+    /// What lies at `url` (S_IFREG, S_IFDIR, a link…), not following a link; nil for nothing.
+    private static func kind(at url: URL) -> mode_t? {
+        var info = stat()
+        return lstat(url.path, &info) == 0 ? info.st_mode & S_IFMT : nil
     }
 
     /// The receipt beside `source` goes beside `destination` as it is, when that has none: whether it stands for the movie there is decided
@@ -170,14 +193,24 @@ enum WebMotionProjectFiles {
     }
 
     /// The movie at `destination` stands for the clip's (sizes only: a save stays inside its deadline): the size of the clip's own movie;
-    /// else another render of the key with a receipt there naming that file's size (one from before code shots names none: taken, as
-    /// before); without a receipt, only when the clip's own movie is gone (cleaned up: nothing to compare, the movie there is taken).
+    /// else another render of the key whose receipt there names that file's size, or (from before code shots, naming none) passed the six
+    /// checks such a receipt has; without a receipt, only when the clip's own movie is gone (cleaned up: nothing to compare, the movie
+    /// there is taken, as before: checks/ProjectFile/MotionMarks.swift).
     private static func standsFor(_ destination: URL, source: URL) -> Bool {
         let there = size(of: destination), own = size(of: source)
         if let own, there == own { return true }
-        guard let data = try? Data(contentsOf: WebMotionClipRecord.receipt(beside: destination)),
-              let receipt = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return own == nil }
-        return (receipt["movieBytes"] as? NSNumber).map { $0.int64Value == there } ?? true
+        guard let data = try? Data(contentsOf: WebMotionClipRecord.receipt(beside: destination)) else { return own == nil }
+        guard let receipt = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        if let bytes = receipt["movieBytes"] as? NSNumber { return bytes.int64Value == there }
+        return receipt["movieSHA256"] == nil && passedFromBeforeCodeShots(receipt)
+    }
+
+    /// A receipt written before code shots (0.18.85 and earlier): accepted, with each of its six checks once, passed.
+    private static func passedFromBeforeCodeShots(_ receipt: [String: Any]) -> Bool {
+        guard receipt["accepted"] as? Bool == true, let checks = receipt["checks"] as? [[String: Any]] else { return false }
+        let names = checks.compactMap { $0["name"] as? String }
+        return Set(names) == ["loads", "frame_entry", "same_twice", "no_blank_frames", "no_page_errors", "no_timeout"]
+            && names.count == checks.count && checks.allSatisfy { $0["passed"] as? Bool == true }
     }
 
     private static func size(of url: URL) -> Int64? {

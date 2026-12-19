@@ -5,9 +5,9 @@ import Foundation
 //
 // Owns: the queue a motion cache folder's receipts, movie installs and sidecars are read and written on (`SkyCut/Motion`
 // beside the project, or a temporary folder for an untitled one), and how a passed render takes its place there: one
-// atomic rename(2) over the old file, never "remove, then move". A reader — a clip, its undo history, a Save As carrying
-// the movie on the project's writer queue — sees the old movie or the new one, never none, and a failed install leaves the
-// old one where it was.
+// atomic rename(2), never "remove, then move". A published movie only takes a free name (`installNew`): a movie already there,
+// used by a clip, its undo history or another project, is never replaced (Codex CXSHOTS6 R1; the checks' forced renders and the
+// preview's temporary file use `install`, over what is there).
 // Does not own: what is rendered or when (WebMotionCache, WebMotionRenderer), where projects carry movies and which are
 // missing (WebMotionProjectFiles, WebMotionRecovery: their `fileExists` checks are not on this queue yet).
 //
@@ -52,14 +52,36 @@ enum WebMotionCacheFiles {
     /// For the checks only: how much the drive says is free.
     nonisolated(unsafe) static var freeBytesForChecks: Int64?
 
+    /// What lies at `url` (S_IFREG, S_IFDIR, a link…), not following a link; nil for nothing.
+    static func kind(at url: URL) -> mode_t? {
+        var info = stat()
+        return lstat(url.path, &info) == 0 ? info.st_mode & S_IFMT : nil
+    }
+
+    /// Moves `staged` (written beside `destination`, so on the same volume) to `destination` only when nothing is there; false, nothing
+    /// changed, when something is, also when another SkyCut put it there a moment ago (`RENAME_EXCL`). A drive that can't promise that
+    /// (exFAT) is looked at right before. Runs on `queue`.
+    static func installNew(_ staged: URL, at destination: URL) throws -> Bool {
+        try beforeInstallForChecks?(destination)
+        if renamex_np(staged.path, destination.path, UInt32(RENAME_EXCL)) == 0 { return true }
+        let code = errno
+        if code == EEXIST { return false }
+        if code == ENOTSUP || code == EINVAL {
+            guard kind(at: destination) == nil else { return false }
+            if rename(staged.path, destination.path) == 0 { return true }
+            throw posix(errno)
+        }
+        throw posix(code)
+    }
+
+    private static func posix(_ code: Int32) -> NSError {
+        NSError(domain: NSPOSIXErrorDomain, code: Int(code), userInfo: [NSLocalizedDescriptionKey: String(cString: strerror(code))])
+    }
+
     /// Moves `staged` (written beside `destination`, so on the same volume) over `destination` in one rename(2).
     /// Runs on `queue`.
     static func install(_ staged: URL, at destination: URL) throws {
         try beforeInstallForChecks?(destination)
-        guard rename(staged.path, destination.path) == 0 else {
-            let code = errno
-            throw NSError(domain: NSPOSIXErrorDomain, code: Int(code),
-                          userInfo: [NSLocalizedDescriptionKey: String(cString: strerror(code))])
-        }
+        guard rename(staged.path, destination.path) == 0 else { throw posix(errno) }
     }
 }

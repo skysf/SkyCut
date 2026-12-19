@@ -486,10 +486,11 @@ A changed input gets a new file so undo still has the previous render. A cache h
 of the six checks once (six entries of one check are not six); since 2026-12-19 a receipt also binds its very movie (its SHA-256
 and size from the helper's read-back, the file's identity after the rename): a copy is hashed once and bound again, a receipt
 from before code shots keeps the old rule. Every caller reuses a hit, the inspector's Re-render included (same fingerprint, same frames); only
-checks that compare two real renders pass `force`. Rendering a fingerprint again (a missing or failing receipt, or `force`) never
-removes the movie that clips, undo or a Save As may be reading: the system identity is compared in `verify`, then the movie and its
-receipt are published as a pair (`WebMotionReceipts.publish`, under the place's lock: never over a valid pair; the old receipt
-goes, the movie is renamed in, its new receipt last, so a crash in between leaves no hit). Every save carries each movie with its
+checks that compare two real renders pass `force`. Rendering a fingerprint again (a missing or failing receipt) never replaces the movie
+that clips, undo, a Save As or another project may be reading: a movie that can't stand for the render keeps its name, and the render
+takes the next of its names (`WebMotionCache.places`, code shots item 21). The system identity is compared in `verify`, then the movie
+and its receipt are published as a pair (`WebMotionReceipts.publish`, under the place's lock, only where the name is free: a receipt
+left there is set aside, the movie is renamed in, its new receipt last, so a crash in between leaves no hit). Every save carries each movie with its
 receipt, checking sizes only, and a render whose project was saved elsewhere meanwhile is carried into the new folder as a pair
 before its commit ([code shots](code-shots.md) section 4). The cache's receipt reads and writes, folder creation, the install and the sidecars (also Show Page's) run on
 `WebMotionCacheFiles.queue`, not on the main thread or in the cooperative pool. Recovery's checks for a missing movie run on it

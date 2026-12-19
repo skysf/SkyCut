@@ -179,31 +179,36 @@ from pathlib import Path
 app = Path("Sources/SrtFlow")
 code = {path: "\n".join(re.sub(r"//.*", "", line) for line in path.read_text().splitlines()) for path in app.rglob("*.swift")}
 receipts = code[app / "WebMotion/WebMotionReceipts.swift"]
-publish = receipts[receipts.index("static func publish("):]
-assert publish.index("if !force, let existing = hit(movie)") < publish.index("WebMotionCacheFiles.install(staged, at: movie)"), "publication looks for a valid pair before it installs anything"
-# Codex CXSHOTS3 B1/B3: the new receipt is staged and the old one goes aside before the movie is renamed in (and comes back when the
-# movie can't go in: CXSHOTS4); the staged receipt is renamed in only after the file at the place proved to be the one staged; all of
-# it under the place's lock.
-order = ["WebMotionPairLock.with(movie)", "try write(result, to: stagedReceipt)", "rename(url(beside: movie).path, aside.path)",
-         "WebMotionCacheFiles.install(staged, at: movie)", "guard WebMotionFileIdentity.of(movie) == file",
-         "rename(stagedReceipt.path, url(beside: movie).path)"]
-assert all(needle in publish for needle in order) and [publish.index(n) for n in order] == sorted(publish.index(n) for n in order), "a receipt is staged, the old one removed, the movie renamed in and proven, then the receipt renamed in"
+publish = receipts[receipts.index("static func publish("):receipts.index("private static func restore(")]
+# Codex CXSHOTS6 R1: nothing there is ever replaced: a valid pair that stands for the render is taken, anything else makes the name taken
+# (the caller tries the next), and the movie goes in only where nothing is (the checks' forced renders aside).
+order = ["WebMotionPairLock.with(movie)", "if let existing = hit(movie), accepts(existing) { return Published(result: existing, kept: true) }",
+         "if WebMotionCacheFiles.kind(at: movie) != nil { return nil }",
+         # Codex CXSHOTS3 B1/B3, CXSHOTS6 R2: the new receipt is staged; a receipt left there (a file only) goes aside before the movie is
+         # renamed in; the staged receipt is renamed in only after the file at the place proved to be the one staged, and only then the
+         # one aside is deleted; all of it under the place's lock.
+         "if let kind = WebMotionCacheFiles.kind(at: receipt), kind != S_IFREG { return nil }", "try write(result, to: stagedReceipt)",
+         "rename(receipt.path, aside.path)", "if try !WebMotionCacheFiles.installNew(staged, at: movie)", "guard WebMotionFileIdentity.of(movie) == file",
+         "rename(stagedReceipt.path, receipt.path)", "unlink(aside.path)"]
+assert all(needle in publish for needle in order) and [publish.index(n) for n in order] == sorted(publish.index(n) for n in order), "a receipt is staged, the one left there set aside, the movie renamed into a free name and proven, then the receipt renamed in"
+assert publish.count("WebMotionCacheFiles.install(staged, at: movie)") == 1 and "if force { try WebMotionCacheFiles.install(staged, at: movie) }" in publish, "only a forced render (the checks) goes over a movie"
+assert "restoreNote(aside, to: receipt)" in publish[publish.index("installNew(staged, at: movie)"):], "a movie that can't go in gives the receipt set aside back, or keeps it under its own name"
 # Codex CXSHOTS4 C3: hit's own body only (publish holds the same lock further down).
 assert "WebMotionPairLock.with(movie)" in receipts[receipts.index("static func hit("):receipts.index("struct Published")], "binding a copied receipt again holds the place's lock"
-assert "_ = rename(aside.path, url(beside: movie).path)" in publish[publish.index("WebMotionCacheFiles.install(staged, at: movie)"):], "a movie that can't go in keeps the receipt it had"
-assert "WebMotionProjectFiles.plainMark(beside: movie)" in publish[:publish.index("WebMotionCacheFiles.install(staged, at: movie)")], "a movie a project shows as an ordinary file is never replaced"
+installs = {path.name: text.count("WebMotionCacheFiles.install(") for path, text in code.items() if "WebMotionCacheFiles.install(" in text}
+assert installs == {"WebMotionReceipts.swift": 1, "WebMotionRenderer.swift": 1}, f"a movie is renamed over another outside the forced publication and a render without a cache: {installs}"
 named = sorted(path.name for path, text in code.items() if '"render.json"' in text)
 assert named == ["VideoEditWebMotionRecord.swift", "WebMotionFolderUse.swift"], f"a receipt's place is named outside WebMotionClipRecord.receipt(beside:) (and Clean Up's reader): {named}"
 cache = code[app / "WebMotion/WebMotionCache.swift"]
-assert "WebMotionReceipts.hit(place.movie)" in cache and "WebMotionReceipts.publish(staged: staged, result: result, at: movie, force: force," in cache, "the cache hits and publishes only through WebMotionReceipts"
+assert "WebMotionReceipts.hit(place.movie)" in cache and "WebMotionReceipts.publish(staged: staged, result: result, at: place.movie, force: force," in cache, "the cache hits and publishes only through WebMotionReceipts"
 files = code[app / "WebMotionProjectFiles.swift"]
 carry = files[files.index("static func carry("):]
-order = ["try WebMotionPairLock.with(destination)", "if manager.fileExists(atPath: receipt.path) { try manager.removeItem(at: receipt) }",
+order = ["try WebMotionPairLock.with(destination)", "guard kind == S_IFREG, rename(receipt.path, aside.path) == 0 else {",
          "try manager.moveItem(at: temporary, to: destination)", "try carryReceipt(from: source, to: destination, withItsMovie: true)"]
-assert all(needle in carry for needle in order) and [carry.index(n) for n in order] == sorted(carry.index(n) for n in order), "a save removes a receipt left at the place, then carries the movie and its own receipt, under the place's lock"
+assert all(needle in carry for needle in order) and [carry.index(n) for n in order] == sorted(carry.index(n) for n in order), "a save sets a receipt left at the place aside (a file only), then carries the movie and its own receipt, under the place's lock"
 assert "withItsMovie || bindsItsMovie(receipt)" in carry, "beside a movie that is there on its own only a receipt that binds its movie by its hash"
 assert "let (rendered, info) = try await inCurrentFolder(made, info: try probed.get(), project: project, generation: generation," in code[app / "WebMotion/WebMotionActions.swift"], "a commit carries its pair into the project's folder as it is now, with that movie's facts"
-assert "let carried = try WebMotionReceipts.carry(source, result: result, to: destination," in code[app / "WebMotion/WebMotionActions.swift"], "the commit takes a valid pair there, or publishes its own there as a pair"
+assert "let carried = try WebMotionReceipts.carry(source, result: result, to: destinations," in code[app / "WebMotion/WebMotionActions.swift"], "the commit takes a valid pair there, or publishes its own there as a pair"
 assert "guard project.isCurrentGeneration(generation), !Task.isCancelled else { break }" in code[app / "WebMotion/WebMotionActions.swift"], "a pair is carried only for the document its render began for"
 assert code[app / "WebMotion/WebMotionRecovery.swift"].count("WebMotionActions.inCurrentFolder(") == 2, "recovery and a cleaned clip taking today's movie land in the folder as it is now"
 PYTHON
