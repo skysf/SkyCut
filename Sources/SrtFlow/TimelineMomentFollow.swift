@@ -14,22 +14,27 @@ import SrtFlowCore
 // a split made shows its moments where its origin did); never before 0:00, never a voice over another heard voice on any track, V1's
 // included (MomentTies, SrtFlowCore).
 // What it doesn't: making a tie (the AI's `follow` / `ties`), V1's rules (TimelineLinkage), landing collisions (TimelineLinkageLanding).
-// Cost: returns at once when nothing is tied and nothing was cut (the lines' re-pointing reads clips only for a split); linear in the
-// timeline's items otherwise.
+// Cost: every change of every project pays three looks at each clip where it lies (ClipScan; a fourth once one was split in this run of the
+// app) and nothing else when nothing is tied or cut. With ties, a few more such looks, and copies of the tied items and the shots they name;
+// a change that cut a clip, or a moment that had no time before it, lists the code shots by id. Never a list of all the timeline's clips
+// (2026-12-19: three of those made an edit 14 ms slower, docs/bugfixes/2026-12-19-code-shots-slowed-every-round.md; ShotCostChecks counts them).
 
 enum TimelineMomentFollow {
     static let epsilon = TimelineLinkage.epsilon
 
     // MARK: Moments on the timeline
 
-    /// Every known moment of every code shot on any track (and its hit, a moment named `hit` when above 0) at its timeline time.
-    static func momentTimes(in state: TimelineState) -> [MomentTies.Key: Double] {
+    /// Every known moment of every code shot on any track (and its hit, a moment named `hit` when above 0) at its timeline time. `of`: only these
+    /// shots' (nil: all).
+    static func momentTimes(in state: TimelineState, of shots: Set<UUID>? = nil) -> [MomentTies.Key: Double] {
         var times: [MomentTies.Key: Double] = [:]
-        for clip in state.mainClips + state.laneClips {
-            guard let record = clip.webMotion, let moments = record.provenance?.moments else { continue }
-            let piece = TimelineLinkage.Piece(clip)
-            for moment in moments { times[.init(shot: clip.id, moment: moment.name)] = piece.time(atSource: moment.time) }
-            if record.hitTime > 0 { times[.init(shot: clip.id, moment: "hit")] = piece.time(atSource: record.hitTime) }
+        ClipScan.each(in: state) { clip in
+            let id = clip.pointee.id
+            guard clip.pointee.isCodeShot, shots?.contains(id) ?? true, let record = clip.pointee.webMotion,
+                  let moments = record.provenance?.moments else { return }
+            let piece = TimelineLinkage.Piece(clip.pointee)
+            for moment in moments { times[.init(shot: id, moment: moment.name)] = piece.time(atSource: moment.time) }
+            if record.hitTime > 0 { times[.init(shot: id, moment: "hit")] = piece.time(atSource: record.hitTime) }
         }
         return times
     }
@@ -53,23 +58,33 @@ enum TimelineMomentFollow {
         var end: Double
         /// Where the anchor sits now; nil when it isn't inside the item any more.
         var anchorTime: Double?
+        /// A clip's file.
+        var media: Media?
     }
 
+    struct Media: Equatable {
+        var source: URL
+        var still: URL?
+
+        init(_ clip: EditClip) { (source, still) = (clip.sourceURL, clip.stillImageURL) }
+    }
+
+    /// Whether anything is tied: asked by every change of every project, so nothing is copied for it (ClipScan).
     static func hasTies(_ state: TimelineState) -> Bool {
-        state.mainClips.contains { $0.momentTie != nil } || state.overlayTracks.contains { $0.clips.contains { $0.momentTie != nil } }
-            || state.audioTracks.contains { $0.clips.contains { $0.momentTie != nil } } || state.textOverlays.contains { $0.momentTie != nil }
+        ClipScan.contains(in: state) { $0.pointee.isTied } || state.textOverlays.contains { $0.momentTie != nil }
             || state.shapes.contains { $0.momentTie != nil } || state.filters.contains { $0.momentTie != nil }
             || state.subtitleCompanion?.cueMeta.values.contains { $0.tie != nil } == true
     }
 
     static func tied(in state: TimelineState) -> [Tied] {
         var items: [Tied] = []
-        for clip in state.laneClips {
-            guard let tie = clip.momentTie else { continue }
+        ClipScan.eachOffMain(in: state) { at in
+            guard at.pointee.isTied, let tie = at.pointee.momentTie else { return }
+            let clip = at.pointee
             let inside = tie.anchor >= clip.sourceStart - epsilon && tie.anchor <= clip.sourceStart + clip.sourceDuration + epsilon
             items.append(Tied(id: clip.id, kind: .clip, tie: tie, start: clip.timelineStart, end: clip.timelineEnd,
                               anchorTime: inside ? MomentTies.anchorTime(clipStart: clip.timelineStart, sourceStart: clip.sourceStart,
-                                                                         speed: clip.speed, anchor: tie.anchor) : nil))
+                                                                         speed: clip.speed, anchor: tie.anchor) : nil, media: Media(clip)))
         }
         func span(_ id: UUID, _ kind: Kind, _ tie: MomentTie?, _ start: Double, _ duration: Double) {
             guard let tie else { return }
@@ -79,15 +94,16 @@ enum TimelineMomentFollow {
         for text in state.textOverlays { span(text.id, .text, text.momentTie, text.timelineStart, text.duration) }
         for shape in state.shapes { span(shape.id, .shape, shape.momentTie, shape.timelineStart, shape.duration) }
         for filter in state.filters { span(filter.id, .filter, filter.momentTie, filter.timelineStart, filter.duration) }
-        let meta = state.subtitleCompanion?.cueMeta ?? [:]
-        for cue in state.subtitleCues(of: .original) { span(cue.id, .cue, meta[cue.id]?.tie, cue.start, cue.end - cue.start) }
+        let lines = state.subtitleCompanion?.cueMeta.compactMapValues(\.tie) ?? [:]
+        guard !lines.isEmpty else { return items }
+        for cue in state.subtitleCues(of: .original) { span(cue.id, .cue, lines[cue.id], cue.start, cue.end - cue.start) }
         return items
     }
 
     /// The items that are their moment's (V1's rules leave them alone): every tied item, and the translations of a tied original.
     static func owned(in state: TimelineState) -> Set<UUID> {
-        guard hasTies(state) else { return [] }
-        return Set(tied(in: state).map(\.id)).union(translations(in: state).full.keys)
+        let items = tied(in: state)
+        return items.isEmpty ? [] : Set(items.map(\.id)).union(translations(in: state).full.keys)
     }
 
     /// The translations that go with tied lines (Codex CXSHOTS4 C8, CXSHOTS6 R5): every line each was made from is tied, whatever moments they
@@ -103,9 +119,11 @@ enum TimelineMomentFollow {
     /// `full`: the ones above, as the timeline has them; `partly`: only some of their lines are tied, so V1's rules may move one but never
     /// delete it while a tied line it was made from stays (R5).
     static func translations(in state: TimelineState) -> (full: [UUID: [UUID]], partly: Set<UUID>) {
-        guard let companion = state.subtitleCompanion, !companion.translationLinks.isEmpty, hasTies(state) else { return ([:], []) }
+        guard let companion = state.subtitleCompanion, !companion.translationLinks.isEmpty else { return ([:], []) }
+        var lines = companion.cueMeta.compactMapValues(\.tie)
+        guard !lines.isEmpty else { return ([:], []) }
         let originals = Set(state.subtitleCues(of: .original).map(\.id))
-        let lines = companion.cueMeta.compactMapValues(\.tie).filter { originals.contains($0.key) }
+        lines = lines.filter { originals.contains($0.key) }
         let full = translations(companion.translationLinks, of: lines, among: originals)
         let partly = companion.translationLinks.filter { id, link in full[id] == nil && link.sourceIDs.contains { lines[$0] != nil } }
         return (full, Set(partly.keys))
@@ -113,25 +131,27 @@ enum TimelineMomentFollow {
 
     // MARK: Bookkeeping (plan 6.4 step 2), whatever the Linkage switch
 
-    /// Keeps ties and lines' sources up with the change from `before` to `next`, before any linkage rule moves anything.
-    static func keepUp(_ next: inout TimelineState, after before: TimelineState) {
-        let lineage = TimelineLineage(before: before, after: next)
-        repointLines(&next, before: before, lineage: lineage)
-        guard hasTies(next) else { return }
-        repointTies(&next, lineage: lineage)
+    /// Keeps ties and lines' sources up with the change from `before` to `next`, before any linkage rule moves anything. Returns whether anything
+    /// is tied now (so the rest of the settlement needn't ask again).
+    @discardableResult
+    static func keepUp(_ next: inout TimelineState, after before: TimelineState) -> Bool {
+        // Most changes cut nothing (every drag step): then no line changes owner and no tie names another piece.
+        let lineage = TimelineLineage.cuts(before: before, after: next) ? TimelineLineage(before: before, after: next) : nil
+        if let lineage { repointLines(&next, before: before, lineage: lineage) }
+        guard hasTies(next) else { return false }
+        if let lineage { repointTies(&next, lineage: lineage) }
+        let items = tied(in: next), named = Set(items.map(\.tie.shot))
         let was = Dictionary(tied(in: before).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let clipsBefore = Dictionary(before.allClips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let clipsNow = Dictionary(next.allClips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let moments = momentTimes(in: next)
+        // Only the shots the ties name: looked up once, with their moments.
+        let shots = ClipScan.clips(named, in: next), moments = momentTimes(in: next, of: named)
         var dropped = ineligible(in: next)
-        for item in tied(in: next) where !dropped.contains(item.id) {
-            let shot = clipsNow[item.tie.shot]
+        for item in items where !dropped.contains(item.id) {
+            let shot = shots[item.tie.shot]
             // Gone: the shot, a moment its movie doesn't have, or the shot itself as a code shot (an ordinary file replaced it, keeping its
             // id: Codex CXSHOTS4 C9).
             let gone = shot.map { $0.webMotion == nil || ($0.webMotion?.provenance?.moments != nil && second(of: item.tie.moment, in: $0) == nil) } ?? true
             if gone || item.anchorTime == nil { dropped.insert(item.id); continue }
-            if item.kind == .clip, let old = clipsBefore[item.id], let now = clipsNow[item.id],
-               old.sourceURL != now.sourceURL || old.stillImageURL != now.stillImageURL {
+            if let now = item.media, let old = was[item.id]?.media ?? before.clip(with: item.id).map(Media.init), old != now {
                 dropped.insert(item.id)
                 continue
             }
@@ -140,7 +160,9 @@ enum TimelineMomentFollow {
             if !MomentTies.keeps(anchorBefore: anchorBefore, anchorAfter: item.anchorTime, momentAfter: moments[key(item.tie)],
                                  offset: item.tie.offset, epsilon: epsilon) { dropped.insert(item.id) }
         }
-        if !dropped.isEmpty { untie(dropped, in: &next) }
+        guard !dropped.isEmpty else { return true }
+        untie(dropped, in: &next)
+        return hasTies(next)
     }
 
     static func key(_ tie: MomentTie) -> MomentTies.Key { .init(shot: tie.shot, moment: tie.moment) }
@@ -148,8 +170,11 @@ enum TimelineMomentFollow {
     /// Ties on items that can't follow a moment (plan 6.1) go, whatever their age: a clip on V1 or in a link group (rule 13 keeps a
     /// picture with its sound), a code shot, a preset group's member, a line made from a sound (it follows its sound).
     private static func ineligible(in state: TimelineState) -> Set<UUID> {
-        var ids = Set(state.mainClips.filter { $0.momentTie != nil }.map(\.id))
-        for clip in state.laneClips where clip.momentTie != nil && (clip.linkGroup != nil || clip.webMotion != nil) { ids.insert(clip.id) }
+        var ids: Set<UUID> = []
+        ClipScan.each(in: state.mainClips) { if $0.pointee.isTied { ids.insert($0.pointee.id) } }
+        ClipScan.eachOffMain(in: state) { clip in
+            if clip.pointee.isTied, clip.pointee.linkGroup != nil || clip.pointee.isCodeShot { ids.insert(clip.pointee.id) }
+        }
         for text in state.textOverlays where text.momentTie != nil && text.motionPreset != nil { ids.insert(text.id) }
         for shape in state.shapes where shape.momentTie != nil && shape.motionPreset != nil { ids.insert(shape.id) }
         for (id, meta) in state.subtitleCompanion?.cueMeta ?? [:] where meta.tie != nil && meta.provenance != nil { ids.insert(id) }
@@ -158,8 +183,9 @@ enum TimelineMomentFollow {
 
     /// A tie whose shot was split names the piece cut from it that shows its moment now (the right piece of a split at the moment).
     private static func repointTies(_ next: inout TimelineState, lineage: TimelineLineage) {
-        let shots = Dictionary((next.mainClips + next.laneClips).filter { $0.webMotion != nil }.map { ($0.id, $0) },
-                               uniquingKeysWith: { first, _ in first })
+        var shots: [UUID: EditClip] = [:], clips: [(id: UUID, tie: MomentTie)] = []
+        ClipScan.each(in: next) { if $0.pointee.isCodeShot, shots[$0.pointee.id] == nil { shots[$0.pointee.id] = $0.pointee } }
+        ClipScan.eachOffMain(in: next) { if $0.pointee.isTied, let tie = $0.pointee.momentTie { clips.append(($0.pointee.id, tie)) } }
         func repointed(_ tie: MomentTie) -> MomentTie? {
             guard let shot = shots[tie.shot], let second = second(of: tie.moment, in: shot),
                   !shows(second, TimelineLinkage.Piece(shot)) else { return nil }
@@ -168,7 +194,7 @@ enum TimelineMomentFollow {
             moved.shot = piece.id
             return moved
         }
-        for clip in next.laneClips { if let tie = clip.momentTie, let moved = repointed(tie) { next.update(clip.id) { $0.momentTie = moved } } }
+        for clip in clips { if let moved = repointed(clip.tie) { next.update(clip.id) { $0.momentTie = moved } } }
         for text in next.textOverlays { if let tie = text.momentTie, let moved = repointed(tie) { next.updateTextOverlay(text.id) { $0.momentTie = moved } } }
         for shape in next.shapes { if let tie = shape.momentTie, let moved = repointed(tie) { next.updateShape(shape.id) { $0.momentTie = moved } } }
         for filter in next.filters { if let tie = filter.momentTie, let moved = repointed(tie) { next.updateFilter(filter.id) { $0.momentTie = moved } } }
@@ -222,16 +248,19 @@ enum TimelineMomentFollow {
 
     /// Each tied item this change didn't touch moves by its moment's shift (`MomentTies.plan`); landing collisions is the caller's.
     static func move(from before: TimelineState, to after: inout TimelineState) -> Outcome {
-        guard hasTies(after) else { return Outcome() }
+        let all = tied(in: after)
+        guard !all.isEmpty else { return Outcome() }
+        // Before, every shot's: a piece's moments are looked for where the one it was cut from had them.
         var momentsBefore = momentTimes(in: before)
-        let momentsAfter = momentTimes(in: after)
+        let momentsAfter = momentTimes(in: after, of: Set(all.map(\.tie.shot)))
         origins(&momentsBefore, after: momentsAfter, in: after)
-        guard momentsBefore != momentsAfter else { return Outcome() }
-        let (was, now) = (Previous(before), Previous(after))
-        let items = tied(in: after).filter { was.untouched($0, now: now) }
+        guard all.contains(where: { momentsBefore[key($0.tie)] != momentsAfter[key($0.tie)] }) else { return Outcome() }
+        let (was, now) = (Previous(before, of: all), Previous(after, of: all))
+        let items = all.filter { was.untouched($0, now: now) }
         let ids = Set(items.map(\.id)), voices = heardVoices(in: after)
-        let cues = Dictionary(after.allSubtitleCues.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let lines = Dictionary(tied(in: after).filter { $0.kind == .cue }.map { ($0.id, $0.tie) }, uniquingKeysWith: { first, _ in first })
+        let lines = Dictionary(all.filter { $0.kind == .cue }.map { ($0.id, $0.tie) }, uniquingKeysWith: { first, _ in first })
+        // The lines and translations, read only when a line is tied.
+        let cues = lines.isEmpty ? [:] : Dictionary(after.allSubtitleCues.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // A translation goes with its lines when their moments move by one shift (the moments may differ; CXSHOTS6 R5); lines on
         // moments that moved differently move on their own, and it stays where it is.
         func shift(_ line: UUID) -> Double? {
@@ -273,10 +302,18 @@ enum TimelineMomentFollow {
             timings[translation] = .init(start: cue.start + delta, end: cue.end + delta, words: cue.words)
         }
         let moves = plan.moves
-        for index in after.overlayTracks.indices { for at in after.overlayTracks[index].clips.indices {
-            if let delta = moves[after.overlayTracks[index].clips[at].id] { after.overlayTracks[index].clips[at].timelineStart += delta } } }
-        for index in after.audioTracks.indices { for at in after.audioTracks[index].clips.indices {
-            if let delta = moves[after.audioTracks[index].clips[at].id] { after.audioTracks[index].clips[at].timelineStart += delta } } }
+        /// A lane's clips that move: where each is and how far it goes.
+        func moving(_ clips: [EditClip]) -> [(at: Int, delta: Double)] {
+            var found: [(at: Int, delta: Double)] = [], at = 0
+            ClipScan.each(in: clips) { if let delta = moves[$0.pointee.id] { found.append((at, delta)) }; at += 1 }
+            return found
+        }
+        for index in after.overlayTracks.indices {
+            for (at, delta) in moving(after.overlayTracks[index].clips) { after.overlayTracks[index].clips[at].timelineStart += delta }
+        }
+        for index in after.audioTracks.indices {
+            for (at, delta) in moving(after.audioTracks[index].clips) { after.audioTracks[index].clips[at].timelineStart += delta }
+        }
         for index in after.textOverlays.indices { if let delta = moves[after.textOverlays[index].id] { after.textOverlays[index].timelineStart += delta } }
         for index in after.shapes.indices { if let delta = moves[after.shapes[index].id] { after.shapes[index].timelineStart += delta } }
         for index in after.filters.indices { if let delta = moves[after.filters[index].id] { after.filters[index].timelineStart += delta } }
@@ -308,8 +345,8 @@ enum TimelineMomentFollow {
     private static func origins(_ before: inout [MomentTies.Key: Double], after: [MomentTies.Key: Double], in state: TimelineState) {
         let missing = after.keys.filter { before[$0] == nil }
         guard !missing.isEmpty else { return }
-        let shots = Dictionary((state.mainClips + state.laneClips).filter { $0.webMotion != nil }.map { ($0.id, $0.cutFrom) },
-                               uniquingKeysWith: { first, _ in first })
+        var shots: [UUID: UUID?] = [:]
+        ClipScan.each(in: state) { if $0.pointee.isCodeShot, shots[$0.pointee.id] == nil { shots[$0.pointee.id] = .some($0.pointee.cutFrom) } }
         for key in missing {
             var origin = shots[key.shot] ?? nil, steps = 0
             while let id = origin, before[.init(shot: id, moment: key.moment)] == nil, steps < shots.count {
@@ -320,7 +357,7 @@ enum TimelineMomentFollow {
         }
     }
 
-    /// The items before the change, by id: "not touched by this change" (rule 5) is the same value before and after, its tie aside.
+    /// The tied items as a timeline has them, by id: "not touched by this change" (rule 5) is the same value before and after, its tie aside.
     private struct Previous {
         let clips: [UUID: EditClip]
         let texts: [UUID: TextOverlay]
@@ -328,12 +365,19 @@ enum TimelineMomentFollow {
         let filters: [UUID: FilterClip]
         let cues: [UUID: SubtitleCue]
 
-        init(_ state: TimelineState) {
-            clips = Dictionary(state.laneClips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        init(_ state: TimelineState, of items: [Tied]) {
+            func ids(_ kind: Kind) -> Set<UUID> { Set(items.filter { $0.kind == kind }.map(\.id)) }
+            let (tiedClips, tiedCues) = (ids(.clip), ids(.cue))
+            var clips: [UUID: EditClip] = [:]
+            ClipScan.eachOffMain(in: state) { clip in
+                let id = clip.pointee.id
+                if tiedClips.contains(id), clips[id] == nil { clips[id] = clip.pointee }
+            }
+            self.clips = clips
             texts = Dictionary(state.textOverlays.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             shapes = Dictionary(state.shapes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             filters = Dictionary(state.filters.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            cues = Dictionary(state.subtitleCues(of: .original).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            cues = tiedCues.isEmpty ? [:] : Dictionary(state.subtitleCues(of: .original).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         }
 
         func untouched(_ item: Tied, now: Previous) -> Bool {
@@ -373,29 +417,41 @@ enum TimelineMomentFollow {
         let speakers = Set((state.subtitleCompanion?.cueMeta.values.compactMap { $0.provenance?.clipID }) ?? [])
         let inferred = inferredVoice
         var voices: [UUID: (start: Double, end: Double)] = [:]
-        for clip in state.mainClips + state.laneClips
-            where (clip.soundRole.map { $0 == .voice } ?? (speakers.contains(clip.id) || inferred?(clip) == true)) && clip.hasAudio
-            && !clip.isMuted && clip.volume > 0 && !clip.isHidden && !(state.location(of: clip.id).map { state.isLaneHidden($0.track) } ?? true) {
-            voices[clip.id] = (clip.timelineStart, clip.timelineEnd)
+        func look(_ at: UnsafePointer<EditClip>) {
+            guard at.pointee.hasAudio, !at.pointee.isMuted, at.pointee.volume > 0, !at.pointee.isHidden,
+                  at.pointee.soundRole.map({ $0 == .voice }) ?? (speakers.contains(at.pointee.id) || inferred?(at.pointee) == true) else { return }
+            voices[at.pointee.id] = (at.pointee.timelineStart, at.pointee.timelineEnd)
         }
+        if !state.mainHidden { ClipScan.each(in: state.mainClips, look) }
+        for lane in state.overlayTracks where !lane.isHidden { ClipScan.each(in: lane.clips, look) }
+        for lane in state.audioTracks where !lane.isHidden { ClipScan.each(in: lane.clips, look) }
         return voices
     }
 
     /// The same timeline with each item's tie as it is in `next`: linkage's "touched by this change" (rule 5) compares whole values, and
-    /// a tie the bookkeeping dropped or re-pointed is not a touch.
-    static func aligningTies(_ before: TimelineState, with next: TimelineState) -> TimelineState {
-        guard hasTies(before) || hasTies(next) else { return before }
+    /// a tie the bookkeeping dropped or re-pointed is not a touch. `tied`: whether anything in `next` is tied, when the caller knows (`keepUp`).
+    static func aligningTies(_ before: TimelineState, with next: TimelineState, tied: Bool? = nil) -> TimelineState {
+        guard tied ?? hasTies(next) || hasTies(before) else { return before }
         var basis = before
-        let clips = Dictionary((next.mainClips + next.laneClips).map { ($0.id, $0.momentTie) }, uniquingKeysWith: { first, _ in first })
-        for clip in basis.mainClips + basis.laneClips {
-            if let tie = clips[clip.id], tie != clip.momentTie { basis.update(clip.id) { $0.momentTie = tie } }
+        func ties(_ state: TimelineState) -> [UUID: MomentTie] {
+            var found: [UUID: MomentTie] = [:]
+            ClipScan.each(in: state) { if $0.pointee.isTied, found[$0.pointee.id] == nil { found[$0.pointee.id] = $0.pointee.momentTie } }
+            return found
         }
+        let (was, now) = (ties(before), ties(next))
+        for id in Set(was.keys).union(now.keys) where was[id] != now[id] && next.location(of: id) != nil { basis.update(id) { $0.momentTie = now[id] } }
         let texts = Dictionary(next.textOverlays.map { ($0.id, $0.momentTie) }, uniquingKeysWith: { first, _ in first })
-        for index in basis.textOverlays.indices { if let tie = texts[basis.textOverlays[index].id] { basis.textOverlays[index].momentTie = tie } }
+        for index in basis.textOverlays.indices {
+            if let tie = texts[basis.textOverlays[index].id], tie != basis.textOverlays[index].momentTie { basis.textOverlays[index].momentTie = tie }
+        }
         let shapes = Dictionary(next.shapes.map { ($0.id, $0.momentTie) }, uniquingKeysWith: { first, _ in first })
-        for index in basis.shapes.indices { if let tie = shapes[basis.shapes[index].id] { basis.shapes[index].momentTie = tie } }
+        for index in basis.shapes.indices {
+            if let tie = shapes[basis.shapes[index].id], tie != basis.shapes[index].momentTie { basis.shapes[index].momentTie = tie }
+        }
         let filters = Dictionary(next.filters.map { ($0.id, $0.momentTie) }, uniquingKeysWith: { first, _ in first })
-        for index in basis.filters.indices { if let tie = filters[basis.filters[index].id] { basis.filters[index].momentTie = tie } }
+        for index in basis.filters.indices {
+            if let tie = filters[basis.filters[index].id], tie != basis.filters[index].momentTie { basis.filters[index].momentTie = tie }
+        }
         return basis
     }
 }

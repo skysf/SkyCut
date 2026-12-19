@@ -175,7 +175,7 @@ struct FilterClip: Identifiable, Hashable, Sendable {
     /// 不进合成和导出。类型与读写见 VideoEditClipMarker.swift。v28 字段，按需写键。
     var markers: [ClipMarker] = []
     /// Tied to a code shot's moment (v43; TimelineMomentFollow). Copies never carry it.
-    var momentTie: MomentTie?
+    @Boxed var momentTie: MomentTie?
 
     /// 按 + 或拖卡片落下来的默认时长。
     static let defaultDuration = 3.0

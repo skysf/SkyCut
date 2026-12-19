@@ -58,7 +58,7 @@ public struct EditDiff: Equatable, Sendable {
     /// Tied items on their code shot's moment before and after the round that moved with it (EditMoments.followed): their moves
     /// are explained, like what V1's picture carries.
     public var followed: [FollowedItem] = []
-    /// What the moments section is compared with (nil without code shots and ties).
+    /// What the moments section is compared with (nil with nothing tied: the section makes it for the code shots alone).
     var moments: EditMomentContext?
 
     public func track(_ id: String) -> EditTrackDiff? { tracks.first { $0.track == id } }
@@ -76,7 +76,7 @@ public struct EditDiff: Equatable, Sendable {
         for track in before.tracks where !ids.contains(track.id) { ids.append(track.id) }
         // What kept to its moment first: its clips are the same runs wherever they are now (on another track too, where they landed), and what
         // moved with it explains the items' own changes.
-        let moments = EditMomentContext(before: before, after: after, epsilon: epsilon)
+        let moments = EditMomentContext.ifTied(before: before, after: after, epsilon: epsilon)
         let kept = EditMoments.kept(before: before, after: after, context: moments, epsilon: epsilon)
         let followed = EditMoments.followed(kept, context: moments, epsilon: epsilon)
         let known = EditFollowedRuns(of: kept.filter { $0.now.kind == "clip" }.map { (before: $0.was.item, after: $0.now.item) },

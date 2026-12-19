@@ -14,7 +14,8 @@ import SrtFlowShared
 @MainActor
 func runFieldChecks(_ checks: Checks, media: Media) throws {
     func covered(_ name: String, _ value: Any, _ table: [String: EditSnapshotFields.Use]) {
-        let fields = Set(Mirror(reflecting: value).children.compactMap(\.label))
+        // A boxed field (`Boxed`) shows under its name with a leading underscore.
+        let fields = Set(Mirror(reflecting: value).children.compactMap(\.label).map { $0.hasPrefix("_") ? String($0.dropFirst()) : $0 })
         let missing = fields.subtracting(table.keys).sorted(), stale = Set(table.keys).subtracting(fields).sorted()
         checks.require(missing.isEmpty, "\(name): every stored field is compared or left out with a reason; not classified: \(missing)")
         checks.require(stale.isEmpty, "\(name): the table names only fields \(name) has; gone: \(stale)")

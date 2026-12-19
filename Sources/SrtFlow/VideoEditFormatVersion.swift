@@ -494,13 +494,10 @@ extension TimelineState {
     /// texts, shapes and filters, `CueMeta.tie` on original lines; plan section 6.3): an older writer would drop them and nothing would
     /// follow its moment any more.
     var requiresFormatVersion43: Bool {
-        let shots = allClips.contains { clip in
-            guard let record = clip.webMotion else { return false }
+        ClipScan.contains(in: self) { clip in
+            guard clip.pointee.isCodeShot, let record = clip.pointee.webMotion else { return false }
             return record.parts != nil || !record.earlier.isEmpty || record.provenance?.moments != nil || record.provenance?.method != nil
-        }
-        return shots || allClips.contains { $0.momentTie != nil } || textOverlays.contains { $0.momentTie != nil }
-            || shapes.contains { $0.momentTie != nil } || filters.contains { $0.momentTie != nil }
-            || subtitleCompanion?.cueMeta.values.contains { $0.tie != nil } == true
+        } || TimelineMomentFollow.hasTies(self)
     }
 }
 

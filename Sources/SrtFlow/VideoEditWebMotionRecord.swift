@@ -388,7 +388,7 @@ extension EditClip: Codable {
         try c.encodeIfPresent(upscale, forKey: .upscale)
         try c.encodeIfPresent(webMotion, forKey: .webMotion)
         if isScreenRecording { try c.encode(true, forKey: .isScreenRecording) }
-        try c.encodeIfPresent(momentTie, forKey: .momentTie)   // the same test as `requiresFormatVersion43`
+        if isTied { try c.encodeIfPresent(momentTie, forKey: .momentTie) }   // the same test as `requiresFormatVersion43`
     }
 }
 

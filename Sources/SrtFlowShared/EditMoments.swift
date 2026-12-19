@@ -79,7 +79,7 @@ public enum EditMoments {
 
     /// The section for a round, nil when neither side has a code shot or a tie, or nothing in it is there.
     public static func section(_ diff: EditDiff) -> ReceiptMoments? {
-        guard let context = diff.moments else { return nil }
+        guard let context = diff.moments ?? EditMomentContext(before: diff.before, after: diff.after, epsilon: diff.tolerances.epsilon) else { return nil }
         let epsilon = diff.tolerances.epsilon, half = halfFrame(diff.after)
         var section = ReceiptMoments()
         compareMoments(&section, context.groups, half: half)

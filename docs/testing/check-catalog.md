@@ -288,7 +288,7 @@
   it; a moment taken out of half a shot, before the cut or with it; the tied counted apart from the lines that went along. Every
   finding's check red on the code before it, each of 81 rules red when taken out.
   `GoldenReceiptChecks`: three receipts without code shots, byte for byte as block 1's module printed them, and a fourth that
-  differs only in whose change a file swapped beside a dissolve is. `scripts/check-edit-receipt.sh` (298 checks) `ShotChecks`:
+  differs only in whose change a file swapped beside a dissolve is. `scripts/check-edit-receipt.sh` (308 checks) `ShotChecks`:
   the adapter's snapshot from real records, a re-render settled by `TimelineSettlement` with Linkage on and off (through the
   analysis with the frozen switch), drawn again on another system (a recovered composite too), a part render's kept frames
   proven by both movies' real receipts (read only; a recovery, an unproven join, a movie replaced on either side, a clip from
@@ -296,7 +296,9 @@
   near 0:00 on a named audio track, merged tied lines; `ShotTieChecks`: ties set as set_motion sets them, on a muted clip too, the
   page's hit, the timeline's own splits and their undo, a tied picture on V1, an upscaled one, what moves with a tied line or
   narration; the field tables of the motion record, its recipe, provenance, method and moments, and of a tie; six rules taken out, then
-  fourteen more (18 checks), each red. `scripts/check-motion-placement.sh`
+  fourteen more (18 checks), each red; `ShotCostChecks`: what code shots cost a round, as counted work and sizes, never as time (each page
+  named once for each timeline a receipt looks at, under the name it always had; looks through the clips and lists of them made by a change
+  with and without ties; the size of a clip), each red with its cause put back (seven ways). `scripts/check-motion-placement.sh`
   `shots` (`ShotsUI`): a block's ticks and seams and a tied item's head from its own
   records through a trim and a speed change, the inspector's moments, earlier spans and recorded cause, a failed render said as a
   kind; the ladder recording its cause's kind (six rules taken out, each red). `scripts/check-localization-coverage.sh`: no key or

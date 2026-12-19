@@ -48,7 +48,8 @@ enum CaptionSourceFollow {
     /// moved while linkage was off) keeps following the picture as before: the named clip does not hold its words any more.
     static func voices(in state: TimelineState) -> [UUID: Voice] {
         guard let companion = state.subtitleCompanion, !companion.cueMeta.isEmpty else { return [:] }
-        let sounds = Dictionary(state.laneClips.map { ($0.id, $0.span) }, uniquingKeysWith: { first, _ in first })
+        var sounds: [UUID: TimelineSpan] = [:]
+        ClipScan.eachOffMain(in: state) { if sounds[$0.pointee.id] == nil { sounds[$0.pointee.id] = $0.pointee.span } }
         func sits(_ cue: SubtitleCue, on clip: UUID) -> Bool {
             guard let span = sounds[clip] else { return false }
             return cue.start < span.end - epsilon && span.start < cue.end - epsilon
@@ -75,9 +76,9 @@ enum CaptionSourceFollow {
         let oldCues = Dictionary(before.allSubtitleCues.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let originals = Dictionary(before.subtitleCues(of: .original).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let links = before.subtitleCompanion?.translationLinks ?? [:]
-        // Each clip looked up once per edit (a long project's live updates call this on every step: Codex CXRCPT2 L).
-        let beforeByID = Dictionary(before.allClips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let afterByID = Dictionary(after.allClips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // Each clip that has lines looked up once per edit (a long project's live updates call this on every step: Codex CXRCPT2 L).
+        let hosts = Set(voices.values.map(\.clip))
+        let beforeByID = ClipScan.clips(hosts, in: before), afterByID = ClipScan.clips(hosts, in: after)
         // The pieces this edit cut from each clip (a split's right half, cut_speech's keeps, a head cut's remainder whose
         // original id is gone): a cue's words may sit on one of them now. Only that clip's own pieces, after the same-id
         // clip: never a piece of another playback of the same recording (B138; Codex CXRCPT2 B).
