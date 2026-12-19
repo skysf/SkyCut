@@ -1721,8 +1721,9 @@
   holds nobody longer than that bound and isn't called an end; more output than a pipe holds comes through, and one that left a
   process holding its output doesn't hold its caller and isn't taken for the whole of it. `RestartChecks` — the restart
   against a recorder in place of its script: the pid, start line and prompt as its values, a fresh look at the service for each
-  click, every outcome (well, -128, 65, 66, 67, other) as far as a look at the instance bears it out, stopped vs still ending and
-  then ended, no service, a second click while one runs, a wait for the password on a thread of its own that nothing of SkyCut's
+  click, every outcome (well, -128, 65, 66, 67, other) with the instance gone, still there and impossible to look up, a stop that an
+  error hides and that lands a moment later, in progress from the click to the outcome (before any dialog, and after it), stopped
+  vs still ending and then ended, no service, a second click while one runs, a wait for the password on a thread of its own that nothing of SkyCut's
   ends (the real quit notification included), and a process of the check's that quits at once under a script that takes a minute; a
   look-up that failed is neither gone nor there, and a scan that misses the known instance is no answer. `RestartScriptChecks` — the
   exact AppleScript and root script (the start line its last check), compiled and never run; a harmless copy without rights, called by
@@ -1733,7 +1734,7 @@
   kill. No check shows a password dialog. `RequestChecks` —
   set_settings restart_neural_engine=true through the real router: refused in normal times and with another field (nothing
   written), answered while a look holds the session's line, coalesced, both permission modes alike, Later, no word of a button
-  that isn't there; no answer with a word of restarting beside the button's name; with nothing waiting, the refusal for every
+  that isn't there, nothing to stop only once a look has found it so, macOS's password only as a condition; no answer with a word of restarting beside the button's name; with nothing waiting, the refusal for every
   recorded outcome. Each group was
   reverse-verified when added (2026-12-19).
 - `checks/neural-engine-wiring.sh` (scan guard): Vision's requests, the classifier and Kokoro's load only in their adapters,

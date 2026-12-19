@@ -6,7 +6,7 @@ import SwiftUI
 // pill in both toolbars) and what its popover says, under a neutral title: what is unavailable with SkyCut's longest wait and
 // when it began, the line of the macOS service every app shares (by the name Settings uses), the AI's request, what a restart may
 // do (stop what that service does for macOS or another app, which SkyCut may be waiting behind: a condition, never a promise), and
-// Later / Restart…, then «Waiting for the password…» (macOS's dialog has the Cancel), then the outcome (stopped, then checking
+// Later / Restart…, then its progress (macOS's password dialog has the Cancel), then the outcome (stopped, then checking
 // SkyCut's next try). Shown only while stuck or after the AI's request, in both permission modes; it never opens
 // by itself. Drawn from one NeuralEngineStatusReport; the buttons only report the click.
 // What it doesn't: when it shows and what Later hides (NeuralEngineMonitor), the restart (NeuralEngineRestart, started only by
@@ -60,17 +60,17 @@ struct NeuralEnginePopoverContent: View {
                                  tone: .amber)
                     .padding(.top, 12)
             }
-            // The restart's line stands above the buttons (some outcomes are long in Spanish); while macOS asks for the password
-            // there are none.
+            // The restart's line stands above the buttons (some outcomes are long in Spanish); while one is in progress there are
+            // none.
             if let restart = NeuralEngineWords.restart(report.restart) {
                 HStack(spacing: 8) {
-                    if report.restart == .waitingForPassword { ProgressView().controlSize(.small) }
+                    if report.restart == .inProgress { ProgressView().controlSize(.small) }
                     Text(verbatim: restart).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.top, 12)
             }
-            if report.restart != .waitingForPassword {
+            if report.restart != .inProgress {
                 HStack(spacing: 8) {
                     Spacer(minLength: 8)
                     buttons

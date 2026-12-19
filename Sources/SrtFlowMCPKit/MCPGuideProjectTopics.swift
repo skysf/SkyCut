@@ -55,11 +55,11 @@ enum MCPGuideProjectTopics {
             skycut.unavailable and longest_wait_seconds, and skycut.unproven: what had waited and hasn't worked since (repeat that \
             call); apart from it service (that macOS service, shared by all apps, so it may be working for macOS or another app: \
             running, busy_minutes without a pause: 0 just seen busy, null idle or not known; read_seconds_ago), \
-            restart (what came of the user's click: state, at; cannot_tell when SkyCut can't say whether it was stopped) and a \
-            hint in the user's language to pass on. Calls never hang on it: a look or listen that couldn't wait says not checked \
-            (vision_coverage, coverage) and its other measures stand; a voice line fails with retryable true. When stuck, tell \
-            the user once and offer this: set_settings \
-            restart_neural_engine=true shows them a Restart… button (its answer says when there is nothing to stop, or they have \
+            restart (what came of the user's click: state, at; in_progress until it is over, cannot_tell when SkyCut can't say \
+            whether it was stopped) and a hint in the user's language to pass on. Calls never hang on it: a look or listen that \
+            couldn't wait says not checked (vision_coverage, coverage) and its other measures stand; a voice line fails with \
+            retryable true. When stuck, tell the user once and offer this: set_settings restart_neural_engine=true shows them a \
+            Restart… button (its answer says when there is nothing to stop, when SkyCut hasn't looked yet, or when they have \
             clicked already). Only their click does anything: it asks macOS for an administrator's permission to stop that service, \
             and macOS starts it again when it needs it. Never suggest Terminal commands or name macOS processes.
             """),

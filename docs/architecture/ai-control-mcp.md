@@ -1645,7 +1645,8 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
     report like `motion_rendering`: never a probe. The AI can only ask for a restart (the user's decision 4): the field goes
     alone (else refused, nothing written), runs on no line, and only in slow, stuck or unknown shows the pill and answers
     `waiting_for_user` and `next_step`, whose words send the person to Restart… only while it is there (else: nothing to stop
-    now, or they have clicked already); a repeat while pending gets the same answer; both permission modes alike, never a
+    now, SkyCut hasn't looked yet, or they have clicked already, with macOS's password only as an "if"); a repeat while pending
+    gets the same answer; both permission modes alike, never a
     confirm_token. Only the person's click does anything: it asks macOS for an administrator's permission to stop the service, and
     macOS starts it again when it needs it (no answer promises a restart). Catalog: set_settings'
     daily-limit clause moved into its guide topic to make room for the field (no limit raised).

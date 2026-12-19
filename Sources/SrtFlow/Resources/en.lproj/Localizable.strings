@@ -2047,7 +2047,7 @@
 "Busy for %@" = "Busy for %@";
 "Busy" = "Busy";
 "This service looks idle, so stopping it may not help." = "This service looks idle, so stopping it may not help.";
-"Waiting for the password…" = "Waiting for the password…";
+"Restart request in progress…" = "Restart request in progress…";
 "Stopped. Checking whether SkyCut’s next try works…" = "Stopped. Checking whether SkyCut’s next try works…";
 "Stop sent; it’s still ending" = "Stop sent; it’s still ending";
 "Restart cancelled" = "Restart cancelled";

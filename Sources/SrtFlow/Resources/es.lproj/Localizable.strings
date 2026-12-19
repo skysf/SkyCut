@@ -2047,7 +2047,7 @@
 "Busy for %@" = "Ocupado desde hace %@";
 "Busy" = "Ocupado";
 "This service looks idle, so stopping it may not help." = "Este servicio parece inactivo, así que detenerlo puede no servir de nada.";
-"Waiting for the password…" = "Esperando la contraseña…";
+"Restart request in progress…" = "Solicitud de reinicio en curso…";
 "Stopped. Checking whether SkyCut’s next try works…" = "Detenido. Comprobando si el próximo intento de SkyCut funciona…";
 "Stop sent; it’s still ending" = "Se envió la orden de parar; aún está terminando";
 "Restart cancelled" = "Reinicio cancelado";

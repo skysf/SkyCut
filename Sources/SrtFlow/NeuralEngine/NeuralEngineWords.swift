@@ -71,12 +71,13 @@ enum NeuralEngineWords {
         report.noSlotLeft && report.state != .normal ? L10n("Quit and reopen SkyCut to try again.") : nil
     }
 
-    /// The restart's progress or outcome; nil before any. A restart stops the service (plan 8.1); whether SkyCut works again
-    /// shows only at its next success, so the outcome says stopped, then checking.
+    /// The restart's progress or outcome; nil before any. Its progress has one line from the click to the outcome, true in each of its
+    /// phases: SkyCut can't see macOS's password dialog. A restart stops the service (plan 8.1); whether SkyCut works again shows only
+    /// at its next success, so the outcome says stopped, then checking.
     static func restart(_ restart: NeuralEngineStatusReport.Restart) -> String? {
         switch restart {
         case .none: return nil
-        case .waitingForPassword: return L10n("Waiting for the password…")
+        case .inProgress: return L10n("Restart request in progress…")
         case .stopped(let checking): return checking ? L10n("Stopped. Checking whether SkyCut’s next try works…") : L10n("Stopped")
         case .stillEnding: return L10n("Stop sent; it’s still ending")
         case .cancelled: return L10n("Restart cancelled")

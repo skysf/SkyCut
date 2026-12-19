@@ -60,9 +60,9 @@ private func running() -> InstanceBox {
     let (restart, monitor, ledger) = rig(recorder, service: service)
     let waited = ledger.begin(.vision, instance: service.value)
     press(restart)
-    checkEqual(monitor.report.restart, .waitingForPassword, "while it runs: waiting for the password")
+    checkEqual(monitor.report.restart, .inProgress, "from the click on: in progress")
     press(restart)
-    check(await eventually(5) { monitor.report.restart != .waitingForPassword }, "it ended")
+    check(await eventually(5) { monitor.report.restart != .inProgress }, "it ended")
     checkEqual(recorder.recorded.count, 1, "a second click while one runs does nothing")
     let values = recorder.recorded.first ?? []
     checkEqual(Array(values.prefix(2)), ["4242", startLine], "the script gets the pid and the start line")
@@ -106,6 +106,7 @@ private func running() -> InstanceBox {
     checkEqual(nothingLedger.slotHolders, [old], "what waited on the instance that is gone is stale from the click on")
 
     await waitChecks()
+    await phaseChecks()
     await unprovenChecks()
     runRestartScriptChecks()
 }
@@ -116,8 +117,9 @@ private func failed(_ number: Int?, _ text: String = "The command exited with a 
 private let answers: [(String, Answer, NeuralEngineStatusReport.Restart)] = [
     ("the person cancelled macOS's dialog", failed(-128, "User canceled."), .cancelled),
     ("65", failed(65), .targetGone), ("66", failed(66), .notVerified), ("67", failed(67), .failed),
-    ("an error of macOS's own", failed(-60007, "The authorization was denied since no interaction with the user was allowed."), .failed),
-    ("an error without a number", failed(nil, "something else"), .failed), ("an error that says nothing", failed(nil, ""), .failed),
+    // These don't say whether the stop was sent: by themselves, nothing is known.
+    ("an error of macOS's own", failed(-60007, "The authorization was denied since no interaction with the user was allowed."), .cannotTell),
+    ("an error without a number", failed(nil, "something else"), .cannotTell), ("an error that says nothing", failed(nil, ""), .cannotTell),
     ("it ended well", .init(done: true), .stopped(checking: true)),
 ]
 
@@ -136,7 +138,7 @@ private let answers: [(String, Answer, NeuralEngineStatusReport.Restart)] = [
     let took = ProcessInfo.processInfo.systemUptime - start
     check(took < 0.5, "SkyCut quitting is told and goes on at once (\(took) s)")
     try? await Task.sleep(for: .milliseconds(500))
-    check(restart.isRunning && monitor.report.restart == .waitingForPassword, "and it still waits for the person: nothing of SkyCut's ends it")
+    check(restart.isRunning && monitor.report.restart == .inProgress, "and it still waits for the person: nothing of SkyCut's ends it")
     dialog.open()
     check(await eventually(5) { monitor.report.restart == .cancelled && !restart.isRunning }, "until they cancel in macOS's dialog: cancelled")
     press(restart)
@@ -158,6 +160,25 @@ private let answers: [(String, Answer, NeuralEngineStatusReport.Restart)] = [
     check(ended && app.terminationStatus == 0 && quit < 5, "and quits under it, without waiting for it (\(quit) s; the script takes 60 s)")
     if app.isRunning { app.terminate() }
     if shell > 1 { kill(shell, SIGTERM) }   // the script's own harmless `sleep`
+}
+
+/// «In progress» is said before any dialog can be up, and after it: so its words can't speak of one (CXNE5 finding 1).
+@MainActor private func phaseChecks() async {
+    group("restart: in progress from the click to the outcome, also with no dialog up")
+    let looking = Gate(), service = running(), recorder = RecorderRunner()
+    let ledger = NeuralEngineLedger(), monitor = NeuralEngineMonitor(ledger: ledger, reader: { nil })
+    monitor.slotsGone = { false }
+    let restart = NeuralEngineRestart(monitor: monitor, runner: recorder.runner, find: { looking.pass(); return service.value.map { ($0, startLine) } },
+                                      stillThere: { service.value == $0 })
+    press(restart)
+    check(await eventually(5) { looking.started == 1 }, "the click looks the service up first")
+    check(recorder.recorded.isEmpty && monitor.report.restart == .inProgress, "in progress, with no dialog asked for yet")
+    looking.open()
+    check(await eventually(5) { recorder.recorded.count == 1 }, "the script came back")
+    try? await Task.sleep(for: .milliseconds(300))
+    check(restart.isRunning && monitor.report.restart == .inProgress, "and still in progress while the stop has its few seconds")
+    service.value = nil
+    check(await eventually(5) { monitor.report.restart == .stopped(checking: false) }, "until the instance is gone")
 }
 
 let quitWhileWaitingArgument = "--quit-while-waiting"
@@ -199,11 +220,16 @@ let quitWhileWaitingArgument = "--quit-while-waiting"
         ("65, the instance gone", failed(65), false, .targetGone),
         ("65, though the same instance still runs", failed(65), true, .notVerified),
         ("65, the instance can't be looked up", failed(65), nil, .notVerified),
+        ("66, the instance gone", failed(66), false, .notVerified),
         ("66, the same instance runs", failed(66), true, .notVerified),
-        ("67, the same instance runs", failed(67), true, .failed),
+        ("66, the instance can't be looked up", failed(66), nil, .notVerified),
         ("67, the instance gone", failed(67), false, .cannotTell),
-        ("another error, the same instance runs", other, true, .failed),
+        ("67, the same instance runs", failed(67), true, .failed),
+        ("67, the instance can't be looked up: the script's own word that its kill failed", failed(67), nil, .failed),
         ("another error, the instance gone", other, false, .cannotTell),
+        ("another error, the same instance runs on", other, true, .failed),
+        ("another error, the instance can't be looked up", other, nil, .cannotTell),
+        ("an error that says nothing, the instance can't be looked up", failed(nil, ""), nil, .cannotTell),
     ]
     var waits: [(String, NeuralEngineMonitor, NeuralEngineLedger, Bool?, NeuralEngineStatusReport.Restart, NeuralEngineRestart)] = []
     for (name, answer, there, expected) in cases {
@@ -222,6 +248,15 @@ let quitWhileWaitingArgument = "--quit-while-waiting"
         checkEqual(ledger.slotHolders.isEmpty, there != false, "\(name): what waited on it is stale only once it is known to be gone")
     }
     checkEqual(NeuralEngineStatusJSON.restartState(.cannotTell), "cannot_tell", "get_status says so")
+    // An error that doesn't say whether the stop was sent, the instance still seen, and gone a moment later: it was on its way.
+    let hidden = RecorderRunner(), looks = Gate(), landed = NeuralEngineMonitor(ledger: NeuralEngineLedger(), reader: { nil })
+    hidden.answer = other
+    looks.open()
+    let landing = NeuralEngineRestart(monitor: landed, runner: hidden.runner, find: { (instance, startLine) },
+                                      stillThere: { _ in looks.pass(); return looks.started == 1 })
+    press(landing)
+    check(await eventually(8) { !landing.isRunning }, "an error that may hide a stop: over")
+    checkEqual(landed.report.restart, .cannotTell, "the stop that lands right after the first look isn't called a failure")
 
     let recorder = RecorderRunner(), ledger = NeuralEngineLedger()
     let monitor = NeuralEngineMonitor(ledger: ledger, reader: { nil })

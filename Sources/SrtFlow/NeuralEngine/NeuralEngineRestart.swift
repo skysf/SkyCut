@@ -20,10 +20,11 @@ import Foundation
 // of it, so the next one is expected to be asked again (neural-engine.md item 9: what is certain, and what only the manual test
 // shows). Asked or not, nothing but this script ever runs, and it checks its target anew.
 // Outcomes apart, each only as far as a look at the instance bears it out: stopped (it ended well, the instance gone within 5 s; else
-// "stop sent, still ending"), cancelled (-128), target gone (65, and it is), not verified (66, or 65 from one that still runs),
-// failed (67 or anything else while it still runs); a failure after which it is gone, or a stop nobody can look up, is "can't
-// tell". A look-up that failed proves nothing: never gone. Whatever the outcome, an instance that is gone is retired in the ledger,
-// so SkyCut's attempts that waited on it hold nothing back.
+// "stop sent, still ending"), cancelled (-128), target gone (65, and it is), not verified (66, or 65 from one that isn't known to be
+// gone), failed (67, the script's own word that its kill didn't go through; or any other error, which doesn't say whether a stop was
+// sent, with the instance still there 5 s later). Else "can't tell": a stop, or such an error, with an instance that can't be looked
+// up, and any error with one that is gone. A look-up that failed proves nothing: neither gone nor still there. Whatever the outcome,
+// an instance that is gone is retired in the ledger, so SkyCut's attempts that waited on it hold nothing back.
 // macOS's own text goes only to the log and get_status's restart.detail, never to the person. A second click while one runs does
 // nothing.
 // What it doesn't: deciding whether to offer it (the views show it while the service runs), the status (NeuralEngineMonitor), the
@@ -89,7 +90,7 @@ final class NeuralEngineRestart {
     func start(_ click: NeuralEngineClick) {
         guard !isRunning else { return }
         isRunning = true
-        monitor.restartChanged(.waitingForPassword, detail: nil)
+        monitor.restartChanged(.inProgress, detail: nil)
         let prompt = L10n("SkyCut wants to stop the macOS service that prepares all apps’ work for the Neural Engine; macOS starts it again when it needs it. Enter an administrator’s name and password to allow this.")
         let steps = self.steps
         let thread = Thread { [weak self] in
@@ -107,7 +108,8 @@ final class NeuralEngineRestart {
         monitor.restartChanged(outcome, detail: detail)
     }
 
-    /// What the script's answer says. Pure: the checks feed it every case.
+    /// What the script's answer says by itself. Pure: the checks feed it every case. An error that isn't the script's own word (65 to
+    /// 67) or the person's (-128) doesn't say whether the stop was sent: can't tell, until a look at the instance.
     nonisolated static func outcome(_ answer: Answer) -> (NeuralEngineStatusReport.Restart, String) {
         let text = answer.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !answer.done else { return (.stopped(checking: true), text.isEmpty ? "exit 0" : text) }
@@ -116,7 +118,8 @@ final class NeuralEngineRestart {
         case -128: return (.cancelled, detail)
         case 65: return (.targetGone, detail)
         case 66: return (.notVerified, detail)
-        default: return (.failed, detail.isEmpty ? "no reason given" : detail)
+        case 67: return (.failed, detail)
+        default: return (.cannotTell, detail.isEmpty ? "no reason given" : detail)
         }
     }
 
@@ -127,6 +130,7 @@ final class NeuralEngineRestart {
         case (.stopped, nil): return .cannotTell
         case (.targetGone, true?), (.targetGone, nil): return .notVerified
         case (.failed, false?): return .cannotTell
+        case (.cannotTell, true?): return .failed   // whatever went wrong, it runs on
         default: return said
         }
     }
@@ -153,8 +157,8 @@ final class NeuralEngineRestart {
             }
             ledger.see(instance, at: asked)
             let (said, detail) = NeuralEngineRestart.outcome(runner([String(instance.pid), line, prompt]))
-            // A stop has a few seconds to take effect; what any other answer is worth shows at once.
-            let runs = said == .stopped(checking: true) ? untilGone(instance) : stillThere(instance)
+            // A stop has a few seconds to take effect, also one that an error may hide; what any other answer is worth shows at once.
+            let runs = said == .stopped(checking: true) || said == .cannotTell ? untilGone(instance) : stillThere(instance)
             if runs == false {
                 retire(instance)
             } else if case .stopped = said {

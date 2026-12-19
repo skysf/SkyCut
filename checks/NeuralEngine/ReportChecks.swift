@@ -70,9 +70,10 @@ import SrtFlowMCPKit
     check(firstMinute.canRestart, "the first reading found the service running: Restart… is offered before its busy verdict")
     firstMinute.serviceRunning = false
     check(!firstMinute.canRestart, "not running: no Restart…")
-    let states: [NeuralEngineStatusReport.Restart] = [.none, .waitingForPassword, .stopped(checking: false), .stopped(checking: true),
+    let states: [NeuralEngineStatusReport.Restart] = [.none, .inProgress, .stopped(checking: false), .stopped(checking: true),
                                                       .stillEnding, .cancelled, .cannotTell, .targetGone, .notVerified, .failed]
     checkEqual(Set(states.map(NeuralEngineStatusJSON.restartState)).count, states.count, "every restart state has its own name")
+    checkEqual(NeuralEngineStatusJSON.restartState(.inProgress), "in_progress", "from the click to the outcome: in progress, and no word of a password")
 
     var asking = stuck
     asking.state = .slow
@@ -108,6 +109,10 @@ import SrtFlowMCPKit
             check(hint.contains(NeuralEngineWords.namedService(line, locale: locale)) && hint.contains(service) && hint.hasSuffix(NeuralEngineWords.hint(report) ?? "-"),
                   "\(language.rawValue), \(line): what get_status passes on names it as the rows do, before it says anything of it (\(hint))")
         }
+        // SkyCut can't see macOS's dialog: the line of a request under way is as true before it, or without one, as after it.
+        let progress = NeuralEngineWords.restart(.inProgress) ?? ""
+        check(!progress.isEmpty && !["password", "密码", "contraseña"].contains { progress.localizedCaseInsensitiveContains($0) },
+              "\(language.rawValue): a request under way is said to be in progress, not to wait for a password (\(progress))")
         let now = NeuralEngineWords.service(.busy(minutes: 0), locale: locale), long = NeuralEngineWords.service(.busy(minutes: 3), locale: locale)
         check(!now.isEmpty && now.rangeOfCharacter(from: .decimalDigits) == nil && long.contains("3"),
               "\(language.rawValue): busy over a few seconds says no length (\(now)), over minutes it does (\(long))")

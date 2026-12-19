@@ -15,7 +15,7 @@ import Observation
 // longer finds the stopped instance; "checking" after a stop until every kind that had waited has succeeded since),
 // one reading right after a restart ended, so macOS's line and Restart… follow at once, the AI's request (pending until the
 // person clicks Restart…, presses Later, or SkyCut is normal again), Later (hides the pill until stuck starts again or the AI
-// asks), a restart started from the pill (the pill stays through it and its outcome, so «Waiting for the password…» and
+// asks), a restart started from the pill (the pill stays through it and its outcome, so its progress and
 // the outcome are seen, until Later, until what had waited has succeeded since, or until ten minutes after the last thing waited,
 // SkyCut's work or the restart: one timer looks then, and an attempt that still holds its slot keeps the pill; what is unproven
 // stays in the report), and whether every slot of a kind is held by work that never returned and that no restart can help
@@ -108,7 +108,7 @@ final class NeuralEngineMonitor {
         restartDetail = detail
         lastWaited = ledger.clock()   // also when nothing looked while it ran
         switch state {
-        case .waitingForPassword:
+        case .inProgress:
             restartFromPill = showsPill
             requested = false
         case .none: break
@@ -152,7 +152,7 @@ final class NeuralEngineMonitor {
             restartAt = Date()
         }
         if restart == .stopped(checking: true), rules.unproven.isEmpty { restart = .stopped(checking: false) }
-        let now = ledger.clock(), underway = restart == .waitingForPassword || restart == .stillEnding
+        let now = ledger.clock(), underway = restart == .inProgress || restart == .stillEnding
         if evaluation.state != .normal || underway { lastWaited = now }
         if evaluation.state == .normal {
             requested = false

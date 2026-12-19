@@ -23,7 +23,7 @@
 # - No sentence promises a restart, in the three languages, the AI's answers or its guide: the click asks macOS for an
 #   administrator's permission to stop the service, and macOS starts it again when it needs it. Read for a word of restarting: every
 #   literal in the Neural Engine's folder, and any other that names the Neural Engine. Such a word stands only in the button's name
-#   (Restart…), the field's and get_status's names, and the two outcomes listed below.
+#   (Restart…), the field's and get_status's names, and the three lines of a request's progress and outcome listed below.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -224,7 +224,7 @@ for table in pathlib.Path("Sources/SrtFlow/Resources").glob("*.lproj/Localizable
 # Nothing promises a restart.
 RESTARTS = {"en": r"restart", "es": r"reinici", "zh-Hans": r"重新启动|重启"}
 BUTTON = {"en": "Restart…", "es": "Reiniciar…", "zh-Hans": "重新启动…"}
-OUTCOMES = {"Restart cancelled", "Nothing was stopped: it had already ended or restarted"}
+OUTCOMES = {"Restart request in progress…", "Restart cancelled", "Nothing was stopped: it had already ended or restarted"}
 def promises(text, language="en"):
     text = re.sub(r"restart_neural_engine|restart_requested|restart\.state|\brestart (?=\(what came of the user's click)", "", text.replace(BUTTON[language], ""))
     return re.search(RESTARTS[language], text, re.I) is not None
@@ -243,7 +243,7 @@ OWNER = {"en": r"macOS['’]s (own |back\w*|work|side)|part of macOS|(what|work|
 def owns(text, language="en"):
     return re.search(OWNER[language], " ".join(text.split())) is not None
 require(owns("stop macOS’s work for the Neural Engine") and owns("the work macOS does itself") and owns("停下 macOS 做的工作", "zh-Hans") and owns("La parte de macOS", "es")
-        and not owns("macOS is asking them for an administrator's password"), "the rule itself tells whose work it is called")
+        and not owns("if macOS asks for an administrator's password"), "the rule itself tells whose work it is called")
 seen = 0
 for path, text in sources.items():
     blocks = re.findall(r'"""(.*?)"""', text, re.S)

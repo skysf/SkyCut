@@ -2049,7 +2049,7 @@
 "Busy for %@" = "已忙了%@";
 "Busy" = "正在忙";
 "This service looks idle, so stopping it may not help." = "这个系统服务看起来很空闲，停下它可能没有用。";
-"Waiting for the password…" = "正在等待密码…";
+"Restart request in progress…" = "正在处理重新启动的请求…";
 "Stopped. Checking whether SkyCut’s next try works…" = "已停止。正在看 SkyCut 下一次能不能成功…";
 "Stop sent; it’s still ending" = "已发出停止，它还在结束中";
 "Restart cancelled" = "已取消重新启动";

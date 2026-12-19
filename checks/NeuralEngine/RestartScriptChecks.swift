@@ -89,14 +89,14 @@ private func valueChecks() {
     func script(_ command: String) -> String { "on stopservice(thePID, theStart, thePrompt)\n\(command)\nend stopservice" }
     for (command, number, outcome) in [("do shell script \"exit 65\"", 65, NeuralEngineStatusReport.Restart.targetGone),
                                        ("do shell script \"exit 66\"", 66, .notVerified), ("do shell script \"exit 67\"", 67, .failed),
-                                       ("error number -128", -128, .cancelled), ("do shell script \"exit 1\"", 1, .failed)] {
+                                       ("error number -128", -128, .cancelled), ("do shell script \"exit 1\"", 1, .cannotTell)] {
         let answer = NeuralEngineRestart.callForChecks(script(command), ["1", "2", "3"])
         check(!answer.done && answer.number == number && !answer.text.isEmpty, "\(command): its number and text come back (\(answer))")
         checkEqual(NeuralEngineRestart.outcome(answer).0, outcome, "\(command): the outcome")
     }
     check(NeuralEngineRestart.callForChecks(script("do shell script \"exit 0\""), ["1", "2", "3"]).done, "a command that ends well")
     let broken = NeuralEngineRestart.callForChecks("on stopservice(", [])
-    check(!broken.done && NeuralEngineRestart.outcome(broken).0 == .failed, "a script that can't be compiled is a failure (\(broken))")
+    check(!broken.done && broken.number != nil, "a script that can't be compiled is an error like the others (\(broken))")
 }
 
 /// A shell reads its options, and functions to use in the place of commands, from the environment it is started with, and macOS

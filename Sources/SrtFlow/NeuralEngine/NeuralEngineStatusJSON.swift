@@ -71,7 +71,7 @@ enum NeuralEngineStatusJSON {
     static func restartState(_ restart: NeuralEngineStatusReport.Restart) -> String {
         switch restart {
         case .none: return "none"
-        case .waitingForPassword: return "waiting_for_password"
+        case .inProgress: return "in_progress"
         case .stopped(let checking): return checking ? "stopped_checking" : "stopped"
         case .stillEnding: return "still_ending"
         case .cancelled: return "cancelled"

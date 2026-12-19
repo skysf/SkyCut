@@ -115,7 +115,10 @@
      ([probes](../reports/2026-12-19-neural-engine-probes.md) section 6). Finder's selection is asked for through a child
      `osascript`, which is another process.
    - **The wait for the password is the person's.** SkyCut can't take macOS's dialog away, so it has no Cancel for it (the dialog
-     has its own, -128) and sets it no end; "Waiting for the password…" stays until they answer. Nothing of SkyCut's waits for it,
+     has its own, -128) and sets it no end. SkyCut isn't told when the dialog comes up or goes, nor whether macOS asks at all (the
+     five minutes below), and a request also takes the look before it and the few seconds after it. So from the click to the outcome
+     both places say one line that is true in each phase, "Restart request in progress…" (`in_progress` in get_status); the AI's words
+     name the password only as a condition ("if macOS asks for…"). Nothing of SkyCut's waits for the dialog,
      **quitting least of all**: nothing is told, ended or waited for, and the thread and its request go with the process. Certain:
      a quit with a script under way takes a moment (pinned by a check). Not documented: what becomes of the dialog. Apple's
      published authd source tells the dialog's agent to go once the process that asked is gone (`main.c`,
@@ -138,22 +141,25 @@
      root script: `exec /usr/bin/env -i /bin/sh -c …` (no function takes the place of `exec` or of an absolute path; tried).
    - **No sentence promises a restart**, in the two places, the password dialog, get_status, the answers to the AI or its guide:
      they say what the click does (above), and of an earlier click only the recorded outcome. A word of restarting stands only in
-     the button's name (Restart…, kept for what people look for), in the names the AI uses, and in "Restart cancelled" and "it had
-     already ended or restarted". The guard reads every sentence of the Neural Engine's folder and every other that names it, in the
+     the button's name (Restart…, kept for what people look for), in the names the AI uses, and in "Restart request in progress…",
+     "Restart cancelled" and "it had already ended or restarted". The guard reads every sentence of the Neural Engine's folder and every other that names it, in the
      three languages, for the words "restart", "reinici…", "重新启动" and "重启": another way of promising it is for the reader.
    - **The outcome says only what is proven**: AppleScript's number for the error (the root script's exit status, or macOS's own),
      as far as a look at the instance afterwards bears it out. It ended well: stopped once the instance is gone, within 5 s; still
      there, "still ending"; can't be looked up, "can't tell" (`restart.state: cannot_tell`). 65 from one that still runs, or that
-     can't be looked up, is "couldn't confirm it"; a failure (67 or any other number) after which it is gone is "can't tell". An
-     instance that can't be looked up is neither gone nor still there. A process that is ending, though still listed, doesn't count
-     as running.
+     can't be looked up, is "couldn't confirm it". 67 is the script's own word that its kill didn't go through: "couldn't stop it",
+     unless the instance is gone, then "can't tell". Any other error doesn't say whether the stop was sent, so the instance gets the
+     same 5 s: "couldn't stop it" only if it is seen to run on, "can't tell" if it is gone or can't be looked up. An instance that
+     can't be looked up is neither gone nor still there. A process that is ending, though still listed, doesn't count as running.
    - The children this part still starts are `/bin/ps` (item 7): `NeuralEngineChild`, the only file here that starts or kills a
      process, ends each at its deadline (SIGTERM, a second later SIGKILL, to that child only) and waits for its output at most a
      second more.
 10. **The AI only asks** (decision 4): `set_settings restart_neural_engine=true`, alone or refused, on no line, only while
     slow, stuck or unknown, shows the pill and answers `waiting_for_user`; the same in both permission modes; never a
     confirm_token, never a restart. Its answer follows the report the buttons are drawn from: it sends the person to Restart…
-    only while the service runs (else: nothing to stop now), and asks for nothing once they have clicked.
+    only while the service runs; says that there is nothing to stop only once a look has found none running (before the first look
+    came back: that SkyCut hasn't looked yet, and to read get_status again in a few seconds); and asks for nothing once they have
+    clicked.
 11. **What the person sees**: Apple's name (神经网络引擎, Neural Engine), never `ANECompilerService`, osascript's text or an API
     name; two lines kept apart, by the same names wherever they show (`NeuralEngineWords.skyCutName`, `serviceName`): SkyCut's
     recognition and voices, and the macOS service shared by all apps. **No sentence calls that service's work macOS's own**, in the
@@ -193,7 +199,7 @@ words and whose work they say it is).
 - A clip whose file now ends inside the part it uses is put in as far as the file goes: past that the preview is black, and so are
   the look's picture and an inspect_video finding there.
 - While macOS's password dialog is up, and the script after it runs, SkyCut can neither take it away nor start another restart: one
-  that never came back would keep "Waiting for the password…" until SkyCut is reopened. What becomes of the dialog when SkyCut ends
+  that never came back would keep "Restart request in progress…" until SkyCut is reopened. What becomes of the dialog when SkyCut ends
   isn't documented (item 9).
 - A scan that misses a service SkyCut has never seen says "not running": there is no known instance to ask for. And macOS allows
   several instances at once (never seen in the logs): SkyCut reads, and the click stops, the one it knows until that ends.

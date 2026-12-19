@@ -48,14 +48,16 @@ struct NeuralEngineStatusReport: Equatable, Sendable {
     /// The restart, only ever started by the person's click (plan 8.1).
     enum Restart: Equatable, Sendable {
         case none
-        case waitingForPassword
+        /// From the click to its outcome: the service is looked up, macOS asks for the password (or doesn't), the root script runs, and
+        /// the stop has its few seconds. SkyCut isn't told when macOS's dialog comes up or goes, so no words say that it is up.
+        case inProgress
         /// The service ended; `checking` until SkyCut's next Neural Engine work succeeds.
         case stopped(checking: Bool)
         /// The stop was sent, but the service hasn't ended yet.
         case stillEnding
         case cancelled
-        /// The stop was sent and the service can't be looked up, or the script failed and the service is gone: SkyCut can't say
-        /// whether it was stopped.
+        /// SkyCut can't say whether it was stopped: the stop was sent, or the script came back with an error that doesn't say, and the
+        /// service can't be looked up; or any error, and the service is gone.
         case cannotTell
         /// Nothing was stopped: the service had already ended or been replaced (and is seen to be gone).
         case targetGone
@@ -98,6 +100,6 @@ struct NeuralEngineStatusReport: Equatable, Sendable {
     /// one); the sample reports of the pictures say it through `service` alone.
     var canRestart: Bool { serviceRunning ?? service.isRunning }
 
-    /// A restart is on its way: the password is asked for, or the stop was sent and the service hasn't ended yet.
-    var restartUnderway: Bool { restart == .waitingForPassword || restart == .stillEnding }
+    /// The person has clicked and it isn't over: the request is in progress, or the stop was sent and the service hasn't ended yet.
+    var restartUnderway: Bool { restart == .inProgress || restart == .stillEnding }
 }

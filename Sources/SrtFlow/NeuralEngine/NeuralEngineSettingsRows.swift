@@ -5,7 +5,7 @@ import SwiftUI
 // What it covers: the section under Software Update: two lines apart, each with its name (NeuralEngineWords): SkyCut's recognition
 // and voices (working normally, or what is slow or unavailable and for how long), and the macOS service every app shares (its
 // compile service: checking, not running, idle, busy for how long); the hint when the wait can't be pinned on the service; the
-// AI's request; Restart… while the service runs, then «Waiting for the password…» (macOS's dialog has the Cancel), then the
+// AI's request; Restart… while the service runs, then its progress (macOS's password dialog has the Cancel), then the
 // outcome; and the small print. Drawn from one NeuralEngineStatusReport; Restart… is NeuralEngineRestartButton (the only place a
 // restart starts).
 // What it doesn't: the values (NeuralEngineMonitor), the restart (NeuralEngineRestart), the words (NeuralEngineWords). In
@@ -50,7 +50,7 @@ struct NeuralEngineSettingsRows: View {
 
     private var restartRow: some View {
         HStack(alignment: .center, spacing: 8) {
-            if report.restart == .waitingForPassword {
+            if report.restart == .inProgress {
                 ProgressView().controlSize(.small)
             }
             if let line = NeuralEngineWords.restart(report.restart) {
@@ -60,7 +60,7 @@ struct NeuralEngineSettingsRows: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            if report.canRestart, report.restart != .waitingForPassword {
+            if report.canRestart, report.restart != .inProgress {
                 NeuralEngineRestartButton()
             }
         }
