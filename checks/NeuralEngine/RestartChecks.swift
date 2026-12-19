@@ -80,6 +80,11 @@ private func running() -> InstanceBox {
         check(line.contains(NeuralEngineRestart.scriptMark), "and the mark a running script is found by, unchanged by its quoting")
     }
     rootScriptText()
+    // Compiled, never run: a mistake in its quoting would make every restart fail.
+    let compiled = FileManager.default.temporaryDirectory.appendingPathComponent("SkyCut-restart-\(UUID().uuidString).scpt")
+    defer { try? FileManager.default.removeItem(at: compiled) }
+    let compile = NeuralEngineChild.run("/usr/bin/osacompile", ["-o", compiled.path] + NeuralEngineRestart.appleScript.flatMap { ["-e", $0] }, deadline: 60)
+    check(compile.finished && compile.status == 0, "the AppleScript compiles (\(compile.status) \(compile.error))")
     checkEqual(monitor.report.restart, .stopped(checking: true), "exit 0 and the instance gone: stopped, checking")
     ledger.end(ledger.begin(.vision, instance: nil), succeeded: true)
     monitor.refresh()
