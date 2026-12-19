@@ -118,10 +118,10 @@ enum MCPGuideMotionTopic {
             those frames; the others are kept byte for byte from the shot's movie, and two frames each side are drawn and \
             must match (else seams_differ). The length, hit, size, frame rate, format and method stay; the answer's range \
             says what was asked and drawn. Refused with one reason and nothing changed: timing_differs, method_differs, \
-            receipt_unbound or movie_missing (set_motion with only its clip_id draws the shot once, then the range works), \
-            movie_cleaned (restore=true first, which keeps the shot's parts), key_changed (drawn on another system), method_unavailable, clean_up_running, range_outside, \
-            range_empty, range_whole, past_caps, see_through, format_differs, base_changed, moment_twice; then render the \
-            whole shot. A later call without range (other than a move or a new name) draws every frame with the newest page \
+            receipt_unbound or movie_missing (the call in next_step draws the shot once, its parts kept; then the range \
+            works), movie_cleaned (restore=true first), key_changed (drawn on another system), method_unavailable, \
+            clean_up_running, range_outside, range_empty, range_whole, past_caps, see_through, format_differs, \
+            base_changed, moment_twice; do what next_step says. A later call without range (other than a move or a new name) draws every frame with the newest page \
             and drops the parts. Worth it for heavy shots where only part changes.
             """),
             MCPGuideSection(name: "methods", about: "pages that draw with the GPU: skycut-methods, the fallback, what a step-down says", text: """

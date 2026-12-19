@@ -16,6 +16,7 @@ import SrtFlowWebMotionKit
     try await sixEntriesAreNotSixChecks(fixture, pair)
     try await saveAsCarriesReceipts(fixture, clip: clip, pair: pair)
     try await nothingPublishedOverValidPair(fixture, pair)
+    try await skippedMovieIsStillOurs(fixture, pair)
     try await crashBetweenLeavesNoHit(fixture, pair)
     try await saveAsWhileRenderingCarriesPair(fixture)
 }
@@ -90,6 +91,20 @@ private struct MotionPair {
     let rendered = try await WebMotionCache.render(fixture.record, directory: pair.movie.deletingLastPathComponent())
     motionRequire(rendered.cacheHit && (try? Data(contentsOf: pair.movie)) == bytes && pair.saved == original,
                   "a render that finds a valid pair at publication keeps it: the movie and its receipt stay, byte for byte")
+}
+
+/// A movie an older Save As carried without its receipt: the render takes the next name, and the one left there, which nothing shows any
+/// more, is still SkyCut's own to the clean-ups (its page lies beside it), so it doesn't fill the drive for ever.
+@MainActor private func skippedMovieIsStillOurs(_ fixture: MotionFixture, _ pair: MotionPair) async throws {
+    let folder = fixture.root.appendingPathComponent("older-save-as/SkyCut/Motion"), alone = folder.appendingPathComponent(pair.movie.lastPathComponent)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try FileManager.default.copyItem(at: pair.movie, to: alone)
+    let key = WebMotionProjectFiles.fingerprint(ofMovie: alone.lastPathComponent) ?? "", bytes = try Data(contentsOf: alone)
+    let before = WebMotionFolderUse.report(folder: folder, elsewhere: []).movies[key]
+    let rendered = try await WebMotionCache.render(fixture.record, directory: folder)
+    let after = WebMotionFolderUse.report(folder: folder, elsewhere: []).movies
+    motionRequire(before == nil && rendered.file != alone && (try? Data(contentsOf: alone)) == bytes && after[key] != nil && after.count == 2,
+                  "a movie without its receipt that a render had to leave can be cleaned up once nothing uses it: \(after.keys.sorted())")
 }
 
 @MainActor private func crashBetweenLeavesNoHit(_ fixture: MotionFixture, _ pair: MotionPair) async throws {

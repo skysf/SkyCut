@@ -1,13 +1,14 @@
 import Darwin
 import Foundation
+import SrtFlowCore
 
 // MARK: - The web-motion cache folder's files, on a queue of their own
 //
 // Owns: the queue a motion cache folder's receipts, movie installs and sidecars are read and written on (`SkyCut/Motion`
 // beside the project, or a temporary folder for an untitled one), and how a passed render takes its place there: one
 // atomic rename(2), never "remove, then move". A published movie only takes a free name (`installNew`): a movie already there,
-// used by a clip, its undo history or another project, is never replaced (Codex CXSHOTS6 R1; the checks' forced renders and the
-// preview's temporary file use `install`, over what is there).
+// used by a clip, its undo history or another project, is never replaced (Codex CXSHOTS6 R1; only the checks' forced renders, and
+// their renders without a cache, go over what is there: `install`).
 // Does not own: what is rendered or when (WebMotionCache, WebMotionRenderer), where projects carry movies and which are
 // missing (WebMotionProjectFiles, WebMotionRecovery: their `fileExists` checks are not on this queue yet).
 //
@@ -59,19 +60,14 @@ enum WebMotionCacheFiles {
     }
 
     /// Moves `staged` (written beside `destination`, so on the same volume) to `destination` only when nothing is there; false, nothing
-    /// changed, when something is, also when another SkyCut put it there a moment ago (`RENAME_EXCL`). A drive that can't promise that
-    /// (exFAT) is looked at right before. Runs on `queue`.
+    /// changed, when something is, also when another SkyCut put it there a moment ago (`ExclusiveInstall.renameIfFree`, the system's
+    /// exclusive rename). A drive without that rename (exFAT) is looked at right before. Runs on `queue`.
     static func installNew(_ staged: URL, at destination: URL) throws -> Bool {
         try beforeInstallForChecks?(destination)
-        if renamex_np(staged.path, destination.path, UInt32(RENAME_EXCL)) == 0 { return true }
-        let code = errno
-        if code == EEXIST { return false }
-        if code == ENOTSUP || code == EINVAL {
-            guard kind(at: destination) == nil else { return false }
-            if rename(staged.path, destination.path) == 0 { return true }
-            throw posix(errno)
-        }
-        throw posix(code)
+        if let renamed = try ExclusiveInstall.renameIfFree(staged, to: destination) { return renamed }
+        guard kind(at: destination) == nil else { return false }
+        guard rename(staged.path, destination.path) == 0 else { throw posix(errno) }
+        return true
     }
 
     private static func posix(_ code: Int32) -> NSError {

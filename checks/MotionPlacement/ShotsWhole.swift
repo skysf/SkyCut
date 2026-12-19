@@ -37,6 +37,17 @@ import SrtFlowWebMotionKit
     motionRequire(upgraded.sourceURL != movie && (try? Data(contentsOf: movie)) == bytes && (try? Data(contentsOf: receipt)) == legacyReceipt
                     && project.state.clip(with: twin.id)?.sourceURL == movie,
                   "…under a name of its own: the movie from before stays byte for byte for the clip that still shows it (CXSHOTS6 R1)")
+    // Its own movie gone (cleaned up): drawn again under its own name with its moments. The movie from before, still there under the first
+    // name, knows none, so it never stands in for it (every tie to them would stop following).
+    let own = upgraded.sourceURL, folder = own.deletingLastPathComponent()
+    for file in [own, WebMotionReceipts.url(beside: own)] { try FileManager.default.removeItem(at: file) }
+    if let record = upgraded.webMotion {
+        let found = await WebMotionCache.existing(record, directory: folder)
+        let back = try await WebMotionCache.render(record, directory: folder, policy: .recorded)
+        motionRequire(found == nil && back.file == own && back.record.provenance?.moments?.isEmpty == false,
+                      "…and its own movie gone, it is drawn again with its moments, never given the movie from before: "
+                          + "\(String(describing: found?.file.lastPathComponent)) \(back.file.lastPathComponent) \(String(describing: back.record.provenance?.moments))")
+    }
     let drawn = try await fixture.completed(try await fixture.call(part))
     motionRequire(!drawn.failed && project.state.clip(with: placed.clip.id)?.webMotion?.parts != nil,
                   "…and then the part render works: \(drawn.payload)")

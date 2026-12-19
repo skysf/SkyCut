@@ -195,6 +195,7 @@ assert publish.count("WebMotionCacheFiles.install(staged, at: movie)") == 1 and 
 assert "restoreNote(aside, to: receipt)" in publish[publish.index("installNew(staged, at: movie)"):], "a movie that can't go in gives the receipt set aside back, or keeps it under its own name"
 # Codex CXSHOTS4 C3: hit's own body only (publish holds the same lock further down).
 assert "WebMotionPairLock.with(movie)" in receipts[receipts.index("static func hit("):receipts.index("struct Published")], "binding a copied receipt again holds the place's lock"
+assert "if let renamed = try ExclusiveInstall.renameIfFree(staged, to: destination) { return renamed }" in code[app / "WebMotion/WebMotionCacheFiles.swift"], "a movie takes its name through the repo's exclusive rename"
 installs = {path.name: text.count("WebMotionCacheFiles.install(") for path, text in code.items() if "WebMotionCacheFiles.install(" in text}
 assert installs == {"WebMotionReceipts.swift": 1, "WebMotionRenderer.swift": 1}, f"a movie is renamed over another outside the forced publication and a render without a cache: {installs}"
 named = sorted(path.name for path, text in code.items() if '"render.json"' in text)

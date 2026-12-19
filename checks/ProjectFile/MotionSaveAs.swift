@@ -48,4 +48,18 @@ func checkMotionSaveAs(root: URL) throws {
     let names = try manager.contentsOfDirectory(atPath: left.movie.deletingLastPathComponent().path)
     check((try? Data(contentsOf: left.movie)) == Data("the movie".utf8) && !manager.fileExists(atPath: left.receipt.path) && !names.contains { $0.hasPrefix(".motion-") },
           "a receipt left without its movie gives way to the carried movie (which has none here), and nothing stays beside it: \(names)")
+    // Another SkyCut puts its pair there between the two steps: the save fails, its pair stays, the receipt set aside stays under its name.
+    let raced = try destination("raced"), theirs = try receipt(["accepted": true, "checks": six, "movieBytes": 6]), old = try receipt(["left": true])
+    try old.write(to: raced.receipt)
+    WebMotionProjectFiles.beforeMoveForChecks = { place in
+        try Data("theirs".utf8).write(to: place)
+        try theirs.write(to: raced.receipt)
+    }
+    defer { WebMotionProjectFiles.beforeMoveForChecks = nil }
+    var message = ""
+    do { try VideoEditProjectIO.save(state, to: raced.file) } catch { message = error.localizedDescription }
+    let aside = try manager.contentsOfDirectory(atPath: raced.movie.deletingLastPathComponent().path).filter { $0.hasPrefix(".motion-receipt-before-") }
+    check((try? Data(contentsOf: raced.movie)) == Data("theirs".utf8) && (try? Data(contentsOf: raced.receipt)) == theirs && aside.count == 1
+            && message.contains(aside.first ?? "-") && (try? Data(contentsOf: raced.movie.deletingLastPathComponent().appendingPathComponent(aside.first ?? "-"))) == old,
+          "a pair another SkyCut put there meanwhile stays, and the receipt set aside is kept and named: \(message) \(aside)")
 }

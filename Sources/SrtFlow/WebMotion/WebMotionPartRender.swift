@@ -102,16 +102,16 @@ enum WebMotionPartRender {
         return (next, Plan(base: clip.sourceURL, receipt: receipt, frames: frames.drawn, applied: frames.applied, composite: composite))
     }
 
-    /// Why a shot's movie can't be drawn over, and the call that makes it usable (Codex CXSHOTS6 R4): cleaned up, Render Again keeps a shot
-    /// drawn in parts as it is; gone otherwise or from before code shots, the shot drawn whole under a name of its own (a render names no
-    /// movie there), which drops the parts of a shot drawn in parts: its next step says so.
+    /// Why a shot's movie can't be drawn over, and the call that makes it usable (Codex CXSHOTS6 R4), under a name of its own where a movie
+    /// is in the way: cleaned up, Render Again; else the shot drawn once as it is. With only its clip_id that is a whole render, which would
+    /// drop the parts of a shot drawn in parts, so that one's call names it as well: a call that changes nothing draws it from its parts.
     private static func unusable(_ old: WebMotionClipRecord, there: Bool, cleaned: Bool) -> Refusal {
         if !there, cleaned {
             return Refusal(reason: "movie_cleaned", message: "This shot's movie was cleaned up.",
                            next: "set_motion restore=true draws every cleaned-up motion of this project again, this shot's parts included. Then repeat this call.")
         }
-        let once = old.parts == nil && old.earlier.isEmpty ? "Render the shot once as it is: set_motion with only its clip_id. Then repeat this call."
-            : "set_motion with only its clip_id draws the whole shot with its newest page (its earlier parts go). Then repeat this call."
+        let once = old.parts == nil ? "Render the shot once as it is: set_motion with only its clip_id. Then repeat this call."
+            : "Draw the shot again from its parts, all of them kept: set_motion with its clip_id and name \"\(old.name)\". Then repeat this call."
         return there ? Refusal(reason: "receipt_unbound", message: "This shot's movie was rendered before SkyCut could keep part of one, or its "
             + "receipt is gone.", next: once)
             : Refusal(reason: "movie_missing", message: "This shot's movie isn't there.", next: once)

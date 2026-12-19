@@ -8,7 +8,7 @@ import SrtFlowWebMotionKit
 // project files beside it use, and which of them any project shows as an ordinary file, without its page. Those must never go: on 2026-12-13
 // three films used a fourth one's credits movie like that, and no page could have brought it back to them.
 //   - Only SkyCut's own: a regular file with one link, named motion-<64 hex>.mov, directly in a real folder, whose page is in a project beside it
-//     or whose receipt lies beside it. Anything else is never offered.
+//     or lies beside it, or whose receipt does. Anything else is never offered.
 //   - Beside: any mention of the 64 digits in a project file counts as use (a newer format, a hidden clip, a field nobody thought of), except in
 //     its hands-off ranges (`ProjectMotionUse`): they name what the person edited by hand and use no movie.
 //   - Shown as an ordinary file: the mark such a project left beside the movie (`WebMotionProjectFiles.plainMark`, since 2026-12-13), and for
@@ -102,7 +102,7 @@ enum WebMotionFolderUse {
         for (fingerprint, file) in files {
             if FileManager.default.fileExists(atPath: WebMotionProjectFiles.plainMark(beside: file.url).path) { report.ordinary.insert(fingerprint) }
             let receipt = receipt(beside: file.url)
-            guard receipt != nil || paged.contains(fingerprint) else { continue }
+            guard receipt != nil || paged.contains(fingerprint) || WebMotionCache.hasPage(beside: file.url) else { continue }
             report.movies[fingerprint] = Movie(url: file.url, bytes: file.bytes, mark: mark(bytes: file.bytes, receipt: receipt), file: file.id)
         }
         return report

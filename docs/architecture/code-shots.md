@@ -83,9 +83,10 @@
    effect's, or the `hit` asked for), else its start, and ties it there: anchor, the source second meant to land on the moment;
    offset 0. Refused: beside `start`, `hit_at`, `insert=true` (inserting on V1 can move the shot) or `sound=separate`; a picture
    not bound for a video track above V1; a moment the shot doesn't have or doesn't show. The plan named only `start` and `hit_at`.
-2. The moment's time is read when the call is read and again inside the commit's `perform`, after the item's awaits, so a shot
-   moved meanwhile still gets it right (`AIClipFollow.adjust`). When the moment moved so near 0:00 that the item would start before
-   it, the item lands at 0:00, tied at the second meant for the moment, and the receipt reports it off its moment (`before_start`).
+2. The moment's time is read when the call is read and again right before the commit, after the item's awaits; when it moved
+   meanwhile, the landing is worked out again from the `source_in` asked (`AIClipFollow.land`, `hit_at`'s rule): near 0:00 the item
+   starts there with its head trimmed, its hit on the moment. Refused, nothing added: too little of it left (`moment_too_early`), or
+   the second meant for the moment is more than a day into the file, a tie the project couldn't keep (`too_far`).
 3. `set_motion clip_id=<shot>` `ties: ["<item id>:<moment>", "<item id>:"]` (1–200 entries) ties items where they are; an empty
    moment unties. It goes alone (no render field beside it) and is a plain edit: one `perform` in one undo step, `changed` read from
    the state, the round noted as for any edit. Anchor: the item's own second at the moment's time when the moment lies inside the
@@ -179,9 +180,10 @@
    method: another system, fonts or method); `range_outside`, `range_empty` (a range inside the shot); `range_whole` (every frame: a
    whole render); `past_caps`; and while it draws, `base_changed` (the same call again).
 3. A movie that can't be drawn over: `receipt_unbound` (there, but its receipt is from before code shots, binding no movie bytes and
-   knowing no moments, or is gone) and `movie_missing`: set_motion with only the clip_id draws the shot once as it is, under a name of its
-   own (item 21; the movie that was there stays for whatever shows it), then the range works; for a shot drawn in parts that drops its
-   parts, and the next step says so. `movie_cleaned`: restore=true first (Render Again draws a shot drawn in parts from its recipe).
+   knowing no moments, or is gone) and `movie_missing`: the call in the next step draws the shot once as it is, under a name of its own
+   when a movie is in the way (item 21; it stays for whatever shows it), then the range works. That call is set_motion with only the
+   clip_id; for a shot drawn in parts its name goes beside it, so nothing changes and it is drawn again from its recipe, every part kept
+   (item 16: with only the clip_id they would go). `movie_cleaned`: restore=true first (Render Again, from the recipe too).
 4. So SkyCut joins only when the shot's movie is there with a bound receipt, its key is what its record renders on this Mac today
    with its recorded method, the new page draws with that method, the range fits the kept movie (no see-through frame into an
    opaque one: item 8), and no clean-up is under way. Caps: 8 parts, 3 earlier pages, 1 MB of earlier pages (`MotionRecipe`; the
@@ -240,7 +242,8 @@
     range's base.
 21. **Nothing is ever replaced** (Codex CXSHOTS6 R1; the checks' forced renders aside): a movie there may be shown by another clip, an undo
     step or another project in the folder. A render takes the first of its names that is free or holds a pair it may take (the same
-    proofs as a fresh render; for an explicit whole render a bound receipt): the name its clip has, then its key, then the key's
+    proofs as a fresh render; for an explicit whole render a bound receipt; for a clip that knows its moments, one that knows them too: a
+    movie from before them, still under the first name after the clip's own was cleaned up, would leave its tied items behind): the name its clip has, then its key, then the key's
     variants (up to 8 in all), so a movie from before code shots, one whose receipt is gone or a file that isn't a movie keeps its
     name, and the clip's record names the new one. A render carried into a project's new folder does the same there. The new receipt
     is staged beside the place; a receipt left there without its movie is set aside (a file only; a folder under its name makes the
@@ -445,15 +448,14 @@ Counts, runner conditions and reverse verification: [check catalog](../testing/c
 ## 11. Known limits
 
 - **SkyCut and SkyCut Beta writing into one motion folder at the same moment** (Codex CXSHOTS3 B3): the pair lock is per process,
-  so two SkyCuts publishing or carrying the same movie at once aren't kept apart.
+  so two SkyCuts publishing or carrying the same movie at once aren't kept apart. Neither replaces the other's movie (the exclusive
+  rename, item 21; on a drive without it, exFAT, a look right before): the second one takes the next name.
 - **Speech-duck keys** (plan 18, item 9): keys on music made by `duck_others_db` don't move when rule 14 moves narration; the receipt
   shows the moved narration, and the AI sets the duck again.
 - **A same-origin `about:blank` iframe** in a `webgpu` page keeps the interfaces the GPU rules removed (the script runs in the main
   frame only), and its GPU queues aren't awaited. No network or storage is reachable from it.
 - **Progress on multi-GB movies**: join, proof and hash progress is untested there.
 - **Merging tied lines keeps one tie**: the receipt reports the other line under `near_moment` with `gone: true`.
-- **A follow whose moment moved near 0:00 during the call**: the landing is worked out again right before the commit, so the item starts at
-  0:00 with its head trimmed and its hit on the moment; refused (`moment_too_early`) when too little of it would be left.
 - **A shot rendered before moments**: its moments, `hit` included, are unknown to following until it is rendered again. A tie to its
   `hit` can be made, but nothing follows it until then.
 - **macOS 15**: untested on a real Mac (none here; CI runs macOS 26). Only the simulation (`SRTFLOW_WEB_MOTION_TEST_NO_WEBGPU=1`

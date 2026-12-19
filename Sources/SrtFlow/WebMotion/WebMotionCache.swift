@@ -111,7 +111,7 @@ enum WebMotionCache {
               let places = try? await places(record, method: method, in: directory) else { return nil }
         // A shot drawn in parts takes a movie there under one of its names only when each part draws as recorded (C4).
         let same = record.parts != nil && places.contains { $0.record.provenance?.fingerprint == record.provenance?.fingerprint }
-        return await cached(places, acceptance: Acceptance(parts: same ? record.parts : nil))
+        return await cached(places, acceptance: Acceptance(parts: same ? record.parts : nil, knows: record.provenance?.moments != nil))
     }
 
     /// The first movie there, under one of the names, that stands for the render (`acceptance`).
@@ -155,12 +155,15 @@ enum WebMotionCache {
     /// What a result must show to be taken: rendered now, found cached, or found published by a competing render (Codex CXSHOTS4 C4,
     /// C6). The moments of a failed attempt before it (moments may not depend on the method); drawn again on the same system, each part
     /// as recorded (plan 7.7); asked for in this call, no malformed moments read as none; and a pair found there, for an explicit whole
-    /// render, a bound receipt (`WebMotionReceipts.complete`: one from before code shots is drawn again once).
+    /// render, a bound receipt (`WebMotionReceipts.complete`: one from before code shots is drawn again once). For a clip that knows its
+    /// moments (`knows`), a pair found there must know them too: a movie from before them, still under the first name after the clip's own
+    /// was cleaned up, would leave every item tied to them behind.
     struct Acceptance: Sendable {
         var expected: [WebMotionMoment]?
         var parts: WebMotionClipParts?
         var strict = false
         var whole = false
+        var knows = false
 
         func problem(with result: WebMotionResult, found: Bool) -> String? {
             if let differs = WebMotionAttempts.disagreement(expected, result.moments) { return differs }
@@ -169,6 +172,7 @@ enum WebMotionCache {
             }
             if strict, result.readMomentsAsNone { return "The page's moments can't be read." }
             if found, whole, !WebMotionReceipts.complete(result) { return "The movie there was rendered before SkyCut could keep parts of one." }
+            if found, knows, result.moments == nil { return "The movie there was rendered before moments." }
             return nil
         }
     }
@@ -189,7 +193,8 @@ enum WebMotionCache {
             // renders afresh.
             let proveParts = part == nil && original.parts != nil
                 && places.contains { $0.record.provenance?.fingerprint == original.provenance?.fingerprint }
-            let acceptance = Acceptance(expected: attempts.moments, parts: proveParts ? original.parts : nil, strict: strict, whole: whole)
+            let acceptance = Acceptance(expected: attempts.moments, parts: proveParts ? original.parts : nil, strict: strict, whole: whole,
+                                        knows: original.provenance?.moments != nil)
             // The same fingerprint draws the same frames, so a movie with a passing receipt is reused when it shows what a fresh render
             // must. `force` renders anyway, for the checks that compare two real renders; a re-render never removes the movie clips and
             // undo may be using (`places`).
@@ -232,7 +237,10 @@ enum WebMotionCache {
             // the same is taken, anything else there keeps its name (R1).
             for (index, place) in (force ? Array(places.prefix(1)) : places).enumerated() {
                 guard let published = try WebMotionReceipts.publish(staged: staged, result: result, at: place.movie, force: force,
-                                                                    accepts: { acceptance.problem(with: $0, found: true) == nil }) else { continue }
+                                                                    accepts: { acceptance.problem(with: $0, found: true) == nil }) else {
+                    leave(place)
+                    continue
+                }
                 chosen.value = (index, published.kept)
                 return published.result
             }
@@ -258,7 +266,24 @@ enum WebMotionCache {
     }
 
     static func writePage(_ record: WebMotionClipRecord, movie: URL) throws {
-        try record.page.write(to: movie.deletingPathExtension().appendingPathExtension("html"), atomically: true, encoding: .utf8)
-        try Data(record.parametersJSON.utf8).write(to: movie.deletingPathExtension().appendingPathExtension("parameters.json"), options: .atomic)
+        let files = pageFiles(beside: movie)
+        try record.page.write(to: files[0], atomically: true, encoding: .utf8)
+        try Data(record.parametersJSON.utf8).write(to: files[1], options: .atomic)
+    }
+
+    private static func pageFiles(beside movie: URL) -> [URL] {
+        ["html", "parameters.json"].map { movie.deletingPathExtension().appendingPathExtension($0) }
+    }
+
+    /// The page a movie was drawn from lies beside it: SkyCut's own, also without a receipt (WebMotionFolderUse).
+    static func hasPage(beside movie: URL) -> Bool {
+        pageFiles(beside: movie).allSatisfy { WebMotionCacheFiles.kind(at: $0) == S_IFREG }
+    }
+
+    /// A movie a render left there and took the next name for. One without a receipt (an older Save As carried none; a publication cut short)
+    /// gets its page beside it: once its clip shows the new movie no project names it, and the clean-ups must still know it for SkyCut's own.
+    private static func leave(_ place: Place) {
+        guard WebMotionCacheFiles.kind(at: place.movie) == S_IFREG, WebMotionReceipts.read(beside: place.movie) == nil else { return }
+        try? writePage(place.record, movie: place.movie)
     }
 }

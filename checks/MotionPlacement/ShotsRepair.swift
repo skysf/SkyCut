@@ -15,6 +15,8 @@ import SrtFlowWebMotionKit
                                                 range: 0.5...1.0, project: project)
     try await rejectedPairStays(fixture, part.clip)
     try await cleanedShotComesBack(fixture, part.clip)
+    try await partsSurviveALostFile(fixture, part.clip.id, lost: "receipt")
+    try await partsSurviveALostFile(fixture, part.clip.id, lost: "movie")
     try await receiptsSetAside(fixture)
     try await notAReceiptStays(fixture)
 }
@@ -32,6 +34,8 @@ import SrtFlowWebMotionKit
     let drawn = try? await WebMotionCache.render(record, directory: movie.deletingLastPathComponent(), policy: .recorded)
     motionRequire(drawn.map { $0.file != movie && !$0.cacheHit } == true && (try? Data(contentsOf: movie)) == bytes && (try? Data(contentsOf: url)) == tampered,
                   "a valid pair that can't stand for a render is never replaced: the render takes the next name: \(String(describing: drawn?.file.lastPathComponent))")
+    // Not for the next check to find: a composite there under another name would spare it the drawing.
+    if let drawn, drawn.file != movie { for file in [drawn.file, WebMotionReceipts.url(beside: drawn.file)] { try FileManager.default.removeItem(at: file) } }
 }
 
 /// A shot drawn in parts whose movie was cleaned up: the range's next step is Render Again (a whole render would drop its parts), and it works.
@@ -48,11 +52,31 @@ import SrtFlowWebMotionKit
     let restored = try await finished(fixture, try await fixture.call(["restore": true]))
     motionRequire(restored == "done", "Render Again of the project's cleaned-up motions finishes: \(restored)")
     let back = project.state.clip(with: clip.id)
-    motionRequire(back?.webMotion?.parts?.parts.map(\.drawn) == parts?.parts.map(\.drawn) && parts != nil
-                    && back.map { FileManager.default.fileExists(atPath: $0.sourceURL.path) } == true,
-                  "…Render Again draws it again with its parts as they were")
+    motionRequire(back?.webMotion?.parts?.parts.map(\.drawn) == parts?.parts.map(\.drawn) && parts != nil && back?.sourceURL == movie
+                    && WebMotionReceipts.hit(movie) != nil,
+                  "…Render Again draws it again under its own name, with its parts as they were")
     let drawn = try await fixture.completed(try await fixture.call(range))
     motionRequire(!drawn.failed && project.state.clip(with: clip.id)?.webMotion?.parts != nil, "…and then the range works: \(drawn.payload)")
+}
+
+/// A shot drawn in parts whose receipt, or whose movie, is gone without a clean-up: the refused range's next step draws it again from its
+/// parts, every one kept (with only its clip_id it would be drawn whole with its newest page), and then the range works.
+@MainActor private func partsSurviveALostFile(_ fixture: MotionFixture, _ shot: UUID, lost: String) async throws {
+    let project = fixture.project
+    guard let clip = project.state.clip(with: shot), let record = clip.webMotion, record.parts != nil else { return motionRequire(false, "the shot is drawn in parts") }
+    try FileManager.default.removeItem(at: lost == "movie" ? clip.sourceURL : WebMotionReceipts.url(beside: clip.sourceURL))
+    let wanted = ShotPage.revised(clip, ["late": lost == "movie" ? "#3355cc" : "#cc5533"])
+    var refusal: WebMotionPartRender.Refusal?
+    do { _ = try await WebMotionPartRender.plan(wanted, over: clip, from: 0.5, to: 1.0, cleaningUp: false) } catch let error as WebMotionPartRender.Refusal { refusal = error }
+    motionRequire(refusal?.reason == (lost == "movie" ? "movie_missing" : "receipt_unbound") && refusal?.next?.contains("name \"\(record.name)\"") == true,
+                  "a range over a shot drawn in parts whose \(lost) is gone names the call that keeps its parts: \(String(describing: refusal))")
+    let id = JSONValue.string(AIShortIDs(state: project.state).short(shot))
+    let drawn = try await fixture.completed(try await fixture.call(["clip_id": id, "name": .string(record.name)]))
+    let back = project.state.clip(with: shot)?.webMotion
+    motionRequire(!drawn.failed && back?.parts?.parts == record.parts?.parts && back?.earlier == record.earlier,
+                  "…which draws it again with every part it had: \(drawn.payload)")
+    let range = try await fixture.completed(try await fixture.call(["clip_id": id, "parameters": ["late": lost == "movie" ? "#3355cc" : "#cc5533"], "range": [0.5, 1.0]]))
+    motionRequire(!range.failed && project.state.clip(with: shot)?.webMotion?.parts != nil, "…and then the range works: \(range.payload)")
 }
 
 /// The status a job ends with (a restore's answer is in its detail, not a result).

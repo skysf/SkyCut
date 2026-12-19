@@ -123,6 +123,9 @@ enum WebMotionProjectFiles {
         return timeline
     }
 
+    /// For the checks only: runs right before a carried movie is moved in, under its place's lock (another SkyCut doesn't hold that one).
+    nonisolated(unsafe) static var beforeMoveForChecks: ((URL) throws -> Void)?
+
     /// Copies a movie into another project's motion folder, then its receipt (docs/plans/2026-12-18-code-shots.md, section 7.6): sizes only,
     /// so a save stays inside its deadline; the receipt's first use hashes the copy once (`WebMotionReceipts.hit`). Used by every save.
     /// The copy is made outside the place's lock, the rest under it (`WebMotionPairLock`, Codex CXSHOTS3 B3); a receipt left at the place
@@ -149,10 +152,11 @@ enum WebMotionProjectFiles {
                 }
             }
             do {
+                try beforeMoveForChecks?(destination)
                 try manager.moveItem(at: temporary, to: destination)
             } catch {
-                // The place is as it was: its receipt comes back; when it can't, it stays under its own name.
-                if kind(at: aside) != nil, rename(aside.path, receipt.path) != 0 {
+                // The place is as it was: its receipt comes back; when it can't (another SkyCut's is there now), it stays under its own name.
+                if kind(at: aside) != nil, kind(at: receipt) != nil || rename(aside.path, receipt.path) != 0 {
                     throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "\(error.localizedDescription) "
                         + "The receipt that was there is kept as \(aside.lastPathComponent)."])
                 }
