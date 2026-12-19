@@ -12,12 +12,13 @@ import Foundation
 // What it doesn't: the values (NeuralEngineStatusReport), the views.
 
 enum NeuralEngineWords {
-    /// SkyCut's own line: never "working normally" outside the normal state, even when it can't say what waits; nor in it before
-    /// SkyCut's first success since a restart, or when a kind of its work can't be tried again at all.
+    /// SkyCut's own line: never "working normally" outside the normal state, even when it can't say what waits; nor in it while a
+    /// kind that had waited hasn't worked since (it names them), or can't be tried again at all.
     static func skyCut(_ report: NeuralEngineStatusReport, locale: Locale) -> String {
         guard report.state != .normal else {
             if report.noSlotLeft { return L10n("Quit and reopen SkyCut to try again.") }
-            return report.unproven ? L10n("Checking…") : L10n("Working normally")
+            guard !report.unproven.isEmpty else { return L10n("Working normally") }
+            return String(format: L10n("Not confirmed to work again yet (%@)"), abilities(report.unproven, locale: locale))
         }
         let wait = duration(report.longestWait, locale: locale)
         let slow = report.state == .slow

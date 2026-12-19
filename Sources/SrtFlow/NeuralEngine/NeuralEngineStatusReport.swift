@@ -82,9 +82,9 @@ struct NeuralEngineStatusReport: Equatable, Sendable {
     /// shown to the person: plan 8.1).
     var restartAt: Date?
     var restartDetail: String?
-    /// Nothing of SkyCut's waits any more, but a kind of its work that had waited for a service since stopped or replaced hasn't
-    /// succeeded since: not said to work before it does.
-    var unproven = false
+    /// The abilities that had waited for a service since stopped or replaced and haven't worked since: not said to work before they
+    /// do, however long that takes.
+    var unproven: [Ability] = []
     /// Whether this Mac has a Neural Engine at all (nil until read once, off the main actor); not a health measure.
     var available: Bool?
     /// SkyCut has no room left to try its Neural Engine work again until it is reopened: every slot is held by work that

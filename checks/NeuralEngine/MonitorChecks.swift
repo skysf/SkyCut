@@ -65,10 +65,13 @@ final class FakeService: @unchecked Sendable {
     checkEqual(service.readings, hidden, "the row gone: readings stop")
     check(monitor.report.available != nil, "whether this Mac has a Neural Engine was read once, off the main actor")
 
-    let blind = NeuralEngineMonitor(ledger: NeuralEngineLedger(clock: ManualClock().reading), reader: { nil })
+    let asked = Gate()
+    asked.open()
+    let blind = NeuralEngineMonitor(ledger: NeuralEngineLedger(clock: ManualClock().reading), reader: { asked.pass(); return nil })
     blind.readingInterval = .milliseconds(40)
     blind.settingsAppeared()
-    try? await Task.sleep(for: .milliseconds(200))
+    check(await eventually(5) { asked.started >= 1 }, "a service that can't be looked up is asked for")
+    try? await Task.sleep(for: .milliseconds(100))
     blind.refresh()
     check(blind.report.service == .notRead && blind.report.serviceRunning == nil, "a service that couldn't be looked up isn't said to have stopped running")
     blind.settingsDisappeared()
@@ -159,4 +162,64 @@ final class FakeService: @unchecked Sendable {
         pillMonitor.refresh()
         check(!pillMonitor.showsPill, "\(outcome): SkyCut's next success takes it away")
     }
+    await pillGoesChecks()
+}
+
+/// After a restart started from it, the pill goes by itself ten minutes after the last thing waited, unless a restart runs or an
+/// attempt still holds a slot; what is unproven stays so in the report (CXNE4, the pill's rule).
+@MainActor private func pillGoesChecks() async {
+    group("monitor: after a restart the pill goes by itself ten minutes after the last thing waited")
+    let clock = ManualClock(), instance = NeuralEngineState.Instance(pid: 790, started: 4_000)
+    let ledger = NeuralEngineLedger(clock: clock.reading)
+    let monitor = NeuralEngineMonitor(ledger: ledger, reader: { nil })
+    monitor.slotsGone = { false }
+    let hung = ledger.begin(.vision, instance: instance), sounds = ledger.begin(.classifier, instance: instance)
+    clock.advance(200)
+    monitor.refresh()
+    monitor.aiRequested()
+    monitor.restartChanged(.waitingForPassword, detail: nil)
+    ledger.end(sounds, succeeded: false)
+    clock.advance(700)
+    monitor.refresh()
+    check(monitor.showsPill, "while a restart runs it stays, however long")
+    ledger.stop(instance, gone: true)
+    monitor.restartChanged(.stopped(checking: true), detail: "exit 0")
+    clock.advance(599)
+    monitor.refresh()
+    check(monitor.showsPill && monitor.report.state == .normal, "nothing waits any more: it stays for ten minutes, with the outcome")
+    clock.advance(2)
+    monitor.refresh()
+    check(monitor.showsPill, "and on while an attempt from before still holds its slot")
+    ledger.end(hung, succeeded: false)
+    check(await eventually(2) { !monitor.showsPill }, "which came back: now it goes")
+    checkEqual(monitor.report.unproven, [.pictureRecognition, .soundLabels], "what hasn't worked since is still not said to work, by name")
+    let english = Locale(identifier: "en")
+    checkEqual(NeuralEngineWords.skyCut(monitor.report, locale: english), "Not confirmed to work again yet (picture recognition and sound labels)", "in Settings")
+    checkEqual(NeuralEngineStatusJSON.json(monitor.report, readSecondsAgo: nil, locale: english)["skycut"]?["unproven"],
+               ["picture_recognition", "sound_labels"], "and in get_status")
+    let again = ledger.begin(.vision, instance: nil)
+    clock.advance(20)
+    monitor.refresh()
+    monitor.aiRequested()
+    check(monitor.showsPill, "new waiting the AI asks about brings it back as before")
+    ledger.end(again, succeeded: false)
+
+    // Nothing else looks then (no attempt runs, Settings is closed, nothing changes): its own timer does, once.
+    let quietClock = ManualClock(), quietLedger = NeuralEngineLedger(clock: quietClock.reading)
+    let quiet = NeuralEngineMonitor(ledger: quietLedger, reader: { nil })
+    quiet.slotsGone = { false }
+    quiet.pillStays = 1
+    quietLedger.end(quietLedger.begin(.vision, instance: instance), succeeded: false)
+    let late = quietLedger.begin(.vision, instance: instance)
+    quietClock.advance(20)
+    quiet.refresh()
+    quiet.aiRequested()
+    quiet.restartChanged(.waitingForPassword, detail: nil)
+    quietLedger.end(late, succeeded: false)
+    quietLedger.stop(instance, gone: true)
+    quiet.restartChanged(.stopped(checking: true), detail: "exit 0")
+    try? await Task.sleep(for: .milliseconds(300))
+    quietClock.advance(1.1)   // no refresh follows
+    check(quiet.showsPill, "its time has passed, and nothing has looked yet")
+    check(await eventually(3) { !quiet.showsPill }, "the one timer looks: the pill goes")
 }

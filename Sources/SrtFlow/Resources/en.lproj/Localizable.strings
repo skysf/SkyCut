@@ -2037,6 +2037,7 @@
 "Motion on %@ drawn with a simpler method" = "Motion on %@ drawn with a simpler method";
 "Neural Engine" = "Neural Engine";
 "Working normally" = "Working normally";
+"Not confirmed to work again yet (%@)" = "Not confirmed to work again yet (%@)";
 "Slow: %1$@ (longest wait %2$@)" = "Slow: %1$@ (longest wait %2$@)";
 "Unavailable: %1$@ (longest wait %2$@)" = "Unavailable: %1$@ (longest wait %2$@)";
 "Not running" = "Not running";

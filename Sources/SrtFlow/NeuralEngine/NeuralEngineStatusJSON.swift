@@ -6,7 +6,8 @@ import SrtFlowMCPKit
 // What it covers: the one NeuralEngineStatusReport as the AI reads it, beside `motion_rendering` and read the same way (the
 // monitor's last report: never a probe, a reading or a job). In normal times with no restart, no request and nothing unproven
 // only {"state": "normal"}; else `state`, `since`, `available` (whether this Mac has a Neural Engine at all, not its health),
-// `skycut` {`unavailable` abilities, `longest_wait_seconds`} and apart from it `service` {`running`, `busy_minutes` (its current
+// `skycut` {`unavailable` abilities, `longest_wait_seconds`, `unproven` abilities: they had waited and haven't worked since} and
+// apart from it `service` {`running`, `busy_minutes` (its current
 // busy stretch), `read_seconds_ago`}, `restart` {`state`, `at`, `detail`}, whether the AI asked, and a `hint` in the App's language that
 // can be passed on to the person as it is. SkyCut's delay and macOS's activity stay apart (plan 6.2).
 // What it doesn't: making the report (NeuralEngineMonitor), the request (NeuralEngineRequest), the words (NeuralEngineWords).
@@ -21,15 +22,17 @@ enum NeuralEngineStatusJSON {
     }
 
     static func json(_ report: NeuralEngineStatusReport, readSecondsAgo: Double?, locale: Locale) -> JSONValue {
-        guard report.state != .normal || report.restart != .none || report.requestedByAI || report.noSlotLeft || report.unproven else {
+        guard report.state != .normal || report.restart != .none || report.requestedByAI || report.noSlotLeft || !report.unproven.isEmpty else {
             return ["state": "normal"]
         }
+        var skycut: [String: JSONValue] = [
+            "unavailable": .array(report.unavailable.map { .string($0.rawValue) }),
+            "longest_wait_seconds": .number(Double(Int(report.longestWait)))
+        ]
+        if !report.unproven.isEmpty { skycut["unproven"] = .array(report.unproven.map { .string($0.rawValue) }) }
         var object: [String: JSONValue] = [
             "state": .string(report.state.rawValue),
-            "skycut": [
-                "unavailable": .array(report.unavailable.map { .string($0.rawValue) }),
-                "longest_wait_seconds": .number(Double(Int(report.longestWait)))
-            ],
+            "skycut": .object(skycut),
             "service": [
                 "running": report.serviceRunning.map(JSONValue.bool) ?? .null,
                 "busy_minutes": busyMinutes(report.service).map { .number(Double($0)) } ?? .null,
@@ -49,8 +52,8 @@ enum NeuralEngineStatusJSON {
     /// pinned on the service, then what a restart did.
     static func hint(_ report: NeuralEngineStatusReport, locale: Locale) -> String {
         let outcome = NeuralEngineWords.restart(report.restart)
-        // "Checking…" adds nothing only before the outcome that says what is checked; any other leaves it unsaid.
-        let said = report.unproven && !report.noSlotLeft && report.restart == .stopped(checking: true)
+        // What isn't confirmed yet goes without saying only before the outcome that says SkyCut's next try is being watched.
+        let said = report.state == .normal && !report.unproven.isEmpty && !report.noSlotLeft && report.restart == .stopped(checking: true)
         var lines = said ? [] : [NeuralEngineWords.skyCut(report, locale: locale)]
         if let hint = NeuralEngineWords.hint(report) { lines.append(hint) }
         if let outcome { lines.append(outcome) }

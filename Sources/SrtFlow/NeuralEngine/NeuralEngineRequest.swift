@@ -59,8 +59,8 @@ enum NeuralEngineRequest {
     /// Why there is nothing to ask for while nothing of SkyCut's waits.
     private static func refused(_ report: NeuralEngineStatusReport) -> String {
         if report.noSlotLeft { return reopen }
-        if report.unproven {
-            let outcome = report.restart == .none ? "" : " (the user's last restart: \(NeuralEngineStatusJSON.restartState(report.restart)))"
+        if !report.unproven.isEmpty {
+            let outcome = report.restart == .none ? "" : " (restart.state: \(NeuralEngineStatusJSON.restartState(report.restart)))"
             return "Nothing of SkyCut's waits for the Neural Engine now: what it had waited for has ended or been replaced since\(outcome), "
                 + "so there is nothing to ask for. Repeat the look, listen or voice line that said 'not checked': it shows whether SkyCut "
                 + "works again."

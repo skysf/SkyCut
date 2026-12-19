@@ -2037,6 +2037,7 @@
 "Motion on %@ drawn with a simpler method" = "Animación de %@ dibujada con un método más sencillo";
 "Neural Engine" = "Neural Engine";
 "Working normally" = "Funciona con normalidad";
+"Not confirmed to work again yet (%@)" = "Aún sin confirmar que vuelva a funcionar (%@)";
 "Slow: %1$@ (longest wait %2$@)" = "Lento: %1$@ (la espera más larga: %2$@)";
 "Unavailable: %1$@ (longest wait %2$@)" = "No disponible: %1$@ (la espera más larga: %2$@)";
 "Not running" = "No se está ejecutando";

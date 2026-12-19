@@ -148,7 +148,7 @@ private func failed(_ result: JSONValue) -> Bool { result["isError"]?.boolValue 
         ledger.stop(instance, gone: true)   // gone, whoever ended it
         monitor.restartChanged(outcome, detail: nil)
         let name = NeuralEngineStatusJSON.restartState(outcome)
-        check(monitor.report.state == .normal && monitor.report.unproven, "\(name): nothing waits, and nothing has worked since")
+        check(monitor.report.state == .normal && monitor.report.unproven == [.pictureRecognition], "\(name): nothing waits, and pictures weren't recognised since")
         var said = ""
         do { _ = try NeuralEngineRequest.answer(AIToolArguments(["restart_neural_engine": true]), monitor: monitor) } catch {
             said = (error as? AIToolError)?.message ?? "\(error)"

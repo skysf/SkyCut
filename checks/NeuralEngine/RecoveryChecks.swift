@@ -206,9 +206,13 @@ private func succeeded<T: Equatable>(_ outcome: Outcome<T>, _ value: T) -> Bool 
         check(await eventually(5) { rig.monitor.report.restart == .targetGone }, "the script found the old one gone")
         let english = Locale(identifier: "en")
         rig.monitor.refresh()
-        checkEqual(NeuralEngineWords.skyCut(rig.monitor.report, locale: english), "Checking…", "picture recognition hasn't worked since: SkyCut doesn't say it does")
-        checkEqual(NeuralEngineStatusJSON.json(rig.monitor.report, readSecondsAgo: 0, locale: english)["hint"]?.stringValue,
-                   "Checking… Nothing was stopped: it had already ended or restarted", "and get_status says both that and the outcome")
+        checkEqual(NeuralEngineWords.skyCut(rig.monitor.report, locale: english), "Not confirmed to work again yet (picture recognition)",
+                   "picture recognition hasn't worked since: SkyCut says so, and doesn't say it works")
+        let status = NeuralEngineStatusJSON.json(rig.monitor.report, readSecondsAgo: 0, locale: english)
+        checkEqual(status["hint"]?.stringValue,
+                   "Not confirmed to work again yet (picture recognition) Nothing was stopped: it had already ended or restarted",
+                   "and get_status says both that and the outcome")
+        checkEqual(status["skycut"]?["unproven"], ["picture_recognition"], "and names what it is, for the AI")
         let fresh = rig.start(.vision) { 3 }
         check(await eventually { succeeded(fresh, 3) }, "a picture recognised on the new instance")
         check(await eventually { rig.monitor.refresh(); return NeuralEngineWords.skyCut(rig.monitor.report, locale: english) == "Working normally" },

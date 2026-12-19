@@ -2039,6 +2039,7 @@
 "Motion on %@ drawn with a simpler method" = "%@ 的动效用了更简单的画法";
 "Neural Engine" = "神经网络引擎";
 "Working normally" = "正常";
+"Not confirmed to work again yet (%@)" = "还没确认恢复（%@）";
 "Slow: %1$@ (longest wait %2$@)" = "变慢：%1$@（最长已等%2$@）";
 "Unavailable: %1$@ (longest wait %2$@)" = "暂不可用：%1$@（最长已等%2$@）";
 "Not running" = "没有在运行";

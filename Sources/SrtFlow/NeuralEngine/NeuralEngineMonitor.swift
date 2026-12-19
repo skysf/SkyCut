@@ -15,8 +15,10 @@ import Observation
 // one reading right after a restart ended, so macOS's line and Restart… follow at once, the AI's request (pending until the
 // person clicks Restart…, presses Later, or SkyCut is normal again), Later (hides the pill until stuck starts again or the AI
 // asks), a restart started from the pill (the pill stays through it and its outcome, so «Waiting for the password…», Cancel and
-// the outcome are seen, until Later or until what had waited has succeeded since), and whether every slot of a kind is held by
-// work that never returned and that no restart can help (NeuralWork.noSlotLeft).
+// the outcome are seen, until Later, until what had waited has succeeded since, or until ten minutes after the last thing waited,
+// SkyCut's work or the restart: one timer looks then, and an attempt that still holds its slot keeps the pill; what is unproven
+// stays in the report), and whether every slot of a kind is held by work that never returned and that no restart can help
+// (NeuralWork.noSlotLeft).
 // What it doesn't: the rules (NeuralEngineState), running attempts (NeuralWork), running the restart (NeuralEngineRestart) or
 // answering the AI (NeuralEngineRequest), the words and views.
 
@@ -50,6 +52,12 @@ final class NeuralEngineMonitor {
     /// A restart started while the pill showed: the pill stays through it and its outcome.
     @ObservationIgnored private var restartFromPill = false
     @ObservationIgnored private var wasStuck = false
+    /// How long the pill stays after a restart once nothing waits any more (seconds; a variable only so checks can shorten it).
+    @ObservationIgnored var pillStays: Double = 600
+    /// When something last waited, on the ledger's clock: SkyCut's work, or a restart for its end.
+    @ObservationIgnored private var lastWaited = -Double.infinity
+    /// The one-shot look at the pill, and when it is due (nothing else may refresh by then: no attempt runs, Settings is closed).
+    @ObservationIgnored private var pillTimer: (due: Double, task: Task<Void, Never>)?
     /// Whether every slot of a kind is held by work past its deadline (NeuralWork.noSlotLeft; checks inject their own).
     @ObservationIgnored var slotsGone: @Sendable () -> Bool = { NeuralWork.shared.noSlotLeft }
 
@@ -139,12 +147,15 @@ final class NeuralEngineMonitor {
             restartAt = Date()
         }
         if restart == .stopped(checking: true), rules.unproven.isEmpty { restart = .stopped(checking: false) }
+        let now = ledger.clock(), underway = restart == .waitingForPassword || restart == .stillEnding
+        if evaluation.state != .normal || underway { lastWaited = now }
         if evaluation.state == .normal {
             requested = false
-            // Nothing waits: the pill goes once the restart is over and what had waited has succeeded since.
-            if rules.unproven.isEmpty, restart != .waitingForPassword, restart != .stillEnding { restartFromPill = false }
+            // Nothing waits: the pill goes once the restart is over and what had waited has succeeded since, or by itself.
+            let over = now - lastWaited >= pillStays && rules.open.isEmpty
+            if !underway, rules.unproven.isEmpty || over { restartFromPill = false }
         }
-        next.unproven = evaluation.state == .normal && !rules.unproven.isEmpty
+        next.unproven = NeuralEngineState.Kind.allCases.filter(rules.unproven.contains).map(\.ability)
         if restart == .stopped(checking: false) { restartFromPill = false }
         let stuck = evaluation.state == .stuck
         if stuck, !wasStuck { laterHidden = false }
@@ -157,6 +168,7 @@ final class NeuralEngineMonitor {
         if next != report { report = next }
         let pill = (report.showsPill || restartFromPill) && !laterHidden
         if pill != showsPill { showsPill = pill }
+        lookAtPill(at: restartFromPill && evaluation.state == .normal && !underway ? lastWaited + pillStays : nil, now: now)
         updateLoops()
         askForDevicesOnce()
     }
@@ -183,6 +195,20 @@ final class NeuralEngineMonitor {
             ticker.cancel()
             self.ticker = nil
         }
+    }
+
+    /// One look when the pill may go by itself (nil: none is due). An attempt still out by then brings the next one when it ends.
+    private func lookAtPill(at due: Double?, now: Double) {
+        guard pillTimer?.due != due else { return }
+        pillTimer?.task.cancel()
+        pillTimer = nil
+        guard let due, due > now else { return }
+        pillTimer = (due, Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(due - now))
+            guard !Task.isCancelled, let self else { return }
+            self.pillTimer = nil   // a sleeping Mac's clock may be behind: then this sets the next look
+            self.refresh()
+        })
     }
 
     private func sample() async {

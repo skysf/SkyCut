@@ -30,7 +30,7 @@ import SwiftUI
     /// A sample report: SkyCut's wait began `wait` seconds before the render.
     static func report(_ state: NeuralEngineStatusReport.State, _ unavailable: [NeuralEngineStatusReport.Ability] = [.pictureRecognition],
                        wait: Double = 12 * 60, service: NeuralEngineStatusReport.Service = .busy(minutes: 125),
-                       restart: NeuralEngineStatusReport.Restart = .none, asked: Bool = false, unproven: Bool = false,
+                       restart: NeuralEngineStatusReport.Restart = .none, asked: Bool = false, unproven: [NeuralEngineStatusReport.Ability] = [],
                        noSlot: Bool = false) -> NeuralEngineStatusReport {
         NeuralEngineStatusReport(state: state, since: state == .normal ? nil : Date().addingTimeInterval(-wait),
                                  unavailable: state == .normal ? [] : unavailable, longestWait: state == .normal ? 0 : wait,
@@ -46,14 +46,15 @@ import SwiftUI
         ("settings-6-unknown-not-running", report(.unknown, [.voices], wait: 11 * 60, service: .notRunning)),
         ("settings-7-asked-by-ai", report(.stuck, asked: true)),
         ("settings-8-waiting-for-password", report(.stuck, restart: .waitingForPassword)),
-        ("settings-9-restarted-checking", report(.normal, service: .notRunning, restart: .stopped(checking: true), unproven: true)),
+        ("settings-9-restarted-checking", report(.normal, service: .notRunning, restart: .stopped(checking: true), unproven: [.pictureRecognition])),
         ("settings-10-still-ending", report(.stuck, restart: .stillEnding)),
         ("settings-11-cancelled", report(.stuck, restart: .cancelled)),
-        ("settings-12-target-gone", report(.normal, service: .notRunning, restart: .targetGone, unproven: true)),
+        ("settings-12-target-gone", report(.normal, service: .notRunning, restart: .targetGone, unproven: [.pictureRecognition])),
         ("settings-13-not-verified", report(.stuck, restart: .notVerified)),
         ("settings-14-failed", report(.stuck, service: .unreadable, restart: .failed)),
-        ("settings-15-cannot-tell", report(.normal, service: .notRunning, restart: .cannotTell, unproven: true)),
-        ("settings-16-reopen", report(.normal, service: .idle, restart: .stopped(checking: true), unproven: true, noSlot: true)),
+        ("settings-15-cannot-tell", report(.normal, service: .notRunning, restart: .cannotTell, unproven: [.pictureRecognition])),
+        ("settings-17-unproven", report(.normal, service: .idle, unproven: [.pictureRecognition, .soundLabels])),
+        ("settings-16-reopen", report(.normal, service: .idle, restart: .stopped(checking: true), unproven: [.pictureRecognition], noSlot: true)),
     ]
 
     static let popovers: [(String, NeuralEngineStatusReport)] = [
@@ -61,10 +62,10 @@ import SwiftUI
         ("popover-2-asked-by-ai", report(.slow, wait: 4 * 60, service: .busy(minutes: 40), asked: true)),
         ("popover-3-unknown", report(.unknown, wait: 14 * 60, service: .idle, asked: true)),
         ("popover-4-waiting-for-password", report(.stuck, restart: .waitingForPassword)),
-        ("popover-5-restarted-checking", report(.normal, service: .notRunning, restart: .stopped(checking: true), unproven: true)),
+        ("popover-5-restarted-checking", report(.normal, service: .notRunning, restart: .stopped(checking: true), unproven: [.pictureRecognition])),
         ("popover-6-failed", report(.stuck, restart: .failed)),
         ("popover-7-asked-nothing-to-restart", report(.slow, wait: 4 * 60, service: .notRunning, asked: true)),
-        ("popover-8-cannot-tell", report(.normal, service: .notRunning, restart: .cannotTell, unproven: true)),
+        ("popover-8-cannot-tell", report(.normal, service: .notRunning, restart: .cannotTell, unproven: [.pictureRecognition])),
         ("popover-9-reopen", report(.unknown, wait: 14 * 60, service: .notRunning, noSlot: true)),
     ]
 
