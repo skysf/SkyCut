@@ -163,9 +163,9 @@ public enum EditRunMatch {
         return result.sorted { $0.before < $1.before }
     }
 
-    /// The person's own window and settings stayed; only what renders moved (a neighbour's transition handles).
+    /// The clip's media and the person's own window and settings stayed; only what renders moved (a neighbour's transition handles).
     static func byNeighbour(_ before: EditRun, _ after: EditRun, _ epsilon: Double) -> Bool {
-        before.settings == after.settings && before.isActive == after.isActive && before.speed == after.speed
+        before.asset == after.asset && before.settings == after.settings && before.isActive == after.isActive && before.speed == after.speed
             && abs(before.ownSourceStart - after.ownSourceStart) <= epsilon && abs(before.ownSourceEnd - after.ownSourceEnd) <= epsilon
             && (before.head.transition > 0 || before.tail.transition > 0 || after.head.transition > 0 || after.tail.transition > 0)
     }

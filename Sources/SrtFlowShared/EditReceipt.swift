@@ -142,10 +142,12 @@ public struct EditReceipt: Codable, Equatable, Sendable {
             + EditCuts.uncoveredEdges(EditCuts.exposed(diff), words: words, reach: diff.tolerances.edgeReach))
     }
 
-    /// `drawnAgain`: code shots drawn again under another movie with their page unchanged (EditMoments): a change, never unchanged.
+    /// `drawnAgain`: code shots drawn again under another movie with their page unchanged (EditMoments): a change, never unchanged;
+    /// nor is any run whose frames came from another movie, whichever clips play it (EditMomentShots).
     static func unchanged(_ diff: EditDiff, unsettled: Set<String>, drawnAgain: Set<String> = []) -> Unchanged {
         var runs = 0, moved = 0
         var quiet: [String] = []
+        let shots = EditMomentShots(diff)
         let picture = PictureShifts(diff.track("picture:main")), followed = diff.followedShifts
         for track in diff.tracks {
             let movers = EditMoves.movers(track, picture: track.track == "picture:main" ? nil : picture, moments: followed,
@@ -153,7 +155,8 @@ public struct EditReceipt: Codable, Equatable, Sendable {
             // A run whose media identity isn't proven on both sides can't be called unchanged (named under could_not_check), nor
             // one with a code shot drawn again.
             let unproven = Set(track.unchanged.filter { !track.before[$0.before].assetProven || !track.after[$0.after].assetProven
-                || (!drawnAgain.isEmpty && !drawnAgain.isDisjoint(with: track.after[$0.after].pieces)) }.map(\.after))
+                || (!drawnAgain.isEmpty && !drawnAgain.isDisjoint(with: track.after[$0.after].pieces))
+                || (track.kind == .picture && !shots.sameMovies(track.before[$0.before], track.after[$0.after])) }.map(\.after))
             for pair in track.unchanged where !unsettled.contains("\(track.track)#\(pair.after)") && !movers.contains(pair.after)
                 && !unproven.contains(pair.after) {
                 runs += 1

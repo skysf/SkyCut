@@ -8,8 +8,8 @@ import SrtFlowShared
 // identities captured with that side (EditAssetKeys: a whole file read on its own queue when this Mac doesn't know it yet;
 // a file changed since is unproven), both snapshots and the diff (off the main thread), one frozen revision
 // of the project's word index (filled first by the receipt's transcription job where heard words are missing), the new
-// cuts judged by the cut judge with their levels, then SrtFlowShared's receipt (with its code shots: the movies a part render may
-// have kept frames of, by the digest their receipts bind, and the Linkage switch frozen with the "after"). When asked
+// cuts judged by the cut judge with their levels, then SrtFlowShared's receipt (with its code shots: what both movies' receipts prove a
+// part render kept, and the Linkage switch frozen with the "after"). When asked
 // (`Fixing`), also the fixes that keep every heard word (EditFixes) and their dry run on the frozen "after" (EditFixDryRun),
 // with what the person changed by hand as hands-off ranges. It reports its time: the analysis as a whole, and how much of it was waiting for inputs (hashes,
 // words, levels).
@@ -59,12 +59,14 @@ enum EditReceiptAnalysis {
             before: before, beforeIdentities: await identities(beforeIdentities, before),
             after: after, afterIdentities: await identities(afterIdentities, after)
         )
-        var beforeKeys = resolved.before
-        let keys = resolved.after
-        // A code shot drawn in parts this round: the movie it had, as its receipt binds it (a small read; nothing hashed or written).
-        beforeKeys.movies = await Task.detached(priority: .userInitiated) {
-            EditAssetKeys.movieDigests(before: before, after: after)
+        // Code shots drawn in parts this round: what both movies' receipts prove they kept (small reads; nothing hashed or written).
+        let proofs = await Task.detached(priority: .userInitiated) {
+            EditAssetKeys.motionProofs(before: before, beforeIdentities: resolved.before.identities, after: after,
+                                       afterIdentities: resolved.after.identities)
         }.value
+        var (beforeKeys, resolvedAfter) = resolved
+        (beforeKeys.movies, resolvedAfter.partRenders) = proofs
+        let keys = resolvedAfter
         waiting += Date().timeIntervalSince(mark)
         try Task.checkCancellation()
         let tolerances = Self.tolerances

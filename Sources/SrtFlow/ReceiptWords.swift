@@ -65,6 +65,12 @@ enum ReceiptWords {
             case .hidden: return String(format: L10n("Moment “%@” trimmed out"), name)
             }
         case .drawnAgain(let track): return String(format: L10n("Motion on %@ rendered again"), track)
+        case .tie(let name, let change):
+            switch change {
+            case .made: return String(format: L10n("Tied to moment “%@”"), name)
+            case .removed: return String(format: L10n("No longer tied to moment “%@”"), name)
+            case .changed: return String(format: L10n("Tie to moment “%@” changed"), name)
+            }
         case .offMoment(let name, let why):
             switch why {
             case .linkageOff?: return String(format: L10n("Not on moment “%@”: Linkage was off"), name)

@@ -4,6 +4,8 @@ import SrtFlowShared
 import SrtFlowWebMotionKit
 @testable import SrtFlow
 
+private typealias S = ShotCase
+
 // The receipt's code shots on real App objects (docs/plans/2026-12-18-code-shots.md section 9; docs/architecture/edit-receipt.md):
 // - the adapter's snapshot: a shot's moments where its piece puts them, its movie, method and recipe; every tied item (a clip, a text,
 //   a line with its translation) with where its anchor sits; the Linkage switch as given;
@@ -11,96 +13,30 @@ import SrtFlowWebMotionKit
 //   move, no retimed item); with it off they are off their moment, why linkage_off, through EditReceiptAnalysis with the switch the
 //   read froze;
 // - the same page drawn again in another rendering environment: never unchanged;
-// - a part render's base: the movie the clip had, by the SHA-256 its receipt binds (EditAssetKeys.movieDigests: read only, the
-//   receipt's bytes untouched; a movie replaced in place proves nothing), narrowed to the frames it drew;
-// - part 2's two leftovers, never silent: add_clips follow whose moment moved near 0:00 meanwhile lands at 0:00, tied at the second
-//   meant for the moment, and the receipt says it is off it (before_start); two tied lines merged keep one tie, and the other shows
-//   under near_moment, gone;
+// - a part render's kept frames, through EditReceiptAnalysis with real receipts (EditAssetKeys.motionProofs: read only): narrowed to the
+//   frames it drew only when the movie the clip has says it kept, byte for byte, frames of the very movie the clip had when the round
+//   began; a recovery, an unproven join, a movie replaced on either side: the whole shot;
+// - add_clips follow whose moment moved near 0:00 meanwhile lands at 0:00 with its head trimmed, its hit on the moment: nothing off it;
+// - part 2's leftover, never silent: two tied lines merged keep one tie, and the other shows under near_moment, gone;
 // - a project without code shots: no moments section in the JSON.
-
-private let motionFolder = FileManager.default.temporaryDirectory.appendingPathComponent("srtflow-receipt-shots-\(UUID().uuidString)")
-
-/// A 5 s code shot at `start` whose page puts "crack" at 0.5 s and "land" at `land`, drawn into `movie` with key `key`.
-private func shot(at start: Double = 1, land: Double = 2, key: String = String(repeating: "a", count: 64), build: String = "25A",
-                  parameters: String = ##"{"glass":"#ffffff"}"##, movie: URL? = nil) -> EditClip {
-    var clip = EditClip(sourceURL: movie ?? motionFolder.appendingPathComponent("motion-\(key).mov"), sourceDuration: 5, timelineStart: start)
-    var record = WebMotionClipRecord(page: "<canvas></canvas>", parametersJSON: parameters, duration: 5, fps: 30)
-    record.provenance = WebMotionClipProvenance(
-        fingerprint: key, renderer: 3, macOS: "26.7", macOSBuild: build, webKit: "621",
-        moments: [WebMotionClipMoment(name: "crack", frame: 15, time: 0.5), WebMotionClipMoment(name: "land", frame: Int(land * 30), time: land)])
-    clip.webMotion = record
-    return clip
-}
-
-/// V1 a picture; V2 the shot; A1 an effect tied to "land" at its first second; a title tied the same; a line tied with its translation.
-private func scene(_ media: Media, shot s: EditClip) -> TimelineState {
-    var state = TimelineState()
-    state.mainClips = [media.talkClip()]
-    state.overlayTracks = [EditLane(clips: [s])]
-    var effect = EditClip(sourceURL: media.music, isAudioOnly: true, sourceDuration: 0.5, timelineStart: 3)
-    effect.momentTie = MomentTie(shot: s.id, moment: "land", anchor: 0, offset: 0)
-    state.audioTracks = [EditLane(clips: [effect])]
-    var title = TextOverlay(text: "LAND", timelineStart: 3, duration: 1, row: 0)
-    title.momentTie = MomentTie(shot: s.id, moment: "land", anchor: 0, offset: 0)
-    state.textOverlays = [title]
-    let line = SubtitleCue(start: 3, end: 4, text: "it lands"), translated = SubtitleCue(start: 3, end: 4, text: "aterriza")
-    state.subtitle = SubtitleDocumentModel(cues: [line])
-    var companion = SubtitleCompanion(translation: SubtitleDocumentModel(cues: [translated]))
-    companion.cueMeta[line.id] = CueMeta(origin: .editedManually, tie: MomentTie(shot: s.id, moment: "land", anchor: 0, offset: 0))
-    companion.translationLinks[translated.id] = TranslationLink(sourceIDs: [line.id], sourceText: "it lands")
-    state.subtitleCompanion = companion
-    return state
-}
-
-/// A re-render of `state`'s shot whose page now puts "land" at `land`, settled as a commit would be.
-private func rerendered(_ state: TimelineState, land: Double, linkage: Bool) -> TimelineState {
-    var next = state
-    let id = state.overlayTracks[0].clips[0].id
-    next.update(id) { clip in
-        clip.webMotion?.parametersJSON = ##"{"glass":"#d9a441"}"##
-        clip.webMotion?.provenance?.fingerprint = String(repeating: "b", count: 64)
-        clip.webMotion?.provenance?.moments = [WebMotionClipMoment(name: "crack", frame: 15, time: 0.5),
-                                               WebMotionClipMoment(name: "land", frame: Int(land * 30), time: land)]
-    }
-    TimelineSettlement.settle(&next, after: state, linkage: linkage, deletesContent: false)
-    return next
-}
-
-/// The receipt of `before` → `after` through the real adapter (the before side's movie digests as given).
-@MainActor
-private func made(_ before: TimelineState, _ after: TimelineState, linkage: Bool? = nil, movies: [String: String] = [:]) -> EditReceipt {
-    var beforeKeys = EditAssetKeys()
-    beforeKeys.movies = movies
-    let diff = EditDiff.make(before: EditSnapshotAdapter.snapshot(of: before, keys: beforeKeys),
-                             after: EditSnapshotAdapter.snapshot(of: after, keys: EditAssetKeys(), linkage: linkage),
-                             tolerances: EditReceiptAnalysis.tolerances)
-    return EditReceipt.make(diff: diff, cuts: [], words: WordRevision(revision: "none", assets: [:]))
-}
-
-/// The take alone on V1: no code shot, no tie.
-private func plain(_ media: Media) -> TimelineState {
-    var state = TimelineState()
-    state.mainClips = [media.talkClip()]
-    return state
-}
 
 @MainActor
 func runShotChecks(_ checks: Checks, media: Media) async throws {
-    try FileManager.default.createDirectory(at: motionFolder, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: motionFolder) }
+    try FileManager.default.createDirectory(at: S.folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: S.folder) }
     checkSnapshot(checks, media: media)
     checkFollowing(checks, media: media)
     try await checkAnalysis(checks, media: media)
     checkDrawnAgain(checks, media: media)
-    try checkPartRender(checks, media: media)
+    try await checkKeptFrames(checks)
     checkFollowBeforeZero(checks, media: media)
     checkMergedLines(checks, media: media)
 }
 
 @MainActor
 private func checkSnapshot(_ checks: Checks, media: Media) {
-    let s = shot()
-    let state = scene(media, shot: s)
+    let s = S.shot()
+    let state = S.scene(media, shot: s)
     let snapshot = EditSnapshotAdapter.snapshot(of: state, keys: EditAssetKeys(), linkage: false)
     let only = snapshot.shots.first
     checks.require(snapshot.shots.count == 1 && only?.track == "V2" && only?.movie == String(repeating: "a", count: 64),
@@ -112,22 +48,30 @@ private func checkSnapshot(_ checks: Checks, media: Media) {
                    "every tied item with its anchor on the moment: \(snapshot.ties)")
     checks.require(ties["subtitle"]?.followers.map(\.kind) == ["translation"], "a tied line's translation moves with it")
     checks.require(snapshot.linkage == false, "the Linkage switch as given")
-    checks.require(EditSnapshotAdapter.snapshot(of: plain(media), keys: EditAssetKeys()).shots.isEmpty,
+    // A record that lost its render facts: the movie's own name says its key, never "the same movie" for want of one.
+    var bare = s
+    bare.webMotion?.provenance = nil
+    var other = bare
+    other.sourceURL = S.folder.appendingPathComponent("plain.mov")
+    checks.require(EditSnapshotShotsAdapter.movie(of: bare, nil) == String(repeating: "a", count: 64)
+                    && EditSnapshotShotsAdapter.movie(of: other, nil) == "file:" + other.sourceURL.standardizedFileURL.path,
+                   "a shot without render facts is known by its movie file")
+    checks.require(EditSnapshotAdapter.snapshot(of: S.plain(media), keys: EditAssetKeys()).shots.isEmpty,
                    "a timeline without code shots has none")
 }
 
 @MainActor
 private func checkFollowing(_ checks: Checks, media: Media) {
-    let before = scene(media, shot: shot())
+    let before = S.scene(media, shot: S.shot())
     // Linkage on: the effect, the title and the line (with its translation) followed "land" from 3.0 to 2.5 s.
-    let on = made(before, rerendered(before, land: 1.5, linkage: true), linkage: true)
+    let on = S.made(before, S.rerendered(before, land: 1.5, linkage: true), linkage: true)
     checks.require(on.moments?.moved.map(\.to) == [2.5], "the re-render moved the moment: \(String(describing: on.moments?.moved))")
     checks.require(Set(on.moments?.followed.map(\.kind) ?? []) == ["clip", "text", "subtitle", "translation"],
                    "every tied item followed it: \(String(describing: on.moments?.followed))")
     checks.require(on.moves.isEmpty && on.items.isEmpty, "explained: no unexplained move, no retimed item: \(on.moves) \(on.items)")
     checks.require(on.moments?.offMoment.isEmpty ?? false, "and none is off it")
     // Linkage off: they stayed, each off its moment by 0.5 s; the receipt says why.
-    let off = made(before, rerendered(before, land: 1.5, linkage: false), linkage: false)
+    let off = S.made(before, S.rerendered(before, land: 1.5, linkage: false), linkage: false)
     checks.require(off.moments?.offMoment.count == 3 && off.moments?.offMoment.allSatisfy({ $0.why == "linkage_off" && abs($0.offBy - 0.5) < 1e-9 }) == true,
                    "with Linkage off the three tied items are off their moment, why linkage_off: \(String(describing: off.moments?.offMoment))")
     checks.require(off.counts.needsLook == 3, "each needs a look (the translation is its line's): \(off.counts) \(String(describing: off.moments))")
@@ -136,80 +80,137 @@ private func checkFollowing(_ checks: Checks, media: Media) {
 @MainActor
 private func checkAnalysis(_ checks: Checks, media: Media) async throws {
     // The whole analysis, with the switch the read froze (`Fixing.linkage`): the JSON names the off moments and why.
-    let before = scene(media, shot: shot())
+    let before = S.scene(media, shot: S.shot())
     let fixing = EditReceiptAnalysis.Fixing(revision: "shots-r1", linkage: false, handsOff: ProjectHandsOff())
-    let outcome = try await EditReceiptAnalysis.run(before: before, after: rerendered(before, land: 1.5, linkage: false), projectURL: nil,
+    let outcome = try await EditReceiptAnalysis.run(before: before, after: S.rerendered(before, land: 1.5, linkage: false), projectURL: nil,
                                                      fixing: fixing)
     let moments = outcome.json["moments"]
     checks.require(moments?["off_moment"]?.arrayValue?.count == 3 && moments?["moved"]?.arrayValue?.count == 1,
                    "the analysis's JSON has the moments section: \(String(describing: moments))")
     checks.require(moments?["off_moment"]?.arrayValue?.first?["why"]?.stringValue == "linkage_off", "with the frozen switch's why")
     // No code shots: no moments section at all.
-    var other = plain(media)
+    var other = S.plain(media)
     let unchanged = try await EditReceiptAnalysis.run(before: other, after: other, projectURL: nil, fixing: fixing)
     other.mainClips[0].opacity = 0.5
-    let edited = try await EditReceiptAnalysis.run(before: plain(media), after: other, projectURL: nil, fixing: fixing)
+    let edited = try await EditReceiptAnalysis.run(before: S.plain(media), after: other, projectURL: nil, fixing: fixing)
     checks.require(unchanged.json["moments"] == nil && edited.json["moments"] == nil, "a project without code shots has no moments section")
 }
 
 @MainActor
 private func checkDrawnAgain(_ checks: Checks, media: Media) {
     // The same page drawn again on another macOS build (another key): a change, never unchanged.
-    let s = shot()
+    let s = S.shot()
     var elsewhere = s
-    elsewhere.sourceURL = motionFolder.appendingPathComponent("motion-\(String(repeating: "c", count: 64)).mov")
+    elsewhere.sourceURL = S.folder.appendingPathComponent("motion-\(String(repeating: "c", count: 64)).mov")
     elsewhere.webMotion?.provenance?.fingerprint = String(repeating: "c", count: 64)
     elsewhere.webMotion?.provenance?.macOSBuild = "26A"
     var before = TimelineState()
     before.overlayTracks = [EditLane(clips: [s])]
     var after = before   // the same lane: only the clip's movie differs
     after.overlayTracks[0].clips = [elsewhere]
-    let receipt = made(before, after)
+    let receipt = S.made(before, after)
     checks.require(receipt.moments?.drawnAgain.map(\.why) == [.anotherSystem], "drawn again on another system: \(String(describing: receipt.moments))")
     checks.require(receipt.unchanged.runs == 0 && receipt.counts.changed == 1,
                    "never counted unchanged: \(receipt.unchanged) \(receipt.counts) \(receipt.changes) \(String(describing: receipt.moments))")
+    // A shot drawn in parts and recovered there: each part draws differently, so its record keeps other digests. Still the same shot.
+    func composite(_ clip: EditClip, _ drawn: String) -> TimelineState {
+        var next = clip
+        next.webMotion?.parts = WebMotionClipParts(frameCount: 150, encodes: [.init(source: 0, firstFrame: 90), .init(source: 1, firstFrame: 0)],
+                                                   parts: [.init(start: 0, end: 90, encode: 1, drawn: drawn), .init(start: 90, end: 150, encode: 0, drawn: drawn)],
+                                                   base: "b", format: "hevc", hasAlpha: false)
+        next.webMotion?.earlier = [WebMotionEarlierPage(page: "<canvas></canvas>", parametersJSON: ##"{"glass":"#ffffff"}"##, fonts: [])]
+        var state = before
+        state.overlayTracks[0].clips = [next]
+        return state
+    }
+    let recovered = S.made(composite(s, "here"), composite(elsewhere, "there"))
+    checks.require(recovered.moments?.drawnAgain.map(\.why) == [.anotherSystem] && recovered.changes.isEmpty,
+                   "a shot drawn in parts, recovered on another system, is drawn again: \(String(describing: recovered.moments)) \(recovered.changes)")
 }
 
-@MainActor
-private func checkPartRender(_ checks: Checks, media: Media) throws {
-    // The clip's movie and its receipt, as a render publishes them: the receipt binds the file by its SHA-256 and identity.
-    let movie = motionFolder.appendingPathComponent("motion-\(String(repeating: "a", count: 64)).mov")
-    try Data("frames of the first render".utf8).write(to: movie)
-    let digest = try WebMotionMovieDigest.sha256(of: movie).digest
+/// A movie at `name` with `bytes` in it and the receipt a render publishes beside it (bound to the file; `part`: a part render's report).
+private func publish(_ name: String, _ bytes: String, part: WebMotionPartReport? = nil) throws -> (url: URL, digest: String) {
+    let movie = S.folder.appendingPathComponent(name)
+    try? FileManager.default.removeItem(at: movie)
+    try Data(bytes.utf8).write(to: movie)
+    let digest = try WebMotionMovieDigest.sha256(of: movie)
     var result = WebMotionResult(accepted: true, checks: WebMotionCheckName.allCases.map { WebMotionCheck(name: $0, passed: true, detail: "") },
                                  failure: nil, pageErrors: [], frameCount: 150, frameHashes: [], blankFrames: [], alpha: nil,
                                  versions: nil, timing: WebMotionTiming(), webKitProcesses: [])
-    (result.movieSHA256, result.movieBytes, result.movieFile) = (digest, 26, WebMotionFileIdentity.of(movie))
-    let receiptFile = WebMotionReceipts.url(beside: movie)
-    try JSONEncoder().encode(result).write(to: receiptFile)
-    let receiptBytes = try Data(contentsOf: receiptFile)
+    (result.movieSHA256, result.movieBytes, result.movieFile) = (digest.digest, digest.bytes, WebMotionFileIdentity.of(movie))
+    result.part = part
+    try JSONEncoder().encode(result).write(to: WebMotionReceipts.url(beside: movie))
+    return (movie, digest.digest)
+}
 
-    let s = shot(movie: movie)
-    var drawn = s
-    drawn.sourceURL = motionFolder.appendingPathComponent("motion-\(String(repeating: "d", count: 64)).mov")
-    drawn.webMotion?.parametersJSON = ##"{"glass":"#d9a441"}"##
-    drawn.webMotion?.provenance?.fingerprint = String(repeating: "d", count: 64)
-    // Frames 90…150 (3…5 s of the page) drawn again over the clip's movie: source 0's encode, the rest the earlier page's.
-    drawn.webMotion?.parts = WebMotionClipParts(frameCount: 150, encodes: [.init(source: 0, firstFrame: 90), .init(source: 1, firstFrame: 0)],
-                                                parts: [.init(start: 0, end: 90, encode: 1, drawn: ""), .init(start: 90, end: 150, encode: 0, drawn: "")],
-                                                base: digest, format: "hevc", hasAlpha: false)
-    drawn.webMotion?.earlier = [WebMotionEarlierPage(page: "<canvas></canvas>", parametersJSON: ##"{"glass":"#ffffff"}"##, fonts: [])]
+/// The kept frames' claim, through the real analysis (Codex CXSHOTS5 B5): only when the movie the clip has says, byte for byte, that it
+/// kept frames of the very movie the clip had when the round began; each movie the file its side was taken with. Else the whole shot.
+@MainActor
+private func checkKeptFrames(_ checks: Checks) async throws {
+    let first = try publish("motion-kept-first.mov", "frames of the first render")
+    let s = S.shot(movie: first.url)
     var before = TimelineState()
     before.overlayTracks = [EditLane(clips: [s])]
-    var after = before
-    after.overlayTracks[0].clips = [drawn]
-    let movies = EditAssetKeys.movieDigests(before: before, after: after)
-    checks.require(movies[movie.standardizedFileURL.path] == digest, "the clip's movie by the digest its receipt binds: \(movies)")
-    checks.require((try? Data(contentsOf: receiptFile)) == receiptBytes, "reading it changes nothing: the receipt's bytes are as they were")
-    let narrowed = made(before, after, movies: movies)
-    checks.require(narrowed.moments?.partRenders.first?.redrawn == [SourceSpan(start: 4, end: 6)],
-                   "only the frames it drew changed: \(String(describing: narrowed.moments?.partRenders))")
-    checks.require(narrowed.changes.first { $0.clip == s.id.uuidString }?.redrawn == [SourceSpan(start: 4, end: 6)],
-                   "its change says so: \(narrowed.changes)")
-    // The movie replaced in place since its receipt was written: its digest can't be told from the receipt; the whole shot changed.
-    try Data("another render's frames!!".utf8).write(to: movie)
-    checks.require(EditAssetKeys.movieDigests(before: before, after: after).isEmpty, "a movie that isn't the receipt's file proves nothing")
-    checks.require(made(before, after).moments?.partRenders.isEmpty ?? true, "without the clip's movie's digest nothing is narrowed")
+    /// The clip drawn again from frame 90 on over the movie `base`, its own movie published with `part` as its receipt's report.
+    func drawn(_ name: String, over base: String, part: WebMotionPartReport?) throws -> TimelineState {
+        let movie = try publish(name, "frames of \(name)", part: part)
+        var clip = s
+        clip.sourceURL = movie.url
+        clip.webMotion?.parametersJSON = ##"{"glass":"#d9a441"}"##
+        clip.webMotion?.provenance?.fingerprint = name
+        clip.webMotion?.parts = WebMotionClipParts(frameCount: 150, encodes: [.init(source: 0, firstFrame: 90), .init(source: 1, firstFrame: 0)],
+                                                   parts: [.init(start: 0, end: 90, encode: 1, drawn: ""), .init(start: 90, end: 150, encode: 0, drawn: "")],
+                                                   base: base, format: "hevc", hasAlpha: false)
+        clip.webMotion?.earlier = [WebMotionEarlierPage(page: "<canvas></canvas>", parametersJSON: ##"{"glass":"#ffffff"}"##, fonts: [])]
+        var state = before
+        state.overlayTracks[0].clips = [clip]
+        return state
+    }
+    func report(_ drawn: [Range<Int>], kept: Bool?, over base: String?) -> WebMotionPartReport {
+        WebMotionPartReport(drawn: drawn, firstFrames: [90, 0], keptByteForByte: kept, seamFramesDecoded: kept == true ? 4 : 0,
+                            seamFramesDrawn: kept == true ? 1 : 0, base: base)
+    }
+    let frozen = await EditAssetKeys.capture(before).value
+    func made(_ after: TimelineState, now: [String: EditAssetKeys.Identity]? = nil) async throws -> EditReceipt {
+        try await EditReceiptAnalysis.run(before: before, after: after, projectURL: nil, beforeIdentities: frozen, afterIdentities: now).receipt
+    }
+    func whole(_ receipt: EditReceipt) -> Bool {
+        receipt.moments?.partRenders.isEmpty != false && receipt.changes.contains { $0.clip == s.id.uuidString && $0.redrawn == nil }
+    }
+    // Frames 90…150 (3…5 s of the page: 4…6 s of the timeline) drawn over the clip's movie, the rest kept.
+    let part = try drawn("motion-kept-part.mov", over: first.digest, part: report([90..<150], kept: true, over: first.digest))
+    let receipts = [first.url, part.overlayTracks[0].clips[0].sourceURL].map(WebMotionReceipts.url(beside:))
+    let bytes = try receipts.map { try Data(contentsOf: $0) }
+    let narrowed = try await made(part)
+    checks.require(narrowed.moments?.partRenders.map(\.redrawn) == [[SourceSpan(start: 4, end: 6)]]
+                    && narrowed.changes.first { $0.clip == s.id.uuidString }?.redrawn == [SourceSpan(start: 4, end: 6)],
+                   "a part render both receipts prove changed only the frames it drew: \(String(describing: narrowed.moments)) \(narrowed.changes)")
+    checks.require(try receipts.map { try Data(contentsOf: $0) } == bytes, "reading the receipts changes nothing")
+    let proofs = EditAssetKeys.motionProofs(before: before, beforeIdentities: frozen, after: part, afterIdentities: await EditAssetKeys.capture(part).value)
+    checks.require(proofs.partRenders.values.map(\.length) == [5], "how long the movie is comes with them: a transition holds its last frame past that")
+    // A movie from before code shots, drawn again in its place before the first baseline looked (set_motion with only its clip_id), then a
+    // part of it: the file looked at isn't the one the clip had. Its record says so: it knew no moments.
+    var legacy = before
+    legacy.overlayTracks[0].clips[0].webMotion?.provenance?.moments = nil
+    let redrawn = try await EditReceiptAnalysis.run(before: legacy, after: part, projectURL: nil, beforeIdentities: frozen).receipt
+    checks.require(whole(redrawn), "a movie from before code shots may have been drawn again in its place: nothing is claimed kept")
+    // The receipt's own ranges, not the recipe's: it drew two stretches.
+    let twice = try drawn("motion-kept-twice.mov", over: first.digest, part: report([0..<15, 90..<150], kept: true, over: first.digest))
+    checks.require(try await made(twice).moments?.partRenders.first?.redrawn == [SourceSpan(start: 1, end: 1.5), SourceSpan(start: 4, end: 6)],
+                   "the ranges are the ones the receipt says were drawn")
+    // The composite's movie was lost and recovered: every frame drawn again, the recipe's base still naming the movie it was made over.
+    let recovered = try drawn("motion-kept-recovered.mov", over: first.digest, part: report([0..<150], kept: nil, over: nil))
+    checks.require(whole(try await made(recovered)), "a recovered composite kept nothing: the whole shot changed")
+    let unproven = try drawn("motion-kept-unproven.mov", over: first.digest, part: report([90..<150], kept: false, over: first.digest))
+    checks.require(whole(try await made(unproven)), "frames not proven byte for byte aren't claimed")
+    // The movie the clip has was replaced since the "after" was taken: its receipt speaks of another file.
+    let now = await EditAssetKeys.capture(part).value
+    _ = try publish("motion-kept-part.mov", "frames of another file", part: report([90..<150], kept: true, over: first.digest))
+    checks.require(whole(try await made(part, now: now)), "a receipt of a file put there later proves nothing")
+    // The clip's movie replaced since the round began, by the very one the part render kept frames of: not what the clip had then.
+    let second = try publish("motion-kept-first.mov", "frames of another render of it")
+    let later = try drawn("motion-kept-later.mov", over: second.digest, part: report([90..<150], kept: true, over: second.digest))
+    checks.require(whole(try await made(later)), "kept frames of a movie that isn't the one the round began with prove nothing")
 }
 
 @MainActor
@@ -217,7 +218,7 @@ private func checkFollowBeforeZero(_ checks: Checks, media: Media) {
     // add_clips follow read "land" at 0.5 s; meanwhile the shot moved so that "land" is at 0.1 s. The effect's hit is 0.4 s into it.
     var state = TimelineState()
     state.mainClips = [media.talkClip()]
-    let s = shot(at: 0, land: 0.1)
+    let s = S.shot(at: 0, land: 0.1)
     state.overlayTracks = [EditLane(clips: [s])]
     let before = state
     let effect = EditClip(sourceURL: media.music, isAudioOnly: true, sourceDuration: 1, timelineStart: 0)
@@ -225,21 +226,21 @@ private func checkFollowBeforeZero(_ checks: Checks, media: Media) {
     let track = try? AITrackLanding.request("A1", in: state)
     var plans = [AITimelineEdits.PlannedClip(clip: effect, isAudio: true, target: track?.target, start: 0.1, audioNumber: track?.audioNumber)]
     let targets = [effect.id: AIClipFollow.Target(shot: s.id, moment: "land", at: 0.5)]
-    let anchors = AIClipFollow.adjust(&plans, targets, in: state)
+    var landings = [effect.id: AIClipHit.Landing(start: 0.1, sourceIn: 0, hit: 0.4, asked: nil)]
+    let anchors = try? AIClipFollow.land(&plans, &landings, targets, items: [effect.id: 0], in: state)
     AITimelineEdits.place(plans, insert: false, linkage: true, in: &state)
-    AIClipFollow.tie(targets, anchors: anchors, in: &state)
+    AIClipFollow.tie(targets, anchors: anchors ?? [:], in: &state)
     let landed = state.clip(with: effect.id)
-    checks.require(landed?.timelineStart == 0 && landed?.momentTie?.anchor == 0.4,
-                   "it lands at 0:00, never before, tied at the second meant for the moment: \(String(describing: landed?.timelineStart)) \(String(describing: landed?.momentTie))")
-    let off = made(before, state).moments?.offMoment.first
-    checks.require(off?.item == effect.id.uuidString && off?.why == "before_start" && abs((off?.offBy ?? 0) - 0.3) < 1e-9,
-                   "the receipt says it is off its moment, and why: \(String(describing: off))")
+    checks.require(landed?.timelineStart == 0 && abs((landed?.sourceStart ?? 0) - 0.3) < 1e-9 && landed?.momentTie?.anchor == 0.4,
+                   "it lands at 0:00, never before, its head trimmed so its hit is on the moment: \(String(describing: landed))")
+    let moments = S.made(before, state).moments
+    checks.require(moments?.offMoment.isEmpty ?? true, "on its moment: the receipt reports nothing off it: \(String(describing: moments?.offMoment))")
 }
 
 @MainActor
 private func checkMergedLines(_ checks: Checks, media: Media) {
     // Two lines tied to "crack" (1.5 s) and "land" (3 s), merged: the merged line keeps the first one's tie; the other shows.
-    let s = shot()
+    let s = S.shot()
     var state = TimelineState()
     state.overlayTracks = [EditLane(clips: [s])]
     let one = SubtitleCue(start: 1.5, end: 2.8, text: "it cracks"), two = SubtitleCue(start: 3, end: 4, text: "it lands")
@@ -251,7 +252,7 @@ private func checkMergedLines(_ checks: Checks, media: Media) {
     var merged = state
     merged.editSubtitleTracks { original, companion in _ = SubtitleTrackEditing.mergeCues(ids: [one.id, two.id], original: &original, companion: &companion) }
     checks.require(merged.subtitleCues(of: .original).count == 1, "the two lines are one")
-    let near = made(state, merged).moments?.nearMoment
+    let near = S.made(state, merged).moments?.nearMoment
     checks.require(near?.map { "\($0.item == two.id.uuidString) \($0.moment) \($0.gone == true)" } == ["true land true"],
                    "the line merged away took its tie with it, and the receipt says so: \(String(describing: near))")
 }

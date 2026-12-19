@@ -5,10 +5,11 @@ import Foundation
 // What it covers: the section's values and its JSON. Moments that moved, appeared, went or are no longer shown in their piece; shots
 // drawn again under another movie with their page unchanged (another method, another rendering environment, a recovery) and shots
 // drawn with a simpler method than their page asks for; part renders narrowed to the frames they drew (their kept frames are byte for
-// byte the movie the clip had); tied items that moved with their moment (explained, like V1's carried moves); tied items more than
-// half a frame off their moment plus offset, with why when the receipt can tell; items and V1 cuts that sat on a moment before the
-// round and are off it now (report only). The JSON leaves out an empty list, and the receipt leaves the section out when nothing in
-// it is there: a receipt of a project without code shots is byte for byte what it was.
+// byte the movie the clip had); ties made, removed or changed (EditMomentTies' `TieChange`); tied items that moved with their moment
+// (explained, like V1's carried moves); tied items more than half a frame off their moment plus offset, with why when the receipt can
+// tell; items and V1 cuts that sat on a moment before the round and are off it now (report only). The JSON leaves out an empty list,
+// and the receipt leaves the section out when nothing in it is there: a receipt of a project without code shots is byte for byte what
+// it was.
 // What it doesn't: finding them (EditMoments), spots and counts (EditReceiptSummary, EditReceiptCounts), the person's words.
 
 public struct ReceiptMoments: Codable, Equatable, Sendable {
@@ -21,6 +22,7 @@ public struct ReceiptMoments: Codable, Equatable, Sendable {
     public var drawnAgain: [DrawnShot] = []
     public var steppedDown: [DrawnShot] = []
     public var partRenders: [PartRender] = []
+    public var ties: [TieChange] = []
     public var followed: [FollowedItem] = []
     public var offMoment: [OffMomentItem] = []
     public var nearMoment: [NearMomentItem] = []
@@ -29,17 +31,18 @@ public struct ReceiptMoments: Codable, Equatable, Sendable {
 
     public var isEmpty: Bool {
         moved.isEmpty && appeared.isEmpty && gone.isEmpty && notShown.isEmpty && drawnAgain.isEmpty && steppedDown.isEmpty
-            && partRenders.isEmpty && followed.isEmpty && offMoment.isEmpty && nearMoment.isEmpty
+            && partRenders.isEmpty && ties.isEmpty && followed.isEmpty && offMoment.isEmpty && nearMoment.isEmpty
     }
 
-    /// What the person's "changed" counts from it (EditReceiptCounts): each moment that changed and each shot drawn again.
-    public var changedCount: Int { moved.count + appeared.count + gone.count + notShown.count + drawnAgain.count }
+    /// What the person's "changed" counts from it (EditReceiptCounts): each moment that changed, each shot drawn again and each tie
+    /// made, removed or changed.
+    public var changedCount: Int { moved.count + appeared.count + gone.count + notShown.count + drawnAgain.count + ties.count }
     /// What the person's "needs a look" counts from it: each tied item off its moment, each item no longer on one, each simpler
     /// drawing.
     public var needsLookCount: Int { offMoment.count + nearMoment.count + steppedDown.count }
 
     private enum CodingKeys: String, CodingKey {
-        case moved, appeared = "new", gone, notShown, drawnAgain, steppedDown, partRenders, followed, offMoment, nearMoment
+        case moved, appeared = "new", gone, notShown, drawnAgain, steppedDown, partRenders, ties, followed, offMoment, nearMoment
     }
 
     public init(from decoder: Decoder) throws {
@@ -51,6 +54,7 @@ public struct ReceiptMoments: Codable, Equatable, Sendable {
         drawnAgain = try c.decodeIfPresent([DrawnShot].self, forKey: .drawnAgain) ?? []
         steppedDown = try c.decodeIfPresent([DrawnShot].self, forKey: .steppedDown) ?? []
         partRenders = try c.decodeIfPresent([PartRender].self, forKey: .partRenders) ?? []
+        ties = try c.decodeIfPresent([TieChange].self, forKey: .ties) ?? []
         followed = try c.decodeIfPresent([FollowedItem].self, forKey: .followed) ?? []
         offMoment = try c.decodeIfPresent([OffMomentItem].self, forKey: .offMoment) ?? []
         nearMoment = try c.decodeIfPresent([NearMomentItem].self, forKey: .nearMoment) ?? []
@@ -67,6 +71,7 @@ public struct ReceiptMoments: Codable, Equatable, Sendable {
         try put(drawnAgain, .drawnAgain)
         try put(steppedDown, .steppedDown)
         try put(partRenders, .partRenders)
+        try put(ties, .ties)
         try put(followed, .followed)
         try put(offMoment, .offMoment)
         try put(nearMoment, .nearMoment)
@@ -125,8 +130,8 @@ public struct DrawnShot: Codable, Equatable, Sendable {
     }
 }
 
-/// A part render whose recipe kept the frames of the very movie the clip had before the round: only `redrawn` changed; `kept` is
-/// byte for byte what was there. Timeline seconds, inside the piece.
+/// A part render that kept the frames of the very movie the clip had before the round, proven by both movies' receipts: only `redrawn`
+/// changed; `kept` is byte for byte what was there. Timeline seconds of all the run renders (a transition shows more than the clip's own).
 public struct PartRender: Codable, Equatable, Sendable {
     public var shot: String
     public var track: String
@@ -138,7 +143,8 @@ public struct PartRender: Codable, Equatable, Sendable {
     }
 }
 
-/// A tied item that moved with its moment: on it before and after, by `shift` seconds.
+/// A tied item that moved with its moment, or what moved along with one (its line, its translation): on it before and after, by
+/// `shift` seconds.
 public struct FollowedItem: Codable, Equatable, Sendable {
     public var item: String
     public var kind: String

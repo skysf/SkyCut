@@ -32,7 +32,7 @@ import SrtFlowCore
     }
 
     static let names = ["1-timeline", "2-hover-moment", "3-hover-follower", "4-timeline-zoomed-out", "5-inspector",
-                        "6-inspector-moments-only", "7-receipt-moments", "8-receipt-more", "9-receipt-rest"]
+                        "6-inspector-moments-only", "7-receipt-moments", "8-receipt-more", "9-receipt-rest", "10-receipt-ties"]
 
     @MainActor private static func render(to out: URL, work: URL) async throws {
         let (state, clips) = try CodeShotsScene.state(media: work.appendingPathComponent("media", isDirectory: true))
@@ -41,7 +41,7 @@ import SrtFlowCore
         project.restoreTimeline(state)
         project.effectiveUndoManager?.removeAllActions()
         _ = project.saveNow()
-        let receipts = try ["7-receipt-moments", "8-receipt-more", "9-receipt-rest"].map { try receiptScene($0, work: work, state: state) }
+        let receipts = try ["7-receipt-moments", "8-receipt-more", "9-receipt-rest", "10-receipt-ties"].map { try receiptScene($0, work: work, state: state) }
 
         try await everyLook { look, language in
             func file(_ name: String) -> URL { out.appendingPathComponent("\(name)-\(language.rawValue)-\(look).png") }
@@ -144,6 +144,12 @@ import SrtFlowCore
             moments.gone = [PlacedMoment(shot: "shot", moment: "land", at: 18)]
             return ([[(.offMoment("shatter", why: .voiceOverVoice), 12)], [(.offMoment("crack", why: .beforeStart), 0.3)],
                      [(.moment("spark", .new), 15.2)], [(.moment("land", .gone), 18)]], moments)
+        case "10-receipt-ties":
+            func tie(_ moment: String, _ change: TieChange.Change, _ at: Double) -> TieChange {
+                TieChange(item: "item", kind: "text", change: change, shot: "shot", moment: moment, at: at)
+            }
+            moments.ties = [tie("shatter", .made, 12.4), tie("land", .removed, 15.2), tie("settle", .changed, 33)]
+            return (moments.ties.map { [(.tie($0.moment, $0.change), $0.at)] }, moments)
         default:
             moments.offMoment = [off("settle", .otherSystem, 30.5)]
             moments.notShown = [PlacedMoment(shot: "shot", moment: "settle", at: 33)]

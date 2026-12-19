@@ -203,10 +203,10 @@
     moment, tied").
     set_motion's topic gained four sections, `moments`, `ties`, `part_render` and `methods`, which its reading tip names ("moments,
     ties, part_render and methods when you use them"): what a page may declare and what the answer and get_timeline say; what
-    can be tied, follow's refusals, what doesn't follow and why; a range's reason codes and when a part render pays; how a GPU
-    page names its methods, the OffscreenCanvas pattern, what a step-down says, and never naming graphics methods in words the
-    user sees. add_clips' overview names `follow`, get_timeline's the `moments` and `follows` in its result, get_status's
-    `motion_rendering`; the new result names and reason codes are in `CatalogNames.swift`. Room came from set_motion's own
+    can be tied, follow's refusals, what doesn't follow and why; a range's reason codes, what its answer's `range` says, the one
+    render a movie from before code shots needs first, and when a part render pays; how a GPU page names its methods, the OffscreenCanvas pattern, what a step-down says, and never naming graphics methods in words the
+    user sees. add_clips' overview names `follow`, get_timeline's the `moments` and `follows` in its result and its changes section what
+    the receipt's `moments` lists (`ties` among them), get_status's `motion_rendering`; the new result names and reason codes are in `CatalogNames.swift`. Room came from set_motion's own
     descriptions: `page`, `fields`, `fonts`, `format` and `restore` were shortened, and three of them now point at the guide
     sections that explain them (`page_contract`, `format`, `results`). No limit was raised: the catalog went from 99,672 to
     99,908 of 100,000 (measured with the commit and again by Codex's review), set_motion's parameters take 2,348 bytes and

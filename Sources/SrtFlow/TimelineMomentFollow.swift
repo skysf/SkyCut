@@ -87,21 +87,28 @@ enum TimelineMomentFollow {
     /// The items that are their moment's (V1's rules leave them alone): every tied item, and the translations of a tied original.
     static func owned(in state: TimelineState) -> Set<UUID> {
         guard hasTies(state) else { return [] }
-        let tied = tied(in: state)
-        let lines = Dictionary(tied.filter { $0.kind == .cue }.map { ($0.id, $0.tie) }, uniquingKeysWith: { first, _ in first })
-        return Set(tied.map(\.id)).union(translations(state.subtitleCompanion?.translationLinks ?? [:], of: lines).keys)
+        return Set(tied(in: state).map(\.id)).union(translations(in: state).full.keys)
     }
 
-    /// The translations that go with tied lines (Codex CXSHOTS4 C8): every line it was made from is tied, all to one moment, so they
-    /// move by one shift; translation → its lines.
-    static func translations(_ links: [UUID: TranslationLink], of lines: [UUID: MomentTie]) -> [UUID: [UUID]] {
-        var owned: [UUID: [UUID]] = [:]
-        for (translation, link) in links where !link.sourceIDs.isEmpty {
-            let keys = link.sourceIDs.map { lines[$0].map(key) }
-            guard keys.allSatisfy({ $0 != nil }), Set(keys).count == 1 else { continue }
-            owned[translation] = link.sourceIDs
+    /// The translations that go with tied lines (Codex CXSHOTS4 C8, CXSHOTS6 R5): every line each was made from is tied, whatever moments they
+    /// follow, so it is their moments' (V1's rules skip it) and moves when those move by one shift. `originals`: the original lines there are,
+    /// so a deleted one doesn't count (nil: every line it names does). Translation → its lines. The edit receipt asks it too.
+    static func translations(_ links: [UUID: TranslationLink], of lines: [UUID: MomentTie], among originals: Set<UUID>? = nil) -> [UUID: [UUID]] {
+        links.compactMapValues { link in
+            let sources = originals.map { there in link.sourceIDs.filter(there.contains) } ?? link.sourceIDs
+            return sources.isEmpty || sources.contains { lines[$0] == nil } ? nil : sources
         }
-        return owned
+    }
+
+    /// `full`: the ones above, as the timeline has them; `partly`: only some of their lines are tied, so V1's rules may move one but never
+    /// delete it while a tied line it was made from stays (R5).
+    static func translations(in state: TimelineState) -> (full: [UUID: [UUID]], partly: Set<UUID>) {
+        guard let companion = state.subtitleCompanion, !companion.translationLinks.isEmpty, hasTies(state) else { return ([:], []) }
+        let originals = Set(state.subtitleCues(of: .original).map(\.id))
+        let lines = companion.cueMeta.compactMapValues(\.tie).filter { originals.contains($0.key) }
+        let full = translations(companion.translationLinks, of: lines, among: originals)
+        let partly = companion.translationLinks.filter { id, link in full[id] == nil && link.sourceIDs.contains { lines[$0] != nil } }
+        return (full, Set(partly.keys))
     }
 
     // MARK: Bookkeeping (plan 6.4 step 2), whatever the Linkage switch
@@ -225,7 +232,15 @@ enum TimelineMomentFollow {
         let ids = Set(items.map(\.id)), voices = heardVoices(in: after)
         let cues = Dictionary(after.allSubtitleCues.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let lines = Dictionary(tied(in: after).filter { $0.kind == .cue }.map { ($0.id, $0.tie) }, uniquingKeysWith: { first, _ in first })
-        let groups = translations(after.subtitleCompanion?.translationLinks ?? [:], of: lines)
+        // A translation goes with its lines when their moments move by one shift (the moments may differ; CXSHOTS6 R5); lines on
+        // moments that moved differently move on their own, and it stays where it is.
+        func shift(_ line: UUID) -> Double? {
+            lines[line].flatMap { tie in momentsAfter[key(tie)].flatMap { now in momentsBefore[key(tie)].map { now - $0 } } }
+        }
+        let groups = translations(in: after).full.filter { _, sources in
+            guard let first = sources.first.flatMap(shift) else { return false }
+            return sources.allSatisfy { shift($0).map { abs($0 - first) <= epsilon } ?? false }
+        }
         // A line's span takes in its translations: none of them may cross 0:00 either (nothing is trimmed there; C8).
         var heads: [UUID: Double] = [:]
         for (translation, sources) in groups { for source in sources { heads[source] = min(heads[source] ?? .infinity, cues[translation]?.start ?? .infinity) } }
@@ -253,7 +268,7 @@ enum TimelineMomentFollow {
         }
         // A translation moves whole with its lines, by their one shift, when they all move.
         for (translation, sources) in groups {
-            guard let delta = sources.first.flatMap({ plan.moves[$0] }), sources.allSatisfy({ plan.moves[$0] == delta }),
+            guard let delta = sources.first.flatMap({ plan.moves[$0] }), sources.allSatisfy({ plan.moves[$0].map { abs($0 - delta) <= epsilon } ?? false }),
                   let cue = cues[translation] else { continue }
             timings[translation] = .init(start: cue.start + delta, end: cue.end + delta, words: cue.words)
         }

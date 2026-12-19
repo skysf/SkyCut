@@ -104,8 +104,11 @@ private struct MotionPair {
     WebMotionReceipts.afterMovieForChecks = nil
     motionRequire(FileManager.default.fileExists(atPath: pair.movie.path) && WebMotionReceipts.hit(pair.movie) == nil,
                   "the movie published without its receipt is no hit")
+    let bytes = try Data(contentsOf: pair.movie)
     let again = try await WebMotionCache.render(fixture.record, directory: pair.movie.deletingLastPathComponent())
-    motionRequire(!again.cacheHit && WebMotionReceipts.hit(pair.movie) != nil, "the next request renders again and publishes the pair")
+    motionRequire(!again.cacheHit && WebMotionReceipts.hit(again.file) != nil, "the next request renders again and publishes a pair")
+    motionRequire(again.file != pair.movie && (try? Data(contentsOf: pair.movie)) == bytes,
+                  "…under a name of its own: the movies left without a receipt stay as they are (Codex CXSHOTS6 R1)")
 }
 
 /// A Save As while a render runs moves the project's motion folder without a new generation: the commit carries the pair first.

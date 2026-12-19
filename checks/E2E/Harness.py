@@ -1,5 +1,5 @@
-"""Exercise E2E job deadlines, live suite output, the home boundary, candidate updates and the focus step's judgement
-without launching the App."""
+"""Exercise E2E job deadlines, live suite output, the home boundary, candidate updates, the focus step's judgement and what the
+code-shots scenario accepts as evidence (CodeShotsScenario.py), without launching the App."""
 
 import contextlib
 import io
@@ -17,7 +17,9 @@ import time
 import unittest
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/gui-smoke/e2e"))
+from CodeShotsScenario import CodeShotsScenarioChecks  # noqa: F401 (run by unittest.main)
 import launch
 import project_focus as focus
 import reference_edits as edits

@@ -69,8 +69,8 @@
   Suite output streams live, so a CI job cancelled mid-suite still shows the last phase.
   One 300 s watchdog bounds each suite's execution after build, within the existing CI shard timeout (measured on
   GitHub's runners, 2026-12-12/13: the MCP suite 94–115 s, the GUI suite 24–45 s; the edit receipt's part adds about 6 s).
-  `checks/E2E/Harness.py` also probes late jobs and deadline diagnostics, live output, scratch-only writes and
-  candidate updates.
+  `checks/E2E/Harness.py` also probes late jobs and deadline diagnostics, live output, scratch-only writes,
+  candidate updates and what the code-shots scenario takes as evidence (below).
 
 - `checks/test-app-cleanup.sh` scans test app staging scripts for an exit trap and exercises the shared cleanup on success
   and failure. See [installed copies](../build/build-and-packaging.md#installed-copies-on-the-developer-mac).
@@ -211,17 +211,21 @@
   Code shots (2026-12-19, [code shots](../architecture/code-shots.md)): the `core` group also pins a movie and its receipt as a
   pair (`ReceiptPairs`: binding, six distinct names, Save As carrying and first-use hashing, changed bytes, nothing published over a
   valid pair, a crash between movie and receipt, a Save As while rendering; `ReceiptPairRaces`: Codex CXSHOTS3 B1–B3, each red
-  without its fix). A sixth group, `shots` (`ShotsParts`, `ShotsTies`, `ShotsAI`, `ShotsMethods`; 41 checks on 2026-12-19): a render
-  records its moments; part of a shot drawn over its movie keeps the rest byte for byte and records its recipe, earlier page and
-  base, under a key of its own, one undo step back and forth; an unchanged call keeps the composite, a changed whole render drops
-  the recipe and says so; a deleted composite drawn again from its recipe, drawn the same, without an undo step; an unreadable
+  without its fix). A sixth group, `shots` (`ShotsParts`, `ShotsTies`, `ShotsAI`, `ShotsMethods`, `ShotsWhole`, `ShotsUI`; 86
+  checks on 2026-12-19): a render records its moments; part of a shot drawn over its movie keeps the rest byte for byte and records
+  its recipe, earlier page and base, under a key of its own, one undo step back and forth; a call that only moves the shot keeps the
+  composite, an explicit whole render drops the recipe and says so; a deleted composite drawn again from its recipe, drawn the same, without an undo step; an unreadable
   recipe left missing with the reason; the part render's refusals with their reasons, changing nothing; a text tied to a moment
   following a re-render in the same undo step, staying with Linkage off, untied by a hand move, a copy untied; set_motion `range`
   answered with what it drew and kept, a refused range's reason and next step, `ties` as one undo step and its refusals, add_clips
   `follow` tied on the moment (its refusals; a file with no hit landing its start); a shot drawn in parts on the clipboard as
   version 2; the ladder with WebGPU simulated away (the best method recorded with what it wanted and why, the method in the key, an
-  injected lost WebGL context stepping down to 2D in a new run, recovery never upgrading). On a Mac without WebGL2 the step-down
-  checks fail unless `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` says so (then three checks are said not to run).
+  injected lost WebGL context stepping down to 2D in a new run, recovery never upgrading, a recorded cause said again only for the very
+  step it was recorded for: red with the cause reused for another page's methods). `ShotsWhole` (Codex CXSHOTS4, each red without its
+  fix): set_motion with only its `clip_id` draws a movie from before code shots once and binds it, after which its range works;
+  `unchanged` only for a movie taken as it was; a range in its V1 slot; a Save As during a range commits nothing; a cached result that
+  read malformed moments as none never taken for a call that asked; refusals with a reason and a next step. On a Mac without WebGL2
+  the step-down checks fail unless `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` says so (then three checks are said not to run).
   Core placement, the official-template suite, the movie formats, the clean-up, Render Again and code shots run in mandatory separate processes, each capped at 240
   seconds; any failure fails the script. Why so many: on CI the formats alone take 80 s and pushed the core group past its cap, and the clean-up with
   Render Again took 181 s on a fast runner, which would be 230 s on the slowest of the 14 runs before it (the core group: 151 to 206 s). The official group also checks every default twice, independent parameter pixels, portrait output, bundled
@@ -247,20 +251,42 @@
 
 - Code shots in the edit receipt and in what the person sees (2026-12-19; contracts: [the edit receipt](../architecture/edit-receipt.md)
   22, [code shots](../architecture/code-shots.md) sections 6–7). `SrtFlowSharedChecks` `ReceiptMomentChecks` (with the code shots'
-  receipts in `RowChecks`' rule that a row's group is where the counts count it; 586 checks in all on 2026-12-19): moments moved,
+  receipts in `RowChecks`' rule that a row's group is where the counts count it; 745 checks in all on 2026-12-19): moments moved,
   new, gone and trimmed out, a split that changes nothing, a shot drawn again never unchanged, a simpler drawing, a part render
   narrowed only on the clip's own movie, tied items followed and explained, off their moment with each why and never twice, near
   moments with a V1 cut, a merged line and a tie's followers, no section without code shots, the summary and counts, 200 shots ×
-  24 moments, 500 ties and 2,000 items in well under 0.5 s; eleven rules taken out, each red. `scripts/check-edit-receipt.sh`
-  `ShotChecks` (263 checks): the adapter's snapshot from real records, a re-render settled by `TimelineSettlement` with Linkage
-  on and off (through the analysis with the frozen switch), drawn again on another system, a part render's base by its movie's
-  receipt digest (read only; a movie replaced in place proves nothing), add_clips follow near 0:00 on a named audio track, merged
-  tied lines; the motion record's and its provenance's field tables; six rules taken out, each red. `scripts/check-motion-placement.sh`
-  `shots` (`ShotsUI`, 58 checks with the rest of the group): a block's ticks and seams and a tied item's head from its own
+  24 moments, 500 ties and 2,000 items in well under 0.5 s; eleven rules taken out, each red. `ReceiptMomentProofChecks` (Codex
+  CXSHOTS5): each claim against the state that proves it — ties made, removed, changed, and handed on by a split or its undo; a split
+  undone, a shot pasted elsewhere, two copies of a page; a new clip that plays another movie of the page, a run half drawn again; a
+  still item tied again, a line made this round; a picture put on V1, a muted sound; half a frame on each side; a V1 cut whose clip was
+  split; the page's hit. `ReceiptMomentLineageChecks` (the fresh review): a tie made on a piece the round split off; tied material cut
+  and pasted, put back whole or untied on a split's other piece, never gone; a handed-on tie's history in followed and off_moment, a
+  split's left piece tied again; copies of one effect put in again, pasted with their shot or without it, deleted beside another copy's
+  split, and each thing that says which copy is which on its own; a moment kept at its time on the film; a part render beside a dissolve
+  and past the clip's own edges; a copy put in another's place. `ReceiptMomentRoundsChecks`: 480 seeded random rounds (splits put back,
+  trims, cuts moved, cuts and pastes, deletes, ticks put in again, ties, re-renders with Linkage on and off; one shot, sounds only) on a
+  film whose truth is known: a narration's ties, `followed` and `near_moment` exactly as they were, an effect's copies never with more
+  ties lost than were and none standing for two, everything claimed true of the state it names (96,000 more in a release build on
+  2026-12-19). Every finding's check red on the
+  code before it, each of 60 rules red when taken out.
+  `GoldenReceiptChecks`: three receipts without code shots, byte for byte as block 1's module printed them. `scripts/check-edit-receipt.sh`
+  (297 checks) `ShotChecks`: the adapter's snapshot from real records, a re-render settled by `TimelineSettlement` with Linkage
+  on and off (through the analysis with the frozen switch), drawn again on another system (a recovered composite too), a part render's
+  kept frames proven by both movies' real receipts (read only; a recovery, an unproven join, a movie replaced on either side, a clip
+  from before code shots: the whole shot), add_clips follow
+  near 0:00 on a named audio track, merged tied lines; `ShotTieChecks`: ties set as set_motion sets them, on a muted clip too, the
+  page's hit, the timeline's own splits and their undo, a tied picture on V1, an upscaled one, what moves with a tied line or
+  narration; the field tables of the motion record, its recipe, provenance, method and moments, and of a tie; six rules taken out, then
+  fourteen more (18 checks), each red. `scripts/check-motion-placement.sh`
+  `shots` (`ShotsUI`): a block's ticks and seams and a tied item's head from its own
   records through a trim and a speed change, the inspector's moments, earlier spans and recorded cause, a failed render said as a
   kind; the ladder recording its cause's kind (six rules taken out, each red). `scripts/check-localization-coverage.sh`: no key or
   value of any string table names WebGPU or WebGL (`RenderingNames.swift`; red with either put in). `scripts/check-e2e.sh`
-  (`code_shots.py`): the scenario in [code shots](../architecture/code-shots.md) section 9, through the real MCP helper.
+  (`code_shots.py`): the scenario in [code shots](../architecture/code-shots.md) section 9, through the real MCP helper. Every render
+  must pass the six checks by name (`motion_evidence.py`, the reference cut's motion too), and one undo must bring back the moment, the
+  movie drawn in parts with its recipe (read from the project file), the effect and its tie. `checks/E2E/CodeShotsScenario.py` (run by
+  `Harness.py` before the suite, nothing launched) plays the scenario against a scripted film: with evidence absent, short, doubled,
+  unnamed or unpassed, or an undo that leaves any of those behind, it must fail (nine of these passed before Codex CXSHOTS5 B9).
   `scripts/render-code-shots.sh <folder>` draws the pictures from stored records (graphical session; **not in `check-all.sh`**).
 
 - 官网样式表的先后（构建按共用关系分块，覆盖规则不许排在基础规则前面）：`website/tests/css-cascade.test.mjs`（源码级）和 `npm run check:seo`（按每个构建出来的页面实际加载的样式块核对），都在 CI 的网站那一步里。

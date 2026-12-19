@@ -36,6 +36,8 @@ public enum SpotReason: Equatable, Sendable {
     case moment(String, MomentChange)
     /// A shot whose page didn't change, drawn again under another movie: another method, another system or a recovery.
     case drawnAgain(track: String)
+    /// An item's tie to a moment (its name) made, removed or changed, whether or not anything moved.
+    case tie(String, TieChange.Change)
     /// An item tied to a moment (its name), more than half a frame off it plus its offset, and why it didn't follow (nil: the
     /// receipt can't tell).
     case offMoment(String, why: OffMoment?)
@@ -96,6 +98,12 @@ public enum SpotReason: Equatable, Sendable {
             case .hidden: return "moment “\(name)” no longer shown"
             }
         case .drawnAgain(let track): return "\(track) code shot drawn again"
+        case .tie(let name, let change):
+            switch change {
+            case .made: return "tied to moment “\(name)”"
+            case .removed: return "no longer tied to moment “\(name)”"
+            case .changed: return "tie to moment “\(name)” changed"
+            }
         case .offMoment(let name, let why): return "tied item off moment “\(name)”" + (why.map { ": \($0.text)" } ?? "")
         case .nearMoment(let name): return "was on moment “\(name)”, now off it"
         case .steppedDown(let track): return "\(track) code shot drawn with a simpler method"

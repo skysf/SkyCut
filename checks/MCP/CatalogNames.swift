@@ -40,7 +40,7 @@ func catalogKnownNames() -> Set<String> {
     names.formUnion(["before_round_version", "saved_before_going_back"])
     // Code shots (2026-12-19, set_motion's moments / ties / part_render / methods sections; AIMotionReport, AILinkageReport, get_timeline).
     names.formUnion(["moments", "moment_warnings", "followed", "not_followed", "follows", "motion_rendering", "seams_differ", "timing_differs",
-                     "method_differs", "receipt_unbound", "key_changed", "method_unavailable", "clean_up_running", "range_outside",
+                     "method_differs", "receipt_unbound", "movie_missing", "movie_cleaned", "key_changed", "method_unavailable", "clean_up_running", "range_outside",
                      "range_empty", "range_whole", "past_caps", "see_through", "format_differs", "base_changed", "moment_twice",
                      "webgpu", "webgl2", "skycut", "methods", "web_motion", "drawImage", "getContext", "transferToImageBitmap"])
     // The Neural Engine (2026-12-19, NeuralEngineStatusJSON, AIVisionCoverage, AIListenSourceReport): get_status's and

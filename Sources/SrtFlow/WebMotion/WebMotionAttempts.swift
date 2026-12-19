@@ -73,16 +73,22 @@ struct WebMotionAttempts: Sendable {
             throw WebMotionRenderError.noMethod(lastKind ?? .unavailable,
                                                 "This page can't be drawn on this Mac with the methods it names: \(last)")
         }
-        // Why not the page's best: what this render's last failed attempt said, else what the calibration said about the best,
-        // else what the movie recorded; with its kind.
+        // Why not the page's best: what this render's last failed attempt said, else what the calibration said about the best, else (the
+        // best is there, and this render keeps to the shot's method) what the movie recorded, only for the very step it recorded: the
+        // same method wanted and the same one used (another page's cause isn't this one's: Codex CXSHOTS5 B8). With its kind when that
+        // cause has one.
         var why: String?, kind: String?
         if chosen != best {
             if let lastFailure {
                 (why, kind) = (lastFailure, lastKind?.rawValue)
             } else if !available.contains(best) {
                 (why, kind) = (WebMotionCapabilities.whyNot(best, in: capability), WebMotionCapabilityFailure.Kind.unavailable.rawValue)
-            } else {
-                (why, kind) = (recorded?.why, recorded?.kind)
+            } else if let recorded, recorded.used == chosen.rawValue {
+                (why, kind) = recorded.wanted == best.rawValue ? (recorded.why, recorded.kind)
+                    : ("The shot keeps the method its movie was drawn with.", nil)
+            } else if let was = recorded.flatMap({ MotionMethod(rawValue: $0.used) }) {
+                // Never an upgrade, and the movie's own method isn't here now.
+                why = WebMotionCapabilities.whyNot(was, in: capability)
             }
         }
         return Method(method: chosen, adapter: WebMotionCapabilities.adapter(for: chosen, in: capability), capability: capability,

@@ -14,6 +14,32 @@ import SrtFlowMCPKit
     try await markedAtTheLastMoment(films)
     try await olderVersionComesBack(films)
     try await handEditsUseNoMovie(films)
+    for page in [true, false] { try await withoutReceiptStays(films, page: page) }
+}
+
+/// A movie without its receipt (a Save As by 0.18.85 and before carried none) that a whole render had to leave: its clip shows the next
+/// name and no project names the old one any more. Nothing proves it is SkyCut's, its page beside it or not, so no clean-up lists or deletes
+/// it (Codex CXSHOTS7 B2, B3): other bytes under the name, or what another project's undo still needs.
+@MainActor private func withoutReceiptStays(_ films: CleanupFilms, page: Bool) async throws {
+    let name = "no receipt, \(page ? "its page there" : "no page")", home = films.folder(name)
+    let project = try films.film("R", in: name, motions: [0, 1]), clip = project.state.overlayTracks[0].clips[0], old = clip.sourceURL
+    for file in ["render.json"] + (page ? [] : ["html", "parameters.json"]) {
+        try FileManager.default.removeItem(at: old.deletingPathExtension().appendingPathExtension(file))
+    }
+    let bytes = try Data(contentsOf: old), file = home.appendingPathComponent("R.skycut")
+    let drawn = try await WebMotionActions.place(record: films.motions[0].record, replacing: clip.id, whole: true, project: project).clip
+    motionRequire(drawn.sourceURL != old && project.saveNow(), "a whole render leaves the movie without its receipt and takes the next name")
+    try await closed(project)
+    motionRequire(films.movies(home) == [0, 1] && FileManager.default.fileExists(atPath: drawn.sourceURL.path),
+                  "a movie without its receipt (\(page ? "its page beside it" : "no page either")) isn't the silent clean-up's: \(films.movies(home))")
+    guard let again = await OpenProjects.shared.open(file, placement: .background) else { throw AIToolError("R did not open again") }
+    let survey = try await WebMotionCleanup.survey(again), key = films.motions[0].fingerprint
+    let outcome = try await WebMotionCleanup.clean(again, survey, includingOthers: true)
+    motionRequire(survey.movies[key] == nil && !survey.goes(includingOthers: true).contains(key) && outcome.movies == 2 && outcome.failed == 0
+                    && (try? Data(contentsOf: old)) == bytes,
+                  "…and Clean Up neither lists nor deletes it, only the film's own two (\(outcome), listed \(survey.movies.count))")
+    try await closed(again)
+    motionRequire(films.movies(home) == [0], "…nor the silent clean-up after that: \(films.movies(home))")
 }
 
 @MainActor private func closed(_ project: VideoEditProject) async throws {

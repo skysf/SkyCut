@@ -485,13 +485,18 @@ Since 2026-12-19 the key also holds, only where they apply, a tagged page's meth
 A changed input gets a new file so undo still has the previous render. A cache hit needs the movie and an accepted receipt with each
 of the six checks once (six entries of one check are not six); since 2026-12-19 a receipt also binds its very movie (its SHA-256
 and size from the helper's read-back, the file's identity after the rename): a copy is hashed once and bound again, a receipt
-from before code shots keeps the old rule. Every caller reuses a hit, the inspector's Re-render included (same fingerprint, same frames); only
-checks that compare two real renders pass `force`. Rendering a fingerprint again (a missing or failing receipt, or `force`) never
-removes the movie that clips, undo or a Save As may be reading: the system identity is compared in `verify`, then the movie and its
-receipt are published as a pair (`WebMotionReceipts.publish`, under the place's lock: never over a valid pair; the old receipt
-goes, the movie is renamed in, its new receipt last, so a crash in between leaves no hit). Every save carries each movie with its
-receipt, checking sizes only, and a render whose project was saved elsewhere meanwhile is carried into the new folder as a pair
-before its commit ([code shots](code-shots.md) section 4). The cache's receipt reads and writes, folder creation, the install and the sidecars (also Show Page's) run on
+from before code shots keeps the old rule. Every caller reuses a hit (same fingerprint, same frames) that shows what its render must
+(`WebMotionCache.Acceptance`: the moments, a composite's parts as recorded, no malformed moments for a call that asked), the
+inspector's Re-render included; an explicit whole render takes one only with a receipt that binds it, so a movie from before code
+shots is drawn again once, under a name of its own. Only checks that compare two real renders pass `force`. Rendering a fingerprint
+again (a missing, failing or unbound receipt) never replaces the movie that clips, undo, a Save As or another project may be reading:
+a movie that can't stand for the render keeps its name, and the render takes the next of its names (`WebMotionCache.places`, code
+shots item 21). The system identity is compared in `verify`, then the movie and its receipt are published as a pair
+(`WebMotionReceipts.publish`, under the place's lock, only where the name is free: a receipt left there is set aside and comes back
+when the movie can't go in; the movie is renamed in, its new receipt last, so a crash in between leaves no hit). Every save carries each
+movie with its receipt (a file already there under its name must be this motion's movie, by its recorded size or a passing receipt,
+else the save is refused), and a render whose project was saved elsewhere meanwhile is carried into the new folder as a pair before its
+commit ([code shots](code-shots.md) section 4). The cache's receipt reads and writes, folder creation, the install and the sidecars (also Show Page's) run on
 `WebMotionCacheFiles.queue`, not on the main thread or in the cooperative pool. Recovery's checks for a missing movie run on it
 too (since 2026-11-19; recovery runs on every preview rebuild and app activation, [case](../bugfixes/2026-11-19-drive-checks-on-main-thread.md)):
 the rule is `WebMotionProjectFiles.cache(for:projectURL:exists:)`, shared with the project load (which runs off the main thread
@@ -523,15 +528,20 @@ is refused rather than making the picture visible. Reusing a template for a new 
 editing an existing clip retains its source geometry. Generated caches cannot enter cloud upscale or its source swap: re-render the page.
 `hit_at` aligns the local source hit through the clip's trim and speed; a hit outside a trimmed source is refused. An expanded whole source
 may move its hit into the new range. The default track is V2, with overlap lifted by the existing import landing rule. Hidden/removed
-targets become a new upper track; the helper never lands on V1.
+targets become a new upper track; a new motion never lands on V1. A `range`, and a render of a clip that names no place and keeps its
+length, stays in the clip's slot, on V1 too; a new length or place still moves a V1 clip up.
 
 **Code shots** (2026-12-19; the rules: [code shots](code-shots.md)). `range=[from, to]`, with `clip_id` and a changed page, template,
 parameters or fonts, draws only those page seconds over the clip's movie and keeps its length, hit, size, frame rate, format and
-method; a refusal answers one `reason`, `changed: false` and the whole shot as `next_step`. `ties: ["<item>:<moment>"]`, alone, ties
-items to the clip's moments: a plain edit in one undo step, no render. add_clips' `follow: "<shot>.<moment>"` lands a new item
-on a moment and ties it there. set_motion's renders are the strict ones (malformed moments fail `frame_entry`). The answer adds
+method. A call with `clip_id` and no `range` that changes the drawing, or that has nothing else in it, is an explicit whole render: it
+drops a composite's recipe and binds a movie from before code shots; one that only moves or renames the clip reuses its movie. `ties:
+["<item>:<moment>"]`, alone, ties items to the clip's moments: a plain edit in one undo step, no render. add_clips' `follow:
+"<shot>.<moment>"` lands a new item on a moment and ties it there, the moment looked at again right before the commit. Every refusal of
+the three answers one `reason`, `changed: false` and a `next_step` (a range's: the whole shot, or for a movie from before code shots
+one render of it as it is). set_motion's renders are the strict ones (malformed moments fail `frame_entry`). The answer adds
 `moments` (name, frame, time; only when the page names some), `moment_warnings`, up to three shown moments in `look_times`, `part`
-(`drawn`, `kept_byte_for_byte`, `seams_checked_at`) after a part render, `note` when a whole render dropped a recipe, and
+(`drawn`, `kept_byte_for_byte`, `seams_checked_at`) and `range` (`requested`, `applied`) after a part render, `note` when a whole
+render dropped a recipe, and
 `method {used, wanted, why}` when the movie was drawn with a simpler method than the page wanted. get_timeline lists a web
 motion's `moments` (`local`, and `at` while its piece shows it) and a tied clip's `follows`; get_status gives `motion_rendering`.
 Recovery and Render Again draw a composite encode by encode with its recorded method and, on the same key, only as it drew
@@ -552,7 +562,8 @@ clip values and document generation. A vertical-only move or hidden-state edit m
 of the same lane is allowed. Existing destinations are captured by UUID before queuing and resolved to their current
 visible index; a removed/hidden destination uses a new upper track. New/insert targets keep their positional policy.
 A successful lane-only move still notes/saves the AI round and reports `before_round_version`; `unchanged` requires
-both clip values and source-lane context to match. See [the regression case](../bugfixes/2026-11-17-web-motion-render-overwrites-track-edits.md).
+a movie taken as it was (a cache hit: one drawn again in its place never reads unchanged, 2026-12-19) and both clip values and
+source-lane context to match. See [the regression case](../bugfixes/2026-11-17-web-motion-render-overwrites-track-edits.md).
 
 `scripts/check-motion-placement.sh` links real App objects in its own bundle/defaults domain and drives the real helper with small synthetic
 pages. It covers placement, template reuse, parameter edits, undo/redo, new pages rendering without a question in both permission
@@ -612,6 +623,10 @@ export waits for a slow drive):
 
 - Only SkyCut's own: a regular file with one link, named `motion-<64 hex>.mov`, directly in a real `SkyCut/Motion`, whose page is in a project
   beside the folder or whose receipt lies beside it.
+- **Known limit: a movie without its receipt that no project beside the folder names any more stays, however many of them pile up**
+  (Codex CXSHOTS7 B2, B3). Nothing proves such a file is SkyCut's, not even its page beside it, and another project's undo may still need
+  it, so no clean-up lists or deletes it. A Save As by SkyCut 0.18.85 and before carried no receipts, and a render never replaces a movie: it
+  leaves one like that under its name and takes the next ([code shots](code-shots.md) item 21).
 - A project beside the folder uses a movie when its file mentions the 64 digits anywhere, so a hidden clip, a field nobody thought of and a file
   of a newer format count. The open projects' clips in memory count too, asked again before each single deletion: their file may be two seconds
   behind, or not exist yet.
@@ -619,7 +634,7 @@ export waits for a slow drive):
   by hand, motion movies too, so that the edit receipt's fixes leave it alone, and use none of it. Read as uses they kept a motion moved or
   retyped by hand from every clean-up, in every folder ([case](../bugfixes/2026-12-18-hands-off-ranges-kept-motion-movies.md)). A new field
   that names files says the same here: a use or not.
-- **A movie that any project shows as an ordinary file, without its page, never goes**, whatever was chosen: no page would bring it back there
+- **A movie that any project shows as an ordinary file, without its page, never goes** (nor is it ever drawn again in its place), whatever was chosen: no page would bring it back there
   (three of the user's films used a fourth one's credits movie like that). Such a project leaves word beside the movie whenever it is saved or
   opened: `motion-<sha>.plain` (`WebMotionProjectFiles.markPlainUses`; the deletion itself looks for it once more), so the movie is safe also
   when the project is on another drive, in iCloud or nowhere to be found. For projects not opened since 2026-12-13 `ProjectFileFinder` looks: Spotlight, the recent ones, the saved

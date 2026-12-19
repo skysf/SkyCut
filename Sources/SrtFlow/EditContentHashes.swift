@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import SrtFlowCore
+import SrtFlowWebMotionKit
 
 // MARK: - A media file's content identity: SHA-256 of the whole file (docs/plans/2026-12-17-edit-receipt.md section 5.1)
 //
@@ -40,6 +41,13 @@ final class EditContentHashes: @unchecked Sendable {
         /// Nothing happened to this file at this path after `date` (seconds since 1970): no write, no rename or copy into
         /// place (a replacement keeping an older modification time still moves the status-change time).
         func untouched(since date: Double) -> Bool { modified <= date && statusChanged <= date }
+
+        /// The very file a motion movie's receipt is bound to (WebMotionReceipts): the same object, size and modification time, its
+        /// nanoseconds read as this identity reads them.
+        func isFile(_ bound: WebMotionFileIdentity) -> Bool {
+            inode == bound.inode && device == bound.device && size == bound.size
+                && modified == Double(bound.modified / 1_000_000_000) + Double(bound.modified % 1_000_000_000) / 1e9
+        }
 
         static func == (lhs: FileIdentity, rhs: FileIdentity) -> Bool {
             lhs.path == rhs.path && lhs.inode == rhs.inode && lhs.device == rhs.device && lhs.size == rhs.size

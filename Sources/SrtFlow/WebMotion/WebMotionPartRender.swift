@@ -18,6 +18,8 @@ enum WebMotionPartRender {
     struct Refusal: Error, CustomStringConvertible {
         let reason: String
         let message: String
+        /// The call that works instead (nil: the same call without range, the whole shot).
+        var next: String? = nil
         var description: String { message }
     }
 
@@ -26,7 +28,8 @@ enum WebMotionPartRender {
         /// The movie whose samples are kept (the clip's own), and its bound receipt.
         let base: URL
         let receipt: WebMotionResult
-        /// The frames drawn now, and the page seconds they cover (an end past the shot's is drawn to its end: reported as applied).
+        /// The frames drawn now, and the page seconds they cover: from the first frame drawn to the first not drawn (the shot's end after
+        /// the last), also when the range's ends lie between frames (reported as applied; Codex CXSHOTS6 R9).
         let frames: Range<Int>
         let applied: ClosedRange<Double>
         let composite: WebMotionComposite
@@ -34,7 +37,8 @@ enum WebMotionPartRender {
         /// The kept movie is still the file the plan named, right before publication (the helper checks it before and after it copies).
         func verify(_ result: WebMotionResult) throws {
             guard WebMotionFileIdentity.of(base) == receipt.movieFile else {
-                throw Refusal(reason: "base_changed", message: "The shot's movie changed while part of it was drawn. Nothing was changed: try again.")
+                throw Refusal(reason: "base_changed", message: "The shot's movie changed while part of it was drawn. Nothing was changed.",
+                              next: "Repeat this call.")
             }
         }
 
@@ -50,7 +54,8 @@ enum WebMotionPartRender {
     static func plan(_ record: WebMotionClipRecord, over clip: EditClip, from: Double, to: Double,
                      cleaningUp: Bool) async throws -> (record: WebMotionClipRecord, plan: Plan) {
         guard !cleaningUp else {
-            throw Refusal(reason: "clean_up_running", message: "This project's motion files are being cleaned up. Draw part of the shot when that is done.")
+            throw Refusal(reason: "clean_up_running", message: "This project's motion files are being cleaned up.",
+                          next: "Repeat this call when the clean-up is done.")
         }
         guard let old = clip.webMotion, let key = old.provenance?.fingerprint else {
             throw Refusal(reason: "not_rendered", message: "This shot has no movie yet: render the whole shot.")
@@ -61,17 +66,17 @@ enum WebMotionPartRender {
                 + "this call changes one of them. Render the whole shot.")
         }
         try sameMethod(record, as: old)
-        let receipt = await MediaReadQueue.run(on: WebMotionCacheFiles.queue) { WebMotionReceipts.hit(clip.sourceURL) }
-        if let receipt, !WebMotionReceipts.complete(receipt), await WebMotionCache.shownAsFile(clip.sourceURL) {
-            throw Refusal(reason: "movie_shown_as_file", message: "This shot's movie was rendered before SkyCut could keep part of one, and a "
-                + "project shows it as an ordinary file, so it can't be drawn again in its place: change the whole shot first.")
-        }
-        guard let receipt, WebMotionReceipts.complete(receipt), let digest = receipt.movieSHA256, let file = receipt.movieFile else {
-            throw Refusal(reason: "receipt_unbound", message: "This shot's movie was rendered before SkyCut could keep part of one, or isn't "
-                + "there: render it once as it is (set_motion with only its clip_id), then draw the part.")
-        }
+        // Before the movie: whatever would bring it back draws it from this recipe, so with an unreadable one only a whole render works
+        // (Codex CXSHOTS7 B7).
         if WebMotionParts.problem(with: old) != nil {
             throw Refusal(reason: "recipe_unreadable", message: "This shot's record of its parts can't be read: render the whole shot.")
+        }
+        let (receipt, there, cleaned) = await MediaReadQueue.run(on: WebMotionCacheFiles.queue) {
+            (WebMotionReceipts.hit(clip.sourceURL), WebMotionCacheFiles.kind(at: clip.sourceURL) != nil,
+             WebMotionProjectFiles.CleanMark.read(beside: clip.sourceURL) != nil)
+        }
+        guard let receipt, WebMotionReceipts.complete(receipt), let digest = receipt.movieSHA256, let file = receipt.movieFile else {
+            throw unusable(old, there: there, cleaned: cleaned)
         }
         try await sameKey(old, key: key, beside: clip.sourceURL)
         let frames = try range(from: from, to: to, of: old)
@@ -97,6 +102,21 @@ enum WebMotionPartRender {
         let composite = WebMotionComposite(encodes: [WebMotionEncodePlan(source: 0, firstFrame: frames.drawn.lowerBound, frames: [frames.drawn])],
                                            base: base)
         return (next, Plan(base: clip.sourceURL, receipt: receipt, frames: frames.drawn, applied: frames.applied, composite: composite))
+    }
+
+    /// Why a shot's movie can't be drawn over, and the call that makes it usable (Codex CXSHOTS6 R4), under a name of its own where a movie
+    /// is in the way: cleaned up, Render Again; else the shot drawn once as it is. With only its clip_id that is a whole render, which would
+    /// drop the parts of a shot drawn in parts, so that one's call names it as well: a call that changes nothing draws it from its parts.
+    private static func unusable(_ old: WebMotionClipRecord, there: Bool, cleaned: Bool) -> Refusal {
+        if !there, cleaned {
+            return Refusal(reason: "movie_cleaned", message: "This shot's movie was cleaned up.",
+                           next: "set_motion restore=true draws every cleaned-up motion of this project again, this shot's parts included. Then repeat this call.")
+        }
+        let once = old.parts == nil ? "Render the shot once as it is: set_motion with only its clip_id. Then repeat this call."
+            : "Draw the shot again from its parts, all of them kept: set_motion with its clip_id and name \"\(old.name)\". Then repeat this call."
+        return there ? Refusal(reason: "receipt_unbound", message: "This shot's movie was rendered before SkyCut could keep part of one, or its "
+            + "receipt is gone.", next: once)
+            : Refusal(reason: "movie_missing", message: "This shot's movie isn't there.", next: once)
     }
 
     /// The new page draws with the method the kept frames were drawn with: both untagged, or the new page's tag names that method.
@@ -135,15 +155,15 @@ enum WebMotionPartRender {
         let count = grid.frameCount
         switch MotionRecipe.frames(from: from, to: to, frameCount: count, frameOf: grid.firstFrame(atOrAfter:)) {
         case .success(let frames):
-            return (frames, count, grid.time(ofFrame: frames.lowerBound)...min(to, grid.time(ofFrame: frames.upperBound)))
+            return (frames, count, grid.time(ofFrame: frames.lowerBound)...grid.time(ofFrame: frames.upperBound))
         case .failure(let refusal):
-            let reason = switch refusal {
-            case .outside: "range_outside"
-            case .empty: "range_empty"
-            case .whole: "range_whole"
-            case .broken: "recipe_unreadable"
+            let (reason, next): (String, String?) = switch refusal {
+            case .outside: ("range_outside", "Give a range inside the shot: 0 to \(record.duration) s.")
+            case .empty: ("range_empty", "Give a range that covers at least one frame (1/\(record.fps) s).")
+            case .whole: ("range_whole", nil)
+            case .broken: ("recipe_unreadable", nil)
             }
-            throw Refusal(reason: reason, message: refusal.message)
+            throw Refusal(reason: reason, message: refusal.message, next: next)
         }
     }
 }

@@ -17,7 +17,7 @@
 - **Ties**: the AI ties an item to a moment (`add_clips` `follow`, `set_motion` `ties`). Linkage rule 14 moves the item with its
   moment in the same undo step, while Linkage is on.
 - **Part renders**: `set_motion` `range=[from, to]` draws only those frames with the new page, checks the seams and copies every
-  other sample of the shot's movie byte for byte, or refuses.
+  other sample of the shot's movie byte for byte, or refuses. A call without `range` draws the whole shot and drops the parts.
 - **The ladder**: a page names its methods (`webgpu webgl2 2d`). SkyCut picks the best this Mac draws with, steps down by itself
   when a method fails here, and says so. WebGPU loads only at a secure origin proven under the production lock.
 - Ties and part renders are the AI's only in this block (user, 2026-12-18); the person sees marks and inspector lines (section 7).
@@ -31,8 +31,9 @@
    `MOTION_RENDER`'s size, fps and duration, never `MOTION_RENDER.method`: a step-down must not move a moment (section 5, item 13).
 2. Names: a lowercase letter, then up to 31 lowercase letters, digits or underscores; at most 24 moments; each second finite and
    0 ≤ t ≤ the last frame's time. `hit` is SkyCut's: a page that declares it is refused.
-3. The clip's own hit counts as a moment named `hit` when it is above 0, at its raw second (as placement uses it), for ties only:
-   set_motion's answer and get_timeline list only the page's own moments.
+3. The clip's own hit counts as a moment named `hit` when it is above 0 and the movie's moments are known, at its raw second (as
+   placement uses it), for ties and for what the receipt says of them: set_motion's answer, get_timeline and the receipt's lists of
+   moments name only the page's own.
 4. `frame(t)` draws any frame without having drawn the ones before: frames come out of order, and a part render draws single ones.
 
 ### How the helper reads them
@@ -55,7 +56,8 @@
 10. The clip keeps them as render facts in `provenance.moments` (name, frame, time; format 43). They are outputs, not inputs: not
     in the movie's key, and `sameEdit` ignores them. A cache hit returns the receipt's moments.
 11. Unknown is not none: a movie rendered before moments has `nil` (unknown) until it is rendered again; a page that declares none
-    has `[]`. Nothing renders again because of this. Until then even its `hit` is unknown to following (section 11).
+    has `[]`. Nothing renders again because of this by itself: an explicit whole render does it once (section 4, item 16). Until then
+    even its `hit` is unknown to following and to the receipt (section 11).
 12. A moment's timeline time comes from the piece's own mapping, `timelineStart + (second − sourceStart) / speed`
     (`MotionMomentTimes`, `TimelineLinkage.Piece`), also for a moment the piece doesn't show (trimmed out). A piece shows it when
     `sourceStart ≤ second < sourceStart + sourceDuration`, both ends moved down by the linkage epsilon (half-open: a split exactly
@@ -70,9 +72,9 @@
 | --- | --- |
 | A clip off V1 in no link group: an effect, music, narration, a picture on V2 or higher | yes |
 | A text or a shape outside a motion-preset group; a filter | yes |
-| A typed or imported original subtitle line (no provenance) | yes; the translations made from it alone move with it |
+| A typed or imported original subtitle line (no provenance) | yes; a translation made from it moves with it when every line it was made from is tied and moves by the same shift, else stays; it is never deleted or shortened while a tied line it was made from stays |
 | An original line made from a sound (narration off V1, V1's own speech) | no: it follows its sound (rules 11 and 12) |
-| A translation | no: it goes with its original |
+| A translation | no: it goes with the lines it was made from |
 | A V1 clip or cut | no: moving V1 re-times the film; the receipt reports a cut that sat on a moment |
 | A clip in a link group (a picture with its own sound, that sound, detached audio) | no: rule 13 keeps the pair together |
 | A code shot; a motion-preset group member | no: shots lead; preset groups come later (plan section 17) |
@@ -81,17 +83,23 @@
 
 1. `add_clips` `follow: "<shot id>.<moment>"` (one per item) lands the item's hit on the moment (a sound effect's peak, a library
    effect's, or the `hit` asked for), else its start, and ties it there: anchor, the source second meant to land on the moment;
-   offset 0. Refused: beside `start`, `hit_at`, `insert=true` (inserting on V1 can move the shot) or `sound=separate`; a picture
-   not bound for a video track above V1; a moment the shot doesn't have or doesn't show. The plan named only `start` and `hit_at`.
-2. The moment's time is read when the call is read and again inside the commit's `perform`, after the item's awaits, so a shot
-   moved meanwhile still gets it right (`AIClipFollow.adjust`). When the moment moved so near 0:00 that the item would start before
-   it, the item lands at 0:00, tied at the second meant for the moment, and the receipt reports it off its moment (`before_start`).
+   offset 0. Refused: beside `start`, `hit_at`, `insert=true` (inserting on V1 can move the shot) or `sound=separate`, or an image
+   with `hit` (`follow_with_other`); an id that isn't a code shot's (`not_a_shot`); a picture not bound for a video track above V1
+   (`not_tieable`); a moment the shot doesn't have or doesn't show (item 4's codes). The plan named only `start` and `hit_at`.
+2. The moment's time is read when the call is read and again right before the commit, after the item's awaits: one that is gone or no
+   longer shown by then refuses the call, nothing added (`AIClipFollow.revalidate`); when it moved meanwhile, the landing is worked out
+   again from the `source_in` asked (`AIClipFollow.land`, `hit_at`'s rule): near 0:00 the item starts there with its head trimmed, its
+   hit on the moment. A video track that is hidden, or gone by then, is a new one on top instead (the drop rule would fall back to V1).
+   Refused, nothing added: too little of the item left (`moment_too_early`); the second meant for the moment outside what plays of the
+   file (`hit_outside`), or more than a day into it (`too_far`); or, tried on a copy and settled, the tie wouldn't hold
+   (`not_tieable`).
 3. `set_motion clip_id=<shot>` `ties: ["<item id>:<moment>", "<item id>:"]` (1–200 entries) ties items where they are; an empty
    moment unties. It goes alone (no render field beside it) and is a plain edit: one `perform` in one undo step, `changed` read from
    the state, the round noted as for any edit. Anchor: the item's own second at the moment's time when the moment lies inside the
    item (half-open), else its start; offset: the anchor's time minus the moment's.
-4. Refused with one reason code, nothing changed, and `next_step` to read get_timeline: `not_tieable` (the table says no),
-   `tied_elsewhere` (tied to another shot: untie it first), `moment_unknown`, `moment_not_shown`.
+4. Refused with one reason code and a `next_step`, nothing changed: `not_tieable` (the table says no), `tied_elsewhere` (tied to
+   another shot: untie it first), `moment_unknown`, `moment_not_shown`, `too_far` (more than a day from the moment: the project
+   wouldn't read such a tie back); for `ties` itself `ties_with_other`, `ties_invalid`, `unknown_item`, `not_a_shot`.
 5. Nothing else ties: not the person (in this block), not the receipt's fixes, not sync_voiceover, never a call's context.
 
 ### Stored
@@ -99,7 +107,8 @@
 6. `MomentTie {shot, moment, anchor, offset}` lives in SrtFlowCore beside `CueMeta`, on `EditClip`, `TextOverlay`,
    `ShapeAnnotation`, `FilterClip` and an original line's `CueMeta` (a typed line gets the meta it lacked). Anchor: a clip's
    source second, else seconds from the item's start. Written only when present; format 43 (an older writer would drop it).
-   Read leniently: a tie that doesn't read, or whose anchor or offset lies beyond a day, is no tie and the item opens where it is.
+   Read leniently: a tie that doesn't read, or whose anchor or offset lies beyond a day (`MomentTie.bound`, the bound a tie is made
+   within too), is no tie and the item opens where it is.
 7. Copies carry no tie: paste and `duplicate_items` (both through `TimelineClipboardPayload`) drop it, and a pasted line's meta
    isn't copied. A split gives a tied clip's tie, or a tied line's, to the piece that holds its anchor, half-open: a split exactly
    at the anchor gives it to the right piece (`TimelineClipSplit`, `SubtitleTrackEditing`).
@@ -111,26 +120,31 @@
    - re-pointing at splits: a tie whose shot was split names the piece cut from it that shows its moment now; an original line made
      from a clip that was split names the piece its words are in (the split's `cutFrom` lineage exists only in this change);
    - a tie goes when its item can't be tied any more (the table; whatever its age), its shot or moment is gone (a shot whose moments
-     are unknown keeps it), its anchor left the item, the clip's media was swapped (`edit_clip file`, an upscale), or the change
-     moved the anchor off its moment (a deliberate remap; moving the item together with its shot keeps it);
+     are unknown keeps it; an ordinary file that replaced the shot under the same clip doesn't), its anchor left the item, the clip's
+     media was swapped (`edit_clip file`, an upscale), or the change moved the anchor off its moment (a deliberate remap; moving the
+     item together with its shot keeps it);
    - any other change keeps it (volume, a tail trim, fades, a look), also while the item is off its moment;
    - a tie the bookkeeping changed is not a touch for linkage's rule 5 (`aligningTies`).
 10. **Linkage, only with the switch on** (`TimelineLinkage.follow`, rule 7's one place):
-    - ownership: every tied item, and a translation whose originals are all tied, is its moment's (`owned`). V1's rules skip them
-      and a V1 drag doesn't carry them (`attachments`);
+    - ownership: every tied item, and a translation whose originals are all tied to one moment, is its moment's (`owned`). V1's rules
+      skip them and a V1 drag doesn't carry them (`attachments`);
     - V1's rules as before. A code shot on V1 moves with V1 like any picture, and what is tied to it follows its moment;
     - **rule 14** (`TimelineMomentFollow.move`, its rules on plain values in `MomentTies.plan`): each tied item this change didn't
       touch moves by its moment's shift (the moment's time after the change minus before), keeping its offset. A piece a split made
       shows its moments where its origin did, so a split moves nothing;
-    - a move that would put the item before 0:00, or a tied voice over another heard voice on any track once every move is made,
-      isn't made: the item stays and is reported (`before_start`, `voice_over_voice`; a moment known on one side only:
-      `moment_unknown`). Nothing is trimmed;
-    - a heard voice: a clip with a saved voice role or that original lines were made from (narration, an interview, a presenter on
-      V1), with sound, not muted, silent or hidden, on a lane that isn't hidden. The plan said "a saved or inferred voice role";
+    - a move that would put the item (or a tied line's translation) before 0:00, or a tied voice over another heard voice on any track
+      once every move is made, isn't made: the item stays and is reported (`before_start`, `voice_over_voice`; a moment known on one
+      side only: `moment_unknown`). A voice that stays takes its place back, so the voices are checked again until nothing more stays.
+      Nothing is trimmed;
+    - a heard voice: a saved role says whether a clip is one; without a role, one that original lines were made from (narration, an
+      interview, a presenter on V1) or that SkyCut made as narration (its own voice-over folders, as the delivery checks infer it:
+      `AIListenVoiceCheck.installMomentVoices`, never the audio library, so nothing is fetched). With sound, not muted, silent or
+      hidden, on a lane that isn't hidden;
     - one landing pass for every move, V1's and the moments' (`TimelineLinkageLanding`: clips change track, texts rows, filters
       layers; shapes and lines may overlap);
-    - rule 11 then moves the lines of a tied narration that moved. A tied line moves whole with the translations made from it alone
-      (rule 12's two-end retiming is V1's).
+    - rule 11 then moves the lines of a tied narration that moved. A tied line moves whole, and a translation moves whole with the
+      lines it was made from by their one shift; lines that share a translation move together or stay together (rule 12's two-end
+      retiming is V1's).
 11. Reframe and colours, as before. `settleLive` (drags, trims, sliders, replayed from their snapshot) runs 8–10 without the
     reframe and never deletes.
 12. The same undo step as the change. Undo, redo, Undo This Round and restores put states back verbatim (no settling).
@@ -146,8 +160,8 @@
 16. Lines made from a sound follow it, as before: a narration's (rule 11), V1's own speech (rule 12); they can't be tied. A tied
     narration takes its lines along (rule 11 runs after rule 14). A split re-points the right piece's lines (item 9), so they keep
     their owner through later edits: the linkage doc's old known limit is gone.
-17. A typed or imported line follows V1's picture as before unless it is tied; tied, it and the translations made from it alone
-    move whole with the moment.
+17. A typed or imported line follows V1's picture as before unless it is tied; tied, it moves whole with the moment, and so does a
+    translation whose every line is tied to that one moment.
 
 ### Paths that commit without settling
 
@@ -169,20 +183,27 @@
 ### The request, checked before anything is queued (`AIMotionRequest`, `WebMotionPartRender.plan`)
 
 1. `set_motion clip_id=<shot> range=[from, to]` (page seconds, like `hit`) with a changed `page`, `template`, `parameters` or
-   `fonts`. Refused at once: a range that isn't two finite numbers with 0 ≤ from < to; `at`, `hit_at`, `hit`, `duration`, `format`,
-   `track`, `ties` or `restore` beside it. `range[]` is one of set_motion's time paths in the router (finite, within a day).
-2. Then, before rendering, with one reason code each, `changed: false` and the next step (render the whole shot: the same call
-   without `range`): `clean_up_running`; `not_rendered` (no movie yet); `timing_differs` (the merged record changes the length,
+   `fonts`. Refused at once, each with its reason and next step: a range that isn't two finite numbers with 0 ≤ from < to, every
+   entry a number (`range_invalid`); `at`, `hit_at`, `hit`, `duration`, `format`, `track`, `ties` or `restore` beside it
+   (`range_with_other`); no `clip_id`, or nothing that changes (`range_needs_change`); a clip that isn't a code shot (`not_a_shot`).
+   `range[]` is one of set_motion's time paths in the router (finite, within a day).
+2. Then, before rendering, with one reason code each, `changed: false` and a next step that works (the whole shot, the same call
+   without `range`, unless noted): `clean_up_running` (the same call when it is done); `not_rendered` (no movie yet); `timing_differs` (the merged record changes the length,
    hit, size, frame rate or forced format); `method_differs` (the new page doesn't name the method the kept frames were drawn with,
-   or names methods where the old page named none); `receipt_unbound`; `recipe_unreadable`; `method_unavailable` (the recorded
+   or names methods where the old page named none); `recipe_unreadable` (looked at before the movie: whatever would bring that back
+   draws it from the recipe); `receipt_unbound`, `movie_missing`, `movie_cleaned` (item 3); `method_unavailable` (the recorded
    method can't draw here now); `key_changed` (the movie's key isn't what its record renders on this Mac today with its recorded
-   method: another system, fonts or method); `range_outside`, `range_empty`, `range_whole` (every frame: a whole render);
-   `past_caps`.
-3. `receipt_unbound`: the movie's receipt is from before code shots (it binds no movie bytes and has no moments), or the movie isn't
-   there. The plan said such a movie "gets one whole render first"; the code refuses it and says to render the whole shot once.
+   method: another system, fonts or method); `range_outside`, `range_empty` (a range inside the shot); `range_whole` (every frame: a
+   whole render); `past_caps`; and while it draws, `base_changed` (the same call again). An end past the shot's is drawn to the shot's end: the answer's `range`
+   gives the page seconds asked for and the ones drawn (`requested`, `applied`).
+3. A movie that can't be drawn over: `receipt_unbound` (there, but its receipt is from before code shots, binding no movie bytes and
+   knowing no moments, or is gone) and `movie_missing`: the call in the next step draws the shot once as it is, under a name of its own
+   when a movie is in the way (item 21; it stays for whatever shows it), then the range works. That call is set_motion with only the
+   clip_id; for a shot drawn in parts its name goes beside it, so nothing changes and it is drawn again from its recipe, every part kept
+   (item 16: with only the clip_id they would go). `movie_cleaned`: restore=true first (Render Again, from the recipe too).
 4. So SkyCut joins only when the shot's movie is there with a bound receipt, its key is what its record renders on this Mac today
-   with its recorded method, the new page draws with that method, the range fits the kept movie (no see-through frame into an
-   opaque one: item 8), and no clean-up is under way. Caps: 8 parts, 3 earlier pages, 1 MB of earlier pages (`MotionRecipe`; the
+   with its recorded method, the new page draws with that method (always the shot's own, whatever record or template the call came
+   with), the range fits the kept movie (no see-through frame into an opaque one: item 8), and no clean-up is under way. Caps: 8 parts, 3 earlier pages, 1 MB of earlier pages (`MotionRecipe`; the
    helper checks the same).
 
 ### What the helper does (`CompositeRun`, `MovieJoin`, `FrameDrawer`)
@@ -219,8 +240,13 @@
     mark. One method and one render identity for the whole movie (item 2 makes a range match them).
 15. A composite's moments are each part's source moments inside that part, the kept frames' as the kept movie had them; one name
     given twice is `moment_twice`.
-16. A whole render (no `range`) that changes the shot draws every frame with the newest page and drops `parts` and `earlier`; the
-    answer says so (`note`). An unchanged call keeps the composite (a cache hit). `project:<clip>` reuse gives the newest page, whole.
+16. An **explicit whole render** (`set_motion` with `clip_id` and no `range`, with something that changes the drawing or with nothing
+    else at all; the inspector's Re-render) draws every frame with the newest page and drops `parts` and `earlier`; the answer says so
+    (`note`), or says that its newest page's movie was there and reused. It takes a movie already there only with a receipt that binds
+    it, so a movie from before code shots is drawn again once, under a name of its own (item 21), and then knows its moments and can be
+    a range's base. Only a call that moves or renames the shot, or changes its form's fields, reuses its movie and keeps the composite.
+    The answer says `unchanged` only when the movie was taken as it was (a cache hit) and neither the clip nor its lane differs.
+    `project:<clip>` reuse gives the newest page, whole.
 17. A composite's key adds its parts and encodes, each earlier page's digest, the base's digest, the format and alpha: a composite
     made from another base never shares a name. A shot drawn whole keeps its key.
 18. Format 43: an older writer would drop the recipe, and recovery would draw every frame with the newest page. A recipe that doesn't
@@ -234,17 +260,31 @@
 20. A cache hit needs six distinct passed checks (six entries of one check are not six) and that very file: the identity matches,
     or else (a copy: Save As, a copied folder) the file hashes once as recorded and the receipt is written again with the copy's
     identity. A receipt from before code shots keeps the old rule (nothing renders again because of this block) and can't be a
-    range's base.
-21. Publication never goes over a movie whose receipt makes a hit (the checks' forced renders aside). The new receipt is staged
-    beside the place; the receipt at the place goes; the movie is renamed in and must then be the very file staged; last, the staged
-    receipt is renamed in. A crash anywhere in between leaves no receipt there, so nothing is a hit and the next request renders
-    again; never an older receipt beside a new movie.
+    range's base. A hit, a pair another render published meanwhile and a pair found in a new folder are taken only when they show what
+    a fresh render must (`WebMotionCache.Acceptance`, `WebMotionActions.adoptable`): the moments of the attempt before, each part of a
+    composite drawn as recorded, no malformed moments read as none for a call that asked, and for an explicit whole render a bound
+    receipt.
+21. **Nothing is ever replaced** (Codex CXSHOTS6 R1; the checks' forced renders aside): a movie there may be shown by another clip, an undo
+    step or another project in the folder. A render takes the first of its names that is free or holds a pair it may take (the same
+    proofs as a fresh render; for an explicit whole render a bound receipt; for a clip that knows its moments, one that knows them too: a
+    movie from before them, still under the first name after the clip's own was cleaned up, would leave its tied items behind): the name its clip has, then its key, then the key's
+    variants (up to 8 in all), so a movie from before code shots, one whose receipt is gone or a file that isn't a movie keeps its
+    name, and the clip's record names the new one. A render carried into a project's new folder does the same there. The new receipt
+    is staged beside the place; a receipt left there without its movie is set aside (a file only; a folder under its name makes the
+    name taken); the movie is renamed in only when the name is free and must then be the very file staged; last, the staged receipt is
+    renamed in and the one aside deleted. When the movie can't go in, the one aside comes back, or stays under its own name and the
+    error says so. A crash anywhere in between leaves no receipt there, so nothing is a hit and the next request renders again; never an
+    older receipt beside a new movie. Old names nothing shows go with Clean Up and the silent clean-up, except a movie without a
+    receipt, which nothing proves to be SkyCut's ([web-motion renderer](web-motion-renderer.md) section 17).
 22. Every writer of a place holds its lock (`WebMotionPairLock`, one per movie path, recursive): publication, rebinding a copy,
     carrying into another folder. Within one SkyCut only (section 11).
 23. Every save, Save As included, carries each movie with its receipt and checks sizes only: hashing waits for the first use,
-    outside the write's deadline. Beside a movie already there, only a receipt that binds by its hash is carried.
+    outside the write's deadline. Beside a movie already there, only a receipt that binds by its hash is carried; a file there that
+    can't be this motion's movie (another size than the clip's own movie, with no receipt of its own there or one that names yet
+    another size) refuses the save.
 24. A render whose project was saved elsewhere while it rendered (a new folder, the same document generation) is carried there first
-    as a pair (`WebMotionActions.inCurrentFolder`: a valid pair already there is taken with its own facts), or nothing is committed.
+    as a pair (`WebMotionActions.inCurrentFolder`: a valid pair already there is taken with its own facts, the clip's record rebuilt
+    from them, as a cache hit), or nothing is committed.
 
 ### Recovery, Render Again, clean-up, undo, crashes
 
@@ -256,10 +296,12 @@
 27. Clean Up deletes a cleaned project's movies, composites included (Render Again draws them again). No range starts while the
     project's clean-up is under way; the helper checks the base's identity before copying and after the join, and the commit checks
     that the clip still shows that very movie.
-28. One undo step (`WebMotionActions`' commit). The previous movie stays (the composite has its own key); redo brings the composite
-    back; an unused one goes at close, as any unused render. A crash installs and commits nothing.
+28. One undo step (`WebMotionActions`' commit). A range stays in its shot's slot, on V1 too, and so does a render that names no place
+    and keeps the shot's length. The previous movie stays (the composite has its own key); redo brings the composite back; an unused
+    one goes at close, as any unused render. A crash installs and commits nothing.
 29. Captured before rendering and compared after it and at the commit: the document generation, the clip with its recipe
-    (`sameEdit`), its source lane, the kept movie's name and identity, the project's folder.
+    (`sameEdit`), its source lane, the kept movie (the clip must still play the very file the plan kept samples of: a Save As during a
+    range render copied it, so nothing is committed), the project's folder.
 
 ## 5. The secure origin and the method ladder
 
@@ -312,7 +354,9 @@
     key; a failed method isn't tried again in that render; an attempt whose moments land on other frames than the attempt before
     is refused. None left: the render fails with the last failure's kind (`noMethod`).
 14. The clip records `provenance.method`: `used`, `wanted`, `why`, and `kind` (that why as a kind, which the person reads in their
-    language; format 43). A stepped-down movie is never claimed as the intended look.
+    language; format 43). A stepped-down movie is never claimed as the intended look. A later render that keeps the shot's method
+    though its page's best is there says the recorded cause again only for the very step it was recorded for (the same method wanted
+    and used); else that the shot keeps its movie's method, or which method is missing now, with no kind.
 15. The capability is measured by a calibration run the first time this launch needs it (a page that names its methods renders,
     or recovery looks for its movie), one calibration at a time, and kept in memory per macOS build, WebKit and Mac for the life of
     the app. The plan said "cached"; nothing goes to disk, so each launch measures again.
@@ -346,18 +390,30 @@ The contracts are in [the edit receipt](edit-receipt.md); in short:
 
 - `get_timeline changes=true` gains a `moments` section only when something is in it: a receipt of a project without code shots,
   or one the round didn't touch, is byte for byte what it was.
-- Moments `moved` (from, to; within its piece: a shot carried whole moves none), `new`, `gone`, `not_shown`. `drawn_again`: the same page under another movie key (another method,
-  another rendering environment, or anything else in its key), never "unchanged". `stepped_down`: a movie drawn this round with a
-  simpler method than its page asks for (needs a look). `part_renders`: a part render whose recipe kept the frames of the very
-  movie the clip had before the round, the piece neither moved nor otherwise changed; only `redrawn` changed, `kept` is byte for byte what was there, the
-  run's change entry carries `redrawn` and its spot covers only those seconds.
-- `followed`: tied items on the same shot's moment before and after, which moved by exactly as much as it did (explained, never an
-  unexplained move or a retimed item). `off_moment`: tied items more than half a frame off their moment plus offset (by `off_by`), with `why` when it can tell
-  (`before_start`, `voice_over_voice`, `other_system`, `linkage_off`), never the same offness twice. `near_moment`: untied items
-  and V1 cuts that sat on a moment shown before and after and are off it now, and tied items gone with their tie (report only).
-- Counts: moments that changed and shots drawn again count as changed; `off_moment`, `near_moment` and `stepped_down` need a look.
-- The logic is in SrtFlowShared (`EditMoments`, `EditNearMoments`, `EditMomentSpots`, `EditReceiptMoments`, the snapshot's
-  `EditSnapshotShots`), fed by the App's `EditSnapshotShotsAdapter`.
+- A shot's pieces compare as one across splits, joins, an undo of either, halves a freeze or an insert moved apart, a piece rebuilt
+  under a new id and a shot pasted elsewhere (`EditMomentGroups`). Moments `moved` (from, to; within the shot and on the film: a shot
+  carried whole moves none), `new`, `gone`, `not_shown`; a movie whose moments are unknown makes none of them new or gone.
+- `drawn_again`: the same page under another movie key (another method, another rendering environment, or anything else in its key),
+  a new clip of the page in the old one's place included: never "unchanged". `stepped_down`: a movie new to the film, drawn with a
+  simpler method than its page asks for (needs a look).
+- `part_renders`: the shot's movie says in its own receipt that it kept, byte for byte, every frame it didn't draw of the movie whose
+  receipt binds the very file the round began with; the piece neither moved nor otherwise changed. Only `redrawn` changed (a transition's
+  share past the clip's own edges included), the run's change entry carries it and its spot covers only those seconds. Anything less (a recovery draws every frame again, whatever its
+  recipe names; a movie replaced since on either side; a clip from before code shots, whose movie may have been drawn again in its place
+  before the first baseline looked): the whole shot changed.
+- `ties`: each tie made, removed or changed (another moment, another second of the item, another offset) on material that was there
+  before, though nothing moved, also on a piece the same round split off; a split's hand-over of one, its undo and a clip put in again
+  with the same tie are none. `followed`: tied items that themselves moved, by as much as their moment, and the lines and translations that moved as much with them (explained,
+  never an unexplained move or a retimed item). `off_moment`: tied items more than half a frame off their moment plus offset (by
+  `off_by`), with `why` when it can tell (`before_start`, `voice_over_voice`, `other_system`, `linkage_off`), never the same offness
+  twice. `near_moment`: untied items and V1 cuts that sat on a moment shown before and after and are off it now, and what was tied and
+  is nowhere on the timeline any more (`gone`; report only). Material cut, pasted, put back or put in again is followed by who plays its
+  tied second now, never by a clip's id alone (`EditMomentLineage`); copies of one effect are matched one to one, what says most first
+  (`EditPlaybackMatch`). The page's `hit` counts for all four, and is in no list of moments.
+- Counts: moments that changed, shots drawn again and ties count as changed; `off_moment`, `near_moment` and `stepped_down` need a look.
+- The logic is in SrtFlowShared (`EditMoments`, `EditMomentContext`, `EditMomentGroups`, `EditMomentShots`, `EditMomentItems`,
+  `EditMomentLineage`, `EditPlaybackMatch`, `EditMomentTies`, `EditNearMoments`, `EditMomentSpots`, `EditReceiptMoments`, the
+  snapshot's `EditSnapshotShots`), fed by the App's `EditSnapshotShotsAdapter` and `EditAssetKeys.motionProofs`.
 
 ## 7. What the person sees
 
@@ -408,16 +464,16 @@ The pictures were approved on 2026-12-19 (plan section 11; `scripts/render-code-
 | `SrtFlowCoreChecks` | `MomentTies`: anchors, upkeep, the follow plan, before 0:00, voice over voice |
 | `scripts/check-web-motion.sh` `secure`, `gpu`, `methods`, `moments`, `parts` | the proof under the lock and its failures; the OffscreenCanvas pattern and the queue await; the ladder, injected failures and the macOS 15 simulation; moments at load; part renders, refusals and recovery of composites ([web-motion renderer](web-motion-renderer.md) section 13) |
 | `checks/web-motion-wiring.sh` sections 4, 10, 11 | one secure origin, only for `webgpu`; the GPU rules only with a method; the queue await; pairs published and carried in order; joins only in the helper, by passthrough, proven independently of the join's plan |
-| `scripts/check-motion-placement.sh` `shots`; `core` | real App objects and helper: moments recorded, part renders with undo and redo, keeping or dropping the recipe, refusals, recovery of composites, ties through a re-render, Linkage off, a hand move, copies; `follow`, `ties` and `range` through the real tools; the ladder with WebGPU simulated away. `core`: the movie–receipt pair and its races |
+| `scripts/check-motion-placement.sh` `shots`; `core` | real App objects and helper: moments recorded, part renders with undo and redo, keeping or dropping the recipe, refusals, recovery of composites, ties through a re-render, Linkage off, a hand move, copies; `follow`, `ties` and `range` through the real tools; the ladder with WebGPU simulated away, and a recorded cause said again only for its own step; `ShotsWhole`: an explicit whole render binding a movie from before code shots and dropping a recipe, `unchanged` only for a movie taken as it was, a range in its V1 slot, a Save As during one, refusals with a reason and a next step. `core`: the movie–receipt pair and its races |
 | `scripts/check-timeline-snap.sh` group 1n (`LinkageMoments.swift`) | rule 14 and the bookkeeping on plain states in settle's order: the scenarios in [linkage](timeline-linkage.md) |
 | `checks/timeline-drag-wiring/linkage.sh` | `settle` and `settleLive`: the magnet, the bookkeeping outside the switch, then linkage; rule 14 only in `TimelineLinkage`; ownership in V1's rules and the drag |
 | `scripts/check-project-file.sh` groups 56–57 (`MotionParts.swift`) | the v43 gate per field, keys only when present, round trips, older and newer files, a broken recipe or tie |
 | `scripts/check-voiceover-sync.sh` (`momentsFollow`) | a mapped shot moved by sync_voiceover takes its tied item along in the same commit; the answer says so |
 | `scripts/check-mcp.sh` | set_motion's fields with `range` and `ties`, the catalog within 100,000, the guide's names |
-| `scripts/check-edit-receipt.sh` (`ShotChecks`) | the receipt's App side for code shots ([the edit receipt](edit-receipt.md) contract 22) |
+| `scripts/check-edit-receipt.sh` (`ShotChecks`, `ShotTieChecks`) | the receipt's App side for code shots ([the edit receipt](edit-receipt.md) contract 22): real records, splits, ties and receipts |
 | `scripts/check-motion-placement.sh` `shots` (`ShotsUI`) | the blocks' ticks, seams and tie heads from their own records, the inspector's lines, the recorded cause of a step-down, a failed render said as a kind |
 | `scripts/check-localization-coverage.sh` | no string table names WebGPU or WebGL |
-| `scripts/check-e2e.sh` (`code_shots.py`) | through the real MCP helper: a page with a moment, an effect with `follow`, a range render and its narrowed receipt, a re-render moving the moment with the effect following, one undo |
+| `scripts/check-e2e.sh` (`code_shots.py`) | through the real MCP helper: a page with a moment, an effect with `follow`, untied and tied again (the receipt tells each, though nothing moves), a range render and its narrowed receipt, a re-render moving the moment with the effect following, one undo that brings back the moment, the movie drawn in parts with its recipe, and the effect with its tie. Every render must show the six checks by name; `checks/E2E/CodeShotsScenario.py` feeds the scenario a film with evidence missing, too little undone or ties untold, and it must fail |
 | `scripts/render-code-shots.sh` (not in check-all) | the pictures, from stored records |
 
 Counts, runner conditions and reverse verification: [check catalog](../testing/check-catalog.md).
@@ -435,16 +491,24 @@ Counts, runner conditions and reverse verification: [check catalog](../testing/c
 
 ## 11. Known limits
 
-- **SkyCut and SkyCut Beta writing into one motion folder at the same moment** (Codex CXSHOTS3 B3): the pair lock is per process,
-  so two SkyCuts publishing or carrying the same movie at once aren't kept apart.
+- **SkyCut and SkyCut Beta writing into one motion folder at the same moment** (Codex CXSHOTS3 B3, CXSHOTS7 B1; backlog): the pair
+  lock is per process, so two SkyCuts publishing or carrying the same movie at once aren't kept apart. With the exclusive rename
+  (item 21) neither replaces the other's movie and the second one takes the next name; on a drive without it (exFAT) one can replace
+  the other's in the instant between the look and the rename. On any drive, a receipt one of them had set aside can come back over
+  the other's new one, and a crash in that instant can leave a receipt from before code shots beside the other's movie.
 - **Speech-duck keys** (plan 18, item 9): keys on music made by `duck_others_db` don't move when rule 14 moves narration; the receipt
   shows the moved narration, and the AI sets the duck again.
 - **A same-origin `about:blank` iframe** in a `webgpu` page keeps the interfaces the GPU rules removed (the script runs in the main
   frame only), and its GPU queues aren't awaited. No network or storage is reachable from it.
 - **Progress on multi-GB movies**: join, proof and hash progress is untested there.
+- **A save compares movies by size only** (section 4, item 23): another file of the same size under a movie's name in the new folder is
+  found by its hash at its first use, not by the save.
+- **A V1 shot re-rendered with a new length or a new place** still moves up to a video track above V1, as before this block.
+- **A movie from before code shots that a project shows as an ordinary file** (its `.plain` mark) stays unbound: its shot's moments stay
+  unknown and no part of it can be drawn until the whole shot changes.
+- **A translation made from several tied lines** stays where it is when the change that moves their moment itself touches one of them:
+  a touched line doesn't follow (linkage's rule 5), so its lines don't move by one shift.
 - **Merging tied lines keeps one tie**: the receipt reports the other line under `near_moment` with `gone: true`.
-- **A follow whose moment moved near 0:00 during the call** lands at 0:00, tied at the second meant for the moment; the receipt
-  reports it under `off_moment` with why `before_start`.
 - **A shot rendered before moments**: its moments, `hit` included, are unknown to following until it is rendered again. A tie to its
   `hit` can be made, but nothing follows it until then.
 - **macOS 15**: untested on a real Mac (none here; CI runs macOS 26). Only the simulation (`SRTFLOW_WEB_MOTION_TEST_NO_WEBGPU=1`

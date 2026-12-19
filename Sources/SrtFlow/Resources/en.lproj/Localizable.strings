@@ -2026,6 +2026,8 @@
 "Moment “%@” is gone" = "Moment “%@” is gone";
 "Moment “%@” trimmed out" = "Moment “%@” trimmed out";
 "Motion on %@ rendered again" = "Motion on %@ rendered again";
+"No longer tied to moment “%@”" = "No longer tied to moment “%@”";
+"Tie to moment “%@” changed" = "Tie to moment “%@” changed";
 "Not on moment “%@”: Linkage was off" = "Not on moment “%@”: Linkage was off";
 "Not on moment “%@”: it would start before 0:00" = "Not on moment “%@”: it would start before 0:00";
 "Not on moment “%@”: it would cover other speech" = "Not on moment “%@”: it would cover other speech";

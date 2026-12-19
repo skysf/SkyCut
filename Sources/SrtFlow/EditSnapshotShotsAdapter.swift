@@ -5,18 +5,26 @@ import SrtFlowShared
 // MARK: - A timeline's code shots and ties, for the edit receipt's snapshot (code-shots plan section 9)
 //
 // What it covers: what the snapshot gains for code shots (SrtFlowShared's EditSnapshotShots), from the timeline's own records: each
-// web-motion clip's piece with its moments where it puts them (SrtFlowShared's `MotionMomentTimes`, the linkage epsilon: one rule),
-// its movie's key and where it was drawn (the record's provenance), its method, a composite's base and the page seconds its last part
-// render drew (the recipe's newest encode), and the movie's SHA-256 its receipt binds, when the keys carry one (EditAssetKeys.movies);
-// every tied item with where its anchor sits and what moves with it (TimelineMomentFollow: the same items, anchors and voice rule as
-// linkage rule 14); every heard voice; the Linkage switch as frozen with the side. Reads values only: no file, no clock, no project.
-// What it doesn't: comparing (SrtFlowShared's EditMoments), the rest of the snapshot (EditSnapshotAdapter), which movie digest is known
-// (EditAssetKeys.movieDigests).
-// Cost: one pass over the clips; ties and voices only when something is tied (TimelineMomentFollow.hasTies).
+// web-motion clip's piece with its moments, and its page's hit, where it puts them (SrtFlowShared's `MotionMomentTimes`, the linkage
+// epsilon: one rule), its movie's key and where it was drawn (the record's provenance), its method, and what the movies' receipts prove of
+// a part render when the keys carry it (EditAssetKeys.motionProofs, never the recipe's word alone); the clips the tracks leave out (a
+// muted sound, one on a hidden lane: the audio engine's list is of what plays); every tied item with its anchor,
+// where that sits and what moves with it (TimelineMomentFollow and CaptionSourceFollow: the same items, anchors, voices and followers as
+// linkage rules 11 and 14); every heard voice; the Linkage switch as frozen with the side. Reads values only: no file, no clock, no
+// project.
+// What it doesn't: comparing (SrtFlowShared's EditMoments), the rest of the snapshot (EditSnapshotAdapter), reading receipts
+// (EditAssetKeys).
+// Cost: one pass over the clips; ties, voices and followers only when something is tied (TimelineMomentFollow.hasTies).
 
 enum EditSnapshotShotsAdapter {
     static func fill(_ snapshot: inout EditSnapshot, from state: TimelineState, keys: EditAssetKeys, linkage: Bool?) {
         snapshot.linkage = linkage
+        let held = Set(snapshot.tracks.flatMap { $0.pieces.map(\.id) })
+        for clip in state.allClips where !held.contains(clip.id.uuidString) {
+            let key = keys.key(for: clip)
+            snapshot.silent.append(SnapshotPlace(id: clip.id.uuidString, asset: key.asset, start: clip.timelineStart, end: clip.timelineEnd,
+                                                 sourceStart: clip.sourceStart + key.offset, speed: clip.speed))
+        }
         var names: [UUID: String] = [:]
         for clip in state.mainClips { names[clip.id] = "V1" }
         for (index, lane) in state.overlayTracks.enumerated() { for clip in lane.clips { names[clip.id] = "V\(index + 2)" } }
@@ -28,11 +36,14 @@ enum EditSnapshotShotsAdapter {
         guard TimelineMomentFollow.hasTies(state) else { return }
         let voices = TimelineMomentFollow.heardVoices(in: state)
         let followers = Self.followers(in: state)
+        // A clip's anchor in its media identity's seconds, as its piece counts them (an upscaled clip's original).
+        let offsets = Dictionary(state.laneClips.compactMap { clip in clip.upscale.map { (clip.id, $0.sourceOffset) } },
+                                 uniquingKeysWith: { first, _ in first })
         for item in TimelineMomentFollow.tied(in: state) {
             snapshot.ties.append(SnapshotTie(
                 item: item.id.uuidString, kind: kind(item.kind), shot: item.tie.shot.uuidString, moment: item.tie.moment,
-                offset: item.tie.offset, anchorAt: item.anchorTime, start: item.start, end: item.end, voice: voices[item.id] != nil,
-                followers: followers[item.id] ?? []))
+                offset: item.tie.offset, anchor: item.tie.anchor + (offsets[item.id] ?? 0), anchorAt: item.anchorTime, start: item.start,
+                end: item.end, voice: voices[item.id] != nil, followers: followers[item.id] ?? []))
         }
         snapshot.voices = voices.map { SnapshotVoice(id: $0.key.uuidString, start: $0.value.start, end: $0.value.end) }
             .sorted { ($0.start, $0.id) < ($1.start, $1.id) }
@@ -51,49 +62,43 @@ enum EditSnapshotShotsAdapter {
     static func shot(_ clip: EditClip, _ record: WebMotionClipRecord, track: String, keys: EditAssetKeys) -> SnapshotShot {
         let piece = MomentPiece(timelineStart: clip.timelineStart, sourceStart: clip.sourceStart, sourceDuration: clip.sourceDuration,
                                 speed: max(clip.speed, 1e-9))
-        let provenance = record.provenance
-        let moments = provenance?.moments.map { stored in
-            stored.map { moment in
-                SnapshotMoment(name: moment.name, local: moment.time, at: MotionMomentTimes.time(of: moment.time, in: piece),
-                               shown: MotionMomentTimes.shows(moment.time, in: piece, epsilon: TimelineLinkage.epsilon))
-            }
+        let provenance = record.provenance, path = clip.sourceURL.standardizedFileURL.path
+        func placed(_ name: String, _ second: Double) -> SnapshotMoment {
+            SnapshotMoment(name: name, local: second, at: MotionMomentTimes.time(of: second, in: piece),
+                           shown: MotionMomentTimes.shows(second, in: piece, epsilon: TimelineLinkage.epsilon))
         }
+        // The hit wherever a tie can name it (TimelineMomentFollow.momentTimes): above 0, in a movie whose moments are known.
+        let moments = provenance?.moments?.map { placed($0.name, $0.time) }
+        let hit = moments != nil && record.hitTime > 0 ? placed(MotionMoments.hitName, record.hitTime) : nil
         let environment = provenance.map { "\($0.renderer)|\($0.macOSBuild.isEmpty ? $0.macOS : $0.macOSBuild)|\($0.webKit)" } ?? ""
         return SnapshotShot(
             id: clip.id.uuidString, track: track, start: clip.timelineStart, end: clip.timelineEnd, sourceStart: clip.sourceStart,
-            speed: clip.speed, page: keys.key(for: clip).asset, movie: provenance?.fingerprint, environment: environment,
-            moments: moments, method: provenance?.method.map { SnapshotMethod(used: $0.used, wanted: $0.wanted, why: $0.why) },
-            composite: composite(record), movieDigest: keys.movies[clip.sourceURL.standardizedFileURL.path])
+            speed: clip.speed, page: keys.key(for: clip).asset, movie: movie(of: clip, provenance), environment: environment,
+            moments: moments, hit: hit, method: provenance?.method.map { SnapshotMethod(used: $0.used, wanted: $0.wanted, why: $0.why) },
+            composite: keys.partRenders[path], movieDigest: keys.movies[path])
     }
 
-    /// A composite's base and the page seconds its newest encode (its last part render) gives; nil for a shot drawn whole or a recipe
-    /// that doesn't read.
-    static func composite(_ record: WebMotionClipRecord) -> SnapshotComposite? {
-        guard let parts = record.parts, !parts.base.isEmpty, WebMotionParts.problem(with: record) == nil, record.fps > 0 else { return nil }
-        let fps = Double(record.fps)
-        return SnapshotComposite(base: parts.base, redrawn: parts.parts.filter { $0.encode == 0 }
-            .map { SourceSpan(start: Double($0.start) / fps, end: Double($0.end) / fps) })
+    /// The movie's key: the one its record names, else the one its file's name gives, else the file itself, so two movies are never read as
+    /// one because nothing was recorded.
+    static func movie(of clip: EditClip, _ provenance: WebMotionClipProvenance?) -> String {
+        provenance?.fingerprint ?? WebMotionProjectFiles.fingerprint(ofMovie: clip.sourceURL.lastPathComponent)
+            ?? "file:" + clip.sourceURL.standardizedFileURL.path
     }
 
-    /// What moves with each tied item when it follows (TimelineMomentFollow.move, rule 11): a tied line's translations made from it
-    /// alone; a tied clip's lines (those whose source names it) and their translations made from them alone.
+    /// What moves with each tied item when it follows: a tied line's translations (every line still there that they were made from tied:
+    /// TimelineMomentFollow.translations, the same call as the linkage's), a tied clip's lines and the translations that are its words (rule 11: CaptionSourceFollow.voices).
     static func followers(in state: TimelineState) -> [UUID: [SnapshotFollower]] {
         guard let companion = state.subtitleCompanion else { return [:] }
-        var translations: [UUID: [UUID]] = [:]
-        for (translation, link) in companion.translationLinks where link.sourceIDs.count == 1 {
-            translations[link.sourceIDs[0], default: []].append(translation)
-        }
+        let originals = Set(state.subtitleCues(of: .original).map(\.id))
         var result: [UUID: [SnapshotFollower]] = [:]
-        func lines(_ ids: [UUID]) -> [SnapshotFollower] {
-            ids.flatMap { id in
-                [SnapshotFollower(id: id.uuidString, kind: "subtitle")]
-                    + (translations[id] ?? []).map { SnapshotFollower(id: $0.uuidString, kind: "translation") }
-            }
+        func add(_ follower: UUID, to item: UUID) {
+            result[item, default: []].append(SnapshotFollower(id: follower.uuidString, kind: originals.contains(follower) ? "subtitle" : "translation"))
         }
-        for (id, meta) in companion.cueMeta {
-            if meta.tie != nil { result[id, default: []] += (translations[id] ?? []).map { SnapshotFollower(id: $0.uuidString, kind: "translation") } }
-            if let clip = meta.provenance?.clipID { result[clip, default: []] += lines([id]) }
+        let lines = companion.cueMeta.filter { originals.contains($0.key) }.compactMapValues(\.tie)
+        for (translation, sources) in TimelineMomentFollow.translations(companion.translationLinks, of: lines, among: originals) {
+            for source in Set(sources) { add(translation, to: source) }
         }
+        for (cue, voice) in CaptionSourceFollow.voices(in: state) { add(cue, to: voice.clip) }
         return result.mapValues { $0.sorted { $0.id < $1.id } }
     }
 }

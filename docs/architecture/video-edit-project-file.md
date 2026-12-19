@@ -192,7 +192,8 @@ written only when present (the same test as the gate; `earlier` only when not em
 it wrote before. Read leniently, field by field:
 
 - `MomentTie` (SrtFlowCore: `shot`, `moment`, `anchor`, `offset`): one whose anchor or offset isn't finite or lies beyond a day, or
-  whose moment is empty or longer than 64 bytes, reads as no tie, and the item opens where it is.
+  whose moment is empty or longer than 64 bytes, reads as no tie, and the item opens where it is; a tie past those bounds is never made
+  either (`MomentTie.isStorable`).
 - `parts` (`WebMotionClipParts`: the frame count, the encodes, the parts with their drawn digests, the base's digest, the format and
   alpha) that doesn't read is kept as `.unreadable`: recovery leaves the movie missing and says why, rather than draw every frame
   with the newest page. `earlier` that doesn't read is empty.
@@ -293,7 +294,8 @@ that user-supplied file becomes ordinary imported media and can never be replace
 
 `WebMotionProjectFiles` owns project-relative paths and carrying movies. A completed render has a 64-character lowercase SHA-256
 fingerprint, used as `SkyCut/Motion/motion-<fingerprint>.mov` beside the project. No page-supplied path is trusted. Saving,
-including Save As, copies an existing movie to that location before atomically writing the project JSON; copy failure fails
+including Save As, copies an existing movie to that location before atomically writing the project JSON; copy failure, or a file
+already there that can't be this motion's movie (told by sizes only: [code shots](code-shots.md) section 4), fails
 the save and preserves the old project. A missing cache does not prevent saving its recoverable source. Generated movies
 are excluded from `TimelineState.mediaURLs` and the media table, so deleting one cannot become a request to relink media.
 
@@ -307,7 +309,8 @@ motion name, not its cache filename.
 A movie cleaned up on purpose leaves a mark in its place, `motion-<fingerprint>.cleaned` (2026-12-13): the load doesn't list such a clip in
 `motionsToRegenerate`, the clip points where the mark lies, and a save to another folder copies the mark when there is no movie to copy. The
 project file itself says nothing about it, so no format version changed. A project whose media table names a motion movie (shown as an ordinary
-file, without its page) leaves `motion-<fingerprint>.plain` beside that movie whenever it is saved or opened: nobody deletes it then. Rules:
+file, without its page) leaves `motion-<fingerprint>.plain` beside that movie whenever it is saved or opened: nobody deletes it or draws over it
+then. Rules:
 [web-motion renderer](web-motion-renderer.md) section 17.
 
 Internal saved versions use the same writer with `motionCaches: .reference`: they keep the source page and existing movie URL,

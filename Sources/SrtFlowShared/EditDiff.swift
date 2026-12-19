@@ -58,6 +58,8 @@ public struct EditDiff: Equatable, Sendable {
     /// Tied items on their code shot's moment before and after the round that moved with it (EditMoments.followed): their moves
     /// are explained, like what V1's picture carries.
     public var followed: [FollowedItem] = []
+    /// What the moments section is compared with (nil without code shots and ties).
+    var moments: EditMomentContext?
 
     public func track(_ id: String) -> EditTrackDiff? { tracks.first { $0.track == id } }
 
@@ -78,14 +80,15 @@ public struct EditDiff: Equatable, Sendable {
                                      before: runsBefore[id] ?? [], after: runsAfter[id] ?? [], epsilon: epsilon)
         }
         let crossMoves = moves(across: &tracks, epsilon: epsilon)
-        let picture = tracks.first { $0.track == "picture:main" }
-        let followed = EditMoments.followed(before: before, after: after, epsilon: epsilon)
-        let shifts = Dictionary(followed.map { ($0.item, $0.shift) }, uniquingKeysWith: { first, _ in first })
-        return EditDiff(
+        var diff = EditDiff(
             before: before, after: after, tolerances: tolerances, tracks: tracks, crossMoves: crossMoves,
-            output: EditOutputDiff.changes(before.output, after.output, epsilon: epsilon),
-            items: EditOutputDiff.items(before, after, picture: picture, followed: shifts, epsilon: epsilon), followed: followed
+            output: EditOutputDiff.changes(before.output, after.output, epsilon: epsilon), items: []
         )
+        // What moved with a moment, then the items' own changes, which it explains.
+        diff.moments = EditMomentContext(before: before, after: after, epsilon: epsilon)
+        diff.followed = EditMoments.followed(diff)
+        diff.items = EditOutputDiff.items(before, after, picture: diff.track("picture:main"), followed: diff.followedShifts, epsilon: epsilon)
+        return diff
     }
 
     /// Runs removed from one track and added to another of the same kind with the same content: moved, not removed and added.

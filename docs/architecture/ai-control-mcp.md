@@ -1598,24 +1598,35 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
     and never ask, in either permission mode, like every AI-written page (items 6 and 64).
     - `set_motion clip_id=<shot> range=[from, to]` (page seconds; with a changed page, template, parameters or fonts; never beside
       at, hit_at, hit, duration, format, track, ties or restore) draws only those frames over the shot's movie, keeps the rest byte
-      for byte and answers `part` (`drawn`, `kept_byte_for_byte`, `seams_checked_at`). A refusal is `isError` with `reason`, plain
-      words, `changed: false` and `next_step`: the same call without `range` (reasons in [code shots](code-shots.md) section 4).
+      for byte and answers `part` (`drawn`, `kept_byte_for_byte`, `seams_checked_at`) and `range` (`requested`, `applied`: an end past
+      the shot's is drawn to its end). A refusal is `isError` with `reason`, plain words, `changed: false` and `next_step`: the same
+      call without `range`, or for a movie from before code shots one render of the shot as it is first (reasons in
+      [code shots](code-shots.md) section 4).
+    - `set_motion clip_id=<shot>` without `range`, with something that changes the drawing or nothing else at all, is an explicit whole
+      render: every frame with the newest page, a composite's recipe dropped (`note`), a movie from before code shots drawn again once
+      and bound. A call that only moves or renames the shot reuses its movie. `unchanged: true` only when the movie was taken as it was
+      and neither the clip nor its lane differs. A range, and a render that names no place and keeps the length, stay in the shot's
+      slot, on V1 too.
       `range[]` is one of set_motion's time paths, refused in the router outside 0–86,400 s
       ([MCP edit parameters](mcp-edit-parameters.md)).
     - `set_motion clip_id=<shot> ties: ["<item id>:<moment>", "<item id>:"]` goes alone and is a plain edit: one `perform` in one
       `AIUndoGrouping.step`, `changed` read from the state, the round noted as for any edit; never AIMotionTool's render path,
-      which could call it unchanged. Refusals with a reason: `not_tieable`, `tied_elsewhere`, `moment_unknown`,
-      `moment_not_shown`.
+      which could call it unchanged. Every refusal has a `reason` and a `next_step`: `not_tieable`, `tied_elsewhere`,
+      `moment_unknown`, `moment_not_shown`, `too_far`, `unknown_item`, `not_a_shot`, `ties_with_other`, `ties_invalid`.
     - `add_clips` `follow: "<shot id>.<moment>"` lands an item's hit (else its start) on a moment and ties it there; refused
-      beside start, hit_at, insert=true or sound=separate, and for a picture not bound for V2 or higher. The moment is read again
-      inside the commit, after the item's awaits.
+      beside start, hit_at, insert=true or sound=separate (`follow_with_other`), and for a picture not bound for V2 or higher
+      (`not_tieable`), each with its `next_step`. Right before the commit, after the call's last await, the moment is looked at again:
+      gone or no longer shown, the call is refused and adds nothing; moved, the landing is worked out again from where it is now (near
+      0:00 the item's head is trimmed), refused when too little of it would be left (`moment_too_early`), when its hit is outside what
+      plays of the file (`hit_outside`) or when the tie couldn't be stored or wouldn't hold (`too_far`, `not_tieable`).
     - set_motion's answer adds `moments`, `moment_warnings`, up to three shown moments in `look_times`, `note` when a whole render
       dropped a recipe, and `method {used, wanted, why}` when the movie was drawn with a simpler method; its renders are the only
       strict ones (a malformed `window.motion.moments` fails `frame_entry` in the AI's own call). Results that report linkage add
       `followed` and `not_followed` ([linkage](timeline-linkage.md) rule 14); sync_voiceover's too.
     - get_timeline: a web motion lists its `moments` (`name`, `local`, and `at` while its piece shows it), only when its page
       names some; a tied clip says `follows: "<shot>.<moment>"`. The plan had every tied item say it, with `off_by` when off;
-      the code marks tied clips only, and the edit receipt's `off_moment` says who is off and by how much.
+      the code marks tied clips only; the edit receipt says which ties a round made, removed or changed (`ties`) and who is off and by
+      how much (`off_moment`), for texts, shapes, filters and lines too.
     - get_status's `motion_rendering`: `"unknown"` until this launch's first calibration (when a page that names its methods first
       renders), else the methods this Mac was measured to draw with and why WebGPU isn't one. It only reads what is kept: no probe,
       no job.
