@@ -3,8 +3,9 @@ import SwiftUI
 @testable import SrtFlow
 
 // Off-screen pictures of the Neural Engine's UI (scripts/render-neural-engine.sh; Neural Engine plan section 8.3), from
-// sample values only: no monitor, no restart. Settings › General › Neural Engine in every state (normal, checking, slow, stuck,
-// unknown with the service idle or not running, the AI's request, waiting for the password, and each outcome of a restart);
+// sample values only: no monitor, no restart. Settings › General › Neural Engine in every state (normal, checking, seen busy a few
+// seconds after opening, slow, stuck, unknown with the service idle or not running, the AI's request, waiting for the password, and
+// each outcome of a restart);
 // the toolbar pill after the update pill; its popover (stuck, the AI's request, also with nothing to restart, unknown, waiting,
 // restarted, failed, SkyCut can't tell, no slot left). Each pair of state and outcome is one the App can show. In en /
 // zh-Hans / es, forest and classic on dark, with one contact sheet per language and look. Only images, no verdicts.
@@ -40,6 +41,7 @@ import SwiftUI
     static let settings: [(String, NeuralEngineStatusReport)] = [
         ("settings-1-normal", report(.normal, service: .idle)),
         ("settings-2-checking", report(.normal, service: .notRead)),
+        ("settings-2b-busy-just-seen", report(.normal, service: .busy(minutes: 0))),
         ("settings-3-slow", report(.slow, wait: 3 * 60, service: .busy(minutes: 25))),
         ("settings-4-stuck", report(.stuck, [.pictureRecognition, .soundLabels])),
         ("settings-5-unknown-idle", report(.unknown, wait: 14 * 60, service: .idle)),

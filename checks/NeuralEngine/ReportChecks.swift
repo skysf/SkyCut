@@ -92,6 +92,36 @@ import SrtFlowMCPKit
     let chinese = NeuralEngineStatusJSON.hint(stuck, locale: Locale(identifier: "zh-Hans"))
     check(chinese.contains("图片识别") || chinese.contains("神经网络引擎"), "the hint follows the App's language (\(chinese))")
     store.language = before
+
+    group("report: the two lines by their names, and the service's work nobody's in particular, in the three languages")
+    for (language, skycut, service) in [(AppLanguage.english, "SkyCut’s recognition and voices", "macOS service shared by all apps"),
+                                        (.simplifiedChinese, "SkyCut 的识别和配音", "所有 App 共用的系统服务"),
+                                        (.spanish, "Reconocimiento y voces de SkyCut", "Servicio de macOS compartido por todas las apps")] {
+        store.language = language
+        let locale = Locale(identifier: language.rawValue)
+        check(NeuralEngineWords.skyCutName == skycut && NeuralEngineWords.serviceName == service,
+              "\(language.rawValue): \(NeuralEngineWords.skyCutName), \(NeuralEngineWords.serviceName)")
+        for (state, line) in [(NeuralEngineStatusReport.State.unknown, NeuralEngineStatusReport.Service.idle), (.unknown, .notRunning), (.unknown, .busy(minutes: 3))] {
+            var report = stuck
+            (report.state, report.service) = (state, line)
+            let hint = NeuralEngineStatusJSON.hint(report, locale: locale)
+            check(hint.contains(NeuralEngineWords.namedService(line, locale: locale)) && hint.contains(service) && hint.hasSuffix(NeuralEngineWords.hint(report) ?? "-"),
+                  "\(language.rawValue), \(line): what get_status passes on names it as the rows do, before it says anything of it (\(hint))")
+        }
+        let now = NeuralEngineWords.service(.busy(minutes: 0), locale: locale), long = NeuralEngineWords.service(.busy(minutes: 3), locale: locale)
+        check(!now.isEmpty && now.rangeOfCharacter(from: .decimalDigits) == nil && long.contains("3"),
+              "\(language.rawValue): busy over a few seconds says no length (\(now)), over minutes it does (\(long))")
+    }
+    store.language = before
+    checkEqual(NeuralEngineStatusJSON.json(seen(.busy(minutes: 0)), readSecondsAgo: 0, locale: english)["service"]?["busy_minutes"]?.doubleValue, 0,
+               "get_status: busy, 0 minutes known")
+}
+
+private func seen(_ service: NeuralEngineStatusReport.Service) -> NeuralEngineStatusReport {
+    var report = NeuralEngineStatusReport()
+    report.requestedByAI = true
+    report.service = service
+    return report
 }
 
 /// The real tools: get_status and get_settings carry the monitor's one report, never a probe.

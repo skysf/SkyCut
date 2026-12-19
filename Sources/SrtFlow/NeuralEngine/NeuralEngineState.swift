@@ -7,7 +7,8 @@ import Foundation
 // time); from them SkyCut's state: normal (nothing of SkyCut's late), slow (late under 10 minutes), stuck (late 10 minutes or
 // more with the same instance busy in at least 7 of the last 10 readings) or unknown (late as long, without that proof), what is
 // unavailable, since when and the longest wait; apart from it, the service's own line (not read, not running, unreadable, idle,
-// busy for how long).
+// busy for how long). That line alone also takes quick readings (`glance`), a few seconds apart, so it doesn't take a minute to say
+// busy or idle once it shows; no rule below counts them.
 // The rules (plan 6.2): only attempts of the current instance count (a replacement, or a stop by the person's restart, makes
 // older ones stale); an attempt begun with no instance running belongs to the first one seen; a late attempt keeps new ones of its
 // kind from starting only while it can still be waiting for the service (else it holds its slot and nothing more: NeuralWork asks
@@ -89,6 +90,8 @@ struct NeuralEngineState: Sendable {
     static let stuckAfter: Double = 600
     static let busyShare = 0.5
     static let readingGap: Double = 60
+    /// For the service's own line alone, until readings a minute apart say it: two looks at least this far apart.
+    static let glanceGap: Double = 3
     /// Readings further apart than this don't continue each other (they stop while nothing needs them, or come late while SkyCut is
     /// hidden): what the service did meanwhile says nothing about now, so its line says neither busy nor idle.
     static let longestPause: Double = 180
@@ -98,6 +101,8 @@ struct NeuralEngineState: Sendable {
     private(set) var open: [UInt64: Attempt] = [:]
     private(set) var late: [Kind: Lateness] = [:]
     private(set) var readings: [Reading] = []
+    /// The last two quick readings: the service's own line reads them, and nothing else does.
+    private(set) var glances: [Reading] = []
     /// The latest running instance seen (by a reading or an attempt's lookup); nil until one is seen.
     private(set) var instance: Instance?
     /// When a current-instance attempt of each kind last succeeded: attempts started before it no longer make it late.
@@ -165,6 +170,13 @@ struct NeuralEngineState: Sendable {
         if readings.count > Self.window + 1 { readings.removeFirst(readings.count - Self.window - 1) }
     }
 
+    /// A quick reading, between the ones a minute apart. It changes the service's own line and whether it runs (so whether Restart…
+    /// shows), and nothing else: not stuck, not how long the service has been busy, not which instance SkyCut's attempts wait for.
+    mutating func glance(_ reading: Reading) {
+        if let seen = reading.instance, seen == stopped { return }
+        glances = glances.suffix(1) + [reading]
+    }
+
     /// The person's restart found this instance running (as a reading would).
     mutating func see(_ seen: Instance, at time: Double) {
         if seen != stopped { look(seen, at: time) }
@@ -197,6 +209,7 @@ struct NeuralEngineState: Sendable {
     private mutating func retire(_ target: Instance, at time: Double) {
         stopped = target
         ending = nil
+        glances = []
         let waited = open.values.filter { $0.instance == target }.map(\.kind) + late.filter { $0.value.instance == target }.keys
         guard instance == target else {   // another one was seen already: observe made the old attempts stale
             unproven.formUnion(Set(waited).subtracting(proven))
@@ -287,7 +300,7 @@ struct NeuralEngineState: Sendable {
     }
 
     private func evaluate(at now: Double) -> Evaluation {
-        var result = Evaluation(service: service(), running: readings.last.map { $0.instance != nil }, readAt: readings.last?.at)
+        var result = Evaluation(service: service(), running: latest.map { $0.instance != nil }, readAt: latest?.at)
         let current = late.filter { isCurrent($0.value.instance) }
         guard let longest = current.max(by: { waited($0.value, now) < waited($1.value, now) }) else { return result }
         result.unavailable = Kind.allCases.filter { current[$0] != nil }
@@ -312,9 +325,11 @@ struct NeuralEngineState: Sendable {
 
     /// The reading's verdict over the time since its basis: busy at half a core or more; nil with no basis (one reading says
     /// nothing), when not running, or when unreadable.
-    func verdict(at index: Int) -> Busy? {
-        guard let cpu = readings[index].cpuSeconds, let earlier = basis(of: index), let before = earlier.cpuSeconds else { return nil }
-        return (cpu - before) / (readings[index].at - earlier.at) >= Self.busyShare ? .busy : .idle
+    func verdict(at index: Int) -> Busy? { basis(of: index).flatMap { Self.busy(from: $0, to: readings[index]) } }
+
+    private static func busy(from earlier: Reading, to later: Reading) -> Busy? {
+        guard let before = earlier.cpuSeconds, let cpu = later.cpuSeconds else { return nil }
+        return (cpu - before) / (later.at - earlier.at) >= busyShare ? .busy : .idle
     }
 
     /// The latest reading's verdict, unless it spans a pause in the readings: then it says nothing about now.
@@ -331,13 +346,23 @@ struct NeuralEngineState: Sendable {
         return readings[..<index].last { $0.instance == instance && $0.cpuSeconds != nil && readings[index].at - $0.at >= Self.readingGap }
     }
 
-    /// The service's own line: never derived from SkyCut's waits.
+    /// The latest look at the service, a quick one or not.
+    private var latest: Reading? { (readings.suffix(1) + glances.suffix(1)).max { $0.at < $1.at } }
+
+    /// The service's own line: never derived from SkyCut's waits. Readings a minute apart say busy, and for how long; until they can,
+    /// two looks a few seconds apart say busy or idle, and no more.
     private func service() -> NeuralEngineStatusReport.Service {
-        guard let last = readings.last else { return .notRead }
+        guard let last = latest else { return .notRead }
         guard last.instance != nil else { return .notRunning }
         guard last.cpuSeconds != nil else { return .unreadable }
-        switch recentVerdict {
-        case .busy: return .busy(minutes: Int((last.at - (busySince ?? last.at)) / 60))
+        if last.instance == readings.last?.instance, let verdict = recentVerdict {
+            return verdict == .idle ? .idle : .busy(minutes: Int((last.at - (busySince ?? last.at)) / 60))
+        }
+        let earlier = (readings + glances).filter {
+            $0.instance == last.instance && $0.cpuSeconds != nil && (Self.glanceGap ... Self.longestPause).contains(last.at - $0.at)
+        }.max { $0.at < $1.at }
+        switch earlier.flatMap({ Self.busy(from: $0, to: last) }) {
+        case .busy: return .busy(minutes: 0)
         case .idle: return .idle
         case nil: return .notRead
         }

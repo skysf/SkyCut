@@ -28,13 +28,13 @@ struct NeuralEngineStatusReport: Equatable, Sendable {
     /// macOS's compile service, read apart from SkyCut's waits (plan 6.1). Only that service: its absence says nothing about the
     /// rest of the Neural Engine's work.
     enum Service: Equatable, Sendable {
-        /// No reading yet (busy needs two, a minute apart).
+        /// Nothing to say yet: busy or idle needs two readings, a few seconds apart while it shows.
         case notRead
         case notRunning
         /// Running, but its activity can't be read.
         case unreadable
         case idle
-        /// Busy in its latest reading, and for this long without an idle one.
+        /// Busy in its latest reading, and for this long without an idle one (0: seen over a few seconds only, or under a minute).
         case busy(minutes: Int)
 
         var isRunning: Bool {
@@ -54,8 +54,8 @@ struct NeuralEngineStatusReport: Equatable, Sendable {
         /// The stop was sent, but the service hasn't ended yet.
         case stillEnding
         case cancelled
-        /// No answer, or one that a look at the service and the processes doesn't bear out: SkyCut can't say whether it was
-        /// stopped.
+        /// The stop was sent and the service can't be looked up, or the script failed and the service is gone: SkyCut can't say
+        /// whether it was stopped.
         case cannotTell
         /// Nothing was stopped: the service had already ended or been replaced (and is seen to be gone).
         case targetGone
@@ -94,8 +94,8 @@ struct NeuralEngineStatusReport: Equatable, Sendable {
     /// The toolbar pill: only while stuck, or once the AI asked (plan 8.3).
     var showsPill: Bool { state == .stuck || requestedByAI }
 
-    /// Restart… is offered while the latest reading found the service running, even before its busy verdict (which needs two
-    /// readings a minute apart); the sample reports of the pictures say it through `service` alone.
+    /// Restart… is offered while the latest reading found the service running, even before its busy verdict (which needs a second
+    /// one); the sample reports of the pictures say it through `service` alone.
     var canRestart: Bool { serviceRunning ?? service.isRunning }
 
     /// A restart is on its way: the password is asked for, or the stop was sent and the service hasn't ended yet.

@@ -1,8 +1,9 @@
 import Foundation
 @testable import SrtFlow
 
-// The monitor (plan 6.1, 8.2): it reads the service only while something of SkyCut's is late or the Settings row shows, never
-// at launch, and its one report follows the ledger. A fake service and a hand-moved clock: no stuck service needed.
+// The monitor (plan 6.1, 8.2): it reads the service only while something of SkyCut's is late or the service's line shows (Settings,
+// the popover), never at launch, says busy or idle within seconds of showing it, and its one report follows the ledger. A fake
+// service and a hand-moved clock: no stuck service needed.
 
 /// A fake service that counts its readings.
 final class FakeService: @unchecked Sendable {
@@ -27,7 +28,7 @@ final class FakeService: @unchecked Sendable {
 }
 
 @MainActor func runMonitorChecks() async {
-    group("monitor: nothing read at launch or in normal times; readings only while late or Settings shows")
+    group("monitor: nothing read at launch or in normal times; readings only while late or the service's line shows")
     let clock = ManualClock()
     let ledger = NeuralEngineLedger(clock: clock.reading)
     let service = FakeService(clock: clock)
@@ -55,10 +56,10 @@ final class FakeService: @unchecked Sendable {
     try? await Task.sleep(for: .milliseconds(300))
     checkEqual(service.readings, settled, "normal again: no more readings")
 
-    monitor.settingsAppeared()
+    monitor.lineAppeared()
     try? await Task.sleep(for: .milliseconds(300))
     check(service.readings > settled, "the Settings row on screen: readings run (\(service.readings - settled))")
-    monitor.settingsDisappeared()
+    monitor.lineDisappeared()
     try? await Task.sleep(for: .milliseconds(100))
     let hidden = service.readings
     try? await Task.sleep(for: .milliseconds(300))
@@ -69,12 +70,13 @@ final class FakeService: @unchecked Sendable {
     asked.open()
     let blind = NeuralEngineMonitor(ledger: NeuralEngineLedger(clock: ManualClock().reading), reader: { asked.pass(); return nil })
     blind.readingInterval = .milliseconds(40)
-    blind.settingsAppeared()
+    blind.lineAppeared()
     check(await eventually(5) { asked.started >= 1 }, "a service that can't be looked up is asked for")
     try? await Task.sleep(for: .milliseconds(100))
     blind.refresh()
     check(blind.report.service == .notRead && blind.report.serviceRunning == nil, "a service that couldn't be looked up isn't said to have stopped running")
-    blind.settingsDisappeared()
+    blind.lineDisappeared()
+    await lineChecks()
 
     group("monitor: stuck from the ledger's readings, and the pill")
     let stuckClock = ManualClock()
@@ -120,7 +122,7 @@ final class FakeService: @unchecked Sendable {
     pillMonitor.aiRequested()
     check(pillMonitor.showsPill, "the AI asked: the pill")
     pillMonitor.restartChanged(.waitingForPassword, detail: nil)
-    check(pillMonitor.showsPill, "the person clicked Restart… there: the pill stays, so the wait and Cancel are seen")
+    check(pillMonitor.showsPill, "the person clicked Restart… there: the pill stays, so the wait is seen")
     pillMonitor.restartChanged(.cancelled, detail: "User canceled.")
     check(pillMonitor.showsPill, "cancelled: the pill stays with its outcome")
     pillMonitor.later()
@@ -163,6 +165,52 @@ final class FakeService: @unchecked Sendable {
         check(!pillMonitor.showsPill, "\(outcome): SkyCut's next success takes it away")
     }
     await pillGoesChecks()
+}
+
+/// A minute of «Checking…» looks broken (the user's first try of 0.18.86): once the line shows, two readings 5 s apart decide it.
+@MainActor private func lineChecks() async {
+    group("monitor: the service's line says busy or idle within seconds of being shown; the readings stuck rests on stay a minute apart")
+    for (cpu, expected) in [(4.9, NeuralEngineStatusReport.Service.busy(minutes: 0)), (0.01, .idle)] {
+        let clock = ManualClock(), service = FakeService(clock: clock), ledger = NeuralEngineLedger(clock: clock.reading)
+        service.cpuPerReading = cpu
+        let shown = NeuralEngineMonitor(ledger: ledger, reader: { service.read() })
+        check(shown.readingInterval == .seconds(60) && shown.glanceInterval == .seconds(5), "readings every minute; quick ones 5 s apart")
+        shown.readingInterval = .seconds(3_600)   // only its first one
+        shown.glanceInterval = .milliseconds(40)
+        try? await Task.sleep(for: .milliseconds(150))
+        checkEqual(service.readings, 0, "not shown: nothing is read")
+        shown.lineAppeared()
+        check(await eventually(5) { shown.report.serviceRunning == true }, "shown: read at once, running")
+        checkEqual(shown.report.service, .notRead, "busy or idle not known yet: checking")
+        clock.advance(5)
+        check(await eventually(5) { shown.report.service == expected }, "5 s later: \(expected) (\(shown.report.service))")
+        try? await Task.sleep(for: .milliseconds(100))
+        let read = service.readings
+        try? await Task.sleep(for: .milliseconds(300))
+        checkEqual(service.readings, read, "known: no more quick readings")
+        checkEqual(ledger.snapshot().readings.count, 1, "and the rules for stuck have seen one reading")
+
+        // Another instance takes over: checking again, for seconds.
+        service.instance = NeuralEngineState.Instance(pid: 779, started: 5_000)
+        ledger.record(service.read())
+        check(await eventually(5) { shown.report.service == .notRead }, "another instance: checking")
+        clock.advance(5)
+        check(await eventually(5) { shown.report.service == expected }, "and 5 s later \(expected)")
+        service.instance = NeuralEngineState.Instance(pid: 780, started: 6_000)
+        ledger.record(service.read())
+        check(await eventually(5) { shown.report.service == .notRead }, "yet another one")
+        shown.lineDisappeared()
+        try? await Task.sleep(for: .milliseconds(150))
+        let closed = service.readings
+        try? await Task.sleep(for: .milliseconds(300))
+        checkEqual(service.readings, closed, "the line gone: nothing is read, known or not")
+    }
+    // With the App's own intervals, on whatever service this Mac or the runner has (read only): seconds, never the minute.
+    let real = NeuralEngineMonitor(ledger: NeuralEngineLedger()), start = ProcessInfo.processInfo.systemUptime
+    real.lineAppeared()
+    check(await eventually(30) { real.report.service != .notRead }, "the real service, read as the App reads it, is known within seconds")
+    print("    (known after \(String(format: "%.1f", ProcessInfo.processInfo.systemUptime - start)) s: \(real.report.service))")
+    real.lineDisappeared()
 }
 
 /// After a restart started from it, the pill goes by itself ten minutes after the last thing waited, unless a restart runs or an

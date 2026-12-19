@@ -79,6 +79,7 @@ private func promisesRestart(_ text: String) -> Bool {
     let words = asked?["waiting_for_user"]?.stringValue ?? "", next = asked?["next_step"]?.stringValue ?? ""
     check(words.contains("permission to stop") && words.contains("starts it again when it needs it") && words.contains("may then work"),
           "it says what the click does: it asks macOS for permission to stop the service, and macOS starts it again when it needs it (\(words))")
+    check(words.contains("all apps share it"), "and that the service is every app's, not macOS's own work (\(words))")
     check(!promisesRestart(words) && !promisesRestart(next), "and promises no restart (\(words) | \(next))")
     checkEqual(asked?["already_requested"]?.boolValue, false, "the first request")
     check(asked?["confirm_token"] == nil && asked?["needs_confirmation"] == nil, "no confirmation, no token: it only asks")
@@ -127,8 +128,8 @@ private func promisesRestart(_ text: String) -> Bool {
     let already = underway?["waiting_for_user"]?.stringValue ?? ""
     check(already.contains("already") && already.contains("password") && !already.contains("clicking it"),
           "while the password dialog is up, the AI is told a restart is already underway (\(already))")
-    check(!already.contains("leaves it as it is") && !promisesRestart(already),
-          "and nothing is promised about Cancel (the password may be in already) or a restart (\(already))")
+    check(already.contains("Cancel in macOS's dialog") && !already.contains("leaves it as it is") && !promisesRestart(already),
+          "Cancel is macOS's, with nothing promised about it (the password may be in already), nor a restart (\(already))")
     checkEqual(underway?["requested"]?.boolValue, false, "and nothing new is asked for")
     check(!monitor.showsPill && !monitor.report.requestedByAI, "nor shown")
     monitor.restartChanged(.none, detail: nil)
@@ -136,7 +137,7 @@ private func promisesRestart(_ text: String) -> Bool {
     let off = await route(router, ["restart_neural_engine": false])
     check(failed(off) && !promisesRestart("\(off)".replacingOccurrences(of: "restart_neural_engine", with: "")),
           "restart_neural_engine=false does nothing and says so, with no word of a restart (\(off))")
-    check(!NeuralEngineRestart.shared.isRunning, "nothing was restarted: no child started")
+    check(!NeuralEngineRestart.shared.isRunning, "nothing was restarted: no script was called")
 
     monitor.later()
     check(!monitor.showsPill && !monitor.report.requestedByAI, "Later hides the pill and drops the request")

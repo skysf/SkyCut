@@ -68,7 +68,8 @@ func runStateChecks() {
     checkEqual(one.evaluation(at: 700).service, .notRead, "one reading says nothing about busy")
     checkEqual(one.evaluation(at: 700).state, .unknown, "so a 10-minute wait is unknown, never stuck")
     one.record(.init(at: 80, instance: a, cpuSeconds: 1_050))
-    checkEqual(one.evaluation(at: 700).service, .notRead, "two readings 50 s apart give no verdict either")
+    checkEqual(one.busyReadings(of: a), 0, "two readings 50 s apart give the rules for stuck no verdict either")
+    checkEqual(one.evaluation(at: 700).service, .busy(minutes: 0), "only the service's own line says busy, and no length")
     one.record(.init(at: 140, instance: a, cpuSeconds: 1_100))
     checkEqual(one.evaluation(at: 700).service, .busy(minutes: 1), "60 s apart: 50 s of CPU in that minute is busy, for that minute (never its 18 min of CPU)")
 
@@ -103,6 +104,8 @@ func runStateChecks() {
     for time in stride(from: 360.0, through: 2_100, by: 60) { unread.record(.init(at: time, instance: a, cpuSeconds: nil)) }
     feed(&unread, a, from: 2_160, to: 2_220, cpu: &unreadCPU) { _ in true }
     checkEqual(unread.evaluation(at: 2_220).service, .busy(minutes: 1), "half an hour nobody could measure is never counted as busy")
+
+    quickReadings()
 
     group("state: recovery needs a current-instance success; errors and time never recover")
     var errored = State()
@@ -271,6 +274,74 @@ func runStateChecks() {
     for bad in ["", "abc", "1:2:3:4", "12:60", "-5:00", "1:-2", "5", "0x10:00", "１2:00"] {
         check(NeuralEnginePSTime.seconds(bad) == nil, "ps time \(bad.debugDescription) is refused")
     }
+}
+
+/// Quick readings (2026-12-19): the service's own line says busy or idle within seconds of being shown. No rule counts them.
+private func quickReadings() {
+    group("state: two looks a few seconds apart decide the service's own line; stuck's readings stay a minute apart, untouched")
+    for (share, expected) in [(0.9, NeuralEngineStatusReport.Service.busy(minutes: 0)), (0.02, .idle)] {
+        var shown = State()
+        shown.record(.init(at: 100, instance: a, cpuSeconds: 1_000))
+        shown.glance(.init(at: 102, instance: a, cpuSeconds: 1_000 + 2 * share))
+        checkEqual(shown.evaluation(at: 102).service, .notRead, "two looks 2 s apart: nothing to say yet")
+        shown.glance(.init(at: 105, instance: a, cpuSeconds: 1_000 + 5 * share))
+        checkEqual(shown.evaluation(at: 105).service, expected, "5 s apart, \(share) of a core: \(expected)")
+        checkEqual(shown.evaluation(at: 105).readAt, 105, "read just now")
+        shown.record(.init(at: 160, instance: a, cpuSeconds: 1_000 + 60 * share))
+        checkEqual(shown.evaluation(at: 160).service, share > 0.5 ? .busy(minutes: 1) : .idle, "a minute apart: now for how long, too")
+    }
+    var other = State()
+    other.record(.init(at: 0, instance: a, cpuSeconds: 1_000))
+    other.begin(1, kind: .vision, at: 1, instance: a)
+    other.glance(.init(at: 5, instance: b, cpuSeconds: 5))
+    checkEqual(other.evaluation(at: 5).service, .notRead, "another instance: its first look says nothing")
+    other.glance(.init(at: 10, instance: b, cpuSeconds: 10))
+    checkEqual(other.evaluation(at: 10).service, .busy(minutes: 0), "its second one does, from its own CPU time")
+    check(other.instance == a && other.open[1]?.instance == a && other.unproven.isEmpty, "but which instance runs is for the readings to say: nothing is stale")
+    other.glance(.init(at: 15, instance: b, cpuSeconds: nil))
+    checkEqual(other.evaluation(at: 15).service, .unreadable, "unreadable")
+    other.glance(.init(at: 20, instance: nil, cpuSeconds: nil))
+    checkEqual(other.evaluation(at: 20).service, .notRunning, "not running")
+    checkEqual(other.evaluation(at: 20).running, false, "and Restart… goes with it")
+    other.glance(.init(at: 25, instance: b, cpuSeconds: 11))
+    other.glance(.init(at: 30, instance: b, cpuSeconds: 15))
+    checkEqual(other.evaluation(at: 30).service, .busy(minutes: 0), "running again, and busy")
+    other.stop(b, gone: true, at: 31)
+    checkEqual(other.evaluation(at: 31).service, .notRead, "stopped by the person: what was seen of it is dropped")
+    other.glance(.init(at: 29.5, instance: b, cpuSeconds: 14.6))
+    other.glance(.init(at: 34, instance: b, cpuSeconds: 18))
+    checkEqual(other.evaluation(at: 34).service, .notRead, "and looks that still name it say nothing")
+
+    var paused = State()
+    paused.record(.init(at: 0, instance: a, cpuSeconds: 0))
+    paused.glance(.init(at: 5, instance: a, cpuSeconds: 5))
+    paused.record(.init(at: 7_200, instance: a, cpuSeconds: 3_600))
+    checkEqual(paused.evaluation(at: 7_200).service, .notRead, "Settings opened again two hours later: what the service did meanwhile says nothing about now")
+    paused.glance(.init(at: 7_205, instance: a, cpuSeconds: 3_600))
+    checkEqual(paused.evaluation(at: 7_205).service, .idle, "5 s later it is known")
+
+    // The rules for stuck with and without quick readings between: busy in 6 of 10 readings is unknown, in 7 of 10 stuck, however
+    // busy every quick one found it.
+    for (idle, expected) in [(4, NeuralEngineStatusReport.State.unknown), (3, .stuck)] {
+        var plain = State(), quick = State()
+        plain.begin(1, kind: .vision, at: 0, instance: a)
+        quick.begin(1, kind: .vision, at: 0, instance: a)
+        var cpu = 0.0
+        for minute in 0 ... 10 {
+            let at = Double(minute) * 60
+            cpu += minute == 0 || (minute - 1) % 10 < idle ? 1 : 58
+            plain.record(.init(at: at, instance: a, cpuSeconds: cpu))
+            quick.record(.init(at: at, instance: a, cpuSeconds: cpu))
+            for second in stride(from: 5.0, through: 55, by: 5) { quick.glance(.init(at: at + second, instance: a, cpuSeconds: cpu + second)) }
+            checkEqual(quick.evaluation(at: at + 59).state, plain.evaluation(at: at + 59).state, "minute \(minute): the same state with quick readings as without")
+        }
+        checkEqual(plain.evaluation(at: 660).state, expected, "busy in \(10 - idle) of 10 readings: \(expected)")
+        checkEqual(quick.evaluation(at: 660).state, expected, "and no quick reading changes it")
+        check(quick.readings == plain.readings && quick.busySince == plain.busySince && quick.busyReadings(of: a) == plain.busyReadings(of: a)
+            && quick.stuckProven == plain.stuckProven, "nothing the rules read is different")
+    }
+    check(State.readingGap == 60 && State.window == 10 && State.busyNeeded == 7 && State.stuckAfter == 600 && State.longestPause == 180,
+          "the rules' own numbers are as they were")
 }
 
 /// 12-18 (plan 3.2, 3.3): one compile at a time, 2.8–5.4 min each, short gaps and one 50-minute gap (readings every 60 s, so

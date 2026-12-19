@@ -3,17 +3,28 @@ import Foundation
 // MARK: - The Neural Engine's status in the person's words (Neural Engine plan section 8.3)
 //
 // What it covers: what the Settings row, the pill and its popover say for a NeuralEngineStatusReport, in the app's language:
-// SkyCut's line (working normally, or slow / unavailable and what, with SkyCut's longest wait apart: each ability may have
-// waited less), macOS's line (checking, not running, can't be read, idle, busy for how long: its compile service only, never
-// all of the Neural Engine's work), when the longest wait began (an attempt's start, not when an ability became unavailable),
-// the restart's progress and outcome (it stops the service; only SkyCut's next success shows it helped), the hint when the
-// wait can't be pinned on the service. The button is called Restart…, but no sentence promises a restart: the click asks macOS for
-// an administrator's permission to stop the service, and macOS starts it again when it needs it (checks/neural-engine-wiring.sh).
+// the names of the two lines it keeps apart; SkyCut's line (working normally, or slow / unavailable and what, with SkyCut's
+// longest wait apart: each ability may have waited less); the service's line (checking, not running, can't be read, idle, busy for
+// how long: macOS's compile service only, never all of the Neural Engine's work); when the longest wait began (an attempt's start,
+// not when an ability became unavailable); the restart's progress and outcome (it stops the service; only SkyCut's next success
+// shows it helped); the hint when the wait can't be pinned on the service.
+// That service is one for every app, and SkyCut can't tell for whom it works: no sentence says that the work is macOS's own. The
+// button is called Restart…, but no sentence promises a restart: the click asks macOS for an administrator's permission to stop the
+// service, and macOS starts it again when it needs it (both: checks/neural-engine-wiring.sh).
 // Apple's name for the engine (神经网络引擎 in Chinese); never the compile service's process name, osascript's text or an API's
 // name (plan 8.3).
 // What it doesn't: the values (NeuralEngineStatusReport), the views.
 
 enum NeuralEngineWords {
+    /// The two lines' names, the same wherever they show.
+    static var skyCutName: String { L10n("SkyCut’s recognition and voices") }
+    static var serviceName: String { L10n("macOS service shared by all apps") }
+
+    /// The service's line with its name, where there is no row to name it: the popover, get_status's hint.
+    static func namedService(_ service: NeuralEngineStatusReport.Service, locale: Locale) -> String {
+        String(format: L10n("%1$@: %2$@"), serviceName, self.service(service, locale: locale))
+    }
+
     /// SkyCut's own line: never "working normally" outside the normal state, even when it can't say what waits; nor in it while a
     /// kind that had waited hasn't worked since (it names them), or can't be tried again at all.
     static func skyCut(_ report: NeuralEngineStatusReport, locale: Locale) -> String {
@@ -31,26 +42,27 @@ enum NeuralEngineWords {
         return String(format: format, abilities(report.unavailable, locale: locale), wait)
     }
 
-    /// macOS's line, apart from SkyCut's.
+    /// The service's line, apart from SkyCut's. Seen busy over a few seconds only, it says so and no length.
     static func service(_ service: NeuralEngineStatusReport.Service, locale: Locale) -> String {
         switch service {
         case .notRead: return L10n("Checking…")
         case .notRunning: return L10n("Not running")
         case .unreadable: return L10n("Running; its activity can’t be read")
         case .idle: return L10n("Idle")
-        case .busy(let minutes): return String(format: L10n("Busy for %@"), duration(Double(max(1, minutes)) * 60, locale: locale))
+        case .busy(let minutes) where minutes < 1: return L10n("Busy")
+        case .busy(let minutes): return String(format: L10n("Busy for %@"), duration(Double(minutes) * 60, locale: locale))
         }
     }
 
     /// When SkyCut waits but the service isn't proven busy (plan 6.2, unknown), or the AI asked with nothing to stop, said as far as
-    /// the readings go: macOS's side idle, not running, or SkyCut can't tell (not read yet, unreadable, or
-    /// busy too rarely to be the cause).
+    /// the readings go: the service idle, not running, or SkyCut can't tell (not read yet, unreadable, or busy too rarely to be
+    /// the cause). "This service": it always stands below the service's own line.
     static func hint(_ report: NeuralEngineStatusReport) -> String? {
         guard report.state == .unknown || (report.requestedByAI && !report.canRestart) else { return nil }
         switch report.service {
-        case .idle: return L10n("macOS’s side looks idle, so stopping it may not help.")
-        case .notRunning: return L10n("There’s nothing to stop now: the part of macOS that SkyCut may be waiting for isn’t running.")
-        case .notRead, .unreadable, .busy: return L10n("SkyCut can’t tell whether it waits for macOS’s work, so stopping that may not help.")
+        case .idle: return L10n("This service looks idle, so stopping it may not help.")
+        case .notRunning: return L10n("There’s nothing to stop now: this service isn’t running.")
+        case .notRead, .unreadable, .busy: return L10n("SkyCut can’t tell whether it waits for this service, so stopping it may not help.")
         }
     }
 

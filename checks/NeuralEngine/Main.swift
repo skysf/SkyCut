@@ -17,9 +17,10 @@ import SrtFlowMCPKit
 //   no deadline): hung Vision holds only its own slots, listen's words only their own lines, and every look, subject focus and
 //   listen describe still answers, each from fresh capacity.
 // - ChildChecks: the children it starts end for certain (SIGTERM, then SIGKILL), with their output within a bound.
-// - RestartChecks: the restart against a recorder in place of osascript (the exact script and its arguments, every outcome,
-//   Cancel, quitting, the 10-minute end, what SkyCut can't tell); the root script failing closed as the user. Never the real
-//   runner, never a signal to anything but the checks' own children.
+// - RestartChecks: the restart against a recorder in place of its script (the values it gets, every outcome, a wait for the password
+//   that SkyCut neither ends nor waits for, quitting under it, what SkyCut can't tell). RestartScriptChecks: the script's text, its
+//   values never becoming source nor SkyCut's environment changing it (harmless scripts, the same call), the root script failing
+//   closed as the user. Never the real runner, a password dialog, or a signal to anything but the checks' own processes.
 // - RecoveryChecks: after a replacement or a stop, old attempts block nothing and prove nothing.
 // - UnreadFrameChecks: looks, text_scan, subject focus, black bars and inspect_video on a damaged file conclude nothing from the
 //   frames they couldn't read, and none of them hangs on it.
@@ -30,6 +31,7 @@ import SrtFlowMCPKit
         KeychainNative.lockForChecks()   // first: the real keychain is unreachable from this process (checks/keychain-unreachable-from-checks.sh)
         let domain = Bundle.main.bundleIdentifier ?? ""
         guard domain.hasPrefix("com.srtflow.SrtFlow.neuralenginecheck.") else { fatalError("Neural Engine checks require the isolated test bundle") }
+        if let index = CommandLine.arguments.firstIndex(of: quitWhileWaitingArgument) { quitWhileWaiting(CommandLine.arguments[index + 1]) }
         UserDefaults.standard.removePersistentDomain(forName: domain)
         defer { UserDefaults.standard.removePersistentDomain(forName: domain) }
         setbuf(stdout, nil)

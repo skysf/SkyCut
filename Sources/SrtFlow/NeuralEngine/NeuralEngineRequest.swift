@@ -77,23 +77,24 @@ enum NeuralEngineRequest {
     private static func waiting(_ report: NeuralEngineStatusReport) -> String {
         if report.restart == .waitingForPassword {
             return "The user has already clicked Restart…: macOS is asking them for an administrator's password. Tell them once: "
-                + "entering it lets SkyCut stop the part of macOS it may be waiting for, and macOS starts that again when it needs it; "
-                + "Cancel ends the wait."
+                + "entering it lets SkyCut stop the macOS service it may be waiting for (all apps share it), and macOS starts that "
+                + "again when it needs it; Cancel in macOS's dialog ends the wait."
         }
         if report.restart == .stillEnding {
-            return "The user has already approved it: the stop was sent, and macOS is still ending that part. Nothing to click: try "
-                + "SkyCut's work again in a minute."
+            return "The user has already approved it: the stop was sent, and macOS is still ending that service. Nothing to click: "
+                + "try SkyCut's work again in a minute."
         }
         guard report.canRestart else {
-            let nothing = "There is nothing to stop right now: the part of macOS that SkyCut may be waiting for isn't running (or "
-                + "hasn't been read yet). "
+            let nothing = "There is nothing to stop right now: the macOS service that SkyCut may be waiting for (all apps share it) "
+                + "isn't running (or hasn't been read yet). "
             if report.noSlotLeft { return nothing + reopen }
             return nothing + "Repeat the look, listen or voice line first: with nothing to wait for it may work now. Tell the user "
                 + "once: SkyCut's toolbar now shows a Neural Engine button that says what SkyCut can't do, and it offers Restart… "
-                + "if macOS runs that part again. Never suggest Terminal commands."
+                + "if macOS runs that service again. Never suggest Terminal commands."
         }
         return "SkyCut now shows a Neural Engine button in its toolbar. Tell the user once: clicking it and then Restart… asks "
-            + "macOS for an administrator's permission to stop the part of macOS that SkyCut may be waiting for; macOS starts it again "
-            + "when it needs it. SkyCut's picture recognition, sound labels or voices may then work again. Never suggest Terminal commands."
+            + "macOS for an administrator's permission to stop the macOS service that SkyCut may be waiting for; all apps share it, so it "
+            + "may be working for macOS or another app, and macOS starts it again when it needs it. SkyCut's picture recognition, sound "
+            + "labels or voices may then work again. Never suggest Terminal commands."
     }
 }

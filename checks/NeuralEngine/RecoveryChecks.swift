@@ -33,8 +33,7 @@ private let second = Instance(pid: 4300, started: 1_766_000_900)
         monitor.slotsGone = { work.noSlotLeft }
         recorder.onRun = { if stopTakesEffect { service.value = nil } }
         restart = NeuralEngineRestart(monitor: monitor, runner: recorder.runner,
-                                      find: { service.value.map { ($0, "Sat Dec 20 01:02:03 2025") } }, stillThere: { service.value == $0 },
-                                      scriptRuns: { _ in false })
+                                      find: { service.value.map { ($0, "Sat Dec 20 01:02:03 2025") } }, stillThere: { service.value == $0 })
     }
 
     func start<T: Sendable>(_ kind: NeuralEngineState.Kind, within: Double = 50, _ body: @escaping @Sendable () throws -> T) -> Outcome<T> {
@@ -191,8 +190,8 @@ private func succeeded<T: Equatable>(_ outcome: Outcome<T>, _ value: T) -> Bool 
     group("recovery: replaced while the password dialog is up: neither a voice line nor the restart's end shows that pictures are recognised again")
     do {
         let rig = RecoveryRig(), gate = Gate(), dialog = Gate()
-        rig.recorder.onRun = { dialog.pass() }
-        rig.recorder.answer = .init(status: 1, error: "execution error: The command exited with a non-zero status. (65)\n")
+        rig.recorder.dialog = dialog
+        rig.recorder.answer = .init(number: 65, text: "The command exited with a non-zero status.")
         let hung = rig.start(.vision) { gate.pass(); return 1 }
         check(await eventually { gate.started == 1 }, "a Vision attempt on the running instance")
         rig.timers.advance(15.1)

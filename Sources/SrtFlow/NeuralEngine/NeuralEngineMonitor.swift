@@ -6,15 +6,16 @@ import Observation
 //
 // What it covers: the one NeuralEngineStatusReport SkyCut shows and get_status / get_settings answer with, made from the
 // ledger's rules (NeuralEngineState) on the main actor; reading the compile service every 60 s on a utility queue, only while
-// SkyCut has something late or the Settings row is on screen (nothing at launch, nothing in normal times); a 5 s refresh only
-// while an attempt is open or a kind is late, so waits grow on screen; whether this Mac has a Neural Engine at all, read once
-// off the main actor when first asked. Views subscribe only to this object.
+// SkyCut has something late or the service's line is on screen, in Settings or the pill's popover (nothing at launch, nothing in
+// normal times), and, while that line shows and can't say busy or idle yet, every 5 s for that line alone; a 5 s refresh only while
+// an attempt is open or a kind is late, so waits grow on screen; whether this Mac has a Neural Engine at all, read once off the main
+// actor when first asked. Views subscribe only to this object.
 // Nothing here waits on a framework on the main actor: a reading is made and recorded on a utility queue, one after another.
 // It also keeps what the report says about the restart (its state, when, macOS's detail; "still ending" until a reading no
 // longer finds the stopped instance; "checking" after a stop until every kind that had waited has succeeded since),
 // one reading right after a restart ended, so macOS's line and Restart… follow at once, the AI's request (pending until the
 // person clicks Restart…, presses Later, or SkyCut is normal again), Later (hides the pill until stuck starts again or the AI
-// asks), a restart started from the pill (the pill stays through it and its outcome, so «Waiting for the password…», Cancel and
+// asks), a restart started from the pill (the pill stays through it and its outcome, so «Waiting for the password…» and
 // the outcome are seen, until Later, until what had waited has succeeded since, or until ten minutes after the last thing waited,
 // SkyCut's work or the restart: one timer looks then, and an attempt that still holds its slot keeps the pill; what is unproven
 // stays in the report), and whether every slot of a kind is held by work that never returned and that no restart can help
@@ -37,11 +38,14 @@ final class NeuralEngineMonitor {
     /// that wasn't before. Checks inject a fake service.
     @ObservationIgnored var reader: @Sendable () -> NeuralEngineState.Reading?
     @ObservationIgnored var readingInterval: Duration = .seconds(60)
+    /// Between quick readings, while the service's line shows and is undecided.
+    @ObservationIgnored var glanceInterval: Duration = .seconds(5)
     @ObservationIgnored var refreshInterval: Duration = .seconds(5)
     /// The wall-clock moment the uptime clock started from, taken once so dates stay steady between refreshes.
     @ObservationIgnored private let bootDate: Date
     @ObservationIgnored private var showing = 0
     @ObservationIgnored private var sampler: Task<Void, Never>?
+    @ObservationIgnored private var glancer: Task<Void, Never>?
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var askedForDevices = false
     @ObservationIgnored private var restart: NeuralEngineStatusReport.Restart = .none
@@ -86,13 +90,13 @@ final class NeuralEngineMonitor {
         refresh()
     }
 
-    /// The Settings row appeared / disappeared: readings run while it shows (plan 6.1).
-    func settingsAppeared() {
+    /// The service's line came on screen / went (the Settings rows, the pill's popover): readings run while it shows (plan 6.1).
+    func lineAppeared() {
         showing += 1
         refresh()
     }
 
-    func settingsDisappeared() {
+    func lineDisappeared() {
         showing = max(0, showing - 1)
         refresh()
     }
@@ -189,6 +193,13 @@ final class NeuralEngineMonitor {
             sampler.cancel()
             self.sampler = nil
         }
+        let undecided = showing > 0 && report.service == .notRead
+        if undecided, glancer == nil {
+            glancer = Task { @MainActor [weak self] in await self?.glance() }
+        } else if !undecided, let glancer {
+            glancer.cancel()
+            self.glancer = nil
+        }
         let ticks = ledger.isActive
         if ticks, ticker == nil {
             ticker = Task { @MainActor [weak self] in await self?.tick() }
@@ -213,17 +224,32 @@ final class NeuralEngineMonitor {
     }
 
     private func sample() async {
+        let ledger = self.ledger
         while !Task.isCancelled {
-            let reader = self.reader, ledger = self.ledger
-            // Recorded where it was read, one after another: no reading waits for the main actor while a newer one goes ahead.
-            await withCheckedContinuation { continuation in
-                Self.readQueue.async {
-                    reader().map(ledger.record)
-                    continuation.resume()
-                }
-            }
+            await read { ledger.record($0) }
             guard !Task.isCancelled else { return }
             try? await Task.sleep(for: readingInterval)
+        }
+    }
+
+    /// Quick readings until the service's line says something (refresh's updateLoops then cancels this task).
+    private func glance() async {
+        let ledger = self.ledger
+        while !Task.isCancelled {
+            try? await Task.sleep(for: glanceInterval)
+            guard !Task.isCancelled else { return }
+            await read { ledger.glance($0) }
+        }
+    }
+
+    /// One reading, kept where it was read, one after another: none waits for the main actor while a newer one goes ahead.
+    private func read(_ keep: @escaping @Sendable (NeuralEngineState.Reading) -> Void) async {
+        let reader = self.reader
+        await withCheckedContinuation { continuation in
+            Self.readQueue.async {
+                reader().map(keep)
+                continuation.resume()
+            }
         }
     }
 
