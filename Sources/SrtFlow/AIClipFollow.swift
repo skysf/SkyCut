@@ -101,21 +101,53 @@ enum AIClipFollow {
                                           reason: "too_far", next: "Place it with hit_at on the moment's time (get_timeline) instead of follow.")
             }
             anchors[clip.id] = before.hit
-            guard now != target.at else { continue }
-            let landing = before.on(now)
-            if landing.sourceIn != clip.sourceStart {
-                let end = clip.sourceStart + clip.sourceDuration, trimmed = landing.sourceIn > clip.sourceStart
-                (clip.sourceStart, clip.sourceDuration) = (landing.sourceIn, end - landing.sourceIn)
-                guard !trimmed || clip.timelineDuration >= TimelineTrim.clipMinimumDuration else {
-                    throw AIToolError.refusal("clips[\(item)]: \(target.moment) is now at \(String(format: "%.2f", now)) s, too early for it: "
-                                              + "almost all of it would be trimmed before 0:00.", reason: "moment_too_early",
-                                              next: "Move the shot later, or add it with start instead of follow.")
+            if now != target.at {
+                let landing = before.on(now)
+                if landing.sourceIn != clip.sourceStart {
+                    let end = clip.sourceStart + clip.sourceDuration, trimmed = landing.sourceIn > clip.sourceStart
+                    (clip.sourceStart, clip.sourceDuration) = (landing.sourceIn, end - landing.sourceIn)
+                    guard !trimmed || clip.timelineDuration >= TimelineTrim.clipMinimumDuration else {
+                        throw AIToolError.refusal("clips[\(item)]: \(target.moment) is now at \(String(format: "%.2f", now)) s, too early for it: "
+                                                  + "almost all of it would be trimmed before 0:00.", reason: "moment_too_early",
+                                                  next: "Move the shot later, or add it with start instead of follow.")
+                    }
                 }
+                (plans[index].clip, plans[index].start) = (clip, landing.start)
+                if landings[clip.id] != nil { landings[clip.id] = landing }
             }
-            (plans[index].clip, plans[index].start) = (clip, landing.start)
-            if landings[clip.id] != nil { landings[clip.id] = landing }
+            // The second to tie must be in what plays of the file: hit_at takes one a few hundredths outside (a file's rounded length), but a
+            // tie there is gone with the first change (Codex CXSHOTS7 B5).
+            let from = clip.sourceStart, to = clip.sourceStart + clip.sourceDuration
+            guard before.hit >= from - TimelineMomentFollow.epsilon, before.hit <= to + TimelineMomentFollow.epsilon else {
+                let (hit, window) = (String(format: "%.3f", before.hit), String(format: "%.3f to %.3f", from, to))
+                throw AIToolError.refusal("clips[\(item)]: the hit at \(hit) s is outside what plays of it (\(window) s), so it can't be tied to \(target.moment).",
+                                          reason: "hit_outside", next: "Give a hit inside source_in and source_out, or widen them to take it in.")
+            }
         }
         return anchors
+    }
+
+    /// The video track of each following picture as the timeline is now: one that is hidden, or gone since the call was read, would send it
+    /// back to V1, where nothing can be tied, so it goes to a new track on top (Codex CXSHOTS7 B6). Returns why, where the track is hidden.
+    static func raise(_ plans: inout [AITimelineEdits.PlannedClip], _ targets: [UUID: Target], in state: TimelineState) -> [UUID: AITrackLanding.Note] {
+        var notes: [UUID: AITrackLanding.Note] = [:]
+        for index in plans.indices where targets[plans[index].clip.id] != nil {
+            guard case .overlay(let lane)? = plans[index].target else { continue }
+            let there = state.overlayTracks.indices.contains(lane) ? state.overlayTracks[lane] : nil
+            guard there?.isHidden ?? true else { continue }
+            plans[index].target = .newOverlayTop
+            if let there { notes[plans[index].clip.id] = .init(wanted: .lane(there.id), reason: .hidden) }
+        }
+        return notes
+    }
+
+    /// The call's result, tried on a copy of the timeline and settled, still has every tie: an item that would lose its own at once (a place
+    /// that can't hold one) refuses the call, nothing added, instead of a follow that follows nothing (B6).
+    static func requireTies(_ targets: [UUID: Target], items: [UUID: Int], in landed: TimelineState) throws {
+        for (id, target) in targets where landed.clip(with: id)?.momentTie == nil {
+            throw AIToolError.refusal("clips[\(items[id] ?? 0)]: it would land where nothing can be tied, so it wouldn't follow \(target.moment).",
+                                      reason: "not_tieable", next: "Give a picture a video track above V1 that has room (new_video), or add it with start instead of follow.")
+        }
     }
 
     /// After placing: each following clip tied to its moment, its anchor the source second `land` put on it, offset 0 (never a clip that

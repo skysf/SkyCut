@@ -44,6 +44,14 @@ require("Sources/SrtFlow/WebMotion/AIMotionRequest.swift", "state.overlayTracks.
 require("Sources/SrtFlow/WebMotion/AIMotionTool.swift", "preferring: request.resolvedTarget(in: project.state)")
 require("Sources/SrtFlow/WebMotion/WebMotionActions.swift", "AIUndoGrouping.step(project.effectiveUndoManager)")
 require("Sources/SrtFlow/WebMotion/WebMotionCache.swift", "WebMotionRenderer.render(")
+# add_clips follow (Codex CXSHOTS7 B5, B6): the landing, the track and the settled result's ties are looked at before anything is committed.
+clips, at = Path("Sources/SrtFlow/AITimelineTools.swift").read_text(), 0
+for step in ("try AIClipFollow.revalidate(followed, in: project)", "try AIClipFollow.land(&plans, &landings, follows, items: itemOf, in: project.state)",
+             "AIClipFollow.raise(&plans, follows, in: project.state)",
+             "TimelineSettlement.settle(&trial, after: project.state, linkage: linkage, deletesContent: false)",
+             "try AIClipFollow.requireTies(follows, items: itemOf, in: trial)", "try AIUndoGrouping.step(project.effectiveUndoManager) {"):
+    at = clips.find(step, at)
+    if at < 0: raise SystemExit(f"FAIL: web motion wiring: add_clips follow must run {step}, in order, before its undo step")
 require("Sources/SrtFlow/VideoEditProjectDocument.swift", "WebMotionRecovery.start(for: self)")
 require("Sources/SrtFlow/VideoEditExportGraph.swift", "try requireMotionCaches(state)")
 # Motions cleaned up on purpose (web-motion-renderer.md, section 17): whoever needs their pictures asks the drive before anything else, and recovery

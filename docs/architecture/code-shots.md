@@ -85,8 +85,10 @@
    not bound for a video track above V1; a moment the shot doesn't have or doesn't show. The plan named only `start` and `hit_at`.
 2. The moment's time is read when the call is read and again right before the commit, after the item's awaits; when it moved
    meanwhile, the landing is worked out again from the `source_in` asked (`AIClipFollow.land`, `hit_at`'s rule): near 0:00 the item
-   starts there with its head trimmed, its hit on the moment. Refused, nothing added: too little of it left (`moment_too_early`), or
-   the second meant for the moment is more than a day into the file, a tie the project couldn't keep (`too_far`).
+   starts there with its head trimmed, its hit on the moment. A video track that is hidden, or gone by then, is a new one on top
+   instead (the drop rule would fall back to V1). Refused, nothing added: too little of the item left (`moment_too_early`); the
+   second meant for the moment outside what plays of the file (`hit_outside`), or more than a day into it (`too_far`); or, tried on
+   a copy and settled, the tie wouldn't hold (`not_tieable`).
 3. `set_motion clip_id=<shot>` `ties: ["<item id>:<moment>", "<item id>:"]` (1–200 entries) ties items where they are; an empty
    moment unties. It goes alone (no render field beside it) and is a plain edit: one `perform` in one undo step, `changed` read from
    the state, the round noted as for any edit. Anchor: the item's own second at the moment's time when the moment lies inside the

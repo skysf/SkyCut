@@ -194,10 +194,21 @@ enum AITimelineTools {
         // 自动开的那一组一直关不上，之后 AI 的每一步都嵌进去，撤一步全空
         // （docs/bugfixes/2026-09-27-ai-undo-swallowed-by-subtitle-attach.md）。
         var notes: [UUID: AITrackLanding.Note] = [:]
-        // After the last await: the moments followed are still there and shown, and each item lands on its moment as it is now, or nothing
-        // is added (AIClipFollow).
+        // After the last await: the moments followed are still there and shown, each item lands on its moment as it is now, and keeps its tie
+        // once the call has settled (tried on a copy), or nothing is added (AIClipFollow).
         try AIClipFollow.revalidate(followed, in: project)
         let anchors = try AIClipFollow.land(&plans, &landings, follows, items: itemOf, in: project.state)
+        let raised = AIClipFollow.raise(&plans, follows, in: project.state)
+        func place(in state: inout TimelineState) {
+            notes = AITimelineEdits.place(plans, insert: insert, linkage: linkage, in: &state).merging(raised) { mine, _ in mine }
+            AIClipFollow.tie(follows, anchors: anchors, in: &state)
+        }
+        if !follows.isEmpty {
+            var trial = project.state
+            place(in: &trial)
+            TimelineSettlement.settle(&trial, after: project.state, linkage: linkage, deletesContent: false)
+            try AIClipFollow.requireTies(follows, items: itemOf, in: trial)
+        }
         let report = try AIUndoGrouping.step(project.effectiveUndoManager) {
             if let subtitle = subtitles.first {
                 project.attachSubtitle(subtitle)
@@ -205,10 +216,7 @@ enum AITimelineTools {
                     throw AIToolError(project.notice ?? "SkyCut could not read \(subtitle.lastPathComponent).")
                 }
             }
-            return project.perform { state in
-                notes = AITimelineEdits.place(plans, insert: insert, linkage: linkage, in: &state)
-                AIClipFollow.tie(follows, anchors: anchors, in: &state)
-            }
+            return project.perform { place(in: &$0) }
         }
         committed = true
         // 图片和拖进来一样：先上轨，静帧视频在后台转，转完无感替换。

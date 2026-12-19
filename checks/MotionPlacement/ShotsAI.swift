@@ -134,35 +134,29 @@ import SrtFlowMCPKit
     func add(_ item: [String: JSONValue]) async throws -> AIToolResult {
         try await AICallContext.$current.withValue(fixture.context) { try await AITimelineTools.addClips(AIToolArguments(["clips": [.object(item)]]), project) }
     }
-    // While the file is read, the shot moves so 'land' is at 0.1 s: a hit at 0.5 s of the click lands there, its head trimmed at 0:00.
-    let original = project.state.clip(with: shot)!
-    AIClipFollow.beforeCommitForChecks = {
-        AIClipFollow.beforeCommitForChecks = nil
-        project.applyDocumentRepair { $0.update(shot) { ($0.timelineStart, $0.sourceStart, $0.sourceDuration) = (0, 0.65, 0.35) } }
-    }
-    let before = Set(project.state.allClips.map(\.id))
-    let added = try await add(["file": .string(click.path), "hit": 0.5, "follow": .string(follow)])
-    let clip = project.state.allClips.first { !before.contains($0.id) }
-    let now = project.state.clip(with: shot).map { TimelineLinkage.Piece($0).time(atSource: 0.75) } ?? -1
-    motionRequire(!added.isError && clip.map { abs($0.timelineStart) < 0.001 && abs($0.sourceStart - 0.4) < 0.001
-                    && abs($0.timelineStart + (0.5 - $0.sourceStart) - now) < 0.001 && abs(($0.momentTie?.anchor ?? -1) - 0.5) < 0.001 } == true,
-                  "a moment moved to 0.1 s while the file was read: the click's hit lands there, trimmed at 0:00 as hit_at does: \(String(describing: clip))")
-    if let clip { project.applyDocumentRepair { $0.remove(clip.id) } }
-    // The other way round: 'land' at 0.1 s when the call is read (the head trimmed for that), back where it was before the commit.
-    AIClipFollow.beforeCommitForChecks = {
-        AIClipFollow.beforeCommitForChecks = nil
-        project.applyDocumentRepair { $0.update(shot) { $0 = original } }
-    }
-    let earlier = Set(project.state.allClips.map(\.id)), then = TimelineLinkage.Piece(original).time(atSource: 0.75)
-    let again = try await add(["file": .string(click.path), "hit": 0.5, "follow": .string(follow)])
-    let whole = project.state.allClips.first { !earlier.contains($0.id) }
-    motionRequire(!again.isError && whole.map { abs($0.sourceStart) < 0.001 && abs($0.sourceDuration - 1) < 0.001 && abs($0.timelineStart - (then - 0.5)) < 0.001
-                    && abs(($0.momentTie?.anchor ?? -1) - 0.5) < 0.001 } == true,
-                  "a moment moved later while the file was read: the click lands there whole, the head trimmed for the early landing back: \(String(describing: whole))")
-    if let whole { project.applyDocumentRepair { $0.remove(whole.id) } }
+    for sourceIn in [nil, 0.2] as [Double?] { try await landsWhereTheMomentIs(fixture, shot: shot, click: click, sourceIn: sourceIn) }
+    let now = TimelineLinkage.Piece(project.state.clip(with: shot)!).time(atSource: 0.75)
     var reason: String?
     do { _ = try await add(["file": .string(click.path), "follow": [.string(follow)]]) } catch let error as AIToolError { reason = error.details["reason"]?.stringValue }
     motionRequire(reason == "follow_invalid", "a follow that isn't text is refused with a reason: \(reason ?? "none")")
+    // A hit 20 ms outside what plays of the file: hit_at's tolerance takes it, but a tie there would be gone at once (Codex CXSHOTS7 B5).
+    let count = project.state.allClips.count
+    for window in [["source_out": 0.48], ["source_in": 0.52]] as [[String: JSONValue]] {
+        reason = nil
+        do { _ = try await add(window.merging(["file": .string(click.path), "hit": 0.5, "follow": .string(follow)]) { mine, _ in mine }) } catch let error as AIToolError { reason = error.details["reason"]?.stringValue }
+        motionRequire(reason == "hit_outside" && project.state.allClips.count == count, "a hit outside what plays of the file (\(window)) is refused, nothing added: \(reason ?? "not refused")")
+    }
+    // Every effect SkyCut makes can follow, the ones that peak at the very end of their file too (suction; a file's length is rounded).
+    for (preset, duration) in SoundEffectPreset.allCases.map({ ($0.rawValue, nil) }) + [0.5, 0.777, 1.2345].map({ ("suction", $0) }) as [(String, Double?)] {
+        var effect: [String: JSONValue] = ["preset": .string(preset)]
+        if let duration { effect["duration"] = .number(duration) }
+        let before = Set(project.state.allClips.map(\.id)), made = try? await add(["sound_effect": .object(effect), "follow": .string(follow)])
+        let clip = project.state.allClips.first { !before.contains($0.id) }, past = clip.map { ($0.momentTie?.anchor ?? -1) - $0.sourceStart - $0.sourceDuration }
+        motionRequire(made?.isError == false && clip?.momentTie != nil && clip.map { abs($0.timelineStart + ($0.momentTie?.anchor ?? -1) - $0.sourceStart - now) < 0.001 } == true,
+                      "a \(preset) (\(String(describing: duration)) s) follows with its hit on the moment and stays tied, \(String(describing: past)) s past its end")
+        if let clip { project.applyDocumentRepair { $0.remove(clip.id) } }
+    }
+    try await followsOntoATrackThatShows(fixture, shot: shot, add: add)
     // An anchor past a day (a very long recording): no tie the project couldn't read back, so nothing is added.
     var plan = AITimelineEdits.PlannedClip(clip: EditClip(sourceURL: click, isAudioOnly: true, sourceStart: 90_000, sourceDuration: 1), isAudio: true, target: nil)
     plan.start = now
@@ -183,6 +177,65 @@ import SrtFlowMCPKit
     }
     motionRequire(refused == "moment_too_early", "a moment too early for the item by the commit is refused: \(refused ?? "not refused")")
     try await adoptionRefreshesTheRecord(fixture, shot: shot)
+}
+
+/// 'land' moves while the click is read: to 0.1 s (its head trimmed at 0:00, its hit at 0.5 s of it on the moment), then from there back to
+/// where it was (the head back, up to the source_in asked and no further; Codex CXSHOTS6 R6, CXSHOTS7's note).
+@MainActor private func landsWhereTheMomentIs(_ fixture: MotionFixture, shot: UUID, click: URL, sourceIn: Double?) async throws {
+    let project = fixture.project, original = project.state.clip(with: shot)!, from = sourceIn ?? 0
+    var early = original
+    (early.timelineStart, early.sourceStart, early.sourceDuration) = (0, 0.65, 0.35)
+    let there = TimelineLinkage.Piece(original).time(atSource: 0.75)
+    for (moved, start, head) in [(early, 0, 0.4), (original, there - (0.5 - from), from)] as [(EditClip, Double, Double)] {
+        AIClipFollow.beforeCommitForChecks = {
+            AIClipFollow.beforeCommitForChecks = nil
+            project.applyDocumentRepair { $0.update(shot) { $0 = moved } }
+        }
+        var item: [String: JSONValue] = ["file": .string(click.path), "hit": 0.5, "follow": .string("\(AIShortIDs(state: project.state).short(shot)).land")]
+        if let sourceIn { item["source_in"] = .number(sourceIn) }
+        let before = Set(project.state.allClips.map(\.id)), now = TimelineLinkage.Piece(moved).time(atSource: 0.75)
+        let added = try await AICallContext.$current.withValue(fixture.context) { try await AITimelineTools.addClips(AIToolArguments(["clips": [.object(item)]]), project) }
+        let clip = project.state.allClips.first { !before.contains($0.id) }
+        motionRequire(!added.isError && clip.map { abs($0.timelineStart - start) < 0.001 && abs($0.sourceStart - head) < 0.001 && abs($0.sourceDuration - (1 - head)) < 0.001
+                        && abs($0.timelineStart + (0.5 - $0.sourceStart) - now) < 0.001 && abs(($0.momentTie?.anchor ?? -1) - 0.5) < 0.001 } == true,
+                      "a moment moved to \(now) s while the file was read (source_in \(String(describing: sourceIn))): the click's hit lands there, from \(head) s of it: \(String(describing: clip))")
+        if let clip { project.applyDocumentRepair { $0.remove(clip.id) } }
+    }
+}
+
+/// The video track asked for is hidden, or gone by the commit: the drop rule would fall back to V1, where nothing can be tied, so the picture
+/// goes to a new track on top, tied, and the answer says why (Codex CXSHOTS7 B6).
+@MainActor private func followsOntoATrackThatShows(_ fixture: MotionFixture, shot: UUID, add: ([String: JSONValue]) async throws -> AIToolResult) async throws {
+    let project = fixture.project, picture = fixture.root.appendingPathComponent("picture.mov")
+    try FileManager.default.copyItem(at: project.state.clip(with: shot)!.sourceURL, to: picture)
+    for hidden in [true, false] {
+        let lane = EditLane(clips: [EditClip(sourceURL: picture, sourceDuration: 0.5, timelineStart: 90)], isHidden: hidden)
+        project.applyDocumentRepair { $0.overlayTracks.append(lane) }
+        let track = "V\(project.state.overlayTracks.count + 1)", before = Set(project.state.allClips.map(\.id))
+        if !hidden {
+            AIClipFollow.beforeCommitForChecks = {
+                AIClipFollow.beforeCommitForChecks = nil
+                project.applyDocumentRepair { $0.overlayTracks.removeAll { $0.id == lane.id } }
+            }
+        }
+        let added = try await add(["file": .string(picture.path), "track": .string(track), "follow": .string("\(AIShortIDs(state: project.state).short(shot)).land")])
+        let clip = project.state.allClips.first { !before.contains($0.id) }, slot = clip.flatMap { project.state.location(of: $0.id)?.track }
+        var shows = false
+        if case .overlay(let index)? = slot { shows = !project.state.overlayTracks[index].isHidden && index == project.state.overlayTracks.count - 1 }
+        let why = added.payload["added"]?.arrayValue?.first?["adjustments"]?.arrayValue?.compactMap { $0["reason"]?.stringValue } ?? []
+        motionRequire(!added.isError && clip?.momentTie != nil && shows && (!hidden || why.contains("track_hidden")),
+                      "a picture that follows onto a track that is \(hidden ? "hidden" : "gone by the commit") goes to a new one on top, tied: \(String(describing: slot)) \(why)")
+        project.applyDocumentRepair { state in
+            if let clip { state.remove(clip.id) }
+            state.overlayTracks.removeAll { $0.id == lane.id || $0.clips.isEmpty }
+        }
+    }
+    // Wherever else the rules would put it, an item that ends up without its tie refuses the call.
+    var landed = project.state, reason: String?
+    let stray = EditClip(sourceURL: picture, sourceDuration: 0.5, timelineStart: 95)
+    landed.mainClips.append(stray)
+    do { try AIClipFollow.requireTies([stray.id: .init(shot: shot, moment: "land", at: 95)], items: [stray.id: 0], in: landed) } catch let error as AIToolError { reason = error.details["reason"]?.stringValue }
+    motionRequire(reason == "not_tieable", "an item that would end up without its tie is refused: \(reason ?? "not refused")")
 }
 
 /// A render carried into its project's new folder that takes the pair there gives its clip that pair's facts in the record too.
