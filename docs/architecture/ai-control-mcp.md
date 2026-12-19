@@ -1625,13 +1625,15 @@ AI 客户端 ──(MCP：stdio，一行一条 JSON)──▶ skycut-mcp ──(
     restart_neural_engine=true` only asks** (2026-12-19, the [Neural Engine plan](../plans/2026-12-18-neural-engine-status.md);
     the rules: [the Neural Engine](neural-engine.md)). Vision, the sound classifier and Kokoro run only through `NeuralWork`,
     each caller answered by its deadline (a look's frames share 60 s, subject focus 15 s, listen's words 60 s, a voice line
-    60 s): looks say per frame what Vision found or `not checked` and why, with `vision_coverage`; text_scan counts only
-    described frames; subject focus centres and says the Neural Engine was busy; listen describe says `coverage.labels` /
+    60 s): looks say per frame what Vision found or `not checked` and why, with `vision_coverage` over the frames asked for (the
+    ones SkyCut couldn't read apart, `not_read`, their entries `picture: not read`); text_scan concludes nothing with under half
+    of them described; subject focus centres and says the Neural Engine was busy; listen describe says `coverage.labels` /
     `coverage.words`; a Kokoro line fails with `retryable: true`. Every look, shots included, lets its project's line go once it
     has read the project. get_status's `neural_engine` (and get_settings' general section, the same object) reads the one
     report like `motion_rendering`: never a probe. The AI can only ask for a restart (the user's decision 4): the field goes
     alone (else refused, nothing written), runs on no line, and only in slow, stuck or unknown shows the pill and answers
-    `waiting_for_user` and `next_step`; a repeat while pending gets the same answer; both permission modes alike, never a
+    `waiting_for_user` and `next_step`, whose words send the person to Restart… only while it is there (else: nothing to restart
+    now, or one already underway); a repeat while pending gets the same answer; both permission modes alike, never a
     confirm_token. Only the person's click on Restart… restarts it, after macOS's administrator dialog. Catalog: set_settings'
     daily-limit clause moved into its guide topic to make room for the field (no limit raised).
 

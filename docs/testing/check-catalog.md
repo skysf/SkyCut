@@ -1637,27 +1637,44 @@
   `neural_engine` minimal in normal times, every field otherwise, the hint in the App's language and never naming the service,
   get_status and get_settings through the real tools with the same object. `MonitorChecks` — nothing read at launch or in
   normal times, readings only while late or while Settings shows the row, stuck and the pill, the pill through a restart the AI
-  asked for. `WorkChecks` — NeuralWork on a
+  asked for, how long the service has been busy from its readings. `ServiceChecks` also — the remembered lookup, replaced by every
+  fresh scan and dropped by a stop. `WorkChecks` — NeuralWork on a
   hand-fired timer: one reply exactly once (completion, deadline = min(soft deadline, budget left), cancellation, the job's stop
   flag), the slot held until the work returns, two in time and four in all across instances, per-kind caps, two Vision attempts
   that both hang, queued work dropped unstarted at its deadline, a waiting kind starting nothing (also right after its caller
-  waited out the soft deadline, and queued work of it), no slot left only for stale work. The bug's regression guard:
+  waited out the soft deadline, and queued work of it), no slot left only for stale work. `DeadlineChecks` — the clock and the stop
+  flag moved without their timers: queued work past its deadline or cancelled never starts, nor work whose thread or service
+  lookup came late, and a late or cancelled result is no success, for every kind. `RecoveryChecks` — after a replacement, or the
+  person's restart (through the real NeuralEngineRestart with a recorder), an old attempt, also one begun with none running and
+  bound to a since-replaced instance, blocks nothing while a slot is free, before a new instance runs too, and only a fresh
+  attempt's success ends "checking". The bug's regression guard:
   `IsolationChecks` (two Vision calls that never return through `AIVision.analyze` hold only their own slots; a job on
   `MediaReadQueue.analysis` still finishes; reverse test: Vision back on `analysis`, the job never ran) and `PromptReplyChecks`
   (with Vision and the classifier never answering, a 12-frame look, a shots look, subject focus and listen describe answer
   within their shortened budgets with `vision_coverage` / `coverage`, a text_scan concludes nothing, and an edit queued behind
-  the shots look finishes first;
-  reverse test: NeuralWork's deadline taken out, the look and listen describe never answered). `RestartChecks` — the restart
-  against a recorder in place of osascript: the exact AppleScript and root script, the pid, start line and prompt as
-  arguments, every outcome (0, -128, 65, 66, 67, other), stopped vs still ending, no service, a second click, SkyCut's Cancel,
-  quitting and the 10-minute end; the root script run as the user against this check's process, a missing pid and launchd fails
-  closed with 65 or 66 before its kill. `RequestChecks` — set_settings restart_neural_engine=true through the real router:
-  refused in normal times and with another field (nothing written), answered while a look holds the session's line, coalesced,
-  both permission modes alike, Later. Each group was reverse-verified when added (2026-12-19).
+  the shots look lands before it answers; each scenario from fresh capacity, with its own hung call seen to start;
+  reverse test: NeuralWork's deadline taken out, the look and listen describe never answered). A step given up on is cancelled,
+  and reads for listen's words that stall hold only `MediaReadQueue.words`. `UnreadFrameChecks` — a real file cut off after its
+  first 6 s through text_scan, a timeline look, a file look, several files, subject focus, black bars, inspect_video and the shots
+  entries: the moments asked for are counted, the unread ones named, nothing concluded from them, and a composed picture that
+  never comes costs one bounded wait per file. `ChildChecks` — shells of its own: a child past its deadline, asked to end or
+  left at quit is gone within its bound even when it ignores SIGTERM, more output than a pipe holds comes through, and one that
+  left a process holding its output doesn't hold its caller. `RestartChecks` — the restart
+  against a recorder in place of osascript: the exact AppleScript and root script (the start line its last check), the pid, start
+  line and prompt as arguments, every outcome (0, -128, 65, 66, 67, other, no answer), stopped vs still ending and then ended, no
+  service, a second click, SkyCut's Cancel, quitting (the real notification) and the 10-minute end, cancelled only when proven
+  (the same instance, no root script left; finding one by every process's arguments) and else can't tell; the root script run as
+  the user against this check's process, a missing pid and launchd fails closed with 65 or 66 before its kill. `RequestChecks` —
+  set_settings restart_neural_engine=true through the real router: refused in normal times and with another field (nothing
+  written), answered while a look holds the session's line, coalesced, both permission modes alike, Later, no word of a button
+  that isn't there. Each group was reverse-verified when added (2026-12-19).
 - `checks/neural-engine-wiring.sh` (scan guard): Vision's requests, the classifier and Kokoro's load only in their adapters,
   each inside `NeuralWork.shared.run` of its kind, never on `MediaReadQueue`, no task group; every look's budget and
   `vision_coverage`; listen's words one bounded reply; Kokoro on `.cpuAndGPU` and NeuralWork's voice queue; the service's
   path written once; every `neural_engine` answer from `NeuralEngineStatusJSON.current()`; nothing at launch; no string names
-  the service or osascript; administrator rights only in `NeuralEngineRestart`, a restart only from the two buttons' click
-  (a `fileprivate` initializer), quitting ending its child, no `pkill` / `killall` / launchd target; no check runs the real
-  restart (checks inject a recorder). Reverse-verified on each rule it adds (2026-12-19).
+  the service or osascript; an attempt's instance only in the ledger; every look counting the frames it couldn't read, the
+  composer's picture inside its bound, listen's words on their own lines; administrator rights only in `NeuralEngineRestart`,
+  its one way in a click only the two buttons make (a `fileprivate` initializer; the checks' own click only in debug builds and
+  never on the App's restart), its real runner private, its children started and killed only in `NeuralEngineChild`, quitting
+  waiting for their end, the start line the root script's last check, no `pkill` / `killall` / launchd target; no check runs the
+  real restart (checks inject a recorder). Reverse-verified on each rule it adds (2026-12-19).

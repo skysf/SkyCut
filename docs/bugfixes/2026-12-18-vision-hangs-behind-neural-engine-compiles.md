@@ -51,8 +51,20 @@ behind that look; a `listen describe=true` job could hold the one-at-a-time mix 
   `MediaReadQueue`); `checks/MCP/router-wiring.sh` now requires shots to let go like the other looks.
 - A 12-frame look before and after (ABBA, the 49fbc507 build against this branch): the report's section on N3.
 
+The review of these commits (CXNE2) found the same class left in the fix itself, all red before it was fixed:
+- NeuralWork kept its own copy of an attempt's instance, so one begun with no service running kept Vision off for good after
+  the service was replaced; and a stop by the person's restart left the old attempts current until another instance ran, and
+  counted an old attempt's late answer as recovery. Now only the ledger knows an attempt's instance, and a stop retires it.
+- Deadlines were kept only by their timers: expired queued work could still start, a late result still count. They are read
+  themselves at each step.
+- listen's words had a bound, but the step given up on went on, on `analysis`. It is cancelled, on lines of its own.
+- The restart's child was asked to end (SIGTERM) and then waited for without a bound, and "cancelled" was said without proof.
+
 ## Lessons
 
+- A bound on a wait is only half of it: what was given up on still holds something. Say what, cancel it, and keep it off what
+  others need.
+- Copying a fact that can change later (which instance an attempt waits on) makes a second truth: ask the one that is kept up.
 - A framework call that waits on a system service has no upper bound of its own: give it one where it is called, and make
   sure nothing else (a queue, a line, a lane) is held while it waits.
 - One hung request in Vision holds every other Vision request in the process; a second device or a second attempt is no way
