@@ -499,6 +499,8 @@ struct VideoEditTimelineView: View {
     func hoverPeek(_ phase: HoverPhase) {
         switch phase {
         case .active(let point):
+            // The pointer moved: a code shot's tick under it is named by the block it is on (no view per tick, TooltipParts).
+            TooltipParts.shared.pointerMoved()
             // 播放中、拖块、拖框、裁切（`liveEditOrigin`：连续修改的快照还挂着）
             // 都不扫帧。裁切那条只能从 project 上判 —— `isTrimming` 是块内的
             // @State，容器看不见。

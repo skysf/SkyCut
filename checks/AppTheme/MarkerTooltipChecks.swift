@@ -49,5 +49,16 @@ enum MarkerTooltipChecks {
         let inner = TooltipTarget(frame: cap.frame, isMarker: false)
         check(inner.canReplace(block, pointer: pointer) && !block.canReplace(inner, pointer: pointer),
               "The same rule holds for nested ordinary controls")
+
+        // Named places on one control (TooltipParts): measured from its top left, the pointer from the screen's bottom left.
+        let places = [CGRect(x: 70, y: 15, width: 10, height: 25), CGRect(x: 76, y: 30, width: 10, height: 10)]
+            .map { TooltipPart(frame: $0) { Text(verbatim: "Moment") } }
+        let control = CGRect(x: 100, y: 500, width: 150, height: 40)
+        func place(_ x: Double, _ y: Double) -> CGRect? {
+            TooltipParts.place(under: CGPoint(x: 100 + x, y: 540 - y), on: control, among: places)?.frame
+        }
+        check(place(72, 20) == places[0].frame && place(84, 35) == places[1].frame, "The place under the pointer, from the control's top left")
+        check(place(78, 35) == places[1].frame, "Where two overlap, the later one lies on top")
+        check(place(72, 10) == nil && place(120, 20) == nil, "Nothing beside them")
     }
 }

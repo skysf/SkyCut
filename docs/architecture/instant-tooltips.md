@@ -130,6 +130,29 @@ until the next popover opens. The old window-wide suppression then silenced ever
 immediate reuse for standard help and another note. The test panel is transparent to the desktop. Before release, run
 the [marker checklist](clip-markers.md) with a real pointer.
 
+### Named places on one control (2026-12-19)
+
+A control can say something else over small places on it: a code shot's block names the moment whose tick is under the pointer. The
+places are **drawn, not views**: the control keeps the anchor of its own bubble (`instantHelp(verbatim:anchor:)`) and its body sets the
+anchor's `parts`, the places as rectangles from its top left, worked out when asked (never an input of the modifier: a closure there would
+redraw it with every block). `TooltipParts` names the one under the pointer. It learns that the pointer moved from the timeline's one
+continuous hover (`VideoEditTimelineView.hoverPeek` calls `pointerMoved`, before its own guards: names show during playback too), and that
+the control is hovered at all from SwiftUI (the control's own `.onHover`: something else lying over the control takes the pointer as ever).
+
+- A place's name takes the control's; leaving the place takes it away without bringing the control's back.
+- A child of the control with a bubble of its own (a marker's cap, the head of a tied clip) keeps it; the place's name returns after it.
+- A child without one that keeps the pointer (a trim handle) has no place under it: the control leaves it out.
+- A control that can have places sets `parts` always, empty when there are none now: they may come while the pointer rests on it.
+- A place under which something takes presses or has help of its own (the volume line) needs a real target: a tied clip's head has one.
+
+Never give such a place a hover target of its own in the timeline: each is measured again at every step of a scroll
+([the case](../bugfixes/2026-12-19-code-shots-slowed-every-round.md): 108 ticks made scrolling 6 % slower). Nor put targets in and take
+them out with the pointer: that lays the whole timeline out again each time.
+
+`scripts/check-app-theme.sh` checks which place is under the pointer, `scripts/check-instant-tooltip-panel.sh` (section 8) the real panel
+with a pointer it is told of, `scripts/check-motion-placement.sh` `shots` the ticks' places; the real order of hover events, playback and the
+trim handles are the checklist's.
+
 ## 六、本地化：两个重载，标签不能省；文案必须两张表都有
 
 - `instantHelp(_ text: LocalizedStringKey)` —— 写死的文案，查表翻译。
@@ -190,3 +213,6 @@ cover placement, stability and localization separately. Check the feel of a phys
    面板外面不能有一圈黑底白边。
 9. 提示是圆角的气泡，外面没有直角的方框：森林色 / 经典色 × 系统深 / 浅各看一眼（森林色以前系统浅色时是一圈灰的直角、
    深色时是一圈暖白的直角，[案例](../bugfixes/2026-11-11-tooltip-square-frame-in-forest-theme.md)）。
+10. A code shot's ticks (a block drawn large): each names its moment at once, also while playing and after scrolling under a resting pointer;
+    leaving a tick takes the name away; on a trim handle the clip's own name stays; on the head of a tied sound it says "Tied to moment …",
+    also with the volume line right there.
