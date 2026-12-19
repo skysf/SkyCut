@@ -23,6 +23,9 @@ enum AIFrameDescription {
     static let maxFaces = 5
     static let maxTexts = 6
 
+    /// A moment asked for whose picture couldn't be read: that, and nothing about what it shows.
+    static let unread: JSONValue = "not read: SkyCut could not get this moment's picture"
+
     static func describe(_ input: Input) -> JSONValue {
         var object: [String: JSONValue] = ["time": AIFormat.seconds(input.time)]
         switch input.vision {

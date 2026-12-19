@@ -50,7 +50,7 @@ require("Sources/SrtFlow/VideoEditExportGraph.swift", "try requireMotionCaches(s
 # never renders them by itself.
 require("Sources/SrtFlow/AIExportTools.swift", 'if !audioOnly { try await AIMotionFiles.requirePictures(state, projectURL: project.documentURL, for: "Nothing was exported") }')
 require("Sources/SrtFlow/AIInspectionTool.swift", 'if file == nil { try await AIMotionFiles.requirePictures(state, projectURL: project.documentURL, for: "Nothing was inspected") }')
-require("Sources/SrtFlow/AILookTool.swift", "await AIMotionFiles.reporting(state, projectURL: projectURL, at: frames.map(\\.time), in: &payload)")
+require("Sources/SrtFlow/AILookTool.swift", "await AIMotionFiles.reporting(state, projectURL: projectURL, at: times, in: &payload)")
 require("Sources/SrtFlow/FilmProduction/AIFilmProductionTool.swift", "await AIMotionFiles.reporting(state, projectURL: project.documentURL, in: &payload)")
 require("Sources/SrtFlow/VideoEditExportSheet.swift", "motionProblem = await WebMotionReadiness.of(state, projectURL: projectURL).message")
 require("Sources/SrtFlow/WebMotion/WebMotionRecovery.swift", "if cache.cleaned { missing.cleaned.append(current) } else if cache.missing { missing.lost.append(current) }")

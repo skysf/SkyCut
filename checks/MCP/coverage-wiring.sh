@@ -12,7 +12,7 @@ coverage_fail() {
   COVERAGE_FAILED=1
 }
 LOOK_FILE="Sources/SrtFlow/AILookTool.swift"
-if [ "$(grep -c 'AIPictureCoverage.uncovered(state, at: frame.time)' "${LOOK_FILE}" || true)" -ne 1 ] \
+if [ "$(grep -c 'AIPictureCoverage.uncovered(state, at: time)' "${LOOK_FILE}" || true)" -ne 1 ] \
    || [ "$(grep -c 'entry\["uncovered"\]' "${LOOK_FILE}" || true)" -ne 1 ]; then
   coverage_fail "${LOOK_FILE}: look's timeline frames no longer carry uncovered from AIPictureCoverage (bare corners go unreported again)"
 fi

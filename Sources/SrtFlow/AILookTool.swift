@@ -82,21 +82,22 @@ enum AILookTool {
         AICallLines.letGo()
         // The sound renders on its own queue while the frames are composed.
         async let strip = AISoundStripMeasure.strip(sound, state: state)
-        let frames = try await AIFrameComposer.frames(
+        let read = try await AIFrameComposer.frames(
             of: state, at: times, subtitleStyle: state.subtitleStyle(appWide: EncodeQueue.burnIn.burnInStyle)
         )
-        guard !frames.isEmpty else { throw AIToolError("SkyCut could not render the timeline at those times.") }
-        var described: [JSONValue] = []
+        guard !read.frames.isEmpty else {
+            throw AIToolError("SkyCut could not render the timeline at those times: no file on screen then could be read (damaged, or still "
+                + "being copied?). Look at them one by one with file.")
+        }
         // One budget for the whole look's Vision work (Neural Engine plan 7): past it, frames say "not checked".
         let budget = NeuralBudget(seconds: NeuralBudget.look)
         var coverage = AIVisionCoverage()
-        for frame in frames {
-            try Task.checkCancellation()
-            var entry = await describe(frame, budget: budget, coverage: &coverage).objectValue ?? [:]
-            entry["on_screen"] = onScreen(state, at: frame.time, ids: ids)
+        let described = try await entries(times, read, budget: budget, coverage: &coverage).map { time, entry -> JSONValue in
+            var entry = entry
+            entry["on_screen"] = onScreen(state, at: time, ids: ids)
             // Bare edges and corners of the canvas, from the clips' geometry (never from dark pixels): AIPictureCoverage.
-            if let uncovered = AIPictureCoverage.uncovered(state, at: frame.time) { entry["uncovered"] = uncovered }
-            described.append(.object(entry))
+            if let uncovered = AIPictureCoverage.uncovered(state, at: time) { entry["uncovered"] = uncovered }
+            return .object(entry)
         }
         let canvas = VideoEditCompositionBuilder.renderSize(for: state)
         var payload: [String: JSONValue] = [
@@ -105,8 +106,8 @@ enum AILookTool {
             "frames": .array(described),
             "vision_coverage": coverage.json
         ]
-        await AIMotionFiles.reporting(state, projectURL: projectURL, at: frames.map(\.time), in: &payload)
-        return finish(&payload, frames: frames, size: size, wantsImage: wantsImage, sound: try await strip)
+        await AIMotionFiles.reporting(state, projectURL: projectURL, at: times, in: &payload)
+        return finish(&payload, frames: read.frames, size: size, wantsImage: wantsImage, sound: try await strip)
     }
 
     /// 这一刻画面上有谁：看得见的片段（哪条轨）、文字、字幕 —— 看不了图的模型靠它对上号。
@@ -135,10 +136,11 @@ enum AILookTool {
         }
         // A file look does not read the timeline: the calls behind it may go now (AICallLines).
         AICallLines.letGo()
-        var frames: [AIFrameSampler.Frame]
+        let read: AIFrameSampler.Read
+        var times: [Double] = [0]
         var realSize: JSONValue?
         if MediaFileTypes.isImage(url) {
-            frames = AIFrameSampler.image(at: url, maxSide: 1600).map { [AIFrameSampler.Frame(time: 0, image: $0)] } ?? []
+            read = AIFrameSampler.still(url, maxSide: 1600)
             realSize = imageSize(url)
         } else {
             let asset = MediaAssetCache.asset(for: url).asset
@@ -146,14 +148,14 @@ enum AILookTool {
                 throw AIToolError("\(url.lastPathComponent) has no picture. Use listen to measure its sound.")
             }
             let duration = (try? await asset.load(.duration).seconds) ?? 0
-            var times = try requestedTimes(args)
+            times = try requestedTimes(args)
             if times.isEmpty {
                 let from = min(max(0, try args.double("source_in") ?? 0), duration)
                 let to = min(max(from, try args.double("source_out") ?? duration), duration)
                 times = AIFrameSampler.times(from: from, to: to, count: try args.int("count") ?? 6)
             }
             times = times.map { min(max(0, $0), max(0, duration - 0.05)) }
-            frames = await AIFrameSampler.frames(ofVideo: url, at: times, maxSide: 1280, tolerance: 0.1)
+            read = await AIFrameSampler.frames(ofVideo: url, at: times, maxSide: 1280, tolerance: 0.1)
             // 文件本身多大、几帧（不是发给 AI 的缩略图的尺寸：看成片的时候 AI 拿那个当成了成片的尺寸）。
             if let info = await project.mediaProbes.probeVideo(url) {
                 realSize = AIVideoSize.file(
@@ -163,24 +165,20 @@ enum AILookTool {
             }
         }
         // 一帧都取不出来：说为什么（hev1、这台 Mac 解不开、文件不在了）、怎么办（compress_videos 转一份）。
-        guard !frames.isEmpty else { throw AIToolError(await AIUnreadableVideo.reason(for: url)) }
-        var described: [JSONValue] = []
+        guard !read.frames.isEmpty else { throw AIToolError(await AIUnreadableVideo.reason(for: url)) }
         let budget = NeuralBudget(seconds: NeuralBudget.look)
         var coverage = AIVisionCoverage()
-        for frame in frames {
-            try Task.checkCancellation()
-            described.append(await describe(frame, budget: budget, coverage: &coverage))
-        }
+        let described = try await entries(times, read, budget: budget, coverage: &coverage).map { JSONValue.object($0.entry) }
         var payload: [String: JSONValue] = [
             "looked_at": .string(AIWorkspace.shared.display(url)),
             "frames": .array(described),
             "vision_coverage": coverage.json
         ]
         if let realSize { payload[MediaFileTypes.isImage(url) ? "image" : "video"] = realSize }
-        if let first = frames.first?.image {
+        if let first = read.frames.first?.image {
             payload["pictures_scaled_to"] = AIVideoSize.sentImage(width: first.width, height: first.height)
         }
-        return finish(&payload, frames: frames, size: size, wantsImage: wantsImage)
+        return finish(&payload, frames: read.frames, size: size, wantsImage: wantsImage)
     }
 
     /// 图片本身的像素宽高（ImageIO 只读文件头，不解码）。
@@ -206,6 +204,24 @@ enum AILookTool {
         }
         guard times.count <= maxFrames else { throw AIToolError("Look at most \(maxFrames) moments per call.") }
         return times
+    }
+
+    /// One entry per moment asked for, in the order asked: what its picture shows, or that it couldn't be read (it counts in
+    /// `coverage`, and nothing is said about what it shows).
+    private static func entries(
+        _ times: [Double], _ read: AIFrameSampler.Read, budget: NeuralBudget, coverage: inout AIVisionCoverage
+    ) async throws -> [(time: Double, entry: [String: JSONValue])] {
+        coverage.count(missed: read.missed.count)
+        var result: [(time: Double, entry: [String: JSONValue])] = []
+        for time in times {
+            try Task.checkCancellation()
+            var entry: [String: JSONValue] = ["time": AIFormat.seconds(time), "picture": AIFrameDescription.unread]
+            if let frame = read.frames.first(where: { $0.time == time }) {
+                entry = await describe(frame, budget: budget, coverage: &coverage).objectValue ?? [:]
+            }
+            result.append((time, entry))
+        }
+        return result
     }
 
     /// 一帧的文字描述：Vision 认一遍（缩小到 768 再认，够用又快）, within the look's budget; `coverage` counts the frame.

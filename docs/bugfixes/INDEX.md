@@ -165,6 +165,7 @@
 - [2026-11-17 look silently took minutes, the calls behind it were dropped and its result lost](2026-11-17-look-hangs-and-dropped-calls.md) — A read lets its line go once it has read the project; work that can outlast the helper's 120 s answers with a job id first.
 - [2026-11-18 Look misses the project-switch wait](2026-11-18-look-switch-wait-outside-timer.md) — Start the answer deadline before target selection, then bind only the selected project.
 - [2026-10-14 AI 用 look 看转场和成片对不上](2026-10-14-look-transitions-differ-from-export.md) — 写下的「做不到」要么去做、要么在用到的地方说出来；压黑 / 闪白在两侧盖满且不透明时照 xfade 的公式算，否则仍是半程近似。
+- [2026-12-19 Looks dropped the frames they couldn't read and hung on a timeline with a damaged file](2026-12-19-looks-drop-unread-frames.md) — A helper that returns only what it could get hides what it couldn't: return both; a composed picture request over unreadable media never answers, so bound it.
 - [2026-11-06 台数满了却引导再买 Pro](2026-11-06-machine-limit-purchase-guidance.md) — 台数的原因优先：只给管理 Mac / 客服，不给购买入口。
 - [2026-10-02 磁吸开着时改一条音量曲线就合上 V1 的缝](2026-10-02-magnet-closes-v1-gaps-on-any-edit.md) — 会改工程内容的开关是工程的属性；一次编辑只许改它碰到的东西。
 - [2026-08-08 主轨乱序黑帧](2026-08-08-main-track-array-order-black-frame.md) — 主轨按时间顺序，竖版布局。

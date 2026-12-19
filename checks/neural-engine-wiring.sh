@@ -10,6 +10,7 @@
 #   launch code never touches the monitor.
 # - No string table names the service, osascript or an API (the person sees Apple's name, plan 8.3).
 # - An attempt's instance lives only in the ledger: NeuralWork keeps its id and asks which are stale.
+# - Every look counts the frames it couldn't read, and a composed picture is waited for within a bound.
 # - The first app-wide pin on administrator rights: only NeuralEngineRestart asks for them; a restart starts only with a click
 #   value only NeuralEngineRestartButton can make; its children start, and are ended, only in NeuralEngineChild; quitting waits
 #   for the child's end; the real runner is private to the App's one restart, so no check can run it (checks inject a recorder).
@@ -78,6 +79,15 @@ for path in ["Sources/SrtFlow/AILookTool.swift", "Sources/SrtFlow/AILookFiles.sw
             f"{path}: one look budget and vision_coverage in the answer")
 require("NeuralBudget(seconds: NeuralBudget.subjectFocus)" in sources["Sources/SrtFlow/AIPictureProbe.swift"],
         "subject focus has its own 15 s budget")
+
+# Frames that couldn't be read are counted, never dropped; a composed picture has a bound.
+for path in ["Sources/SrtFlow/AILookTool.swift", "Sources/SrtFlow/AILookFiles.swift", "Sources/SrtFlow/AILookShots.swift",
+             "Sources/SrtFlow/AILookText.swift", "Sources/SrtFlow/AIPictureProbe.swift"]:
+    require("coverage.count(missed: " in sources[path], f"{path}: frames it couldn't read count in its coverage")
+composer = sources["Sources/SrtFlow/AIFrameComposer.swift"]
+require("BoundedReply.within(AIFrameComposer.momentWait)" in composer and composer.count("generator.image(") == 1,
+        "AIFrameComposer waits for a composed picture only within momentWait (over unreadable media it never comes)")
+require("batch.missed" in sources["Sources/SrtFlow/AIInspectionPicture.swift"], "inspect_video names unread pictures as a limitation")
 
 # One report for get_status and get_settings; nothing at launch.
 for path in ["Sources/SrtFlow/AIProjectTools.swift", "Sources/SrtFlow/AISettingsTools.swift"]:

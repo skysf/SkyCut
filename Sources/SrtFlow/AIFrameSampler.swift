@@ -9,6 +9,9 @@ import ImageIO
 // 「看」一个文件都从这里拿帧。
 // 不管什么：帧怎么分析（AIBlackBars / AISubjectFocus / AIFrameDescription）、时间线上合成好的画面
 // （AIFrameComposer）。
+// A moment whose picture can't be read (a damaged file, a part still being written) is never dropped in silence: `Read` names it
+// beside the frames, so whoever concludes something counts the moments it asked for, not only the ones it got
+// (docs/bugfixes/2026-12-19-looks-drop-unread-frames.md).
 //
 // 用 `AVAssetImageGenerator` 的 async 接口：它不卡线程，可以在 async 函数里 await（会卡线程的读取另有
 // 规矩，见 docs/architecture/blocking-media-reads.md）。素材从 `MediaAssetCache` 拿，和预览同一份、不另开。
@@ -20,6 +23,17 @@ enum AIFrameSampler {
         var image: CGImage
     }
 
+    /// What came of the moments asked for: the pictures that were read, in order, and the moments whose picture wasn't.
+    struct Read: Sendable {
+        var frames: [Frame] = []
+        var missed: [Double] = []
+        var asked: Int { frames.count + missed.count }
+
+        mutating func add(_ image: CGImage?, at time: Double) {
+            if let image { frames.append(Frame(time: time, image: image)) } else { missed.append(time) }
+        }
+    }
+
     /// 在源时间 [from, to] 里均匀取 `count` 个时刻：每一格的中点（避开首尾的黑场、淡入淡出）。
     static func times(from: Double, to: Double, count: Int) -> [Double] {
         let span = max(0, to - from)
@@ -28,16 +42,21 @@ enum AIFrameSampler {
     }
 
     /// 一段素材用到的那一截里均匀取 `count` 帧（图片素材就是原图那一张）。
-    static func frames(of clip: EditClip, count: Int, maxSide: Int, tolerance: Double = 0.25) async -> [Frame] {
-        if let still = clip.stillImageURL {
-            return image(at: still, maxSide: maxSide).map { [Frame(time: 0, image: $0)] } ?? []
-        }
+    static func frames(of clip: EditClip, count: Int, maxSide: Int, tolerance: Double = 0.25) async -> Read {
+        if let still = clip.stillImageURL { return self.still(still, maxSide: maxSide) }
         let at = times(from: clip.sourceStart, to: clip.sourceStart + clip.sourceDuration, count: count)
         return await frames(ofVideo: clip.sourceURL, at: at, maxSide: maxSide, tolerance: tolerance)
     }
 
-    /// 视频在这几个源时刻的画面；取不到的跳过。`tolerance`（秒）越宽越快（可以就近取关键帧）。
-    static func frames(ofVideo url: URL, at times: [Double], maxSide: Int, tolerance: Double) async -> [Frame] {
+    /// An image file as the one moment a look at it asks for (time 0).
+    static func still(_ url: URL, maxSide: Int) -> Read {
+        var read = Read()
+        read.add(image(at: url, maxSide: maxSide), at: 0)
+        return read
+    }
+
+    /// 视频在这几个源时刻的画面；取不到的记在 `missed` 里。`tolerance`（秒）越宽越快（可以就近取关键帧）。
+    static func frames(ofVideo url: URL, at times: [Double], maxSide: Int, tolerance: Double) async -> Read {
         let generator = AVAssetImageGenerator(asset: MediaAssetCache.asset(for: url).asset)
         generator.appliesPreferredTrackTransform = true
         generator.dynamicRangePolicy = .forceSDR
@@ -45,14 +64,11 @@ enum AIFrameSampler {
         let window = CMTime(seconds: max(0, tolerance), preferredTimescale: 600)
         generator.requestedTimeToleranceBefore = window
         generator.requestedTimeToleranceAfter = window
-        var frames: [Frame] = []
+        var read = Read()
         for time in times {
-            let requested = CMTime(seconds: max(0, time), preferredTimescale: 600)
-            if let image = try? await generator.image(at: requested).image {
-                frames.append(Frame(time: time, image: image))
-            }
+            read.add(try? await generator.image(at: CMTime(seconds: max(0, time), preferredTimescale: 600)).image, at: time)
         }
-        return frames
+        return read
     }
 
     /// 读一张图片（按 EXIF 方向摆正），长边不超过 `maxSide`。

@@ -36,7 +36,7 @@ xcrun swiftc -parse-as-library -target arm64-apple-macosx15.0 -I "${BUILD_DIR}/M
   checks/NeuralEngine/ReportChecks.swift checks/NeuralEngine/MonitorChecks.swift checks/NeuralEngine/WorkChecks.swift \
   checks/NeuralEngine/IsolationChecks.swift checks/NeuralEngine/PromptReplyChecks.swift checks/NeuralEngine/RestartChecks.swift \
   checks/NeuralEngine/RequestChecks.swift checks/NeuralEngine/RecoveryChecks.swift \
-  checks/NeuralEngine/DeadlineChecks.swift checks/NeuralEngine/ChildChecks.swift \
+  checks/NeuralEngine/DeadlineChecks.swift checks/NeuralEngine/UnreadFrameChecks.swift checks/NeuralEngine/ChildChecks.swift \
   @"${BUILD_DIR}/SrtFlow.product/Objects.LinkFileList" -o "${APP}/Contents/MacOS/NeuralEngineCheck"
 # 24 one-second test patterns, each unlike the one before (a hard cut at every second), with a tone: a shots look, a timeline
 # look, subject focus and listen describe all have something to read.
@@ -52,6 +52,18 @@ for source in testsrc2 smptehdbars rgbtestsrc yuvtestsrc pal75bars smptebars tes
 done
 "${FFMPEG}" -hide_banner -loglevel error -nostdin -f concat -safe 0 -i "${ROOT}/work/parts.txt" \
   -f lavfi -i "sine=frequency=440:duration=24" -map 0:v -map 1:a -c:v copy -c:a aac -shortest "${ROOT}/work/shots.mp4"
+# A file macOS opens but can't fully read: every frame its own (no frame needs another), the index at the front, and the last
+# three quarters of its pictures cut off (a download that stopped); and a file with sound only.
+"${FFMPEG}" -hide_banner -loglevel error -nostdin -f lavfi -i "testsrc2=size=640x360:rate=24:duration=24" \
+  -f lavfi -i "sine=frequency=440:duration=24" -c:v libx264 -preset ultrafast -g 1 -pix_fmt yuv420p -c:a aac -movflags +faststart \
+  "${ROOT}/work/entire.mp4"
+"${FFMPEG}" -hide_banner -loglevel error -nostdin -f lavfi -i "sine=frequency=440:duration=3" -c:a aac "${ROOT}/work/tone.m4a"
+python3 - "${ROOT}/work/entire.mp4" "${ROOT}/work/damaged.mp4" <<'PYTHON'
+import sys
+data = open(sys.argv[1], "rb").read()
+start = data.index(b"mdat") + 4
+open(sys.argv[2], "wb").write(data[:start + (len(data) - start) // 4])
+PYTHON
 SRTFLOW_NEURAL_ENGINE_CHECK_DIR="${ROOT}/work" SRTFLOW_SMOKE_SCRIPT="${ROOT}/isolated" SRTFLOW_SMOKE_MUTE=1 \
 python3 - "${APP}/Contents/MacOS/NeuralEngineCheck" <<'PYTHON'
 import subprocess

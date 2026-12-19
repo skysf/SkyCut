@@ -73,8 +73,10 @@ enum AIClipTools {
             if request.removeBlackBars || (request.fit == .fill && request.region == nil && request.crop == nil) {
                 let bars = await AIPictureProbe.blackBars(of: subject)
                 if request.removeBlackBars {
-                    plan.findings["black_bars"] = AIBlackBars.json(bars.measured)
+                    plan.findings["black_bars"] = bars.json
                     usable = bars.active
+                } else if bars.tooFewRead != nil {
+                    plan.findings["black_bars"] = bars.json
                 } else if let measured = bars.measured, !measured.isEmpty {
                     plan.findings["black_bars"] = AIBlackBars.json(measured)
                     plan.findings["warning"] = "The source contains baked-in black bars. fit=fill sizes the full picture; use remove_black_bars=true to frame inside the detected bars."

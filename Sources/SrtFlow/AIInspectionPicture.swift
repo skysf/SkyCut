@@ -41,8 +41,8 @@ enum AIInspectionPicture {
             if token.isCancelled { throw CancellationError() }
             let times = Array(sampling.times[start..<min(start + 12, sampling.times.count)])
             let batch = try await pictures(state, style: style, file: file, at: times)
-            if batch.count != times.count { limitations.append("Some requested pictures were unreadable; missing frames were not treated as black.") }
-            black += batch.filter { AIBlackBars.luma(of: $0.image).map(AIInspection.isBlack) ?? false }.map(\.time)
+            if !batch.missed.isEmpty { limitations.append("Some requested pictures were unreadable; missing frames were not treated as black.") }
+            black += batch.frames.filter { AIBlackBars.luma(of: $0.image).map(AIInspection.isBlack) ?? false }.map(\.time)
         }
         let range = named ?? 0...scope.duration
         var scanned = false
@@ -57,7 +57,7 @@ enum AIInspectionPicture {
     }
 
     /// 时间线那一刻的画面（时间线快照），或者成片文件里的那一帧。
-    static func pictures(_ state: TimelineState, style: BurnInStyle, file: URL?, at times: [Double]) async throws -> [AIFrameSampler.Frame] {
+    static func pictures(_ state: TimelineState, style: BurnInStyle, file: URL?, at times: [Double]) async throws -> AIFrameSampler.Read {
         if let file { return await AIFrameSampler.frames(ofVideo: file, at: times, maxSide: 1280, tolerance: 0.001) }
         return try await AIFrameComposer.frames(of: state, at: times, subtitleStyle: style)
     }

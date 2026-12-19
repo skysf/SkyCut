@@ -60,32 +60,12 @@ enum AILookShots {
         let page = AIShotDetector.page(shots, from: from, size: pageSize)
         guard !page.items.isEmpty else { throw AIToolError("There are no shots after \(from ?? 0) s.") }
 
-        let middles = page.items.map { ($0.shot.start + $0.shot.end) / 2 }
-        let frames = await AIFrameSampler.frames(ofVideo: target.url, at: middles, maxSide: 768, tolerance: 0.2)
-        var described: [JSONValue] = []
-        var labels: [String] = []
+        let middles = page.items.map { middle(of: $0.shot) }
+        let read = await AIFrameSampler.frames(ofVideo: target.url, at: middles, maxSide: 768, tolerance: 0.2)
+        let frames = read.frames
         let budget = NeuralBudget(seconds: NeuralBudget.look)
         var coverage = AIVisionCoverage()
-        for item in page.items {
-            var entry: [String: JSONValue] = ["shot": .number(Double(item.number))]
-            if let clip = target.clip {
-                entry["start"] = AIFormat.seconds(clip.timelineTime(atSource: item.shot.start))
-                entry["end"] = AIFormat.seconds(clip.timelineTime(atSource: item.shot.end))
-                entry["source_in"] = AIFormat.seconds(item.shot.start)
-                entry["source_out"] = AIFormat.seconds(item.shot.end)
-            } else {
-                entry["start"] = AIFormat.seconds(item.shot.start)
-                entry["end"] = AIFormat.seconds(item.shot.end)
-            }
-            if let frame = frames.first(where: { abs($0.time - (item.shot.start + item.shot.end) / 2) < 0.001 }) {
-                try Task.checkCancellation()
-                var seen = await AILookTool.describe(frame, budget: budget, coverage: &coverage).objectValue ?? [:]
-                seen["time"] = nil
-                entry.merge(seen) { mine, _ in mine }
-            }
-            described.append(.object(entry))
-            labels.append(String(format: "#%d %.1fs", item.number, entry["start"]?.doubleValue ?? item.shot.start))
-        }
+        let (described, labels) = try await entries(page.items, clip: target.clip, read, budget: budget, coverage: &coverage)
         var payload: [String: JSONValue] = [
             "looked_at": .string(label),
             "shot_count": .number(Double(shots.count)),
@@ -103,5 +83,41 @@ enum AILookShots {
         let shown = frames.filter { frame in middles.contains { abs($0 - frame.time) < 0.001 } }
         let shownLabels = shown.map { frame in labels[middles.firstIndex { abs($0 - frame.time) < 0.001 } ?? 0] }
         return AILookTool.finish(&payload, frames: shown, labels: shownLabels, size: size, wantsImage: wantsImage)
+    }
+
+    private static func middle(of shot: AIShotDetector.Shot) -> Double { (shot.start + shot.end) / 2 }
+
+    /// One entry and one label per shot: its times, and what its middle frame shows or that the frame couldn't be read (it counts
+    /// in `coverage`, and nothing is said about what the shot shows).
+    static func entries(
+        _ items: [(number: Int, shot: AIShotDetector.Shot)], clip: EditClip?, _ read: AIFrameSampler.Read,
+        budget: NeuralBudget, coverage: inout AIVisionCoverage
+    ) async throws -> (entries: [JSONValue], labels: [String]) {
+        var entries: [JSONValue] = []
+        var labels: [String] = []
+        for item in items {
+            var entry: [String: JSONValue] = ["shot": .number(Double(item.number))]
+            if let clip {
+                entry["start"] = AIFormat.seconds(clip.timelineTime(atSource: item.shot.start))
+                entry["end"] = AIFormat.seconds(clip.timelineTime(atSource: item.shot.end))
+                entry["source_in"] = AIFormat.seconds(item.shot.start)
+                entry["source_out"] = AIFormat.seconds(item.shot.end)
+            } else {
+                entry["start"] = AIFormat.seconds(item.shot.start)
+                entry["end"] = AIFormat.seconds(item.shot.end)
+            }
+            if let frame = read.frames.first(where: { abs($0.time - middle(of: item.shot)) < 0.001 }) {
+                try Task.checkCancellation()
+                var seen = await AILookTool.describe(frame, budget: budget, coverage: &coverage).objectValue ?? [:]
+                seen["time"] = nil
+                entry.merge(seen) { mine, _ in mine }
+            } else {
+                coverage.count(missed: 1)
+                entry["picture"] = AIFrameDescription.unread
+            }
+            entries.append(.object(entry))
+            labels.append(String(format: "#%d %.1fs", item.number, entry["start"]?.doubleValue ?? item.shot.start))
+        }
+        return (entries, labels)
     }
 }

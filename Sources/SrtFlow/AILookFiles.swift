@@ -38,9 +38,9 @@ enum AILookFiles {
         for url in urls {
             try Task.checkCancellation()
             var entry: [String: JSONValue] = ["file": .string(AIWorkspace.shared.display(url))]
-            var frame: AIFrameSampler.Frame?
+            var read = AIFrameSampler.Read()
             if MediaFileTypes.isImage(url) {
-                frame = AIFrameSampler.image(at: url, maxSide: 768).map { AIFrameSampler.Frame(time: 0, image: $0) }
+                read = AIFrameSampler.still(url, maxSide: 768)
             } else {
                 let asset = MediaAssetCache.asset(for: url).asset
                 let duration = (try? await asset.load(.duration).seconds) ?? 0
@@ -49,10 +49,11 @@ enum AILookFiles {
                     entry["note"] = "sound only: measure it with listen"
                 } else {
                     entry["duration"] = AIFormat.seconds(duration)
-                    frame = await AIFrameSampler.frames(ofVideo: url, at: [duration / 2], maxSide: 768, tolerance: 0.5).first
+                    read = await AIFrameSampler.frames(ofVideo: url, at: [duration / 2], maxSide: 768, tolerance: 0.5)
                 }
             }
-            if let frame {
+            coverage.count(missed: read.missed.count)
+            if let frame = read.frames.first {
                 var seen = await AILookTool.describe(frame, budget: budget, coverage: &coverage).objectValue ?? [:]
                 if MediaFileTypes.isImage(url) { seen["time"] = nil }
                 entry.merge(seen) { mine, _ in mine }

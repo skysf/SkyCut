@@ -12,7 +12,8 @@ import SrtFlowMCPKit
 //
 // 只读。点名文件夹以外的文件照规矩问一次。
 // Vision's work shares the look's 60 s budget (NeuralBudget); scanned_frames and every in_frames count only frames it
-// described, and with under half described it draws no subtitle-overlap conclusion and says why (Neural Engine plan 7.2).
+// described. With under half of the frames asked for described (some couldn't be read, or Vision didn't check them) it concludes
+// nothing from what it didn't see, about text or about the subtitles, and says why (Neural Engine plan 7.2).
 
 @MainActor
 enum AILookText {
@@ -36,15 +37,16 @@ enum AILookText {
         let lower = min(target.range.lowerBound, upper)
         guard upper - lower > 0.2 else { throw AIToolError("There is nothing to scan between \(lower) and \(upper) s.") }
         let count = min(maxFrames, max(3, Int(((upper - lower) / spacing).rounded(.up))))
-        let frames = await AIFrameSampler.frames(
+        let read = await AIFrameSampler.frames(
             ofVideo: target.url, at: AIFrameSampler.times(from: lower, to: upper, count: count), maxSide: 1280, tolerance: 0.5
         )
-        guard !frames.isEmpty else { throw AIToolError(await AIUnreadableVideo.reason(for: target.url)) }
+        guard !read.frames.isEmpty else { throw AIToolError(await AIUnreadableVideo.reason(for: target.url)) }
         // Only frames Vision described count, so every share's denominator is the described frames (Neural Engine plan 7.2).
         var scanned: [AITextRegions.Frame] = []
         let budget = NeuralBudget(seconds: NeuralBudget.look)
         var coverage = AIVisionCoverage()
-        for frame in frames {
+        coverage.count(missed: read.missed.count)
+        for frame in read.frames {
             try Task.checkCancellation()
             let answer = await AIVision.analyze(frame.image, .text, budget: budget)
             coverage.count(answer)
@@ -54,11 +56,14 @@ enum AILookText {
         let timeline: (Double) -> Double = { target.clip?.timelineTime(atSource: $0) ?? $0 }
         var payload = AITextRegions.json(report, timeline: timeline)
         // With under half the frames described there is too little to conclude anything from what wasn't seen: "no text stays on
-        // screen" and the subtitle-overlap check become "not checked" with why; text that was seen stays, its shares over the
-        // described frames.
+        // screen", what is missing beside the text that was seen, and the subtitle-overlap check become "not checked" with why;
+        // text that was seen stays, its shares over the described frames.
         let unchecked = coverage.mostlyDescribed ? nil
-            : "not checked: Vision described \(coverage.described) of \(coverage.of) frames, under half (\(coverage.why ?? "no answer"))"
-        if let unchecked, payload["found"] != nil { payload["found"] = .string(unchecked + "; whether text stays on screen isn't known") }
+            : "not checked: Vision described \(coverage.described) of \(coverage.of) frames, under half (\(coverage.reasons))"
+        if let unchecked {
+            payload["found"] = .string(unchecked + (payload["found"] == nil ? "; other text may stay on screen too"
+                : "; whether text stays on screen isn't known"))
+        }
         // 看的是时间线上的一段：再给出盖住它的 set_shape 参数（源画面上的框换成画布上的；方案第 56 条）。
         if let clip = target.clip {
             let canvas = VideoEditCompositionBuilder.renderSize(for: state)

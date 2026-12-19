@@ -20,6 +20,8 @@ import SrtFlowMCPKit
 //   Cancel, quitting, the 10-minute end, what SkyCut can't tell); the root script failing closed as the user. Never the real
 //   runner, never a signal to anything but the checks' own children.
 // - RecoveryChecks: after a replacement or a stop, old attempts block nothing and prove nothing.
+// - UnreadFrameChecks: looks, text_scan, subject focus, black bars and inspect_video on a damaged file conclude nothing from the
+//   frames they couldn't read, and none of them hangs on it.
 // - RequestChecks: set_settings restart_neural_engine=true through the real router: alone or refused, on no line, coalesced,
 //   only in slow / stuck / unknown, both permission modes alike.
 @main enum NeuralEngineChecks {
@@ -49,6 +51,11 @@ import SrtFlowMCPKit
         await runRestartChecks()
         await runRecoveryChecks()
         await runRequestChecks()
+        do {
+            try await runUnreadFrameChecks(work)
+        } catch {
+            check(false, "the unread-frame checks stopped: \(error)")
+        }
         if NeuralCheckLog.failures > 0 {
             print("FAIL: \(NeuralCheckLog.failures) Neural Engine checks")
             UserDefaults.standard.removePersistentDomain(forName: domain)
