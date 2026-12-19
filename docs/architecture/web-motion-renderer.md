@@ -319,6 +319,15 @@ after it loads. Never size a view from a display's scale, and never assume one s
 Renderer version 2 is the first with the pin. On a Retina display, version 1 drew small text larger. Version 3 (2026-12-13) writes opaque
 pages as HEVC; the frames themselves are version 2's.
 
+**One kind of scroll bars (2026-12-19).** The helper pins its pages to the overlay kind before the first web view
+(`ScrollBars.pinToOverlay`: `AppleShowScrollBars` = `WhenScrolling` in this process's argument domain, which outranks the person's
+setting here and is never written anywhere). No frame shows that kind, also while a page scrolls itself. With a mouse, with "Show
+scroll bars: Always" and on GitHub's virtual Macs (measured there: overlay when a process starts, legacy within 3 s), macOS gives pages
+the legacy kind: a page a few pixels taller than its frame was laid out 17 px narrower with a bar in its movie, and an opaque one read
+as see-through ([case](../bugfixes/2026-12-19-web-motion-scroll-bars-in-movies.md)). The version stays 3: a Mac with a trackpad draws exactly what it
+drew, and elsewhere the next explicit whole render draws a movie from SkyCut 0.18.85 or before again anyway (no receipt of that time binds it:
+[code shots](code-shots.md) item 16). Never let a page's pixels depend on a setting or a device of the Mac it is drawn on.
+
 **Code shots bump nothing** (2026-12-19): a page that names no methods gets byte-identical scripts and the `about:blank` load,
 so its pixels and its key stay as they were and no existing movie renders again; the renderer is still version 3. The key
 (section 15) gains parts only where they apply: the method and, for `webgpu` and `webgl2`, the adapter's identity (vendor,

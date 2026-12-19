@@ -107,6 +107,14 @@ for needle in '"url-filter":".*"},"action":{"type":"block"}' 'configuration.webs
   fi
 done
 
+# A Mac with a mouse puts scroll bars into every page larger than its frame (2026-12-19): the kind is pinned before the first web view.
+PINNED="$(line_of 'ScrollBars.pinToOverlay()' "${HELPER_DIR}/main.swift")"
+RUNS="$(line_of 'await HelperRun(request: request).run()' "${HELPER_DIR}/main.swift")"
+if [ -z "${PINNED}" ] || [ -z "${RUNS}" ] || [ "${PINNED}" -ge "${RUNS}" ] \
+  || [ "$(count 'arguments["AppleShowScrollBars"] = "WhenScrolling"' "${HELPER_DIR}/ScrollBars.swift")" -ne 1 ]; then
+  fail "the helper must pin its pages to overlay scroll bars (ScrollBars.pinToOverlay) before it runs: a page would draw another movie on a Mac with a mouse"
+fi
+
 echo "==> 5. document.fonts.ready only while fonts are loading"
 CLOCK="${HELPER_DIR}/PageClock.swift"
 if [ "$(count "if (document.fonts && document.fonts.status !== 'loaded') await document.fonts.ready;" "${CLOCK}")" -ne 1 ] \

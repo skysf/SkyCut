@@ -23,6 +23,7 @@ Task { @MainActor in
     if wanted("alpha") { await AlphaChecks.run() }
     if wanted("format") { await FormatChecks.run() }
     if wanted("scale") { await ScaleChecks.run() }
+    if wanted("bars") { await ScrollBarChecks.run() }
     if wanted("secure") { await SecureChecks.run() }
     if wanted("gpu") { await GPUChecks.run() }
     if wanted("methods") { await MethodChecks.run() }

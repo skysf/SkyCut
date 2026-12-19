@@ -8,7 +8,9 @@
 #   - formats: opaque pages are HEVC with every frame whole, see-through ones ProRes 4444 with alpha from the first frame on (also when
 #     they turn see-through late), the 10-bit colours are exact, a missing / failing / stuck HEVC encoder never costs a render;
 #   - backing scale: views given a Retina, a 1x or mixed scales (injected) draw the same frames, never a refusal;
-#   - the secure origin a webgpu attempt loads at, proven by the calibration run under the lock (and refused where it isn't);
+#   - scroll bars: a page larger than its frame draws the same on a Mac that always shows them, and no frame has them;
+#   - the secure origin a webgpu attempt loads at, proven by the calibration run under the lock (and refused where it isn't), with the
+#     reach and hostile pages loaded there, also on a runner without WebGPU;
 #     WebGPU drawn through the OffscreenCanvas pattern on every frame (without an adapter the gpu group fails unless
 #     SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1 says the runner has none); the ladder's methods, injected capability failures,
 #     WebGPU switched off (docs/plans/2026-12-18-code-shots.md, section 8);
