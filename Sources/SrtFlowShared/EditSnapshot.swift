@@ -20,6 +20,9 @@ public struct EditSnapshot: Codable, Equatable, Sendable {
     public var items: [SnapshotItem]
     /// Pairs SkyCut knows to be in step at another offset than this timeline holds (EditPairs): a "before" read drifted.
     public var inStep: [PairInStep] = []
+    /// The clips no track above holds, since nothing of them is shown or heard (a muted sound, a sound on a hidden lane): still on the
+    /// timeline, so never read as gone (EditMomentItems).
+    public var silent: [SnapshotPlace] = []
     /// Code shots' pieces with their moments, the items tied to them and every heard voice (EditSnapshotShots); empty without
     /// code shots or ties.
     public var shots: [SnapshotShot] = []

@@ -2028,6 +2028,8 @@
 "Moment “%@” is gone" = "“%@”时刻没有了";
 "Moment “%@” trimmed out" = "“%@”时刻被裁掉了";
 "Motion on %@ rendered again" = "%@ 的动效重新渲染了";
+"No longer tied to moment “%@”" = "不再绑在“%@”时刻上";
+"Tie to moment “%@” changed" = "和“%@”时刻的绑定改了";
 "Not on moment “%@”: Linkage was off" = "没对上“%@”时刻：当时联动关着";
 "Not on moment “%@”: it would start before 0:00" = "没对上“%@”时刻：会落到 0:00 之前";
 "Not on moment “%@”: it would cover other speech" = "没对上“%@”时刻：会压住别的人声";

@@ -2026,6 +2026,8 @@
 "Moment “%@” is gone" = "El momento «%@» ya no está";
 "Moment “%@” trimmed out" = "El momento «%@» quedó recortado";
 "Motion on %@ rendered again" = "Animación de %@ renderizada de nuevo";
+"No longer tied to moment “%@”" = "Ya no está atado al momento «%@»";
+"Tie to moment “%@” changed" = "Cambió su atadura al momento «%@»";
 "Not on moment “%@”: Linkage was off" = "No está en el momento «%@»: la vinculación estaba desactivada";
 "Not on moment “%@”: it would start before 0:00" = "No está en el momento «%@»: empezaría antes de 0:00";
 "Not on moment “%@”: it would cover other speech" = "No está en el momento «%@»: taparía otra voz";

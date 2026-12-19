@@ -73,7 +73,8 @@ enum MCPGuideTimelineEditTopics {
             With code shots, moments says what the round did to them: moments moved, new, gone or not_shown (trimmed out); \
             drawn_again (the same page under another movie: another method or rendering environment) and stepped_down (drawn \
             with a simpler method: look at it); part_renders (only the redrawn seconds changed, the kept ones are the very \
-            frames they were); followed (tied items that moved with their moment); off_moment (tied items off_by seconds off \
+            frames they were); ties (made, removed or changed: what follows which moment now); followed (tied items that moved \
+            with their moment); off_moment (tied items off_by seconds off \
             their moment, with why: before_start, voice_over_voice, other_system or linkage_off: move them back or tie them \
             again with set_motion ties); near_moment (items and V1 cuts that sat on a moment and no longer do; gone: a tied \
             item merged into another or deleted).

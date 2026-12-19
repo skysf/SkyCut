@@ -3,10 +3,11 @@ import Foundation
 // MARK: - Code shots and what is tied to them, as a snapshot holds them (code-shots plan section 9)
 //
 // What it covers: the plain values the App's adapter adds to a snapshot for its code shots (web-motion clips): each shot's piece
-// with its moments where this piece puts them, the movie it plays (its key, where it was drawn, how, and for a composite the movie
-// its kept frames came from and what its last part render drew), every item tied to a moment with where its anchor sits, every heard
-// voice, and the Linkage switch. Every value arrives measured and mapped (the App's `MotionMomentTimes` call, its voice rule): this
-// module only compares (EditMoments). A snapshot without code shots or ties has none of them.
+// with its moments and its page's hit where this piece puts them, the movie it plays (its key, where it was drawn, how, and for a part
+// render whose receipt proves it the movie it kept frames of and the frames it drew), every item tied to a moment with its anchor and
+// where that sits, the clips no track holds (they are still there), every heard voice, and the Linkage switch. Every value arrives measured, mapped and proven (the App's
+// `MotionMomentTimes` call, its voice rule, its movies' receipts): this module only compares (EditMoments). A snapshot without code
+// shots or ties has none of them.
 // What it doesn't: the comparison (EditMoments), the rest of the snapshot (EditSnapshot).
 
 /// One code shot's piece on the timeline.
@@ -29,17 +30,20 @@ public struct SnapshotShot: Codable, Equatable, Sendable {
     public var environment: String
     /// Its moments in the page's order; nil when the movie knows none (rendered before code shots): unknown, never "none".
     public var moments: [SnapshotMoment]?
+    /// Its page's hit (the record's own time, which a page never declares): ties name it `hit`, as they name a moment. nil when it has
+    /// none, or when the movie knows no moments (what ties can't name either).
+    public var hit: SnapshotMoment?
     /// How it was drawn, for a page that names its methods.
     public var method: SnapshotMethod?
-    /// A shot drawn in parts.
+    /// What its movie's receipt proves of a part render (kept frames byte for byte the base's); nil when nothing is proven.
     public var composite: SnapshotComposite?
-    /// The SHA-256 of the movie file this piece plays, when its receipt binds the file as it is; nil otherwise (only the side a
-    /// part render may have kept frames of needs it).
+    /// The SHA-256 of the movie this piece played, proven by its receipt for the very file this side was taken with; nil otherwise
+    /// (only the side a part render may have kept frames of needs it).
     public var movieDigest: String?
 
     public init(id: String, track: String, start: Double, end: Double, sourceStart: Double, speed: Double = 1, page: String,
-                movie: String? = nil, environment: String = "", moments: [SnapshotMoment]? = nil, method: SnapshotMethod? = nil,
-                composite: SnapshotComposite? = nil, movieDigest: String? = nil) {
+                movie: String? = nil, environment: String = "", moments: [SnapshotMoment]? = nil, hit: SnapshotMoment? = nil,
+                method: SnapshotMethod? = nil, composite: SnapshotComposite? = nil, movieDigest: String? = nil) {
         self.id = id
         self.track = track
         self.start = start
@@ -50,6 +54,7 @@ public struct SnapshotShot: Codable, Equatable, Sendable {
         self.movie = movie
         self.environment = environment
         self.moments = moments
+        self.hit = hit
         self.method = method
         self.composite = composite
         self.movieDigest = movieDigest
@@ -98,11 +103,11 @@ public struct SnapshotMethod: Codable, Equatable, Sendable {
     public var steppedDown: Bool { used != wanted }
 }
 
-/// A composite movie's recipe, as far as the receipt needs it.
+/// A part render, as its movie's receipt proves it: every frame it didn't draw is byte for byte the base movie's.
 public struct SnapshotComposite: Codable, Equatable, Sendable {
-    /// The SHA-256 of the movie its last part render kept samples of.
+    /// The SHA-256 of the movie it kept frames of.
     public var base: String
-    /// The page seconds that render drew (its encode's parts).
+    /// The page seconds it drew.
     public var redrawn: [SourceSpan]
 
     public init(base: String, redrawn: [SourceSpan]) {
@@ -121,6 +126,9 @@ public struct SnapshotTie: Codable, Equatable, Sendable {
     public var moment: String
     /// Its anchor sits on the moment's time plus this.
     public var offset: Double
+    /// The item's own second tied to the moment: a clip's media second (as its piece's source range counts them), else seconds from the
+    /// item's start (nil: not known).
+    public var anchor: Double?
     /// Where its anchor sits on the timeline; nil when the anchor isn't inside the item any more.
     public var anchorAt: Double?
     /// Its span on the timeline.
@@ -128,16 +136,17 @@ public struct SnapshotTie: Codable, Equatable, Sendable {
     public var end: Double
     /// A heard voice: following never lands it over another heard voice.
     public var voice: Bool
-    /// What moves with it when it follows: a tied line's translations made from it alone, a tied narration's own lines.
+    /// What moves with it when it follows: a tied line's translations, a tied narration's own lines and their translations.
     public var followers: [SnapshotFollower]
 
-    public init(item: String, kind: String, shot: String, moment: String, offset: Double, anchorAt: Double?, start: Double,
-                end: Double, voice: Bool = false, followers: [SnapshotFollower] = []) {
+    public init(item: String, kind: String, shot: String, moment: String, offset: Double, anchor: Double? = nil, anchorAt: Double?,
+                start: Double, end: Double, voice: Bool = false, followers: [SnapshotFollower] = []) {
         self.item = item
         self.kind = kind
         self.shot = shot
         self.moment = moment
         self.offset = offset
+        self.anchor = anchor
         self.anchorAt = anchorAt
         self.start = start
         self.end = end
@@ -154,6 +163,20 @@ public struct SnapshotFollower: Codable, Equatable, Sendable {
     public init(id: String, kind: String) {
         self.id = id
         self.kind = kind
+    }
+}
+
+/// A clip that is on the timeline and on none of the snapshot's tracks: where it is and the media seconds it would play.
+public struct SnapshotPlace: Codable, Equatable, Sendable {
+    public var id: String
+    public var asset: String
+    public var start: Double
+    public var end: Double
+    public var sourceStart: Double
+    public var speed: Double
+
+    public init(id: String, asset: String, start: Double, end: Double, sourceStart: Double, speed: Double = 1) {
+        (self.id, self.asset, self.start, self.end, self.sourceStart, self.speed) = (id, asset, start, end, sourceStart, speed)
     }
 }
 

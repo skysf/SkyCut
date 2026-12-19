@@ -37,12 +37,13 @@ enum WebMotionReceipts {
         (try? Data(contentsOf: url(beside: movie))).flatMap { try? JSONDecoder().decode(WebMotionResult.self, from: $0) }
     }
 
-    /// The SHA-256 a passed receipt binds `movie` to, while the file is the very one it names (a stat): read only, never hashed or
-    /// written (the edit receipt asks it: reading changes nothing). nil for a receipt from before code shots, a copy, or none.
-    static func boundDigest(_ movie: URL) -> String? {
-        guard let result = read(beside: movie), result.passedEveryCheck, let digest = result.movieSHA256, let file = result.movieFile,
-              WebMotionFileIdentity.of(movie) == file else { return nil }
-        return digest
+    /// The passed receipt that binds the movie which was `file` when its caller looked (an identity frozen then, never taken now): read
+    /// only, nothing hashed or written (the edit receipt asks it: reading changes nothing). nil for another file there since, a copy, a
+    /// receipt from before code shots, or none.
+    static func bound(_ movie: URL, as file: EditContentHashes.FileIdentity?) -> WebMotionResult? {
+        guard let file, let result = read(beside: movie), result.passedEveryCheck, result.movieSHA256 != nil, let bound = result.movieFile,
+              file.isFile(bound) else { return nil }
+        return result
     }
 
     /// The receipt that makes `movie` a cache hit, or nil. May hash the movie once (a copy) and write the receipt again.

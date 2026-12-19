@@ -5,7 +5,8 @@ import Foundation
 // What it covers: three of the four counts in the AI banner's popover, from a receipt alone:
 // - changed: what the round changed: the whole film's properties (`output`), every run change (`changes`), runs that moved
 //   against what is around them (`moves`), holes that opened or closed (`gaps`), texts, shapes, filters and subtitle cues
-//   (`items`), and a code shot's moments that moved, appeared, went or are no longer shown and shots drawn again (`moments`);
+//   (`items`), and a code shot's moments that moved, appeared, went or are no longer shown, shots drawn again and ties made,
+//   removed or changed (`moments`);
 // - needs a look: the findings a person should watch: each cut with a side on speech or on other sound, a click hint, or a
 //   word it splits, counted once per cut; a split word at no listed cut; each picture out of step with its own sound or no
 //   longer linked to it; each replaced sound that needs a look at the lips; each subtitle that no longer matches the words

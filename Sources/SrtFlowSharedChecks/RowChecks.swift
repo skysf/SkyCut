@@ -30,7 +30,7 @@ private let everyKind: [(SpotReason, SpotGroup)] = [
     (.cut(track: "V1", verdicts: [.quietSpot]), .plain), (.cut(track: "V1", verdicts: [.fileEdge, .inPause]), .plain),
     (.moved(track: "A2", sound: true, shift: 0.2), .plain), (.edited(track: "V1", sound: false), .plain),
     (.item("text", .added), .plain), (.moment("shatter", .moved), .plain), (.moment("land", .hidden), .plain),
-    (.drawnAgain(track: "V2"), .plain)
+    (.drawnAgain(track: "V2"), .plain), (.tie("land", .made), .plain), (.tie("land", .removed), .plain)
 ]
 
 private func checkGroups() {

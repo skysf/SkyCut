@@ -49,6 +49,8 @@ runKindChecks()
 runRowChecks()
 runMomentChecks()
 runReceiptMomentChecks()
+runReceiptMomentProofChecks()
+runGoldenReceiptChecks()
 runRecipeChecks()
 runPerformanceChecks()
 

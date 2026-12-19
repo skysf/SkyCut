@@ -78,14 +78,14 @@ public struct EditDiff: Equatable, Sendable {
                                      before: runsBefore[id] ?? [], after: runsAfter[id] ?? [], epsilon: epsilon)
         }
         let crossMoves = moves(across: &tracks, epsilon: epsilon)
-        let picture = tracks.first { $0.track == "picture:main" }
-        let followed = EditMoments.followed(before: before, after: after, epsilon: epsilon)
-        let shifts = Dictionary(followed.map { ($0.item, $0.shift) }, uniquingKeysWith: { first, _ in first })
-        return EditDiff(
+        var diff = EditDiff(
             before: before, after: after, tolerances: tolerances, tracks: tracks, crossMoves: crossMoves,
-            output: EditOutputDiff.changes(before.output, after.output, epsilon: epsilon),
-            items: EditOutputDiff.items(before, after, picture: picture, followed: shifts, epsilon: epsilon), followed: followed
+            output: EditOutputDiff.changes(before.output, after.output, epsilon: epsilon), items: []
         )
+        // What moved with a moment (told by the runs already matched), then the items' own changes, which it explains.
+        diff.followed = EditMoments.followed(diff)
+        diff.items = EditOutputDiff.items(before, after, picture: diff.track("picture:main"), followed: diff.followedShifts, epsilon: epsilon)
+        return diff
     }
 
     /// Runs removed from one track and added to another of the same kind with the same content: moved, not removed and added.

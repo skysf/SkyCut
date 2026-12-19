@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Every stored field the edit receipt sees, and how (docs/architecture/edit-receipt.md, "Every stored field")
 //
 // What it covers: one table per stored type of a timeline (TimelineState, EditClip, EditLane, the subtitle cue, document and
-// companion with each line's meta, texts, shapes, filters, a code shot's record and what its movie records). Each field is a
+// companion with each line's meta, texts, shapes, filters, a code shot's record and what its movie records, a tie). Each field is a
 // setting (compared in the clip's or item's canonical form), compared by the snapshot in its own way (named), or left out with
 // the reason. The settings' canonical forms are built from these
 // tables, and scripts/check-edit-receipt.sh fails while any stored field is missing from its table (a new field is reported
@@ -103,9 +103,17 @@ enum EditSnapshotFields {
         "momentTie": tie
     ]
 
-    /// A tie to a code shot's moment (code-shots plan 6.3): where the item plays is compared as always; whether it is on its moment,
-    /// followed it or was left off it, in the moments section.
-    private static let tie: Use = .compared("the moments section: followed, off_moment, near_moment (EditMoments)")
+    /// A tie to a code shot's moment (code-shots plan 6.3): where the item plays is compared as always; the tie itself (`momentTie`), and
+    /// whether the item is on its moment, followed it or was left off it, in the moments section.
+    private static let tie: Use = .compared("the moments section: ties, followed, off_moment, near_moment (EditSnapshotFields.momentTie)")
+
+    /// One tie's own values (`MomentTie`): another of any is another tie (EditMomentTies).
+    static let momentTie: [String: Use] = [
+        "shot": .compared("the shot it names; another piece of the same placement is the same shot"),
+        "moment": .compared("the moment it names"),
+        "anchor": .compared("the item's second tied to it"),
+        "offset": .compared("how far from the moment that second sits")
+    ]
 
     /// A code shot's record (`EditClip.webMotion`): everything but its provenance is its asset identity (the page, its parameters, its
     /// recipe and earlier pages), so another value is another render of the shot; its provenance is the movie's (`motionProvenance`).
@@ -128,8 +136,23 @@ enum EditSnapshotFields {
         "webKit": .compared("where it was drawn: another rendering environment"),
         "fonts": .excluded("the fonts it drew with: part of the movie's key, which is compared"),
         "renderedAt": .excluded("when it was drawn: not what it shows"),
-        "moments": .compared("the moments section: moved, new, gone, not shown"),
-        "method": .compared("the moments section: drawn with a simpler method")
+        "moments": .compared("the moments section: moved, new, gone, not shown (EditSnapshotFields.motionMoment)"),
+        "method": .compared("the moments section: drawn with another or a simpler method (EditSnapshotFields.motionMethod)")
+    ]
+
+    /// How a code shot's movie was drawn (`WebMotionClipProvenance.method`).
+    static let motionMethod: [String: Use] = [
+        "used": .compared("another method under the same page is drawn again; a simpler one than wanted needs a look"),
+        "wanted": .compared("the method the page asks for first: a simpler drawing than it needs a look"),
+        "why": .excluded("what the render said about a simpler method: told with it (its reason), not what the film shows"),
+        "kind": .excluded("that cause as a kind, for the person's words in the inspector: not what the film shows")
+    ]
+
+    /// One of a code shot's moments as its movie has it (`WebMotionClipProvenance.moments`).
+    static let motionMoment: [String: Use] = [
+        "name": .compared("which moment it is"),
+        "frame": .excluded("the frame its time is: the time is compared"),
+        "time": .compared("where it is in the page")
     ]
 
     static let lane: [String: Use] = [

@@ -59,6 +59,9 @@ private func checkSpotTexts() {
     checkEqual(SpotReason.moment("shatter", .gone).text, "moment “shatter” gone", "a moment gone")
     checkEqual(SpotReason.moment("shatter", .hidden).text, "moment “shatter” no longer shown", "a moment trimmed out")
     checkEqual(SpotReason.drawnAgain(track: "V2").text, "V2 code shot drawn again", "a shot drawn again")
+    checkEqual(SpotReason.tie("land", .made).text, "tied to moment “land”", "a tie made")
+    checkEqual(SpotReason.tie("land", .removed).text, "no longer tied to moment “land”", "a tie removed")
+    checkEqual(SpotReason.tie("land", .changed).text, "tie to moment “land” changed", "a tie changed")
     checkEqual(SpotReason.offMoment("shatter", why: .linkageOff).text,
                "tied item off moment “shatter”: the Linkage switch was off", "a tied item off its moment")
     checkEqual(SpotReason.offMoment("shatter", why: .otherSystem).text,
