@@ -200,7 +200,7 @@ enum TimelineLinkage {
     static func follow(from before: TimelineState, to after: inout TimelineState, deletesContent: Bool) -> Report {
         let mainMoved = signature(of: before) != signature(of: after)
         // The items tied to a code shot's moment are their moment's: V1's rules leave them alone (rule 14, code-shots plan 6.4).
-        let owned = TimelineMomentFollow.owned(in: after), shielded = TimelineMomentFollow.translations(in: after).partly
+        let owned = TimelineMomentFollow.owned(in: after), shielded = mainMoved ? TimelineMomentFollow.translations(in: after).partly : []
         var landing = (lanes: Set<UUID>(), texts: Set<UUID>(), filters: Set<UUID>())
         var report = mainMoved ? followMain(from: before, to: &after, deletesContent: deletesContent, owned: owned, shielded: shielded,
                                              landing: &landing) : Report()

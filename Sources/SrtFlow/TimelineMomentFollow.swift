@@ -90,19 +90,25 @@ enum TimelineMomentFollow {
         return Set(tied(in: state).map(\.id)).union(translations(in: state).full.keys)
     }
 
-    /// Translations with a tied line among the ones they were made from (Codex CXSHOTS4 C8, CXSHOTS6 R5). `full`: every line there is
-    /// tied, whatever moments they follow, so the translation is their moments' (V1's rules skip it) and moves when they move by one shift;
-    /// `partly`: some are, and V1's rules may move it but never delete it while a tied line stays. Translation → its lines there.
+    /// The translations that go with tied lines (Codex CXSHOTS4 C8, CXSHOTS6 R5): every line each was made from is tied, whatever moments they
+    /// follow, so it is their moments' (V1's rules skip it) and moves when those move by one shift. `originals`: the original lines there are,
+    /// so a deleted one doesn't count (nil: every line it names does). Translation → its lines. The edit receipt asks it too.
+    static func translations(_ links: [UUID: TranslationLink], of lines: [UUID: MomentTie], among originals: Set<UUID>? = nil) -> [UUID: [UUID]] {
+        links.compactMapValues { link in
+            let sources = originals.map { there in link.sourceIDs.filter(there.contains) } ?? link.sourceIDs
+            return sources.isEmpty || sources.contains { lines[$0] == nil } ? nil : sources
+        }
+    }
+
+    /// `full`: the ones above, as the timeline has them; `partly`: only some of their lines are tied, so V1's rules may move one but never
+    /// delete it while a tied line it was made from stays (R5).
     static func translations(in state: TimelineState) -> (full: [UUID: [UUID]], partly: Set<UUID>) {
         guard let companion = state.subtitleCompanion, !companion.translationLinks.isEmpty, hasTies(state) else { return ([:], []) }
         let originals = Set(state.subtitleCues(of: .original).map(\.id))
-        var full: [UUID: [UUID]] = [:], partly: Set<UUID> = []
-        for (translation, link) in companion.translationLinks {
-            let lines = link.sourceIDs.filter(originals.contains), tied = lines.filter { companion.cueMeta[$0]?.tie != nil }
-            if tied.isEmpty { continue }
-            if tied.count == lines.count { full[translation] = lines } else { partly.insert(translation) }
-        }
-        return (full, partly)
+        let lines = companion.cueMeta.compactMapValues(\.tie).filter { originals.contains($0.key) }
+        let full = translations(companion.translationLinks, of: lines, among: originals)
+        let partly = companion.translationLinks.filter { id, link in full[id] == nil && link.sourceIDs.contains { lines[$0] != nil } }
+        return (full, Set(partly.keys))
     }
 
     // MARK: Bookkeeping (plan 6.4 step 2), whatever the Linkage switch
