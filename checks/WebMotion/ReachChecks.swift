@@ -35,11 +35,8 @@ enum ReachChecks {
                     + "workers, preconnect, prefetch, WebRTC)" : "(meta refresh, form post, link and ping, location, popup)")
                 + ": \(seen.connections.count) connections \(seen.connections), \(seen.datagrams) datagrams")
             check(run.processesEnded && !run.timedOut, "\(name) page: the helper and its WebKit processes ended (\(run.processSummary))")
-            if name == "network" {
-                let errors = run.rejected?.pageErrors ?? []
-                check(errors.contains { $0.hasPrefix("Blocked:") }, "the page's attempts come back as page errors for the AI: "
-                    + (errors.first ?? run.outcome))
-            }
+            check(run.triedAndBlocked(port: listener.port), "\(name) page: its attempts were made and come back as page errors for the AI: "
+                + (run.rejected?.pageErrors.first ?? run.outcome))
         }
     }
 

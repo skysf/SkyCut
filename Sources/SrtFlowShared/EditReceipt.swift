@@ -8,7 +8,8 @@ import Foundation
 // that moved against what is around them and holes that opened or closed (EditMoves), the unchanged proof, the spots to
 // watch (at most `maxSpots`, the rest counted), what could not be checked, and a one-line summary that names the
 // unverified parts. Its JSON (`json()`): snake_case keys, seconds to the millisecond.
-// What it may claim: "unchanged" only for runs matched in order whose pairs did not drift and whose shift is explained;
+// What it may claim: "unchanged" only for runs matched in order, or out of order because they followed a moment, whose pairs did not drift and
+// whose shift is explained;
 // "clean" for a cut only on a measured pause; "unverified" wherever an input is missing or ambiguous. The default is never
 // "clean".
 // The fixes it offers (EditFixes) are proposed from it and checked by the App's dry run, which fills `fixes`.
@@ -74,9 +75,9 @@ public struct EditReceipt: Codable, Equatable, Sendable {
 
     /// Everything outside the edited spans.
     public struct Unchanged: Codable, Equatable, Sendable {
-        /// Runs matched in order whose pairs stayed in step and whose shift is explained.
+        /// Runs matched in order, or that followed their code shot's moment past others, whose pairs stayed in step and whose shift is explained.
         public var runs: Int
-        /// Of those, how many shifted (explained by edits before them on their track).
+        /// Of those, how many shifted (explained by edits before them on their track, V1's picture or a moment).
         public var moved: Int
         /// Tracks with no change at all.
         public var tracks: [String]
@@ -154,16 +155,17 @@ public struct EditReceipt: Codable, Equatable, Sendable {
                                           epsilon: diff.tolerances.epsilon)
             // A run whose media identity isn't proven on both sides can't be called unchanged (named under could_not_check), nor
             // one with a code shot drawn again.
-            let unproven = Set(track.unchanged.filter { !track.before[$0.before].assetProven || !track.after[$0.after].assetProven
+            let same = track.unchanged + track.crossed
+            let unproven = Set(same.filter { !track.before[$0.before].assetProven || !track.after[$0.after].assetProven
                 || (!drawnAgain.isEmpty && !drawnAgain.isDisjoint(with: track.after[$0.after].pieces))
                 || (track.kind == .picture && !shots.sameMovies(track.before[$0.before], track.after[$0.after])) }.map(\.after))
-            for pair in track.unchanged where !unsettled.contains("\(track.track)#\(pair.after)") && !movers.contains(pair.after)
+            for pair in same where !unsettled.contains("\(track.track)#\(pair.after)") && !movers.contains(pair.after)
                 && !unproven.contains(pair.after) {
                 runs += 1
                 if abs(track.after[pair.after].start - track.before[pair.before].start) > diff.tolerances.epsilon { moved += 1 }
             }
             let touched = !track.spans.isEmpty || diff.crossMoves.contains { $0.beforeTrack == track.track || $0.afterTrack == track.track }
-                || track.unchanged.contains { unsettled.contains("\(track.track)#\($0.after)") } || !movers.isEmpty || !unproven.isEmpty
+                || !track.crossed.isEmpty || same.contains { unsettled.contains("\(track.track)#\($0.after)") } || !movers.isEmpty || !unproven.isEmpty
             if !touched { quiet.append(track.name + (track.kind == .sound ? " sound" : " picture")) }
         }
         return Unchanged(runs: runs, moved: moved, tracks: quiet)

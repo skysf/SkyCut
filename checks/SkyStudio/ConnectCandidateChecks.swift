@@ -47,7 +47,10 @@ private func confirmAnswers() async {
     ]
     for (name, answer, line, promotes, ends) in ends {
         let (runner, fakes, account, script) = await finished([answer])
-        let done = await connectEventually { runner.phase == .idle && (runner.outcome != nil || !account.promoted.isEmpty) }
+        // The line shows before the item is deleted (a resolved attempt's item is garbage from then on): the wait ends with both.
+        let done = await connectEventually {
+            runner.phase == .idle && (runner.outcome != nil || !account.promoted.isEmpty) && fakes.candidate.stored == nil
+        }
         check(done && runner.outcome == line, "confirm \(name): \(String(describing: runner.outcome))")
         checkEqual(account.promoted.isEmpty, !promotes, "confirm \(name): promoted only when committed")
         checkEqual(account.committedKey, promotes ? connectKey : connectDailyKey, "confirm \(name): the old connection untouched unless promoted")

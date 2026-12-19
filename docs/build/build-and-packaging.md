@@ -2000,6 +2000,9 @@ App build and its graphical steps (about six minutes together) and keep it the l
 (about one to two minutes) in shards 2 and 3. Scan guards are seconds and compile nothing: they run first in a shard.
 Add a new check to the emptiest shard it may go to, then look at the shard times on CI. Docs never say which shard a
 check is in: only check-all.sh does, and a shard number written elsewhere goes stale at the next rebalance.
+Since 2026-12-19 motion placement (nine groups of real renders) fills one full-App shard almost alone, so a check that
+doesn't need the App goes elsewhere. One shard took 16 to 29 minutes in a week, by how fast a runner it got: every shard
+has 45 minutes before GitHub stops it, a limit for a hang, never one a slow runner may reach.
 
 **实测**：
 

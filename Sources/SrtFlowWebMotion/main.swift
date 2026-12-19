@@ -29,6 +29,7 @@ let problems = request.problems()
 if !problems.isEmpty { refuse("The render request is out of bounds: " + problems.joined(separator: " ")) }
 
 Task { @MainActor in
+    ScrollBars.pinToOverlay()
     await HelperRun(request: request).run()
 }
 RunLoop.main.run()

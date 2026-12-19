@@ -143,16 +143,18 @@ public struct PartRender: Codable, Equatable, Sendable {
     }
 }
 
-/// A tied item that moved with its moment, or what moved along with one (its line, its translation): on it before and after, by
-/// `shift` seconds.
+/// A tied item that moved with its moment (on it before and after), or a subtitle line or translation that went along with one, by `shift`
+/// seconds.
 public struct FollowedItem: Codable, Equatable, Sendable {
     public var item: String
     public var kind: String
     public var moment: String
     public var shift: Double
+    /// What isn't tied itself: the tied item it went along with.
+    public var with: String?
 
-    public init(item: String, kind: String, moment: String, shift: Double) {
-        (self.item, self.kind, self.moment, self.shift) = (item, kind, moment, shift)
+    public init(item: String, kind: String, moment: String, shift: Double, with: String? = nil) {
+        (self.item, self.kind, self.moment, self.shift, self.with) = (item, kind, moment, shift, with)
     }
 }
 

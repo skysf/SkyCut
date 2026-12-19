@@ -23,6 +23,11 @@ struct EditMomentItems: Equatable, Sendable {
         var speed = 1.0
         var sourceEnd: Double { sourceStart + (end - start) * speed }
 
+        /// Whether two clips of one media can be two parts of one: they share no seconds (but for an end pulled out a little), as two copies do.
+        func apart(from other: Item) -> Bool {
+            min(sourceEnd, other.sourceEnd) - max(sourceStart, other.sourceStart) < 0.5 * min(sourceEnd - sourceStart, other.sourceEnd - other.sourceStart)
+        }
+
         /// Where one of its own seconds (a tie's anchor: a clip's media second, else seconds from its start) is on the timeline by its
         /// own mapping, also when it doesn't show or play it.
         func place(of second: Double) -> Double { start + (second - sourceStart) / max(speed, 1e-9) }

@@ -399,6 +399,7 @@
 - [2026-12-05 Revising a web-motion page by clip_id lost its words, form and timing](2026-12-05-web-motion-page-revision-loses-values.md) — "Omitted values stay" means starting from the stored record and overriding only what the call passes.
 - [2026-11-17 A web-motion render overwrites track edits](2026-11-17-web-motion-render-overwrites-track-edits.md) — Async clip checks include lane identity and visibility; a vertical move need not change EditClip.
 - [2026-11-19 A same-fingerprint web-motion re-render could delete the movie a clip was using](2026-11-19-web-motion-rerender-deletes-cached-movie.md) — Replace a file others may be reading with one rename of a staged copy after every check, never remove-then-move; reuse a checked cache instead of forcing a render.
+- [2026-12-19 A web motion a few pixels taller than its frame had scroll bars in its movie on a Mac with a mouse](2026-12-19-web-motion-scroll-bars-in-movies.md) — A page's pixels must not depend on the Mac that draws it: not on its displays, its input devices or its settings.
 - [2026-12-13 A web-motion page that starts opaque and turns see-through later was refused](2026-12-13-web-motion-turning-clear-refused.md) — A movie's first frame settles whether it has alpha: also test a page that changes its kind on the way.
 - [2026-11-05 官网 404 被标成英文首页的副本](2026-11-05-website-404-canonical-is-home.md) — 错误页有独立 canonical，确认 / 404 页不收录。
 - [2026-11-05 官网演示停在封面且轨道像宽图](2026-11-05-website-demos-stall-on-posters.md) — 视口内主动加载、用解码器时钟；还原旧代码确认守卫变红。

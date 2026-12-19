@@ -39,7 +39,8 @@ enum EditMomentSpots {
         count(moments.steppedDown.count, "code shot(s) drawn with a simpler method")
         count(moments.partRenders.count, "code shot(s) drawn again only in part")
         count(moments.ties.count, "tie(s) to a moment made, removed or changed")
-        count(moments.followed.count, "tied item(s) moved with their moment")
+        let along = moments.followed.filter { $0.with != nil }.count
+        count(moments.followed.count - along, "tied item(s) moved with their moment" + (along > 0 ? ", \(along) subtitle line(s) with them" : ""))
         count(moments.offMoment.count, "tied item(s) off their moment")
         count(moments.nearMoment.count, "item(s) no longer on a moment")
         return parts

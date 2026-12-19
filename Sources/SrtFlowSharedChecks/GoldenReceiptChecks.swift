@@ -4,9 +4,11 @@ import SrtFlowShared
 // A receipt of a project without code shots is byte for byte what it was before code shots existed (docs/architecture/edit-receipt.md
 // contract 22; Codex CXSHOTS5's notes: the check before this one only looked for a section's absence, and took a failure to encode for
 // it). The bytes below were printed by the edit receipt's module as of 65856058 (block 1) from GoldenReceipts.swift's receipts, one per
-// line. A change meant to show in such a receipt changes them here on purpose, and says so in edit-receipt.md.
+// line. A change meant to show in such a receipt changes them here on purpose, and says so in edit-receipt.md. One does since: another file
+// put in a clip beside a transition is that clip's own change, no longer its neighbour's (contract 5); nothing else of that receipt changed.
 
 func runGoldenReceiptChecks() {
+    runSwappedGoldenCheck()
     let golden = goldenReceiptJSON.split(separator: "\n").map(String.init)
     let receipts = goldenReceipts()
     checkEqual(receipts.count, golden.count, "one golden line per receipt")
@@ -21,6 +23,18 @@ func runGoldenReceiptChecks() {
               + "…\(now.dropFirst(max(0, common - 60)).prefix(160))…, then …\(bytes.dropFirst(max(0, common - 60)).prefix(160))…")
     }
 }
+
+/// The one receipt meant to read otherwise: block 1's bytes but for whose change it is.
+func runSwappedGoldenCheck() {
+    let then = swappedGoldenJSON.trimmingCharacters(in: .newlines), neighbours = #""kind":"changed_by_neighbour","neighbour":"b""#
+    check(then.components(separatedBy: neighbours).count == 2, "block 1 called it the neighbour's change, once")
+    checkEqual((try? swappedBesideADissolve().json()).map { String(decoding: $0, as: UTF8.self) },
+               then.replacingOccurrences(of: neighbours, with: #""kind":"changed""#), "a file swapped beside a dissolve changed by itself, and nothing else differs")
+}
+
+private let swappedGoldenJSON = #"""
+{"changes":[{"after":{"end":5.5,"start":0},"before":{"end":5.5,"start":0},"clip":"a","file":"\/media\/DUSK.mov","kind":"changed_by_neighbour","neighbour":"b","source_after":{"end":5.5,"start":0},"source_before":{"end":5.5,"start":0},"track":"V1"}],"could_not_check":[],"cuts":[],"frame_rate":[],"gaps":[],"items":[],"more_spots":0,"moves":[],"output":[],"replaced_sound":[],"spots":[{"from":0,"reasons":["V1 picture edited"],"to":6.5}],"subtitles":[],"summary":"1 change(s); nothing to fix found. 1 spot(s) to watch. Unchanged: 1 run(s).","sync":[],"unchanged":{"moved":0,"runs":1,"tracks":[]},"words":{"added":[],"clipped":[],"lost":[],"unknown":[]},"words_revision":"golden-swap"}
+"""#
 
 private let goldenReceiptJSON = #"""
 {"changes":[{"after":{"end":7.5,"start":0},"before":{"end":20,"start":0},"clip":"a","file":"\/media\/TALK.mov","kind":"changed","source_after":{"end":7.5,"start":0},"source_before":{"end":20,"start":0},"track":"V1"},{"after":{"end":7.5,"start":0},"before":{"end":20,"start":0},"clip":"a","file":"\/media\/TALK.mov","kind":"changed","source_after":{"end":7.5,"start":0},"source_before":{"end":20,"start":0},"track":"V1"},{"after":{"end":15,"start":7.5},"clip":"b","file":"\/media\/TALK.mov","kind":"added","source_after":{"end":20,"start":12.5},"track":"V1"},{"after":{"end":15,"start":7.5},"clip":"b","file":"\/media\/TALK.mov","kind":"added","source_after":{"end":20,"start":12.5},"track":"V1"}],"could_not_check":[],"cuts":[{"at":7.5,"clean":false,"click_hint":{"levels_db":[-18,-62],"line_db":-45},"incoming":{"asset":"TALK","at":7.5,"clip":"b","edge":{"effect":"","fade":0,"kind":"","transition":0},"file":"\/media\/TALK.mov","level_db":-62,"source_time":12.5,"verdict":{"kind":"in_pause"}},"outgoing":{"asset":"TALK","at":7.5,"clip":"a","edge":{"effect":"","fade":0,"kind":"","transition":0},"file":"\/media\/TALK.mov","level_db":-18,"source_time":7.5,"verdict":{"kind":"on_speech","suggested_at":7.1,"suggested_source_out":7.1,"why":"cuts into a word","word":"talk7"}},"place":"between","track":"V1"}],"fixes":{"held":[{"at":7.5,"clip":"a","id":"f1","kind":"cut_into_pause","track":"V1","why":"its new place would still cut “talk6”"}],"ready":[],"revision":"p1-r1"},"frame_rate":[],"gaps":[],"items":[{"after":{"end":4.5,"start":2.5},"before":{"end":4,"start":2},"id":"title","item":"text","kind":"retimed"},{"after":{"end":10.8,"start":9.2},"before":{"end":13.8,"start":12.2},"id":"cue","item":"subtitle","kind":"retimed"}],"more_spots":0,"moves":[],"output":[{"after":"16.000","before":"20.000","what":"length"},{"after":"16.000","before":"0.000","what":"ending"},{"after":"0.5","before":"1","lane":"A1","what":"fader"}],"replaced_sound":[],"spots":[{"from":0,"reasons":["V1 picture edited","V1 sound edited","text retimed","V1: click hint at a hard cut","clipped word “talk7”","subtitle doesn't match the words heard","subtitle retimed"],"to":16}],"subtitles":[{"at":{"end":10.8,"start":9.2},"cue":"cue","heard":"talk14 talk15","text":"zebra quartz"}],"summary":"9 change(s): 5 word(s) lost in 1 passage(s); 1 word(s) clipped; 1 cut(s) on speech; 1 click hint(s); 1 subtitle(s) not matching; output: length, ending, A1 fader. 1 spot(s) to watch. Unchanged: 0 run(s).","sync":[],"unchanged":{"moved":0,"runs":0,"tracks":[]},"words":{"added":[],"clipped":[{"at":7.5,"clip":"a","state":"clipped","verdict":"on_speech","word":"talk7"}],"lost":[{"at":{"end":11.8,"start":7.2},"clip":"a","file":"\/media\/TALK.mov","source":{"end":11.8,"start":7.2},"text":"talk7 talk8 talk9 talk10 talk11","track":"V1","words":5}],"unknown":[]},"words_revision":"golden-talk"}

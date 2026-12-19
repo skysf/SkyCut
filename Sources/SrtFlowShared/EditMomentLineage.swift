@@ -30,7 +30,7 @@ struct EditMomentLineage: Equatable, Sendable {
                 holders[tie.item] = tie.item
             } else if tie.kind == "subtitle" {
                 guard let half = after.ties.first(where: {
-                    !halves.contains($0.item) && groups.sameTie(tie, $0, epsilon: epsilon) && isHalf($0, of: tie)
+                    $0.kind == tie.kind && !halves.contains($0.item) && groups.sameTie(tie, $0, epsilon: epsilon) && isHalf($0, of: tie)
                 }) else { continue }
                 holders[tie.item] = half.item
                 halves.insert(half.item)
@@ -49,15 +49,19 @@ struct EditMomentLineage: Equatable, Sendable {
         let shifts = Dictionary((groups.pairs + groups.hits).map { ("\($0.before.shot.id)#\($0.before.name)", $0.after.at - $0.before.at) },
                                 uniquingKeysWith: { first, _ in first })
         for (asset, asked) in seconds {
-            var wentOn: [String: Set<String>] = [:]
-            for second in asked.sorted() {
-                let went = players(of: second, in: asset, on: self.before, notOn: self.after, ties: old)
-                let came = players(of: second, in: asset, on: self.after, notOn: self.before, ties: new)
-                for pair in EditPlaybackMatch.pairs(went, came, known: wentOn, groups: groups, shift: { shifts["\($0.shot)#\($0.moment)"] },
-                                                    half: half, epsilon: epsilon) {
-                    wentOn[pair.before, default: []].insert(pair.after)
-                    if new[pair.after] != nil { known.insert(pair.after) }
-                    if holders[pair.before] == nil, old[pair.before]?.anchor == second { holders[pair.before] = pair.after }
+            let sides = asked.sorted().map { second in
+                (second, players(of: second, in: asset, on: self.before, notOn: self.after, ties: old),
+                 players(of: second, in: asset, on: self.after, notOn: self.before, ties: new))
+            }
+            var matched = EditPlaybackMatch.Known()
+            for exactly in [true, false] {
+                for (second, went, came) in sides {
+                    for pair in EditPlaybackMatch.pairs(went, came, exactly: exactly, known: matched, groups: groups,
+                                                        shift: { shifts["\($0.shot)#\($0.moment)"] }, half: half, epsilon: epsilon) {
+                        matched.add(pair.before, pair.after)
+                        if new[pair.after.id] != nil { known.insert(pair.after.id) }
+                        if holders[pair.before.id] == nil, old[pair.before.id]?.anchor == second { holders[pair.before.id] = pair.after.id }
+                    }
                 }
             }
         }

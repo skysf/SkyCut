@@ -381,7 +381,8 @@ private func checkSharedTranslations() {
           "…while V1 moved whole still takes it along, whole")
 }
 
-/// 2,000 items, 500 tied, 200 shots: one settle of a change that moves every moment, within 0.5 s.
+/// 2,000 items, 500 tied, 200 shots: one settle of a change that moves every moment. This unoptimised build takes 0.34 s on an M1 and 0.6 s
+/// on GitHub's runner (2026-12-19), SkyCut as shipped 0.02 s. The bound is for a mistake that costs many times that, not for a slow Mac.
 private func checkLinkageMomentScale() {
     var state = TimelineState()
     state.mainClips = [EditClip(sourceURL: v1File, sourceDuration: 3_000)]
@@ -399,6 +400,6 @@ private func checkLinkageMomentScale() {
         for shot in shots { state.update(shot.id) { $0.webMotion?.provenance?.moments = [WebMotionClipMoment(name: "land", frame: 48, time: 2)] } }
     }
     let seconds = Date().timeIntervalSince(started)
-    check(report.followed.count + report.notFollowed.count == 500 && seconds < 0.5,
-          "2,000 items, 500 ties, 200 shots: rule 14 plans and lands in " + String(format: "%.3f", seconds) + " s (bound 0.5 s)")
+    check(report.followed.count + report.notFollowed.count == 500 && seconds < 2,
+          "2,000 items, 500 ties, 200 shots: rule 14 plans and lands in " + String(format: "%.3f", seconds) + " s (bound 2 s)")
 }

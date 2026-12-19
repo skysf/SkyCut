@@ -13,7 +13,8 @@
 #   5. The page clock waits for document.fonts.ready only while fonts are loading (after a refused navigation it never
 #      settles: the render hung until its load limit).
 #   6. The clock takeover was written for SkyCut: the probe tool's names (derived from OpenFilm) appear nowhere in Sources.
-#   7. scripts/check-web-motion.sh runs in check-all (CI).
+#   7. scripts/check-web-motion.sh runs in check-all (CI); the workflow says that GitHub's runners have no WebGPU adapter, and only the
+#      checks that need one may be excused by that, never the secure origin's lock.
 #   9. A rendered movie is deleted in one place (WebMotionCleanup.deleteMovie), called only by the clean-up the person asked for and by the
 #      silent one at close, both on the cache folder's queue; nothing else in the App's web-motion code removes files (marks: CleanMark.remove).
 #  10. A movie and its receipt are a pair: published by WebMotionReceipts (never over a valid pair, the receipt after its movie), carried
@@ -107,6 +108,14 @@ for needle in '"url-filter":".*"},"action":{"type":"block"}' 'configuration.webs
   fi
 done
 
+# A Mac with a mouse puts scroll bars into every page larger than its frame (2026-12-19): the kind is pinned before the first web view.
+PINNED="$(line_of 'ScrollBars.pinToOverlay()' "${HELPER_DIR}/main.swift")"
+RUNS="$(line_of 'await HelperRun(request: request).run()' "${HELPER_DIR}/main.swift")"
+if [ -z "${PINNED}" ] || [ -z "${RUNS}" ] || [ "${PINNED}" -ge "${RUNS}" ] \
+  || [ "$(count 'arguments["AppleShowScrollBars"] = "WhenScrolling"' "${HELPER_DIR}/ScrollBars.swift")" -ne 1 ]; then
+  fail "the helper must pin its pages to overlay scroll bars (ScrollBars.pinToOverlay) before it runs: a page would draw another movie on a Mac with a mouse"
+fi
+
 echo "==> 5. document.fonts.ready only while fonts are loading"
 CLOCK="${HELPER_DIR}/PageClock.swift"
 if [ "$(count "if (document.fonts && document.fonts.status !== 'loaded') await document.fonts.ready;" "${CLOCK}")" -ne 1 ] \
@@ -123,6 +132,24 @@ fi
 echo "==> 7. The renderer checks run in check-all"
 if [ "$(count 'scripts/check-web-motion.sh' scripts/check-all.sh)" -ne 1 ]; then
   fail "scripts/check-all.sh must run scripts/check-web-motion.sh (CI only runs what check-all lists)"
+fi
+
+# GitHub's macOS runners have no WebGPU adapter (2026-12-19): the workflow says so, and only the checks that need one may be excused by
+# it: WebGPU's own groups, WebGL2's own measurement and the step-down from WebGL2. Never the secure origin's lock, never production code.
+if ! python3 - <<'PYTHON'
+from pathlib import Path
+name = "SRTFLOW_WEB_MOTION_EXPECT_NO_GPU"
+readers = sorted(str(path) for root in ("Sources", "checks") for path in Path(root).rglob("*.swift") if name in path.read_text())
+assert readers == ["checks/MotionPlacement/ShotsMethods.swift", "checks/WebMotion/GPUChecks.swift", "checks/WebMotion/MethodChecks.swift",
+                   "checks/WebMotion/SecureChecks.swift"], f"{name} is read outside the checks that need a graphics adapter: {readers}"
+secure = Path("checks/WebMotion/SecureChecks.swift").read_text()
+assert secure.count("noGPU") == 4 and secure.count("(noGPU && capability.webgl2.why != nil)") == 2, "in SecureChecks it excuses only WebGL2's own measurement"
+workflow = Path(".github/workflows/checks.yml").read_text()
+step = workflow[workflow.index("- name: Run checks (shard"):workflow.index("scripts/check-all.sh --shard")]
+assert workflow.count(name + ':') == 1 and name + ': "1"' in step, "the check-all step, and only it, says the runner has no WebGPU"
+PYTHON
+then
+  fail "a runner without WebGPU is said so once, and excuses only the checks that need a graphics adapter (above)"
 fi
 
 echo "==> 8. Process discovery finishes before terminal output and live watch retries precede sampling"

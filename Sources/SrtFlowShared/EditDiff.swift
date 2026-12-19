@@ -74,19 +74,23 @@ public struct EditDiff: Equatable, Sendable {
         let runsAfter = EditRuns.build(after, epsilon: epsilon)
         var ids: [String] = after.tracks.map(\.id)
         for track in before.tracks where !ids.contains(track.id) { ids.append(track.id) }
+        // What kept to its moment first: its clips are the same runs wherever they are now (on another track too, where they landed), and what
+        // moved with it explains the items' own changes.
+        let moments = EditMomentContext(before: before, after: after, epsilon: epsilon)
+        let kept = EditMoments.kept(before: before, after: after, context: moments, epsilon: epsilon)
+        let followed = EditMoments.followed(kept, context: moments, epsilon: epsilon)
+        let known = EditFollowedRuns(of: kept.filter { $0.now.kind == "clip" }.map { (before: $0.was.item, after: $0.now.item) },
+                                     before: (before, runsBefore), after: (after, runsAfter), epsilon: epsilon)
         var tracks = ids.map { id -> EditTrackDiff in
-            let shape = after.track(id) ?? before.track(id)!
-            return EditRunMatch.diff(track: id, name: shape.name, kind: shape.kind, lane: shape.lane,
-                                     before: runsBefore[id] ?? [], after: runsAfter[id] ?? [], epsilon: epsilon)
+            let shape = after.track(id) ?? before.track(id)!, here = known.tracks[id] ?? EditFollowedRuns.Track()
+            return EditRunMatch.diff(track: id, name: shape.name, kind: shape.kind, lane: shape.lane, before: runsBefore[id] ?? [],
+                                     after: runsAfter[id] ?? [], known: here.same, left: here.left, came: here.came, epsilon: epsilon)
         }
-        let crossMoves = moves(across: &tracks, epsilon: epsilon)
+        let crossMoves = known.laneMoves + moves(across: &tracks, epsilon: epsilon)
         var diff = EditDiff(
             before: before, after: after, tolerances: tolerances, tracks: tracks, crossMoves: crossMoves,
-            output: EditOutputDiff.changes(before.output, after.output, epsilon: epsilon), items: []
+            output: EditOutputDiff.changes(before.output, after.output, epsilon: epsilon), items: [], followed: followed, moments: moments
         )
-        // What moved with a moment, then the items' own changes, which it explains.
-        diff.moments = EditMomentContext(before: before, after: after, epsilon: epsilon)
-        diff.followed = EditMoments.followed(diff)
         diff.items = EditOutputDiff.items(before, after, picture: diff.track("picture:main"), followed: diff.followedShifts, epsilon: epsilon)
         return diff
     }

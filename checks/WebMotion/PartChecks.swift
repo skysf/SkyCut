@@ -113,23 +113,29 @@ enum PartChecks {
         check(part.result.movieSHA256 != nil, "the composite's movie is hashed for its receipt")
     }
 
-    /// A long composite under a watch that stops a helper silent for 2.5 s: it keeps sending progress while it draws, joins,
-    /// proves and hashes (SkyCut's stall backstop would otherwise stop a real range render of a long shot).
+    /// A long composite under a watch that stops a helper silent for 4 s: it keeps sending progress while it draws, joins, proves and hashes
+    /// (SkyCut's stall backstop would otherwise stop a real range render of a long shot). Only the watch is impatient (its grace is below
+    /// zero): each frame has the limits every render has, so one slow capture on a busy runner isn't what fails (2026-12-19: 1 s wasn't
+    /// enough on GitHub's).
     private static func keepsSendingProgress() async {
-        // About 60 ms of work a frame: 104 frames on three page instances take a few seconds, longer than the watch allows silence.
+        let silence = 4.0, limits = WebMotionLimits.standard(frames: 120)
+        // About 60 ms of work a frame: 104 frames on three page instances take a few seconds. A Mac that draws the whole shot faster gets more
+        // work in the range (work changes no pixel), so the range outlasts the watch's patience there too.
         var long = job(name: "part-long-base", parameters: ["work": 40_000_000])
         long.duration = 10
+        let whole = ProcessInfo.processInfo.systemUptime
         guard let base = await render(long).render else { return check(false, "a 10 s shot renders") }
-        var part = job(name: "part-long", parameters: ["amber": [0.6, 9.3], "work": 40_000_000], composite: WebMotionComposite(
+        let work = Int(40_000_000 * max(1, min(8, 2.5 * silence / (ProcessInfo.processInfo.systemUptime - whole))))
+        var part = job(name: "part-long", parameters: ["amber": [0.6, 9.3], "work": work], composite: WebMotionComposite(
             encodes: [WebMotionEncodePlan(source: 0, firstFrame: 8, frames: [8..<112])], base: Self.base(of: base)))
         part.duration = 10
-        part.limits = WebMotionLimits(load: 2, script: 0.5, snapshot: 1, total: 300)
+        part.limits = limits
         var watch = WebMotionHelperProcess.Watch()
-        watch.grace = 0
+        watch.grace = silence - max(limits.load, limits.script + 2 * limits.snapshot)
         let started = ProcessInfo.processInfo.systemUptime
         let run = await render(part, watch: watch)
         let seconds = ProcessInfo.processInfo.systemUptime - started
-        check(run.render?.result.part?.drawn == [8..<112] && seconds > 3,
+        check(run.render?.result.part?.drawn == [8..<112] && seconds > silence,
               "a 104-frame range taking " + String(format: "%.1f", seconds) + " s keeps sending progress (never stopped as stalled): \(run.summary)")
     }
 

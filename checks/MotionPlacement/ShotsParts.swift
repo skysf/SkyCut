@@ -10,22 +10,35 @@ import SrtFlowWebMotionKit
 // that can't be read is left missing with the reason; each refusal (length, a receipt from before, a clean-up under way, every frame,
 // another key) has its reason and changes nothing.
 
+/// The `shots` group. Shots drawn whole (`ShotsWhole`) and lost or cleaned-up movies (`ShotsRepair`) are groups of their own.
 @MainActor func runMotionShotChecks(_ root: URL) async throws {
     runMotionShotUIChecks()
+    try await withMotionShotFixture(root, drawsFollowsAndRecovers)
+}
+
+/// A project of its own for one of the code shots' groups.
+@MainActor func withMotionShotFixture(_ root: URL, _ checks: @MainActor (MotionFixture) async throws -> Void) async throws {
     let fixture = try MotionFixture(root: root.appendingPathComponent("shots"))
     defer { _ = OpenProjects.shared.close(fixture.project) }
+    try await checks(fixture)
+}
+
+@MainActor private func drawsFollowsAndRecovers(_ fixture: MotionFixture) async throws {
+    print("motion checks: a shot drawn in parts")
     let placed = try await WebMotionActions.place(record: ShotPage.record(fixture, ["late": "#e0e0e0"]), at: 1, project: fixture.project)
     motionRequire(placed.clip.webMotion?.provenance?.moments == [WebMotionClipMoment(name: "land", frame: 18, time: 0.75)],
                   "a render records the page's moments on the clip: \(String(describing: placed.clip.webMotion?.provenance?.moments))")
     let composite = try await drawsPart(fixture, over: placed.clip)
     try await keepsOrDropsTheRecipe(fixture, composite)
     try await refusals(fixture)
+    print("motion checks: a composite drawn again from its recipe")
     try await recoversComposite(fixture)
+    print("motion checks: ties")
     try await runMotionShotTieChecks(fixture)
+    print("motion checks: the AI's range, ties and follow")
     try await runMotionShotAIChecks(fixture)
+    print("motion checks: methods")
     try await runMotionShotMethodChecks(fixture)
-    try await runMotionShotWholeChecks(fixture)
-    try await runMotionShotRepairChecks(fixture)
 }
 
 /// 1 s at the project's 24 fps, 320 × 180, opaque: a box that turns `late` from `from` seconds on; one moment, 'land' at 0.75 s.

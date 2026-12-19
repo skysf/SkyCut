@@ -175,4 +175,6 @@ private func checkFollowers(_ checks: Checks, media: Media) {
     checks.require(followed.count == 7 && Set(followed) == Set(([narration.id] + (typed + spoken + [both, said]).map(\.id)).map(\.uuidString)),
                    "what moved with the moment, each once: \(String(describing: receipt.moments?.followed))")
     checks.require(receipt.items.isEmpty && receipt.moves.isEmpty, "so none of it is an unexplained change: \(receipt.items) \(receipt.moves)")
+    checks.require(receipt.summary.contains("3 tied item(s) moved with their moment, 4 subtitle line(s) with them"),
+                   "three are tied, four went along with them: \(receipt.summary)")
 }

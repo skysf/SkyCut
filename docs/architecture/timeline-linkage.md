@@ -78,7 +78,7 @@ never clamped at 0, which made a J cut's sound late by its lead-in ([case](../bu
 | A tied picture dragged onto V1; a new clip arriving in a link group | Untied: V1 clips and linked clips can't follow a moment |
 | A typed line tied to `land`, with its translation; two lines tied to it with one translation made from both; a narration split, its subtitles made from it | The lines and their translations move whole with the moment; the narration's right-half lines now name the right piece (rule 11 keeps their owner) |
 | A tied clip split at its anchor; split after it | The right piece takes the one tie; the left piece keeps it |
-| 2,000 items, 500 of them tied, 200 shots, every moment moved; 120 drag steps over 400 generated lines with nothing cut or tied | Planned and landed within 0.5 s; the steps within 0.75 s (the checks' bounds) |
+| 2,000 items, 500 of them tied, 200 shots, every moment moved; 120 drag steps over 400 generated lines with nothing cut or tied | Planned and landed within 2 s; the steps within 0.75 s (the checks' bounds, in an unoptimised build) |
 
 ## 三、给 AI 的那一面
 

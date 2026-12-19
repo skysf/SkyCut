@@ -41,27 +41,37 @@ public enum EditMoments {
         return anchor - (moment + tie.offset)
     }
 
-    /// Tied items that moved with their moment: tied to the same moment of the same shot by the same offset before and after (the item, or
-    /// the one a split cut it from: EditMomentTies.earlier), on it both times, and the item itself moved whole, by as much as its moment
-    /// (one tied again where it stands followed nothing: Codex CXSHOTS5 B10); and what moves with it (a line, a translation) that was there
-    /// before and moved as much.
-    static func followed(_ diff: EditDiff) -> [FollowedItem] {
-        guard let context = diff.moments, !context.ties.earlier.isEmpty else { return [] }
-        let half = halfFrame(diff.after), was = times(diff.before), now = times(diff.after), epsilon = diff.tolerances.epsilon
-        var result: [String: FollowedItem] = [:]
-        for tie in diff.after.ties {
+    /// A tied item's tie before and after, and how far it and its moment moved.
+    typealias Kept = (was: SnapshotTie, now: SnapshotTie, shift: Double)
+
+    /// Tied items that kept to their moment, and how far both moved (0: they stayed): tied to the same moment of the same shot by the same
+    /// offset before and after (the item, or the one whose tied second it took over: EditMomentTies.earlier), on it both times, and the item
+    /// itself moved whole, by as much as its moment (one tied again where it stands followed nothing: Codex CXSHOTS5 B10). Asked before the
+    /// runs are matched: the tie proves who a clip is, wherever it is now (EditFollowedRuns).
+    static func kept(before: EditSnapshot, after: EditSnapshot, context: EditMomentContext?, epsilon: Double) -> [Kept] {
+        guard let context, !context.ties.earlier.isEmpty else { return [] }
+        let half = halfFrame(after), was = times(before), now = times(after)
+        return after.ties.compactMap { tie -> Kept? in
             guard let old = context.ties.earlier[tie.item], context.groups.sameMoment(old, tie), abs(old.offset - tie.offset) <= epsilon,
                   let offBefore = off(old, times: was), let offAfter = off(tie, times: now), abs(offBefore) <= half, abs(offAfter) <= half,
-                  let from = was[old.shot]?[old.moment], let to = now[tie.shot]?[tie.moment] else { continue }
+                  let from = was[old.shot]?[old.moment], let to = now[tie.shot]?[tie.moment] else { return nil }
             // A half of a line is measured by its tied second; everything else by both its ends.
             let lineHalf = tie.kind == "subtitle" && tie.item != old.item
             let moved = lineHalf ? tie.anchorAt.flatMap { at in old.anchorAt.map { at - $0 } }
                 : context.lineage.displacement(of: tie.item, since: old.item)
-            guard let shift = moved, abs(shift) > epsilon, abs((to - from) - shift) <= epsilon else { continue }
+            guard let shift = moved, abs((to - from) - shift) <= epsilon else { return nil }
+            return (old, tie, shift)
+        }
+    }
+
+    /// The ones of them that moved with it, and what moves with each (a line, a translation) that was there before and moved as much.
+    static func followed(_ kept: [Kept], context: EditMomentContext?, epsilon: Double) -> [FollowedItem] {
+        var result: [String: FollowedItem] = [:]
+        for (_, tie, shift) in kept where abs(shift) > epsilon {
             result[tie.item] = FollowedItem(item: tie.item, kind: tie.kind, moment: tie.moment, shift: shift)
             for follower in tie.followers where result[follower.id] == nil {
-                guard let along = context.lineage.displacement(of: follower.id, since: follower.id), abs(along - shift) <= epsilon else { continue }
-                result[follower.id] = FollowedItem(item: follower.id, kind: follower.kind, moment: tie.moment, shift: shift)
+                guard let along = context?.lineage.displacement(of: follower.id, since: follower.id), abs(along - shift) <= epsilon else { continue }
+                result[follower.id] = FollowedItem(item: follower.id, kind: follower.kind, moment: tie.moment, shift: shift, with: tie.item)
             }
         }
         return result.values.sorted { $0.item < $1.item }
@@ -94,9 +104,12 @@ public enum EditMoments {
         for was in groups.lost {
             func here(_ shot: SnapshotShot) -> SnapshotMoment? { shot.moments?.first { $0.name == was.name } }
             let after = groups.groups[was.group].after, holders = after.filter { here($0) != nil }
+            // The piece that showed it, or the one that has its page second now, has it no more: taken out of the page, though another piece
+            // of the shot still declares it out of sight (Codex CXSHOTS8 R3).
+            let dropped = after.contains { ($0.id == was.shot.id || $0.holds(was.second)) && $0.moments != nil && here($0) == nil }
             // Still in the page and shown by no piece: trimmed out, at where it would be (in its own clip, else in the first piece). Shown
             // by a piece that was matched with another copy of it, or in no piece's page any more: gone.
-            if let holder = holders.first(where: { $0.id == was.shot.id }) ?? (holders.contains { here($0)!.shown } ? nil : holders.first) {
+            if !dropped, let holder = holders.first(where: { $0.id == was.shot.id }) ?? (holders.contains { here($0)!.shown } ? nil : holders.first) {
                 section.notShown.append(PlacedMoment(shot: holder.id, moment: was.name, at: here(holder)!.at))
             } else if after.allSatisfy({ $0.moments != nil }) {
                 section.gone.append(PlacedMoment(shot: was.shot.id, moment: was.name, at: was.at))

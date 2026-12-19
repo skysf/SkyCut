@@ -47,10 +47,11 @@ jobs:
     # 首跑 6 项齐红就是它（SrtFlowCore 不碰这些 API 所以核心检查过了）。
     if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/merge-slot/pr-')
     runs-on: macos-26
-    # Each shard takes about 13-16 minutes since the full-App checks were spread over shards 1-3 (2026-11-20); a cold
-    # build cache adds an App build of a few minutes to each of those three. Shard 1 also runs both graphical checks:
-    # the playback benchmark (up to 15 minutes with its warm-up and confirmation) and the preview ratchet.
-    timeout-minutes: ${{ matrix.shard == 1 && 45 || 30 }}
+    # A shard takes about 15 to 25 minutes, by how fast a runner it gets (2026-12-19: the same shard took 16 to 29 in one week); a
+    # cold build cache adds an App build of a few minutes to shards 1-3. Shard 1 also runs both graphical checks: the playback
+    # benchmark (up to 15 minutes with its warm-up and confirmation) and the preview ratchet. The limit is only for a shard that
+    # hangs, so a slow runner must never reach it (30 minutes was too near for shards 2-5).
+    timeout-minutes: 45
     strategy:
       # 一组红了别的组照跑完：一次看全所有失败。
       fail-fast: false
@@ -189,6 +190,13 @@ jobs:
 
       - name: Run checks (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
         if: ${{ !cancelled() && steps.changes.outputs.docs_only != 'true' && steps.verified.outputs.verified != 'true' }}
+        # GitHub's macOS runners are Apple virtual machines: WebGL2 draws there, but WebGPU finds no graphics adapter (measured
+        # 2026-12-19). This tells the web-motion checks so: the ones that draw with WebGPU print how many didn't run instead of failing.
+        # Everything else runs, the secure origin's network lock included (checks/web-motion-wiring.sh pins which checks may read it).
+        # What doesn't run here runs on a Mac with WebGPU before each merge that touches web motion: scripts/check-web-motion.sh and
+        # scripts/check-motion-placement.sh.
+        env:
+          SRTFLOW_WEB_MOTION_EXPECT_NO_GPU: "1"
         run: scripts/check-all.sh --shard ${{ matrix.shard }} --of ${{ strategy.job-total }}
 
       # 预览性能 ratchet：起真 App 按固定场景数「做了多少件活」，只许降不许涨

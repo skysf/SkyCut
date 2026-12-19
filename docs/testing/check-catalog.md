@@ -183,9 +183,11 @@
   (the kept samples compared by the check itself, retimed, one description, seams, moments), progress while it joins, refusals (a
   seam that differs, a see-through range into HEVC, encodes tagged BT.601 (`…_TEST_COLOUR=601`), a replaced base, one moment
   name twice, four earlier pages), recovery giving the same frames, encodes and moments, and with alpha two overlapping ranges
-  whose recovery reproduces every boundary and mark. On a runner without WebGPU the `gpu` group and WebGPU's part of `methods`
+  whose recovery reproduces every boundary and mark. `bars`: a page taller than its frame and one that scrolls its window draw what
+  they draw with their bars switched off in CSS, opaque, as this Mac is set and under a helper told to always show them (red without
+  the pin). On a runner without WebGPU the `gpu` group and WebGPU's part of `methods`
   fail unless `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` says so (then `gpu` prints how many checks didn't run; in `secure` it excuses
-  only WebGL2's own measurement); CI doesn't set it (2026-12-19). `checks/web-motion-wiring.sh` sections 4, 10 and 11 pin the
+  only WebGL2's own measurement, and the reach and hostile pages still load at the secure origin); CI sets it (2026-12-19). `checks/web-motion-wiring.sh` sections 4, 10 and 11 pin the
   one secure origin, the GPU rules and the queue await, pairs published and carried in order, and joins only in the helper, by
   proven passthrough.
   Reverse verification: [web-motion renderer](../architecture/web-motion-renderer.md) section 13.
@@ -208,11 +210,12 @@
   quit, and the AI's side. The `again` group is
   Render Again, with the same films: each movie once, stop and go on, a failing page, no room, today's movie after an undo, who goes first.
   Contract: section 17 of the same document.
-  Code shots (2026-12-19, [code shots](../architecture/code-shots.md)): the `core` group also pins a movie and its receipt as a
+  Code shots (2026-12-19, [code shots](../architecture/code-shots.md)): the `cache` group pins a movie and its receipt as a
   pair (`ReceiptPairs`: binding, six distinct names, Save As carrying and first-use hashing, changed bytes, nothing published over a
   valid pair, a crash between movie and receipt, a Save As while rendering; `ReceiptPairRaces`: Codex CXSHOTS3 B1–B3, each red
-  without its fix). A sixth group, `shots` (`ShotsParts`, `ShotsTies`, `ShotsAI`, `ShotsMethods`, `ShotsWhole`, `ShotsUI`; 86
-  checks on 2026-12-19): a render records its moments; part of a shot drawn over its movie keeps the rest byte for byte and records
+  without its fix). `shots` (`ShotsParts`, `ShotsTies`, `ShotsAI`, `ShotsMethods`, `ShotsUI`), `shots-whole` (`ShotsWhole`) and
+  `shots-repair` (`ShotsRepair`), 144 checks together on 2026-12-19:
+  a render records its moments; part of a shot drawn over its movie keeps the rest byte for byte and records
   its recipe, earlier page and base, under a key of its own, one undo step back and forth; a call that only moves the shot keeps the
   composite, an explicit whole render drops the recipe and says so; a deleted composite drawn again from its recipe, drawn the same, without an undo step; an unreadable
   recipe left missing with the reason; the part render's refusals with their reasons, changing nothing; a text tied to a moment
@@ -226,9 +229,11 @@
   `unchanged` only for a movie taken as it was; a range in its V1 slot; a Save As during a range commits nothing; a cached result that
   read malformed moments as none never taken for a call that asked; refusals with a reason and a next step. On a Mac without WebGL2
   the step-down checks fail unless `SRTFLOW_WEB_MOTION_EXPECT_NO_GPU=1` says so (then three checks are said not to run).
-  Core placement, the official-template suite, the movie formats, the clean-up, Render Again and code shots run in mandatory separate processes, each capped at 240
-  seconds; any failure fails the script. Why so many: on CI the formats alone take 80 s and pushed the core group past its cap, and the clean-up with
-  Render Again took 181 s on a fast runner, which would be 230 s on the slowest of the 14 runs before it (the core group: 151 to 206 s). The official group also checks every default twice, independent parameter pixels, portrait output, bundled
+  Nine groups (core placement, the cache and saved versions, the official templates, the movie formats, the clean-up, Render Again and code
+  shots' three) run in mandatory separate processes, each capped at 360 seconds; any failure fails the script. Why so many, and 360:
+  GitHub's runners take three to six times an M1's time, and one can be half as slow again as the next. The core group, then with the
+  cache's checks in it, took 148 to 222 s in three runs and was stopped at 240 s in a fourth (2026-12-18); code shots in one group took
+  324 s. Split, the longest (the cache) took 166 s on a quick runner and 29 s on an M1: keep a group under 40 s on an M1. The official group also checks every default twice, independent parameter pixels, portrait output, bundled
   preview receipts, persistence/reuse and mounted labels across language changes. All groups retain job/keep-awake cleanup checks.
 
 - Code shots' other checks (2026-12-19, [code shots](../architecture/code-shots.md) section 9; the edit receipt's and the UI's
@@ -251,7 +256,7 @@
 
 - Code shots in the edit receipt and in what the person sees (2026-12-19; contracts: [the edit receipt](../architecture/edit-receipt.md)
   22, [code shots](../architecture/code-shots.md) sections 6–7). `SrtFlowSharedChecks` `ReceiptMomentChecks` (with the code shots'
-  receipts in `RowChecks`' rule that a row's group is where the counts count it; 745 checks in all on 2026-12-19): moments moved,
+  receipts in `RowChecks`' rule that a row's group is where the counts count it; 797 checks in all on 2026-12-19): moments moved,
   new, gone and trimmed out, a split that changes nothing, a shot drawn again never unchanged, a simpler drawing, a part render
   narrowed only on the clip's own movie, tied items followed and explained, off their moment with each why and never twice, near
   moments with a V1 cut, a merged line and a tie's followers, no section without code shots, the summary and counts, 200 shots ×
@@ -263,17 +268,28 @@
   and pasted, put back whole or untied on a split's other piece, never gone; a handed-on tie's history in followed and off_moment, a
   split's left piece tied again; copies of one effect put in again, pasted with their shot or without it, deleted beside another copy's
   split, and each thing that says which copy is which on its own; a moment kept at its time on the film; a part render beside a dissolve
-  and past the clip's own edges; a copy put in another's place. `ReceiptMomentRoundsChecks`: 480 seeded random rounds (splits put back,
-  trims, cuts moved, cuts and pastes, deletes, ticks put in again, ties, re-renders with Linkage on and off; one shot, sounds only) on a
-  film whose truth is known: a narration's ties, `followed` and `near_moment` exactly as they were, an effect's copies never with more
-  ties lost than were and none standing for two, everything claimed true of the state it names (96,000 more in a release build on
-  2026-12-19). Every finding's check red on the
-  code before it, each of 60 rules red when taken out.
-  `GoldenReceiptChecks`: three receipts without code shots, byte for byte as block 1's module printed them. `scripts/check-edit-receipt.sh`
-  (297 checks) `ShotChecks`: the adapter's snapshot from real records, a re-render settled by `TimelineSettlement` with Linkage
-  on and off (through the analysis with the frozen switch), drawn again on another system (a recovered composite too), a part render's
-  kept frames proven by both movies' real receipts (read only; a recovery, an unproven join, a movie replaced on either side, a clip
-  from before code shots: the whole shot), add_clips follow
+  and past the clip's own edges; a copy put in another's place. `ReceiptMomentRoundsChecks`: 480 seeded random rounds (splits put
+  back, trims, cuts moved, cuts and pastes, deletes, ticks put in again, ties, re-renders with Linkage on and off; of every four
+  films one a list whose items are closer together than their effect is long, drawn again in another order, and one with untied
+  effects of another file added, dragged and deleted among tied ones that stay or shift together; one shot, sounds only) on a film
+  whose truth is known: a narration's ties, `followed` and `near_moment` exactly as they were, an effect's copies never with more
+  ties lost than were (nor one whose very tie came back) and none standing for two, everything claimed true of the state it names;
+  since CXSHOTS8 also every moment moved from where to where, what followed by how much, what is off its moment and by how much, a
+  clip that followed in no move and in no change but to the track it landed on, nothing else said of the tracks when only the page
+  changed, and no change on a track said to have none; a file nothing is tied to never reads worse than without the ties (what
+  meets another clip lands as the App lands it; 96,000 more in a release build on 2026-12-19). It leaves out: why something is
+  off, the spots' and rows' words, lines and translations, pictures, more than one shot. `ReceiptMomentRunChecks` (Codex
+  CXSHOTS8): the section beside the rest of the receipt — followers that cross, two alike or two different, put in again too,
+  beside one that stays, one really moved, one deleted, one louder, two that speak, four that land on each other's tracks, one
+  back where it was on another track, and one that stays, or moves with its moment, while untied twins come, go and move around
+  it; a moment taken out of half a shot, before the cut or with it; the tied counted apart from the lines that went along. Every
+  finding's check red on the code before it, each of 81 rules red when taken out.
+  `GoldenReceiptChecks`: three receipts without code shots, byte for byte as block 1's module printed them, and a fourth that
+  differs only in whose change a file swapped beside a dissolve is. `scripts/check-edit-receipt.sh` (298 checks) `ShotChecks`:
+  the adapter's snapshot from real records, a re-render settled by `TimelineSettlement` with Linkage on and off (through the
+  analysis with the frozen switch), drawn again on another system (a recovered composite too), a part render's kept frames
+  proven by both movies' real receipts (read only; a recovery, an unproven join, a movie replaced on either side, a clip from
+  before code shots: the whole shot), add_clips follow
   near 0:00 on a named audio track, merged tied lines; `ShotTieChecks`: ties set as set_motion sets them, on a muted clip too, the
   page's hit, the timeline's own splits and their undo, a tied picture on V1, an upscaled one, what moves with a tied line or
   narration; the field tables of the motion record, its recipe, provenance, method and moments, and of a tie; six rules taken out, then
