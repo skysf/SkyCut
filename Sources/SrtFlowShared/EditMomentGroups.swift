@@ -23,6 +23,8 @@ struct ShownMoment: Equatable, Sendable {
     var group: Int
 
     var relative: Double { at - shot.anchor }
+    /// The page second it is on.
+    var second: Double { shot.sourceStart + (at - shot.start) * shot.speed }
 }
 
 /// A moment shown before and after the round.

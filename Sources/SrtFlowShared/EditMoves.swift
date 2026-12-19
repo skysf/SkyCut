@@ -116,20 +116,33 @@ public enum EditMoves {
         return result
     }
 
-    /// Runs left over (removed, added, changed, reordered) between two consecutive matched runs (`previous` nil: before the first).
+    /// Runs left over (removed, added, changed, reordered) between two consecutive matched runs (`previous` nil: before the first), each side;
+    /// not a crossed one, which is elsewhere because it followed its moment.
+    static func leftOver(_ track: EditTrackDiff, between previous: RunPair?, and next: RunPair) -> (before: [EditRun], after: [EditRun]) {
+        func runs(_ side: [EditRun], _ range: Range<Int>, besides crossed: [Int]) -> [EditRun] {
+            range.isEmpty ? [] : range.filter { !crossed.contains($0) }.map { side[$0] }
+        }
+        return (runs(track.before, ((previous?.before ?? -1) + 1)..<next.before, besides: track.crossed.map(\.before)),
+                runs(track.after, ((previous?.after ?? -1) + 1)..<next.after, besides: track.crossed.map(\.after)))
+    }
+
+    /// Whether any run is left over there.
     static func hasMaterial(_ track: EditTrackDiff, between previous: RunPair?, and next: RunPair) -> Bool {
-        next.before - (previous?.before ?? -1) > 1 || next.after - (previous?.after ?? -1) > 1
+        guard next.before - (previous?.before ?? -1) > 1 || next.after - (previous?.after ?? -1) > 1 else { return false }
+        let left = leftOver(track, between: previous, and: next)
+        return !left.before.isEmpty || !left.after.isEmpty
     }
 
     /// The timeline seconds the runs left over between two matched runs gained (+) or lost (−): what a ripple moves the rest by.
     /// Seconds covered, overlaps counted once: a centred dissolve overlaps its two shots without adding time, so it explains
     /// no move after it (Codex CXRCPT3 E), and a dissolve the magnet packed explains exactly the time its overlap took.
     static func materialChange(_ track: EditTrackDiff, between previous: RunPair?, and next: RunPair) -> Double {
-        covered(track.after[((previous?.after ?? -1) + 1)..<next.after]) - covered(track.before[((previous?.before ?? -1) + 1)..<next.before])
+        let left = leftOver(track, between: previous, and: next)
+        return covered(left.after) - covered(left.before)
     }
 
     /// Timeline seconds the runs cover, overlaps counted once.
-    static func covered(_ runs: ArraySlice<EditRun>) -> Double {
+    static func covered(_ runs: [EditRun]) -> Double {
         var total = 0.0, cursor = -Double.infinity
         for run in runs.sorted(by: { $0.start < $1.start }) {
             total += max(0, run.end - max(run.start, cursor))

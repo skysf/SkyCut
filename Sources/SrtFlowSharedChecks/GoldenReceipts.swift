@@ -14,6 +14,19 @@ func goldenJSON() throws -> String {
     try goldenReceipts().map { String(decoding: try $0.json(), as: UTF8.self) }.joined(separator: "\n")
 }
 
+/// Another file put in a clip beside a dissolve: the one receipt without code shots meant to read otherwise than in block 1 (its run changed
+/// by itself, not by its neighbour's transition: GoldenReceiptChecks says how).
+func swappedBesideADissolve() -> EditReceipt {
+    let dissolve = SnapshotEdge(transition: 1, kind: "crossFade")
+    func film(_ asset: String) -> EditSnapshot {
+        Fixture.snapshot([Fixture.picture([
+            Fixture.piece("a", asset, 0, 5.5, source: 0, tail: dissolve, own: SourceSpan(start: 0, end: 5)),
+            Fixture.piece("b", "SEA", 4.5, 9.5, source: 0, head: dissolve, own: SourceSpan(start: 0.5, end: 5))
+        ])])
+    }
+    return EditReceipt.make(diff: Fixture.diff(film("DAWN"), film("DUSK")), cuts: [], words: WordRevision(revision: "golden-swap", assets: [:]))
+}
+
 private func talkReceipt() -> EditReceipt {
     let words = WordRevision(revision: "golden-talk", assets: ["TALK": AssetWords(
         covered: [SourceSpan(start: 0, end: 30)],

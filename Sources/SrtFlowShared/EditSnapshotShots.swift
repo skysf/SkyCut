@@ -64,6 +64,8 @@ public struct SnapshotShot: Codable, Equatable, Sendable {
     public var sourceEnd: Double { sourceStart + (end - start) * speed }
     /// The timeline second the page's own 0 s would be at: two pieces of one shot cut apart share it.
     var anchor: Double { start - sourceStart / max(speed, 1e-9) }
+    /// Whether the piece has a page second (half-open, as splits give it to the right one).
+    func holds(_ second: Double) -> Bool { second >= sourceStart - 1e-6 && second < sourceEnd - 1e-6 }
     /// Page second → timeline second, through this piece.
     func timelineTime(atSource second: Double) -> Double { start + (second - sourceStart) / max(speed, 1e-9) }
 }

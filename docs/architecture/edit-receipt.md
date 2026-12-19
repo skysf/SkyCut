@@ -106,7 +106,9 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
    the one whose tied second it took over; on it both times; and moved whole, by exactly as much as the moment) is explained like what
    V1's picture carries, a run or an item alike (`EditDiff.followed`, listed under `moments.followed`), and so is each line and
    translation that moves with one when it was there before and moved as much; neither is a measure for the runs after it. One tied
-   again where it stands followed nothing.
+   again where it stands followed nothing. A clip that followed is the same run wherever it went (`EditRunMatch`'s `following`): the rest
+   of its track is matched without it, so two effects alike that go past each other are never read as each other, and one that went past
+   others (`EditTrackDiff.crossed`) counts as unchanged, in no move, reorder, edit or spot.
    A code shot's part render changed only the frames it drew when the movies' own receipts prove it (`EditAssetKeys.motionProofs`):
    the one bound to the very file the "after" was taken with says it kept every other frame byte for byte (`kept_byte_for_byte`
    true, its `base` and the ranges it drew) of the movie that the receipt of the very file the "before" was taken with binds to that
@@ -311,7 +313,9 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
     it that is tied, where that sits and what moves with it (the linkage's own rules 11 and 14), the clips no track holds (a muted
     sound, one on a hidden lane: the engine's list is of what plays), every heard voice (the linkage's own rule) and the Linkage switch
     the read froze. `moments` is in the JSON only when something in it is there, so a receipt of a project without code shots, or one
-    the round didn't touch, is byte for byte what it was (`GoldenReceiptChecks`: block 1's own bytes).
+    the round didn't touch, is byte for byte what it was (`GoldenReceiptChecks`: block 1's own bytes), with one difference meant: another
+    file put in a clip beside a transition is that clip's own change (`changed`), no longer its neighbour's (`changed_by_neighbour`,
+    contract 5).
     - **Which moment is which** (`EditMomentGroups`): a shot's pieces compare together, before and after alike, when they are the same
       clip or continue each other (the same track, page and speed, the page's 0 s at the same second, seconds that touch; on one side
       also two halves of which one was rendered again with another page). A moment still missing on one side is the same page's moment
@@ -320,8 +324,9 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
       moment new, gone or trimmed out, and a tie to it is the same tie.
     - Moments: `moved` (from, to: within its shot, measured from the page's 0 s, and on the film, by more than half a frame of the
       project's grid each: a shot carried whole moves none, nor does one that starts as much earlier as its page has the moment later,
-      as `hit_at` places it), `new`, `gone` (its page no longer has it, or the shot that showed it is deleted), `not_shown` (trimmed
-      out: where it would be). Unknown is never "none": nothing is new after a movie that knows no moments, nor gone into one.
+      as `hit_at` places it), `new`, `gone` (its page no longer has it, or the shot that showed it is deleted; the piece that showed it, or
+      that has its page second now, says so, though the shot's other piece still declares it out of sight), `not_shown` (trimmed out: where
+      it would be). Unknown is never "none": nothing is new after a movie that knows no moments, nor gone into one.
     - `drawn_again` (contract 3; why: another_method or another_system when both records say so, else other) and `stepped_down` (a movie
       new to the film, drawn with a simpler method than its page asks for: needs a look); `part_renders` (contract 5).
     - `ties` (`EditMomentTies`): each tie `made`, `removed` or `changed` (another moment or shot, with `was_shot` and `was_moment`;
@@ -330,17 +335,20 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
       (`EditMomentLineage`: the item, a split's other piece, the whole its undo put back, the clip it was pasted or put in again as). A
       tie that went on with another piece (a split of the shot, of the clip or line, or an undo of one), or on the clip put in again with
       it, is the same tie; another item tied in its place isn't, and what stands for nothing that was there brings its tie with it.
-    - **Which copy is which** (`EditPlaybackMatch`): copies of one file are alike, so each clip that stopped playing a second is matched
-      with one that started to, each once, what says most first: matched already at another second, the same tie, a tie to the same
-      moment, as far from its moment as it was, a tie to a moment of the same name (another shot put in its shot's place), where it was, a
-      part of the same clip, then time order. A clip that plays the second on both sides is itself, a copy beside the clip it was made
-      from is new, and a cut moved between two parts hands over what it passes. So a list's ticks put in again on its new beats changed
-      no tie, and a shot pasted with its ticks has each on its own moment.
-    - `followed` (contract 5). `off_moment`: tied items more than half a frame off their moment plus offset (`off_by`), each with `why`
-      when it can be told (in this order: following would start it before 0:00, `before_start`; put its voice over another heard voice,
-      `voice_over_voice`; its shot was drawn again in another rendering environment with this moment moved, `other_system`; the Linkage
-      switch is off as the read froze it, `linkage_off`), else no why; one already off it by as much before the round (the piece a split
-      handed the tie to as well) is not said again, one that was on it is, however little it moved off.
+    - **Which copy is which** (`EditPlaybackMatch`): copies of one file are alike, so each clip that stopped playing a second is
+      matched with one that started to, each once, what says most first: the same tie, at whatever second, before anything else at
+      any; a tie to the same moment, as far from its moment as it was, a tie to a moment of the same name (another shot put in its
+      shot's place), where it was, a part of the same clip, then time order. A clip that is one copy's is no other's, at any second,
+      unless they are parts of one clip. A clip that plays the second on both sides is itself, a copy beside the clip it was made from
+      is new, and a cut moved between two parts hands over what it passes. So a list's ticks put in again on its new beats changed no
+      tie, and a shot pasted with its ticks has each on its own moment.
+    - `followed` (contract 5): the tied items, and the subtitle lines and translations that went along, each naming the tied item it
+      went `with`; the summary counts the tied ones and says how many lines went with them. `off_moment`: tied items more than half a
+      frame off their moment plus offset (`off_by`), each with `why` when it can be told (in this order: following would start it
+      before 0:00, `before_start`; put its voice over another heard voice, `voice_over_voice`; its shot was drawn again in another
+      rendering environment with this moment moved, `other_system`; the Linkage switch is off as the read froze it, `linkage_off`),
+      else no why; one already off it by as much before the round (the piece a split handed the tie to as well) is not said again, one
+      that was on it is, however little it moved off.
     - `near_moment` (report only): what sat on a moment shown before and after, and isn't on it now, each side judged on its own by half
       a frame: untied items by their start, formerly tied ones by their tied second and offset, wherever that second is now, V1 cuts
       (the same cut after one of its clips was split); `gone`: what was tied is nowhere on the timeline any more (asked of
@@ -422,7 +430,10 @@ judges cuts by sound only, but a carried index is used.
   was split, the page's hit, a muted sound) and what a round's cuts, pastes and undos do to it (`ReceiptMomentLineageChecks`: a tie on a
   piece split off, tied material pasted, put back or untied, a tie handed on with its history, copies of one file told apart by each thing
   that says which is which, a moment kept at its time on the film, a part render beside a dissolve and past its own edges;
-  `ReceiptMomentRoundsChecks`: 480 random rounds on a film whose truth is known); receipts without code shots byte for byte as block 1 made them (`GoldenReceiptChecks`).
+  `ReceiptMomentRoundsChecks`: 480 random rounds on a film whose truth is known) and beside the rest of the receipt
+  (`ReceiptMomentRunChecks`: followers that cross, alike or not, beside one that stays, one really moved and one deleted; a moment taken
+  out of half a shot; what is tied counted apart from what went along); receipts without code shots byte for byte as block 1 made them,
+  but for the one difference meant (`GoldenReceiptChecks`).
 - `scripts/check-edit-receipt.sh`: the adapters on real timelines and media, hashes, the word store and Save As carry, the
   baseline and `get_timeline changes=true` / `since` through the real router; hands-off ranges from real commits, saved and
   reopened, each undoable step kept (a click fade at an edge ⌘Z restored is held), Save As and a save while a trim lands

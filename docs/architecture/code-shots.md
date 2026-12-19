@@ -389,10 +389,11 @@
 The contracts are in [the edit receipt](edit-receipt.md); in short:
 
 - `get_timeline changes=true` gains a `moments` section only when something is in it: a receipt of a project without code shots,
-  or one the round didn't touch, is byte for byte what it was.
+  or one the round didn't touch, is byte for byte what it was (but for a file swapped beside a transition: contract 22).
 - A shot's pieces compare as one across splits, joins, an undo of either, halves a freeze or an insert moved apart, a piece rebuilt
   under a new id and a shot pasted elsewhere (`EditMomentGroups`). Moments `moved` (from, to; within the shot and on the film: a shot
-  carried whole moves none), `new`, `gone`, `not_shown`; a movie whose moments are unknown makes none of them new or gone.
+  carried whole moves none), `new`, `gone` (also when only the shot's other half still declares it), `not_shown`; a movie whose moments are
+  unknown makes none of them new or gone.
 - `drawn_again`: the same page under another movie key (another method, another rendering environment, or anything else in its key),
   a new clip of the page in the old one's place included: never "unchanged". `stepped_down`: a movie new to the film, drawn with a
   simpler method than its page asks for (needs a look).
@@ -403,8 +404,9 @@ The contracts are in [the edit receipt](edit-receipt.md); in short:
   before the first baseline looked): the whole shot changed.
 - `ties`: each tie made, removed or changed (another moment, another second of the item, another offset) on material that was there
   before, though nothing moved, also on a piece the same round split off; a split's hand-over of one, its undo and a clip put in again
-  with the same tie are none. `followed`: tied items that themselves moved, by as much as their moment, and the lines and translations that moved as much with them (explained,
-  never an unexplained move or a retimed item). `off_moment`: tied items more than half a frame off their moment plus offset (by
+  with the same tie are none. `followed`: tied items that themselves moved, by as much as their moment, and the lines and translations that
+  moved as much with them, each naming the item it went `with` (explained, never an unexplained move or a retimed item, also past another
+  clip just like it). `off_moment`: tied items more than half a frame off their moment plus offset (by
   `off_by`), with `why` when it can tell (`before_start`, `voice_over_voice`, `other_system`, `linkage_off`), never the same offness
   twice. `near_moment`: untied items and V1 cuts that sat on a moment shown before and after and are off it now, and what was tied and
   is nowhere on the timeline any more (`gone`; report only). Material cut, pasted, put back or put in again is followed by who plays its

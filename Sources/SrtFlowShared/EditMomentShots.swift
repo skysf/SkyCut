@@ -43,7 +43,7 @@ struct EditMomentShots {
         }
         // In order, out of order, and on another track.
         for track in diff.tracks where track.kind == .picture {
-            for pair in track.unchanged + track.reordered { note(track.before[pair.before], track.after[pair.after]) }
+            for pair in track.matched { note(track.before[pair.before], track.after[pair.after]) }
         }
         for move in diff.crossMoves {
             guard let from = diff.track(move.beforeTrack), let to = diff.track(move.afterTrack), from.kind == .picture else { continue }

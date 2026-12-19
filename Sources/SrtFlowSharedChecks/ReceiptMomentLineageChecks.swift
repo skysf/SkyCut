@@ -224,6 +224,15 @@ private func checkWhichCopyIsWhich() {
     let one = M.receipt(film([("E1", 10, ("a", 0)), ("E2", 12, ("b", 0))], from: ["E1": 0.2]), film([("N", 30, nil)]))
     checkEqual(ties(one), ["N removed S.b"], "one copy stands for one")
     checkEqual(near(one), ["E1 true", "N false"], "the other is gone")
+    // Tied by its first second and by a later one, the second without its head. The first deleted, the second put in again whole with its
+    // very tie (Codex CXSHOTS8 R1): that tie says whose it is, at every second of it.
+    let rebuilt = M.receipt(film([("E1", 10, ("a", 0)), ("E2", 12, ("b", 0))], from: ["E2": 0.2]), {
+        var after = film([("N", 11.8, nil)])
+        after.ties = [M.tie("N", moment: "b", anchor: 12, start: 11.8, end: 12.3)]
+        return after
+    }())
+    checkEqual(ties(rebuilt), [], "the same tie at a later second: still that one's")
+    checkEqual(near(rebuilt), ["E1 true"], "and only the deleted one is gone")
 }
 
 private func checkLeftPieceTiedAgain() {
@@ -240,6 +249,10 @@ private func checkLeftPieceTiedAgain() {
     let halves = lines([("L", 2, 3), ("L2", 3, 4)], [M.tie("L", kind: "subtitle", moment: "crack", offset: 0.5, anchor: 2, start: 2, end: 3),
                                                    M.tie("L2", kind: "subtitle", anchor: 3, start: 3, end: 4)])
     checkEqual(ties(M.receipt(line, halves)), ["L made S.crack"], "and a line's halves")
+    // The line deleted and a title tied to the same moment put where it was: no half of it.
+    var titled = M.timeline([M.shot()], fx: nil, ties: [M.tie("T", kind: "text", anchor: 3, start: 3, end: 3.5)])
+    titled.items = [SnapshotItem(kind: .text, id: "T", start: 3, end: 3.5, settings: "t")]
+    checkEqual(near(M.receipt(line, titled)), ["L true"], "a title in a deleted line's place isn't its half")
     // Both halves tied, the cut put back: the whole holds both seconds and keeps the one it has.
     var two = narrated([("nar", 2, 2.5, 0), ("nar2", 2.5, 5, 0.5)], tied: "nar2")
     two.ties.append(M.tie("nar", moment: "crack", offset: 0.5, anchor: 2, start: 2, end: 2.5))

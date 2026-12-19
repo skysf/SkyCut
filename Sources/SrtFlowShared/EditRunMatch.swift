@@ -7,7 +7,10 @@ import Foundation
 // reordered (two runs swapped are a change, listed with their times), a run sharing a clip with one on the other side is
 // changed (trimmed, retimed, new settings; "changed by its neighbour" when only a neighbour's transition moved what renders),
 // the rest removed or added. Between two matched runs, anything left over or a gap that grew or shrank is an edited span.
-// Matched runs are unchanged; one that shifted is moved, explained by the spans before it (decision 2), never a change.
+// Matched runs are unchanged; one that shifted is moved, explained by the spans before it (decision 2), never a change. A run whose tied
+// clip followed its code shot's moment is the same one wherever it is now (`following`, proven from the ties: EditMoments.followed): the
+// rest is matched without it, and out of order with the rest it is `crossed`, explained too, never reordered, left over or another just
+// like it (Codex CXSHOTS8 R2).
 // What it doesn't: runs that left one track for another (EditDiff), pairs (EditPairs), words (EditWords).
 
 /// A run before and a run after.
@@ -52,12 +55,17 @@ public struct EditTrackDiff: Equatable, Sendable {
     public var after: [EditRun]
     /// Matched in order: unchanged.
     public var unchanged: [RunPair]
+    /// The same run, out of order because it followed its moment past others: explained, no change.
+    public var crossed: [RunPair] = []
     /// The same content, out of order.
     public var reordered: [RunPair]
     public var changed: [RunChange]
     public var removed: [Int]
     public var added: [Int]
     public var spans: [EditedSpan]
+
+    /// Every run known on both sides with its content as it was.
+    var matched: [RunPair] { unchanged + crossed + reordered }
 
     /// Unchanged runs whose position shifted: moved, explained by the spans before them.
     public func moved(epsilon: Double) -> [RunPair] {
@@ -66,35 +74,60 @@ public struct EditTrackDiff: Equatable, Sendable {
 }
 
 public enum EditRunMatch {
-    /// Compares one track's runs.
+    /// Compares one track's runs. `following`: the runs of clips that followed their moment, the same ones wherever they are now.
     public static func diff(track: String, name: String, kind: SnapshotTrack.Kind, lane: String,
-                            before: [EditRun], after: [EditRun], epsilon: Double) -> EditTrackDiff {
-        let unchanged = longestInOrder(before, after, epsilon: epsilon)
-        var leftBefore = Set(before.indices).subtracting(unchanged.map(\.before))
-        var leftAfter = Set(after.indices).subtracting(unchanged.map(\.after))
+                            before: [EditRun], after: [EditRun], following: [RunPair] = [], epsilon: Double) -> EditTrackDiff {
+        var unchanged = longestInOrder(before, after, besides: following, epsilon: epsilon), crossed: [RunPair] = []
+        for pair in following {
+            let place = unchanged.firstIndex { $0.before > pair.before } ?? unchanged.count
+            let inOrder = (place == 0 || unchanged[place - 1].after < pair.after) && (place == unchanged.count || pair.after < unchanged[place].after)
+            if inOrder { unchanged.insert(pair, at: place) } else { crossed.append(pair) }
+        }
+        var leftBefore = Set(before.indices).subtracting((unchanged + crossed).map(\.before))
+        var leftAfter = Set(after.indices).subtracting((unchanged + crossed).map(\.after))
         let reordered = pairs(&leftBefore, &leftAfter, matches: { before[$0].sameContent(as: after[$1], epsilon: epsilon) },
                               preferring: { before[$0].sharesPiece(with: after[$1]) })
         let changed = pairs(&leftBefore, &leftAfter, matches: { before[$0].sharesPiece(with: after[$1]) }, preferring: { _, _ in true })
             .map { RunChange(before: $0.before, after: $0.after, byNeighbour: byNeighbour(before[$0.before], after[$0.after], epsilon)) }
         var diff = EditTrackDiff(
-            track: track, name: name, kind: kind, lane: lane, before: before, after: after, unchanged: unchanged,
+            track: track, name: name, kind: kind, lane: lane, before: before, after: after, unchanged: unchanged, crossed: crossed,
             reordered: reordered, changed: changed, removed: leftBefore.sorted(), added: leftAfter.sorted(), spans: []
         )
         diff.spans = spans(of: diff, epsilon: epsilon)
         return diff
     }
 
+    /// The runs that hold a clip and what it is now (`clips`: clips that followed their moment), their content as it was; each once.
+    static func runs(of clips: [(before: String, after: String)], _ before: [EditRun], _ after: [EditRun], epsilon: Double) -> [RunPair] {
+        guard !clips.isEmpty, !before.isEmpty, !after.isEmpty else { return [] }
+        func holders(_ runs: [EditRun]) -> [String: Int] {
+            Dictionary(runs.enumerated().flatMap { run in run.element.pieces.map { ($0, run.offset) } }, uniquingKeysWith: { first, _ in first })
+        }
+        let was = holders(before), now = holders(after)
+        var pairs: [RunPair] = [], old: Set<Int> = [], new: Set<Int> = []
+        for clip in clips {
+            guard let a = was[clip.before], let b = now[clip.after], !old.contains(a), !new.contains(b),
+                  before[a].sameContent(as: after[b], epsilon: epsilon) else { continue }
+            pairs.append(RunPair(before: a, after: b))
+            old.insert(a)
+            new.insert(b)
+        }
+        return pairs.sorted { $0.before < $1.before }
+    }
+
     /// The longest matching that keeps both orders (Hunt–Szymanski: candidates by exact key, then a longest increasing run
-    /// of after-indices), so a long track costs about n log n, not n². Ties go to pairs that share a surviving clip.
-    static func longestInOrder(_ before: [EditRun], _ after: [EditRun], epsilon: Double) -> [RunPair] {
+    /// of after-indices), so a long track costs about n log n, not n². Ties go to pairs that share a surviving clip. Without the runs in
+    /// `besides`, on either side.
+    static func longestInOrder(_ before: [EditRun], _ after: [EditRun], besides: [RunPair] = [], epsilon: Double) -> [RunPair] {
+        let aside = (before: Set(besides.map(\.before)), after: Set(besides.map(\.after)))
         // By exact key, each list sorted by source start: the candidates of a run are found by binary search.
         var byKey: [String: [Int]] = [:]
-        for (index, run) in after.enumerated() { byKey[run.contentKey, default: []].append(index) }
+        for (index, run) in after.enumerated() where !aside.after.contains(index) { byKey[run.contentKey, default: []].append(index) }
         for key in byKey.keys { byKey[key]?.sort { after[$0].sourceStart < after[$1].sourceStart } }
         var candidates: [[Int]] = Array(repeating: [], count: before.count)
         var nodes: [(before: Int, after: Int, previous: Int)] = []
         var tails: [Int] = []
-        for (index, run) in before.enumerated() {
+        for (index, run) in before.enumerated() where !aside.before.contains(index) {
             let list = byKey[run.contentKey] ?? []
             var low = 0, high = list.count
             while low < high {
@@ -170,16 +203,16 @@ public enum EditRunMatch {
             && (before.head.transition > 0 || before.tail.transition > 0 || after.head.transition > 0 || after.tail.transition > 0)
     }
 
-    /// The edited spans: between consecutive unchanged runs (and before the first, after the last), whatever was left over,
-    /// or the gap where only the gap changed.
+    /// The edited spans: between consecutive unchanged runs (and before the first, after the last), whatever was left over (a crossed run
+    /// isn't), or the gap where only the gap changed.
     static func spans(of diff: EditTrackDiff, epsilon: Double) -> [EditedSpan] {
-        let anchors = diff.unchanged
+        let anchors = diff.unchanged, crossed = (before: Set(diff.crossed.map(\.before)), after: Set(diff.crossed.map(\.after)))
         var result: [EditedSpan] = []
         for position in 0...anchors.count {
             let previous = position > 0 ? anchors[position - 1] : nil
             let next = position < anchors.count ? anchors[position] : nil
-            let beforeRuns = Array(((previous?.before ?? -1) + 1)..<(next?.before ?? diff.before.count))
-            let afterRuns = Array(((previous?.after ?? -1) + 1)..<(next?.after ?? diff.after.count))
+            let beforeRuns = (((previous?.before ?? -1) + 1)..<(next?.before ?? diff.before.count)).filter { !crossed.before.contains($0) }
+            let afterRuns = (((previous?.after ?? -1) + 1)..<(next?.after ?? diff.after.count)).filter { !crossed.after.contains($0) }
             let beforeFrom = previous.map { diff.before[$0.before].end } ?? 0
             let afterFrom = previous.map { diff.after[$0.after].end } ?? 0
             let beforeTo = next.map { diff.before[$0.before].start } ?? (beforeRuns.map { diff.before[$0].end }.max() ?? beforeFrom)
