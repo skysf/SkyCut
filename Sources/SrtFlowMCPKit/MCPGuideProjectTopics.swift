@@ -48,18 +48,19 @@ enum MCPGuideProjectTopics {
             SkyCut yourself: pass on the hint.
             """),
             // neural_engine (2026-12-19, NeuralEngineStatusJSON; the Neural Engine plan 8.2, ai-control-mcp.md section 4 item 73).
-            MCPGuideSection(name: "neural_engine", about: "neural_engine: SkyCut waiting on macOS's Neural Engine, and the restart request", text: """
+            MCPGuideSection(name: "neural_engine", about: "neural_engine: SkyCut waiting on macOS's Neural Engine, and the Restart… request", text: """
             Neural Engine. neural_engine says whether SkyCut's own Neural Engine work (picture recognition for look, sound labels \
-            for listen describe, SkyCut's own voices) waits on macOS: state normal (nothing waits; with more fields beside it, what \
-            had waited may not have worked since: repeat it), slow (waiting under 10 minutes), stuck (10 \
-            minutes or more while macOS's compile service is busy) or unknown (as long, without that proof); skycut.unavailable \
-            and longest_wait_seconds; apart from it service (macOS's side: running, busy_minutes without a pause, \
-            read_seconds_ago), restart (the user's restart: state, at; cannot_tell when SkyCut can't say whether it was \
+            for listen describe, SkyCut's own voices) waits on macOS: state normal (nothing waits), slow (waiting under 10 minutes), \
+            stuck (10 minutes or more while macOS's compile service is busy) or unknown (as long, without that proof); \
+            skycut.unavailable and longest_wait_seconds, and skycut.unproven: what had waited and hasn't worked since (repeat that \
+            call); apart from it service (macOS's side: running, busy_minutes without a pause, \
+            read_seconds_ago), restart (what came of the user's click: state, at; cannot_tell when SkyCut can't say whether it was \
             stopped) and a hint in the user's language to pass on. Calls never hang on it: a look or listen \
             that couldn't wait says not checked (vision_coverage, coverage) and its other measures stand; a voice line fails \
-            with retryable true. When stuck, tell the user once and offer to ask for a restart: set_settings \
-            restart_neural_engine=true shows them a Restart button (its answer says when there is nothing to restart, or one is \
-            already underway), and only their click restarts it. Never suggest Terminal \
+            with retryable true. When stuck, tell the user once and offer this: set_settings \
+            restart_neural_engine=true shows them a Restart… button (its answer says when there is nothing to stop, or they have \
+            clicked already). Only their click does anything: it asks macOS for an administrator's permission to stop that service, \
+            and macOS starts it again when it needs it. Never suggest Terminal \
             commands or name macOS processes.
             """),
             MCPGuideSection(name: "extras", about: "models=true, screen=true and film_contract=true", text: """

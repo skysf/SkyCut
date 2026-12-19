@@ -33,7 +33,7 @@ enum MCPSettingsTools {
                     "clear_optimized_media_cache": MCPSchema.boolean("true clears regenerable preview media; false does nothing."),
                     "daily_ai_credit_limit": MCPSchema.integer("Hard daily AI budget in credits; 0 blocks paid tasks; a raise needs the user's yes (confirm_token).", minimum: 0, maximum: 1_000_000),
                     "ai_access_mode": MCPSchema.string("App-wide permission mode; every change needs the user's yes and confirm_token.", oneOf: ["ask_for_approval", "full_access"]),
-                    "restart_neural_engine": MCPSchema.boolean("true shows the user a Restart button for the Neural Engine; only their click restarts it."),
+                    "restart_neural_engine": MCPSchema.boolean("true shows the user a Restart… button for the Neural Engine; only their click acts."),
                     "confirm_token": MCPSchema.confirmToken
                 ])
             )

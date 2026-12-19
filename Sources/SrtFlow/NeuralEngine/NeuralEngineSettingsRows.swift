@@ -35,14 +35,14 @@ struct NeuralEngineSettingsRows: View {
                 caption(hint)
             }
             if report.requestedByAI {
-                caption(L10n("The AI asked you to restart it."))
+                caption(L10n("The AI asked you to stop it."))
             }
             if let reopen = NeuralEngineWords.reopen(report) {
                 caption(reopen)
             }
             if report.canRestart || report.restart != .none {
                 restartRow
-                caption(L10n("Restarting asks for an administrator’s password; macOS may start its own work again."))
+                caption(L10n("Restart… asks for an administrator’s permission to stop macOS’s work for the Neural Engine; macOS starts it again when it needs it."))
             }
         }
     }

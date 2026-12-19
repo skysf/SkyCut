@@ -28,7 +28,7 @@ struct NeuralEngineRestartButton: View {
 
     private var button: some View {
         Button("Restart…") { NeuralEngineRestart.shared.start(NeuralEngineClick()) }
-            .instantHelp("Restart the Neural Engine; macOS asks for an administrator’s password first")
+            .instantHelp("Restart… asks for an administrator’s permission to stop macOS’s work for the Neural Engine; macOS starts it again when it needs it.")
     }
 }
 
@@ -44,7 +44,7 @@ struct NeuralEngineCancelButton: View {
 extension NeuralEngineRestartButton {
     /// The checks' click, on a restart of their own (only `shared` has the real runner).
     @MainActor static func clickForChecks(_ restart: NeuralEngineRestart) {
-        precondition(restart !== NeuralEngineRestart.shared, "the checks never start the real restart")
+        precondition(restart !== NeuralEngineRestart.shared, "the checks never click the App's own button")
         restart.start(NeuralEngineClick())
     }
 }

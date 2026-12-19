@@ -145,7 +145,7 @@ enum MCPGuideWorkspaceTopics {
             Change preferences only when the user asks: theme, language, daily_ai_credit_limit, ai_access_mode, the optimized-media cache. \
             Omitted fields stay; all are checked before any change. Changing ai_access_mode or raising the credit limit always returns \
             needs_confirmation, even in full_access: ask, repeat with confirm_token. Never edits a project; keys stay in Settings. \
-            restart_neural_engine=true only asks the user to restart the Neural Engine (section neural_engine).
+            restart_neural_engine=true only shows the user a Restart… button for the Neural Engine (section neural_engine).
             """),
             MCPGuideSection(name: "preferences", about: "theme, language, cache, the daily credit limit and the access mode", text: """
             Preferences. theme is forest (default) or classic; language is the interface language (it applies now, native menus \
@@ -162,13 +162,13 @@ enum MCPGuideWorkspaceTopics {
             that value from the same limit.
             """),
             // The restart request (2026-12-19, NeuralEngineRequest; the Neural Engine plan 8.2, decision 4).
-            MCPGuideSection(name: "neural_engine", about: "restart_neural_engine: asking the user to restart the Neural Engine", text: """
-            Restart request. restart_neural_engine=true, alone in its call, only while get_status neural_engine is slow, stuck or \
-            unknown: SkyCut shows the user a Neural Engine button whose Restart… restarts it after macOS asks them for an \
-            administrator's password. The result says waiting_for_user (tell the user once what it says: where to click, that \
-            there is nothing to restart now, or that a restart is already underway) and next_step: don't call it again, \
-            get_status neural_engine has the outcome. In both permission modes only the user's click restarts anything; in \
-            normal times the request is refused.
+            MCPGuideSection(name: "neural_engine", about: "restart_neural_engine: showing the user the Neural Engine's Restart… button", text: """
+            Neural Engine. restart_neural_engine=true, alone in its call, only while get_status neural_engine is slow, stuck or \
+            unknown: SkyCut shows the user a Neural Engine button whose Restart… asks macOS for an administrator's permission to \
+            stop the part of macOS that SkyCut may be waiting for; macOS starts it again when it needs it. The result says \
+            waiting_for_user (tell the user once what it says: where to click, that there is nothing to stop now, or that they have \
+            clicked already) and next_step: don't call it again, get_status neural_engine has the outcome. In both permission modes \
+            only the user's click does anything; in normal times the request is refused.
             """),
             MCPGuideSection(name: "behaviour", about: "validation, omitted fields and what it never touches", text: """
             Behaviour. Omitted or null fields stay unchanged, and everything is validated before anything is applied. It never \

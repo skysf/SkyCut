@@ -19,6 +19,13 @@ private func payload(_ result: JSONValue) -> JSONValue? {
 
 private func failed(_ result: JSONValue) -> Bool { result["isError"]?.boolValue == true }
 
+/// A word of restarting that is neither the button's name ("Restart…") nor get_status's field: no answer may promise a restart. The
+/// click asks macOS for permission to stop the service, and macOS starts it again when it needs it (CXNE4 finding 3).
+private func promisesRestart(_ text: String) -> Bool {
+    text.replacingOccurrences(of: "Restart…", with: "").replacingOccurrences(of: "restart.state", with: "")
+        .range(of: "restart", options: .caseInsensitive) != nil
+}
+
 @MainActor func runRequestChecks() async {
     group("request: set_settings restart_neural_engine=true only asks, alone, on no line")
     let monitor = NeuralEngineMonitor.shared
@@ -69,6 +76,10 @@ private func failed(_ result: JSONValue) -> Bool { result["isError"]?.boolValue 
     let asked = box.answer.flatMap(payload)
     check(asked?["waiting_for_user"]?.stringValue?.isEmpty == false, "waiting_for_user says what to tell the user")
     check(asked?["next_step"]?.stringValue?.contains("Don't call this again") == true, "next_step: don't call again")
+    let words = asked?["waiting_for_user"]?.stringValue ?? "", next = asked?["next_step"]?.stringValue ?? ""
+    check(words.contains("permission to stop") && words.contains("starts it again when it needs it") && words.contains("may then work"),
+          "it says what the click does: it asks macOS for permission to stop the service, and macOS starts it again when it needs it (\(words))")
+    check(!promisesRestart(words) && !promisesRestart(next), "and promises no restart (\(words) | \(next))")
     checkEqual(asked?["already_requested"]?.boolValue, false, "the first request")
     check(asked?["confirm_token"] == nil && asked?["needs_confirmation"] == nil, "no confirmation, no token: it only asks")
     check(monitor.showsPill && monitor.report.requestedByAI, "the pill shows, passive")
@@ -99,13 +110,14 @@ private func failed(_ result: JSONValue) -> Bool { result["isError"]?.boolValue 
     check(!monitor.report.canRestart, "the service stopped running: no Restart… anywhere")
     let nothing = payload(await route(router, ["restart_neural_engine": true]))
     let nothingToDo = nothing?["waiting_for_user"]?.stringValue ?? ""
-    check(nothingToDo.contains("nothing to restart") && !nothingToDo.contains("clicking it"),
-          "the AI is told there is nothing to restart now, not to send the user to a button that isn't there (\(nothingToDo))")
+    check(nothingToDo.contains("nothing to stop") && !nothingToDo.contains("clicking it") && !promisesRestart(nothingToDo),
+          "the AI is told there is nothing to stop now, not to send the user to a button that isn't there (\(nothingToDo))")
     check(nothingToDo.contains("Repeat the look"), "but to try again first: there is nothing left to wait for")
     check(monitor.showsPill, "the request still shows the button (plan 8.2): its panel says the same and offers Restart… once it can")
     monitor.slotsGone = { true }
     let full = payload(await route(router, ["restart_neural_engine": true]))?["waiting_for_user"]?.stringValue ?? ""
-    check(full.contains("quit and reopen SkyCut") && !full.contains("Repeat the look"), "nor to try again with no slot left (\(full))")
+    check(full.contains("quit and reopen SkyCut") && !full.contains("Repeat the look") && !promisesRestart(full),
+          "nor to try again with no slot left (\(full))")
     monitor.slotsGone = slots
     monitor.later()
     service.value = NeuralEngineState.Instance(pid: 4242, started: 1_766_000_000)
@@ -115,14 +127,15 @@ private func failed(_ result: JSONValue) -> Bool { result["isError"]?.boolValue 
     let already = underway?["waiting_for_user"]?.stringValue ?? ""
     check(already.contains("already") && already.contains("password") && !already.contains("clicking it"),
           "while the password dialog is up, the AI is told a restart is already underway (\(already))")
-    check(!already.contains("leaves it as it is") && !already.contains("nothing is restarted"),
-          "and nothing is promised about Cancel: the password may be in already (\(already))")
+    check(!already.contains("leaves it as it is") && !promisesRestart(already),
+          "and nothing is promised about Cancel (the password may be in already) or a restart (\(already))")
     checkEqual(underway?["requested"]?.boolValue, false, "and nothing new is asked for")
     check(!monitor.showsPill && !monitor.report.requestedByAI, "nor shown")
     monitor.restartChanged(.none, detail: nil)
 
     let off = await route(router, ["restart_neural_engine": false])
-    check(failed(off), "restart_neural_engine=false does nothing and says so")
+    check(failed(off) && !promisesRestart("\(off)".replacingOccurrences(of: "restart_neural_engine", with: "")),
+          "restart_neural_engine=false does nothing and says so, with no word of a restart (\(off))")
     check(!NeuralEngineRestart.shared.isRunning, "nothing was restarted: no child started")
 
     monitor.later()
@@ -154,8 +167,8 @@ private func failed(_ result: JSONValue) -> Bool { result["isError"]?.boolValue 
             said = (error as? AIToolError)?.message ?? "\(error)"
         }
         check(said.contains("nothing to ask for") && said.contains("Repeat the look"), "\(name): refused, with what to do instead (\(said))")
-        check(!said.contains("just restarted"), "\(name): never says that the Neural Engine was just restarted (\(said))")
-        check(outcome == .none ? !said.contains("user's last restart") : said.contains("user's last restart: \(name)"),
-              "\(name): the restart's outcome as get_status names it (\(said))")
+        check(!promisesRestart(said), "\(name): never says that anything was restarted (\(said))")
+        check(outcome == .none ? !said.contains("restart.state") : said.contains("restart.state: \(name)"),
+              "\(name): what came of the click, as get_status names it (\(said))")
     }
 }

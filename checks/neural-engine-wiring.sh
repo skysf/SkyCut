@@ -16,7 +16,9 @@
 #   value only NeuralEngineRestartButton can make; its children start, and are ended, only in NeuralEngineChild, never after their
 #   end was asked for; the restart's child has its own deadline; quitting ends it itself; the real runner is private to the App's
 #   one restart, so no check can run it (checks inject a recorder).
-# - No sentence says that the Neural Engine was restarted, or that Cancel restarts nothing: only the recorded outcome does.
+# - No sentence promises a restart, in the three languages, the AI's answers or its guide: the click asks macOS for an
+#   administrator's permission to stop the service, and macOS starts it again when it needs it. A word of restarting stands only in
+#   the button's name (Restart…), the field's and get_status's names, and the two outcomes listed below.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -104,8 +106,9 @@ require("let partly = coverage.complete ? nil" in scan and 'payload["found"] = .
 inspection = sources["Sources/SrtFlow/AIInspectionPicture.swift"]
 require("outcome.sampled += batch.frames.map" in inspection and "outcome.sampled.count < sampling.times.count" in inspection,
         "inspect_video lists the sampled pictures it read and names the unread ones as a limitation")
-require("AIClipsWithoutPicture.onScreen(" in inspection and "AIClipsWithoutPicture.onScreen(" in sources["Sources/SrtFlow/AILookTool.swift"],
-        "a timeline look and inspect_video know the clips whose file can't be opened (their black isn't the film's)")
+require("leftOut += AIClipsWithoutPicture.onScreen(state, at: times," in inspection
+        and "AIClipsWithoutPicture.onScreen(state, at: times," in sources["Sources/SrtFlow/AILookTool.swift"],
+        "a timeline look and inspect_video name the clips the composition left out at every sampled moment, black or not")
 
 # One report for get_status and get_settings; nothing at launch.
 for path in ["Sources/SrtFlow/AIProjectTools.swift", "Sources/SrtFlow/AISettingsTools.swift"]:
@@ -140,8 +143,11 @@ require("nonisolated private static func realRunner(" in restart and restart.cou
         "the real runner is private and only the shared restart has it (no default runner)")
 require("NeuralEngineChild.run(executable, arguments, deadline: seconds, handle: handle)" in restart and "Task.sleep" not in restart,
         "the restart's child has its own deadline, where it runs (no timer on the main actor)")
-require("NSApplication.willTerminateNotification" in restart and "handle.endForQuitting()" in restart,
-        "quitting ends the restart's child itself, bounded, before SkyCut goes on")
+require("NSApplication.willTerminateNotification" in restart and "if !handle.endForQuitting()" in restart,
+        "quitting ends the restart's child itself, waits (bounded) until it is known to have ended, and says when it isn't")
+require("stillThere(known) == false else { return (.notVerified" in restart
+        and "found.instance != last, stillThere(last) != false { throw" in sources["Sources/SrtFlow/NeuralEngine/NeuralEngineService.swift"],
+        "the instance SkyCut knows is gone only once the kernel says so of it (a scan can miss one)")
 require("|| exit 65" in restart and "|| exit 66" in restart and "with administrator privileges" in restart
         and "same || exit 65; \\\n        /bin/kill -9 " in restart and restart.count("/bin/kill -9") == 1,
         "the root script checks the target before its kill (65, 66), the start line last, and kills only by pid")
@@ -172,11 +178,36 @@ for table in pathlib.Path("Sources/SrtFlow/Resources").glob("*.lproj/Localizable
     text = table.read_text()
     for word in ["ANECompilerService", "osascript", "aned"]:
         require(re.search(r'=\s*"[^"]*\b' + word + r'\b', text) is None, f"{table}: no string names {word}")
-    require("nothing is restarted" not in text, f"{table}: no sentence promises that nothing is restarted (Cancel can't know)")
+
+# Nothing promises a restart.
+RESTARTS = {"en": r"restart", "es": r"reinici", "zh-Hans": r"重新启动|重启"}
+BUTTON = {"en": "Restart…", "es": "Reiniciar…", "zh-Hans": "重新启动…"}
+OUTCOMES = {"Restart cancelled", "Nothing was stopped: it had already ended or restarted"}
+def promises(text, language="en"):
+    text = re.sub(r"restart_neural_engine|restart_requested|restart\.state|\brestart (?=\()", "", text.replace(BUTTON[language], ""))
+    return re.search(RESTARTS[language], text, re.I) is not None
+entry = re.compile(r'^"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)";', re.M)
+tables = {language: dict(entry.findall(pathlib.Path(f"Sources/SrtFlow/Resources/{language}.lproj/Localizable.strings").read_text()))
+          for language in RESTARTS}
+require(promises("Restarting it may help.") and promises("重新启动它", "zh-Hans") and promises("lo reinicia", "es") and not promises("Click Restart…"),
+        "the rule itself tells a promise from the button's name")
+interpolation = re.compile(r"\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)")
+literal = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
+seen = 0
 for path, text in sources.items():
-    if "/NeuralEngine/" in path or "/MCPGuide" in path:
-        for phrase in ["just restarted", "nothing is restarted", "leaves it as it is"]:
-            require(phrase not in text, f"{path}: only the recorded outcome says what a restart did (\"{phrase}\")")
+    blocks = re.findall(r'"""(.*?)"""', text, re.S)
+    for said in blocks + literal.findall(interpolation.sub("", re.sub(r'""".*?"""', "", text, flags=re.S))):
+        about = "/NeuralEngine/" in path or re.search(r"neural[ _]engine", said, re.I)
+        if not about or " " not in said: continue
+        if said in tables["en"]:
+            if said in OUTCOMES: continue
+            for language, table in tables.items():
+                seen += 1
+                require(said in table and not promises(table[said], language), f"{path}: no sentence promises a restart ({language}: {table.get(said)})")
+        else:
+            seen += 1
+            require(not promises(said), f"{path}: no sentence promises a restart ({' '.join(said.split())[:160]})")
+require(seen > 60, f"the sentences about the Neural Engine were found ({seen})")
 
 if failures:
     for failure in failures:

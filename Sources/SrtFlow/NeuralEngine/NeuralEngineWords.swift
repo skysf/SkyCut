@@ -7,8 +7,10 @@ import Foundation
 // waited less), macOS's line (checking, not running, can't be read, idle, busy for how long: its compile service only, never
 // all of the Neural Engine's work), when the longest wait began (an attempt's start, not when an ability became unavailable),
 // the restart's progress and outcome (it stops the service; only SkyCut's next success shows it helped), the hint when the
-// wait can't be pinned on the service. Apple's name for the engine (神经网络引擎 in Chinese); never the compile service's
-// process name, osascript's text or an API's name (plan 8.3).
+// wait can't be pinned on the service. The button is called Restart…, but no sentence promises a restart: the click asks macOS for
+// an administrator's permission to stop the service, and macOS starts it again when it needs it (checks/neural-engine-wiring.sh).
+// Apple's name for the engine (神经网络引擎 in Chinese); never the compile service's process name, osascript's text or an API's
+// name (plan 8.3).
 // What it doesn't: the values (NeuralEngineStatusReport), the views.
 
 enum NeuralEngineWords {
@@ -40,15 +42,15 @@ enum NeuralEngineWords {
         }
     }
 
-    /// When SkyCut waits but the service isn't proven busy (plan 6.2, unknown), or the AI asked for a restart with nothing to
-    /// restart, said as far as the readings go: macOS's side idle, not running, or SkyCut can't tell (not read yet, unreadable, or
+    /// When SkyCut waits but the service isn't proven busy (plan 6.2, unknown), or the AI asked with nothing to stop, said as far as
+    /// the readings go: macOS's side idle, not running, or SkyCut can't tell (not read yet, unreadable, or
     /// busy too rarely to be the cause).
     static func hint(_ report: NeuralEngineStatusReport) -> String? {
         guard report.state == .unknown || (report.requestedByAI && !report.canRestart) else { return nil }
         switch report.service {
-        case .idle: return L10n("macOS’s side looks idle, so restarting may not help.")
-        case .notRunning: return L10n("There’s nothing to restart now: the part of macOS that SkyCut can restart isn’t running.")
-        case .notRead, .unreadable, .busy: return L10n("SkyCut can’t tell whether it waits for macOS’s work, so restarting may not help.")
+        case .idle: return L10n("macOS’s side looks idle, so stopping it may not help.")
+        case .notRunning: return L10n("There’s nothing to stop now: the part of macOS that SkyCut may be waiting for isn’t running.")
+        case .notRead, .unreadable, .busy: return L10n("SkyCut can’t tell whether it waits for macOS’s work, so stopping that may not help.")
         }
     }
 

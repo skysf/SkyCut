@@ -104,7 +104,7 @@ final class NeuralEngineRestart {
         child = nil
         if let quitObserver { NotificationCenter.default.removeObserver(quitObserver) }
         quitObserver = nil
-        NSLog("SkyCut: Neural Engine restart: %@ (%@)", NeuralEngineStatusJSON.restartState(outcome), detail)
+        NSLog("SkyCut: Neural Engine, Restart…: %@ (%@)", NeuralEngineStatusJSON.restartState(outcome), detail)
         monitor.restartChanged(outcome, detail: detail)
     }
 

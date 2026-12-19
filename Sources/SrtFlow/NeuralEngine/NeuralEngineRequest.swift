@@ -9,9 +9,10 @@ import SrtFlowMCPKit
 // with what to tell the person and a `next_step` (don't call again; get_status's neural_engine has the outcome); asking again
 // while that is pending gets the same answer. What to tell the person follows the report the pill is drawn from: Restart… only
 // while the service runs (else that there is nothing to restart now, and that the button offers it once there is), and nothing
-// new while a restart is already underway. In normal times it is refused with why. Of a restart it says only the outcome recorded,
-// under get_status's name for it, never that the Neural Engine was restarted. The same in both permission modes, with no
-// confirm_token: only the person's click on Restart… restarts anything (NeuralEngineRestartButton).
+// new while a restart is already underway. In normal times it is refused with why. No answer promises a restart: the click asks
+// macOS for an administrator's permission to stop the service, and macOS starts it again when it needs it; of an earlier click it
+// says only the outcome recorded, under get_status's name for it. The same in both permission modes, with no confirm_token: only
+// the person's click does anything (NeuralEngineRestartButton).
 // What it doesn't: restarting (NeuralEngineRestart), the status (NeuralEngineStatusJSON), the other settings (AISettingsTools).
 
 @MainActor
@@ -37,7 +38,7 @@ enum NeuralEngineRequest {
     static func answer(_ arguments: AIToolArguments, monitor: NeuralEngineMonitor) throws -> AIToolResult {
         if let refusal = refusal(arguments) { throw refusal }
         guard try arguments.bool(field) == true else {
-            throw AIToolError("\(field)=true asks the user to restart the Neural Engine; false does nothing.")
+            throw AIToolError("\(field)=true shows the user a Restart… button for the Neural Engine; false does nothing.")
         }
         monitor.refresh()
         guard monitor.report.state != .normal else {
@@ -50,8 +51,8 @@ enum NeuralEngineRequest {
             "requested": .bool(!underway),
             "already_requested": .bool(pending),
             "waiting_for_user": .string(waiting(monitor.report)),
-            "next_step": .string("Don't call this again: get_status neural_engine says what a restart did (restart.state) and whether "
-                + "there is one to offer (service.running)."),
+            "next_step": .string("Don't call this again: get_status neural_engine says what came of the user's click (restart.state) and "
+                + "whether there is anything to stop (service.running)."),
             "neural_engine": NeuralEngineStatusJSON.current()
         ])
     }
@@ -65,33 +66,34 @@ enum NeuralEngineRequest {
                 + "so there is nothing to ask for. Repeat the look, listen or voice line that said 'not checked': it shows whether SkyCut "
                 + "works again."
         }
-        return "SkyCut's Neural Engine work is working normally, so there is nothing to restart. If a look or listen said "
+        return "SkyCut's Neural Engine work is working normally, so there is nothing to ask for. If a look or listen said "
             + "'not checked', read get_status neural_engine first."
     }
 
     private static let reopen = "Some of SkyCut's earlier Neural Engine work never came back and still holds its place, so "
-        + "restarting can't help it. Tell the user once: save, then quit and reopen SkyCut."
+        + "Restart… can't help it. Tell the user once: save, then quit and reopen SkyCut."
 
     /// What to tell the person, never to click what isn't there.
     private static func waiting(_ report: NeuralEngineStatusReport) -> String {
         if report.restart == .waitingForPassword {
-            return "A restart is already underway: macOS is asking the user for an administrator's password. Tell the user once: "
-                + "entering it lets the restart go on, Cancel ends the wait for it."
+            return "The user has already clicked Restart…: macOS is asking them for an administrator's password. Tell them once: "
+                + "entering it lets SkyCut stop the part of macOS it may be waiting for, and macOS starts that again when it needs it; "
+                + "Cancel ends the wait."
         }
         if report.restart == .stillEnding {
-            return "A restart is already underway: the user approved it and macOS is still ending the old one. Nothing to click: "
-                + "try SkyCut's work again in a minute."
+            return "The user has already approved it: the stop was sent, and macOS is still ending that part. Nothing to click: try "
+                + "SkyCut's work again in a minute."
         }
         guard report.canRestart else {
-            let nothing = "There is nothing to restart right now: the part of macOS that SkyCut can restart isn't running (or hasn't "
-                + "been read yet). "
+            let nothing = "There is nothing to stop right now: the part of macOS that SkyCut may be waiting for isn't running (or "
+                + "hasn't been read yet). "
             if report.noSlotLeft { return nothing + reopen }
             return nothing + "Repeat the look, listen or voice line first: with nothing to wait for it may work now. Tell the user "
                 + "once: SkyCut's toolbar now shows a Neural Engine button that says what SkyCut can't do, and it offers Restart… "
                 + "if macOS runs that part again. Never suggest Terminal commands."
         }
         return "SkyCut now shows a Neural Engine button in its toolbar. Tell the user once: clicking it and then Restart… asks "
-            + "macOS for an administrator's password and restarts the Neural Engine, which may let SkyCut's picture "
-            + "recognition, sound labels or voices work again; macOS may start its own work again. Never suggest Terminal commands."
+            + "macOS for an administrator's permission to stop the part of macOS that SkyCut may be waiting for; macOS starts it again "
+            + "when it needs it. SkyCut's picture recognition, sound labels or voices may then work again. Never suggest Terminal commands."
     }
 }

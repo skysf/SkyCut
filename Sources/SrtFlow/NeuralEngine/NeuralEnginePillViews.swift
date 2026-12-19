@@ -50,12 +50,12 @@ struct NeuralEnginePopoverContent: View {
                 if let since = NeuralEngineWords.since(report, locale: locale) { line(since) }
                 line(macOSLine)
                 if let hint = NeuralEngineWords.hint(report) { line(hint) }
-                if report.requestedByAI { line(L10n("The AI asked you to restart it.")) }
+                if report.requestedByAI { line(L10n("The AI asked you to stop it.")) }
                 if let reopen = NeuralEngineWords.reopen(report) { line(reopen) }
             }
             .padding(.top, 12)
             if report.canRestart {
-                AppUpdateNoteBox(text: L10n("Restarting stops what macOS is preparing for the Neural Engine; if SkyCut was waiting behind it, SkyCut can try again."),
+                AppUpdateNoteBox(text: L10n("With an administrator’s permission, SkyCut can stop what macOS is preparing for the Neural Engine; if SkyCut was waiting behind it, SkyCut can then try again."),
                                  tone: .amber)
                     .padding(.top, 12)
             }
@@ -76,7 +76,7 @@ struct NeuralEnginePopoverContent: View {
             }
             .padding(.top, 12)
             if report.canRestart {
-                Text("Restarting asks for an administrator’s password; macOS may start its own work again.")
+                Text("Restart… asks for an administrator’s permission to stop macOS’s work for the Neural Engine; macOS starts it again when it needs it.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

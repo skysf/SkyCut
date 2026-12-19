@@ -79,8 +79,8 @@ import SrtFlowMCPKit
     asking.requestedByAI = true
     asking.service = .notRunning
     asking.serviceRunning = false
-    check(NeuralEngineWords.hint(asking)?.contains("nothing to restart now") == true,
-          "asked by the AI with nothing running: the panel says there is nothing to restart now, beside no button")
+    check(NeuralEngineWords.hint(asking)?.contains("nothing to stop now") == true,
+          "asked by the AI with nothing running: the panel says there is nothing to stop now, beside no button")
     asking.serviceRunning = true
     asking.service = .busy(minutes: 3)
     check(NeuralEngineWords.hint(asking) == nil, "with the service running, Restart… is there and needs no such line")

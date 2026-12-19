@@ -23,7 +23,7 @@ struct NeuralEnginePill: View, Equatable {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("neural-engine-pill")
                 .accessibilityLabel(Text("Neural Engine"))
-                .instantHelp("What SkyCut can’t do while it waits for the Neural Engine, and a restart")
+                .instantHelp("What SkyCut can’t do while it waits for the Neural Engine, and what may help")
                 .popover(isPresented: $showsPopover, arrowEdge: .top) {
                     NeuralEngineLivePopover { showsPopover = false }.appLanguage()
                 }
