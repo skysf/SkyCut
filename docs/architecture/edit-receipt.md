@@ -332,9 +332,10 @@ why); a summary line; its time. `since=<version id>` compares with a saved versi
       it, is the same tie; another item tied in its place isn't, and what stands for nothing that was there brings its tie with it.
     - **Which copy is which** (`EditPlaybackMatch`): copies of one file are alike, so each clip that stopped playing a second is matched
       with one that started to, each once, what says most first: matched already at another second, the same tie, a tie to the same
-      moment, as far from its moment as it was, where it was, a part of the same clip, then time order. A clip that plays the second on
-      both sides is itself, and a copy beside the clip it was made from is new. So a list's ticks put in again on its new beats changed no
-      tie, and a shot pasted with its ticks has each on its own moment.
+      moment, as far from its moment as it was, a tie to a moment of the same name (another shot put in its shot's place), where it was, a
+      part of the same clip, then time order. A clip that plays the second on both sides is itself, a copy beside the clip it was made
+      from is new, and a cut moved between two parts hands over what it passes. So a list's ticks put in again on its new beats changed
+      no tie, and a shot pasted with its ticks has each on its own moment.
     - `followed` (contract 5). `off_moment`: tied items more than half a frame off their moment plus offset (`off_by`), each with `why`
       when it can be told (in this order: following would start it before 0:00, `before_start`; put its voice over another heard voice,
       `voice_over_voice`; its shot was drawn again in another rendering environment with this moment moved, `other_system`; the Linkage

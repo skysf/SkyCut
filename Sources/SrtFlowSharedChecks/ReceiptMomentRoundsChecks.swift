@@ -10,8 +10,8 @@ private typealias M = MomentCase
 //   what happened (`truth`).
 // - An effect, its file used many times: its copies can't be told apart, so a round may read as less than what happened, never as more
 //   ties lost than were.
-// - Both: what the receipt claims holds in the state it names. Who is tied is tied, who is untied or off is there and isn't tied, who is
-//   gone was tied and isn't there; nothing twice.
+// - Both: what the receipt claims holds in the state it names. Who is tied is tied; who is untied is there and isn't tied to it, who is off
+//   a moment doesn't sit on it either; who is gone was tied and isn't there; nothing twice, and one copy never stands for two.
 // Seeded: the same rounds every time. Times sit on grids of their own (moments on halves, clips beside them), so nothing untied ever sits
 // on a moment by chance.
 
@@ -85,7 +85,7 @@ private struct Film: CustomStringConvertible {
     mutating func play(_ dice: inout Dice, _ next: inout Int) {
         next += 1
         let id = "c\(next)", name = moments.keys.sorted()[dice.roll(moments.count)], index = dice.roll(max(clips.count, 1))
-        let what = dice.roll(14)
+        let what = dice.roll(15)
         guard !clips.isEmpty || what < 2 else { return }
         switch what {
         case 0: clips.append(Self.tick(id, placed: 1_000 + next, at: moments[name]!, tie: name))
@@ -126,6 +126,14 @@ private struct Film: CustomStringConvertible {
         case 11:   // an effect put in again where its moment is now, tied to it: how the AI re-times a list
             guard clips[index].file == "tick", let tie = clips[index].tie else { return }
             clips[index] = Self.tick(id, placed: 1_000 + next, at: moments[tie.moment]!, tie: tie.moment)
+        case 12:   // the cut between two parts moved: what one loses the other plays, where it was; their ties stay on them
+            guard let right = clips.firstIndex(where: { one in clips.contains { meets($0, one) } }),
+                  let left = clips.firstIndex(where: { meets($0, clips[right]) }) else { return }
+            let by = dice.roll(2) == 0 ? 0.5 : -0.5
+            guard clips[left].length + by >= 0.5, clips[right].length - by >= 0.5 else { return }
+            clips[left].length += by
+            (clips[right].start, clips[right].source) = (clips[right].start + by, clips[right].source + by)
+            clips[right].length -= by
         default:   // the page drawn again with other moments: what is tied follows them, unless Linkage is off
             render += 1
             let follows = dice.roll(4) > 0
@@ -166,9 +174,10 @@ private struct Film: CustomStringConvertible {
 private func truth(_ before: Film, _ after: Film, of file: String) -> (claims: Set<String>, lost: Int) {
     let was = Dictionary(uniqueKeysWithValues: before.clips.map { ($0.id, $0) }), now = Dictionary(uniqueKeysWithValues: after.clips.map { ($0.id, $0) })
     func same(_ a: Film.Tie, _ b: Film.Tie) -> Bool { a.moment == b.moment && abs(a.offset - b.offset) < 1e-6 && abs(a.anchor - b.anchor) < 1e-6 }
-    /// Who plays a clip's tied second now: itself, else another part of what was placed.
+    /// Who plays a clip's tied second now: itself, else another part of what was placed (nobody for a second it didn't play itself).
     func holder(_ clip: Film.Clip) -> Film.Clip? {
         if let there = now[clip.id], there.plays(clip.tie!.anchor) || there.tie.map({ same($0, clip.tie!) }) == true { return there }
+        guard clip.plays(clip.tie!.anchor) else { return nil }
         return after.clips.first { $0.placed == clip.placed && $0.plays(clip.tie!.anchor) }
     }
     func off(_ clip: Film.Clip, _ tie: Film.Tie, in film: Film) -> Bool { abs(clip.place(tie.anchor) - film.moments[tie.moment]! - tie.offset) > 1.0 / 60 }
@@ -179,7 +188,10 @@ private func truth(_ before: Film, _ after: Film, of file: String) -> (claims: S
         let held = tied.filter { holder($0)?.id == clip.id }
         let itself = was[clip.id].flatMap { $0.tie != nil && holder($0) == nil ? $0 : nil }
         guard let origin = held.first(where: { same($0.tie!, tie) }) ?? held.first(where: { $0.id == clip.id }) ?? itself ?? held.first else {
-            if before.clips.contains(where: { $0.placed == clip.placed && ($0.id == clip.id || $0.plays(tie.anchor)) }) { claims.insert("\(clip.id) made \(tie.moment)") }
+            // A new part tied by a second trimmed out of it since holds nothing of it: no tie was made.
+            let wasThere = was[clip.id] != nil
+                || clip.plays(tie.anchor) && before.clips.contains { $0.placed == clip.placed && $0.plays(tie.anchor) }
+            if wasThere { claims.insert("\(clip.id) made \(tie.moment)") }
             continue
         }
         goesOn.insert(origin.id)
@@ -224,14 +236,22 @@ private func problems(_ receipt: EditReceipt, _ before: Film, _ after: Film) -> 
     let voice = truth(before, after, of: "voice").claims, ticks = truth(before, after, of: "tick")
     if of("voice") != voice { found.append("the narration: \(of("voice").sorted()), truly \(voice.sorted())") }
     if lost(of("tick")) > ticks.lost { found.append("more effects' ties lost than were: \(of("tick").sorted()), truly \(ticks.lost), \(ticks.claims.sorted())") }
+    for (effect, said) in Dictionary(grouping: of("tick"), by: { String($0.prefix { $0 != " " }) }) where lost(Set(said)) > 1 {
+        found.append("\(effect) stands for more than one: \(said.sorted())")
+    }
     if Set(claims).count != claims.count { found.append("said twice: \(claims.sorted())") }
     let was = Dictionary(uniqueKeysWithValues: before.clips.map { ($0.id, $0) }), now = Dictionary(uniqueKeysWithValues: after.clips.map { ($0.id, $0) })
+    /// Whether a clip sits on a moment by every tie to it that there was and it may have taken over (at their own distances).
+    func sits(_ clip: Film.Clip, on moment: String) -> Bool {
+        let ties = before.clips.filter { $0.file == clip.file }.compactMap(\.tie).filter { $0.moment == moment && clip.plays($0.anchor) }
+        return !ties.isEmpty && ties.allSatisfy { abs(clip.place($0.anchor) - after.moments[moment]! - $0.offset) <= 1.0 / 60 }
+    }
     for claim in claims {
         let words = claim.split(separator: " ").map(String.init)
         let holds = switch words[1] {
         case "made", "changed", "followed": now[words[0]]?.tie?.moment == words[2]
         case "removed": now[words[0]] != nil && now[words[0]]?.tie?.moment != words[2]
-        case "off": now[words[0]] != nil && now[words[0]]?.tie == nil
+        case "off": now[words[0]].map { $0.tie == nil && !sits($0, on: words[2]) } == true
         default: now[words[0]] == nil && was[words[0]]?.tie?.moment == words[2]
         }
         if !holds { found.append("not so after the round: \(claim)") }

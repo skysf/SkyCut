@@ -131,7 +131,7 @@ public struct DrawnShot: Codable, Equatable, Sendable {
 }
 
 /// A part render that kept the frames of the very movie the clip had before the round, proven by both movies' receipts: only `redrawn`
-/// changed; `kept` is byte for byte what was there. Timeline seconds, inside the piece.
+/// changed; `kept` is byte for byte what was there. Timeline seconds of all the run renders (a transition shows more than the clip's own).
 public struct PartRender: Codable, Equatable, Sendable {
     public var shot: String
     public var track: String

@@ -251,7 +251,7 @@
 
 - Code shots in the edit receipt and in what the person sees (2026-12-19; contracts: [the edit receipt](../architecture/edit-receipt.md)
   22, [code shots](../architecture/code-shots.md) sections 6–7). `SrtFlowSharedChecks` `ReceiptMomentChecks` (with the code shots'
-  receipts in `RowChecks`' rule that a row's group is where the counts count it; 740 checks in all on 2026-12-19): moments moved,
+  receipts in `RowChecks`' rule that a row's group is where the counts count it; 745 checks in all on 2026-12-19): moments moved,
   new, gone and trimmed out, a split that changes nothing, a shot drawn again never unchanged, a simpler drawing, a part render
   narrowed only on the clip's own movie, tied items followed and explained, off their moment with each why and never twice, near
   moments with a V1 cut, a merged line and a tie's followers, no section without code shots, the summary and counts, 200 shots ×
@@ -264,10 +264,11 @@
   split's left piece tied again; copies of one effect put in again, pasted with their shot or without it, deleted beside another copy's
   split, and each thing that says which copy is which on its own; a moment kept at its time on the film; a part render beside a dissolve
   and past the clip's own edges; a copy put in another's place. `ReceiptMomentRoundsChecks`: 480 seeded random rounds (splits put back,
-  trims, cuts and pastes, deletes, ticks put in again, ties, re-renders with Linkage on and off) on a film whose truth is known: a
-  narration's ties made, removed, changed, off, gone and followed exactly as they were, an effect's copies never with more ties lost than
-  were, everything claimed true of the state it names (32,000 more in a release build on 2026-12-19). Every finding's check red on the
-  code before it, each of 58 rules red when taken out.
+  trims, cuts moved, cuts and pastes, deletes, ticks put in again, ties, re-renders with Linkage on and off; one shot, sounds only) on a
+  film whose truth is known: a narration's ties, `followed` and `near_moment` exactly as they were, an effect's copies never with more
+  ties lost than were and none standing for two, everything claimed true of the state it names (96,000 more in a release build on
+  2026-12-19). Every finding's check red on the
+  code before it, each of 60 rules red when taken out.
   `GoldenReceiptChecks`: three receipts without code shots, byte for byte as block 1's module printed them. `scripts/check-edit-receipt.sh`
   (297 checks) `ShotChecks`: the adapter's snapshot from real records, a re-render settled by `TimelineSettlement` with Linkage
   on and off (through the analysis with the frozen switch), drawn again on another system (a recovered composite too), a part render's
@@ -276,7 +277,7 @@
   near 0:00 on a named audio track, merged tied lines; `ShotTieChecks`: ties set as set_motion sets them, on a muted clip too, the
   page's hit, the timeline's own splits and their undo, a tied picture on V1, an upscaled one, what moves with a tied line or
   narration; the field tables of the motion record, its recipe, provenance, method and moments, and of a tie; six rules taken out, then
-  fourteen more, each red. `scripts/check-motion-placement.sh`
+  eighteen more, each red. `scripts/check-motion-placement.sh`
   `shots` (`ShotsUI`): a block's ticks and seams and a tied item's head from its own
   records through a trim and a speed change, the inspector's moments, earlier spans and recorded cause, a failed render said as a
   kind; the ladder recording its cause's kind (six rules taken out, each red). `scripts/check-localization-coverage.sh`: no key or

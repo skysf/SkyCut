@@ -83,6 +83,10 @@ private func checkUntiedButThere() {
     let untied = M.receipt(tied, narrated(halves))
     checkEqual(near(untied), [], "the piece that plays its tied second still sits on the moment")
     checkEqual(ties(untied), ["nar2 removed S.land"], "untied")
+    // The cut between the two halves moved past the tied second, and the tie taken off: the other half plays it now, where it was.
+    let rolled = M.receipt(narrated(halves, tied: "nar2"), narrated([("nar", 2, 3.5, 0), ("nar2", 3.5, 5, 1.5)]))
+    checkEqual(near(rolled), [], "a cut moved past it: the other half still plays it on the moment")
+    checkEqual(ties(rolled), ["nar removed S.land"], "and it isn't tied to it")
     // Deleted: gone, also with another clip of the same file there all along.
     var two = tied
     two.tracks.append(Fixture.sound([Fixture.piece("other", "voice", 10, 13, source: 0, audioOnly: true)], lane: "a3", name: "A3"))
@@ -181,6 +185,24 @@ private func checkWhichCopyIsWhich() {
     let apart = M.receipt(film([("E1", 10, ("a", 0)), ("E2", 12, ("b", 0))]), film([("T2", 12.6, ("b", 0.6)), ("T1", 16.6, ("a", 0.6))], items: [("a", 16), ("b", 12)]))
     checkEqual(ties(apart), ["T2 changed S.b", "T1 changed S.a"], "tied to the same items at another distance")
     check(apart.moments?.ties.allSatisfy { $0.wasMoment == nil } == true, "each to its own item as before: \(String(describing: apart.moments?.ties))")
+    // The same page twice, a tick on "land" of each, and only the second one's put in again: it is still the second shot's.
+    func twice(_ clips: [(String, Double, String, Double)]) -> EditSnapshot {
+        let shots = [M.shot("S1", start: 0, end: 10, moments: [("land", 4)]), M.shot("S2", start: 10, end: 20, moments: [("land", 4)])]
+        var result = M.timeline(shots, fx: nil, ties: clips.map { M.tie($0.0, shot: $0.2, offset: $0.3, anchor: $0.1, start: $0.1, end: $0.1 + 0.5) })
+        result.tracks.append(Fixture.sound(clips.map { Fixture.piece($0.0, "tick", $0.1, $0.1 + 0.5, source: 0, audioOnly: true) }, lane: "a1", name: "A1"))
+        return result
+    }
+    let page = M.receipt(twice([("E1", 4, "S1", 0), ("E2", 14, "S2", 0)]), twice([("T2", 14.6, "S2", 0.6)]))
+    checkEqual(ties(page) + near(page), ["T2 changed S2.land", "E1 true"], "tied to the same shot's moment")
+    check(page.moments?.ties.first?.wasMoment == nil, "and it was: \(String(describing: page.moments?.ties))")
+    // Another shot in place of the list, and the ticks put in again, each where the next one was: each is still the one of its item's name.
+    func listed(_ ticks: [String], shot: String, page: String, from first: Double) -> EditSnapshot {
+        let items = ["item1", "item2", "item3"].enumerated().map { ($0.element, first + Double($0.offset)) }
+        return ticked(zip(ticks, items).map { ($0, $1.1, $1.0) }, moments: items, shot: shot, page: page)
+    }
+    let replaced = M.receipt(listed(["E1", "E2", "E3"], shot: "S", page: "list", from: 2), listed(["T1", "T2", "T3"], shot: "N", page: "other", from: 3))
+    checkEqual(replaced.moments?.ties.map { "\($0.item) \($0.change.rawValue) \($0.wasMoment ?? "") to \($0.shot).\($0.moment)" },
+               ["T1 changed item1 to N.item1", "T2 changed item2 to N.item2", "T3 changed item3 to N.item3"], "another shot's moment of the same name")
     // The last two pasted along with the list, the first deleted: they are the ones on their items.
     let along = M.receipt(film([("E1", 10, ("a", 0)), ("E2", 12, ("b", 0)), ("E3", 14, ("c", 0))]),
                           film([("N2", 15, nil), ("N3", 17, nil)], items: [("a", 13), ("b", 15), ("c", 17)]))

@@ -3,10 +3,11 @@ import Foundation
 // MARK: - One second of one media: which clip plays it now instead of the one that did (code-shots plan section 9)
 //
 // What it covers: the clips that played one second of a media before a round and don't now, each matched with one that plays it now and
-// didn't: a split's other piece, the whole its undo put back, the clip it was pasted or put in again as. Copies of one file can't be told
-// apart by what they play, so each stands for one only and what says most goes first: matched already at another second, the same tie, a tie
-// to the same moment, as far from its moment as it was, where it was, a part of the same clip, and what is left in time order (as the runs
-// are matched: EditRunMatch). A clip that plays the second on both sides is itself, and a copy beside the one it was made from is new.
+// didn't: a split's other piece, the whole its undo put back, the one the cut between two was moved into, the clip it was pasted or put in
+// again as. Copies of one file can't be told apart by what they play, so each stands for one only and what says most goes first: matched
+// already at another second, the same tie, a tie to the same moment, as far from its moment as it was, a tie to a moment of the same name
+// (another shot put in its shot's place), where it was, a part of the same clip, and what is left in time order (as the runs are matched:
+// EditRunMatch). A clip that plays the second on both sides is itself, and a copy beside the one it was made from is new.
 // What it doesn't: which seconds are asked for (EditMomentLineage), what became of a tie (EditMomentTies).
 // Cost: sorted lists and lookups; the last two steps go through what is left.
 
@@ -48,25 +49,25 @@ enum EditPlaybackMatch {
             return Array(all[low...].prefix { came[$0].at <= time + tolerance })
         }
         match { (known[$0.id] ?? []).compactMap { byID[$0] }.sorted() }
-        match({ $0.tie.flatMap { tied[$0.moment] } ?? [] }) { groups.sameTie($0.tie!, $1.tie!, epsilon: epsilon) }
-        match({ $0.tie.flatMap { tied[$0.moment] } ?? [] }) { groups.sameMoment($0.tie!, $1.tie!) }
+        /// Those tied to a moment of the same name.
+        func namesakes(_ one: Player) -> [Int] { one.tie.flatMap { tied[$0.moment] } ?? [] }
+        match(namesakes) { groups.sameTie($0.tie!, $1.tie!, epsilon: epsilon) }
+        match(namesakes) { groups.sameMoment($0.tie!, $1.tie!) }
         match { one in one.tie.flatMap(shift).map { around(one.at + $0, half) } ?? [] }
+        match(namesakes)
         match { around($0.at, epsilon) }
         match { $0.other != nil ? all : grown }
         match { _ in all }
         return pairs
     }
 
-    /// Whether one may have become the other: both pictures or both sounds, and either one is gone and the other new, or they are two parts
-    /// of one clip (which share no seconds, but for an end pulled out a little; a copy beside it does).
+    /// Whether what one played may have gone to the other: both pictures or both sounds, and where both are there on one side, two parts of
+    /// one clip there, which share no seconds (but for an end pulled out a little), as a copy beside it does.
     private static func mayBe(_ was: Player, _ now: Player) -> Bool {
         guard was.here.picture == now.here.picture else { return false }
-        switch (was.other, now.other) {
-        case (nil, nil): return true
-        case (let stayed?, nil): return apart(stayed, now.here)
-        case (nil, let earlier?): return apart(earlier, was.here)
-        case (_?, _?): return false
-        }
+        if let stayed = was.other, !apart(stayed, now.here) { return false }
+        if let earlier = now.other, !apart(earlier, was.here) { return false }
+        return true
     }
 
     private static func apart(_ a: EditMomentItems.Item, _ b: EditMomentItems.Item) -> Bool {
