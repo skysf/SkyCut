@@ -472,8 +472,8 @@ Block 1's receipt, spots, rows and kinds are reused; nothing is a second mechani
 - **Faster where promised**: T1's part render beats the whole render in every block; the ratio is reported (expected 55–65 %).
 - Recorded per run: wall time from the MCP call to the job's end and the save, the helper's split (setup, load, render, verify,
   finish, hash, join), frames drawn, peak memory, `skycut_seconds`.
-- On CI: a pure check plans rule 14 for 2,000 items, 500 ties and 200 shots within a generous 0.5 s (2 s since 2026-12-19:
-  GitHub's runner takes 0.6 s), like block 1's two-hour receipt check; the preview perf counts may not rise.
+- On CI: a pure check plans rule 14 for 2,000 items, 500 ties and 200 shots within a generous 0.5 s (a median of three
+  under 1 s since 2026-12-19: GitHub's runners take up to 0.6 s), like block 1's two-hour receipt check; the preview perf counts may not rise.
 - The numbers go into `docs/reports/`; the rerun after building goes into the same report.
 
 ## 13. Past review findings, answered
