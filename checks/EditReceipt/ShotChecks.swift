@@ -113,6 +113,20 @@ private func checkDrawnAgain(_ checks: Checks, media: Media) {
     checks.require(receipt.moments?.drawnAgain.map(\.why) == [.anotherSystem], "drawn again on another system: \(String(describing: receipt.moments))")
     checks.require(receipt.unchanged.runs == 0 && receipt.counts.changed == 1,
                    "never counted unchanged: \(receipt.unchanged) \(receipt.counts) \(receipt.changes) \(String(describing: receipt.moments))")
+    // A shot drawn in parts and recovered there: each part draws differently, so its record keeps other digests. Still the same shot.
+    func composite(_ clip: EditClip, _ drawn: String) -> TimelineState {
+        var next = clip
+        next.webMotion?.parts = WebMotionClipParts(frameCount: 150, encodes: [.init(source: 0, firstFrame: 90), .init(source: 1, firstFrame: 0)],
+                                                   parts: [.init(start: 0, end: 90, encode: 1, drawn: drawn), .init(start: 90, end: 150, encode: 0, drawn: drawn)],
+                                                   base: "b", format: "hevc", hasAlpha: false)
+        next.webMotion?.earlier = [WebMotionEarlierPage(page: "<canvas></canvas>", parametersJSON: ##"{"glass":"#ffffff"}"##, fonts: [])]
+        var state = before
+        state.overlayTracks[0].clips = [next]
+        return state
+    }
+    let recovered = S.made(composite(s, "here"), composite(elsewhere, "there"))
+    checks.require(recovered.moments?.drawnAgain.map(\.why) == [.anotherSystem] && recovered.changes.isEmpty,
+                   "a shot drawn in parts, recovered on another system, is drawn again: \(String(describing: recovered.moments)) \(recovered.changes)")
 }
 
 /// A movie at `name` with `bytes` in it and the receipt a render publishes beside it (bound to the file; `part`: a part render's report).
@@ -173,6 +187,12 @@ private func checkKeptFrames(_ checks: Checks) async throws {
                     && narrowed.changes.first { $0.clip == s.id.uuidString }?.redrawn == [SourceSpan(start: 4, end: 6)],
                    "a part render both receipts prove changed only the frames it drew: \(String(describing: narrowed.moments)) \(narrowed.changes)")
     checks.require(try receipts.map { try Data(contentsOf: $0) } == bytes, "reading the receipts changes nothing")
+    // A movie from before code shots, drawn again in its place before the first baseline looked (set_motion with only its clip_id), then a
+    // part of it: the file looked at isn't the one the clip had. Its record says so: it knew no moments.
+    var legacy = before
+    legacy.overlayTracks[0].clips[0].webMotion?.provenance?.moments = nil
+    let redrawn = try await EditReceiptAnalysis.run(before: legacy, after: part, projectURL: nil, beforeIdentities: frozen).receipt
+    checks.require(whole(redrawn), "a movie from before code shots may have been drawn again in its place: nothing is claimed kept")
     // The receipt's own ranges, not the recipe's: it drew two stretches.
     let twice = try drawn("motion-kept-twice.mov", over: first.digest, part: report([0..<15, 90..<150], kept: true, over: first.digest))
     checks.require(try await made(twice).moments?.partRenders.first?.redrawn == [SourceSpan(start: 1, end: 1.5), SourceSpan(start: 4, end: 6)],

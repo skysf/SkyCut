@@ -251,7 +251,7 @@
 
 - Code shots in the edit receipt and in what the person sees (2026-12-19; contracts: [the edit receipt](../architecture/edit-receipt.md)
   22, [code shots](../architecture/code-shots.md) sections 6–7). `SrtFlowSharedChecks` `ReceiptMomentChecks` (with the code shots'
-  receipts in `RowChecks`' rule that a row's group is where the counts count it; 675 checks in all on 2026-12-19): moments moved,
+  receipts in `RowChecks`' rule that a row's group is where the counts count it; 696 checks in all on 2026-12-19): moments moved,
   new, gone and trimmed out, a split that changes nothing, a shot drawn again never unchanged, a simpler drawing, a part render
   narrowed only on the clip's own movie, tied items followed and explained, off their moment with each why and never twice, near
   moments with a V1 cut, a merged line and a tie's followers, no section without code shots, the summary and counts, 200 shots ×
@@ -259,14 +259,19 @@
   CXSHOTS5): each claim against the state that proves it — ties made, removed, changed, and handed on by a split or its undo; a split
   undone, a shot pasted elsewhere, two copies of a page; a new clip that plays another movie of the page, a run half drawn again; a
   still item tied again, a line made this round; a picture put on V1, a muted sound; half a frame on each side; a V1 cut whose clip was
-  split; the page's hit. Every finding's check red on the code before it, every rule added by the sweep red when taken out.
+  split; the page's hit. `ReceiptMomentLineageChecks` (the fresh review): a tie made on a piece the round split off; tied material cut
+  and pasted, put back whole or untied on a split's other piece, never gone; a handed-on tie's history in followed and off_moment; a
+  moment kept at its time on the film; a part render beside a dissolve; a copy put in another's place. Every finding's check red on the
+  code before it, each of 35 rules red when taken out.
   `GoldenReceiptChecks`: three receipts without code shots, byte for byte as block 1's module printed them. `scripts/check-edit-receipt.sh`
-  (290 checks) `ShotChecks`: the adapter's snapshot from real records, a re-render settled by `TimelineSettlement` with Linkage
-  on and off (through the analysis with the frozen switch), drawn again on another system, a part render's kept frames proven by both
-  movies' real receipts (read only; a recovery, an unproven join, a movie replaced on either side: the whole shot), add_clips follow
+  (296 checks) `ShotChecks`: the adapter's snapshot from real records, a re-render settled by `TimelineSettlement` with Linkage
+  on and off (through the analysis with the frozen switch), drawn again on another system (a recovered composite too), a part render's
+  kept frames proven by both movies' real receipts (read only; a recovery, an unproven join, a movie replaced on either side, a clip
+  from before code shots: the whole shot), add_clips follow
   near 0:00 on a named audio track, merged tied lines; `ShotTieChecks`: ties set as set_motion sets them, on a muted clip too, the
   page's hit, the timeline's own splits and their undo, a tied picture on V1, an upscaled one, what moves with a tied line or
-  narration; the field tables of the motion record, its provenance, method and moments, and of a tie; six rules taken out, each red. `scripts/check-motion-placement.sh`
+  narration; the field tables of the motion record, its recipe, provenance, method and moments, and of a tie; six rules taken out, then
+  fourteen more, each red. `scripts/check-motion-placement.sh`
   `shots` (`ShotsUI`): a block's ticks and seams and a tied item's head from its own
   records through a trim and a speed change, the inspector's moments, earlier spans and recorded cause, a failed render said as a
   kind; the ladder recording its cause's kind (six rules taken out, each red). `scripts/check-localization-coverage.sh`: no key or

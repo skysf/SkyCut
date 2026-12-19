@@ -121,10 +121,23 @@ enum EditSnapshotFields {
         var table: [String: Use] = ["provenance": .compared("the shot's movie: EditSnapshotFields.motionProvenance")]
         for field in ["templateID", "name", "page", "parametersJSON", "parameterFields", "fonts", "duration", "hitTime", "width",
                       "height", "fps", "forcedFormat", "parts", "earlier"] {
-            table[field] = .compared("the shot's asset identity: the record without its provenance")
+            table[field] = .compared("the shot's asset identity: the record without its provenance (parts: motionParts)")
         }
         return table
     }()
+
+    /// The recipe of a shot drawn in parts (`WebMotionClipRecord.parts`), and one of its parts.
+    static let motionParts: [String: Use] = {
+        var table: [String: Use] = [:]
+        for field in ["frameCount", "encodes", "parts", "base", "format", "hasAlpha"] { table[field] = .compared("the shot's asset identity: its recipe") }
+        return table
+    }()
+    static let motionPart: [String: Use] = [
+        "start": .compared("the shot's asset identity: its recipe"),
+        "end": .compared("the shot's asset identity: its recipe"),
+        "encode": .compared("the shot's asset identity: its recipe"),
+        "drawn": .excluded("what the part looked like as drawn: its movie's, whose key says when it was drawn elsewhere")
+    ]
 
     /// What a code shot's movie records (`WebMotionClipRecord.provenance`): its key and where and how it was drawn are compared in
     /// the moments section (drawn again, a simpler drawing), its moments too.

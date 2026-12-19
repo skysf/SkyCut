@@ -291,7 +291,10 @@ private func checkMomentCost() {
             return M.tie("t\(index)", shot: "S\(index % 200)", moment: "m\(index % 24)", anchor: at, start: at, end: at + 0.2)
         }
         let items = (0..<2_000).map { SnapshotItem(kind: .text, id: "i\($0)", start: Double($0), end: Double($0) + 1, settings: "x") }
-        return M.timeline(shots, fx: nil, ties: ties, items: items)
+        var snapshot = M.timeline(shots, fx: nil, ties: ties, items: items)
+        let effects = ties.map { Fixture.piece($0.item, "boom-\($0.item)", $0.start, $0.end, source: 0, audioOnly: true) }.sorted { $0.start < $1.start }
+        snapshot.tracks.append(Fixture.sound(effects, lane: "a1", name: "A1"))
+        return snapshot
     }
     let started = Date()
     let made = M.receipt(side(0), side(0.1))

@@ -2,10 +2,11 @@ import Foundation
 
 // MARK: - Which movie's frames a code shot shows, before and after a round (code-shots plan section 9; contract 5)
 //
-// What it covers: both sides' code-shot pieces by clip; what a piece was before (the same clip, the pieces of its placement that
-// showed the same page seconds, else the run the receipt matched it with), so a shot drawn again is known also where a new clip of the
-// same page stands in an old one's place; and whether two matched runs show the same movies, second for second: the run matching
-// compares pages, never movies, so a run whose frames came from another movie is never counted unchanged (Codex CXSHOTS5 B4).
+// What it covers: both sides' code-shot pieces by clip; the movies that showed a piece's page seconds before (its own clip's, for the
+// seconds that clip didn't show the pieces' of its placement, and the run's the receipt matched it with), so a shot drawn again is known
+// also where a new clip of the same page stands in an old one's place, and a copy that only moves there isn't one; and whether two
+// matched runs show the same movies, second for second: the run matching compares pages, never movies, so a run whose frames came from
+// another movie is never counted unchanged (Codex CXSHOTS5 B4).
 // What it doesn't: which pieces are one placement (EditMomentGroups), what the section says of them (EditMoments).
 // Cost: linear in the shots and runs.
 
@@ -18,13 +19,17 @@ struct EditMomentShots {
         after = Dictionary(diff.after.shots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// What `shot` was before the round: the same clip, and the pieces of its placement that showed some of its page seconds; none of
-    /// them: the pieces of the run it was matched with that did (none: a new shot).
+    /// The pieces that showed `shot`'s page seconds before the round: its own clip; of its placement (`placed`) the ones that showed
+    /// seconds its own clip didn't; and the ones of the run it was matched with (`matched`: what "unchanged" would compare it with).
     func origins(of shot: SnapshotShot, placed: [SnapshotShot], matched: [SnapshotShot]) -> [SnapshotShot] {
-        func shares(_ other: SnapshotShot) -> Bool { min(shot.sourceEnd, other.sourceEnd) - max(shot.sourceStart, other.sourceStart) > 1e-6 }
-        let same = before[shot.id].map { [$0] } ?? []
-        let origins = same + placed.filter { $0.id != shot.id && shares($0) }
-        return origins.isEmpty ? matched.filter(shares) : origins
+        let own = before[shot.id]
+        func seconds(_ other: SnapshotShot, beyond own: SnapshotShot?) -> Double {
+            let from = max(shot.sourceStart, other.sourceStart), to = min(shot.sourceEnd, other.sourceEnd)
+            guard to > from, let own else { return to - from }
+            return (to - from) - max(0, min(to, own.sourceEnd) - max(from, own.sourceStart))
+        }
+        return (own.map { [$0] } ?? []) + placed.filter { $0.id != shot.id && seconds($0, beyond: own) > 1e-6 }
+            + matched.filter { $0.id != shot.id && seconds($0, beyond: nil) > 1e-6 }
     }
 
     /// Each after piece's run's pieces before the round, for the picture runs the receipt matched.

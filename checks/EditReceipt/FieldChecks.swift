@@ -32,6 +32,8 @@ func runFieldChecks(_ checks: Checks, media: Media) throws {
     covered("WebMotionClipRecord", WebMotionClipRecord(page: "", fps: 24), EditSnapshotFields.motionRecord)
     covered("WebMotionClipProvenance", WebMotionClipProvenance(fingerprint: "", renderer: 0, macOS: "", webKit: ""),
             EditSnapshotFields.motionProvenance)
+    covered("WebMotionClipParts", WebMotionClipParts.unreadable, EditSnapshotFields.motionParts)
+    covered("WebMotionClipParts.Part", WebMotionClipParts.Part(start: 0, end: 1, encode: 0, drawn: ""), EditSnapshotFields.motionPart)
     covered("WebMotionClipMethod", WebMotionClipMethod(used: "", wanted: ""), EditSnapshotFields.motionMethod)
     covered("WebMotionClipMoment", WebMotionClipMoment(name: "", frame: 0, time: 0), EditSnapshotFields.motionMoment)
     covered("MomentTie", MomentTie(shot: UUID(), moment: "", anchor: 0, offset: 0), EditSnapshotFields.momentTie)

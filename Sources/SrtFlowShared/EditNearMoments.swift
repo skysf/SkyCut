@@ -3,18 +3,19 @@ import Foundation
 // MARK: - Items and V1 cuts that sat on a code shot's moment and are off it now (code-shots plan section 9, near_moment)
 //
 // What it covers: for each moment shown before and after the round (the page's hit too), what sat on it before and isn't on it now,
-// each side judged on its own by half a frame (Codex CXSHOTS5 B7): an item tied to it before, by its tied second and offset; an untied
-// clip off V1, text, shape, filter or subtitle line, by its start; a V1 cut, by its time. An item that was tied to it and is nowhere
-// on the timeline any more says `gone` (a line merged into another keeps one tie: the other's goes with it). An item tied after the
-// round, or moving with one (a tied line's translation, a tied narration's lines), is its tie's to judge (off_moment), never here; so
-// is one whose tie went on with another piece of it; an untied item deleted is the round's own change, not this. Report only.
+// each side judged on its own by half a frame (Codex CXSHOTS5 B7): an item tied to it before, by its tied second and offset, wherever
+// that second is now (a split's other piece, a clip it was pasted as: EditMomentLineage); an untied clip off V1, text, shape, filter or
+// subtitle line, by its start; a V1 cut, by its time. An item that was tied to it and is nowhere on the timeline any more says `gone` (a
+// line merged into another keeps one tie: the other's goes with it). An item tied after the round, or moving with one (a tied line's
+// translation, a tied narration's lines), is its tie's to judge (off_moment), never here; so is one whose tie went on with another piece
+// of it; an untied item deleted is the round's own change, not this. Report only.
 // What it doesn't: the moments themselves (EditMoments), ties (EditMomentTies), spots and counts.
 // Cost: linear in the items and cuts, and a binary search per moment.
 
 enum EditNearMoments {
-    static func find(_ section: inout ReceiptMoments, before: EditSnapshot, after: EditSnapshot,
-                     items: (before: EditMomentItems, after: EditMomentItems), pairs: [MomentPair], handedOn: Set<String>,
+    static func find(_ section: inout ReceiptMoments, before: EditSnapshot, after: EditSnapshot, with context: EditMomentContext,
                      half: Double, epsilon: Double) {
+        let pairs = context.groups.pairs + context.groups.hits, lineage = context.lineage
         guard !pairs.isEmpty else { return }
         let eligible = candidates(before)
         // What moves with a tied item (a tied line's translations, a tied narration's lines) is its tie's to judge, as the item is.
@@ -22,7 +23,7 @@ enum EditNearMoments {
         let tiedAfter = Set(after.ties.map(\.item) + after.ties.flatMap { $0.followers.map(\.id) })
         let was = EditMoments.times(before)
         var onBefore: [String: [SnapshotTie]] = [:]
-        for tie in before.ties where !handedOn.contains(tie.item) {
+        for tie in before.ties where !context.ties.handedOn.contains(tie.item) {
             if let off = EditMoments.off(tie, times: was), abs(off) <= half { onBefore["\(tie.shot)#\(tie.moment)", default: []].append(tie) }
         }
         let cutsBefore = cuts(before)
@@ -38,17 +39,18 @@ enum EditNearMoments {
                                                          was: pair.before.at, now: pair.after.at, gone: gone))
             }
             for tie in onBefore["\(pair.before.shot.id)#\(pair.before.name)"] ?? [] where !tiedAfter.contains(tie.item) {
-                guard let now = items.after[tie.item] else {
+                let second = tie.anchor ?? lineage.before[tie.item].map { $0.sourceStart + ((tie.anchorAt ?? $0.start) - $0.start) * $0.speed } ?? 0
+                if let holder = lineage.holder(of: tie.item, second: second), let now = lineage.after[holder] {
+                    // Its tied second, where it is now: away from the moment plus its offset, it is off it.
+                    if !tiedAfter.contains(holder), abs(now.place(of: second) - (pair.after.at + tie.offset)) > half { near(holder, now.kind) }
+                } else if let now = lineage.after[tie.item] {
+                    near(tie.item, now.kind)   // there, its tied second trimmed out of it
+                } else {
                     near(tie.item, tie.kind, gone: true)
-                    continue
                 }
-                // Its tied second, where it is now: trimmed out of the item, or away from the moment plus its offset, it is off it.
-                let second = tie.anchor ?? items.before[tie.item].map { $0.sourceStart + ((tie.anchorAt ?? $0.start) - $0.start) * $0.speed }
-                let at = second.flatMap { now.time(of: $0, epsilon: epsilon) }
-                if at.map({ abs($0 - (pair.after.at + tie.offset)) > half }) ?? true { near(tie.item, now.kind) }
             }
             for id in window(eligible, around: pair.before.at, half) where !tiedBefore.contains(id) && !tiedAfter.contains(id) {
-                if let now = items.after[id], abs(now.start - pair.after.at) > half { near(id, now.kind) }
+                if let now = lineage.after[id], abs(now.start - pair.after.at) > half { near(id, now.kind) }
             }
             for index in window(cutTimes, around: pair.before.at, half).compactMap({ Int($0) }) {
                 // The same cut after: between the same two clips, else the same media meeting the same way (one of them split since).

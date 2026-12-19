@@ -15,7 +15,7 @@ import Foundation
 
 /// A moment one piece shows: where it is, and its second measured from the page's 0 s on the timeline (the same when the piece moves
 /// whole).
-struct ShownMoment {
+struct ShownMoment: Equatable, Sendable {
     var shot: SnapshotShot
     var name: String
     var at: Double
@@ -26,16 +26,17 @@ struct ShownMoment {
 }
 
 /// A moment shown before and after the round.
-struct MomentPair {
+struct MomentPair: Equatable, Sendable {
     var before: ShownMoment
     var after: ShownMoment
 
-    /// How far it moved within its shot (a shot carried whole moves none).
-    var shift: Double { after.relative - before.relative }
+    /// Whether it moved, by more than `half`: within its shot (a shot carried whole moves none) and on the film (a shot that starts
+    /// earlier by as much as its page has it later keeps it in its place).
+    func moved(_ half: Double) -> Bool { abs(after.relative - before.relative) > half && abs(after.at - before.at) > half }
 }
 
-struct EditMomentGroups {
-    struct Group {
+struct EditMomentGroups: Equatable, Sendable {
+    struct Group: Equatable, Sendable {
         var before: [SnapshotShot] = []
         var after: [SnapshotShot] = []
     }

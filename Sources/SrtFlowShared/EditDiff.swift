@@ -58,6 +58,8 @@ public struct EditDiff: Equatable, Sendable {
     /// Tied items on their code shot's moment before and after the round that moved with it (EditMoments.followed): their moves
     /// are explained, like what V1's picture carries.
     public var followed: [FollowedItem] = []
+    /// What the moments section is compared with (nil without code shots and ties).
+    var moments: EditMomentContext?
 
     public func track(_ id: String) -> EditTrackDiff? { tracks.first { $0.track == id } }
 
@@ -82,7 +84,8 @@ public struct EditDiff: Equatable, Sendable {
             before: before, after: after, tolerances: tolerances, tracks: tracks, crossMoves: crossMoves,
             output: EditOutputDiff.changes(before.output, after.output, epsilon: epsilon), items: []
         )
-        // What moved with a moment (told by the runs already matched), then the items' own changes, which it explains.
+        // What moved with a moment, then the items' own changes, which it explains.
+        diff.moments = EditMomentContext(before: before, after: after, epsilon: epsilon)
         diff.followed = EditMoments.followed(diff)
         diff.items = EditOutputDiff.items(before, after, picture: diff.track("picture:main"), followed: diff.followedShifts, epsilon: epsilon)
         return diff

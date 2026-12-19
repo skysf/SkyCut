@@ -379,26 +379,28 @@ The contracts are in [the edit receipt](edit-receipt.md); in short:
 - `get_timeline changes=true` gains a `moments` section only when something is in it: a receipt of a project without code shots,
   or one the round didn't touch, is byte for byte what it was.
 - A shot's pieces compare as one across splits, joins, an undo of either, halves a freeze or an insert moved apart, a piece rebuilt
-  under a new id and a shot pasted elsewhere (`EditMomentGroups`). Moments `moved` (from, to; within the shot: one carried whole moves
-  none), `new`, `gone`, `not_shown`; a movie whose moments are unknown makes none of them new or gone.
+  under a new id and a shot pasted elsewhere (`EditMomentGroups`). Moments `moved` (from, to; within the shot and on the film: a shot
+  carried whole moves none), `new`, `gone`, `not_shown`; a movie whose moments are unknown makes none of them new or gone.
 - `drawn_again`: the same page under another movie key (another method, another rendering environment, or anything else in its key),
   a new clip of the page in the old one's place included: never "unchanged". `stepped_down`: a movie new to the film, drawn with a
   simpler method than its page asks for (needs a look).
 - `part_renders`: the shot's movie says in its own receipt that it kept, byte for byte, every frame it didn't draw of the movie whose
   receipt binds the very file the round began with; the piece neither moved nor otherwise changed. Only `redrawn` changed, the run's
   change entry carries it and its spot covers only those seconds. Anything less (a recovery draws every frame again, whatever its
-  recipe names; a movie replaced since on either side): the whole shot changed.
-- `ties`: each tie made, removed or changed (another moment, another second of the item, another offset), though nothing moved; a
-  split's hand-over of one and its undo are none. `followed`: tied items that themselves moved, by as much as their moment, and the
-  lines and translations that moved as much with them (explained, never an unexplained move or a retimed item). `off_moment`: tied
-  items more than half a frame off their moment plus offset (by `off_by`), with `why` when it can tell (`before_start`,
-  `voice_over_voice`, `other_system`, `linkage_off`), never the same offness twice. `near_moment`: untied items and V1 cuts that sat on
-  a moment shown before and after and are off it now, and tied items that are nowhere on the timeline any more (`gone`; report only).
-  The page's `hit` counts for all four, and is in no list of moments.
+  recipe names; a movie replaced since on either side; a clip from before code shots, whose movie may have been drawn again in its place
+  before the first baseline looked): the whole shot changed.
+- `ties`: each tie made, removed or changed (another moment, another second of the item, another offset) on material that was there
+  before, though nothing moved, also on a piece the same round split off; a split's hand-over of one and its undo are none. `followed`:
+  tied items that themselves moved, by as much as their moment, and the lines and translations that moved as much with them (explained,
+  never an unexplained move or a retimed item). `off_moment`: tied items more than half a frame off their moment plus offset (by
+  `off_by`), with `why` when it can tell (`before_start`, `voice_over_voice`, `other_system`, `linkage_off`), never the same offness
+  twice. `near_moment`: untied items and V1 cuts that sat on a moment shown before and after and are off it now, and what was tied and
+  is nowhere on the timeline any more (`gone`; report only). Material cut, pasted or put back is followed by who plays its tied second
+  now, never by a clip's id alone (`EditMomentLineage`). The page's `hit` counts for all four, and is in no list of moments.
 - Counts: moments that changed, shots drawn again and ties count as changed; `off_moment`, `near_moment` and `stepped_down` need a look.
-- The logic is in SrtFlowShared (`EditMoments`, `EditMomentGroups`, `EditMomentShots`, `EditMomentItems`, `EditMomentTies`,
-  `EditNearMoments`, `EditMomentSpots`, `EditReceiptMoments`, the snapshot's `EditSnapshotShots`), fed by the App's
-  `EditSnapshotShotsAdapter` and `EditAssetKeys.motionProofs`.
+- The logic is in SrtFlowShared (`EditMoments`, `EditMomentContext`, `EditMomentGroups`, `EditMomentShots`, `EditMomentItems`,
+  `EditMomentLineage`, `EditMomentTies`, `EditNearMoments`, `EditMomentSpots`, `EditReceiptMoments`, the snapshot's
+  `EditSnapshotShots`), fed by the App's `EditSnapshotShotsAdapter` and `EditAssetKeys.motionProofs`.
 
 ## 7. What the person sees
 

@@ -45,7 +45,10 @@ struct EditAssetKeys: Sendable {
     }
 
     func key(for clip: EditClip) -> Key {
-        if let record = clip.webMotion {
+        if var record = clip.webMotion {
+            // The shot as it is described, not how its movie was drawn: without its provenance, and in a recipe of parts without what each
+            // part looked like as drawn (a recovery on another system writes both anew: the same shot, drawn again).
+            for index in record.parts?.parts.indices ?? 0..<0 { record.parts?.parts[index].drawn = "" }
             let page = EditSnapshotSettings.canonical(record, dropping: ["provenance"])
             let digest = SHA256.hash(data: Data(page.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
             return Key(asset: "motion:" + digest, proven: true, offset: 0, file: clip.sourceURL.path)
@@ -106,8 +109,10 @@ struct EditAssetKeys: Sendable {
     /// parts under another movie than it had, that the movie it plays now — the very file the "after" was taken with — kept every frame it
     /// didn't draw byte for byte (its receipt's part report) of the movie the clip had — by the digest that one's receipt binds to the very
     /// file the "before" was taken with. Anything less proves nothing, and the whole shot changed: a recovery (it draws every frame again,
-    /// whatever base its recipe names), a movie replaced, copied or cleaned up since, a receipt from before code shots. Two small files read
-    /// for each such clip, nothing hashed or written. Blocking: off the main thread.
+    /// whatever base its recipe names), a movie replaced, copied or cleaned up since, a receipt from before code shots; and a clip whose
+    /// record knew no moments, whatever file is there now: the first baseline looks right after the round's first commit, when an explicit
+    /// whole render may already have drawn such a movie again in its place. Two small files read for each such clip, nothing hashed or
+    /// written. Blocking: off the main thread.
     static func motionProofs(before: TimelineState, beforeIdentities: [String: Identity], after: TimelineState,
                              afterIdentities: [String: Identity]) -> (movies: [String: String], partRenders: [String: SnapshotComposite]) {
         var proofs = (movies: [String: String](), partRenders: [String: SnapshotComposite]())
@@ -116,7 +121,7 @@ struct EditAssetKeys: Sendable {
         let earlier = Dictionary((before.mainClips + before.laneClips).filter { $0.webMotion != nil }.map { ($0.id, $0) },
                                  uniquingKeysWith: { first, _ in first })
         for clip in composites {
-            guard let record = clip.webMotion, record.fps > 0, let was = earlier[clip.id],
+            guard let record = clip.webMotion, record.fps > 0, let was = earlier[clip.id], was.webMotion?.provenance?.moments != nil,
                   was.webMotion?.provenance?.fingerprint != record.provenance?.fingerprint else { continue }
             let path = clip.sourceURL.standardizedFileURL.path, old = was.sourceURL.standardizedFileURL.path
             guard let part = WebMotionReceipts.bound(clip.sourceURL, as: afterIdentities[path])?.part, part.keptByteForByte == true,

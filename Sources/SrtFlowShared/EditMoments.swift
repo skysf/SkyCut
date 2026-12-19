@@ -2,21 +2,20 @@ import Foundation
 
 // MARK: - What a round did to code shots' moments and to what follows them (code-shots plan section 9)
 //
-// What it covers: from two snapshots, the receipt's moments section (ReceiptMoments). A shot's pieces are compared as one placement
-// across splits, joins and moves (EditMomentGroups): a moment shown before and after moved only when it moved within its shot (a
-// render that drew it elsewhere, another speed) by more than half a frame; else it appeared, is gone (no longer in its page, or its
+// What it covers: from two snapshots, the receipt's moments section (ReceiptMoments). A shot's pieces are compared as one across splits,
+// joins and moves (EditMomentGroups): a moment shown before and after moved only when it moved within its shot (a render that drew it
+// elsewhere, another speed) and on the film, by more than half a frame each; else it appeared, is gone (no longer in its page, or its
 // shot deleted), or is no longer shown (trimmed out of its piece). A movie that knows no moments is unknown, never "none": nothing is
-// called new after it nor gone into it. A shot whose page didn't change under another movie key was drawn
-// again (another method, another rendering environment, something else in its key), a new clip of the page in its place included: a
-// change, never "unchanged" (`EditMomentShots`, EditReceipt). A movie new to its clip drawn with a simpler method than its page asks
-// for needs a look. A part render changed only the frames it drew when its movie's receipt proves it kept the rest, byte for byte, of
-// the very movie the clip had, and nothing else changed on its run. Ties made, removed or changed (EditMomentTies). Tied items that
-// moved themselves by as much as their moment did are explained (`followed`, kept by EditDiff for the moves' and items' explanations),
-// and so is each line or translation that moves with one when it did; tied items more than half a frame off their moment plus offset
-// are reported with why when it can be told (it would start before 0:00; it would put its voice over another heard voice; its shot was
-// drawn again in another rendering environment with this moment moved; the Linkage switch is off), unless they were already off it by
-// as much before. Items and V1 cuts that sat on a moment and are off it now (EditNearMoments). "On a moment": within half a frame of
-// the project's grid.
+// called new after it nor gone into it. A shot whose page didn't change under another movie key was drawn again (another method, another
+// rendering environment, something else in its key), a new clip of the page in its place included: a change, never "unchanged"
+// (`EditMomentShots`, EditReceipt). A movie new to the film drawn with a simpler method than its page asks for needs a look. A part
+// render changed only the frames it drew when its movie's receipt proves it kept the rest, byte for byte, of the very movie the clip
+// had, and nothing else changed on its run. Ties made, removed or changed (EditMomentTies). Tied items that moved themselves by as much
+// as their moment did are explained (`followed`, kept by EditDiff for the moves' and items' explanations), and so is each line or
+// translation that moves with one when it did; tied items more than half a frame off their moment plus offset are reported with why when
+// it can be told (it would start before 0:00; it would put its voice over another heard voice; its shot was drawn again in another
+// rendering environment with this moment moved; the Linkage switch is off), unless they were already off it by as much before. Items and
+// V1 cuts that sat on a moment and are off it now (EditNearMoments). "On a moment": within half a frame of the project's grid.
 // What it doesn't: the values (the App's adapter: EditSnapshotAdapter), spots and counts (EditReceiptSummary, EditReceiptCounts).
 // Cost: nothing without code shots or ties; otherwise linear in the shots, ties and items, and a binary search per moment.
 
@@ -42,63 +41,49 @@ public enum EditMoments {
         return anchor - (moment + tie.offset)
     }
 
-    /// Tied items that moved with their moment: tied to the same moment of the same shot by the same offset before and after, on it both
-    /// times, and the item itself moved whole, by as much as its moment (one tied again where it stands followed nothing: Codex CXSHOTS5
-    /// B10); and what moves with it (a line, a translation) that was there before and moved as much.
+    /// Tied items that moved with their moment: tied to the same moment of the same shot by the same offset before and after (the item, or
+    /// the one a split cut it from: EditMomentTies.earlier), on it both times, and the item itself moved whole, by as much as its moment
+    /// (one tied again where it stands followed nothing: Codex CXSHOTS5 B10); and what moves with it (a line, a translation) that was there
+    /// before and moved as much.
     static func followed(_ diff: EditDiff) -> [FollowedItem] {
-        let before = diff.before, after = diff.after, epsilon = diff.tolerances.epsilon
-        guard !before.ties.isEmpty, !after.ties.isEmpty else { return [] }
-        let half = halfFrame(after), was = times(before), now = times(after)
-        let groups = EditMomentGroups(before: before.shots, after: after.shots, epsilon: epsilon)
-        let earlier = Dictionary(before.ties.map { ($0.item, $0) }, uniquingKeysWith: { first, _ in first })
-        let lines = (before: spans(before), after: spans(after))
+        guard let context = diff.moments, !context.ties.earlier.isEmpty else { return [] }
+        let half = halfFrame(diff.after), was = times(diff.before), now = times(diff.after), epsilon = diff.tolerances.epsilon
         var result: [String: FollowedItem] = [:]
-        for tie in after.ties {
-            guard let old = earlier[tie.item], groups.sameMoment(old, tie), abs(old.offset - tie.offset) <= epsilon,
-                  let offBefore = off(old, times: was), let offAfter = off(tie, times: now),
-                  abs(offBefore) <= half, abs(offAfter) <= half,
+        for tie in diff.after.ties {
+            guard let old = context.ties.earlier[tie.item], context.groups.sameMoment(old, tie), abs(old.offset - tie.offset) <= epsilon,
+                  let offBefore = off(old, times: was), let offAfter = off(tie, times: now), abs(offBefore) <= half, abs(offAfter) <= half,
                   let from = was[old.shot]?[old.moment], let to = now[tie.shot]?[tie.moment] else { continue }
-            let shift = tie.start - old.start
-            guard abs(shift) > epsilon, abs((tie.end - old.end) - shift) <= epsilon, abs((to - from) - shift) <= epsilon else { continue }
+            // A half of a line is measured by its tied second; everything else by both its ends.
+            let lineHalf = tie.kind == "subtitle" && tie.item != old.item
+            let moved = lineHalf ? tie.anchorAt.flatMap { at in old.anchorAt.map { at - $0 } } : context.lineage.displacement(of: tie.item, since: old.item)
+            guard let shift = moved, abs(shift) > epsilon, abs((to - from) - shift) <= epsilon else { continue }
             result[tie.item] = FollowedItem(item: tie.item, kind: tie.kind, moment: tie.moment, shift: shift)
             for follower in tie.followers where result[follower.id] == nil {
-                guard let a = lines.before[follower.id], let b = lines.after[follower.id], abs((b.start - a.start) - shift) <= epsilon,
-                      abs((b.end - a.end) - shift) <= epsilon else { continue }
+                guard let along = context.lineage.displacement(of: follower.id, since: follower.id), abs(along - shift) <= epsilon else { continue }
                 result[follower.id] = FollowedItem(item: follower.id, kind: follower.kind, moment: tie.moment, shift: shift)
             }
         }
         return result.values.sorted { $0.item < $1.item }
     }
 
-    /// Every subtitle line's and translation's span, by id.
-    private static func spans(_ snapshot: EditSnapshot) -> [String: SourceSpan] {
-        Dictionary(snapshot.subtitles.map { ($0.id, SourceSpan(start: $0.start, end: $0.end)) }, uniquingKeysWith: { first, _ in first })
-    }
-
     /// The section for a round, nil when neither side has a code shot or a tie, or nothing in it is there.
     public static func section(_ diff: EditDiff) -> ReceiptMoments? {
-        let before = diff.before, after = diff.after
-        guard !(before.shots.isEmpty && after.shots.isEmpty && before.ties.isEmpty && after.ties.isEmpty) else { return nil }
-        let epsilon = diff.tolerances.epsilon, half = halfFrame(after)
+        guard let context = diff.moments else { return nil }
+        let epsilon = diff.tolerances.epsilon, half = halfFrame(diff.after)
         var section = ReceiptMoments()
-        let groups = EditMomentGroups(before: before.shots, after: after.shots, epsilon: epsilon)
-        // The page's hit is no moment of its list: only what is tied to it or sits on it is told (EditNearMoments, offMoments).
-        let pairs = groups.pairs + groups.hits
-        compareMoments(&section, groups, half: half)
-        compareDrawings(&section, diff: diff, groups: groups)
+        compareMoments(&section, context.groups, half: half)
+        compareDrawings(&section, diff: diff, groups: context.groups)
+        section.ties = context.ties.changes
         section.followed = diff.followed
-        let items = (before: EditMomentItems(before), after: EditMomentItems(after))
-        let ties = EditMomentTies(before: before, after: after, items: items, groups: groups, epsilon: epsilon)
-        section.ties = ties.changes
-        offMoments(&section, before: before, after: after, groups: groups, pairs: pairs, half: half, epsilon: epsilon)
-        EditNearMoments.find(&section, before: before, after: after, items: items, pairs: pairs, handedOn: ties.handedOn, half: half,
-                             epsilon: epsilon)
+        offMoments(&section, before: diff.before, after: diff.after, with: context, half: half, epsilon: epsilon)
+        EditNearMoments.find(&section, before: diff.before, after: diff.after, with: context, half: half, epsilon: epsilon)
         return section.isEmpty ? nil : section
     }
 
-    /// The moments pages declare: moved within their shot, appeared, gone or no longer shown.
+    /// The moments pages declare: moved, appeared, gone or no longer shown. The page's hit is in none of these lists: only what is tied to
+    /// it or sits on it is told (offMoments, EditNearMoments).
     private static func compareMoments(_ section: inout ReceiptMoments, _ groups: EditMomentGroups, half: Double) {
-        for pair in groups.pairs where abs(pair.shift) > half {
+        for pair in groups.pairs where pair.moved(half) {
             section.moved.append(MovedMoment(shot: pair.after.shot.id, moment: pair.after.name, from: pair.before.at, to: pair.after.at))
         }
         // New and gone are claims about the other side, so every piece there must know its moments (a new or deleted shot has none).
@@ -193,16 +178,15 @@ public enum EditMoments {
 
     /// Tied items off their moment plus offset by more than half a frame, and why when it can be told; never one that was already off it
     /// by as much before the round (nothing new). One that was on it before is told however little it moved off (Codex CXSHOTS5 B7).
-    private static func offMoments(_ section: inout ReceiptMoments, before: EditSnapshot, after: EditSnapshot, groups: EditMomentGroups,
-                                   pairs: [MomentPair], half: Double, epsilon: Double) {
+    private static func offMoments(_ section: inout ReceiptMoments, before: EditSnapshot, after: EditSnapshot, with context: EditMomentContext,
+                                   half: Double, epsilon: Double) {
         guard !after.ties.isEmpty else { return }
         let now = times(after), was = times(before)
-        let earlier = Dictionary(before.ties.map { ($0.item, $0) }, uniquingKeysWith: { first, _ in first })
-        let moved = Set(pairs.filter { abs($0.shift) > half }.map { "\($0.after.shot.id)#\($0.after.name)" })
+        let moved = Set((context.groups.pairs + context.groups.hits).filter { $0.moved(half) }.map { "\($0.after.shot.id)#\($0.after.name)" })
         let elsewhere = Set(section.drawnAgain.filter { $0.why == .anotherSystem }.map(\.shot))
         for tie in after.ties {
             guard let off = off(tie, times: now), abs(off) > half, let at = tie.anchorAt else { continue }
-            if let old = earlier[tie.item], groups.sameMoment(old, tie), abs(old.offset - tie.offset) <= epsilon, let offBefore = Self.off(old, times: was), abs(offBefore) > half,
+            if let old = context.ties.earlier[tie.item], context.groups.sameMoment(old, tie), abs(old.offset - tie.offset) <= epsilon, let offBefore = Self.off(old, times: was), abs(offBefore) > half,
                abs(offBefore - off) <= half { continue }
             let why = reason(tie, off: off, voices: after.voices, linkage: after.linkage, epsilon: epsilon,
                              recovered: elsewhere.contains(tie.shot) && moved.contains("\(tie.shot)#\(tie.moment)"))
