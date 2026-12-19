@@ -6,9 +6,9 @@
 on the M1. An opaque page was taken for see-through: a range with clear frames went into its movie instead of being refused, a composite
 of it couldn't be drawn again, and a receipt listed all 24 frames as see-through.
 
-The same happens to a person. On a Mac with a mouse plugged in, or with System Settings › Appearance › "Show scroll bars: Always", a page
-a few pixels taller than its frame came out laid out 17 px narrower, with a scroll bar in the movie and its ground no longer reaching
-the edges. An opaque page became ProRes 4444, several times the size, instead of HEVC. The page itself was fine, and the same page
+The same happens to a person. With System Settings › Appearance › "Show scroll bars: Always" (measured on the M1; macOS's default, "based
+on mouse or trackpad", gives a mouse the same bars, not tried here), a page a few pixels taller than its frame came out laid out 17 px
+narrower, with a scroll bar in the movie and its ground no longer reaching the edges. An opaque page became ProRes 4444, several times the size, instead of HEVC. The page itself was fine, and the same page
 rendered on a Mac with only a trackpad was right, so nothing pointed at the Mac.
 
 ## Root cause
