@@ -33,8 +33,9 @@ failures word for word once the helper was started with `-AppleShowScrollBars Al
 never written anywhere. No frame shows the overlay kind, also while a page scrolls its window or a list.
 
 The alternative, hiding scroll bars with a style of SkyCut's own in every page, would have changed pages that style theirs on purpose
-(a drawn browser window), and the pixels of movies that were right. With the pin, a Mac with a trackpad draws exactly what it drew, so
-the renderer's version stays 3 and no movie is drawn again because of it.
+(a drawn browser window), and the pixels of movies that were right. With the pin, a Mac with a trackpad draws the same frames as before.
+A page drawn on a Mac with legacy bars may differ when it is drawn again, without the bar, also one that showed the system's bars on
+purpose. The renderer's version stays 3 all the same: a new one would have thrown away every rendered movie for those few.
 
 ## Verification
 

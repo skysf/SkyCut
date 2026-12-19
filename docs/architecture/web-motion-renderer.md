@@ -324,9 +324,10 @@ pages as HEVC; the frames themselves are version 2's.
 setting here and is never written anywhere). No frame shows that kind, also while a page scrolls itself. With a mouse, with "Show
 scroll bars: Always" and on GitHub's virtual Macs (measured there: overlay when a process starts, legacy within 3 s), macOS gives pages
 the legacy kind: a page a few pixels taller than its frame was laid out 17 px narrower with a bar in its movie, and an opaque one read
-as see-through ([case](../bugfixes/2026-12-19-web-motion-scroll-bars-in-movies.md)). The version stays 3: a Mac with a trackpad draws exactly what it
-drew, and elsewhere the next explicit whole render draws a movie from SkyCut 0.18.85 or before again anyway (no receipt of that time binds it:
-[code shots](code-shots.md) item 16). Never let a page's pixels depend on a setting or a device of the Mac it is drawn on.
+as see-through ([case](../bugfixes/2026-12-19-web-motion-scroll-bars-in-movies.md)). A Mac with a trackpad draws the same frames as before. A page
+drawn on a Mac with legacy bars may differ when it is drawn again, without the bar, one that showed the system's bars on purpose included;
+its movie stays until then. The version stays 3 all the same: a new one would have thrown away every rendered movie for those few (decided
+2026-12-19). Never let a page's pixels depend on a setting or a device of the Mac it is drawn on.
 
 **Code shots bump nothing** (2026-12-19): a page that names no methods gets byte-identical scripts and the `about:blank` load,
 so its pixels and its key stay as they were and no existing movie renders again; the renderer is still version 3. The key
