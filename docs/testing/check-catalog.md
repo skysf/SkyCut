@@ -277,7 +277,7 @@
   near 0:00 on a named audio track, merged tied lines; `ShotTieChecks`: ties set as set_motion sets them, on a muted clip too, the
   page's hit, the timeline's own splits and their undo, a tied picture on V1, an upscaled one, what moves with a tied line or
   narration; the field tables of the motion record, its recipe, provenance, method and moments, and of a tie; six rules taken out, then
-  eighteen more, each red. `scripts/check-motion-placement.sh`
+  fourteen more (18 checks), each red. `scripts/check-motion-placement.sh`
   `shots` (`ShotsUI`): a block's ticks and seams and a tied item's head from its own
   records through a trim and a speed change, the inspector's moments, earlier spans and recorded cause, a failed render said as a
   kind; the ladder recording its cause's kind (six rules taken out, each red). `scripts/check-localization-coverage.sh`: no key or
